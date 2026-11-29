@@ -5623,6 +5623,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             "history" -> "HISTORY"
             "profile", "mine", "my" -> "PROFILE"
             "favorite", "favourite" -> "FAVORITE"
+            "favorite_subscribed", "favoritesubscribed" -> "FAVORITE_SUBSCRIBED"
+            "subscriptions", "subscription", "rss" -> "SUBSCRIPTIONS"
             "live" -> "LIVE"
             "watchlater", "watch_later" -> "WATCHLATER"
             "settings" -> "SETTINGS"

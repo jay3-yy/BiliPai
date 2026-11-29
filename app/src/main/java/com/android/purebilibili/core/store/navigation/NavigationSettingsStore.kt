@@ -34,6 +34,8 @@ private fun normalizeBottomBarLabelItemId(rawId: String): String {
         "listen_video" -> "LISTEN_VIDEO"
         "profile", "mine", "my" -> "PROFILE"
         "favorite", "favourite" -> "FAVORITE"
+        "favorite_subscribed", "favoritesubscribed" -> "FAVORITE_SUBSCRIBED"
+        "subscriptions", "subscription", "rss" -> "SUBSCRIPTIONS"
         "live" -> "LIVE"
         "watchlater", "watch_later" -> "WATCHLATER"
         "settings" -> "SETTINGS"

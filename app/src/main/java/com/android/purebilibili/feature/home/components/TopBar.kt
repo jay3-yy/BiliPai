@@ -1271,7 +1271,12 @@ private fun LightweightHomeTopTabs(
     }
     val glassTapSelectionActive = isLiquidGlassEnabled && glassTapTarget != null
     val visualSelectedIndex = glassTapTarget?.takeIf { isLiquidGlassEnabled } ?: pagerState?.tabSelectedPage ?: selectedIndex
-    KeepLazyTabSelectionVisible(listState, visualSelectedIndex)
+    KeepLazyTabSelectionVisible(
+        listState = listState,
+        selectedIndex = visualSelectedIndex,
+        focusPosition = currentPositionProvider,
+        continuousFollow = pagerScrollingProvider,
+    )
 
     BoxWithConstraints(
         modifier = Modifier
@@ -1422,7 +1427,7 @@ private fun LightweightHomeTopTabs(
                     contentPaddingPx = with(density) { dockHorizontalPadding.toPx() },
                     focusPosition = currentPositionProvider,
                     continuousFollow = pagerScrollingProvider,
-                    centerSelection = false,
+                    centerSelection = true,
                 )
             }
             Box(

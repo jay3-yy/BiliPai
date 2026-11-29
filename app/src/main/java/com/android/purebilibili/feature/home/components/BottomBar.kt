@@ -54,6 +54,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuOpen
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
@@ -63,6 +64,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WatchLater
 import androidx.compose.material.icons.outlined.CollectionsBookmark
@@ -125,6 +127,7 @@ import androidx.compose.ui.graphics.shadow.Shadow as ComposeShadow
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -271,6 +274,20 @@ enum class BottomNavItem(
         R.string.bottom_nav_favorite_desc,
         listOf("收藏夹"),
         ScreenRoutes.Favorite.route
+    ),
+    FAVORITE_SUBSCRIBED(
+        "合集订阅",
+        R.string.bottom_nav_favorite_subscribed,
+        R.string.bottom_nav_favorite_subscribed_desc,
+        listOf("订阅合集", "订阅收藏夹"),
+        ScreenRoutes.FavoriteSubscribed.route
+    ),
+    SUBSCRIPTIONS(
+        "订阅",
+        R.string.bottom_nav_subscriptions,
+        R.string.bottom_nav_subscriptions_desc,
+        listOf("订阅源", "RSS"),
+        ScreenRoutes.Subscriptions.route
     ),
     LIVE(
         "直播",
@@ -5628,6 +5645,7 @@ private fun RowScope.AndroidNativeBottomBarItem(
     }
 }
 
+@Composable
 internal fun resolveMaterialBottomBarIcon(
     item: BottomNavItem,
     selected: Boolean
@@ -5639,6 +5657,8 @@ internal fun resolveMaterialBottomBarIcon(
     BottomNavItem.LISTEN_VIDEO -> if (selected) Icons.Filled.LibraryMusic else Icons.Outlined.LibraryMusic
     BottomNavItem.PROFILE -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
     BottomNavItem.FAVORITE -> if (selected) Icons.Filled.CollectionsBookmark else Icons.Outlined.CollectionsBookmark
+    BottomNavItem.FAVORITE_SUBSCRIBED -> if (selected) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
+    BottomNavItem.SUBSCRIPTIONS -> ImageVector.vectorResource(R.drawable.ms_rss_feed_24)
     BottomNavItem.LIVE -> if (selected) BottomBarLiveIconFilled else BottomBarLiveIconOutlined
     BottomNavItem.WATCHLATER -> if (selected) Icons.Filled.WatchLater else Icons.Outlined.WatchLater
     BottomNavItem.SETTINGS -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings

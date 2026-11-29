@@ -33,6 +33,8 @@ sealed class ScreenRoutes(val route: String) {
     object History : ScreenRoutes("history")
     object PersonalRecap : ScreenRoutes("personal_recap")
     object Favorite : ScreenRoutes("favorite")
+    object FavoriteSubscribed : ScreenRoutes("favorite_subscribed")
+    object Subscriptions : ScreenRoutes("subscriptions")
     object LikedVideos : ScreenRoutes("liked_videos") {
         fun createRoute(
             mid: Long = 0L,

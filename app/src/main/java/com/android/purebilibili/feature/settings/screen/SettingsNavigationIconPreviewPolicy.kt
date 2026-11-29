@@ -18,6 +18,7 @@ private enum class SettingsNavigationIconRole {
     LISTEN_VIDEO,
     PROFILE,
     FAVORITE,
+    FAVORITE_SUBSCRIBED,
     LIVE,
     WATCH_LATER,
     SETTINGS,
@@ -43,6 +44,7 @@ internal fun resolveSettingsNavigationPreviewMaterialSymbolResource(
     "LISTEN_VIDEO" -> if (selected) R.drawable.ms_library_music_fill_24 else R.drawable.ms_library_music_24
     "PROFILE", "FOLLOW" -> if (selected) R.drawable.ms_person_fill_24 else R.drawable.ms_person_24
     "FAVORITE" -> if (selected) R.drawable.ms_collections_bookmark_fill_24 else R.drawable.ms_collections_bookmark_24
+    "FAVORITE_SUBSCRIBED" -> R.drawable.ph_bookmarks_24
     "LIVE" -> if (selected) R.drawable.ms_live_tv_fill_24 else R.drawable.ms_live_tv_24
     "WATCHLATER", "WATCH_LATER" -> if (selected) R.drawable.ms_watch_later_fill_24 else R.drawable.ms_watch_later_24
     "SETTINGS" -> if (selected) R.drawable.ms_settings_fill_24 else R.drawable.ms_settings_24
@@ -79,6 +81,7 @@ internal fun resolveSettingsNavigationPreviewIcon(
         "LISTEN_VIDEO" -> SettingsNavigationIconRole.LISTEN_VIDEO
         "PROFILE" -> SettingsNavigationIconRole.PROFILE
         "FAVORITE" -> SettingsNavigationIconRole.FAVORITE
+        "FAVORITE_SUBSCRIBED" -> SettingsNavigationIconRole.FAVORITE_SUBSCRIBED
         "LIVE" -> SettingsNavigationIconRole.LIVE
         "WATCHLATER", "WATCH_LATER" -> SettingsNavigationIconRole.WATCH_LATER
         "SETTINGS" -> SettingsNavigationIconRole.SETTINGS
@@ -103,6 +106,7 @@ internal fun resolveSettingsNavigationPreviewIcon(
             SettingsNavigationIconRole.LISTEN_VIDEO -> if (selected) MiuixIcons.Medium.Music else MiuixIcons.Music
             SettingsNavigationIconRole.PROFILE -> MiuixIcons.ContactsCircle
             SettingsNavigationIconRole.FAVORITE -> if (selected) MiuixIcons.FavoritesFill else MiuixIcons.Favorites
+            SettingsNavigationIconRole.FAVORITE_SUBSCRIBED -> MiuixIcons.Tasks
             SettingsNavigationIconRole.LIVE -> if (selected) MiuixIcons.Medium.RecordingTape else MiuixIcons.RecordingTape
             SettingsNavigationIconRole.WATCH_LATER -> if (selected) MiuixIcons.Medium.WorldClock else MiuixIcons.WorldClock
             SettingsNavigationIconRole.SETTINGS -> if (selected) MiuixIcons.Medium.Settings else MiuixIcons.Settings
@@ -131,6 +135,8 @@ private fun resolveSettingsBottomNavItem(tabId: String): BottomNavItem? =
         "LISTEN_VIDEO" -> BottomNavItem.LISTEN_VIDEO
         "PROFILE" -> BottomNavItem.PROFILE
         "FAVORITE" -> BottomNavItem.FAVORITE
+        "FAVORITE_SUBSCRIBED" -> BottomNavItem.FAVORITE_SUBSCRIBED
+        "SUBSCRIPTIONS" -> BottomNavItem.SUBSCRIPTIONS
         "LIVE" -> BottomNavItem.LIVE
         "WATCHLATER", "WATCH_LATER" -> BottomNavItem.WATCHLATER
         "SETTINGS" -> BottomNavItem.SETTINGS

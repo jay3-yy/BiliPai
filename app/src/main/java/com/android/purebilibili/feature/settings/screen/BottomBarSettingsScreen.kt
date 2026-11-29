@@ -114,6 +114,8 @@ internal fun resolveAllBottomBarTabs(
     BottomBarTabConfig("LISTEN_VIDEO", "听视频", resolveBottomBarTabIcon("LISTEN_VIDEO", iconFamily), isDefault = true),
     BottomBarTabConfig("PROFILE", "我的", resolveBottomBarTabIcon("PROFILE", iconFamily), isDefault = true),
     BottomBarTabConfig("FAVORITE", "收藏", resolveBottomBarTabIcon("FAVORITE", iconFamily), isDefault = false),
+    BottomBarTabConfig("FAVORITE_SUBSCRIBED", "合集订阅", resolveBottomBarTabIcon("FAVORITE_SUBSCRIBED", iconFamily), isDefault = false),
+    BottomBarTabConfig("SUBSCRIPTIONS", "订阅", resolveBottomBarTabIcon("SUBSCRIPTIONS", iconFamily), isDefault = false),
     BottomBarTabConfig("LIVE", "直播", resolveBottomBarTabIcon("LIVE", iconFamily), isDefault = false),
     BottomBarTabConfig("WATCHLATER", "稍后看", resolveBottomBarTabIcon("WATCHLATER", iconFamily), isDefault = false),
     BottomBarTabConfig("SETTINGS", "设置", resolveBottomBarTabIcon("SETTINGS", iconFamily), isDefault = false),

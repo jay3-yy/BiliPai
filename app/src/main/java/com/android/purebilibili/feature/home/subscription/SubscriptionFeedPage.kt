@@ -68,7 +68,6 @@ import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
@@ -642,7 +641,7 @@ private fun SubscriptionFeedGrid(
         }
         if (refreshErrors.isNotEmpty()) {
             item(span = StaggeredGridItemSpan.FullLine, key = "subscription_refresh_errors") {
-                Surface(
+                AppSurface(
                     color = MaterialTheme.colorScheme.errorContainer,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),

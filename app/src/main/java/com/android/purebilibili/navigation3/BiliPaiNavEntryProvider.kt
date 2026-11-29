@@ -85,6 +85,7 @@ internal fun NavEntryBuilder.biliPaiNavEntries(
     sharedControlEntry<BiliPaiNavKey.Favorite>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     sharedControlEntry<BiliPaiNavKey.FavoritePgc>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     sharedControlEntry<BiliPaiNavKey.FavoriteSubscribed>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
+    sharedControlEntry<BiliPaiNavKey.Subscriptions>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     sharedControlEntry<BiliPaiNavKey.FavoriteSearch>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     sharedControlEntry<BiliPaiNavKey.LikedVideos>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)
     sharedControlEntry<BiliPaiNavKey.WatchLater>(navigationContainerTransitions, swipeDismiss = swipeBackDirection, content = content)

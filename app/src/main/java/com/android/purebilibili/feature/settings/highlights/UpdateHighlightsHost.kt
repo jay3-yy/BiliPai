@@ -1,7 +1,9 @@
 package com.android.purebilibili.feature.settings.highlights
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +16,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -36,11 +45,8 @@ import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WatchLater
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,8 +75,11 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.components.AppButton
+import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.appScrollBoundaryHaptics
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import com.android.purebilibili.feature.settings.DarkThemeStyle
 import com.android.purebilibili.feature.settings.DonateDialog
@@ -287,279 +296,308 @@ internal fun UpdateHighlightsHost(
         return
     }
 
-    val accentColor = AppContentColors.accent()
     val displayVersionName = remember { formatDisplayVersionName(BuildConfig.VERSION_NAME) }
-    val editionLabel = remember(displayVersionName) { resolveReleaseEditionLabel(displayVersionName) }
     val maxScrollHeight = (LocalConfiguration.current.screenHeightDp * 0.56f).dp
+    val entranceEnabled = LocalAppThemeConfig.current.uiEntranceAnimationEnabled
+    val listScrollState = rememberScrollState()
+    val primaryTextColor = AppContentColors.primaryText()
+    val secondaryTextColor = AppContentColors.secondaryText()
+    val buttonContainerColor = if (glassEnabled) {
+        primaryTextColor.copy(alpha = 0.10f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+
+    fun handleFeatureClick(feature: UpdateHighlight) {
+        val action = feature.action ?: return
+        when (action) {
+            UpdateHighlightAction.PREVIEW_CMF -> {
+                previewSnapshot = currentSettings
+                message = null
+            }
+            UpdateHighlightAction.OPEN_DONATE -> {
+                markAutomaticBatchConsumed()
+                automaticIds = ""
+                previewSnapshot = null
+                applied = false
+                message = null
+                showDonateDialog = true
+            }
+            else -> {
+                dismiss()
+                navigateToHighlight(action)
+            }
+        }
+    }
 
     AppModalBottomSheet(onDismissRequest = ::dismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(top = 4.dp, bottom = 20.dp),
         ) {
-            // 顶部恭喜横幅与版本徽标
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            // 简洁左对齐标题行：无闪星圆盘、无渐变光晕、无重复文案
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .gentleUpdateHighlightEntrance(index = 0, enabled = entranceEnabled),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = accentColor.copy(alpha = 0.12f),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        AppIcon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        AppText(
-                            text = when {
-                                editionLabel != null && manualOpen -> "v$displayVersionName · $editionLabel"
-                                editionLabel != null -> "$editionLabel · v$displayVersionName"
-                                manualOpen -> "v$displayVersionName 更新要点"
-                                else -> "新版本已就绪 · v$displayVersionName"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accentColor,
-                        )
-                    }
-                }
                 AppText(
-                    text = when {
-                        editionLabel != null && manualOpen -> "$editionLabel 更新内容"
-                        manualOpen -> "本次更新内容"
-                        else -> "已更新至 v$displayVersionName"
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = "更新内容",
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = AppContentColors.primaryText(),
+                    color = primaryTextColor,
                 )
                 AppText(
-                    text = when {
-                        editionLabel != null && manualOpen -> "感谢一年相伴！轻点下方任意卡片，即可直达对应功能体验。"
-                        editionLabel != null -> "感谢一年相伴！本次${editionLabel}带来以下重点升级，轻点任意卡片即可直达体验。"
-                        manualOpen -> "轻点下方任意卡片，即可直达对应功能体验。"
-                        else -> "本次带来以下重点升级，轻点任意卡片即可直达体验。"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AppContentColors.secondaryText(),
+                    text = "v$displayVersionName",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = secondaryTextColor,
                 )
             }
 
-            // 更新内容要点卡片列表
+            Spacer(modifier = Modifier.height(14.dp))
+
+            AppHorizontalDivider(
+                thickness = 0.5.dp,
+                color = AppSurfaceTokens.divider().copy(alpha = if (glassEnabled) 0.28f else 0.5f),
+            )
+
+            // 直接铺在弹窗底面的原生图文列表，无嵌套白盒、无彩色小方块
+            val showTopFade by remember(listScrollState) {
+                derivedStateOf { listScrollState.canScrollBackward }
+            }
+            val showBottomFade by remember(listScrollState) {
+                derivedStateOf { listScrollState.canScrollForward }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxScrollHeight)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithCache {
+                        val fadeHeightPx = 22.dp.toPx()
+                        val topFadeBrush = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to Color.Transparent,
+                                1f to Color.Black,
+                            ),
+                            startY = 0f,
+                            endY = fadeHeightPx,
+                        )
+                        val bottomFadeBrush = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to Color.Black,
+                                1f to Color.Transparent,
+                            ),
+                            startY = (size.height - fadeHeightPx).coerceAtLeast(0f),
+                            endY = size.height,
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            if (showTopFade && size.height > fadeHeightPx) {
+                                drawRect(
+                                    brush = topFadeBrush,
+                                    topLeft = Offset.Zero,
+                                    size = androidx.compose.ui.geometry.Size(size.width, fadeHeightPx),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                            if (showBottomFade && size.height > fadeHeightPx) {
+                                drawRect(
+                                    brush = bottomFadeBrush,
+                                    topLeft = Offset(0f, size.height - fadeHeightPx),
+                                    size = androidx.compose.ui.geometry.Size(size.width, fadeHeightPx),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        }
+                    }
+                    .appScrollBoundaryHaptics(listScrollState)
+                    .verticalScroll(listScrollState)
+                    .padding(vertical = 8.dp),
             ) {
                 if (features.isEmpty()) {
                     AppText(
-                        text = "当前版本暂无可预览的更新要点。",
+                        text = "当前版本暂无更新说明。",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AppContentColors.secondaryText(),
+                        color = secondaryTextColor,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 20.dp),
                     )
                 } else {
-                    features.forEach { feature ->
+                    features.forEachIndexed { index, feature ->
                         val isCmfPreview = feature.action == UpdateHighlightAction.PREVIEW_CMF
                         val enabled = canPreviewUpdateHighlight(feature, currentSettings) &&
                             !isUpdateHighlightAlreadyEnabled(feature, currentSettings)
                         val clickable = feature.action != null && (!isCmfPreview || enabled)
-                        UpdateHighlightPreviewCard(
+                        val statusHint = when {
+                            isUpdateHighlightAlreadyEnabled(feature, currentSettings) -> "已启用"
+                            isCmfPreview && !canPreviewUpdateHighlight(feature, currentSettings) ->
+                                "切换到 MD3 自定义配色后可预览"
+                            else -> null
+                        }
+                        UpdateHighlightListRow(
                             feature = feature,
                             clickable = clickable,
-                            statusHint = when {
-                                isUpdateHighlightAlreadyEnabled(feature, currentSettings) -> "你已启用这项功能"
-                                isCmfPreview && !canPreviewUpdateHighlight(feature, currentSettings) ->
-                                    "切换到 MD3 主题并选择自定义颜色后可从这里预览"
-                                else -> null
-                            },
-                            onClick = {
-                                val action = feature.action ?: return@UpdateHighlightPreviewCard
-                                when (action) {
-                                    UpdateHighlightAction.PREVIEW_CMF -> {
-                                        previewSnapshot = currentSettings
-                                        message = null
-                                    }
-                                    UpdateHighlightAction.OPEN_DONATE -> {
-                                        markAutomaticBatchConsumed()
-                                        automaticIds = ""
-                                        previewSnapshot = null
-                                        applied = false
-                                        message = null
-                                        showDonateDialog = true
-                                    }
-                                    else -> {
-                                        dismiss()
-                                        navigateToHighlight(action)
-                                    }
-                                }
-                            },
+                            statusHint = statusHint,
+                            onClick = { handleFeatureClick(feature) },
+                            modifier = Modifier.gentleUpdateHighlightEntrance(
+                                index = index + 1,
+                                enabled = entranceEnabled,
+                            ),
                         )
+                        if (index < features.lastIndex) {
+                            AppHorizontalDivider(
+                                modifier = Modifier.padding(start = 38.dp, end = 4.dp),
+                                thickness = 0.5.dp,
+                                color = AppSurfaceTokens.divider().copy(alpha = if (glassEnabled) 0.22f else 0.36f),
+                            )
+                        }
                     }
                 }
+
                 message?.let {
                     AppText(
                         text = it,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                     )
                 }
             }
 
-            if (!manualOpen) {
-                AppText(
-                    text = "随时可在「设置 → 关于 → 本次更新」再次查看",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AppContentColors.secondaryText(),
-                )
-            }
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // 底部确认按钮
-            Button(
+            // 克制的原生底部按钮
+            AppButton(
                 onClick = ::dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .height(46.dp)
+                    .gentleUpdateHighlightEntrance(
+                        index = (features.size + 1).coerceAtMost(6),
+                        enabled = entranceEnabled,
+                    ),
                 shape = AppShapes.container(ContainerLevel.Card),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accentColor,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
+                containerColor = buttonContainerColor,
+                contentColor = primaryTextColor,
             ) {
                 AppText(
-                    text = if (manualOpen) "关闭" else "开始体验",
+                    text = "关闭",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontWeight = FontWeight.Medium,
+                    color = primaryTextColor,
                 )
             }
         }
     }
 }
 
+private val UpdateHighlightGentleEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+/**
+ * 舒缓入场：仅首次挂载播放一次，全部变换在 graphicsLayer 阶段读取，不触发重组。
+ */
+private fun Modifier.gentleUpdateHighlightEntrance(
+    index: Int,
+    enabled: Boolean,
+): Modifier = composed {
+    val progress = remember(enabled) { Animatable(if (enabled) 0f else 1f) }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        val staggerDelayMs = (index.coerceAtLeast(0).coerceAtMost(6) * 45L)
+        if (staggerDelayMs > 0L) delay(staggerDelayMs)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = 380,
+                easing = UpdateHighlightGentleEaseOut,
+            ),
+        )
+    }
+    this.graphicsLayer {
+        val t = progress.value
+        alpha = t
+        translationY = (1f - t) * 10.dp.toPx()
+    }
+}
+
 @Composable
-private fun UpdateHighlightPreviewCard(
+private fun UpdateHighlightListRow(
     feature: UpdateHighlight,
     clickable: Boolean,
     statusHint: String?,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val accentColor = AppContentColors.accent()
-    val cardShape = AppShapes.container(ContainerLevel.Card)
-    val iconShape = AppShapes.container(ContainerLevel.Field)
+    val primaryTextColor = AppContentColors.primaryText()
+    val secondaryTextColor = AppContentColors.secondaryText()
+    val rowShape = AppShapes.container(ContainerLevel.Field)
 
-    Surface(
-        modifier = Modifier
+    Row(
+        modifier = modifier
             .fillMaxWidth()
-            .clip(cardShape)
-            .then(if (clickable) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, AppSurfaceTokens.divider().copy(alpha = 0.6f)),
+            .clip(rowShape)
+            .then(if (clickable) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(
+        AppIcon(
+            imageVector = resolveUpdateHighlightIcon(feature),
+            contentDescription = null,
+            tint = secondaryTextColor,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(top = 2.dp)
+                .size(20.dp),
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(iconShape)
-                        .background(accentColor.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AppIcon(
-                        imageVector = resolveUpdateHighlightIcon(feature),
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-
-                feature.badge?.takeIf { it.isNotBlank() }?.let { badgeText ->
-                    Surface(
-                        shape = CircleShape,
-                        color = accentColor.copy(alpha = 0.10f),
-                    ) {
-                        AppText(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accentColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                if (clickable) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        feature.actionLabel?.takeIf { it.isNotBlank() }?.let { label ->
-                            AppText(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = accentColor,
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                        }
-                        AppIcon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            AppText(
+                text = feature.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = primaryTextColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            AppText(
+                text = feature.description,
+                style = MaterialTheme.typography.bodySmall,
+                lineHeight = 18.sp,
+                color = secondaryTextColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            statusHint?.let { hint ->
                 AppText(
-                    text = feature.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = AppContentColors.primaryText(),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    text = hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = secondaryTextColor,
                 )
-                AppText(
-                    text = feature.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AppContentColors.secondaryText(),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                statusHint?.let { hint ->
-                    AppText(
-                        text = hint,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accentColor,
-                    )
-                }
             }
+        }
+
+        if (clickable) {
+            AppIcon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = feature.actionLabel,
+                tint = secondaryTextColor.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
+            )
         }
     }
 }
@@ -596,7 +634,8 @@ private fun resolveUpdateHighlightIcon(feature: UpdateHighlight): ImageVector = 
         UpdateHighlightAction.OPEN_CUSTOM_PUSH_SETTINGS -> Icons.Outlined.Notifications
         UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
         UpdateHighlightAction.OPEN_DECODER_SETTINGS -> Icons.Outlined.PlayCircle
-        UpdateHighlightAction.OPEN_HOME_SETTINGS -> Icons.Outlined.Home
+        UpdateHighlightAction.OPEN_HOME_SETTINGS,
+        UpdateHighlightAction.OPEN_BOTTOM_BAR_SETTINGS -> Icons.Outlined.Home
         UpdateHighlightAction.OPEN_STORAGE_SETTINGS -> Icons.Outlined.DeleteSweep
         UpdateHighlightAction.OPEN_SETTINGS -> Icons.Outlined.Tune
         null -> Icons.Outlined.AutoAwesome

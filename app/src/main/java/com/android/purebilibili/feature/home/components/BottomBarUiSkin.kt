@@ -695,6 +695,8 @@ private fun resolveBottomBarSkinIconPaths(
         BottomNavItem.LISTEN_VIDEO to BottomNavItem.LISTEN_VIDEO,
         BottomNavItem.PROFILE to BottomNavItem.PROFILE,
         BottomNavItem.FAVORITE to BottomNavItem.HISTORY,
+        BottomNavItem.FAVORITE_SUBSCRIBED to BottomNavItem.HISTORY,
+        BottomNavItem.SUBSCRIPTIONS to BottomNavItem.HOME,
         BottomNavItem.LIVE to BottomNavItem.LISTEN_VIDEO,
         BottomNavItem.WATCHLATER to BottomNavItem.HISTORY,
         BottomNavItem.SETTINGS to BottomNavItem.PROFILE,

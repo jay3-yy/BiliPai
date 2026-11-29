@@ -117,6 +117,10 @@
     <string name="bottom_nav_profile_desc">個人中心</string>
     <string name="bottom_nav_favorite">收藏</string>
     <string name="bottom_nav_favorite_desc">收藏夾</string>
+    <string name="bottom_nav_favorite_subscribed">合集訂閱</string>
+    <string name="bottom_nav_favorite_subscribed_desc">訂閱合集與收藏夾</string>
+    <string name="bottom_nav_subscriptions">訂閱</string>
+    <string name="bottom_nav_subscriptions_desc">訂閱源</string>
     <string name="bottom_nav_live">直播</string>
     <string name="bottom_nav_watch_later">稍後看</string>
     <string name="bottom_nav_watch_later_desc">稍後再看</string>

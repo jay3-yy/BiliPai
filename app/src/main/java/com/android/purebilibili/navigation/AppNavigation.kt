@@ -2677,6 +2677,8 @@ fun AppNavigation(
         val historyScrollChannel = remember { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
         val profileScrollChannel = remember { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
         val favoriteScrollChannel = remember { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
+        val favoriteSubscribedScrollChannel = remember { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
+        val subscriptionsScrollChannel = remember { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
         val liveScrollChannel = remember { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
         val watchLaterScrollChannel = remember { kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED) }
         val historyListScopedSearchChannel = remember {
@@ -2736,6 +2738,8 @@ fun AppNavigation(
                     BottomNavItem.HISTORY -> historyScrollChannel.trySend(Unit)
                     BottomNavItem.PROFILE -> profileScrollChannel.trySend(Unit)
                     BottomNavItem.FAVORITE -> favoriteScrollChannel.trySend(Unit)
+                    BottomNavItem.FAVORITE_SUBSCRIBED -> favoriteSubscribedScrollChannel.trySend(Unit)
+                    BottomNavItem.SUBSCRIPTIONS -> subscriptionsScrollChannel.trySend(Unit)
                     BottomNavItem.LIVE -> liveScrollChannel.trySend(Unit)
                     BottomNavItem.WATCHLATER -> watchLaterScrollChannel.trySend(Unit)
                     else -> Unit
@@ -2929,7 +2933,8 @@ fun AppNavigation(
             ) {
                 when (currentBottomNavItem) {
                     BottomNavItem.HISTORY -> historyListScopedSearchChannel
-                    BottomNavItem.FAVORITE -> favoriteListScopedSearchChannel
+                    BottomNavItem.FAVORITE,
+                    BottomNavItem.FAVORITE_SUBSCRIBED -> favoriteListScopedSearchChannel
                     BottomNavItem.WATCHLATER -> watchLaterListScopedSearchChannel
                     else -> null
                 }
@@ -3283,6 +3288,8 @@ fun AppNavigation(
                     }
                     com.android.purebilibili.feature.settings.highlights.UpdateHighlightAction.OPEN_HOME_SETTINGS ->
                         pushNavigation3Key(BiliPaiNavKey.HomeSettings)
+                    com.android.purebilibili.feature.settings.highlights.UpdateHighlightAction.OPEN_BOTTOM_BAR_SETTINGS ->
+                        pushNavigation3Key(BiliPaiNavKey.BottomBarSettings)
                     com.android.purebilibili.feature.settings.highlights.UpdateHighlightAction.OPEN_STORAGE_SETTINGS ->
                         pushNavigation3Key(
                             BiliPaiNavKey.SettingsCategory(
@@ -3631,6 +3638,8 @@ fun AppNavigation(
                         BottomNavItem.LISTEN_VIDEO -> BiliPaiNavKey.ListenVideo
                         BottomNavItem.PROFILE -> BiliPaiNavKey.Profile
                         BottomNavItem.FAVORITE -> BiliPaiNavKey.Favorite
+                        BottomNavItem.FAVORITE_SUBSCRIBED -> BiliPaiNavKey.FavoriteSubscribed
+                        BottomNavItem.SUBSCRIPTIONS -> BiliPaiNavKey.Subscriptions
                         BottomNavItem.LIVE -> BiliPaiNavKey.LiveList
                         BottomNavItem.WATCHLATER -> BiliPaiNavKey.WatchLater
                         BottomNavItem.SETTINGS -> BiliPaiNavKey.Settings
@@ -5554,7 +5563,11 @@ fun AppNavigation(
                         viewModel = favoriteViewModel,
                         onBack = { performSystemBackAction() },
                         globalHazeState = mainHazeState,
-                        scrollToTopChannel = favoriteScrollChannel,
+                        scrollToTopChannel = if (key == BiliPaiNavKey.FavoriteSubscribed) {
+                            favoriteSubscribedScrollChannel
+                        } else {
+                            favoriteScrollChannel
+                        },
                         isCurrentPage = isBottomPagerPageActive,
                         initialFavoriteSection = initialSection,
                         initialSearchQuery = favoriteSearchKey?.query.orEmpty(),
@@ -6537,6 +6550,14 @@ fun AppNavigation(
                             RenderChatEntryContent(key)
                         BiliPaiNavEntryContentRole.FAVORITE ->
                             RenderFavoriteEntryContent(key, isBottomPagerPageActive, isBottomPagerHosted)
+                        BiliPaiNavEntryContentRole.SUBSCRIPTIONS ->
+                            com.android.purebilibili.feature.home.subscription.SubscriptionBottomTabScreen(
+                                pageActive = isBottomPagerPageActive,
+                                isBottomPagerHosted = isBottomPagerHosted,
+                                scrollToTopChannel = subscriptionsScrollChannel.takeIf { isBottomPagerHosted },
+                                onBack = { performSystemBackAction() },
+                                onOpenPluginSettings = { pushNavigation3Key(BiliPaiNavKey.PluginsSettings()) },
+                            )
                         BiliPaiNavEntryContentRole.LIKED_VIDEOS ->
                             RenderLikedVideosEntryContent(key)
                         BiliPaiNavEntryContentRole.LOGIN ->

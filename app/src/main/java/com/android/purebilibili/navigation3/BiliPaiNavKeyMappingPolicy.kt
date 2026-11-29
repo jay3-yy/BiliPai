@@ -91,7 +91,8 @@ internal fun BiliPaiNavKey.toLegacyRoute(): String {
         is BiliPaiNavKey.HistorySearch -> "history_search?query=${encodeRouteValue(query)}"
         BiliPaiNavKey.Favorite -> ScreenRoutes.Favorite.route
         is BiliPaiNavKey.FavoritePgc -> "${ScreenRoutes.Favorite.route}?pgc=${if (cinema) "cinema" else "bangumi"}"
-        BiliPaiNavKey.FavoriteSubscribed -> "favorite_subscribed"
+        BiliPaiNavKey.FavoriteSubscribed -> ScreenRoutes.FavoriteSubscribed.route
+        BiliPaiNavKey.Subscriptions -> ScreenRoutes.Subscriptions.route
         is BiliPaiNavKey.FavoriteSearch ->
             "favorite_search?query=${encodeRouteValue(query)}&scope=${scope.name}&subscribed=$subscribed"
         is BiliPaiNavKey.LikedVideos -> if (mid > 0L) {
@@ -262,7 +263,8 @@ internal fun legacyRouteToBiliPaiNavKey(route: String?): BiliPaiNavKey {
             BiliPaiNavKey.FavoritePgc(cinema = false)
         routeBase == ScreenRoutes.Favorite.route && query["pgc"] == "cinema" ->
             BiliPaiNavKey.FavoritePgc(cinema = true)
-        normalized == "favorite_subscribed" -> BiliPaiNavKey.FavoriteSubscribed
+        normalized == ScreenRoutes.FavoriteSubscribed.route -> BiliPaiNavKey.FavoriteSubscribed
+        normalized == ScreenRoutes.Subscriptions.route -> BiliPaiNavKey.Subscriptions
         routeBase == "favorite_search" -> BiliPaiNavKey.FavoriteSearch(
             query = query["query"].orEmpty(),
             scope = com.android.purebilibili.data.model.response.FavoriteSearchScope.entries
@@ -516,6 +518,7 @@ internal fun isCardReturnTargetNavKey(key: BiliPaiNavKey): Boolean {
         BiliPaiNavKey.Favorite,
         is BiliPaiNavKey.FavoritePgc,
         BiliPaiNavKey.FavoriteSubscribed,
+        BiliPaiNavKey.Subscriptions,
         is BiliPaiNavKey.FavoriteSearch,
         is BiliPaiNavKey.LikedVideos,
         BiliPaiNavKey.WatchLater,

@@ -265,6 +265,11 @@ internal sealed interface BiliPaiNavKey : NavKey {
     }
 
     @Serializable
+    data object Subscriptions : BiliPaiNavKey {
+        override val routeBase: String = "subscriptions"
+    }
+
+    @Serializable
     data class FavoriteSearch(
         val query: String = "",
         val scope: FavoriteSearchScope = FavoriteSearchScope.CURRENT_FOLDER,

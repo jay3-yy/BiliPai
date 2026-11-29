@@ -43,6 +43,7 @@ internal enum class BiliPaiNavEntryContentRole {
     PERSONAL_RECAP,
     PERSONAL_RECAP_UPS,
     FAVORITE,
+    SUBSCRIPTIONS,
     LIKED_VIDEOS,
     WATCH_LATER,
     ONBOARDING,
@@ -138,6 +139,7 @@ internal fun resolveBiliPaiNavEntryContentRole(key: BiliPaiNavKey): BiliPaiNavEn
         BiliPaiNavKey.Favorite,
         is BiliPaiNavKey.FavoritePgc -> BiliPaiNavEntryContentRole.FAVORITE
         BiliPaiNavKey.FavoriteSubscribed -> BiliPaiNavEntryContentRole.FAVORITE
+        BiliPaiNavKey.Subscriptions -> BiliPaiNavEntryContentRole.SUBSCRIPTIONS
         is BiliPaiNavKey.FavoriteSearch -> BiliPaiNavEntryContentRole.FAVORITE
         is BiliPaiNavKey.LikedVideos -> BiliPaiNavEntryContentRole.LIKED_VIDEOS
         BiliPaiNavKey.WatchLater -> BiliPaiNavEntryContentRole.WATCH_LATER

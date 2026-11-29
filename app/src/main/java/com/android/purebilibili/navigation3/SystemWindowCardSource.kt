@@ -85,6 +85,7 @@ internal fun resolveSystemWindowCardIdentity(target: BiliPaiNavKey?): String? = 
     BiliPaiNavKey.Favorite -> "favorite"
     is BiliPaiNavKey.FavoritePgc -> "favorite_pgc_${target.cinema}"
     BiliPaiNavKey.FavoriteSubscribed -> "favorite_subscribed"
+    BiliPaiNavKey.Subscriptions -> "subscriptions"
     is BiliPaiNavKey.FavoriteSearch -> "favorite_search_${target.subscribed}"
     is BiliPaiNavKey.LikedVideos -> "liked_videos_${target.mid}_${target.isCoinArchive}"
     BiliPaiNavKey.WatchLater -> "watch_later"

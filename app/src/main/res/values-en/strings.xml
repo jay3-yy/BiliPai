@@ -115,6 +115,10 @@
     <string name="bottom_nav_profile_desc">Profile</string>
     <string name="bottom_nav_favorite">Saved</string>
     <string name="bottom_nav_favorite_desc">Favorites</string>
+    <string name="bottom_nav_favorite_subscribed">Collections</string>
+    <string name="bottom_nav_favorite_subscribed_desc">Subscribed collections</string>
+    <string name="bottom_nav_subscriptions">Feeds</string>
+    <string name="bottom_nav_subscriptions_desc">Subscriptions</string>
     <string name="bottom_nav_live">Live</string>
     <string name="bottom_nav_watch_later">Watch Later</string>
     <string name="bottom_nav_watch_later_desc">Watch Later</string>

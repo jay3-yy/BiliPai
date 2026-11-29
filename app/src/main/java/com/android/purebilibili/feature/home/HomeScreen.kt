@@ -1223,6 +1223,8 @@ internal fun HomeScreen(
             BottomNavItem.LISTEN_VIDEO -> Unit
             BottomNavItem.PROFILE -> onProfileClick()
             BottomNavItem.FAVORITE -> onFavoriteClick()
+            BottomNavItem.FAVORITE_SUBSCRIBED -> onFavoriteClick()
+            BottomNavItem.SUBSCRIPTIONS -> Unit
             BottomNavItem.LIVE -> onLiveListClick()
             BottomNavItem.WATCHLATER -> onWatchLaterClick()
             BottomNavItem.STORY -> onStoryClick()
