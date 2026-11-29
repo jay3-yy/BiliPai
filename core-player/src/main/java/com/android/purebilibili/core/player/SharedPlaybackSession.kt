@@ -13,7 +13,6 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
@@ -24,7 +23,6 @@ import androidx.media3.exoplayer.source.ConcatenatingMediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.MediaSession
-import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.player.dash.buildLocalDashManifest
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.repository.HistoryRepository
@@ -214,8 +212,6 @@ class SharedPlaybackSession(
 
     private fun createMediaSource(data: PlayUrlData, quality: Int, audioQuality: Int): PreparedSource {
         val upstream = PlaybackHttpDataSourceFactory.create(
-            context = appContext,
-            fallbackClient = NetworkModule.playbackOkHttpClient,
             headers = mapOf(
                 "Referer" to "https://www.bilibili.com/",
                 "User-Agent" to "Mozilla/5.0",

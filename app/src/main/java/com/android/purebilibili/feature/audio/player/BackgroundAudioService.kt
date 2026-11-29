@@ -110,12 +110,8 @@ class BackgroundAudioService : MediaLibraryService() {
                 }
             },
         )
-        val http = com.android.purebilibili.core.player.PlaybackHttpDataSourceFactory.create(
-            context = this,
-            fallbackClient = NetworkModule.okHttpClient,
-            headers = mapOf("Referer" to "https://www.bilibili.com/"),
-            customProxyEnabled = com.android.purebilibili.core.store.NetworkProxyStore.getSync().enabled,
-        )
+        val http = OkHttpDataSource.Factory(NetworkModule.okHttpClient)
+            .setDefaultRequestProperties(mapOf("Referer" to "https://www.bilibili.com/"))
         player = ExoPlayer.Builder(this,
             com.android.purebilibili.core.player.HiResCompatibleRenderersFactory(this)
                 .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))

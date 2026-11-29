@@ -40,7 +40,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -439,6 +438,18 @@ internal fun resolveTrackSelectionParametersWithoutVideo(
         .setMaxVideoSize(0, 0)
         .setAudioOffloadPreferences(offloadPreferences)
         .build()
+}
+
+internal fun shouldDisableAv1VideoImmediatelyOnBackground(
+    videoSampleMimeType: String?,
+    videoCodecs: String?,
+    isMiniMode: Boolean,
+    isPipActiveOrPending: Boolean,
+): Boolean {
+    if (isMiniMode || isPipActiveOrPending) return false
+    val isAv1Mime = videoSampleMimeType?.trim().equals("video/av01", ignoreCase = true)
+    val isAv1Codec = videoCodecs?.trim()?.startsWith("av01", ignoreCase = true) == true
+    return isAv1Mime || isAv1Codec
 }
 
 internal fun shouldPauseBackgroundBuffering(
@@ -1423,6 +1434,25 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 shouldKeepBackgroundAudio = false,
                 wasPlaybackActive = foregroundResumeIntent,
                 requestIdlePlaybackRelease = true
+            )
+            return
+        }
+
+        val activeVideoFormat = (currentPlayer as? ExoPlayer)?.videoFormat
+        if (shouldKeepBackgroundAudio &&
+            shouldDisableAv1VideoImmediatelyOnBackground(
+                videoSampleMimeType = activeVideoFormat?.sampleMimeType,
+                videoCodecs = activeVideoFormat?.codecs,
+                isMiniMode = isMiniMode,
+                isPipActiveOrPending = shouldKeepPlaybackForPipTransition(),
+            )
+        ) {
+            Logger.d(TAG, "🔋 后台 AV1 音频播放：立即禁用视频轨并释放 Surface，避免退后台硬解崩溃")
+            applyHeavyBackgroundVideoOptimization(
+                currentPlayer = currentPlayer,
+                shouldKeepBackgroundAudio = true,
+                wasPlaybackActive = foregroundResumeIntent,
+                requestIdlePlaybackRelease = false,
             )
             return
         }
@@ -2638,8 +2668,6 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
             )
             val upstreamFactory = PlaybackHttpDataSourceFactory.create(
-                context = context,
-                fallbackClient = NetworkModule.playbackOkHttpClient,
                 headers = headers,
             )
             val dataSourceFactory: DataSource.Factory =
@@ -2744,8 +2772,6 @@ class MiniPlayerManager private constructor(private val context: Context) :
             "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         )
         val upstreamFactory = PlaybackHttpDataSourceFactory.create(
-            context = context,
-            fallbackClient = NetworkModule.playbackOkHttpClient,
             headers = headers,
         )
         val dataSourceFactory: DataSource.Factory =

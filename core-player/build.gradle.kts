@@ -19,6 +19,11 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.11.1")
+    implementation("androidx.media3:media3-datasource-cronet:1.11.1") {
+        exclude(group = "org.chromium.net", module = "cronet-api")
+        exclude(group = "com.google.android.gms", module = "play-services-cronet")
+    }
+    implementation("org.chromium.net:cronet-bundled:500.1.0")
     api("androidx.media3:media3-session:1.11.1")
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.2")

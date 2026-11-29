@@ -393,18 +393,28 @@ private class PlayerViewportRefreshController(
         }
     }
 
-    fun schedule(mode: Int, width: Int, height: Int, videoWidth: Int, videoHeight: Int) {
+    fun schedule(
+        mode: Int,
+        width: Int,
+        height: Int,
+        videoWidth: Int,
+        videoHeight: Int,
+        force: Boolean = false,
+    ) {
         attachSurfaceObserverIfNeeded()
         val request = Request(mode, width, height, videoWidth, videoHeight, playerView.player)
-        if (requested == request && (pending != null || pendingPreDraw != null)) return
+        if (!force && requested == request && (pending != null || pendingPreDraw != null)) return
         // Pager callers may omit expected dimensions: do not cache those as a known
         // completed viewport, since their next request can represent a new View size.
-        if (completed == request && playerView.resizeMode == mode && !playerView.isLayoutRequested &&
+        if (!force && completed == request && playerView.resizeMode == mode && !playerView.isLayoutRequested &&
             width > 0 && height > 0 && !shouldRefreshMeasuredPlayerViewport(
                 width, height, playerView.width, playerView.height,
             )
         ) return
         cancelPending()
+        if (force) {
+            completed = null
+        }
         requested = request
         // A real mode change is applied immediately; same-mode recovery waits for layout.
         applyPlayerViewResizeMode(playerView, mode, forceRelayout = false)
@@ -501,11 +511,12 @@ internal fun schedulePlayerViewViewportRefresh(
     expectedHeight: Int = 0,
     videoWidth: Int = 0,
     videoHeight: Int = 0,
+    force: Boolean = false,
 ) {
     val tagId = com.android.purebilibili.R.id.video_player_viewport_refresh_controller
     val controller = playerView.getTag(tagId) as? PlayerViewportRefreshController
         ?: PlayerViewportRefreshController(playerView).also { playerView.setTag(tagId, it) }
-    controller.schedule(resizeMode, expectedWidth, expectedHeight, videoWidth, videoHeight)
+    controller.schedule(resizeMode, expectedWidth, expectedHeight, videoWidth, videoHeight, force)
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

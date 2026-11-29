@@ -60,10 +60,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.*
 import com.android.purebilibili.core.ui.components.AppButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
@@ -2898,9 +2896,7 @@ private fun VideoPageItem(
     )
     val danmakuInputVisible by viewModel.showDanmakuInputDialog.collectAsStateWithLifecycle()
     val commentInputVisible by viewModel.showCommentDialog.collectAsStateWithLifecycle()
-    // UP 预览 / 简介半屏打开时必须关掉页级 pointerInput。
-    // 父层 awaitFirstDown(requireUnconsumed=false) 会在整段单指滑动中占住手势循环，
-    // LazyVerticalGrid 收不到跟手滚动（评论半屏靠 playerGesturesEnabled=false 才正常）。
+    // 评论、预览和播放器菜单打开时暂停底层画面手势。
     val playerGesturesEnabled =
         commentExpansionTransform.playerGesturesEnabled &&
             !showCommentSheet && !subReplyState.visible && !showUpPreview &&
@@ -3086,6 +3082,7 @@ private fun VideoPageItem(
     var scale by remember(bvid) { mutableFloatStateOf(1f) }
     var panX by remember(bvid) { mutableFloatStateOf(0f) }
     var panY by remember(bvid) { mutableFloatStateOf(0f) }
+    val viewportZoomed by remember(bvid) { derivedStateOf { isPortraitViewportZoomed(scale) } }
 
     fun resetViewportTransform() {
         scale = 1f
@@ -3218,7 +3215,7 @@ private fun VideoPageItem(
                 longPressSpeedHintDismissed = false
                 showLongPressSpeedFeedback = true
             },
-            onToggleOverlay = onPortraitOverlayVisibleChange,
+            onToggleOverlay = { visible -> latestOnPortraitOverlayVisibleChange(visible) },
             onExitCleanScreen = { onPortraitCleanScreenChange(false) },
             onSeekCommitted = { newPos -> progressState = progressState.copy(current = newPos) },
             onSeekFeedback = { deltaSeconds ->
@@ -3397,27 +3394,6 @@ private fun VideoPageItem(
                 portraitPageWidthPx = size.width
                 portraitPageHeightPx = size.height
             }
-            .portraitPageGestures(
-                context = context,
-                bvid = bvid,
-                exoPlayer = exoPlayer,
-                danmakuManager = danmakuManager,
-                danmakuTapCoordinates = danmakuTapCoordinates,
-                isCurrentPage = isCurrentPage,
-                playerGesturesEnabled = playerGesturesEnabled,
-                seekGestureHapticPolicy = seekGestureHapticPolicy,
-                overlayVisibleState = latestPortraitOverlayVisible,
-                cleanScreenState = latestPortraitCleanScreen,
-                danmakuEnabledState = latestDanmakuEnabled,
-                doubleTapSeekEnabledState = latestDoubleTapSeekEnabled,
-                seekForwardSecondsState = latestSeekForwardSeconds,
-                seekBackwardSecondsState = latestSeekBackwardSeconds,
-                longPressSpeedState = latestLongPressSpeed,
-                currentAudioQualityState = latestCurrentAudioQuality,
-                progressDurationState = latestProgressDuration,
-                playerInteractionSettingsState = latestPlayerInteractionSettings,
-                callbacks = portraitGestureCallbacks,
-            )
     ) {
         // The portrait pager hides system bars for immersive playback. In that state the
         // visible status-bar inset becomes zero even though the camera cutout still occupies
@@ -3431,11 +3407,33 @@ private fun VideoPageItem(
             ).toDp()
         }
 
-        // Record only media siblings; controls consume this source outside the recording box.
+        // 画面手势只处理视频层的触点，控件层独立接收点击与拖动。
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (capturePortraitPage) portraitPageBackdrop.modifier else Modifier),
+                .then(if (capturePortraitPage) portraitPageBackdrop.modifier else Modifier)
+                .portraitPageGestures(
+                    context = context,
+                    bvid = bvid,
+                    exoPlayer = exoPlayer,
+                    danmakuManager = danmakuManager,
+                    danmakuTapCoordinates = danmakuTapCoordinates,
+                    isCurrentPage = isCurrentPage,
+                    playerGesturesEnabled = playerGesturesEnabled,
+                    viewportZoomed = viewportZoomed,
+                    seekGestureHapticPolicy = seekGestureHapticPolicy,
+                    overlayVisibleState = latestPortraitOverlayVisible,
+                    cleanScreenState = latestPortraitCleanScreen,
+                    danmakuEnabledState = latestDanmakuEnabled,
+                    doubleTapSeekEnabledState = latestDoubleTapSeekEnabled,
+                    seekForwardSecondsState = latestSeekForwardSeconds,
+                    seekBackwardSecondsState = latestSeekBackwardSeconds,
+                    longPressSpeedState = latestLongPressSpeed,
+                    currentAudioQualityState = latestCurrentAudioQuality,
+                    progressDurationState = latestProgressDuration,
+                    playerInteractionSettingsState = latestPlayerInteractionSettings,
+                    callbacks = portraitGestureCallbacks,
+                ),
         ) {
         val mediaLayerModifier = Modifier
             .fillMaxSize()
@@ -3637,8 +3635,9 @@ private fun VideoPageItem(
         } // media backdrop source
 
         PortraitZoomResetPill(
-            visible = isCurrentPage && !isInPipMode && scale > 1.01f,
-            scale = scale,
+            visible = isCurrentPage && viewportZoomed && portraitOverlayVisible &&
+                !portraitCleanScreen && !controlsOverlayOpen && !isInPipMode && !entryTransitionInProgress,
+            scale = { scale },
             onReset = {
                 portraitLockHaptic(HapticType.LIGHT)
                 resetViewportTransform()
@@ -3906,37 +3905,6 @@ private fun VideoPageItem(
                         )
                     }
                 }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = isCurrentPage && scale > 1.05f,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 104.dp),
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            AppButton(
-                onClick = {
-                    resetViewportTransform()
-                    onPortraitOverlayVisibleChange(true)
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.Black.copy(alpha = 0.6f),
-                    contentColor = Color.White
-                ),
-                shape = AppShapes.container(ContainerLevel.Floating)
-            ) {
-                AppIcon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = "还原画面"
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                AppText(
-                    text = "还原画面",
-                    fontWeight = FontWeight.Bold
-                )
             }
         }
 

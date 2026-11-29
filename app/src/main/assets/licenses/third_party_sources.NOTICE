@@ -336,3 +336,10 @@ AI bot comment detection
 Source: https://github.com/liyupi/dafeiyu-cleaner/tree/v1.4.0
 Copyright (c) 2026 大肥鱼消除计划 contributors
 MIT license text: app/src/main/assets/licenses/dafeiyu-cleaner.LICENSE.
+
+Cronet Bundled
+--------------
+Source: https://chromium.googlesource.com/chromium/src/+/refs/tags/155.0.8059.16/
+Google Maven artifact: org.chromium.net:cronet-bundled:500.1.0
+The library's distributed license text, including its bundled dependencies,
+is reproduced in cronet-bundled.LICENSE.

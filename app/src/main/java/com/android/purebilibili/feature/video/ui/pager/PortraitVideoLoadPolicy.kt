@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.player.PlaybackMediaCache
@@ -494,8 +493,6 @@ internal suspend fun prefetchPortraitPlaybackHead(
 internal fun buildPortraitCachedMediaSourceFactory(context: Context): DefaultMediaSourceFactory {
     val headers = buildPortraitPlaybackHttpHeaders()
     val upstreamFactory = com.android.purebilibili.core.player.PlaybackHttpDataSourceFactory.create(
-        context = context,
-        fallbackClient = NetworkModule.playbackOkHttpClient,
         headers = headers,
     )
     val dataSourceFactory: DataSource.Factory =

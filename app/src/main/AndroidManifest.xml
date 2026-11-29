@@ -87,6 +87,14 @@
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="31">
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- 播放使用随应用分发的 Cronet，关闭可能改用系统网络引擎的实验配置。 -->
+        <service
+            android:name="android.net.http.MetaDataHolder"
+            android:enabled="false"
+            android:exported="false"
+            tools:ignore="MissingClass">
+            <meta-data android:name="android.net.http.ReadHttpFlags" android:value="false" />
+        </service>
         <receiver android:name=".feature.widget.PlaybackWidgetProvider" android:exported="false"
             android:label="@string/playback_widget_name">
             <intent-filter>

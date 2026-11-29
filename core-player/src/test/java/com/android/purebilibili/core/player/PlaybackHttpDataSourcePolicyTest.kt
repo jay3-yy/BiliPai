@@ -2,116 +2,33 @@
 
 package com.android.purebilibili.core.player
 
-import androidx.media3.datasource.ByteArrayDataSource
-import androidx.media3.datasource.DataSource
-import org.junit.jupiter.api.Assertions.assertEquals
+import androidx.media3.datasource.DataSpec
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class PlaybackHttpDataSourcePolicyTest {
-
     @Test
-    fun `enables platform HttpEngine on Android 14 plus with S extension 7 and direct network`() {
+    fun `only secure CDN media GETs use the bundled transport`() {
         assertTrue(
-            shouldUsePlatformHttpEngine(
-                sdkInt = HTTP_ENGINE_MIN_SDK_INT,
-                sExtensionVersion = HTTP_ENGINE_MIN_S_EXTENSION_VERSION,
-                customProxyEnabled = false,
-                trustAllCertificates = false,
-                systemHttpProxyActive = false,
-            )
-        )
-    }
-
-    @Test
-    fun `falls back to OkHttp on older SDK, missing extension, proxy, or trust-all debug mode`() {
-        assertFalse(
-            shouldUsePlatformHttpEngine(
-                sdkInt = HTTP_ENGINE_MIN_SDK_INT - 1,
-                sExtensionVersion = HTTP_ENGINE_MIN_S_EXTENSION_VERSION,
-                customProxyEnabled = false,
-                trustAllCertificates = false,
-            )
-        )
-        assertFalse(
-            shouldUsePlatformHttpEngine(
-                sdkInt = HTTP_ENGINE_MIN_SDK_INT,
-                sExtensionVersion = HTTP_ENGINE_MIN_S_EXTENSION_VERSION - 1,
-                customProxyEnabled = false,
-                trustAllCertificates = false,
-            )
-        )
-        assertFalse(
-            shouldUsePlatformHttpEngine(
-                sdkInt = HTTP_ENGINE_MIN_SDK_INT,
-                sExtensionVersion = HTTP_ENGINE_MIN_S_EXTENSION_VERSION,
-                customProxyEnabled = true,
-                trustAllCertificates = false,
-            )
-        )
-        assertFalse(
-            shouldUsePlatformHttpEngine(
-                sdkInt = HTTP_ENGINE_MIN_SDK_INT,
-                sExtensionVersion = HTTP_ENGINE_MIN_S_EXTENSION_VERSION,
-                customProxyEnabled = false,
-                trustAllCertificates = false,
-                systemHttpProxyActive = true,
-            )
-        )
-        assertFalse(
-            shouldUsePlatformHttpEngine(
-                sdkInt = HTTP_ENGINE_MIN_SDK_INT,
-                sExtensionVersion = HTTP_ENGINE_MIN_S_EXTENSION_VERSION,
-                customProxyEnabled = false,
-                trustAllCertificates = true,
-            )
-        )
-    }
-
-    @Test
-    fun `extracts User-Agent case-insensitively while preserving remaining request headers`() {
-        val (ua, remaining) = splitHttpEngineHeaders(
-            mapOf(
-                "user-agent" to "BiliPai-Test/1.0",
-                "Referer" to "https://www.bilibili.com",
-                "Origin" to "https://www.bilibili.com",
-            )
-        )
-        assertEquals("BiliPai-Test/1.0", ua)
-        assertEquals(
-            mapOf(
-                "Referer" to "https://www.bilibili.com",
-                "Origin" to "https://www.bilibili.com",
+            canUsePlaybackHttp3(
+                "https", "media.bilivideo.com", DataSpec.HTTP_METHOD_GET, setOf("Range", "Referer"),
             ),
-            remaining,
         )
-
-        val (emptyUa, emptyRemaining) = splitHttpEngineHeaders(emptyMap())
-        assertNull(emptyUa)
-        assertTrue(emptyRemaining.isEmpty())
+        assertTrue(canUsePlaybackHttp3("https", "media.bilivideo.cn", DataSpec.HTTP_METHOD_GET, emptySet()))
+        assertFalse(canUsePlaybackHttp3("https", "bilivideo.com.example.org", DataSpec.HTTP_METHOD_GET, emptySet()))
+        assertFalse(canUsePlaybackHttp3("https", "api.bilibili.com", DataSpec.HTTP_METHOD_GET, emptySet()))
+        assertFalse(canUsePlaybackHttp3("http", "media.bilivideo.com", DataSpec.HTTP_METHOD_GET, emptySet()))
+        assertFalse(canUsePlaybackHttp3("https", "media.bilivideo.com", DataSpec.HTTP_METHOD_POST, emptySet()))
     }
 
     @Test
-    fun `deferred factory falls back before warm-up and switches to primary once ready`() {
-        val fallbackSource = ByteArrayDataSource(byteArrayOf(1))
-        val primarySource = ByteArrayDataSource(byteArrayOf(2))
-        var primaryReady = false
-        var allowPrimary = true
-        val factory = DeferredPrimaryDataSourceFactory(
-            primaryFactoryProvider = {
-                if (primaryReady) DataSource.Factory { primarySource } else null
-            },
-            fallbackFactory = DataSource.Factory { fallbackSource },
-            shouldUsePrimary = { allowPrimary },
-        )
-
-        assertSame(fallbackSource, factory.createDataSource())
-        primaryReady = true
-        assertSame(primarySource, factory.createDataSource())
-        allowPrimary = false
-        assertSame(fallbackSource, factory.createDataSource())
+    fun `credential headers keep requests on the existing OkHttp path`() {
+        for (name in listOf("cookie", "Authorization", "Proxy-Authorization", "x-bilipai-force-cookie")) {
+            assertFalse(
+                canUsePlaybackHttp3("https", "media.bilivideo.com", DataSpec.HTTP_METHOD_GET, setOf(name)),
+                name,
+            )
+        }
     }
 }

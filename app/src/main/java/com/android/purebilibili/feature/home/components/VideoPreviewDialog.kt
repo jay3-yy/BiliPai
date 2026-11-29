@@ -402,8 +402,6 @@ fun DisposableVideoPlayer(
     val currentOnFirstFrame by androidx.compose.runtime.rememberUpdatedState(onFirstFrame)
     val player = remember(context, url) {
         val upstream = com.android.purebilibili.core.player.PlaybackHttpDataSourceFactory.create(
-            context = context,
-            fallbackClient = com.android.purebilibili.core.network.NetworkModule.playbackOkHttpClient,
             headers = mapOf("Referer" to "https://www.bilibili.com/", "User-Agent" to "Mozilla/5.0"),
         )
         ExoPlayer.Builder(context)

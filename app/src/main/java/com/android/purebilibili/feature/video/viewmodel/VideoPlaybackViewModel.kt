@@ -2748,6 +2748,19 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 fallbackFromPremiumAudioPlaybackError()
                 return
             }
+            if (
+                com.android.purebilibili.core.player.isDecoderLikeFailure(
+                    errorMessage = error.message,
+                    causeClassName = error.cause?.javaClass?.name,
+                    errorCode = error.errorCode,
+                )
+            ) {
+                Logger.w(
+                    "PlayerVM",
+                    "Decoder error (${error.errorCodeName}), skipping CDN fallback so safe codec fallback can run"
+                )
+                return
+            }
             recordCurrentCdnHealthEvent(CdnHealthEvent.PLAYER_ERROR)
             fallbackFromCdnRewrite(reason = "player_error")
         }
@@ -4734,6 +4747,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     /**
      * 解码类错误时按用户的次选编码重试，次选不可用或再次失败时再使用 AVC。
      */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun retryWithCodecFallback() {
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: run {
             retry()
@@ -4748,10 +4762,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 isPlaying = player.isPlaying
             )
         } ?: true
+        val activeVideoFormat = exoPlayer?.videoFormat
         val failedCodec = resolvePlaybackVideoCodec(
             videoUrl = current.playUrl,
             cachedDashVideos = current.cachedDashVideos
-        ) ?: normalizeCodecFamilyKey(_videoCodecPreference.value)
+        ) ?: normalizeCodecFamilyKey(activeVideoFormat?.codecs)
+            ?: normalizeCodecFamilyKey(activeVideoFormat?.sampleMimeType?.substringAfter('/'))
+            ?: normalizeCodecFamilyKey(_videoCodecPreference.value)
         val sessionBlockedCodecs = playbackSessionStore.state.value.blockedVideoCodecs
         val secondaryCodecPreference = appContext?.let { context ->
             com.android.purebilibili.core.store.SettingsManager.getVideoSecondCodecSync(context)
@@ -4777,6 +4794,16 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         PlaybackCooldownManager.clearForVideo(bvid)
         PlayUrlCache.invalidate(bvid, current.info.cid)
         playbackSessionStore.clearCurrentMedia()
+        // 先安全停止异常的解码器实例，避免在后台无有效 Surface 时带着损坏状态继续切换流。
+        exoPlayer?.let { player ->
+            if (player.playerError != null) {
+                val isInPip = appContext?.let { MiniPlayerManager.getInstance(it).isSystemPipActive } == true
+                if (BackgroundManager.isInBackground && !isInPip) {
+                    player.clearVideoSurface()
+                }
+                player.stop()
+            }
+        }
         Logger.w(
             "PlayerVM",
             "Codec fallback: ${failedCodec ?: "unknown"} -> $fallbackCodec, reason=decoder_error"

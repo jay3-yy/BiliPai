@@ -8,5 +8,5 @@ internal fun decidePlayerErrorRecovery(errorCode: Int, hasCdnAlternatives: Boole
     com.android.purebilibili.core.player.decidePlayerErrorRecovery(errorCode, hasCdnAlternatives, retryCount, maxRetries,
         cdnSwitchCount, maxCdnSwitches, isDecoderLikeFailure, isPremiumAudioFailure)
 internal fun isNetworkPlaybackError(errorCode: Int) = com.android.purebilibili.core.player.isNetworkPlaybackError(errorCode)
-internal fun isDecoderLikeFailure(errorMessage: String?, causeClassName: String?) =
-    com.android.purebilibili.core.player.isDecoderLikeFailure(errorMessage, causeClassName)
+internal fun isDecoderLikeFailure(errorMessage: String?, causeClassName: String?, errorCode: Int = 0) =
+    com.android.purebilibili.core.player.isDecoderLikeFailure(errorMessage, causeClassName, errorCode)

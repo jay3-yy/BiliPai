@@ -1839,4 +1839,11 @@ internal fun rebindPlayerSurfaceIfNeeded(
             player.setVideoSurfaceView(videoSurface)
         }
     }
+    com.android.purebilibili.feature.video.ui.components.schedulePlayerViewViewportRefresh(
+        playerView = playerView,
+        resizeMode = playerView.resizeMode,
+        videoWidth = player.videoSize.width,
+        videoHeight = player.videoSize.height,
+        force = true,
+    )
 }

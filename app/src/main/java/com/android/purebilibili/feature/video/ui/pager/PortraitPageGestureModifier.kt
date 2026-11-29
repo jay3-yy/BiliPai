@@ -65,6 +65,7 @@ internal fun Modifier.portraitPageGestures(
     danmakuTapCoordinates: State<LayoutCoordinates?>,
     isCurrentPage: Boolean,
     playerGesturesEnabled: Boolean,
+    viewportZoomed: Boolean,
     seekGestureHapticPolicy: SeekTickHapticPolicy,
     overlayVisibleState: State<Boolean>,
     cleanScreenState: State<Boolean>,
@@ -95,7 +96,7 @@ internal fun Modifier.portraitPageGestures(
                 if (pressedCount < 2) {
                     if (observedMultiTouch) break
                     val currentScale = callbacks.getScale()
-                    if (currentScale > 1.01f) {
+                    if (isPortraitViewportZoomed(currentScale)) {
                         val change = event.changes.firstOrNull { it.pressed } ?: continue
                         val delta = change.position - change.previousPosition
                         if (delta != Offset.Zero) {
@@ -167,7 +168,7 @@ internal fun Modifier.portraitPageGestures(
             doubleTapSlopPx = ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat(),
             captureSingleTap = { offset ->
                 if (playerGesturesEnabled && isCurrentPage && danmakuEnabledState.value && !cleanScreenState.value &&
-                    shouldHandlePortraitTapGesture(scale = callbacks.getScale())
+                    !isPortraitViewportZoomed(callbacks.getScale())
                 ) danmakuManager.captureTap(danmakuTapCoordinates.value, offset) else null
             },
             onPressEnd = {
@@ -179,7 +180,7 @@ internal fun Modifier.portraitPageGestures(
                 if (!playerGesturesEnabled || !isCurrentPage) return@detectPlayerTapGestures
                 if (cleanScreenState.value) {
                     callbacks.onExitCleanScreen()
-                } else if (shouldHandlePortraitTapGesture(scale = callbacks.getScale())) {
+                } else {
                     callbacks.onToggleOverlay(
                         resolvePortraitOverlayVisibilityAfterTap(overlayVisibleState.value)
                     )
@@ -189,7 +190,7 @@ internal fun Modifier.portraitPageGestures(
                 if (!playerGesturesEnabled || !isCurrentPage) {
                     return@detectPlayerTapGestures
                 }
-                if (!shouldHandlePortraitTapGesture(scale = callbacks.getScale())) {
+                if (isPortraitViewportZoomed(callbacks.getScale())) {
                     callbacks.triggerLockHaptic(HapticType.LIGHT)
                     callbacks.resetViewportTransform()
                     return@detectPlayerTapGestures
@@ -251,8 +252,8 @@ internal fun Modifier.portraitPageGestures(
             },
         )
     }
-    .pointerInput(bvid, exoPlayer, isCurrentPage, playerGesturesEnabled) {
-        if (!isCurrentPage || !playerGesturesEnabled) return@pointerInput
+    .pointerInput(bvid, exoPlayer, isCurrentPage, playerGesturesEnabled, viewportZoomed) {
+        if (!isCurrentPage || !playerGesturesEnabled || viewportZoomed) return@pointerInput
         var totalDragDistanceX = 0f
         try {
             detectHorizontalDragGestures(

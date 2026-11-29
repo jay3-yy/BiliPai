@@ -1314,8 +1314,6 @@ class VideoPlaybackUseCase(
             "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         )
         val upstreamFactory = com.android.purebilibili.core.player.PlaybackHttpDataSourceFactory.create(
-            context = appContext ?: NetworkModule.appContext,
-            fallbackClient = NetworkModule.playbackOkHttpClient,
             headers = headers,
         )
         val dataSourceFactory = buildCachedPlaybackDataSourceFactory(upstreamFactory, cdnCacheKeysByUrl)
@@ -1343,8 +1341,6 @@ class VideoPlaybackUseCase(
             "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         )
         val upstreamFactory = com.android.purebilibili.core.player.PlaybackHttpDataSourceFactory.create(
-            context = appContext ?: NetworkModule.appContext,
-            fallbackClient = NetworkModule.playbackOkHttpClient,
             headers = headers,
         )
         val dataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(

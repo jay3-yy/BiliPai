@@ -77,16 +77,6 @@ class PortraitPagerSwitchPolicyTest {
     }
 
     @Test
-    fun shouldHandlePortraitTapGesture_disablesTapWhenZoomed() {
-        assertFalse(
-            shouldHandlePortraitTapGesture(scale = 1.1f)
-        )
-        assertTrue(
-            shouldHandlePortraitTapGesture(scale = 1f)
-        )
-    }
-
-    @Test
     fun shouldEnablePortraitPagerUserScroll_blocksWhenCommentOverlayActive() {
         assertFalse(
             shouldEnablePortraitPagerUserScroll(

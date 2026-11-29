@@ -106,19 +106,17 @@ internal fun shouldShowPortraitPauseIcon(
 }
 
 internal fun shouldHandlePortraitSeekGesture(scale: Float): Boolean {
-    return scale <= 1.01f
+    return !isPortraitViewportZoomed(scale)
 }
 
-internal fun shouldHandlePortraitTapGesture(scale: Float): Boolean {
-    return scale <= 1.01f
-}
+internal fun isPortraitViewportZoomed(scale: Float): Boolean = scale > 1.01f
 
 internal fun shouldEnablePortraitPagerUserScroll(
     scale: Float,
     commentOverlayActive: Boolean,
     upPreviewActive: Boolean
 ): Boolean {
-    return shouldHandlePortraitTapGesture(scale = scale) &&
+    return !isPortraitViewportZoomed(scale) &&
         !commentOverlayActive &&
         !upPreviewActive
 }
@@ -136,7 +134,7 @@ internal fun shouldBlockPortraitPagerScrollForCommentOverlay(
 }
 
 internal fun shouldHandlePortraitLongPressGesture(scale: Float): Boolean {
-    return scale <= 1.01f
+    return !isPortraitViewportZoomed(scale)
 }
 
 internal fun shouldRestorePortraitLongPressSpeed(

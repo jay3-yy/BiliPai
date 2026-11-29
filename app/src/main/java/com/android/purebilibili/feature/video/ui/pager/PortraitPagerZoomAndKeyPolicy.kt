@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -77,12 +81,12 @@ internal fun <K, V> trimPortraitMetadataMap(
 }
 
 /**
- * 画面处于放大状态时展示的轻量复位入口，避免用户锁在放大态误以为无法上下滑切页。
+ * 放大时随控件一起显示的画面复位入口。
  */
 @Composable
 internal fun PortraitZoomResetPill(
     visible: Boolean,
-    scale: Float,
+    scale: () -> Float,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -94,7 +98,8 @@ internal fun PortraitZoomResetPill(
             .statusBarsPadding()
             .padding(top = 56.dp),
     ) {
-        val percent = (scale * 100f).toInt().coerceAtLeast(100)
+        val currentScale by rememberUpdatedState(scale)
+        val percent by remember { derivedStateOf { (currentScale() * 100f).toInt().coerceAtLeast(100) } }
         AppText(
             text = "${percent}% · 点击或双击恢复",
             color = Color.White,

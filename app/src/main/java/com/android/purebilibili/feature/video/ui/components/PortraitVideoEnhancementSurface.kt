@@ -232,6 +232,7 @@ internal fun PortraitVideoEnhancementSurface(
                     val view = if (preferTexture) LayoutInflater.from(ctx)
                         .inflate(R.layout.view_player_texture, null, false) as PlayerView else PlayerView(ctx)
                     view.apply {
+                        setEnableComposeSurfaceSyncWorkaround(true)
                         session.nativeFirstFrame = false
                         session.nativeView = this
                         latestViewChanged(this)
@@ -255,8 +256,6 @@ internal fun PortraitVideoEnhancementSurface(
                     schedulePlayerViewViewportRefresh(
                         playerView = view,
                         resizeMode = resizeMode,
-                        expectedWidth = view.width,
-                        expectedHeight = view.height,
                         videoWidth = session.videoSize.width,
                         videoHeight = session.videoSize.height,
                     )

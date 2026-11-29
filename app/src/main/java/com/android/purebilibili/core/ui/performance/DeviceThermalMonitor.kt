@@ -9,7 +9,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.android.purebilibili.core.coroutines.AppScope
-import com.android.purebilibili.core.player.PlaybackHttpDataSourceFactory
 import com.android.purebilibili.core.ui.adaptive.DeviceThermalBudgetState
 import com.android.purebilibili.core.ui.adaptive.ThermalHeadroomThresholds
 import com.android.purebilibili.core.ui.adaptive.resolveDeviceThermalTier
@@ -50,9 +49,6 @@ internal object DeviceThermalMonitor {
     fun ensureStarted(context: Context) {
         if (!started.compareAndSet(false, true)) return
         val appContext = context.applicationContext
-        AppScope.ioScope.launch {
-            PlaybackHttpDataSourceFactory.warmUpAsync(appContext)
-        }
         val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
 
         lateinit var refreshAsync: () -> Unit

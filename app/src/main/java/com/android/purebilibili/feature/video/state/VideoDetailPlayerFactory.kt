@@ -6,11 +6,9 @@ import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.AudioAttributes
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.android.purebilibili.core.lifecycle.PendingResource
-import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.player.HiResCompatibleRenderersFactory
 import com.android.purebilibili.core.player.PlaybackHttpDataSourceFactory
 import com.android.purebilibili.core.player.PlaybackMediaCache
@@ -33,8 +31,6 @@ internal fun createVideoDetailPlayer(context: Context): ExoPlayer {
         "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
     )
     val upstreamFactory = PlaybackHttpDataSourceFactory.create(
-        context = context,
-        fallbackClient = NetworkModule.playbackOkHttpClient,
         headers = headers,
     )
     val dataSourceFactory: DataSource.Factory =

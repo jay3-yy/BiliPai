@@ -49,10 +49,23 @@ fun isNetworkPlaybackError(errorCode: Int): Boolean {
     )
 }
 
+fun isDecoderErrorCode(errorCode: Int): Boolean {
+    return errorCode in listOf(
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
+    )
+}
+
 fun isDecoderLikeFailure(
     errorMessage: String?,
-    causeClassName: String?
+    causeClassName: String?,
+    errorCode: Int = 0,
 ): Boolean {
+    if (isDecoderErrorCode(errorCode)) return true
     val message = errorMessage.orEmpty().lowercase()
     val cause = causeClassName.orEmpty().lowercase()
     return message.contains("decoder") ||

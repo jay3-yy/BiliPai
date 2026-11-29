@@ -1509,7 +1509,8 @@ fun rememberVideoPlayerState(
                     maxCdnSwitches = maxCdnSwitches,
                     isDecoderLikeFailure = isDecoderLikeFailure(
                         errorMessage = error.message,
-                        causeClassName = causeName
+                        causeClassName = causeName,
+                        errorCode = error.errorCode,
                     ),
                     isPremiumAudioFailure = isPremiumAudioFailure
                 )
@@ -1656,27 +1657,28 @@ fun rememberVideoPlayerState(
         }
     }
 
-    // 玻璃与原生路径共用：活跃会话提前绑定并允许暂停准备，入场只约束正式播放。
-    // 先绑定再开放准备许可，保证缓冲使用当前播放器。
-    SideEffect {
-        viewModel.setRelatedPublicationAllowed(relatedPublicationAllowed)
-    }
-    DisposableEffect(viewModel) {
-        onDispose { viewModel.setRelatedPublicationAllowed(true) }
-    }
-    DisposableEffect(viewModel, player, entryTransitionFinished, playbackSessionActive) {
+    // 先绑定当前播放器，再让活跃会话暂停准备媒体。
+    DisposableEffect(viewModel, player, playbackSessionActive) {
         if (playbackSessionActive) {
             viewModel.attachPlayer(player)
         }
         viewModel.setPlaybackPreparationAllowed(playbackSessionActive)
-        viewModel.setPlaybackStartAllowed(playbackSessionActive && entryTransitionFinished)
         if (!playbackSessionActive && !miniPlayerManager.isPlayerManaged(player)) {
             viewModel.cancelPendingVideoLoad()
         }
         onDispose { }
     }
+    SideEffect {
+        viewModel.setRelatedPublicationAllowed(relatedPublicationAllowed)
+        viewModel.setPlaybackStartAllowed(playbackSessionActive && entryTransitionFinished)
+    }
+    DisposableEffect(viewModel) {
+        onDispose { viewModel.setRelatedPublicationAllowed(true) }
+    }
 
+    // 入场完成只放行已有的准备任务。切换媒体或重建播放器时才重新校正会话。
     LaunchedEffect(
+        viewModel,
         player,
         bvid,
         cid,
@@ -1684,9 +1686,6 @@ fun rememberVideoPlayerState(
         fallbackResumePositionMs,
         linkStartPositionMs,
         playbackSessionActive,
-        // A retained detail can recreate its player before the entry gate opens. Reconcile again
-        // after attachPlayer runs; otherwise the cached restore targets the released instance.
-        entryTransitionFinished,
     ) {
         if (!playbackSessionActive) {
             Logger.d("VideoPlayerState", "Back preview keeps UI only; skip playback session: request=$bvid/$cid")
@@ -1715,7 +1714,7 @@ fun rememberVideoPlayerState(
         }
         Logger.d(
             "VideoPlayerState",
-            "SUB_DBG attach player + decide restore/load: request=$bvid/$cid, reuse=$reuseFromMiniPlayerAtEntry, entryFinished=$entryTransitionFinished"
+            "SUB_DBG attach player + decide restore/load: request=$bvid/$cid, reuse=$reuseFromMiniPlayerAtEntry"
         )
 
         // 2️⃣ 尝试从缓存恢复 UI 状态 (仅当复用播放器时)
@@ -1750,7 +1749,7 @@ fun rememberVideoPlayerState(
         // loadVideo 内部会保留已恢复的 Success UI，只恢复健康 player，失效时才重新 prepare。
         Logger.w(
             "VideoReturnTrace",
-            "player state reconciles load: $bvid/$cid, cachedUiRestored=$restored, entryFinished=$entryTransitionFinished"
+            "player state reconciles load: $bvid/$cid, cachedUiRestored=$restored"
         )
         com.android.purebilibili.core.util.Logger.d("VideoPlayerState", "SUB_DBG call loadVideo: request=$bvid/$cid")
         viewModel.loadVideo(
