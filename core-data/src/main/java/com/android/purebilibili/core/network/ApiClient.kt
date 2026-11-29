@@ -3275,12 +3275,11 @@ object NetworkModule {
         kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
     )
 
-    private val coreWarmupHosts = listOf(
+    private val homeWarmupHosts = listOf(
         "api.bilibili.com",
         "i0.hdslb.com",
         "i1.hdslb.com",
         "app.bilibili.com",
-        "api.live.bilibili.com",
     )
 
     fun init(context: Context, config: CoreNetworkConfig = CoreNetworkConfig()) {
@@ -3350,10 +3349,10 @@ object NetworkModule {
     }
 
     /** 冷启动异步预解析高频 B 站域名，减少首屏接口与封面首次建连 DNS 阻塞。 */
-    suspend fun prewarmCoreHosts() = coroutineScope {
+    suspend fun prewarmHomeHosts() = coroutineScope {
         if (!firstDnsNetworkAvailable.await()) return@coroutineScope
         val dns = okHttpClient.dns
-        coreWarmupHosts.forEach { host ->
+        homeWarmupHosts.forEach { host ->
             launch(Dispatchers.IO) {
                 runCatching { dns.lookup(host) }
             }

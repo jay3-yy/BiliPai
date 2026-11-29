@@ -12,7 +12,6 @@ class SplashExitAnimationSpecTest {
         assertEquals(220f, splashExitTranslateYDp(), 0.001f)
         assertEquals(1.12f, splashExitScaleEnd(), 0.001f)
         assertEquals(24f, splashExitBlurRadiusEnd(), 0.001f)
-        assertEquals(1000L, splashMaxKeepOnScreenMs())
     }
 
     @Test

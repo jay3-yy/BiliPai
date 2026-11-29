@@ -50,7 +50,7 @@ class HomeFeedScrollStatePersistenceStructureTest {
         val pageSource = loadSource("app/src/main/java/com/android/purebilibili/feature/home/HomeCategoryPage.kt")
         val pageCallSource = screenSource
             .substringAfter("HomeCategoryPageContent(")
-            .substringBefore("firstGridItemModifier = Modifier")
+            .substringBefore("firstGridItemModifier =")
         val pageFunctionSource = pageSource
             .substringAfter("internal fun HomeCategoryPageContent(")
             .substringBefore("@Composable\nprivate fun PopularSubCategorySegmentedControl")

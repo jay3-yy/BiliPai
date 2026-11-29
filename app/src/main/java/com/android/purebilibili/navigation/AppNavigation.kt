@@ -460,6 +460,8 @@ fun AppNavigation(
     pendingVideoId: String? = null,
     pendingShortcutRoute: String? = null,
     pendingNavigationRoute: String? = null,
+    explicitStartupNavigation: Boolean = false,
+    resolvingExternalLink: Boolean = false,
     pendingAppShortcutNavIndex: Int? = null,
     onPendingVideoIdConsumed: (String) -> Unit = {},
     onPendingShortcutRouteConsumed: (String) -> Unit = {},
@@ -676,12 +678,15 @@ fun AppNavigation(
     val resolvedAppNavigationSettings by navigationSettingsFlow
         .collectAsStateWithLifecycle(initialValue = null)
     val appNavigationSettings = resolvedAppNavigationSettings ?: return
-    val cachedPortraitStartupRoute = remember(context) {
-        SettingsManager.getCachedLaunchToPortraitFeedOnStartup(context)
+    val applyPortraitStartupPreference = !explicitStartupNavigation && initialVideoRoute == null
+    val cachedPortraitStartupRoute = remember(context, applyPortraitStartupPreference) {
+        if (applyPortraitStartupPreference) SettingsManager.getCachedLaunchToPortraitFeedOnStartup(context)
+        else false
     }
     val resolvedPortraitStartupRoute by produceState<Boolean?>(
         initialValue = cachedPortraitStartupRoute,
         key1 = context,
+        key2 = applyPortraitStartupPreference,
     ) {
         if (value == null) {
             value = try {
@@ -703,10 +708,11 @@ fun AppNavigation(
         (hostActivity as? com.android.purebilibili.feature.video.VideoActivity)?.hasOfficialCardSession == true
     }
     val nonVideoWindowEntry = windowInitialKey != null && windowInitialKey !is BiliPaiNavKey.VideoDetail
+    val hasPendingExternalNavigation = resolvingExternalLink || pendingVideoId != null ||
+        pendingShortcutRoute != null || pendingNavigationRoute != null || initialSearchKeyword != null
     val memoryRecovery = com.android.purebilibili.navigation3.rememberFairMemoryNavigationRecovery(
         context = context,
-        explicitEntry = pendingVideoId != null || pendingShortcutRoute != null ||
-            pendingNavigationRoute != null || initialSearchKeyword != null || nonVideoWindowEntry,
+        explicitEntry = explicitStartupNavigation || hasPendingExternalNavigation || nonVideoWindowEntry,
         expectedVideoBvid = (windowInitialKey as? BiliPaiNavKey.VideoDetail)?.bvid,
     ) ?: return
     val recoveredNavigation = memoryRecovery.snapshot?.navigation
@@ -842,7 +848,7 @@ fun AppNavigation(
             messagePageOpen = currentRoute == ScreenRoutes.Inbox.route ||
                 currentRoute?.startsWith("chat/") == true ||
                 currentRoute?.startsWith("message/") == true,
-            enabled = !isInPipMode,
+            enabled = !isInPipMode && !hasPendingExternalNavigation,
         )
         var previousOrientationDestination by remember { mutableStateOf(currentNavigation3Key) }
         LaunchedEffect(currentNavigation3Key) {
@@ -3331,8 +3337,7 @@ fun AppNavigation(
                     !foregroundSettling && !deferGlobalWallpaperPalette && !mainBottomPagerState.isNavigating &&
                     !isInPipMode && miniPlayerManager?.isPlaying != true &&
                     miniPlayerManager?.isMiniMode != true &&
-                    pendingVideoId == null && pendingShortcutRoute == null && pendingNavigationRoute == null &&
-                    initialSearchKeyword == null,
+                    !hasPendingExternalNavigation,
             )
             fun markNavigation3VideoReturnBeforeBackAction(targetKey: BiliPaiNavKey?) {
                 val fromRoute = navigation3BackStack.lastOrNull()?.toLegacyRoute()
@@ -4185,7 +4190,7 @@ fun AppNavigation(
                         globalHazeState = mainHazeState,
                         // 保留首页布局供卡片落位，过渡结束后再恢复 Pager/锚点及业务工作。
                         // 玻璃与原生材质共用活跃门控，不改变各自布局和视觉参数。
-                        isTopLevelActive = isBottomPagerPageActive &&
+                        isTopLevelActive = isBottomPagerPageActive && !hasPendingExternalNavigation &&
                             currentNavigation3Key == BiliPaiNavKey.MainHost &&
                             currentBottomNavItem == BottomNavItem.HOME,
                         pageOnScreen = feedPaneVisible && currentNavigation3Key == BiliPaiNavKey.MainHost &&

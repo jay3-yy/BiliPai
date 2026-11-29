@@ -1,5 +1,6 @@
 package com.android.purebilibili
 
+import android.content.Intent
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,7 +42,6 @@ class StartupSplashPolicyTest {
 
     @Test
     fun customSplashExit_exitsQuicklyAfterNativeSplash() {
-        assertEquals(600L, customSplashHoldDurationMs())
         assertEquals(700, customSplashFadeDurationMs())
         assertTrue(customSplashFadeDurationMs() < 1000)
     }
@@ -134,17 +134,13 @@ class StartupSplashPolicyTest {
     }
 
     @Test
-    fun systemSplashPreloadHold_runsForEveryColdStartEvenWithoutOptionalIcon() {
-        assertTrue(
-            shouldKeepSystemSplashForPreload(
-                runColdStartSplash = true
-            )
-        )
-        assertFalse(
-            shouldKeepSystemSplashForPreload(
-                runColdStartSplash = false
-            )
-        )
+    fun launcherAndExternalTargetsHaveDifferentStartupPriority() {
+        assertFalse(isExplicitNavigationEntry(Intent.ACTION_MAIN, false, false, false))
+        assertTrue(isExplicitNavigationEntry(Intent.ACTION_MAIN, false, false, true))
+        assertTrue(isExplicitNavigationEntry(Intent.ACTION_VIEW, true, false, false))
+        assertTrue(isExplicitNavigationEntry(Intent.ACTION_SEND, false, true, false))
+        assertFalse(isExplicitNavigationEntry(Intent.ACTION_VIEW, false, false, false))
+        assertFalse(isExplicitNavigationEntry(Intent.ACTION_SEND, false, false, false))
     }
 
     @Test

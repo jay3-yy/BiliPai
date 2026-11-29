@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.graphicsLayer
@@ -212,6 +213,8 @@ val LocalHomeFeedScrollInProgress = compositionLocalOf { mutableStateOf(false) }
 
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)
+internal val LocalOnHomeFirstCardDrawn = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 internal fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
@@ -285,6 +288,20 @@ internal fun HomeScreen(
 ) {
     if (!rememberHomeMemoryRecoveryReady(viewModel)) return
     com.android.purebilibili.core.performance.PerformanceScreenProbe("home")
+    val onFirstCardDrawn = LocalOnHomeFirstCardDrawn.current
+    val homeHostView = androidx.compose.ui.platform.LocalView.current
+    val reportFirstCardDraw = remember(homeHostView, onFirstCardDrawn) {
+        if (onFirstCardDrawn == null) Modifier else {
+            var dispatched = false
+            Modifier.drawWithContent {
+                drawContent()
+                if (!dispatched) {
+                    dispatched = true
+                    homeHostView.post { onFirstCardDrawn() }
+                }
+            }
+        }
+    }
     val pendingMemoryRecovery by viewModel.pendingMemoryRecovery.collectAsStateWithLifecycle()
     val feedNavigation = rememberHomeFeedNavigationCallbacks(onVideoClick, onSpaceClick, onLiveClick)
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
@@ -671,6 +688,12 @@ internal fun HomeScreen(
     }
     // 普通返回也先绘制保留列表。落位后再收取新列表和恢复封面请求；
     // 玻璃、MD3、Miuix 共用这个许可，滚动位置和实际曝光继续独立维护。
+    val activeFeedCategory = if (isTopLevelActive && pageOnScreen) {
+        (topTabEntries.getOrNull(pagerState.currentPage) as? HomeTopTabEntry.Category)?.category
+    } else null
+    LaunchedEffect(viewModel, activeFeedCategory) {
+        activeFeedCategory?.let(viewModel::activateHomeFeed)
+    }
     val homeNavigationReady = isTopLevelActive && LocalAppNavigationEntranceReady.current.value
     val homeFeedUpdatesAllowed = homeNavigationReady &&
         !isReturningFromVideoDetail &&
@@ -1569,8 +1592,12 @@ internal fun HomeScreen(
         ) == VideoDetailPresentationMode.COMPANION_PANE
     )
     val latestOnCompanionVideoClick by rememberUpdatedState(onCompanionVideoClick)
+    val prewarmStartupVideo: suspend (VideoItem) -> Unit = remember(viewModel) {
+        viewModel::prewarmFirstVisibleVideo
+    }
     //  包装 onVideoClick：点击视频时先隐藏底栏再导航
     val wrappedOnVideoClick: (HomeVideoClickRequest) -> Unit = remember(
+        viewModel,
         feedNavigation,
         currentCategory,
         popularSubCategory,
@@ -1581,6 +1608,7 @@ internal fun HomeScreen(
             // 上一次详情转场未落位时忽略新的卡片点击：并发的第二次导航会让共享元素
             // 注册表在第一场转场中途重新协商，旧卡标题/作者会短暂跳变成新卡内容。
             if (returnState.videoNavigationInProgress) return@homeClick
+            viewModel.onHomeStartupVideoSelected(request.bvid, request.cid, request.episodeId)
             if (request.episodeId > 0L ||
                 (request.dynamicId.isNotBlank() && !request.bvid.startsWith("BV", ignoreCase = true))) {
                 feedNavigation.onVideoClick(request)
@@ -1999,7 +2027,10 @@ internal fun HomeScreen(
                                             WindowInsets.navigationBarsIgnoringVisibility
                                                 .asPaddingValues().calculateBottomPadding() + AppSpacingTokens.Small
                                         } else homeListBottomPadding,
-                                        onVideoClick = onPartitionVideoClick,
+                                        onVideoClick = { video ->
+                                            viewModel.onHomeStartupVideoSelected(video.bvid, video.cid, video.episodeId)
+                                            onPartitionVideoClick(video)
+                                        },
                                         onBangumiClick = onBangumiClick,
                                         onBangumiSeasonClick = onBangumiSeasonClick,
                                         listState = partitionListState,
@@ -2473,6 +2504,11 @@ internal fun HomeScreen(
                                          coverRequestSpec = homeCoverRequestSpec,
                                          coverPreloadAllowed = pageWork.runActiveWork && homeCoverPreloadAllowed && !foregroundSettling,
                                          coverPreloadAheadCount = preloadAheadCount,
+                                         prewarmStartupVideo = prewarmStartupVideo.takeIf {
+                                             pageWork.runActiveWork && pageOnScreen && homeFeedWorkAllowed &&
+                                                 homeVisualWorkActive && homeFeedUnobscured &&
+                                                 !foregroundSettling && !isDataSaverActive
+                                         },
                                          onVideoClick = wrappedOnVideoClick,
                                          onUpClick = onHomeFeedUpClick,
                                          onLiveClick = onLiveClickCallback,
@@ -2562,7 +2598,7 @@ internal fun HomeScreen(
                                          onTodayWatchUndoVideo = onTodayWatchUndoVideo,
                                          onTodayWatchUndoKeyword = onTodayWatchUndoKeyword,
                                          onTodayWatchClearFeedback = onTodayWatchClearFeedback,
-                                         firstGridItemModifier = Modifier,
+                                         firstGridItemModifier = if (pageWork.runActiveWork) reportFirstCardDraw else Modifier,
                                          // 首屏骨架作为内容网格的首批 item 铺进去：同一个 LazyLayout、
                                          // 同一种 contentType，数据到达时原地替换 + animateItem 交叉淡入。
                                          initialSkeletonContent = initialSkeletonContent

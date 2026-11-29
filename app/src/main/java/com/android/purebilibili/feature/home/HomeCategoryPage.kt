@@ -38,10 +38,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.staggeredgrid.*
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppShapes
@@ -259,6 +259,7 @@ internal fun HomeCategoryPageContent(
     coverRequestSpec: HomeCoverRequestSpec,
     coverPreloadAllowed: Boolean = false,
     coverPreloadAheadCount: Int = 0,
+    prewarmStartupVideo: (suspend (VideoItem) -> Unit)? = null,
     onVideoClick: (HomeVideoClickRequest) -> Unit,
     onUpClick: (Long) -> Unit = {},
     onLiveClick: (Long, String, String) -> Unit,
@@ -526,6 +527,34 @@ internal fun HomeCategoryPageContent(
     val visibleVideoRange = remember(visibleLazyItemKeys, videoRangesByLazyKey) {
         derivedStateOf { resolveHomeVisibleVideoRange(visibleLazyItemKeys.value, videoRangesByLazyKey) }
     }
+    val heroPagerState = if (showHeroCarousel) rememberPagerState { carouselVideos.size } else null
+    val latestCarouselVideos by rememberUpdatedState(carouselVideos)
+    val latestGridVideos by rememberUpdatedState(visibleGridVideos)
+    val latestVideoRanges by rememberUpdatedState(videoRangesByLazyKey)
+    LaunchedEffect(prewarmStartupVideo, gridState, heroPagerState, pageScrollInProgress) {
+        if (prewarmStartupVideo == null) return@LaunchedEffect
+        withFrameNanos { }
+        val firstVisible = snapshotFlow {
+            val keys = visibleLazyItemKeys.value
+            val heroVisible = heroPagerState != null && "home_hero_carousel" in keys
+            if (gridState.isScrollInProgress || pageScrollInProgress?.value == true ||
+                (heroVisible && heroPagerState?.isScrollInProgress == true)
+            ) {
+                null
+            } else {
+                val hero = if (heroVisible && heroPagerState != null) {
+                    latestCarouselVideos.getOrNull(heroPagerState.currentPage)
+                } else null
+                hero?.takeIf(::isHomeStartupVideoCandidate) ?: keys.asSequence()
+                    .filterIsInstance<String>()
+                    .mapNotNull { latestVideoRanges[it]?.first }
+                    .filter { latestGridVideos.getOrNull(it)?.let(::isHomeStartupVideoCandidate) == true }
+                    .minOrNull()
+                    ?.let(latestGridVideos::get)
+            }
+        }.first { it != null }
+        firstVisible?.let { prewarmStartupVideo(it) }
+    }
     val coverLoadRange = remember(
         visibleVideoRange, visibleGridVideos.size,
     ) {
@@ -546,8 +575,6 @@ internal fun HomeCategoryPageContent(
         com.android.purebilibili.core.ui.LocalAppThemeConfig.current.uiEntranceAnimationEnabled
     val refreshOffset = remember(gridState) { Animatable(0f) }
     var liftingCardKeys by remember(gridState) { mutableStateOf(emptySet<String>()) }
-    val latestGridVideos by rememberUpdatedState(visibleGridVideos)
-    val latestVideoRanges by rememberUpdatedState(videoRangesByLazyKey)
     val refreshLiftPx = with(LocalDensity.current) { 14.dp.toPx() }
     LaunchedEffect(refreshedCardKeys, gridState, refreshMotionAllowed, refreshLiftPx) {
         if (refreshedCardKeys == null || !refreshMotionAllowed) return@LaunchedEffect
@@ -916,7 +943,7 @@ internal fun HomeCategoryPageContent(
                         }
                     }
                 }
-                if (showHeroCarousel) {
+                if (heroPagerState != null) {
                     item(
                         key = "home_hero_carousel",
                         contentType = "home_hero_carousel",
@@ -932,6 +959,8 @@ internal fun HomeCategoryPageContent(
                                 // 折叠屏/平板展开态:全幅沉浸式 hero(与 TV 首页同一视觉语言)
                                 HomeHeroCarouselImmersive(
                                     videos = carouselVideos,
+                                    pagerState = heroPagerState,
+                                    modifier = firstGridItemModifier,
                                     autoAdvanceAllowed = heroMotionAllowed && downloadSelection?.active != true,
                                     onGestureActiveChange = onHeroCarouselGestureActiveChange,
                                     horizontalEscapeDp = contentPadding.calculateLeftPadding(LocalLayoutDirection.current),
@@ -955,6 +984,8 @@ internal fun HomeCategoryPageContent(
                             } else {
                                 HomeHeroCarousel(
                                     videos = carouselVideos,
+                                    pagerState = heroPagerState,
+                                    modifier = firstGridItemModifier,
                                     autoplayEnabled = homeHeroCarouselAutoplayEnabled && heroMotionAllowed && downloadSelection?.active != true,
                                     onGestureActiveChange = onHeroCarouselGestureActiveChange,
                                     dissolvingVideos = dissolvingVideos,
@@ -2039,7 +2070,7 @@ private fun WaterfallReveal(
 
 @Composable
 private fun OldContentDivider(onClick: () -> Unit) {
-    Surface(
+    AppSurface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = AppSpacingTokens.Medium, vertical = AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro)

@@ -6,6 +6,7 @@ import com.android.purebilibili.core.util.toUserFriendlyMessage
 import com.android.purebilibili.feature.privacy.authenticatePrivacyAccess
 
 import com.android.purebilibili.core.ui.components.AppSnackbarHost
+import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 
 import androidx.compose.animation.togetherWith
@@ -212,7 +213,6 @@ import com.android.purebilibili.navigation.resolvePageCid
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.toLegacyRoute
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filter
@@ -760,18 +760,19 @@ internal fun shouldEnableSplashFlyoutAnimation(
     return agreementAccepted
 }
 
-internal fun shouldKeepSystemSplashForPreload(
-    runColdStartSplash: Boolean
-): Boolean {
-    // The native splash background is still the cold-start handoff when both the optional
-    // launcher icon animation and custom wallpaper are disabled.
-    return runColdStartSplash
-}
-
 internal fun shouldApplySplashRealtimeBlur(
     useRealtimeBlur: Boolean,
     progress: Float
 ): Boolean = useRealtimeBlur && splashExitBlurProgress(progress) > 0f
+
+internal fun isExplicitNavigationEntry(
+    action: String?,
+    hasViewData: Boolean,
+    hasSharedText: Boolean,
+    hasDirectTarget: Boolean,
+): Boolean = hasDirectTarget ||
+    (action == Intent.ACTION_VIEW && hasViewData) ||
+    (action == Intent.ACTION_SEND && hasSharedText)
 
 internal fun shouldRunColdStartSplash(savedInstanceStatePresent: Boolean): Boolean = !savedInstanceStatePresent
 
@@ -779,11 +780,7 @@ internal fun splashExitDurationMs(): Long = 600L
 internal fun splashExitTranslateYDp(): Float = 220f
 internal fun splashExitScaleEnd(): Float = 1.12f
 internal fun splashExitBlurRadiusEnd(): Float = 24f
-internal fun splashMaxKeepOnScreenMs(): Long = 1000L
-internal fun splashExitWaitTimeoutMs(): Long =
-    splashMaxKeepOnScreenMs() + splashExitDurationMs() + 500L
-// 短暂停留用于遮盖首页首帧组装，随后快速淡出，避免装饰性壁纸拖慢冷启动观感。
-internal fun customSplashHoldDurationMs(): Long = 600L
+internal fun splashExitWaitTimeoutMs(): Long = splashExitDurationMs() + 500L
 internal fun customSplashFadeDurationMs(): Int = 700
 
 internal fun customSplashShouldRender(
@@ -1007,6 +1004,8 @@ class MainActivity : AppCompatActivity() {
 
     /** TTFD 是否已上报（只上报一次）。 */
     private var ttfdReported = false
+    private var homeFirstCardDrawn by mutableStateOf(false)
+    private val markHomeFirstCardDrawn: () -> Unit = { homeFirstCardDrawn = true }
     private var systemInDarkThemeSnapshot by mutableStateOf(false)
     private var runtimeJankStats: JankStats? = null
     private val runtimeVisualGuardSession = Any()
@@ -1139,19 +1138,35 @@ class MainActivity : AppCompatActivity() {
             agreementAccepted = userAgreementAcked,
             splashIconAnimationEnabled = splashIconVisible
         )
-        val keepSystemSplashForPreload = shouldKeepSystemSplashForPreload(
-            runColdStartSplash = runColdStartSplash
-        )
         val splashFlyoutIconResId = resolveLaunchIconResId(this, intent, launcherInfo)
         splashFlyoutEnabledAtCreate = splashFlyoutEnabled
         Logger.d(
             TAG,
-            "🚀 Splash setup. coldStart=$runColdStartSplash, iconVisible=$splashIconVisible, keepForPreload=$keepSystemSplashForPreload, flyoutEnabled=$splashFlyoutEnabled, userAgreementAck=$userAgreementAcked, taskRoot=$isTaskRoot, savedState=${savedInstanceState != null}, intentFlags=0x${intent?.flags?.toString(16) ?: "0"}, launchIconResId=$splashFlyoutIconResId"
+            "🚀 Splash setup. coldStart=$runColdStartSplash, iconVisible=$splashIconVisible, flyoutEnabled=$splashFlyoutEnabled, userAgreementAck=$userAgreementAcked, taskRoot=$isTaskRoot, savedState=${savedInstanceState != null}, intentFlags=0x${intent?.flags?.toString(16) ?: "0"}, launchIconResId=$splashFlyoutIconResId"
         )
         
-        //  🚀 [启动优化] 立即开始预加载首页数据
-        // 这个必须尽早调用，利用开屏动画的时间并行加载数据
-        VideoRepository.preloadHomeData()
+        val launchIntent = intent
+        val explicitStartupNavigation = isExplicitNavigationEntry(
+            action = launchIntent?.action,
+            hasViewData = launchIntent?.data != null,
+            hasSharedText = launchIntent?.action == Intent.ACTION_SEND &&
+                !launchIntent?.getStringExtra(Intent.EXTRA_TEXT).isNullOrBlank(),
+            hasDirectTarget = launchIntent?.let {
+                !it.getStringExtra(EXTRA_PENDING_NAVIGATION_ROUTE).isNullOrBlank() ||
+                    it.getBooleanExtra(EXTRA_OPEN_ACTIVE_PLAYBACK, false) ||
+                    PlaybackHandoffCodec.fromIntent(it) != null
+            } == true,
+        )
+        if (runColdStartSplash && userAgreementAcked && !explicitStartupNavigation &&
+            launchIntent?.action == Intent.ACTION_MAIN
+        ) {
+            // 竖屏流优先时由目标页请求数据。偏好缓存缺失时，等导航确认入口。
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                if (SettingsManager.getCachedLaunchToPortraitFeedOnStartup(applicationContext) == false) {
+                    VideoRepository.preloadHomeData(this)
+                }
+            }
+        }
         
         super.onCreate(savedInstanceState)
         bindPerformanceCapture(kind = "main")
@@ -1179,35 +1194,7 @@ class MainActivity : AppCompatActivity() {
         }
         refreshSystemThemeSnapshot(reason = "create")
         
-        //  🚀 [启动优化] 保持 Splash 直到数据加载完成或超时
-        var isDataReady = false
-        val startTime = System.currentTimeMillis()
-
         refreshWindowMetrics()
-
-        splashScreen.setKeepOnScreenCondition {
-            if (!keepSystemSplashForPreload) {
-                return@setKeepOnScreenCondition false
-            }
-
-            // 检查数据是否就绪
-            if (VideoRepository.isHomeDataReady()) {
-                isDataReady = true
-            }
-            
-            // 计算耗时
-            val elapsed = System.currentTimeMillis() - startTime
-            
-            // 条件：数据未就绪 且 未超时(1400ms)
-            // 如果超时，强制进入（会显示骨架屏），避免用户以为死机
-            val shouldKeep = !isDataReady && elapsed < splashMaxKeepOnScreenMs()
-            
-            if (!shouldKeep) {
-                 Logger.d(TAG, "🚀 Splash dismissed. DataReady=$isDataReady, Elapsed=${elapsed}ms")
-            }
-            
-            shouldKeep
-        }
 
         if (splashFlyoutEnabled) {
             Logger.d(TAG, "🚀 Splash flyout exit listener registered")
@@ -1648,6 +1635,7 @@ class MainActivity : AppCompatActivity() {
                     //  📐 [平板适配] 提供全局 WindowSizeClass
                     CompositionLocalProvider(
                         LocalVideoMiniPlayerMotion provides miniPlayerMotion,
+                        com.android.purebilibili.feature.home.LocalOnHomeFirstCardDrawn provides markHomeFirstCardDrawn,
                         com.android.purebilibili.core.ui.blur.LocalProgressiveBlurRenderer provides
                             com.android.purebilibili.core.ui.blur.rememberWindowProgressiveBlurRenderer(),
                         com.android.purebilibili.feature.settings.LocalSettingsThemeConfiguration provides appThemeSettings,
@@ -1823,7 +1811,7 @@ class MainActivity : AppCompatActivity() {
                             )
                             .background(MaterialTheme.colorScheme.background)  // 📐 [修复] 防止平板端返回后出现黑边
                     ) {
-                    Surface(
+                    AppSurface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
                     ) {
@@ -1961,6 +1949,8 @@ class MainActivity : AppCompatActivity() {
                                 isInPipMode = isPipRenderingActive,
                                 entryDialogsBlocked = !startupUpdateCheckFinished || startupUpdateCheckResult != null ||
                                     (pendingCrashSnapshotPath != null && !hasHandledCrashPrompt),
+                                explicitStartupNavigation = explicitStartupNavigation,
+                                resolvingExternalLink = resolvingIntentLink,
                                 pendingVideoId = pendingVideoId,
                                 pendingShortcutRoute = pendingRoute,
                                 pendingNavigationRoute = pendingNavigationRoute,
@@ -2265,7 +2255,6 @@ class MainActivity : AppCompatActivity() {
                                 // player. Remove that waiting layer so it cannot block touches.
                                 showMaidStartup = false
                             }
-                            delay(customSplashHoldDurationMs())
                             showSplash = false
                         }
                     }
@@ -2395,6 +2384,7 @@ class MainActivity : AppCompatActivity() {
                                     else MaterialTheme.colorScheme.background
                                 )
                                 .clickable(
+                                    enabled = showMaidStartup,
                                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                                     indication = null,
                                     onClick = {}
@@ -2423,6 +2413,15 @@ class MainActivity : AppCompatActivity() {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    val homeFirstContentReady = homeFirstCardDrawn && systemSplashExited &&
+                        !showSplash && !showMaidStartup && splashOverlayAlpha <= 0.01f
+                    LaunchedEffect(homeFirstContentReady) {
+                        if (homeFirstContentReady && !ttfdReported) {
+                            ttfdReported = true
+                            reportFullyDrawn()
                         }
                     }
 
@@ -2936,26 +2935,10 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
 
-    /**
-     * 📈 向系统上报 TTFD：以首屏（首页）数据就绪为准，最多等 5 秒兜底。
-     * 供 Perfetto trace、宏基准 TTFD 断言与 Play Vitals 启动指标使用；只在首次 resume 后上报一次。
-     */
-    private fun maybeReportFullyDrawn() {
-        if (ttfdReported) return
-        ttfdReported = true
-        lifecycleScope.launch {
-            withTimeoutOrNull(5_000L) {
-                while (!VideoRepository.isHomeDataReady()) delay(50)
-            }
-            runCatching { reportFullyDrawn() }
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         if (startupRecoveryRedirected) return
         preferredDisplayModeIdSnapshot?.let(::applyPreferredDisplayMode)
-        maybeReportFullyDrawn()
         refreshAndroid17HandoffAvailability()
         refreshSystemThemeSnapshot(reason = "resume")
         miniPlayerManager.clearUserLeaveHint()
@@ -3123,6 +3106,16 @@ class MainActivity : AppCompatActivity() {
     var pendingNavigationRoute by mutableStateOf<String?>(null)
         private set
     private var intentLinkJob: Job? = null
+    private var intentLinkRequestId = 0L
+    private var resolvingIntentLink by mutableStateOf(false)
+
+    private fun cancelIntentLinkResolution() {
+        intentLinkRequestId++
+        intentLinkJob?.cancel()
+        intentLinkJob = null
+        resolvingIntentLink = false
+    }
+
     
     /**
      *  [新增] 处理 Deep Link 和分享意图
@@ -3130,7 +3123,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
         if (intent.action == Intent.ACTION_VIEW || intent.action == Intent.ACTION_SEND) {
-            intentLinkJob?.cancel()
+            cancelIntentLinkResolution()
         }
 
         PlaybackHandoffCodec.fromIntent(intent)?.let { payload ->
@@ -3240,39 +3233,46 @@ class MainActivity : AppCompatActivity() {
     }
     
     private fun resolveIntentLinkAndNavigate(rawInput: String) {
+        cancelIntentLinkResolution()
+        val requestId = intentLinkRequestId
+        resolvingIntentLink = true
         intentLinkJob = lifecycleScope.launch {
-            val wrappedUrl = BilibiliNavigationTargetParser.unwrapBrowserUrl(rawInput)
-            val target = if (wrappedUrl == null) {
-                BilibiliNavigationTargetParser.resolve(rawInput)
-            } else {
-                BilibiliNavigationTargetParser.parse(rawInput)
-                    ?: BilibiliNavigationTargetParser.resolve(wrappedUrl)
-            }
-            val resolvedTarget = if (target is BilibiliNavigationTarget.Video && target.needsPageCid) {
-                target.resolvePageCid()
-            } else {
-                target
-            }
-            ensureActive()
-            if (target != null && resolvedTarget == null) {
-                android.widget.Toast.makeText(
-                    this@MainActivity, R.string.video_link_part_unavailable, android.widget.Toast.LENGTH_SHORT
-                ).show()
-                return@launch
-            }
-            val navigation = resolvedTarget?.let(::resolveMainActivityLinkNavigation)
-            if (navigation != null) {
-                applyIntentLinkNavigation(navigation)
-                return@launch
-            }
-            val fallbackRoute = resolveIntentLinkFallbackRoute(rawInput)
-            if (fallbackRoute != null) {
-                pendingNavigationRoute = fallbackRoute
-            } else {
-                Logger.w(TAG, "无法解析入口链接: $rawInput")
-                android.widget.Toast.makeText(
-                    this@MainActivity, R.string.external_link_unavailable, android.widget.Toast.LENGTH_SHORT
-                ).show()
+            try {
+                val wrappedUrl = BilibiliNavigationTargetParser.unwrapBrowserUrl(rawInput)
+                val target = if (wrappedUrl == null) {
+                    BilibiliNavigationTargetParser.resolve(rawInput)
+                } else {
+                    BilibiliNavigationTargetParser.parse(rawInput)
+                        ?: BilibiliNavigationTargetParser.resolve(wrappedUrl)
+                }
+                val resolvedTarget = if (target is BilibiliNavigationTarget.Video && target.needsPageCid) {
+                    target.resolvePageCid()
+                } else {
+                    target
+                }
+                ensureActive()
+                if (target != null && resolvedTarget == null) {
+                    android.widget.Toast.makeText(
+                        this@MainActivity, R.string.video_link_part_unavailable, android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    return@launch
+                }
+                val navigation = resolvedTarget?.let(::resolveMainActivityLinkNavigation)
+                if (navigation != null) {
+                    applyIntentLinkNavigation(navigation)
+                    return@launch
+                }
+                val fallbackRoute = resolveIntentLinkFallbackRoute(rawInput)
+                if (fallbackRoute != null) {
+                    pendingNavigationRoute = fallbackRoute
+                } else {
+                    Logger.w(TAG, "无法解析入口链接: $rawInput")
+                    android.widget.Toast.makeText(
+                        this@MainActivity, R.string.external_link_unavailable, android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } finally {
+                if (requestId == intentLinkRequestId) resolvingIntentLink = false
             }
         }
     }

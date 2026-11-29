@@ -525,9 +525,6 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                         isPrivacyModeEnabled = SettingsManager::isPrivacyModeEnabledSync,
                     ),
                 )
-                AppScope.ioScope.launch {
-                    NetworkModule.prewarmCoreHosts()
-                }
             }
             "token_manager_init" -> TokenManager.init(this)
             "wbi_key_restore" -> WbiKeyManager.restoreFromStorage(this)

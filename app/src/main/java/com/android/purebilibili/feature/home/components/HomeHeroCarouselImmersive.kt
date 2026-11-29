@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import com.android.purebilibili.core.ui.components.AppHorizontalPager as HorizontalPager
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -72,9 +73,9 @@ internal fun HomeHeroCarouselImmersive(
     onVideoClick: (VideoItem) -> Unit,
     onGestureActiveChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    pagerState: PagerState = rememberPagerState { videos.size },
 ) {
     if (videos.isEmpty()) return
-    val pagerState = rememberPagerState { videos.size }
     val gestureCallback = rememberUpdatedState(onGestureActiveChange)
     //  自动轮播：用户拖动/落定期间跳过 tick，避免与手势抢页；手势结束后下一轮继续。
     LaunchedEffect(pagerState, videos.size, autoAdvanceAllowed) {

@@ -6,14 +6,24 @@ import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.home.HomeFeedMergePolicy
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.Serializable
 
 internal enum class HomeFeedSource { WEB, MOBILE }
+
+@Serializable
+internal data class HomeStartupFeedKey(
+    val mainAccountMid: Long?,
+    val recommendationScope: String,
+    val source: String,
+    val anonymousWeb: Boolean,
+)
 
 /** 来源随本次结果一起缓存、消费，不通过全局状态跨请求传递。 */
 internal data class HomeFeedPage(
     val videos: List<VideoItem>,
     val sources: Set<HomeFeedSource>,
     val notice: String? = null,
+    val startupFeedKey: HomeStartupFeedKey? = null,
 )
 
 /** 首次进入 / 冷启动。 */

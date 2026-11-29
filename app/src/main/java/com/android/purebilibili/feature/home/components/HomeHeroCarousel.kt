@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import com.android.purebilibili.core.ui.components.AppHorizontalPager as HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -134,11 +135,11 @@ internal fun HomeHeroCarousel(
     onDissolveComplete: (String) -> Unit = {},
     dissolvePreset: DissolveAnimationPreset = DissolveAnimationPreset.TELEGRAM_FAST,
     onLongPress: ((VideoItem) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pagerState: PagerState = rememberPagerState { videos.size },
 ) {
     if (videos.isEmpty()) return
 
-    val pagerState = rememberPagerState { videos.size }
     val onGestureActiveChangeLatest = rememberUpdatedState(onGestureActiveChange)
     BoxWithConstraints(
         modifier = modifier
