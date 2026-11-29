@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel as composeViewModel
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage as AsyncImage
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.*
 import com.android.purebilibili.core.ui.components.*
@@ -246,12 +246,12 @@ private fun BgmDetailContent(
                 val commentList: @Composable (Modifier, Boolean) -> Unit = { listModifier, includeDetails ->
                     LazyColumn(modifier = listModifier, state = listState, contentPadding = PaddingValues(bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (includeDetails) {
-                            item("music-info") { BgmInfoCard(detail, onVideosClick, onVideoClick, onUserClick, Modifier.fillMaxWidth().padding(12.dp)) }
-                            item("heat-chart") { BgmHeatChart(detail.hotSongHeat?.songHeat.orEmpty(), Modifier.fillMaxWidth().padding(16.dp)) }
+                            item(key = "music-info", contentType = "music_info") { BgmInfoCard(detail, onVideosClick, onVideoClick, onUserClick, Modifier.fillMaxWidth().padding(12.dp)) }
+                            item(key = "heat-chart", contentType = "heat_chart") { BgmHeatChart(detail.hotSongHeat?.songHeat.orEmpty(), Modifier.fillMaxWidth().padding(16.dp)) }
                         }
                         if (commentsEnabled) {
-                            item("comment-sort") { CommentSortHeader(comments.replyCount, comments.sortMode, onSort) }
-                            items(comments.replies, key = { "reply-${it.rpid}" }) { reply ->
+                            item(key = "comment-sort", contentType = "comment_sort") { CommentSortHeader(comments.replyCount, comments.sortMode, onSort) }
+                            items(comments.replies, key = { "reply-${it.rpid}" }, contentType = { "reply_item" }) { reply ->
                                 val menuBindings = resolveReplyMenuBindings(
                                     item = reply,
                                     currentMid = comments.currentMid,
@@ -278,7 +278,7 @@ private fun BgmDetailContent(
                                     onToggleTopClick = menuBindings.onToggleTopClick,
                                 )
                             }
-                            item("comment-status") {
+                            item(key = "comment-status", contentType = "comment_status") {
                                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     when {
                                         comments.isRepliesLoading -> AppCircularProgressIndicator()
@@ -326,7 +326,10 @@ private fun BgmInfoCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppSurface(onClick = { cover = true }, modifier = Modifier.size(80.dp), shape = RoundedCornerShape(12.dp)) {
-                    AsyncImage(FormatUtils.fixImageUrl(detail.mvCover), "音乐封面", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    val sizedCover = remember(detail.mvCover) {
+                        FormatUtils.buildSizedImageUrl(detail.mvCover, width = 240, height = 240)
+                    }
+                    AsyncImage(sizedCover, "音乐封面", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
                 Column(Modifier.weight(1f)) {
                     AppTextButton(onClick = {
@@ -343,8 +346,11 @@ private fun BgmInfoCard(
                     detail.artistsList.forEach { artist ->
                         AppTextButton(onClick = { if (artist.mid > 0) onUserClick(artist.mid) else copy(artist.name) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.heightIn(min = 48.dp)) {
                             if (artist.face.isNotBlank()) {
+                                val sizedFace = remember(artist.face) {
+                                    FormatUtils.buildSizedImageUrl(artist.face, width = 96, height = 96)
+                                }
                                 AsyncImage(
-                                    model = FormatUtils.fixImageUrl(artist.face),
+                                    model = sizedFace,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(24.dp).clip(CircleShape),

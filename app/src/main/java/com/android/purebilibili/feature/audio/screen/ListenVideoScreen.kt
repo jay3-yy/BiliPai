@@ -86,7 +86,7 @@ import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.util.FormatUtils
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage as AsyncImage
 import com.android.purebilibili.feature.audio.library.ListenVideoAlbum
 import com.android.purebilibili.feature.audio.library.ListenVideoArtist
 import com.android.purebilibili.feature.audio.library.ListenVideoPlaylist

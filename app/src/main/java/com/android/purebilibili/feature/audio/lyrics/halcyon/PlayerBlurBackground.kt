@@ -11,16 +11,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
@@ -120,58 +123,89 @@ internal fun FluidLyricBackground(
         0.28f
     }
 
-    Canvas(
+    Spacer(
         modifier = modifier
             .background(palette.middle)
             .then(animationGate?.modifier ?: Modifier)
-    ) {
-        val drift = driftState?.value ?: 0.36f
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    palette.top.copy(alpha = 0.98f),
-                    palette.middle.copy(alpha = 0.98f),
-                    palette.bottom.copy(alpha = 1f),
-                ),
-            ),
-        )
-        val w = size.width
-        val h = size.height
-        val t = drift * Math.PI.toFloat() * 2f
-        val centers = listOf(
-            Offset((0.18f + 0.04f * sin(t)) * w, (0.24f + 0.08f * cos(t * 0.7f)) * h),
-            Offset((0.82f + 0.05f * cos(t * 0.8f)) * w, (0.20f + 0.06f * sin(t)) * h),
-            Offset((0.48f + 0.08f * sin(t * 0.55f)) * w, (0.62f + 0.05f * cos(t * 0.9f)) * h),
-            Offset((0.72f + 0.06f * sin(t * 0.95f)) * w, (0.86f + 0.04f * cos(t * 0.6f)) * h),
-        )
-        val colors = listOf(
-            palette.accent.copy(alpha = 0.22f + pulse * 0.05f),
-            Color.White.copy(alpha = 0.10f),
-            palette.top.copy(alpha = 0.20f),
-            Color.Black.copy(alpha = 0.20f),
-        )
-        centers.forEachIndexed { index, center ->
-            val radius = minOf(w, h) * (0.34f + index * 0.055f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colors[index], Color.Transparent),
-                    center = center,
-                    radius = radius,
-                ),
-                radius = radius,
-                center = center,
-            )
-        }
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.Black.copy(alpha = 0.10f),
-                    Color.Transparent,
-                    Color.Black.copy(alpha = 0.42f),
-                ),
-            ),
-        )
-    }
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val minDim = minOf(w, h).coerceAtLeast(1f)
+                val r0 = minDim * 0.34f
+                val r1 = minDim * 0.395f
+                val r2 = minDim * 0.45f
+                val r3 = minDim * 0.505f
+                val baseGradient = Brush.verticalGradient(
+                    colors = listOf(
+                        palette.top.copy(alpha = 0.98f),
+                        palette.middle.copy(alpha = 0.98f),
+                        palette.bottom.copy(alpha = 1f),
+                    ),
+                )
+                val blob0 = Brush.radialGradient(
+                    colors = listOf(palette.accent, Color.Transparent),
+                    center = Offset.Zero,
+                    radius = r0,
+                )
+                val blob1 = Brush.radialGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+                    center = Offset.Zero,
+                    radius = r1,
+                )
+                val blob2 = Brush.radialGradient(
+                    colors = listOf(palette.top.copy(alpha = 0.20f), Color.Transparent),
+                    center = Offset.Zero,
+                    radius = r2,
+                )
+                val blob3 = Brush.radialGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.20f), Color.Transparent),
+                    center = Offset.Zero,
+                    radius = r3,
+                )
+                val vignetteGradient = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.10f),
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.42f),
+                    ),
+                )
+                onDrawBehind {
+                    val drift = driftState?.value ?: 0.36f
+                    val t = drift * Math.PI.toFloat() * 2f
+                    drawRect(brush = baseGradient)
+                    translate(
+                        left = (0.18f + 0.04f * sin(t)) * w,
+                        top = (0.24f + 0.08f * cos(t * 0.7f)) * h,
+                    ) {
+                        drawCircle(
+                            brush = blob0,
+                            radius = r0,
+                            center = Offset.Zero,
+                            alpha = (0.22f + pulse * 0.05f).coerceIn(0f, 1f),
+                        )
+                    }
+                    translate(
+                        left = (0.82f + 0.05f * cos(t * 0.8f)) * w,
+                        top = (0.20f + 0.06f * sin(t)) * h,
+                    ) {
+                        drawCircle(brush = blob1, radius = r1, center = Offset.Zero)
+                    }
+                    translate(
+                        left = (0.48f + 0.08f * sin(t * 0.55f)) * w,
+                        top = (0.62f + 0.05f * cos(t * 0.9f)) * h,
+                    ) {
+                        drawCircle(brush = blob2, radius = r2, center = Offset.Zero)
+                    }
+                    translate(
+                        left = (0.72f + 0.06f * sin(t * 0.95f)) * w,
+                        top = (0.86f + 0.04f * cos(t * 0.6f)) * h,
+                    ) {
+                        drawCircle(brush = blob3, radius = r3, center = Offset.Zero)
+                    }
+                    drawRect(brush = vignetteGradient)
+                }
+            }
+    )
 }
 
 /** Halcyon `BeautifulLyricsDynamicBackground` (sampled cover colors + drifting blobs). */

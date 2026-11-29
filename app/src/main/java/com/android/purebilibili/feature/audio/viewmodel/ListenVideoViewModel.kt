@@ -21,6 +21,8 @@ import com.android.purebilibili.feature.audio.library.mapListenVideoPlaylists
 import com.android.purebilibili.feature.audio.library.toListenVideoTrackOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -128,24 +130,32 @@ internal class ListenVideoViewModel(
         val identity = accountRequests.identity
         refreshJob = accountRequests.launch {
             try {
-                val foldersResult = dataSource.ownedFolders(mid)
-                if (!accountRequests.isCurrent(identity) || _uiState.value.generation != generation) return@launch
-                val folders = foldersResult.getOrElse { error ->
-                    isFoldersLoading = false
-                    _uiState.update {
-                        it.copy(isLoading = false, error = error.userMessage("收藏夹加载失败"))
+                val (folders, collectedResult) = coroutineScope {
+                    val ownedDeferred = async { dataSource.ownedFolders(mid) }
+                    val collectedDeferred = async { loader.loadCollectedFolders(mid) }
+                    val foldersResult = ownedDeferred.await()
+                    if (!accountRequests.isCurrent(identity) || _uiState.value.generation != generation) {
+                        collectedDeferred.cancel()
+                        return@coroutineScope null
                     }
-                    return@launch
-                }
-                ownedFolders = folders
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        playlists = mapListenVideoPlaylists(folders),
-                        totalFolderCount = folders.size,
-                    )
-                }
-                val collectedResult = loader.loadCollectedFolders(mid)
+                    val loadedOwned = foldersResult.getOrElse { error ->
+                        collectedDeferred.cancel()
+                        isFoldersLoading = false
+                        _uiState.update {
+                            it.copy(isLoading = false, error = error.userMessage("收藏夹加载失败"))
+                        }
+                        return@coroutineScope null
+                    }
+                    ownedFolders = loadedOwned
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            playlists = mapListenVideoPlaylists(loadedOwned),
+                            totalFolderCount = loadedOwned.size,
+                        )
+                    }
+                    loadedOwned to collectedDeferred.await()
+                } ?: return@launch
                 if (!accountRequests.isCurrent(identity) || _uiState.value.generation != generation) return@launch
                 ownedFolders = folders
                 collectedFolders = collectedResult.getOrDefault(emptyList())

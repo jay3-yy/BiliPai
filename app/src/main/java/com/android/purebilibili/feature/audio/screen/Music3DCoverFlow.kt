@@ -55,7 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -75,7 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage as AsyncImage
+import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppSurface
@@ -400,6 +401,47 @@ internal fun Music3DCoverFlow(
                                             onItemClick(page)
                                         }
                                 ) {
+                                    val sizedCoverUrl = remember(item.coverUrl) {
+                                        FormatUtils.buildSizedImageUrl(item.coverUrl, width = 512, height = 512)
+                                    }
+                                    val surfaceBrightColor = MaterialTheme.colorScheme.surfaceBright
+                                    val outlineVariantColor = MaterialTheme.colorScheme.outlineVariant
+                                    val outlineColor = MaterialTheme.colorScheme.outline
+                                    val caseBorderBrush = remember(surfaceBrightColor, outlineVariantColor, outlineColor) {
+                                        Brush.linearGradient(
+                                            listOf(
+                                                surfaceBrightColor.copy(alpha = 0.52f),
+                                                outlineVariantColor.copy(alpha = 0.18f),
+                                                surfaceBrightColor.copy(alpha = 0.38f),
+                                                outlineColor.copy(alpha = 0.08f)
+                                            )
+                                        )
+                                    }
+                                    val spineBrush = remember(surfaceBrightColor, shelfShadowColor, outlineVariantColor) {
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                surfaceBrightColor.copy(alpha = 0.50f),
+                                                shelfShadowColor.copy(alpha = 0.40f),
+                                                outlineVariantColor.copy(alpha = 0.28f),
+                                                Color.Transparent
+                                            )
+                                        )
+                                    }
+                                    val sheenBrush = remember(surfaceBrightColor) {
+                                        Brush.linearGradient(
+                                            0.0f to surfaceBrightColor.copy(alpha = 0.10f),
+                                            0.22f to surfaceBrightColor.copy(alpha = 0.05f),
+                                            0.50f to Color.Transparent
+                                        )
+                                    }
+                                    val groundShadowBrush = remember(shelfShadowColor) {
+                                        Brush.radialGradient(
+                                            listOf(
+                                                shelfShadowColor.copy(alpha = 0.58f),
+                                                Color.Transparent
+                                            )
+                                        )
+                                    }
                                     // 实体 CD 盒主体
                                     Box(
                                         modifier = Modifier
@@ -413,20 +455,13 @@ internal fun Music3DCoverFlow(
                                             .clip(RoundedCornerShape(6.dp))
                                             .border(
                                                 width = 1.dp,
-                                                brush = Brush.linearGradient(
-                                                    listOf(
-                                                        MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.52f),
-                                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f),
-                                                        MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.38f),
-                                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.08f)
-                                                    )
-                                                ),
+                                                brush = caseBorderBrush,
                                                 shape = RoundedCornerShape(6.dp)
                                             )
                                     ) {
                                         // 唱片封面大图
                                         AsyncImage(
-                                            model = item.coverUrl,
+                                            model = sizedCoverUrl,
                                             contentDescription = item.title,
                                             modifier = Modifier.fillMaxSize(),
                                             contentScale = ContentScale.Crop
@@ -437,16 +472,7 @@ internal fun Music3DCoverFlow(
                                             modifier = Modifier
                                                 .fillMaxHeight()
                                                 .width(7.dp)
-                                                .background(
-                                                    Brush.horizontalGradient(
-                                                        listOf(
-                                                            MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.50f),
-                                                            shelfShadowColor.copy(alpha = 0.40f),
-                                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-                                                            Color.Transparent
-                                                        )
-                                                    )
-                                                )
+                                                .background(spineBrush)
                                         ) {
                                             // 顶部透明铰链卡扣
                                             Box(
@@ -454,7 +480,7 @@ internal fun Music3DCoverFlow(
                                                     .align(Alignment.TopStart)
                                                     .padding(top = 4.dp, start = 1.dp)
                                                     .size(width = 3.dp, height = 7.dp)
-                                                    .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.45f), RoundedCornerShape(1.dp))
+                                                    .background(surfaceBrightColor.copy(alpha = 0.45f), RoundedCornerShape(1.dp))
                                             )
                                             // 底部透明铰链卡扣
                                             Box(
@@ -462,7 +488,7 @@ internal fun Music3DCoverFlow(
                                                     .align(Alignment.BottomStart)
                                                     .padding(bottom = 4.dp, start = 1.dp)
                                                     .size(width = 3.dp, height = 7.dp)
-                                                    .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.45f), RoundedCornerShape(1.dp))
+                                                    .background(surfaceBrightColor.copy(alpha = 0.45f), RoundedCornerShape(1.dp))
                                             )
                                         }
 
@@ -470,13 +496,7 @@ internal fun Music3DCoverFlow(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .background(
-                                                    Brush.linearGradient(
-                                                        0.0f to MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.10f),
-                                                        0.22f to MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.05f),
-                                                         0.50f to Color.Transparent
-                                                    )
-                                                )
+                                                .background(sheenBrush)
                                         )
                                     }
 
@@ -489,14 +509,7 @@ internal fun Music3DCoverFlow(
                                             .graphicsLayer {
                                                 alpha = resolveMusicCoverFlowShadowEntranceProgress(entranceProgress.value)
                                             }
-                                            .background(
-                                                Brush.radialGradient(
-                                                    listOf(
-                                                        shelfShadowColor.copy(alpha = 0.58f),
-                                                        Color.Transparent
-                                                    )
-                                                )
-                                            )
+                                            .background(groundShadowBrush)
                                     )
 
                                     // 地面镜面倒影：真实封面镜像，随距离渐隐（Floor Mirror Reflection）
@@ -509,25 +522,28 @@ internal fun Music3DCoverFlow(
                                                 compositingStrategy = CompositingStrategy.Offscreen
                                             }
                                             .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                            .drawWithContent {
-                                                drawContent()
-                                                drawRect(
-                                                    brush = Brush.verticalGradient(
-                                                        0f to reflectionMaskColor.copy(alpha = 0.92f),
-                                                        0.55f to reflectionMaskColor.copy(alpha = 0.34f),
-                                                        1f to reflectionMaskColor.copy(alpha = 0.02f),
-                                                    ),
-                                                    blendMode = BlendMode.DstIn,
+                                            .drawWithCache {
+                                                val reflectionBrush = Brush.verticalGradient(
+                                                    0f to reflectionMaskColor.copy(alpha = 0.92f),
+                                                    0.55f to reflectionMaskColor.copy(alpha = 0.34f),
+                                                    1f to reflectionMaskColor.copy(alpha = 0.02f),
                                                 )
+                                                onDrawWithContent {
+                                                    drawContent()
+                                                    drawRect(
+                                                        brush = reflectionBrush,
+                                                        blendMode = BlendMode.DstIn,
+                                                    )
+                                                }
                                             }
                                     ) {
                                         AsyncImage(
-                                            model = item.coverUrl,
+                                            model = sizedCoverUrl,
                                             contentDescription = null,
                                             modifier = Modifier
-                                                .size(fittedCardSizeDp.dp),
+                                                .size(fittedCardSizeDp.dp)
+                                                .graphicsLayer { alpha = 0.34f },
                                             contentScale = ContentScale.Crop,
-                                            alpha = 0.34f
                                         )
                                     }
                                 }

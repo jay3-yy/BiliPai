@@ -133,6 +133,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -1972,7 +1973,11 @@ internal fun MusicPlayerContent(
                         .fillMaxWidth()
                         .navigationBarsPadding()
                 ) {
-                    itemsIndexed(state.lyricCandidates) { index, candidate ->
+                    itemsIndexed(
+                        items = state.lyricCandidates,
+                        key = { index, candidate -> "${candidate.sourceLabel}:${candidate.title}:${candidate.artist}:$index" },
+                        contentType = { _, _ -> "lyric_candidate" },
+                    ) { index, candidate ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2422,7 +2427,18 @@ private fun ImmersiveBottomQueueShelf(
                         .heightIn(max = 380.dp)
                         .padding(horizontal = 8.dp)
                 ) {
-                    itemsIndexed(queue, key = { _, item -> item.stableId }) { index, item ->
+                    itemsIndexed(
+                        items = queue,
+                        key = { _, item -> item.stableId },
+                        contentType = { _, _ -> "queue_item" },
+                    ) { index, item ->
+                        val sizedCoverUrl = remember(item.coverUrl) {
+                            com.android.purebilibili.core.util.FormatUtils.buildSizedImageUrl(
+                                item.coverUrl,
+                                width = 160,
+                                height = 160,
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2441,7 +2457,7 @@ private fun ImmersiveBottomQueueShelf(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AsyncImage(
-                                model = item.coverUrl,
+                                model = sizedCoverUrl,
                                 contentDescription = null,
                                 modifier = Modifier
                                     .size(48.dp)
@@ -3880,7 +3896,8 @@ private fun LyricsPage(
         com.android.purebilibili.feature.audio.lyrics.halcyon.LocalPlayerSurfaceActive.current &&
         com.android.purebilibili.core.ui.rememberVisualWorkActive()
     val document = state.lyrics
-    val currentPositionMs = LocalMusicPlaybackPositionState.current?.value ?: state.positionMs
+    val positionState = LocalMusicPlaybackPositionState.current
+    val fallbackPositionMs by rememberUpdatedState(state.positionMs)
     val arcLyrics = lyricsUiStyle == SettingsManager.MusicLyricsUiStyle.ARC
     val immersiveLyrics = lyricsUiStyle == SettingsManager.MusicLyricsUiStyle.IMMERSIVE || arcLyrics
     val lyricsContext = LocalContext.current
@@ -3901,19 +3918,25 @@ private fun LyricsPage(
         initialValue = com.android.purebilibili.core.store.LyricsTranslationFontScale.STANDARD
     )
     var stableCurrentIndex by remember(document) {
+        val initialPos = positionState?.value ?: state.positionMs
         mutableIntStateOf(
             document?.let {
-                resolveLastStartedLyricIndex(it.lines, currentPositionMs - it.offsetMs)
+                resolveLastStartedLyricIndex(it.lines, initialPos - it.offsetMs)
             } ?: -1
         )
     }
-    LaunchedEffect(currentPositionMs, document) {
+    LaunchedEffect(document, positionState) {
         if (document == null) return@LaunchedEffect
-        stableCurrentIndex = resolveStableLyricIndex(
-            lines = document.lines,
-            positionMs = currentPositionMs - document.offsetMs,
-            previousIndex = stableCurrentIndex,
-        )
+        snapshotFlow { positionState?.value ?: fallbackPositionMs }.collect { posMs ->
+            val nextIndex = resolveStableLyricIndex(
+                lines = document.lines,
+                positionMs = posMs - document.offsetMs,
+                previousIndex = stableCurrentIndex,
+            )
+            if (nextIndex != stableCurrentIndex) {
+                stableCurrentIndex = nextIndex
+            }
+        }
     }
     val currentIndex = stableCurrentIndex
     val blurEnabled = resolveMusicLyricsBlurEnabled(
@@ -4010,13 +4033,15 @@ private fun LyricsPage(
             val halcyonLines = remember(document) {
                 mapToHalcyonLyrics(document.lines)
             }
-            val lyricMs = currentPositionMs - document.offsetMs
-            val halcyonIndex = remember(halcyonLines, lyricMs) {
-                currentLyricIndexAt(
-                    positionMs = lyricMs,
-                    lyrics = halcyonLines,
-                    suppressLeadingZero = true,
-                ).index.coerceIn(-1, (halcyonLines.size - 1).coerceAtLeast(0))
+            val halcyonIndex by remember(halcyonLines, document.offsetMs, positionState) {
+                derivedStateOf {
+                    val lyricMs = (positionState?.value ?: fallbackPositionMs) - document.offsetMs
+                    currentLyricIndexAt(
+                        positionMs = lyricMs,
+                        lyrics = halcyonLines,
+                        suppressLeadingZero = true,
+                    ).index.coerceIn(-1, (halcyonLines.size - 1).coerceAtLeast(0))
+                }
             }
             val config = LocalConfiguration.current
             val arcProfile = remember(
@@ -4081,7 +4106,7 @@ private fun LyricsPage(
                     AppleMusicLyricsView(
                         lyrics = halcyonLines,
                         currentIndex = halcyonIndex,
-                        currentPositionMs = lyricMs,
+                        currentPositionMs = (positionState?.value ?: fallbackPositionMs) - document.offsetMs,
                         isPlaying = state.isPlaying,
                         playbackSpeed = state.playbackSpeed,
                         isPaused = !state.isPlaying,
@@ -4137,11 +4162,20 @@ private fun LyricsPage(
                 ),
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                itemsIndexed(document.lines, key = { index, line -> "${line.startTimeMs}:$index" }) { index, line ->
+                itemsIndexed(
+                    items = document.lines,
+                    key = { index, line -> "${line.startTimeMs}:$index" },
+                    contentType = { _, _ -> "lyric_line" },
+                ) { index, line ->
+                    val isCurrent = index == currentIndex
                     LyricLineContent(
                         line = line,
-                        isCurrent = index == currentIndex,
-                        positionMs = currentPositionMs - document.offsetMs,
+                        isCurrent = isCurrent,
+                        positionMs = if (isCurrent) {
+                            (positionState?.value ?: fallbackPositionMs) - document.offsetMs
+                        } else {
+                            Long.MIN_VALUE
+                        },
                         showTranslations = showTranslations,
                         focusStyle = resolveMusicLyricFocusStyle(index, currentIndex, blurEnabled),
                         reduceMotion = reduceMotion,
@@ -5493,8 +5527,19 @@ private fun ExpandedQueuePane(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    itemsIndexed(queue, key = { _, item -> item.stableId }) { index, item ->
+                    itemsIndexed(
+                        items = queue,
+                        key = { _, item -> item.stableId },
+                        contentType = { _, _ -> "queue_item" },
+                    ) { index, item ->
                         val isPlayingItem = index == currentIndex
+                        val sizedCoverUrl = remember(item.coverUrl) {
+                            com.android.purebilibili.core.util.FormatUtils.buildSizedImageUrl(
+                                item.coverUrl,
+                                width = 160,
+                                height = 160,
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -5507,7 +5552,7 @@ private fun ExpandedQueuePane(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AsyncImage(
-                                model = item.coverUrl,
+                                model = sizedCoverUrl,
                                 contentDescription = null,
                                 modifier = Modifier
                                     .size(44.dp)
@@ -5596,27 +5641,57 @@ private data class MusicArtworkPalette(
     val palette: com.android.purebilibili.feature.audio.lyrics.halcyon.PlayerPalette,
 )
 
+private const val MUSIC_ARTWORK_PALETTE_CACHE_MAX_ENTRIES = 32
+private const val MUSIC_ARTWORK_PALETTE_BACKGROUND_KEEP_ENTRIES = 8
+private const val MUSIC_ARTWORK_BITMAP_CACHE_MAX_ENTRIES = 6
+private const val MUSIC_ARTWORK_SAMPLE_SIZE_PX = 256
+
+private val musicArtworkPaletteLruCache =
+    android.util.LruCache<String, com.android.purebilibili.feature.audio.lyrics.halcyon.PlayerPalette>(
+        MUSIC_ARTWORK_PALETTE_CACHE_MAX_ENTRIES,
+    )
+private val musicArtworkBitmapLruCache =
+    android.util.LruCache<String, ImageBitmap>(MUSIC_ARTWORK_BITMAP_CACHE_MAX_ENTRIES)
+
+internal fun trimMusicArtworkPaletteCacheForBackground() {
+    musicArtworkBitmapLruCache.evictAll()
+    musicArtworkPaletteLruCache.trimToSize(MUSIC_ARTWORK_PALETTE_BACKGROUND_KEEP_ENTRIES)
+}
+
 private suspend fun loadMusicArtwork(
     imageLoader: ImageLoader,
     coverUrl: String,
     context: android.content.Context
 ): MusicArtworkPalette? = withContext(Dispatchers.IO) {
     if (coverUrl.isBlank()) return@withContext null
+    val cachedPalette = musicArtworkPaletteLruCache.get(coverUrl)
+    val cachedBitmap = musicArtworkBitmapLruCache.get(coverUrl)
+    if (cachedPalette != null && cachedBitmap != null) {
+        return@withContext MusicArtworkPalette(
+            bitmap = cachedBitmap,
+            baseColor = cachedPalette.middle,
+            accentColor = cachedPalette.accent,
+            palette = cachedPalette,
+        )
+    }
     runCatching {
         val request = ImageRequest.Builder(context)
             .data(coverUrl)
             .allowHardware(false)
-            .size(512, 512)
+            .size(MUSIC_ARTWORK_SAMPLE_SIZE_PX, MUSIC_ARTWORK_SAMPLE_SIZE_PX)
             .build()
         val result = imageLoader.execute(request) as SuccessResult
         val bitmap = (result.image as coil3.BitmapImage).bitmap
-        val playerPalette =
-            com.android.purebilibili.feature.audio.lyrics.halcyon.PlayerPalette.fromCoverBackground(
+        val playerPalette = cachedPalette
+            ?: com.android.purebilibili.feature.audio.lyrics.halcyon.PlayerPalette.fromCoverBackground(
                 bitmap = bitmap,
                 light = false,
-            )
+            ).also { musicArtworkPaletteLruCache.put(coverUrl, it) }
+        val imageBitmap = bitmap.asImageBitmap().also {
+            musicArtworkBitmapLruCache.put(coverUrl, it)
+        }
         MusicArtworkPalette(
-            bitmap = bitmap.asImageBitmap(),
+            bitmap = imageBitmap,
             baseColor = playerPalette.middle,
             accentColor = playerPalette.accent,
             palette = playerPalette,

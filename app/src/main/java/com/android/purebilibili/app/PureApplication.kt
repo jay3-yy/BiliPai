@@ -784,6 +784,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         com.android.purebilibili.feature.video.viewmodel.sharedVideoCommentCache.clear()
         com.android.purebilibili.feature.video.ui.components.clearReplyPreviewCache()
         com.android.purebilibili.feature.dynamic.components.DynamicEmoteCatalog.clear()
+        com.android.purebilibili.feature.audio.screen.trimMusicArtworkPaletteCacheForBackground()
         com.android.purebilibili.core.plugin.js.ExternalMediaLaunchStore.trimToSize(4)
     }
 

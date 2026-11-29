@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -23,6 +22,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -103,9 +103,9 @@ internal fun AppleCoverFlowBackground(
 
     // 只累计可见且正在播放的时间，暂停、遮挡和换封面都延续当前相位。
     val animationGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate()
-    val sharedClockMs = rememberThrottledFlowTimeMs(sourceBitmap, animate && animationGate.active)
-    val scaledTimeMs = scaledAppleFlowTimeMs(sharedClockMs, speed)
-    val frameTimeMs = (scaledTimeMs / FRAME_INTERVAL_MS) * FRAME_INTERVAL_MS
+    val surfaceActive = animationGate.active && LocalPlayerSurfaceActive.current
+    val flowAnimating = sourceBitmap != null && animate && isPlaying && !reduceMotion && surfaceActive
+    val phaseClock = remember { longArrayOf(0L) }
 
     val normalizedBlur = blur.coerceIn(30f, 100f)
     val washPrimary = remember(backgroundColor, isDark) {
@@ -120,11 +120,10 @@ internal fun AppleCoverFlowBackground(
     }.toArgb()
 
     // 新封面的首张流动帧准备好后再混合，旧帧只用于过渡，不额外启动背景渲染器。
-    var frameBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var previousFrame by remember { mutableStateOf<Bitmap?>(null) }
+    var frameBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var previousFrame by remember { mutableStateOf<ImageBitmap?>(null) }
     var renderedSource by remember { mutableStateOf<Bitmap?>(null) }
     val artworkReveal = remember { Animatable(0f) }
-    val surfaceActive = animationGate.active && LocalPlayerSurfaceActive.current
     LaunchedEffect(renderedSource, sourceBitmap == null, surfaceActive, reduceMotion) {
         if (sourceBitmap == null) {
             if (!surfaceActive || reduceMotion) artworkReveal.snapTo(0f)
@@ -139,14 +138,16 @@ internal fun AppleCoverFlowBackground(
         else artworkReveal.animateTo(1f, tween(450))
         previousFrame = null
     }
+    // 将相位推进与离屏帧渲染合并在单个长生命周期协程中，避免 30fps 重组整棵子树和重建协程。
     LaunchedEffect(
         sourceBitmap,
         viewportSize,
-        frameTimeMs,
         normalizedBlur,
         densityDpi,
         washPrimary,
-        washSecondary
+        washSecondary,
+        speed,
+        flowAnimating,
     ) {
         val cover = sourceBitmap
         val w = viewportSize.width
@@ -154,15 +155,43 @@ internal fun AppleCoverFlowBackground(
         if (cover == null || w <= 0 || h <= 0) {
             return@LaunchedEffect
         }
-        val next = withContext(Dispatchers.Default) {
-            createAppleFlowFrameBitmap(cover, w, h, frameTimeMs, densityDpi, normalizedBlur, washPrimary, washSecondary)
+        suspend fun renderCurrentPhaseFrame() {
+            val frameTimeMs = (scaledAppleFlowTimeMs(phaseClock[0], speed) / FRAME_INTERVAL_MS) * FRAME_INTERVAL_MS
+            val next = withContext(Dispatchers.Default) {
+                createAppleFlowFrameBitmap(
+                    cover, w, h, frameTimeMs, densityDpi, normalizedBlur, washPrimary, washSecondary
+                ).asImageBitmap()
+            }
+            if (renderedSource !== cover) {
+                previousFrame = frameBitmap
+                artworkReveal.snapTo(if (reduceMotion || !surfaceActive) 1f else 0f)
+                renderedSource = cover
+            }
+            frameBitmap = next
         }
-        if (renderedSource !== cover) {
-            previousFrame = frameBitmap
-            artworkReveal.snapTo(if (reduceMotion || !surfaceActive) 1f else 0f)
-            renderedSource = cover
+
+        renderCurrentPhaseFrame()
+        if (!flowAnimating) return@LaunchedEffect
+
+        var previousNanos = System.nanoTime()
+        while (isActive) {
+            delay(FRAME_INTERVAL_MS)
+            val now = System.nanoTime()
+            phaseClock[0] = advanceAppleFlowTimeMs(phaseClock[0], (now - previousNanos) / 1_000_000L)
+            previousNanos = now
+            renderCurrentPhaseFrame()
         }
-        frameBitmap = next
+    }
+
+    val scrimBrush = remember(isDark) {
+        val scrim = if (isDark) Color.Black else Color.White
+        Brush.verticalGradient(
+            colors = listOf(
+                scrim.copy(alpha = if (isDark) 0.18f else 0.14f),
+                Color.Transparent,
+                scrim.copy(alpha = if (isDark) 0.30f else 0.22f)
+            )
+        )
     }
 
     Box(modifier = modifier.background(fallbackColor).then(animationGate.modifier)) {
@@ -186,7 +215,7 @@ internal fun AppleCoverFlowBackground(
         ) {
             previousFrame?.let { previous ->
                 Image(
-                    bitmap = previous.asImageBitmap(),
+                    bitmap = previous,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.FillBounds,
@@ -194,7 +223,7 @@ internal fun AppleCoverFlowBackground(
             }
             frameBitmap?.let { ready ->
                 Image(
-                    bitmap = ready.asImageBitmap(),
+                    bitmap = ready,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize().graphicsLayer { alpha = artworkReveal.value },
                     contentScale = ContentScale.FillBounds,
@@ -202,46 +231,19 @@ internal fun AppleCoverFlowBackground(
             }
         }
         // Soft scrim so foreground text stays legible.
-        val scrim = if (isDark) Color.Black else Color.White
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     alpha = if (previousFrame != null) 1f else artworkReveal.value
                 }
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            scrim.copy(alpha = if (isDark) 0.18f else 0.14f),
-                            Color.Transparent,
-                            scrim.copy(alpha = if (isDark) 0.30f else 0.22f)
-                        )
-                    )
-                )
+                .background(scrimBrush)
         )
     }
 }
 
 internal fun scaledAppleFlowTimeMs(elapsedMs: Long, speedTenths: Int): Long =
     elapsedMs.coerceAtLeast(0L) * speedTenths.coerceIn(5, 60) / 10L
-
-/** 隐藏、失焦、暂停时冻结；恢复时从当前相位推进，不补算离场时间。 */
-@Composable
-private fun rememberThrottledFlowTimeMs(key: Any?, animate: Boolean): Long {
-    val active = key != null && animate && LocalPlayerSurfaceActive.current
-    var elapsedMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(key, active) {
-        if (!active) return@LaunchedEffect
-        var previousNanos = System.nanoTime()
-        while (isActive) {
-            delay(FRAME_INTERVAL_MS)
-            val now = System.nanoTime()
-            elapsedMs = advanceAppleFlowTimeMs(elapsedMs, (now - previousNanos) / 1_000_000L)
-            previousNanos = now
-        }
-    }
-    return elapsedMs
-}
 
 internal fun advanceAppleFlowTimeMs(currentMs: Long, elapsedMs: Long, active: Boolean = true): Long =
     currentMs.coerceAtLeast(0L) + if (active) elapsedMs.coerceIn(0L, 100L) else 0L

@@ -16,7 +16,9 @@ import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -26,11 +28,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.store.PlayHistoryEntry
 import com.android.purebilibili.core.store.PlayHistoryStore
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
+import com.android.purebilibili.core.util.FormatUtils
 import androidx.compose.ui.platform.LocalContext
 
 /** 最近播放：按播放时间倒序展示，含播放次数。点击立即切歌。 */
@@ -41,8 +44,9 @@ fun PlayHistorySheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val entries by PlayHistoryStore.recent(context, limit = 50)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val entries by remember(context) {
+        PlayHistoryStore.recent(context, limit = 50)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     AppModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -69,8 +73,14 @@ fun PlayHistorySheet(
                 )
             } else {
                 LazyColumn {
-                    items(entries.size) { index ->
-                        val entry = entries[index]
+                    items(
+                        items = entries,
+                        key = { "${it.bvid}:${it.cid}" },
+                        contentType = { "play_history_entry" },
+                    ) { entry ->
+                        val sizedCoverUrl = remember(entry.cover) {
+                            FormatUtils.buildSizedImageUrl(entry.cover, width = 160, height = 160)
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -78,8 +88,8 @@ fun PlayHistorySheet(
                                 .clickable { onPlay(entry) }
                                 .padding(horizontal = 20.dp, vertical = 8.dp)
                         ) {
-                            AsyncImage(
-                                model = entry.cover,
+                            PageAwareAsyncImage(
+                                model = sizedCoverUrl,
                                 contentDescription = null,
                                 modifier = Modifier
                                     .size(44.dp)

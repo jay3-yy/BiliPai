@@ -56,7 +56,7 @@ import com.android.purebilibili.core.ui.transition.rememberNativeVideoCardLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.State
@@ -446,9 +446,9 @@ internal fun AudioNowPlayingBar(
         )
         val shape = resolveSharedBottomBarCapsuleShape()
         val glassActive = glassEnabled && miuixBackdrop != null
-        val immersiveBackdrop: Color? =
+        val immersiveBackdrop =
             com.android.purebilibili.feature.audio.player.AudioNowPlayingSession
-                .immersiveBackdropColor.collectAsState().value
+                .immersiveBackdropColor.collectAsStateWithLifecycle().value
         val defaultContainerColor = resolveBiliPaiBottomBarShellColor(
             containerColor = AppSurfaceTokens.surfaceContainer(),
             liquidGlassEnabled = glassEnabled,
