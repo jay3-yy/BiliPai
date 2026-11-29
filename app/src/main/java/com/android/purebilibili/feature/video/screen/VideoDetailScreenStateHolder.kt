@@ -362,8 +362,12 @@ private fun CollapsedPlayerNavigationBar(
                             )
                         }
                     } else {
-                        IconButton(onClick = onBack, enabled = toolbarInteractive, modifier = Modifier.size(width = 42.dp, height = 34.dp).appElasticPress()) {
-                            Icon(
+                        AppIconButton(
+                            onClick = onBack,
+                            enabled = toolbarInteractive,
+                            modifier = Modifier.size(width = 42.dp, height = 34.dp).appElasticPress(),
+                        ) {
+                            AppIcon(
                                 Icons.Filled.ArrowBack,
                                 contentDescription = "返回",
                                 tint = AppContentColors.primaryText(),
@@ -383,8 +387,12 @@ private fun CollapsedPlayerNavigationBar(
                             )
                         }
                     } else {
-                        IconButton(onClick = onHomeClick, enabled = toolbarInteractive, modifier = Modifier.size(width = 42.dp, height = 34.dp).appElasticPress()) {
-                            Icon(
+                        AppIconButton(
+                            onClick = onHomeClick,
+                            enabled = toolbarInteractive,
+                            modifier = Modifier.size(width = 42.dp, height = 34.dp).appElasticPress(),
+                        ) {
+                            AppIcon(
                                 Icons.Filled.Home,
                                 contentDescription = "首页",
                                 tint = AppContentColors.primaryText(),
@@ -397,21 +405,12 @@ private fun CollapsedPlayerNavigationBar(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (useMiuixNonGlassChrome) {
-                        AppIcon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            tint = AppContentColors.accent(),
-                        )
-                        AppText("立即播放", color = AppContentColors.accent())
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            tint = AppContentColors.accent(),
-                        )
-                        Text("立即播放", color = AppContentColors.accent())
-                    }
+                    AppIcon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = AppContentColors.accent(),
+                    )
+                    AppText("立即播放", color = AppContentColors.accent())
                 }
                 if (useMiuixNonGlassChrome) {
                     AppIconButton(
@@ -434,7 +433,7 @@ private fun CollapsedPlayerNavigationBar(
                         )
                     }
                 } else {
-                    IconButton(
+                    AppIconButton(
                         onClick = onMoreClick,
                         enabled = toolbarInteractive,
                         modifier = Modifier
@@ -448,7 +447,7 @@ private fun CollapsedPlayerNavigationBar(
                                 trackAnchorWhenDisabled = true,
                             ),
                     ) {
-                        Icon(
+                        AppIcon(
                             Icons.Filled.MoreVert,
                             contentDescription = "更多设置",
                             tint = AppContentColors.primaryText(),

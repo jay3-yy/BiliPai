@@ -30,7 +30,9 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppListItem
+import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.isMiuixNonGlassEnabled
 import com.android.purebilibili.core.ui.rememberAppQualityIcon
@@ -136,7 +138,7 @@ internal fun PlayerNativeSettingsHost(
     }
     PlayerNativeMenuTheme(uiStyle) {
         DanmakuSettingsPanelHost(false, policy, onDismiss, uiStyle = uiStyle) {
-            Surface(
+            AppSurface(
                 modifier = Modifier
                     .padding(12.dp)
                     .padding(bottom = bottomPaddingDp.dp)
@@ -325,7 +327,7 @@ internal fun PlayerSettingsSelectionRow(
     val rowModifier = Modifier
         .fillMaxWidth()
         .appActionClickable(enabled = enabled) { if (!selected || allowSelectedClick) onClick() }
-    if (isMiuixNonGlassEnabled()) {
+    if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
         AppListItem(
             modifier = rowModifier,
             headlineContent = {
@@ -333,7 +335,7 @@ internal fun PlayerSettingsSelectionRow(
             },
             supportingContent = subtitle?.let { summary -> { AppText(summary) } },
             trailingContent = if (selected) ({
-                Icon(Icons.Outlined.Done, null, tint = AppContentColors.accent())
+                AppIcon(Icons.Outlined.Done, null, tint = AppContentColors.accent())
             }) else null,
         )
         return

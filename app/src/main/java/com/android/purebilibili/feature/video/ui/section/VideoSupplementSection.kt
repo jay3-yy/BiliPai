@@ -27,9 +27,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -278,7 +278,7 @@ private fun AiSummaryPanelBody(
                     modifier = Modifier.padding(horizontal = 14.dp),
                 )
                 if (outline.isNotEmpty()) {
-                    HorizontalDivider(
+                    AppHorizontalDivider(
                         thickness = 6.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
                         modifier = Modifier.padding(vertical = 7.dp),

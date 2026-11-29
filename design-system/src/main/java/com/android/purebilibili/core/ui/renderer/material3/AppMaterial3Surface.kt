@@ -6,6 +6,7 @@ import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -78,6 +79,17 @@ internal fun AppMaterial3HorizontalDivider(
     thickness: Dp,
     color: Color,
 ) = HorizontalDivider(
+    modifier = modifier,
+    thickness = thickness.takeOrElse { DividerDefaults.Thickness },
+    color = color.takeOrElse { DividerDefaults.color },
+)
+
+@Composable
+internal fun AppMaterial3VerticalDivider(
+    modifier: Modifier,
+    thickness: Dp,
+    color: Color,
+) = VerticalDivider(
     modifier = modifier,
     thickness = thickness.takeOrElse { DividerDefaults.Thickness },
     color = color.takeOrElse { DividerDefaults.color },

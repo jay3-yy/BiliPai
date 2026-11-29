@@ -10,6 +10,7 @@ import com.android.purebilibili.core.player.withDynamicScheduling
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.feature.video.player.basicPlayerKeyboardShortcuts
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.appElasticPress
 
 
@@ -1832,7 +1833,7 @@ private fun BangumiPlayNoticeOverlay(
                 .align(Alignment.TopStart)
                 .padding(16.dp)
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.appElasticPress()) {
+            AppIconButton(onClick = onBack, modifier = Modifier.appElasticPress()) {
                 AppIcon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "返回",

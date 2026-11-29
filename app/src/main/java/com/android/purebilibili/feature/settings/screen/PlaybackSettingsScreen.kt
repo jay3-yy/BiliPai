@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.settings
 
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 
 import com.android.purebilibili.core.ui.components.AppSegmentOption
@@ -567,7 +568,7 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                                         color = AppContentColors.secondaryText()
                                     )
                                 }
-                                Surface(
+                                AppSurface(
                                     shape = AppShapes.container(ContainerLevel.Pill),
                                     color = MaterialTheme.colorScheme.primaryContainer
                                 ) {
@@ -613,7 +614,7 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                                         color = AppContentColors.secondaryText()
                                     )
                                 }
-                                Surface(
+                                AppSurface(
                                     shape = AppShapes.container(ContainerLevel.Pill),
                                     color = MaterialTheme.colorScheme.primaryContainer
                                 ) {
@@ -1386,7 +1387,7 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                                 iconTint = AppContentColors.secondaryText(),
                                 titleTrailingContent = if (weakNetworkDegradePromptEnabled && weakNetworkAdaptiveState.hasLearnedFeedback) {
                                     {
-                                        Surface(
+                                        AppSurface(
                                             shape = RoundedCornerShape(10.dp),
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                                             onClick = {

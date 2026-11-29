@@ -24,9 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.VerticalDivider
+import com.android.purebilibili.core.ui.components.AppHorizontalDivider
+import com.android.purebilibili.core.ui.components.AppVerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -471,7 +471,7 @@ internal fun LargeScreenVideoLayout(
                     )
                 }
                 if (theaterSideCurtainOpen) {
-                    VerticalDivider(
+                    AppVerticalDivider(
                         modifier = Modifier
                             .fillMaxHeight()
                             .videoDetailTransitionChrome(transitionChromeAlphaProvider),
@@ -501,7 +501,7 @@ internal fun LargeScreenVideoLayout(
                     ) {
                         intro(Modifier.fillMaxSize())
                     }
-                    VerticalDivider(
+                    AppVerticalDivider(
                         modifier = Modifier.fillMaxHeight()
                             .videoDetailTransitionChrome(transitionChromeAlphaProvider),
                         color = splitDividerColor,
@@ -513,7 +513,7 @@ internal fun LargeScreenVideoLayout(
                             .height(metrics.playerHeightDp.dp)
                             .then(playerBackdropModifier),
                     )
-                    VerticalDivider(
+                    AppVerticalDivider(
                         modifier = Modifier.fillMaxHeight()
                             .videoDetailTransitionChrome(transitionChromeAlphaProvider),
                         color = splitDividerColor,
@@ -602,7 +602,7 @@ internal fun LargeScreenVideoLayout(
                             }
                         }
                     }
-                    VerticalDivider(
+                    AppVerticalDivider(
                         modifier = Modifier.fillMaxHeight()
                             .videoDetailTransitionChrome(transitionChromeAlphaProvider),
                         color = splitDividerColor,
@@ -626,7 +626,7 @@ internal fun LargeScreenVideoLayout(
                             .height(metrics.playerHeightDp.dp)
                             .then(playerBackdropModifier),
                     )
-                    HorizontalDivider(
+                    AppHorizontalDivider(
                         modifier = Modifier
                             .fillMaxWidth()
                             .videoDetailTransitionChrome(transitionChromeAlphaProvider),
@@ -645,7 +645,7 @@ internal fun LargeScreenVideoLayout(
                         ) {
                             intro(Modifier.fillMaxSize())
                         }
-                        VerticalDivider(
+                        AppVerticalDivider(
                             modifier = Modifier.fillMaxHeight()
                                 .videoDetailTransitionChrome(transitionChromeAlphaProvider),
                             color = splitDividerColor,
@@ -685,7 +685,7 @@ internal fun LargeScreenVideoLayout(
                             }
                         }
                     }
-                    VerticalDivider(
+                    AppVerticalDivider(
                         modifier = Modifier.fillMaxHeight()
                             .videoDetailTransitionChrome(transitionChromeAlphaProvider),
                         color = splitDividerColor,

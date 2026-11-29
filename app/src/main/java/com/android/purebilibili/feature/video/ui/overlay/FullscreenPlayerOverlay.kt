@@ -1383,7 +1383,7 @@ private fun FullscreenPlayerOverlayContent(
                 enter = fadeIn(tween(200)),
                 exit = fadeOut(tween(300))
             ) {
-                Surface(
+                AppSurface(
                     shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,

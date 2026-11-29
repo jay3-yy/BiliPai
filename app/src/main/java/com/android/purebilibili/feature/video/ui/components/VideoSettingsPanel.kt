@@ -15,6 +15,7 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppRadioButton
 import com.android.purebilibili.core.ui.motion.folmeExpandEnterTransition
 import com.android.purebilibili.core.ui.motion.folmeExpandExitTransition
 import com.android.purebilibili.core.ui.components.AppText
@@ -471,7 +472,7 @@ internal fun VideoSettingsPanel(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (!spatialAudioBadge.isNullOrBlank()) {
-                        Surface(
+                        AppSurface(
                             shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
@@ -517,7 +518,7 @@ internal fun VideoSettingsPanel(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                RadioButton(
+                                AppRadioButton(
                                     selected = selected,
                                     onClick = { draftPreset = preset },
                                 )

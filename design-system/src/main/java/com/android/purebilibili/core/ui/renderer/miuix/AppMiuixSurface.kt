@@ -15,6 +15,7 @@ import com.android.purebilibili.core.ui.components.appDesktopInteractionVisuals
 import top.yukonga.miuix.kmp.basic.DividerDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -87,6 +88,17 @@ internal fun AppMiuixHorizontalDivider(
     thickness: Dp,
     color: Color,
 ) = HorizontalDivider(
+    modifier = modifier,
+    thickness = thickness.takeOrElse { DividerDefaults.Thickness },
+    color = color.takeOrElse { DividerDefaults.DividerColor },
+)
+
+@Composable
+internal fun AppMiuixVerticalDivider(
+    modifier: Modifier,
+    thickness: Dp,
+    color: Color,
+) = VerticalDivider(
     modifier = modifier,
     thickness = thickness.takeOrElse { DividerDefaults.Thickness },
     color = color.takeOrElse { DividerDefaults.DividerColor },

@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.VerticalDivider
+import com.android.purebilibili.core.ui.components.AppVerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -47,7 +47,7 @@ internal fun BangumiLargeScreenLayout(
                             }
                         }
                     }
-                    VerticalDivider(color = dividerColor)
+                    AppVerticalDivider(color = dividerColor)
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         supportingContent(
                             if (metrics.introBelowPlayer) BangumiPlayerContentMode.Comments
@@ -65,7 +65,7 @@ internal fun BangumiLargeScreenLayout(
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             supportingContent(BangumiPlayerContentMode.Introduction)
                         }
-                        VerticalDivider(color = dividerColor)
+                        AppVerticalDivider(color = dividerColor)
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             supportingContent(BangumiPlayerContentMode.Comments)
                         }

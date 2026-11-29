@@ -15,7 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.android.purebilibili.core.ui.components.AppSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -122,7 +122,7 @@ private fun AboutCardShapeEditor(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (draft != null) {
-                    Surface(
+                    AppSurface(
                         shape = draft.toShape(),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,

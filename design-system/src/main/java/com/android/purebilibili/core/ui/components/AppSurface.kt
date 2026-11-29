@@ -13,8 +13,10 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.renderer.material3.AppMaterial3HorizontalDivider
 import com.android.purebilibili.core.ui.renderer.material3.AppMaterial3Surface
+import com.android.purebilibili.core.ui.renderer.material3.AppMaterial3VerticalDivider
 import com.android.purebilibili.core.ui.renderer.miuix.AppMiuixHorizontalDivider
 import com.android.purebilibili.core.ui.renderer.miuix.AppMiuixSurface
+import com.android.purebilibili.core.ui.renderer.miuix.AppMiuixVerticalDivider
 
 @Composable
 fun AppSurface(
@@ -108,6 +110,26 @@ fun AppHorizontalDivider(
             color = color,
         )
         AppUiStyle.MIUIX -> AppMiuixHorizontalDivider(
+            modifier = modifier,
+            thickness = thickness,
+            color = color,
+        )
+    }
+}
+
+@Composable
+fun AppVerticalDivider(
+    modifier: Modifier = Modifier,
+    thickness: Dp = Dp.Unspecified,
+    color: Color = Color.Unspecified,
+) {
+    when (LocalAppUiStyle.current) {
+        AppUiStyle.MATERIAL3 -> AppMaterial3VerticalDivider(
+            modifier = modifier,
+            thickness = thickness,
+            color = color,
+        )
+        AppUiStyle.MIUIX -> AppMiuixVerticalDivider(
             modifier = modifier,
             thickness = thickness,
             color = color,
