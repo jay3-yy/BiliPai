@@ -1083,6 +1083,7 @@ internal fun SubReplyDetailContent(
                                     canToggleTop = itemMenuBindings.canToggleTop,
                                     onToggleTopClick = itemMenuBindings.onToggleTopClick,
                                     onAvatarClick = { onAvatarClick?.invoke(it) ?: Unit },
+                                    enableAiFeedback = true,
                                     onConversationClick = if (shouldRenderSubReplyConversationAction(item, true)) {
                                         {
                                             captureListScrollForConversation()

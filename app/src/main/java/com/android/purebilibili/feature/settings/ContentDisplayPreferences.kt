@@ -1,14 +1,32 @@
 package com.android.purebilibili.feature.settings
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.R
 import com.android.purebilibili.core.store.ContentDisplaySettings
+import com.android.purebilibili.core.store.ContentFilterRules
+import com.android.purebilibili.core.store.ContentFilterSnapshot
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppPreferenceDivider
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
+import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.components.AppTextField
 import kotlinx.coroutines.launch
 
 @Composable
@@ -51,4 +69,85 @@ internal fun ContentDisplayPreferences() {
             }
         }
     }
+}
+
+@Composable
+internal fun AiReplyFilterPreference() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val rules by remember(context) { ContentFilterRules.observeSettings(context) }
+        .collectAsStateWithLifecycle<ContentFilterSnapshot?>(initialValue = null)
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var originalUids by rememberSaveable { mutableStateOf("") }
+    var allowedUids by rememberSaveable { mutableStateOf("") }
+    val allowedMids = remember(allowedUids) {
+        allowedUids.lineSequence().map(String::trim).filter(String::isNotEmpty).map(String::toLongOrNull).toList()
+    }
+    val valid = allowedMids.all { it != null && it > 0L }
+    val allowlistTitle = stringResource(R.string.ai_reply_filter_allowlist)
+
+    AppSwitchPreference(
+        title = stringResource(R.string.ai_reply_filter_title),
+        subtitle = stringResource(R.string.ai_reply_filter_description),
+        checked = rules?.hideAiReplies == true,
+        enabled = rules != null,
+        onCheckedChange = { enabled ->
+            scope.launch { ContentFilterRules.setAiReplyFilterEnabled(context, enabled) }
+        },
+        icon = rememberSettingsSemanticIcon(SettingsIconRole.AI_COMMENT_FILTER),
+        titleTrailingContent = {
+            AppIconButton(
+                modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = allowlistTitle },
+                enabled = rules != null,
+                onClick = {
+                    rules?.let { current ->
+                        originalUids = current.aiReplyAllowedMids.sorted().joinToString("\n")
+                        allowedUids = originalUids
+                        editing = true
+                    }
+                },
+            ) {
+                AppIcon(
+                    painter = painterResource(settingsIconResource(R.drawable.ph_shield_24, R.drawable.ms_verified_user_24)),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        },
+    )
+    if (editing) AppAlertDialog(
+        onDismissRequest = { editing = false },
+        title = { AppText(allowlistTitle) },
+        text = {
+            AppTextField(
+                value = allowedUids,
+                onValueChange = { allowedUids = it },
+                singleLine = false,
+                minLines = 2,
+                maxLines = 4,
+                label = stringResource(R.string.ai_reply_filter_uid_label),
+                isError = !valid,
+                supportingText = {
+                    AppText(stringResource(
+                        if (valid) R.string.ai_reply_filter_allowlist_hint else R.string.ai_reply_filter_invalid_uid
+                    ))
+                },
+            )
+        },
+        confirmButton = {
+            AppTextButton(enabled = valid, onClick = {
+                val original = originalUids.lineSequence().mapNotNull(String::toLongOrNull).toSet()
+                val desired = allowedMids.filterNotNull().toSet()
+                scope.launch {
+                    ContentFilterRules.updateAiReplyAllowlist(context, desired - original, original - desired)
+                    editing = false
+                }
+            }) { AppText(stringResource(R.string.ai_reply_filter_save)) }
+        },
+        dismissButton = {
+            AppTextButton(onClick = { editing = false }) { AppText(stringResource(android.R.string.cancel)) }
+        },
+    )
 }

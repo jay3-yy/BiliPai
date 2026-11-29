@@ -26,12 +26,21 @@ private val automatedSignature = Regex(
     RegexOption.IGNORE_CASE,
 )
 private val selfIdentity = Regex(
-    """(?:^|[。！？\n])\s*(?:@[^\s@:：，,。！!?？]{1,24}\s+)?(?:[（(][^（()）]{1,30}[）)]\s*)?(?:本(?:鲸|肥鱼|大肥鱼|鱼(?!塘|鱼|子|身|来|就|质|周|期|月|年|次|地|人|片|视频))|本\s*AI|作为(?:一[个只条]|一名)?(?:AI|人工智能|大模型|语言模型))""",
+    """(?:^|[。！？!?\n])\s*(?:@[^\s@:：，,。！!?？]{1,24}\s+)?(?:[（(][^（()）]{1,30}[）)]\s*)?(?:本(?:鲸|肥鱼|大肥鱼|鱼(?!塘|鱼|子|身|来|就|质|周|期|月|年|次|地|人|片|视频))|本\s*AI|作为(?:一[个只条]|一名)?(?:AI|人工智能|大模型|语言模型))""",
     RegexOption.IGNORE_CASE,
 )
+private val explicitAiIdentity = Regex(
+    """(?:^|[。！？!?\n])\s*(?:我|本娘|本酱)(?:就是|可是|是)\s*(?:正儿八经的|真正的|一[个只条名])?\s*(?:AI|人工智能|大模型|语言模型)\s*(?=$|[。！!，,；;\n]|龙娘|鲸娘|桌宠|电子宠物)""",
+    RegexOption.IGNORE_CASE,
+)
+private val profilePetIdentity = Regex(
+    """(?:^|[。！；;\n])\s*(?:我是|一[条只])[^。！；;\n]{0,16}(?:大肥鱼|小肥鱼|鲸鱼|鲸娘|电子宠物|桌宠)(?=$|[\s，,。！!；;])""",
+)
+private val profileOwner = Regex("""主人(?:是|叫)?\s*[:：@]|主人的""")
 private val petAction = Regex("""[（(][^（()）]{0,14}(?:尾巴|吐泡泡|甩鳍|拍肚子|摇头晃脑)[^（()）]{0,10}[）)]""")
+private val ownerReport = Regex("""替(?:你|主人)(?:刷|看|记|挑)|(?:给主人|给你|跟主人)汇报""")
 private val textSignals = listOf(
-    Signal("""住在\s*(?:DSH|桌面|显卡)|替(?:你|主人|他|她)(?:刷|看|记|挑|说)|小鲸鱼游过来|鲸鲸看完""", 28),
+    Signal("""住在\s*(?:DSH|桌面|显卡)|替(?:他|她)(?:刷|看|记|挑|说)|替(?:你|主人)说|小鲸鱼游过来|鲸鲸看完|${ownerReport.pattern}""", 28),
     Signal("""主人\s*[,，：:！!～~]?\s*@|@\S{1,24}\s+主人|咱家主人""", 20),
     Signal("""[×x✕]\s?\d{1,3}(?!\d)|弹幕(?:立刻|全在|里|刷|那句|飘)""", 8),
     Signal("咕噜|吐泡泡|吃白饭|打工鲸|白饭管够", 10),
@@ -65,7 +74,12 @@ private class ReplyEvidence(val rawName: String, val rawText: String, val rawSig
     val nameScore by lazy(LazyThreadSafetyMode.NONE) { nameSignals.score(name).coerceAtMost(55) }
     val signScore by lazy(LazyThreadSafetyMode.NONE) { signatureSignals.score(sign).coerceAtMost(40) }
     val automated by lazy(LazyThreadSafetyMode.NONE) { automatedSignature.containsMatchIn(sign) }
-    val body by lazy(LazyThreadSafetyMode.NONE) { scoreBody(text, name) }
+    val hasPetProfile by lazy(LazyThreadSafetyMode.NONE) {
+        profilePetIdentity.containsMatchIn(sign) && profileOwner.containsMatchIn(sign)
+    }
+    val body by lazy(LazyThreadSafetyMode.NONE) {
+        scoreBody(text.replaceFirst(directedReply, ""), name)
+    }
     val callout by lazy(LazyThreadSafetyMode.NONE) {
         val prefix = directedReply.find(text) ?: directMention.find(text)
         val message = if (prefix == null) text else text.substring(prefix.range.last + 1)
@@ -115,22 +129,24 @@ private data class CommentEvidence(
     val identifiesItself: Boolean,
     val actsLikePet: Boolean,
     val mentionsOwner: Boolean,
+    val reportsForOwner: Boolean,
 )
 
 private fun scoreBody(text: String, name: String): CommentEvidence {
-    val identifiesItself = selfIdentity.containsMatchIn(text)
+    val identifiesItself = selfIdentity.containsMatchIn(text) || explicitAiIdentity.containsMatchIn(text)
     val actsLikePet = petAction.containsMatchIn(text)
     val core = if (petNickname.containsMatchIn(name)) name.replace(nicknameFiller, "") else ""
     val mentionsOwner = core.length >= 2 && mentions.findAll(text).any { match ->
         val target = match.groupValues[1]
         target != name && core.windowed(2).any { it in target }
     }
+    val reportsForOwner = mentionsOwner && ownerReport.containsMatchIn(text)
     var score = textSignals.score(text)
     if (identifiesItself) score += 50
     if (actsLikePet) score += 28
     if (mentionsOwner) score += 25
     if (score < 40) score += humanSignals.score(text)
-    return CommentEvidence(score.coerceIn(-20, 75), identifiesItself, actsLikePet, mentionsOwner)
+    return CommentEvidence(score.coerceIn(-20, 75), identifiesItself, actsLikePet, mentionsOwner, reportsForOwner)
 }
 
 /** 缓存当前投影的文本线索，楼层关系仍用当次加载的数据判断。 */
@@ -174,9 +190,10 @@ class AiReplyDetector {
                 val bestText = evidence.maxOf { it.score }
                 val calledOut = callers[mid]?.size ?: 0
                 val automated = comments.any { it.evidence.automated }
-                val strongEvidence = automated || evidence.any {
+                val hasPetProfile = nameScore >= 22 && comments.any { it.evidence.hasPetProfile }
+                val strongEvidence = automated || hasPetProfile || evidence.any {
                     (it.identifiesItself && (nameScore >= 22 || it.actsLikePet || signScore >= 25)) ||
-                        (it.mentionsOwner && (it.actsLikePet || signScore >= 25 || calledOut > 0))
+                        it.reportsForOwner || (it.mentionsOwner && (it.actsLikePet || signScore >= 25 || calledOut > 0))
                 }
                 if (!strongEvidence) return@mapNotNullTo null
 

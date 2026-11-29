@@ -6,6 +6,7 @@ import com.android.purebilibili.R
 @StringRes
 internal fun settingsSearchResultTitleResource(settingId: String): Int? = when (settingId) {
     PROCESS_MEMORY_SETTING_ID -> R.string.process_memory_title
+    AI_REPLY_FILTER_SETTING_ID -> R.string.ai_reply_filter_title
     SUB_REPLY_STYLE_SETTING_ID -> R.string.sub_reply_style_title
     "animation.predictive_back_enabled" -> R.string.animation_predictive_back_title
     "animation.card_transition_enabled" -> R.string.animation_title_card_transition
@@ -51,6 +52,7 @@ internal fun settingsSearchResultTitleResource(settingId: String): Int? = when (
 @StringRes
 internal fun settingsSearchResultSummaryResource(settingId: String): Int? = when (settingId) {
     PROCESS_MEMORY_SETTING_ID -> R.string.process_memory_summary
+    AI_REPLY_FILTER_SETTING_ID -> R.string.ai_reply_filter_description
     SUB_REPLY_STYLE_SETTING_ID -> R.string.sub_reply_style_summary
     CARD_REMOVAL_DISSOLVE_SETTING_ID -> R.string.animation_card_removal_dissolve_summary
     SETTINGS_ICON_GLYPHS_SETTING_ID -> R.string.appearance_settings_icon_glyphs_summary

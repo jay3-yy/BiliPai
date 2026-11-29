@@ -168,6 +168,8 @@ class AdFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         onFailure = { bvid, error -> Logger.w(TAG, "视频 $bvid 标签加载失败，保留条目: ${error.message}") },
     )
 
+    internal fun hasVideoTagRules(): Boolean = config.blockedTagKeywords.isNotEmpty()
+
     internal suspend fun <T> filterVideoTags(
         items: List<T>,
         bvid: (T) -> String,

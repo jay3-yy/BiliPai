@@ -76,6 +76,8 @@ import com.android.purebilibili.feature.screenshot.AppScreenshotGestureMode
 import com.android.purebilibili.feature.video.subtitle.SubtitleAutoPreference
 import com.android.purebilibili.feature.video.subtitle.isSubtitleFeatureEnabledForUser
 import com.android.purebilibili.feature.plugin.PlaybackCdnPreference
+import com.android.purebilibili.feature.settings.AI_REPLY_FILTER_SETTING_ID
+import com.android.purebilibili.feature.settings.AiReplyFilterPreference
 import com.android.purebilibili.feature.settings.PlaybackCdnPreferenceMenu
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -2309,6 +2311,10 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
             }
         )
 }
+        AppPreferenceDivider()
+        SettingsItemAnchor(AI_REPLY_FILTER_SETTING_ID) {
+            AiReplyFilterPreference()
+        }
         AppPreferenceDivider()
         SettingsItemAnchor(SUB_REPLY_STYLE_SETTING_ID) {
             SettingsSingleChoicePreference(

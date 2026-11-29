@@ -216,4 +216,21 @@
     <string name="watchlater_bangumi_widget_tab_bangumi">今日追番</string>
     <string name="watchlater_bangumi_widget_refresh">重新整理小工具</string>
     <string name="watchlater_bangumi_widget_loading">正在讀取清單…</string>
+    <string name="ai_reply_filter_title">AI 掛機留言過濾</string>
+    <string name="ai_reply_filter_description">在本機摺疊疑似 AI 掛機留言，點擊可展開</string>
+    <string name="ai_reply_filter_on">已開啟</string>
+    <string name="ai_reply_filter_off">已關閉</string>
+    <string name="ai_reply_filter_allowlist">AI 留言白名單</string>
+    <string name="ai_reply_filter_uid_label">每行一個 UID</string>
+    <string name="ai_reply_filter_allow_user">不再自動摺疊此使用者</string>
+    <string name="ai_reply_feedback_mark">標記為 AI 掛機帳號</string>
+    <string name="ai_reply_feedback_remove">撤銷 AI 掛機標記</string>
+    <string name="ai_reply_feedback_saved">已記住此帳號的 AI 掛機標記</string>
+    <string name="ai_reply_feedback_removed">已撤銷 AI 掛機標記</string>
+    <string name="ai_reply_filter_allowlist_hint">白名單僅豁免 AI 掛機辨識。</string>
+    <string name="ai_reply_filter_invalid_uid">請填寫有效的正整數 UID</string>
+    <string name="ai_reply_filter_save">儲存</string>
+    <string name="ai_reply_filter_expand">疑似 AI 掛機留言 · 點擊展開</string>
+    <string name="ai_reply_filter_collapse">重新摺疊</string>
+    <string name="ai_reply_filter_open_thread">疑似 AI 掛機回覆 · 查看對話</string>
 </resources>

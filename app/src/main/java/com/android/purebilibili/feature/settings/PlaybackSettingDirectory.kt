@@ -2,10 +2,12 @@ package com.android.purebilibili.feature.settings
 
 import android.content.Context
 import com.android.purebilibili.R
+import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.SettingsManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+internal const val AI_REPLY_FILTER_SETTING_ID = "content.hide_ai_replies"
 internal const val SUB_REPLY_STYLE_SETTING_ID = "playback.sub_reply_threaded_enabled"
 
 internal data class PlaybackSettingItem(
@@ -27,6 +29,7 @@ internal fun settingItemTitle(settingId: String): String =
     settingsItemDirectory.first { it.settingId == settingId }.title
 
 internal fun settingItemTitle(settingId: String, context: Context): String = when (settingId) {
+    AI_REPLY_FILTER_SETTING_ID -> context.getString(R.string.ai_reply_filter_title)
     SUB_REPLY_STYLE_SETTING_ID -> context.getString(R.string.sub_reply_style_title)
     "navigation.video_companion_enabled" -> context.getString(com.android.purebilibili.R.string.video_companion_title)
     "animation.card_transition_enabled" -> context.getString(com.android.purebilibili.R.string.animation_title_card_transition)
@@ -97,6 +100,18 @@ internal val playbackSettingDirectory = listOf(
     PlaybackSettingItem("playback.double_tap_like", "双击点赞", SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, null),
     PlaybackSettingItem("playback.favorite_quick_save_default_folder", "点按收藏进默认收藏夹", SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, { context -> com.android.purebilibili.core.store.FavoriteInteractionSettingsStore .getQuickSaveDefaultFolder(context).map { if (it) "开启" else "关闭" } }),
     PlaybackSettingItem("playback.auto_skip_op_ed", "自动跳过片头片尾", SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_INTERACTION, null),
+    PlaybackSettingItem(
+        settingId = AI_REPLY_FILTER_SETTING_ID,
+        title = "AI 挂机评论过滤",
+        page = SettingsRootCategory.COMMENTS_CONTENT,
+        sectionKey = SettingsSearchFocusIds.PLAYBACK_COMMENTS,
+        observeValue = { context ->
+            ContentFilterRules.observeSettings(context).map { rules ->
+                context.getString(if (rules.hideAiReplies) R.string.ai_reply_filter_on else R.string.ai_reply_filter_off)
+            }
+        },
+        aliases = listOf("大肥鱼", "AI 评论", "挂机评论", "评论过滤", "评论白名单"),
+    ),
     PlaybackSettingItem(
         settingId = SUB_REPLY_STYLE_SETTING_ID,
         title = "楼中楼样式",

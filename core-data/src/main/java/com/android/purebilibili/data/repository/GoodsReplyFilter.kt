@@ -37,9 +37,10 @@ class ReplyContentFilter(
     detector: AiReplyDetector = AiReplyDetector(),
     repeatedDetector: RepeatedReplyDetector = RepeatedReplyDetector(),
     private val recordHits: Boolean = false,
+    private val foldAiReplies: Boolean = foldDetectedReplies,
 ) {
     private val historySession = TokenManager.accountIdentity.value
-    private val aiFilterEnabled = rules.hideAiReplies && rules.keywordFilteringEnabled
+    private val aiFilterEnabled = rules.hideAiReplies
     private val exemptAiAuthors = if (aiFilterEnabled) rules.aiReplyAllowedMids + upMid + currentMid else emptySet()
     private val aiAuthors = if (aiFilterEnabled) {
         detector.detectAuthors(evidence, exemptAiAuthors)
@@ -79,21 +80,35 @@ class ReplyContentFilter(
         }
 
         val mid = reply.authorMid()
-        val isAiBot = aiFilterEnabled && (mid in aiAuthors || (reply.aiBotFolded && mid !in exemptAiAuthors))
+        val aiEligible = aiFilterEnabled && mid !in exemptAiAuthors
+        val aiManualMatch = aiEligible && mid in rules.aiReplyConfirmedMids
+        // 从已投影的预览进入楼中楼时，手动标记仍以当前设置为准。
+        val inheritedAiMatch = reply.aiBotFolded && !reply.aiManuallyFolded
+        val isAiBot = aiEligible && (aiManualMatch || mid in aiAuthors || inheritedAiMatch)
         val isRepeated = repeatedFilterEnabled && (
             reply.rpid in repeatedReplies || (reply.repeatedReplyFolded && mid !in exemptRepeatedAuthors)
         )
-        if ((isAiBot || isRepeated) && (foldDetectedReplies || !keepThreadContext)) {
-            record(reply, if (isAiBot) ContentFilterReason.AI_BOT else ContentFilterReason.REPEATED_REPLY)
+        if (isAiBot && (foldAiReplies || !keepThreadContext)) {
+            record(reply, ContentFilterReason.AI_BOT)
+            if (!foldAiReplies) return null
+        }
+        if (isRepeated && (foldDetectedReplies || !keepThreadContext)) {
+            if (!isAiBot) record(reply, ContentFilterReason.REPEATED_REPLY)
             if (!foldDetectedReplies) return null
         }
 
-        val aiFolded = foldDetectedReplies && isAiBot
+        val aiFolded = foldAiReplies && isAiBot
+        val aiManuallyFolded = aiFolded && aiManualMatch
         val repeatedFolded = foldDetectedReplies && isRepeated
         val children = reply.replies?.let(::filter)
-        return if (aiFolded == reply.aiBotFolded && repeatedFolded == reply.repeatedReplyFolded &&
-            children === reply.replies
-        ) reply else reply.copy(replies = children, aiBotFolded = aiFolded, repeatedReplyFolded = repeatedFolded)
+        return if (aiFolded == reply.aiBotFolded && aiManuallyFolded == reply.aiManuallyFolded &&
+            repeatedFolded == reply.repeatedReplyFolded && children === reply.replies
+        ) reply else reply.copy(
+            replies = children,
+            aiBotFolded = aiFolded,
+            aiManuallyFolded = aiManuallyFolded,
+            repeatedReplyFolded = repeatedFolded,
+        )
     }
 
     private fun record(reply: ReplyItem, reason: ContentFilterReason) {
@@ -146,14 +161,16 @@ internal suspend fun filterCommentRepliesIfEnabled(data: ReplyData): ReplyData {
     val context = NetworkModule.appContext ?: return data
     val rules = ContentFilterRules.snapshot(context)
     return withContext(Dispatchers.Default) {
-        val active = rules.blockGoodsReplies || rules.blockedMids.isNotEmpty() ||
-            (rules.keywordFilteringEnabled && (rules.hideAiReplies || rules.filterRepeatedReplies ||
+        val active = rules.blockGoodsReplies || rules.blockedMids.isNotEmpty() || rules.hideAiReplies ||
+            (rules.keywordFilteringEnabled && (rules.filterRepeatedReplies ||
                 (ContentFilterScope.COMMENT in rules.scopes && rules.keywords.isNotEmpty())))
         if (!active) return@withContext data
         val evidence = sequenceOf(data.root).filterNotNull() +
             data.replies.orEmpty().asSequence() + data.hots.orEmpty().asSequence() +
             data.collectTopReplies().asSequence()
-        val filter = ReplyContentFilter(rules, evidence, upMid = data.upper?.mid ?: 0L, recordHits = true)
+        val filter = ReplyContentFilter(
+            rules, evidence, upMid = data.upper?.mid ?: 0L, recordHits = true, foldAiReplies = true,
+        )
         data.copy(
             replies = data.replies?.let(filter::filter),
             hots = data.hots?.let(filter::filter),

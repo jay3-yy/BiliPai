@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.android.purebilibili.core.ui.components.AppSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -161,7 +161,6 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FilterSection("跨页面屏蔽") {
                 SharedContentFilterPreferences()
-                AiReplyFilterPreference()
                 RepeatedReplyFilterPreference()
                 ContentFilterHistoryPreference(onClick = onOpenHistory)
                 AppText("手动拉黑的用户在首页、搜索、相关推荐、动态与评论中共用，不受本插件开关和视频白名单影响。")
@@ -273,7 +272,7 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
                 style = MaterialTheme.typography.titleMedium,
                 color = AppContentColors.primaryText()
             )
-            Surface(
+            AppSurface(
                 modifier = Modifier.fillMaxWidth().clip(AppShapes.container(ContainerLevel.Card)),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
             ) {

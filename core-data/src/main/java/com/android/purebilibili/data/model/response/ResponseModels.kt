@@ -249,6 +249,7 @@ data class ReplyItem(
     val replyType: Int = 1,
 
     @Transient val aiBotFolded: Boolean = false,
+    @Transient val aiManuallyFolded: Boolean = false,
     @Transient val repeatedReplyFolded: Boolean = false,
 )
 
