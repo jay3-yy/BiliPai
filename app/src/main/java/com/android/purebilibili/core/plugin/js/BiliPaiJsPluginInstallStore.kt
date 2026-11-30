@@ -59,11 +59,7 @@ class BiliPaiJsPluginInstallStore(
             .takeIf { it.exists() }
             ?.listFiles { file -> file.isFile && file.extension == "json" }
             .orEmpty()
-            .mapNotNull { file ->
-                runCatching {
-                    json.decodeFromString(InstalledBiliPaiJsPlugin.serializer(), file.readText(Charsets.UTF_8))
-                }.getOrNull()
-            }
+            .mapNotNull { file -> readInstalled(file.nameWithoutExtension) }
             .sortedBy { it.manifest.title }
     }
 
@@ -90,7 +86,10 @@ class BiliPaiJsPluginInstallStore(
         val file = metadataFile(pluginId)
         if (!file.exists()) return null
         return runCatching {
-            json.decodeFromString(InstalledBiliPaiJsPlugin.serializer(), file.readText(Charsets.UTF_8))
+            val installed = json.decodeFromString(InstalledBiliPaiJsPlugin.serializer(), file.readText(Charsets.UTF_8))
+            require(installed.manifest.id == pluginId && validateBiliPaiJsPluginManifest(installed.manifest) == null)
+            // 安装记录可能来自另一台设备，脚本始终从当前应用的安装目录读取。
+            installed.copy(scriptPath = File(File(packageDir, pluginId), "plugin.js").absolutePath)
         }.getOrNull()
     }
 

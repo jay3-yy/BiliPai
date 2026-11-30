@@ -7829,6 +7829,23 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getCrashTrackingEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_CRASH_TRACKING_ENABLED] ?: DEFAULT_CRASH_TRACKING_ENABLED }
 
+    internal data class TelemetryPreferences(
+        val crashTrackingEnabled: Boolean,
+        val analyticsEnabled: Boolean,
+        val privacyModeEnabled: Boolean,
+    )
+
+    internal suspend fun readTelemetryPreferences(context: Context): TelemetryPreferences {
+        return telemetryPreferences(context.settingsDataStore.data.first())
+    }
+
+    private fun telemetryPreferences(preferences: Preferences): TelemetryPreferences =
+        TelemetryPreferences(
+            crashTrackingEnabled = preferences[KEY_CRASH_TRACKING_ENABLED] ?: DEFAULT_CRASH_TRACKING_ENABLED,
+            analyticsEnabled = preferences[KEY_ANALYTICS_ENABLED] ?: DEFAULT_ANALYTICS_ENABLED,
+            privacyModeEnabled = preferences[KEY_PRIVACY_MODE_ENABLED] ?: false,
+        )
+
     suspend fun setCrashTrackingEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_CRASH_TRACKING_ENABLED] = value }
         //  同步到 SharedPreferences，供 Application 同步读取
@@ -10651,15 +10668,92 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         if (playbackSpeedChanged) {
             PlayerSettingsStore.syncPlaybackSpeedCache(context, updated)
         }
-        if (KEY_RESILIENT_VIDEO_BUFFER.name in appliedKeys) {
-            context.getSharedPreferences("auto_play_cache", Context.MODE_PRIVATE).edit()
-                .putBoolean(CACHE_KEY_RESILIENT_VIDEO_BUFFER, updated[KEY_RESILIENT_VIDEO_BUFFER] ?: false)
-                .apply()
-        }
+        syncSettingsCaches(context, updated, appliedKeys.toSet())
 
         return SettingsShareApplyResult(
             appliedKeys = appliedKeys.distinct().sorted(),
             skippedKeys = skippedKeys.distinct().sorted()
         )
+    }
+
+    internal suspend fun reconcileRestoredSettings(context: Context) {
+        val preferences = context.settingsDataStore.data.first()
+        syncSettingsCaches(context, preferences, appliedKeys = null)
+        ContentDisplayPreferences.syncRememberPlayerAdjustments(preferences)
+        PlayerSettingsStore.syncPlaybackSpeedCache(context, preferences)
+        val telemetry = telemetryPreferences(preferences)
+        context.getSharedPreferences("privacy_mode", Context.MODE_PRIVATE).edit()
+            .putBoolean("enabled", telemetry.privacyModeEnabled)
+            .putBoolean("search_history_recording_enabled", preferences[KEY_SEARCH_HISTORY_RECORDING_ENABLED] ?: true)
+            .apply()
+        context.getSharedPreferences("crash_tracking", Context.MODE_PRIVATE).edit()
+            .putBoolean("enabled", telemetry.crashTrackingEnabled).apply()
+        context.getSharedPreferences("analytics_tracking", Context.MODE_PRIVATE).edit()
+            .putBoolean("enabled", telemetry.analyticsEnabled).apply()
+        val agreementAccepted = com.android.purebilibili.feature.agreement.UserAgreementStore.isAccepted(context)
+        withContext(Dispatchers.Main.immediate) {
+            val crashEnabled = com.android.purebilibili.feature.agreement.shouldEnableStartupTelemetry(
+                agreementAccepted, telemetry.crashTrackingEnabled,
+            )
+            com.android.purebilibili.core.util.CrashReporter.setEnabled(crashEnabled)
+            com.android.purebilibili.core.performance.Android17Diagnostics.updateEnabled(context, crashEnabled)
+            com.android.purebilibili.core.util.AnalyticsHelper.setEnabled(
+                com.android.purebilibili.feature.agreement.shouldEnableStartupTelemetry(
+                    agreementAccepted, telemetry.analyticsEnabled,
+                ),
+            )
+            com.android.purebilibili.feature.tile.IncognitoModeTileService.requestListeningState(context)
+        }
+    }
+
+    private fun syncSettingsCaches(context: Context, preferences: Preferences, appliedKeys: Set<String>?) {
+        fun <T> imported(key: Preferences.Key<T>, default: T): T? =
+            if (appliedKeys == null || key.name in appliedKeys) preferences[key] ?: default else null
+
+        context.getSharedPreferences("quality_settings", Context.MODE_PRIVATE).edit().apply {
+            imported(KEY_WIFI_QUALITY, 80)?.let { putInt("wifi_quality", it) }
+            imported(KEY_MOBILE_QUALITY, 64)?.let { putInt("mobile_quality", it) }
+            imported(KEY_VIDEO_CODEC, "hev1")?.let { putString("video_codec", it) }
+            imported(KEY_VIDEO_SECOND_CODEC, "avc1")?.let { putString("video_second_codec", it) }
+            imported(KEY_AUDIO_QUALITY, -1)?.let { putInt("audio_quality", it) }
+            imported(defaultAudioQualityPreferenceKey, com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST)
+                ?.let { putInt("default_audio_quality", it) }
+            imported(KEY_AUTO_HIGHEST_QUALITY, false)?.let { putBoolean("auto_highest_quality", it) }
+            imported(KEY_BILI_DIRECTED_TRAFFIC, false)?.let { putBoolean("bili_directed_traffic", it) }
+        }.apply()
+        context.getSharedPreferences("mini_player", Context.MODE_PRIVATE).edit().apply {
+            imported(KEY_MINI_PLAYER_MODE, MiniPlayerMode.OFF.value)?.let { putInt("mode", it) }
+            imported(KEY_STOP_PLAYBACK_ON_EXIT, false)?.let { putBoolean("stop_playback_on_exit", it) }
+            imported(KEY_BACKGROUND_PLAYBACK_ENABLED, true)?.let { putBoolean("background_playback_enabled", it) }
+            imported(KEY_AUDIO_FOCUS_ENABLED, true)?.let { putBoolean("audio_focus_enabled", it) }
+            imported(KEY_AUDIO_MODE_AUTO_PIP_ENABLED, false)?.let { putBoolean("audio_mode_auto_pip_enabled", it) }
+        }.apply()
+        context.getSharedPreferences("auto_play_cache", Context.MODE_PRIVATE).edit().apply {
+            imported(KEY_CLICK_TO_PLAY, true)?.let { putBoolean("click_to_play_enabled", it) }
+            imported(KEY_RESILIENT_VIDEO_BUFFER, false)?.let { putBoolean(CACHE_KEY_RESILIENT_VIDEO_BUFFER, it) }
+        }.apply()
+        context.getSharedPreferences("theme_cache", Context.MODE_PRIVATE).edit().apply {
+            imported(KEY_THEME_MODE, AppThemeMode.FOLLOW_SYSTEM.value)?.let { putInt("theme_mode", it) }
+            imported(KEY_DARK_THEME_STYLE, DarkThemeStyle.DEFAULT.value)?.let { putInt("dark_theme_style", it) }
+            imported(KEY_DARK_SCHEDULE_ENABLED, false)?.let { putBoolean("dark_theme_schedule_enabled", it) }
+            imported(KEY_DARK_SCHEDULE_START, 22 * 60)?.let { putInt("dark_theme_schedule_start_minute", it) }
+            imported(KEY_DARK_SCHEDULE_END, 7 * 60)?.let { putInt("dark_theme_schedule_end_minute", it) }
+            imported(KEY_APP_LANGUAGE, AppLanguage.FOLLOW_SYSTEM.value)?.let { putInt("app_language", it) }
+            imported(KEY_APP_ICON_STYLE, resolveAppIconStylePreference(null).name)?.let { putString("app_icon_style", it) }
+            imported(KEY_APP_LIST_ITEM_STYLE, resolveAppListItemStylePreference(null).name)?.let { putString("app_list_item_style", it) }
+            imported(KEY_SETTINGS_ICON_GLYPHS, SettingsIconGlyphs.fromStorageValue(null).name)?.let { putString(KEY_SETTINGS_ICON_GLYPHS.name, it) }
+        }.apply()
+        imported(KEY_DATA_SAVER_MODE, DataSaverMode.MOBILE_ONLY.value)?.let {
+            context.getSharedPreferences("data_saver", Context.MODE_PRIVATE).edit().putInt("mode", it).apply()
+        }
+        imported(KEY_HW_DECODE, true)?.let { PlayerSettingsCache.setHwDecodeEnabled(context, it) }
+        imported(KEY_RESUME_PLAYBACK_PROMPT_ENABLED, true)?.let {
+            context.getSharedPreferences(RESUME_PROMPT_CACHE_PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(CACHE_KEY_RESUME_PROMPT_ENABLED, it).apply()
+        }
+        context.getSharedPreferences(VIDEO_NOTE_CACHE_PREFS, Context.MODE_PRIVATE).edit().apply {
+            imported(KEY_VIDEO_NOTE_ENABLED, true)?.let { putBoolean(CACHE_KEY_VIDEO_NOTE_ENABLED, it) }
+            imported(KEY_VIDEO_NOTE_DEFAULT_COLLAPSED, true)?.let { putBoolean(CACHE_KEY_VIDEO_NOTE_DEFAULT_COLLAPSED, it) }
+        }.apply()
     }
 }

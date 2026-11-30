@@ -1,5 +1,12 @@
 package com.android.purebilibili.feature.settings.backup
 
+import androidx.datastore.preferences.core.PreferencesFileSerializer
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.preferencesOf
+import com.android.purebilibili.core.plugin.js.BiliPaiJsModule
+import com.android.purebilibili.core.plugin.js.BiliPaiJsPluginInstallStore
+import com.android.purebilibili.core.plugin.js.BiliPaiJsPluginManifest
+import kotlinx.coroutines.test.runTest
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
@@ -9,6 +16,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -16,7 +24,7 @@ import kotlin.test.assertTrue
 class AppBackupArchiveEngineTest {
 
     @Test
-    fun `round trip archives and restores settings plugins and personal keepsakes`() {
+    fun `round trip archives and restores settings plugins and personal keepsakes`() = runTest {
         val srcRoot = Files.createTempDirectory("bilipai_backup_src").toFile()
         val dstRoot = Files.createTempDirectory("bilipai_backup_dst").toFile()
         try {
@@ -65,7 +73,7 @@ class AppBackupArchiveEngineTest {
     }
 
     @Test
-    fun `selective scope restore only overwrites chosen scope`() {
+    fun `selective scope restore only overwrites chosen scope`() = runTest {
         val srcRoot = Files.createTempDirectory("bilipai_backup_sel_src").toFile()
         val dstRoot = Files.createTempDirectory("bilipai_backup_sel_dst").toFile()
         try {
@@ -102,7 +110,7 @@ class AppBackupArchiveEngineTest {
     }
 
     @Test
-    fun `rejects path traversal and sensitive credential entries while remaining compatible with v1`() {
+    fun `rejects path traversal and sensitive credential entries while remaining compatible with v1`() = runTest {
         assertNull(classifyBackupEntryScope("../escape.xml"))
         assertNull(classifyBackupEntryScope("/etc/passwd"))
         assertNull(classifyBackupEntryScope("datastore/webdav_backup_prefs.preferences_pb"))
@@ -137,6 +145,123 @@ class AppBackupArchiveEngineTest {
             assertFalse(File(dstRoot, "evil.txt").exists())
         } finally {
             dstRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `restore rolls back an earlier replacement when a later file cannot be installed`() = runTest {
+        val root = Files.createTempDirectory("bilipai_backup_rollback").toFile()
+        try {
+            val source = File(root, "source")
+            val target = File(root, "target")
+            val oldSettings = File(target, "datastore/settings_prefs.preferences_pb").apply {
+                parentFile?.mkdirs()
+                writeText("old settings")
+            }
+            File(target, "json_plugins").writeText("blocks creating the plugin directory")
+            File(source, "datastore/settings_prefs.preferences_pb").apply {
+                parentFile?.mkdirs()
+                writeText("new settings")
+            }
+            File(source, "json_plugins/demo.json").apply {
+                parentFile?.mkdirs()
+                writeText("{}")
+            }
+
+            val archive = AppBackupArchiveEngine(source, File(root, "source-prefs"), "7.0.0").createArchive()
+            assertFailsWith<java.io.IOException> {
+                AppBackupArchiveEngine(target, File(root, "target-prefs"), "7.0.0").restoreArchive(archive)
+            }
+            assertEquals("old settings", oldSettings.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `settings backup hands privacy choices to the active preference store`() = runTest {
+        val root = Files.createTempDirectory("bilipai_settings_backup").toFile()
+        try {
+            val source = File(root, "source")
+            val target = File(root, "target")
+            val analytics = booleanPreferencesKey("analytics_enabled")
+            val crash = booleanPreferencesKey("crash_tracking_enabled")
+            val privacy = booleanPreferencesKey("privacy_mode_enabled")
+            val archiveSettings = preferencesOf(analytics to false, crash to false, privacy to true)
+            val sourceSettings = File(source, "datastore/settings_prefs.preferences_pb")
+            sourceSettings.parentFile?.mkdirs()
+            sourceSettings.outputStream().use { PreferencesFileSerializer.writeTo(archiveSettings, it) }
+            val archive = AppBackupArchiveEngine(source, File(root, "source-prefs"), "7.0.0").createArchive()
+
+            var activePreferences = preferencesOf(analytics to true, crash to true, privacy to false)
+            val report = AppBackupArchiveEngine(target, File(root, "target-prefs"), "7.0.0") {
+                activePreferences = it
+            }.restoreArchive(archive)
+
+            assertTrue(report.settingsRestored)
+            assertEquals(false, activePreferences[analytics])
+            assertEquals(false, activePreferences[crash])
+            assertEquals(true, activePreferences[privacy])
+            assertFalse(File(target, "datastore/settings_prefs.preferences_pb").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `restored native JS plugin reads script in new app directory`() = runTest {
+        val root = Files.createTempDirectory("bilipai_plugin_backup").toFile()
+        try {
+            val source = File(root, "source")
+            val target = File(root, "target")
+            val sourceStore = BiliPaiJsPluginInstallStore(File(source, "bilipai_js_plugins"))
+            val manifest = BiliPaiJsPluginManifest(
+                id = "demo.plugin",
+                title = "Demo",
+                version = "1.0.0",
+                author = "BiliPai",
+                modules = listOf(BiliPaiJsModule(title = "Demo", functionName = "load")),
+            )
+            sourceStore.installPlugin(manifest, "demo script", null, emptySet()).getOrThrow()
+            sourceStore.setEnabled(manifest.id, true)
+            val archive = AppBackupArchiveEngine(source, File(root, "source-prefs"), "7.0.0")
+                .createArchive(setOf(AppBackupScope.PLUGINS))
+            AppBackupArchiveEngine(target, File(root, "target-prefs"), "7.0.0").restoreArchive(archive)
+            source.deleteRecursively()
+
+            val restoredStore = BiliPaiJsPluginInstallStore(File(target, "bilipai_js_plugins"))
+            val restored = restoredStore.listInstalledPlugins().single()
+            assertTrue(restored.enabled)
+            assertEquals("demo script", restoredStore.readScript(restored).getOrThrow())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `backup restores BPX manifest and source together`() = runTest {
+        val root = Files.createTempDirectory("bilipai_bpx_backup").toFile()
+        try {
+            val source = File(root, "source")
+            val target = File(root, "target")
+            val extensions = File(source, "bpx_extensions").apply { mkdirs() }
+            File(extensions, "demo.bpx.js").writeText("demo script")
+            File(extensions, "demo.meta.json").writeText(
+                """{
+                    "manifest":{"id":"demo","name":"Demo","author":{"name":"BiliPai"}},
+                    "format":"js","sha256":"demo","sourceFileName":"demo.bpx.js","installedAtMs":1,
+                    "settingValues":{"preset":"compact"}
+                }""".trimIndent(),
+            )
+
+            val archive = AppBackupArchiveEngine(source, File(root, "source-prefs"), "7.0.0")
+                .createArchive(setOf(AppBackupScope.PLUGINS))
+            val report = AppBackupArchiveEngine(target, File(root, "target-prefs"), "7.0.0").restoreArchive(archive)
+            assertEquals(2, report.restoredCount)
+            assertEquals("demo script", File(target, "bpx_extensions/demo.bpx.js").readText())
+            assertEquals(File(extensions, "demo.meta.json").readText(), File(target, "bpx_extensions/demo.meta.json").readText())
+        } finally {
+            root.deleteRecursively()
         }
     }
 
