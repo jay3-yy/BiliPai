@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale
 import com.android.purebilibili.feature.home.LocalHomeCardCoverLoadingAllowed
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed
@@ -229,7 +230,8 @@ internal fun resolveVideoCardCoverCacheKey(
         }
     }
     val baseKey = resolveVideoSharedCoverCacheKey(normalizedIdentity, useLowQualityCover)
-    return requestSpec?.let { "${baseKey}_${it.cacheKeySuffix}" } ?: baseKey
+    // The same video may have distinct feed and archive cover assets.
+    return requestSpec?.let { "$baseKey|${video.pic.trim()}|${it.cacheKeySuffix}" } ?: baseKey
 }
 
 private data class VideoCardPillColors(
@@ -790,6 +792,7 @@ internal fun ElegantVideoCard(
             showUpBadge = showUpBadge ?: com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showBadges,
             durationStyle = homeDurationStyle,
             showPublishTime = showPublishTime,
+            useLowQualityCover = isDataSaverActive && preferLowQualityCover,
             modifier = modifier,
             highlightedTitle = highlightedTitle,
             onClick = { onClick(video.bvid, video.cid) },
@@ -984,6 +987,7 @@ internal fun ElegantVideoCard(
     //  [新增] 确认对话框状态
     var showUnfavoriteDialog by remember { mutableStateOf(false) }
 
+    val coverContentScale = resolveHomeFeedCoverContentScale(coverAspectRatio)
     val useLowQualityCover = isDataSaverActive && preferLowQualityCover
     val coverCacheKey: String
     val coverUrl: String
@@ -1345,6 +1349,7 @@ internal fun ElegantVideoCard(
                         ),
                     coverPresentation = VideoCardSourceCoverPresentation(
                         showGradientMask = scrollLitePolicy.showCoverGradientMask,
+                        fitImage = coverContentScale == ContentScale.Fit,
                         showStatsOnCover = scrollLitePolicy.showCompactStatsOnCover,
                         showSecondaryStatOnCover = scrollLitePolicy.showCompactStatsOnCover &&
                             frozenCompactStatsLayout.showSecondaryStat,
@@ -1737,8 +1742,7 @@ internal fun ElegantVideoCard(
                 },
                 modifier = Modifier
                     .fillMaxSize(),
-                // 官方粉版：居中 Crop；16:9 框配 16:9 投稿封面时基本不裁
-                contentScale = ContentScale.Crop,
+                contentScale = coverContentScale,
                 alignment = Alignment.Center,
             )
 

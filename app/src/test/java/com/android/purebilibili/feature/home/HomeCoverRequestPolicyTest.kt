@@ -10,18 +10,18 @@ class HomeCoverRequestPolicyTest {
 
     @Test
     fun `preload source uses the displayed cover identity and sized URL`() {
-        val video = VideoItem(bvid = "BV1cover", pic = "https://example.com/cover.jpg")
+        val video = VideoItem(bvid = "BV1cover", pic = "https://i0.hdslb.com/bfs/archive/cover.jpg")
         val spec = HomeCoverRequestSpec(640, 400)
         val source = resolveHomeCoverImageSource(video, false, spec)
 
-        assertEquals(spec.resolveUrl(video.pic), source.url)
+        assertEquals("${video.pic}@640w.webp", source.url)
         assertEquals(resolveVideoCardCoverCacheKey(video, false, spec), source.cacheKey)
-        assertTrue(source.cacheKey.endsWith("640x400"))
+        assertTrue(source.cacheKey.endsWith("source_640x400"))
     }
 
     @Test
     fun `changing decode size or quality cannot reuse a differently sized cover`() {
-        val video = VideoItem(bvid = "BV1cover", pic = "https://example.com/cover.jpg")
+        val video = VideoItem(bvid = "BV1cover", pic = "https://i0.hdslb.com/bfs/archive/cover.jpg")
         val normal = resolveHomeCoverImageSource(video, false, HomeCoverRequestSpec(640, 400))
         val larger = resolveHomeCoverImageSource(video, false, HomeCoverRequestSpec(960, 600))
         val saver = resolveHomeCoverImageSource(video, true, HomeCoverRequestSpec(240, 150))
@@ -38,18 +38,23 @@ class HomeCoverRequestPolicyTest {
             cardWidthDp = 180f,
             density = 3f,
             useLowQualityCover = false,
+            coverAspectRatio = HOME_FEED_BILIPAI_COVER_ASPECT_RATIO,
         )
 
         assertEquals(544, spec.widthPx)
         assertEquals(340, spec.heightPx)
-        assertEquals("544x340", spec.cacheKeySuffix)
+        assertEquals("source_544x340", spec.cacheKeySuffix)
     }
 
     @Test
     fun `narrow columns avoid oversized covers and small resizes share a bucket`() {
-        assertEquals(HomeCoverRequestSpec(192, 120), resolveHomeCoverRequestSpec(64f, 3f, false))
-        assertEquals(resolveHomeCoverRequestSpec(179f, 3f, false), resolveHomeCoverRequestSpec(180f, 3f, false))
-        assertTrue(resolveHomeCoverRequestSpec(182f, 3f, false).widthPx >= 546)
+        val ratio = HOME_FEED_BILIPAI_COVER_ASPECT_RATIO
+        assertEquals(HomeCoverRequestSpec(192, 120), resolveHomeCoverRequestSpec(64f, 3f, false, ratio))
+        assertEquals(
+            resolveHomeCoverRequestSpec(179f, 3f, false, ratio),
+            resolveHomeCoverRequestSpec(180f, 3f, false, ratio),
+        )
+        assertTrue(resolveHomeCoverRequestSpec(182f, 3f, false, ratio).widthPx >= 546)
     }
 
     @Test
@@ -58,20 +63,32 @@ class HomeCoverRequestPolicyTest {
             cardWidthDp = 600f,
             density = 3f,
             useLowQualityCover = false,
+            coverAspectRatio = HOME_FEED_BILIPAI_COVER_ASPECT_RATIO,
         )
 
         assertEquals(1280, spec.widthPx)
-        assertTrue(spec.resolveUrl("https://example.com/cover.jpg").endsWith("@1280w_800h.webp"))
+        assertTrue(spec.resolveUrl("https://i0.hdslb.com/bfs/archive/cover.jpg").endsWith("@1280w.webp"))
     }
 
     @Test
-    fun `data saver continues using 240 tier`() {
-        val spec = resolveHomeCoverRequestSpec(
-            cardWidthDp = 600f,
-            density = 4f,
-            useLowQualityCover = true,
+    fun `each frame uses its own decode size and shares the proportional data saver thumbnail`() {
+        val url = "https://i0.hdslb.com/bfs/archive/cover.jpg"
+        val cases = listOf(
+            HOME_FEED_FULL_COVER_ASPECT_RATIO to 135,
+            HOME_FEED_OFFICIAL_COVER_ASPECT_RATIO to 180,
+            HOME_FEED_BILIPAI_COVER_ASPECT_RATIO to 150,
         )
-
-        assertEquals(HomeCoverRequestSpec(240, 150), spec)
+        val cacheKeys = cases.map { (ratio, height) ->
+            val spec = resolveHomeCoverRequestSpec(
+                cardWidthDp = 600f,
+                density = 4f,
+                useLowQualityCover = true,
+                coverAspectRatio = ratio,
+            )
+            assertEquals(HomeCoverRequestSpec(240, height), spec)
+            assertEquals("$url@240w.webp", spec.resolveUrl(url))
+            spec.cacheKeySuffix
+        }
+        assertEquals(cases.size, cacheKeys.toSet().size)
     }
 }

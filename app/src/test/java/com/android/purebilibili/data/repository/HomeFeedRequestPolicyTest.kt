@@ -14,9 +14,9 @@ import kotlin.test.assertTrue
 
 class HomeFeedRequestPolicyTest {
     @Test
-    fun legacyLoginRetainsPhoneIdentityAndReportsCurrentLayout() {
-        val initial = buildSignedHomePhoneFeedParams(idx = 0, accessToken = "test-token", platform = TokenManager.ACCESS_TOKEN_PLATFORM_TV, columns = 2, timestampSec = 123L)
-        val next = buildSignedHomePhoneFeedParams(idx = 3, accessToken = "test-token", platform = TokenManager.ACCESS_TOKEN_PLATFORM_TV, columns = 4, flush = HOME_FEED_FLUSH_PULL_UP, timestampSec = 124L)
+    fun legacyLoginRetainsPhoneIdentityAndRequestsWideCovers() {
+        val initial = buildSignedHomePhoneFeedParams(idx = 0, accessToken = "test-token", platform = TokenManager.ACCESS_TOKEN_PLATFORM_TV, timestampSec = 123L)
+        val next = buildSignedHomePhoneFeedParams(idx = 3, accessToken = "test-token", platform = TokenManager.ACCESS_TOKEN_PLATFORM_TV, flush = HOME_FEED_FLUSH_PULL_UP, timestampSec = 124L)
         assertEquals(AppSignUtils.TV_APP_KEY, initial["appkey"])
         assertEquals("android", initial["mobi_app"])
         assertEquals("android", initial["device"])
@@ -27,8 +27,8 @@ class HomeFeedRequestPolicyTest {
         assertEquals("3", next["idx"])
         assertNull(initial["ps"])
         assertNull(next["ps"])
-        assertEquals("2", initial["column"])
-        assertEquals("4", next["column"])
+        assertEquals("1", initial["column"])
+        assertEquals("1", next["column"])
         assertEquals("5", initial["flush"])
         assertEquals("8", next["flush"])
         assertEquals("124", next["ts"])
@@ -48,7 +48,7 @@ class HomeFeedRequestPolicyTest {
     @Test
     fun androidCredentialUsesItsOwnAppKeyAndSignature() {
         val android = buildSignedHomePhoneFeedParams(idx = 0, accessToken = "test-token", platform = TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID, timestampSec = 123L)
-        val tv = buildSignedHomePhoneFeedParams(idx = 0, accessToken = "test-token", platform = TokenManager.ACCESS_TOKEN_PLATFORM_TV, columns = 2, timestampSec = 123L)
+        val tv = buildSignedHomePhoneFeedParams(idx = 0, accessToken = "test-token", platform = TokenManager.ACCESS_TOKEN_PLATFORM_TV, timestampSec = 123L)
         assertEquals(AppSignUtils.ANDROID_APP_KEY, android["appkey"])
         assertNotEquals(tv["sign"], android["sign"])
         assertEquals(AppSignUtils.signForAndroidApi(android - "sign")["sign"], android["sign"])
@@ -74,7 +74,7 @@ class HomeFeedRequestPolicyTest {
         assertEquals("android_i", initial["mobi_app"])
         assertEquals("phone", initial["device"])
         assertEquals("8430300", initial["build"])
-        assertEquals("2", initial["column"])
+        assertEquals("1", initial["column"])
         assertEquals("8", initial["flush"])
         assertEquals("0", initial["idx"])
         assertEquals("true", initial["pull"])

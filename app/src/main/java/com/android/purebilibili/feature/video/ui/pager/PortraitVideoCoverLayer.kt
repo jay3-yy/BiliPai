@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.pager
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -83,6 +84,7 @@ internal fun PortraitVideoCoverLayer(
                     }
                 }
                 AsyncImage(
+                    colorFilter = rememberContentImageDimFilter(),
                     model = imageModel,
                     contentDescription = null,
                     modifier = Modifier.requiredSize(

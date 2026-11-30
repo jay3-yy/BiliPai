@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -42,6 +43,7 @@ import com.android.purebilibili.core.ui.blur.BlurSurfaceType
 import com.android.purebilibili.core.ui.blur.hazeSourceCompat
 import com.android.purebilibili.core.ui.blur.rememberRecoverableHazeState
 import com.android.purebilibili.core.ui.blur.unifiedBlur
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.feature.video.LocalVideoDetailOpeningSeed
 
 internal class InlineStatusBarImage(
@@ -126,6 +128,7 @@ internal fun InlineVideoStatusBarBackdrop(
         }
         if (!showBlur) return@Box
 
+        val coverDimFilter = rememberContentImageDimFilter()
         val hazeState = rememberRecoverableHazeState()
         val hazeStyle = remember { resolveVideoStatusBarAmbientHazeStyle() }
         var stripBoundsInWindow by remember { mutableStateOf<Rect?>(null) }
@@ -162,8 +165,13 @@ internal fun InlineVideoStatusBarBackdrop(
                                     videoBounds = state.videoBoundsInWindow?.invoke(),
                                 )
                             } else {
-                                val painter = cover.value?.painter ?: return@onDrawBehind
-                                drawTopEdge(painter, stripBounds = null, videoBounds = null)
+                                val image = cover.value ?: return@onDrawBehind
+                                drawTopEdge(
+                                    image.painter,
+                                    stripBounds = null,
+                                    videoBounds = null,
+                                    colorFilter = coverDimFilter.takeUnless { image === openingCover },
+                                )
                             }
                         }
                     },
@@ -184,7 +192,12 @@ internal fun InlineVideoStatusBarBackdrop(
 }
 
 /** 将视频顶边延伸进留出的状态栏区域，水平方向保持与视频面的窗口坐标一致。 */
-private fun DrawScope.drawTopEdge(painter: Painter, stripBounds: Rect?, videoBounds: Rect?) {
+private fun DrawScope.drawTopEdge(
+    painter: Painter,
+    stripBounds: Rect?,
+    videoBounds: Rect?,
+    colorFilter: ColorFilter? = null,
+) {
     val viewport: Size
     val left: Float
     val top: Float
@@ -207,7 +220,7 @@ private fun DrawScope.drawTopEdge(painter: Painter, stripBounds: Rect?, videoBou
     val imageSize = Size(intrinsic.width * scale.scaleX, intrinsic.height * scale.scaleY)
     clipRect(left = left, right = left + viewport.width) {
         translate(left + (viewport.width - imageSize.width) / 2f, top) {
-            with(painter) { draw(imageSize) }
+            with(painter) { draw(imageSize, colorFilter = colorFilter) }
         }
     }
 }

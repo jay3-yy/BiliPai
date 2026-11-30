@@ -16,6 +16,7 @@ internal data class HomeStartupFeedKey(
     val recommendationScope: String,
     val source: String,
     val anonymousWeb: Boolean,
+    val wideMobileCovers: Boolean = false,
 )
 
 /** 来源随本次结果一起缓存、消费，不通过全局状态跨请求传递。 */
@@ -33,6 +34,10 @@ internal const val HOME_FEED_FLUSH_PULL_DOWN = 6
 /** 上滑加载更多。 */
 internal const val HOME_FEED_FLUSH_PULL_UP = 8
 
+// The mobile feed selects its cover asset by card type. Single-column cards
+// carry the wide cover, regardless of how the client lays out the returned videos.
+private const val MOBILE_FEED_WIDE_COVER_COLUMN = "1"
+
 internal fun buildSignedHomeHdCredentialFeedParams(
     pageIndex: Int,
     accessToken: String?,
@@ -42,7 +47,7 @@ internal fun buildSignedHomeHdCredentialFeedParams(
         put("build", "8430300")
         put("c_locale", "zh_CN")
         put("channel", "master")
-        put("column", "2")
+        put("column", MOBILE_FEED_WIDE_COVER_COLUMN)
         put("device", "phone")
         put("device_name", "android")
         put("device_type", "0")
@@ -78,8 +83,6 @@ internal fun buildSignedHomePhoneFeedParams(
     idx: Int,
     accessToken: String,
     platform: String,
-    /** 当前网格列数，服务端据此决定按几列排版和下发多少卡。 */
-    columns: Int = 4,
     /** 请求场景：5=首次进入，6=下拉刷新，8=上滑加载更多。 */
     flush: Int = HOME_FEED_FLUSH_DEFAULT,
     timestampSec: Long = AppSignUtils.getTimestamp(),
@@ -91,7 +94,7 @@ internal fun buildSignedHomePhoneFeedParams(
     val params = mapOf(
         "idx" to idx.toString(),
         "pull" to if (flush == HOME_FEED_FLUSH_PULL_UP) "false" else "true",
-        "column" to columns.toString(),
+        "column" to MOBILE_FEED_WIDE_COVER_COLUMN,
         "flush" to flush.toString(),
         "autoplay_card" to "11",
         "access_key" to accessToken,

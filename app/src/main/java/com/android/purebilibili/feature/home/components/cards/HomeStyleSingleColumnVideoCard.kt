@@ -75,7 +75,7 @@ import com.android.purebilibili.core.ui.transition.rememberNativeVideoCardSnapsh
 import com.android.purebilibili.core.ui.transition.resolveVideoCardSharedTransitionMotionSpec
 import com.android.purebilibili.core.ui.adaptive.adaptiveCardHoverEffect
 import com.android.purebilibili.core.ui.transition.shouldUseVideoCardShellSharedBounds
-import com.android.purebilibili.core.ui.transition.withMeasuredCoverDecodeSize
+import com.android.purebilibili.core.util.homeCoverDecodePolicy
 import com.android.purebilibili.core.util.CardPositionManager
 import com.android.purebilibili.core.ui.transition.videoCardSourceBoundsInRoot
 import com.android.purebilibili.core.util.FormatUtils
@@ -83,6 +83,7 @@ import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.plugin.rememberSponsorFeedBadgeLabel
+import com.android.purebilibili.feature.home.resolveHomeFeedCoverContentScale
 import com.android.purebilibili.feature.home.resolveHomeCoverRequestSpec
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
@@ -103,6 +104,7 @@ internal fun HomeStyleSingleColumnVideoCard(
     durationStyle: com.android.purebilibili.core.store.HomeDurationStyle =
         com.android.purebilibili.core.store.HomeDurationStyle.OVERLAY_TEXT_ONLY,
     showPublishTime: Boolean = false,
+    useLowQualityCover: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onMoreClick: (() -> Unit)? = null,
@@ -170,23 +172,29 @@ internal fun HomeStyleSingleColumnVideoCard(
         sourceRoute = sourceRoute,
         transitionEnabled = sharedReady,
     )
-    val coverRequestSpec = remember(densityValue) {
+    val coverContentScale = resolveHomeFeedCoverContentScale(coverAspectRatio)
+    val coverRequestSpec = remember(densityValue, coverAspectRatio, useLowQualityCover) {
         resolveHomeCoverRequestSpec(
             cardWidthDp = HORIZONTAL_VIDEO_CARD_COVER_WIDTH_DP.toFloat(),
             density = densityValue,
-            useLowQualityCover = false,
+            useLowQualityCover = useLowQualityCover,
+            coverAspectRatio = coverAspectRatio,
         )
     }
     val stationaryCoverUrl = remember(video.pic, coverRequestSpec) {
         coverRequestSpec.resolveUrl(video.pic)
     }
-    val coverRequest = remember(stationaryCoverUrl, coverRequestSpec) {
+    val stationaryCoverCacheKey = remember(stationaryCoverUrl, coverRequestSpec) {
+        "${stationaryCoverUrl}_${coverRequestSpec.cacheKeySuffix}"
+    }
+    val coverRequest = remember(context, stationaryCoverUrl, stationaryCoverCacheKey, coverRequestSpec) {
         ImageRequest.Builder(context)
             .data(stationaryCoverUrl)
             .size(coverRequestSpec.widthPx, coverRequestSpec.heightPx)
+            .homeCoverDecodePolicy()
             .crossfade(false)
-            .memoryCacheKey(stationaryCoverUrl)
-            .diskCacheKey(stationaryCoverUrl)
+            .memoryCacheKey(stationaryCoverCacheKey)
+            .diskCacheKey(stationaryCoverCacheKey)
             .build()
     }
     val continueNavigation: () -> Unit = {
@@ -243,12 +251,15 @@ internal fun HomeStyleSingleColumnVideoCard(
                     ),
                 coverPresentation = VideoCardSourceCoverPresentation(
                     cornerRadiusDp = coverCornerDp.value,
+                    fitImage = coverContentScale == ContentScale.Fit,
                     showDurationOnCover = durationStyle !=
                         com.android.purebilibili.core.store.HomeDurationStyle.HIDDEN,
                 ),
                 coverUrl = stationaryCoverUrl,
-                coverCacheKey = stationaryCoverUrl,
-            ).withMeasuredCoverDecodeSize(sourceCoverBounds),
+                coverCacheKey = stationaryCoverCacheKey,
+                coverDecodeWidthPx = coverRequestSpec.widthPx,
+                coverDecodeHeightPx = coverRequestSpec.heightPx,
+            ),
         )
         nativeCardSnapshot.captureThen(continueNavigation)
     })
@@ -301,7 +312,7 @@ internal fun HomeStyleSingleColumnVideoCard(
                     ?: com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current,
                 model = coverRequest,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = coverContentScale,
                 modifier = Modifier.fillMaxSize(),
             )
         },

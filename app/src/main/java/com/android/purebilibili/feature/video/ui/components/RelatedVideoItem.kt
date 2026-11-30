@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
 import com.android.purebilibili.core.ui.AppContentColors
@@ -373,6 +374,7 @@ fun RelatedVideoItem(
             coverOverlayModifier = nativeCardSnapshot.coverOverlayModifier,
             coverContent = {
                 AsyncImage(
+                    colorFilter = rememberContentImageDimFilter(),
                     model = coverRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,

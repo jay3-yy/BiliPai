@@ -1,6 +1,7 @@
 // 文件路径: feature/video/VideoPlayerSection.kt
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
@@ -222,6 +223,7 @@ import com.android.purebilibili.core.ui.transition.resolveVideoSharedTransitionS
 import com.android.purebilibili.core.ui.transition.resolveVideoSharedTransitionVisualSpec
 import com.android.purebilibili.core.ui.transition.videoSharedElementBoundsTransformSpec
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.core.util.homeCoverDecodePolicy
 import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
@@ -4803,35 +4805,66 @@ private fun VideoPlayerSectionContent(
                     }
                     val decodeW = stationaryListCoverDecodeWidthPx
                     val decodeH = stationaryListCoverDecodeHeightPx
-                    AsyncImage(
-                        model = coil3.request.ImageRequest.Builder(LocalContext.current)
+                    val context = LocalContext.current
+                    val coverRequest = remember(context, currentCoverUrl, sharedCoverCacheKey, useStationaryListCover, decodeW, decodeH) {
+                        coil3.request.ImageRequest.Builder(context)
                             .data(currentCoverUrl)
                             .apply {
-                                if (useStationaryListCover && decodeW > 0 && decodeH > 0) {
-                                    size(decodeW, decodeH)
+                                if (useStationaryListCover) {
+                                    homeCoverDecodePolicy()
+                                    if (decodeW > 0 && decodeH > 0) size(decodeW, decodeH)
                                 }
                             }
-                            // Same memory/disk key as list AsyncImage when stationary is set.
                             .placeholderMemoryCacheKey(sharedCoverCacheKey)
                             .memoryCacheKey(sharedCoverCacheKey)
                             .diskCacheKey(sharedCoverCacheKey)
-                            // 交接动画由视频层负责，封面请求在退场时也保持同一配置。
                             .crossfade(false)
-                            .build(),
+                            .build()
+                    }
+                    val blendOpeningCover = openingCoverPainter != null &&
+                        videoSharedPlaybackIntent == VideoSharedTransitionPlaybackIntent.CoverFirst
+                    var openingCoverTargetAlpha by remember(coverRequest, blendOpeningCover) {
+                        mutableStateOf(if (blendOpeningCover) 0f else 1f)
+                    }
+                    var openingCoverNeedsBlend by remember(coverRequest, blendOpeningCover) {
+                        mutableStateOf(false)
+                    }
+                    val openingCoverAlpha = if (blendOpeningCover) {
+                        val reduceMotion = rememberSystemReduceMotion() ||
+                            !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
+                        animateFloatAsState(
+                            targetValue = openingCoverTargetAlpha,
+                            animationSpec = if (openingCoverNeedsBlend && !reduceMotion) {
+                                continuityTween(coverMotionSpec.enterFadeDurationMillis)
+                            } else snap(),
+                            label = "openingCoverImageBlend",
+                        )
+                    } else null
+                    AsyncImage(
+                        colorFilter = rememberContentImageDimFilter(),
+                        model = coverRequest,
                         contentDescription = null,
                         contentScale = when (entryPresentationSpec.coverContentScaleMode) {
                             VideoPlayerCoverContentScaleMode.Crop -> ContentScale.Crop
                             VideoPlayerCoverContentScaleMode.Fit -> ContentScale.Fit
                         },
-                        onSuccess = if (statusBarBackdrop != null) {
-                            { success ->
+                        onSuccess = { success ->
+                            if (blendOpeningCover) {
+                                openingCoverNeedsBlend = !useStationaryListCover ||
+                                    success.result.dataSource != coil3.decode.DataSource.MEMORY_CACHE
+                                openingCoverTargetAlpha = 1f
+                            }
+                            if (statusBarBackdrop != null) {
                                 val bitmap = (success.result.image as? BitmapImage)?.bitmap
                                 if (bitmap != null && success.result.request.data == currentCoverUrl) {
                                     statusBarBackdrop.coverImage.value = InlineStatusBarImage(bitmap.asImageBitmap())
                                 }
                             }
-                        } else null,
-                        modifier = Modifier.fillMaxSize()
+                        },
+                        modifier = Modifier.fillMaxSize().then(
+                            if (openingCoverAlpha != null) Modifier.graphicsLayer { alpha = openingCoverAlpha.value }
+                            else Modifier,
+                        ),
                     )
                 }
 

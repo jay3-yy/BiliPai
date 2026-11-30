@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -101,6 +102,7 @@ internal fun VideoDetailPortraitOverlayAdapter(
                 .background(Color.Black)
         ) {
             AsyncImage(
+                colorFilter = rememberContentImageDimFilter(),
                 model = entryCoverUrl,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),

@@ -17,7 +17,6 @@ internal suspend fun loadHomeFeedVideos(
     popularSubCategory: PopularSubCategory,
     pageToFetch: Int,
     recommendRequestIndex: Int,
-    columns: Int,
     refreshCount: Int = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
     isLoadMore: Boolean,
     isManualRefresh: Boolean,
@@ -26,7 +25,6 @@ internal suspend fun loadHomeFeedVideos(
         return VideoRepository.getHomeFeed(
             idx = recommendRequestIndex,
             refreshCount = com.android.purebilibili.core.store.normalizeHomeRefreshCount(refreshCount),
-            columns = columns,
             flush = resolveHomeFeedFlush(isLoadMore, isManualRefresh),
             hdFeedIndex = pageToFetch - 1,
         ).map { HomeFeedVideoResponse(it.videos, it.notice, it.startupFeedKey) }

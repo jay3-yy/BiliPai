@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.core.ui.AppContentColors
@@ -257,6 +258,7 @@ private fun LiveAreaMenuSheet(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         coil3.compose.AsyncImage(
+                            colorFilter = rememberContentImageDimFilter(),
                             model = tab.cover, contentDescription = null,
                             modifier = Modifier.size(45.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                         )

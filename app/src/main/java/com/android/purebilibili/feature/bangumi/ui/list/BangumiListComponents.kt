@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.BangumiItem
 import com.android.purebilibili.data.model.response.BangumiSearchItem
@@ -55,7 +55,8 @@ fun BangumiCard(
                 .aspectRatio(0.75f)  // 3:4 比例
                 .clip(AppShapes.container(ContainerLevel.Chip))
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
+                dimInDarkTheme = true,
                 model = FormatUtils.fixImageUrl(item.cover),
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
@@ -148,7 +149,8 @@ fun BangumiSearchCard(
                 .aspectRatio(0.75f)
                 .clip(AppShapes.container(ContainerLevel.Chip))
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
+                dimInDarkTheme = true,
                 model = FormatUtils.fixImageUrl(item.cover),
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
@@ -241,7 +243,8 @@ fun BangumiSearchCardGrid(
                 .aspectRatio(0.75f)
                 .clip(AppShapes.container(ContainerLevel.Chip))
         ) {
-            AsyncImage(
+            PageAwareAsyncImage(
+                dimInDarkTheme = true,
                 model = FormatUtils.fixImageUrl(item.cover),
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),

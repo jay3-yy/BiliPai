@@ -45,6 +45,7 @@ internal data class HomeFeedMemorySnapshot(
     val anchor: HomeFeedScrollAnchor? = null,
     val headerOffsetDp: Float = 0f,
     val tabsCollapsed: Boolean = false,
+    val usesWideRecommendationCovers: Boolean = false,
 )
 
 internal fun supportsHomeFeedMemoryRecovery(category: HomeCategory): Boolean =

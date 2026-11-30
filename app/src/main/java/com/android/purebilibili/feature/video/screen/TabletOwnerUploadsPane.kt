@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.foundation.background
@@ -59,6 +60,7 @@ internal fun TabletOwnerUploadsPane(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     coil3.compose.AsyncImage(
+                        colorFilter = rememberContentImageDimFilter(),
                         model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(video.pic),
                         contentDescription = video.title,
                         contentScale = ContentScale.Crop,

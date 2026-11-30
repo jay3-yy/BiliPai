@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.audio.bgm
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -329,7 +330,13 @@ private fun BgmInfoCard(
                     val sizedCover = remember(detail.mvCover) {
                         FormatUtils.buildSizedImageUrl(detail.mvCover, width = 240, height = 240)
                     }
-                    AsyncImage(sizedCover, "音乐封面", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    AsyncImage(
+                        model = sizedCover,
+                        contentDescription = "音乐封面",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        colorFilter = rememberContentImageDimFilter(),
+                    )
                 }
                 Column(Modifier.weight(1f)) {
                     AppTextButton(onClick = {

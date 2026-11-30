@@ -317,6 +317,8 @@ internal fun HomeScreen(
     val popularSubCategory by viewModel.popularSubCategory.collectAsStateWithLifecycle()
     val user by viewModel.user.collectAsStateWithLifecycle()
     val refreshNewItemsCount by viewModel.refreshNewItemsCount.collectAsStateWithLifecycle()
+    val hasPendingStartupRecommendations by viewModel.hasPendingStartupRecommendations
+        .collectAsStateWithLifecycle(initialValue = false)
     val refreshNewItemsKey by viewModel.refreshNewItemsKey.collectAsStateWithLifecycle()
     val recommendOldContentAnchorBvid by viewModel.recommendOldContentAnchorBvid.collectAsStateWithLifecycle()
     val recommendOldContentStartIndex by viewModel.recommendOldContentStartIndex.collectAsStateWithLifecycle()
@@ -1059,10 +1061,6 @@ internal fun HomeScreen(
         displayMode = displayMode,
         cardWidthPreset = homeSettings.homeFeedCardWidthPreset,
     )
-    // 请求条数按列数换算（官方客户端由服务端按屏幕形态决定下发量，web 接口只能自己算）。
-    LaunchedEffect(effectiveGridColumns) {
-        viewModel.updateFeedGridColumns(effectiveGridColumns)
-    }
     val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.ADJUSTMENT)
 
 
@@ -1947,14 +1945,22 @@ internal fun HomeScreen(
                                 .coerceAtLeast(0f)
                             val useLowQualityCover =
                                 isDataSaverActive && homeSettings.lowQualityHomeCoverInDataSaver
-                            val homeCoverRequestSpec = remember(cardWidthDp, density.density, useLowQualityCover) {
+                            val homeFeedCoverAspectRatio = homeFeedCardLayout.coverAspectRatio
+                            val coverWidthDp = if (isSingleColumnMode) {
+                                cardWidthDp - 2 * homeFeedCardLayout.storyCardHorizontalPaddingDp
+                            } else {
+                                cardWidthDp
+                            }
+                            val homeCoverRequestSpec = remember(
+                                coverWidthDp, density.density, useLowQualityCover, homeFeedCoverAspectRatio,
+                            ) {
                                 resolveHomeCoverRequestSpec(
-                                    cardWidthDp = cardWidthDp,
+                                    cardWidthDp = coverWidthDp,
                                     density = density.density,
                                     useLowQualityCover = useLowQualityCover,
+                                    coverAspectRatio = homeFeedCoverAspectRatio,
                                 )
                             }
-                            val homeFeedCoverAspectRatio = homeFeedCardLayout.coverAspectRatio
                             val pinchColumnBounds = resolveHomeFeedPinchColumnBounds(
                                 widthSizeClass = windowSizeClass.widthSizeClass,
                                 contentWidthDp = maxWidth.value.toInt(),
@@ -2235,6 +2241,34 @@ internal fun HomeScreen(
                         }
                         val refreshPageScope = rememberCoroutineScope()
                         val activeRefreshGrid by rememberUpdatedState(pageGridState.takeIf { pageWork.runActiveWork })
+                        val refreshPage: (Boolean) -> Unit = { showNewCards ->
+                            recoverHomeInteractionGates()
+                            viewModel.refresh(category, popularSubCategory) { newKeys ->
+                                if (refreshPageScope.isActive && activeRefreshGrid === pageGridState &&
+                                    (showNewCards || !pageGridState.canScrollBackward) &&
+                                    !pageGridState.isScrollInProgress
+                                ) {
+                                    pageGridState.keepTopOnNextLayout()
+                                }
+                                refreshedCardKeys.tryEmit(newKeys)
+                            }
+                        }
+                        if (category == HomeCategory.RECOMMEND && hasPendingStartupRecommendations) {
+                            var prompted by rememberSaveable { mutableStateOf(false) }
+                            val canPrompt = pageWork.runActiveWork && homeVisualWorkActive &&
+                                !categoryState.isLoading && !isRefreshing
+                            val latestRefreshPage by rememberUpdatedState(refreshPage)
+                            LaunchedEffect(canPrompt) {
+                                if (!canPrompt || prompted) return@LaunchedEffect
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "有新推荐",
+                                    actionLabel = "查看",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                prompted = true
+                                if (result == SnackbarResult.ActionPerformed) latestRefreshPage(true)
+                            }
+                        }
 
                         //  把 GridState 提升给父级用于控制 Header?
 
@@ -2242,17 +2276,7 @@ internal fun HomeScreen(
                         // 指示器 inset 跟随可见顶栏（含收起偏移与 tab 收起动画），内容间距保持不变。
                         HomeFeedPullToRefreshBox(
                             isRefreshing = isRefreshing && currentCategory == category,
-                            onRefresh = {
-                                recoverHomeInteractionGates()
-                                viewModel.refresh(category, popularSubCategory) { newKeys ->
-                                    if (refreshPageScope.isActive && activeRefreshGrid === pageGridState &&
-                                        !pageGridState.canScrollBackward && !pageGridState.isScrollInProgress
-                                    ) {
-                                        pageGridState.keepTopOnNextLayout()
-                                    }
-                                    refreshedCardKeys.tryEmit(newKeys)
-                                }
-                            },
+                            onRefresh = { refreshPage(false) },
                             state = pullRefreshState,
                             indicatorTopInset = embeddedPageTopPadding,
                             modifier = Modifier

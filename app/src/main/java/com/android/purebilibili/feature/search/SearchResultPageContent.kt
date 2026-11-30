@@ -430,11 +430,14 @@ internal fun SearchResultPageContent(
                     spacingDp = searchGridCardLayout.itemSpacingDp.toFloat(),
                     fixedColumnCount = effectiveSearchGridColumns,
                 )
-                val searchCoverRequestSpec = remember(searchCardWidthDp, density.density) {
+                val searchCoverRequestSpec = remember(
+                    searchCardWidthDp, density.density, searchGridCardLayout.coverAspectRatio,
+                ) {
                     resolveHomeCoverRequestSpec(
                         cardWidthDp = searchCardWidthDp,
                         density = density.density,
                         useLowQualityCover = false,
+                        coverAspectRatio = searchGridCardLayout.coverAspectRatio,
                     )
                 }
                 val videoGridModifier = Modifier

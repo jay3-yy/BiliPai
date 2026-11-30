@@ -1,6 +1,7 @@
 // 文件路径: feature/video/screen/TabletVideoLayout.kt
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.feature.video.ui.components.commentSectionNotice
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
@@ -1733,6 +1734,7 @@ private fun TabletCollectionPane(
                         .clip(AppShapes.container(ContainerLevel.Chip)),
                 ) {
                     coil3.compose.AsyncImage(
+                        colorFilter = rememberContentImageDimFilter(),
                         model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(episode.arc?.pic.orEmpty()),
                         contentDescription = episode.title,
                         contentScale = ContentScale.Crop,
@@ -2053,6 +2055,7 @@ private fun ScrollableVideoInfoSection(
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                             ) {
                                 coil3.compose.AsyncImage(
+                                    colorFilter = rememberContentImageDimFilter(),
                                     model = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(video.pic),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,

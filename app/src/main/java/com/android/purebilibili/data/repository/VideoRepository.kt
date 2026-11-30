@@ -425,6 +425,7 @@ object VideoRepository {
             recommendationScope = recommendationScope,
             source = feedApiType.name,
             anonymousWeb = anonymousWeb,
+            wideMobileCovers = feedApiType != SettingsManager.FeedApiType.WEB,
         )
 
     internal fun currentHomeStartupFeedKey() = currentHomePreloadSession().startupFeedKey()
@@ -454,7 +455,6 @@ object VideoRepository {
                     getHomeVideosInternal(
                         idx = 0,
                         refreshCount = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
-                        columns = 4,
                         flush = HOME_FEED_FLUSH_DEFAULT,
                     ).also { result ->
                         com.android.purebilibili.core.util.Logger.d(
@@ -660,7 +660,6 @@ object VideoRepository {
     internal suspend fun getHomeFeed(
         idx: Int = 0,
         refreshCount: Int = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
-        columns: Int = 4,
         flush: Int = HOME_FEED_FLUSH_DEFAULT,
         hdFeedIndex: Int = idx,
     ): Result<HomeFeedPage> = withContext(Dispatchers.IO) {
@@ -674,7 +673,7 @@ object VideoRepository {
                 return@withContext preloaded.map { it.copy(startupFeedKey = session.startupFeedKey()) }
             }
         }
-        getHomeVideosInternal(idx, refreshCount, columns, flush, hdFeedIndex).also {
+        getHomeVideosInternal(idx, refreshCount, flush, hdFeedIndex).also {
             currentCoroutineContext().ensureActive()
             homePreloadState.ensureCurrent(session)
         }.map { it.copy(startupFeedKey = session.startupFeedKey()) }
@@ -684,7 +683,6 @@ object VideoRepository {
     private suspend fun getHomeVideosInternal(
         idx: Int,
         refreshCount: Int,
-        columns: Int,
         flush: Int,
         hdFeedIndex: Int = idx,
     ): Result<HomeFeedPage> {
@@ -696,7 +694,6 @@ object VideoRepository {
             } else {
                 com.android.purebilibili.core.store.SettingsManager.FeedApiType.WEB
             }
-            // 条数由调用方按网格列数决定（见 HomeViewModel.resolveHomeFeedPageSize）。
             
             com.android.purebilibili.core.util.Logger.d(
                 "VideoRepo",
@@ -705,7 +702,7 @@ object VideoRepository {
             
             return when (feedApiType) {
                 SettingsManager.FeedApiType.MOBILE -> {
-                    val mobileResult = fetchMobileFeed(idx, columns, flush, hdFeedIndex, allowAnonymous = true)
+                    val mobileResult = fetchMobileFeed(idx, flush, hdFeedIndex, allowAnonymous = true)
                     if (mobileResult.getOrNull()?.isNotEmpty() == true) {
                         Result.success(HomeFeedPage(mobileResult.getOrThrow(), setOf(HomeFeedSource.MOBILE)))
                     } else {
@@ -717,7 +714,7 @@ object VideoRepository {
                 SettingsManager.FeedApiType.MERGED -> coroutineScope {
                     val web = async { fetchMergedWebFeed(idx, refreshCount) }
                     // 合并推荐只混入已登录的移动端结果。
-                    val mobile = async { fetchMobileFeed(idx, columns, flush, hdFeedIndex, allowAnonymous = false) }
+                    val mobile = async { fetchMobileFeed(idx, flush, hdFeedIndex, allowAnonymous = false) }
                     mergeHomeFeedResults(web.await(), mobile.await())
                 }
                 else -> fetchWebFeed(idx, refreshCount).map {
@@ -795,7 +792,6 @@ object VideoRepository {
     // 推荐凭证在签名前固定；查询参数与账号身份使用同一会话。
     private suspend fun fetchMobileFeed(
         idx: Int,
-        columns: Int,
         flush: Int,
         hdFeedIndex: Int,
         allowAnonymous: Boolean,
@@ -833,7 +829,6 @@ object VideoRepository {
                     idx = idx,
                     accessToken = token,
                     platform = platform,
-                    columns = columns,
                     flush = flush,
                 ),
                 session,
@@ -852,7 +847,6 @@ object VideoRepository {
                                 idx = idx,
                                 accessToken = refreshedToken,
                                 platform = platform,
-                                columns = columns,
                                 flush = flush,
                             ),
                             session,

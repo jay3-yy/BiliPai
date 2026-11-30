@@ -578,15 +578,15 @@ enum class HomeFeedCardWidthPreset(
 }
 
 /**
- * 双列视频卡封面框三档（全局一份设置，均居中 Crop）：
- * - [CURRENT] 16:9：与 CDN 投稿源同比例，标准封面几乎不裁
- * - [OFFICIAL] 4:3：更高列表框，左右会裁
- * - [BILIPAI] 16:10：默认信息流封面比例
+ * 视频卡封面框三档：
+ * - [CURRENT] 16:9：完整容纳封面
+ * - [OFFICIAL] 4:3：较高的框，居中铺满
+ * - [BILIPAI] 16:10：介于两者之间，居中铺满
  */
 enum class HomeFeedCardStyle(val value: Int, val label: String, val subtitle: String) {
-    CURRENT(0, "16:9", "完整显示，接近投稿源图"),
-    OFFICIAL(1, "4:3", "更高列表框，左右居中裁切"),
-    BILIPAI(2, "16:10", "介于完整封面与高封面之间");
+    CURRENT(0, "16:9", "等比完整显示，比例不同时留边"),
+    OFFICIAL(1, "4:3", "较高的封面框，居中铺满"),
+    BILIPAI(2, "16:10", "封面比例介于 16:9 与 4:3 之间，居中铺满");
 
     companion object {
         fun fromValue(value: Int): HomeFeedCardStyle =

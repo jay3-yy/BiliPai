@@ -1,6 +1,7 @@
 // 文件路径: feature/bangumi/BangumiPlayerScreen.kt
 package com.android.purebilibili.feature.bangumi
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
@@ -1958,6 +1959,7 @@ private fun BangumiPlayNoticeOverlay(
     ) {
         if (coverUrl.isNotBlank()) {
             AsyncImage(
+                colorFilter = rememberContentImageDimFilter(),
                 model = FormatUtils.resolveVideoCoverUrl(coverUrl, useLowQuality = false),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),

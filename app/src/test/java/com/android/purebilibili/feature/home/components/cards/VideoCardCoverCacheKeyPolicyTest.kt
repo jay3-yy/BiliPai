@@ -58,13 +58,18 @@ class VideoCardCoverCacheKeyPolicyTest {
     }
 
     @Test
-    fun `cache key includes the exact home request tier`() {
-        val key = resolveVideoCardCoverCacheKey(
-            video = VideoItem(bvid = "BV1ab411"),
-            useLowQualityCover = false,
-            requestSpec = HomeCoverRequestSpec(widthPx = 960, heightPx = 600),
-        )
+    fun `sized requests cannot reuse another cover variant for the same video`() {
+        val wide = VideoItem(bvid = "BV1ab411", pic = "https://i0.hdslb.com/bfs/archive/wide.jpg")
+        val compact = wide.copy(pic = "https://i0.hdslb.com/bfs/archive/compact.jpg")
+        val tier = HomeCoverRequestSpec(widthPx = 960, heightPx = 540)
 
-        assertEquals("cover_BV1ab411_n_960x600", key)
+        assertNotEquals(
+            resolveVideoCardCoverCacheKey(wide, false, tier),
+            resolveVideoCardCoverCacheKey(compact, false, tier),
+        )
+        assertNotEquals(
+            resolveVideoCardCoverCacheKey(wide, false, tier),
+            resolveVideoCardCoverCacheKey(wide, false, HomeCoverRequestSpec(640, 360)),
+        )
     }
 }

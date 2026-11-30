@@ -1,6 +1,7 @@
 // 文件路径: feature/bangumi/BangumiDetailScreen.kt
 package com.android.purebilibili.feature.bangumi
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.resolveFilledButtonContainerColor
 import com.android.purebilibili.core.ui.resolveFilledButtonContentColor
@@ -326,6 +327,7 @@ private fun TabletBangumiDetailContent(
                     ) {
                         // Cover
                         AsyncImage(
+                            colorFilter = rememberContentImageDimFilter(),
                             model = coverUrl,
                             contentDescription = detail.title,
                             modifier = Modifier
@@ -561,6 +563,7 @@ private fun TabletBangumiDetailContent(
                                 if (briefImg.url.isNotBlank()) {
                                     val ratio = (1f / briefImg.aspectRatio.coerceAtLeast(0.1f)).coerceIn(0.2f, 5f)
                                     AsyncImage(
+                                        colorFilter = rememberContentImageDimFilter(),
                                         model = FormatUtils.resolveVideoCoverUrl(
                                             briefImg.url,
                                             useLowQuality = false
@@ -849,6 +852,7 @@ private fun MobileBangumiDetailContent(
                     ) {
                         // 封面背景（模糊）
                         AsyncImage(
+                            colorFilter = rememberContentImageDimFilter(),
                             model = coverUrl,
                             contentDescription = null,
                             modifier = Modifier.fillMaxSize(),
@@ -880,6 +884,7 @@ private fun MobileBangumiDetailContent(
                     ) {
                         // 封面图
                         AsyncImage(
+                            colorFilter = rememberContentImageDimFilter(),
                             model = coverUrl,
                             contentDescription = detail.title,
                             modifier = Modifier
@@ -1184,6 +1189,7 @@ private fun MobileBangumiDetailContent(
                             if (briefImg.url.isNotBlank()) {
                                 val ratio = (1f / briefImg.aspectRatio.coerceAtLeast(0.1f)).coerceIn(0.2f, 5f)
                                 AsyncImage(
+                                    colorFilter = rememberContentImageDimFilter(),
                                     model = FormatUtils.resolveVideoCoverUrl(
                                         briefImg.url,
                                         useLowQuality = false
@@ -1751,6 +1757,7 @@ private fun EpisodeChip(
         ) {
             Box {
                 AsyncImage(
+                    colorFilter = rememberContentImageDimFilter(),
                     model = FormatUtils.fixImageUrl(episode.cover),
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
@@ -2108,6 +2115,7 @@ private fun EpisodeListItem(
                     .clip(AppShapes.container(ContainerLevel.Tag))
             ) {
                 AsyncImage(
+                    colorFilter = rememberContentImageDimFilter(),
                     model = FormatUtils.fixImageUrl(episode.cover),
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),

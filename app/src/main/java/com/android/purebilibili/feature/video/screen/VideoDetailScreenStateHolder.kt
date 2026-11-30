@@ -268,6 +268,7 @@ import com.android.purebilibili.core.ui.blur.unifiedBlur
 import com.android.purebilibili.core.util.CardPositionManager
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.core.util.homeCoverDecodePolicy
 import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
 import com.android.purebilibili.core.util.layoutHinges
 import com.android.purebilibili.core.util.resolvePlayerWindowOrientationPolicy
@@ -4209,11 +4210,15 @@ internal fun VideoDetailScreenStateHolder(
                         ).dp
                         val screenWidthDp = effectiveLayoutWidthDp.dp
                         val screenHeightDp = effectiveLayoutHeightDp.dp
-                        val inlineVideoAspectRatio = resolvePhoneInlineVideoAspectRatio(
-                            info = detailContentState?.info,
-                            bvid = currentBvid,
-                            cid = playbackTargetCid,
-                        )
+                        val inlineVideoAspectRatio =
+                            if (videoSharedPlaybackIntent == VideoSharedTransitionPlaybackIntent.CoverFirst) {
+                                // A route can gain its first CID after the waiting cover is already visible.
+                                remember(currentBvid) {
+                                    resolvePhoneInlineVideoAspectRatio(detailContentState?.info, currentBvid, playbackTargetCid)
+                                }
+                            } else {
+                                resolvePhoneInlineVideoAspectRatio(detailContentState?.info, currentBvid, playbackTargetCid)
+                            }
                         val videoHeight = resolvePhoneInlineVideoViewportHeightDp(
                             windowWidthDp = effectiveLayoutWidthDp,
                             windowHeightDp = effectiveLayoutHeightDp,
@@ -4827,6 +4832,7 @@ internal fun VideoDetailScreenStateHolder(
                             val source = residentCoverSource ?: return@remember null
                             coil3.request.ImageRequest.Builder(context)
                                 .data(source.url)
+                                .homeCoverDecodePolicy()
                                 .apply {
                                     if (source.decodeWidthPx > 0 && source.decodeHeightPx > 0) {
                                         size(source.decodeWidthPx, source.decodeHeightPx)
@@ -4852,8 +4858,7 @@ internal fun VideoDetailScreenStateHolder(
 
                         //  播放器容器按当前顶部避让高度计算，避免隐藏状态栏后留下黑边。
                         //  [修复] 始终保持播放器在 Composition 中，避免隐藏时重新创建导致重载
-                        // Landing: remeasure media to the list cover box so Crop pixels and cover
-                        // edges already match before the flying entry hands off to the home card.
+                        // Remeasure media to the source cover box before handing off to the list card.
                         val miuixLandingState =
                             com.android.purebilibili.core.ui.transition
                                 .LocalMiuixVideoCardTransitionState.current
@@ -5000,7 +5005,13 @@ internal fun VideoDetailScreenStateHolder(
                                 }
                             }
                         }
-                        val residentCoverContentScale = VideoDetailCoverContentScale
+                        val residentCoverContentScale = when {
+                            landingLayoutForMedia != null &&
+                                miuixLandingState.sourceChromeSnapshot?.coverPresentation?.fitImage == true ->
+                                ContentScale.Fit
+                            isVerticalVideo -> ContentScale.Crop
+                            else -> VideoDetailCoverContentScale
+                        }
                         val nowPlayingMediaAlphaProvider: () -> Float = {
                             resolveVideoDetailNowPlayingMediaAlpha(
                                 ownsNowPlayingTransition = entryOwnsMiuixCardTransition &&
@@ -5081,7 +5092,7 @@ internal fun VideoDetailScreenStateHolder(
                                     inlineHeightProvider = { inlinePlayerHeight.value },
                                     fullscreenHeight = fullscreenPlayerHeight,
                                     enabled = continuousFullscreenTransitionEnabled,
-                                    // Loading cover and playback share 16:9 geometry; the first frame must not resize the viewport.
+                                    // Loading cover and playback share the same viewport through the first frame.
                                     preferLayoutWidthInline = !useOfficialInlinePortraitDetailExperience &&
                                         !suppressPhoneDetailBodyForDirectPortrait &&
                                         !isPhoneTheaterActive,
@@ -5225,11 +5236,7 @@ internal fun VideoDetailScreenStateHolder(
                                         .fillMaxSize()
                                         .zIndex(1f)
                                         .videoDetailTopOverscrollZoom(topOverscrollZoomState),
-                                    contentScale = if (isVerticalVideo) {
-                                        ContentScale.Crop
-                                    } else {
-                                        residentCoverContentScale
-                                    }
+                                    contentScale = residentCoverContentScale,
                                 )
                             }
                             Box(

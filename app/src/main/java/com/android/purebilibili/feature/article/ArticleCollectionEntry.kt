@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.feature.article
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -164,9 +165,13 @@ private fun ArticleCollectionBody(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     collection.imageUrl.takeIf(String::isNotBlank)?.let { url ->
-                        AsyncImage(model = normalizeArticleLink(url), contentDescription = null,
+                        AsyncImage(
+                            model = normalizeArticleLink(url),
+                            contentDescription = null,
                             modifier = Modifier.width(80.dp).height(104.dp).clip(AppShapes.container(ContainerLevel.Card)),
-                            contentScale = ContentScale.Crop)
+                            contentScale = ContentScale.Crop,
+                            colorFilter = rememberContentImageDimFilter(),
+                        )
                         Spacer(Modifier.width(12.dp))
                     }
                     Column(Modifier.weight(1f)) {
@@ -222,9 +227,13 @@ private fun ArticleCollectionBody(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 item.imageUrls.firstOrNull()?.takeIf(String::isNotBlank)?.let { url ->
-                    AsyncImage(model = normalizeArticleLink(url), contentDescription = null,
+                    AsyncImage(
+                        model = normalizeArticleLink(url),
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(64.dp).clip(AppShapes.container(ContainerLevel.Card)))
+                        modifier = Modifier.size(64.dp).clip(AppShapes.container(ContainerLevel.Card)),
+                        colorFilter = rememberContentImageDimFilter(),
+                    )
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

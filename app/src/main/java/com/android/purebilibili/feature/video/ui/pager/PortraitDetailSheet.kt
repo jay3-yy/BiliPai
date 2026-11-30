@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.pager
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -394,6 +395,7 @@ fun PortraitDetailSheet(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         AsyncImage(
+                                            colorFilter = rememberContentImageDimFilter(),
                                             model = FormatUtils.fixImageUrl(video.pic),
                                             contentDescription = null,
                                             modifier = Modifier

@@ -86,10 +86,7 @@ private fun PageAwareAsyncImageContent(
     val context = LocalContext.current
     val resolvedImageLoader = imageLoader ?: context.imageLoader
     val imageSettings = LocalContentImageSettings.current
-    val darkTheme = LocalContentImageDarkTheme.current
-    val imageFilter = colorFilter ?: remember(dimInDarkTheme, darkTheme, imageSettings.darkDimPercent) {
-        contentImageDimFilter(dimInDarkTheme && darkTheme, imageSettings.darkDimPercent)
-    }
+    val imageFilter = colorFilter ?: rememberContentImageDimFilter(dimInDarkTheme)
     // 请求和暂停时的缓存回放使用同一质量身份，避免返回列表时丢失封面占位。
     val dataSaver by remember(context) { DataSaverState.get(context).active }
     // 首页淡入由实际网络结果与可见性控制，不把滚动/动画许可作为请求 key。

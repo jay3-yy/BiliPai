@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -126,6 +127,7 @@ internal fun VideoDetailOpeningPreview(
                 Image(openingCover.painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else if (coverUrl.isNotBlank()) {
                 AsyncImage(
+                    colorFilter = rememberContentImageDimFilter(),
                     model = FormatUtils.fixImageUrl(coverUrl),
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),

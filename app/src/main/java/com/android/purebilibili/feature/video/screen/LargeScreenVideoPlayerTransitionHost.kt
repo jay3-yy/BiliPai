@@ -30,6 +30,7 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.transition.MiuixVideoCardTransitionState
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
 import com.android.purebilibili.core.util.CardPositionManager
+import com.android.purebilibili.core.util.homeCoverDecodePolicy
 import com.android.purebilibili.navigation3.predictiveback.resolveMiuixVideoCardInverseScaleForDepth
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -97,6 +98,7 @@ internal fun LargeScreenVideoPlayerTransitionHost(
             ImageRequest.Builder(context).data(source.url).apply {
                 if (source.decodeWidthPx > 0 && source.decodeHeightPx > 0) {
                     size(source.decodeWidthPx, source.decodeHeightPx)
+                    homeCoverDecodePolicy()
                 }
             }.placeholderMemoryCacheKey(source.cacheKey)
                 .memoryCacheKey(source.cacheKey).diskCacheKey(source.cacheKey)
@@ -220,7 +222,11 @@ internal fun LargeScreenVideoPlayerTransitionHost(
             VideoDetailReturnCoverImage(
                 request = request,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = if (transition.sourceChromeSnapshot?.coverPresentation?.fitImage == true) {
+                    ContentScale.Fit
+                } else {
+                    ContentScale.Crop
+                },
                 landingLayout = landing,
                 handoffProgressProvider = progress,
                 inverseScaleXProvider = { inverseScale().scaleX },

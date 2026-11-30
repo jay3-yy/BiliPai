@@ -32,6 +32,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.metrics.performance.JankStats
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.store.ContentDisplayPreferences
+import com.android.purebilibili.core.ui.components.LocalContentImageDarkTheme
+import com.android.purebilibili.core.ui.components.LocalContentImageSettings
 import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.core.ui.common.ProvideAppTextSelectionHost
 import com.android.purebilibili.core.ui.AppWindowSystemUiController
@@ -195,6 +198,9 @@ open class VideoActivity : FragmentActivity() {
             val themeSettings by remember(this@VideoActivity) {
                 SettingsManager.getAppThemeSettings(this@VideoActivity)
             }.collectAsStateWithLifecycle(initialValue = SettingsManager.getInitialAppThemeSettings(this@VideoActivity))
+            val contentImages by remember(this@VideoActivity) {
+                ContentDisplayPreferences.images(this@VideoActivity)
+            }.collectAsStateWithLifecycle(initialValue = ContentDisplayPreferences.imageSnapshot)
             val scheduledDarkTheme = com.android.purebilibili.core.theme.rememberScheduledDarkTheme(themeSettings.darkThemeSchedule)
             val themePreference = com.android.purebilibili.feature.settings.resolveThemePreferenceState(
                 themeMode = themeSettings.themeMode,
@@ -304,6 +310,8 @@ open class VideoActivity : FragmentActivity() {
                     .observe(this@VideoActivity)
                     .collectAsState(initial = com.android.purebilibili.core.store.KeyboardShortcutStore.current)
                 CompositionLocalProvider(
+                    LocalContentImageDarkTheme provides themePreference.useDarkTheme,
+                    LocalContentImageSettings provides contentImages,
                     com.android.purebilibili.core.ui.blur.LocalProgressiveBlurRenderer provides
                         com.android.purebilibili.core.ui.blur.rememberWindowProgressiveBlurRenderer(),
                     // 整卡留给窗口开合；播放器首帧只使用实测封面区域。

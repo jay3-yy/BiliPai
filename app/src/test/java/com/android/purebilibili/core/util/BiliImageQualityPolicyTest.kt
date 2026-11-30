@@ -72,6 +72,22 @@ class BiliImageQualityPolicyTest {
     }
 
     @Test
+    fun `original image strips CDN transforms but preserves signed and literal at signs`() {
+        assertEquals(image, BiliImageQualityPolicy.resolveOriginalUrl("$image@640w_400h_70q.webp"))
+        assertEquals(image, BiliImageQualityPolicy.resolveOriginalUrl("$image@640w_!thumbnail"))
+        listOf(
+            "$image@640w.webp?sign=example",
+            "https://example.com/images/cover@2x.jpg",
+            "https://i0.hdslb.com/bfs/archive/cover@2x.jpg",
+            "https://example.com/image.jpg?author=user@example.com",
+        ).forEach { url ->
+            assertEquals(url, BiliImageQualityPolicy.resolveOriginalUrl(url))
+            assertEquals(url, BiliImageQualityPolicy.resolvePreviewUrl(url, 40, false))
+            assertEquals(url, FormatUtils.buildSizedImageUrl(url, width = 480, height = 300))
+        }
+    }
+
+    @Test
     fun `target width quantizes to CDN bucket without overriding existing width`() {
         assertEquals("$image@480w_80q.webp", BiliImageQualityPolicy.resolveUrl(image, 80, targetWidthPx = 412))
         assertEquals("$image@672w_100q.webp", BiliImageQualityPolicy.resolveUrl(image, 100, targetWidthPx = 540))

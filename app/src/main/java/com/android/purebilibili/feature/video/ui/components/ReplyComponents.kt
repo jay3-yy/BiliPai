@@ -92,6 +92,10 @@ import coil3.transform.Transformation
 import coil3.imageLoader
 //  已改用 AppContentColors.accent()
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.store.DataSaverState
+import com.android.purebilibili.core.ui.components.LocalContentImageSettings
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
+import com.android.purebilibili.core.util.withBiliImageQuality
 import com.android.purebilibili.core.store.ContentFilterRules
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.LocalDetailedCommentTimeEnabled
@@ -3763,7 +3767,10 @@ private fun CommentPictureThumbnail(
     decodeSize: ImageDecodeSize,
 ) {
     val context = LocalContext.current
-    val request = remember(context, imageUrl, decodeSize) {
+    val dataSaver by remember(context) { DataSaverState.get(context).active }
+    val listQuality = LocalContentImageSettings.current.listQuality
+    val colorFilter = rememberContentImageDimFilter()
+    val request = remember(context, imageUrl, decodeSize, dataSaver, listQuality) {
         ImageRequest.Builder(context)
             .data(imageUrl)
             // Preserve the source cache key used by the preview's first-frame placeholder.
@@ -3772,10 +3779,12 @@ private fun CommentPictureThumbnail(
             .httpHeaders(COMMENT_BILIBILI_REFERER_HEADERS)
             .crossfade(false)
             .build()
+            .withBiliImageQuality(dataSaver, listQuality, targetWidthPx = decodeSize.widthPx)
     }
-    var retryAttempt by remember(imageUrl) { mutableIntStateOf(0) }
-    var loadError by remember(imageUrl) { mutableStateOf<Throwable?>(null) }
-    var hasLoadedImage by remember(imageUrl) { mutableStateOf(false) }
+    val requestData = request.data
+    var retryAttempt by remember(requestData) { mutableIntStateOf(0) }
+    var loadError by remember(requestData) { mutableStateOf<Throwable?>(null) }
+    var hasLoadedImage by remember(requestData) { mutableStateOf(false) }
     val previewImage = if (!hasLoadedImage) rememberImagePreviewSourceImage(imageUrl) else null
     if (previewImage != null) {
         // Wait until the overlay releases its painter, especially for animated drawables.
@@ -3785,6 +3794,7 @@ private fun CommentPictureThumbnail(
                 painter = painter,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                colorFilter = colorFilter,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -3792,7 +3802,7 @@ private fun CommentPictureThumbnail(
     }
     val error = loadError
     if (error != null && retryAttempt < COMMENT_PICTURE_MAX_RETRIES) {
-        LaunchedEffect(imageUrl, retryAttempt, error) {
+        LaunchedEffect(requestData, retryAttempt, error) {
             if (retryAttempt == 0) {
                 Logger.w("CommentPictures", "缩略图加载失败，最多重试3次: $imageUrl", error)
             }
@@ -3804,7 +3814,7 @@ private fun CommentPictureThumbnail(
 
     // A failed painter does not reload an unchanged model. Replace only the image subtree;
     // disposing the thumbnail also cancels any pending retry through LaunchedEffect.
-    key(imageUrl, retryAttempt) {
+    key(requestData, retryAttempt) {
         AsyncImage(
             model = request,
             contentDescription = null,
@@ -3815,6 +3825,7 @@ private fun CommentPictureThumbnail(
                 loadError = null
             },
             contentScale = ContentScale.Crop,
+            colorFilter = colorFilter,
             modifier = Modifier.fillMaxSize(),
         )
     }

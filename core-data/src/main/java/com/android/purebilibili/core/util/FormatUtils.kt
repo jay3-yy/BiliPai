@@ -71,12 +71,16 @@ object FormatUtils {
     fun buildSizedImageUrl(
         url: String?,
         width: Int,
-        height: Int,
+        height: Int? = null,
         format: String = "webp"
     ): String {
         val normalized = normalizeImageUrl(url)
-        if (normalized.isEmpty() || width <= 0 || height <= 0) return normalized
-        return "$normalized@${width}w_${height}h.$format"
+        if (width <= 0 || (height != null && height <= 0) ||
+            !BiliImageQualityPolicy.supportsCdnTransforms(normalized) ||
+            '@' in normalized.substringAfterLast('/')
+        ) return normalized
+        val heightSuffix = height?.let { "_${it}h" }.orEmpty()
+        return "$normalized@${width}w$heightSuffix.$format"
     }
 
     fun normalizeImageUrl(url: String?): String {
@@ -90,7 +94,7 @@ object FormatUtils {
             url
         }
 
-        return withProtocol.substringBefore("@")
+        return BiliImageQualityPolicy.resolveOriginalUrl(withProtocol)
     }
 
     /**

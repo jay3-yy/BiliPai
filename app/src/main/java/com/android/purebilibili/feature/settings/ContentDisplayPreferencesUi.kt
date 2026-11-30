@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.ContentDisplayPreferences
+import com.android.purebilibili.core.store.DataSaverState
 import com.android.purebilibili.core.store.ScrollFeedbackPreset
 import com.android.purebilibili.core.ui.components.AppPreferenceDivider
 import com.android.purebilibili.core.ui.components.AppPreferenceGroup
@@ -60,12 +61,17 @@ internal fun ContentImagePreferences(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings = LocalContentImageSettings.current
+    val dataSaverActive by remember(context) { DataSaverState.get(context).active }
     AppPreferenceGroup(modifier = modifier) {
         SettingsItemAnchor(ContentDisplaySetting.LIST_QUALITY) {
             SettingsSingleChoicePreference(
                 title = ContentDisplaySetting.title(ContentDisplaySetting.LIST_QUALITY),
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LIST_IMAGE_QUALITY),
-                subtitle = "封面与内容缩略图；省流量模式开启时优先降低图片质量",
+                subtitle = if (dataSaverActive) {
+                    "当前由省流量模式降低封面与缩略图质量，退出省流后恢复所选档位"
+                } else {
+                    "封面与内容缩略图；省流量模式生效时优先降低图片质量"
+                },
                 selectedValue = settings.listQuality,
                 options = listOf(0, 40, 70, 90, 100).map { AppSegmentOption(it, ContentDisplaySetting.qualityLabel(it, false)) },
                 onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setImage(context, ContentDisplayPreferences.listQualityKey, it) } },
@@ -87,7 +93,7 @@ internal fun ContentImagePreferences(modifier: Modifier = Modifier) {
             SettingsSingleChoicePreference(
                 title = ContentDisplaySetting.title(ContentDisplaySetting.DARK_DIM),
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.DARK_IMAGE_DIM),
-                subtitle = "深色主题下减暗封面与内容缩略图，不改变视频、原图和保存文件",
+                subtitle = "深色主题下减暗封面、缩略图和详情正文图片，大图预览与视频保持原亮度",
                 selectedValue = settings.darkDimPercent,
                 options = listOf(0, 10, 20, 30).map { AppSegmentOption(it, ContentDisplaySetting.dimLabel(it)) },
                 onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setImage(context, ContentDisplayPreferences.darkDimKey, it) } },

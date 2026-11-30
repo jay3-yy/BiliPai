@@ -4,15 +4,16 @@ import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.home.components.cards.resolveVideoCardCoverCacheKey
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 internal data class HomeCoverRequestSpec(
     val widthPx: Int,
     val heightPx: Int,
 ) {
-    val cacheKeySuffix: String = "${widthPx}x$heightPx"
+    val cacheKeySuffix: String = "source_${widthPx}x$heightPx"
 
-    fun resolveUrl(url: String?): String =
-        FormatUtils.buildSizedImageUrl(url, width = widthPx, height = heightPx)
+    // Keep the source image proportional. The card owns fitting or cropping to its frame.
+    fun resolveUrl(url: String?): String = FormatUtils.buildSizedImageUrl(url, width = widthPx)
 }
 
 /** Shared identity for the visible cover and its ahead-of-scroll preload. */
@@ -32,18 +33,17 @@ internal fun resolveHomeCoverRequestSpec(
     cardWidthDp: Float,
     density: Float,
     useLowQualityCover: Boolean,
+    coverAspectRatio: Float,
 ): HomeCoverRequestSpec {
-    if (useLowQualityCover) {
-        return HomeCoverRequestSpec(widthPx = 240, heightPx = 150)
+    val widthPx = if (useLowQualityCover) {
+        240
+    } else {
+        val sampledWidthPx = ceil(cardWidthDp.coerceAtLeast(0f) * density.coerceAtLeast(0f)).toInt()
+        // Small buckets preserve cache reuse across nearby viewport widths.
+        (((sampledWidthPx + 31) / 32) * 32).coerceIn(64, 1280)
     }
-
-    // List covers target device pixels; detail/transition imagery has its own capture path.
-    val sampledWidthPx = ceil(cardWidthDp.coerceAtLeast(0f) * density.coerceAtLeast(0f))
-        .toInt()
-    // Small buckets keep resize-cache reuse without lifting a narrow column to a large tier.
-    val widthPx = (((sampledWidthPx + 31) / 32) * 32).coerceIn(64, 1280)
     return HomeCoverRequestSpec(
         widthPx = widthPx,
-        heightPx = widthPx * 10 / 16,
+        heightPx = (widthPx / coverAspectRatio).roundToInt(),
     )
 }

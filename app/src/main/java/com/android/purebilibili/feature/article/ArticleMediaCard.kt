@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.article
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,7 @@ internal fun ArticleMediaCard(
             // 旧正文的卡片图片已包含标题与信息，按原始比例呈现并打开对应内容。
             val ratio = resolveArticleImageAspectRatio(preview.width, preview.height)
             AsyncImage(
+                colorFilter = rememberContentImageDimFilter(),
                 model = preview.url,
                 contentDescription = media.card.title,
                 modifier = Modifier.fillMaxWidth()

@@ -1,6 +1,7 @@
 // File: feature/video/ui/section/VideoInfoSection.kt
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.components.rememberFollowActionWithConfirmation
 import com.android.purebilibili.core.ui.AppContentColors
 
@@ -1991,6 +1992,7 @@ fun BgmInfoRow(
                             .build()
                     }
                     AsyncImage(
+                        colorFilter = rememberContentImageDimFilter(),
                         model = bgmCoverRequest,
                         contentDescription = title,
                         contentScale = ContentScale.Crop,

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home
 
+import androidx.compose.ui.layout.ContentScale
 import com.android.purebilibili.core.store.HomeFeedCardStyle
 import com.android.purebilibili.core.util.WindowWidthSizeClass
 
@@ -23,11 +24,14 @@ internal const val HOME_FEED_OFFICIAL_COVER_ASPECT_RATIO = 4f / 3f
 /** 16:10，介于 16:9 与 4:3 之间。 */
 internal const val HOME_FEED_BILIPAI_COVER_ASPECT_RATIO = 16f / 10f
 
-/** 与投稿/CDN 源同比例，标准封面几乎不裁。 */
+/** 完整显示档的封面框比例。 */
 internal const val HOME_FEED_FULL_COVER_ASPECT_RATIO = 16f / 9f
 
 /** @deprecated 使用 [HOME_FEED_FULL_COVER_ASPECT_RATIO] */
 internal const val HOME_FEED_CURRENT_COVER_ASPECT_RATIO = HOME_FEED_FULL_COVER_ASPECT_RATIO
+
+internal fun resolveHomeFeedCoverContentScale(coverAspectRatio: Float): ContentScale =
+    if (coverAspectRatio == HOME_FEED_FULL_COVER_ASPECT_RATIO) ContentScale.Fit else ContentScale.Crop
 
 /**
  * 解析首页/相关推荐等视频卡封面框比例。

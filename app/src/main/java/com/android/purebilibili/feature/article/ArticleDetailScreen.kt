@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.article
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -660,6 +661,7 @@ private fun ArticleDetailContent(
                 if (!article.bannerUrl.isNullOrBlank()) {
                     item {
                         AsyncImage(
+                            colorFilter = rememberContentImageDimFilter(),
                             model = article.bannerUrl,
                             contentDescription = article.title,
                             modifier = bannerModifier,
@@ -861,6 +863,7 @@ private fun ArticleDetailContent(
                                 height = block.height
                             )
                             AsyncImage(
+                                colorFilter = rememberContentImageDimFilter(),
                                 model = block.url,
                                 contentDescription = "${article.title}-$index",
                                 modifier = Modifier

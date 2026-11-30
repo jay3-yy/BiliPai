@@ -35,6 +35,7 @@ import coil3.BitmapImage
 import coil3.compose.rememberAsyncImagePainter
 import coil3.compose.rememberConstraintsSizeResolver
 import coil3.request.ImageRequest
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import kotlin.math.roundToInt
 
 internal data class VideoDetailCoverDrawGeometry(val size: Size, val offset: Offset)
@@ -103,6 +104,7 @@ internal fun VideoDetailReturnCoverImage(
     )
     val path = remember { Path() }
     val groupPaint = remember { Paint() }
+    val colorFilter = rememberContentImageDimFilter()
     val semantics = if (contentDescription != null) Modifier.semantics {
         this.contentDescription = contentDescription
         role = Role.Image
@@ -146,7 +148,9 @@ internal fun VideoDetailReturnCoverImage(
                             drawRect(backingColor, topLeft = bounds.topLeft, size = bounds.size)
                         }
                         translate(bounds.left + geometry.offset.x, bounds.top + geometry.offset.y) {
-                            with(painter) { draw(geometry.size, alpha = if (hasBacking) 1f else alpha) }
+                            with(painter) {
+                                draw(geometry.size, alpha = if (hasBacking) 1f else alpha, colorFilter = colorFilter)
+                            }
                         }
                     }
                 } finally {

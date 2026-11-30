@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.core.util.HapticType
 
@@ -887,6 +888,7 @@ internal fun ExternalPlaylistQueueSheetContent(
                     ) {
                         if (normalizedCoverUrl.isNotEmpty()) {
                             AsyncImage(
+                                colorFilter = rememberContentImageDimFilter(),
                                 model = normalizedCoverUrl,
                                 contentDescription = item.title,
                                 contentScale = ContentScale.Crop,

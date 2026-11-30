@@ -3,6 +3,8 @@ package com.android.purebilibili.core.ui.components
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import com.android.purebilibili.core.store.ContentImageSettings
@@ -11,6 +13,13 @@ import com.android.purebilibili.core.store.ScrollFeedbackPreset
 internal val LocalContentImageDarkTheme = compositionLocalOf { false }
 internal val LocalContentImageSettings = compositionLocalOf { ContentImageSettings() }
 internal val LocalScrollFeedbackPreset = compositionLocalOf { ScrollFeedbackPreset.STANDARD }
+
+@Composable
+internal fun rememberContentImageDimFilter(enabled: Boolean = true): ColorFilter? {
+    if (!enabled || !LocalContentImageDarkTheme.current) return null
+    val percent = LocalContentImageSettings.current.darkDimPercent
+    return remember(percent) { contentImageDimFilter(dark = true, percent = percent) }
+}
 
 internal fun contentImageDimFilter(dark: Boolean, percent: Int): ColorFilter? {
     if (!dark || percent <= 0) return null
