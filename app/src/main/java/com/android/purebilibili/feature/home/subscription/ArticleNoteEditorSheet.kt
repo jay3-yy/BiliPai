@@ -83,12 +83,11 @@ internal fun ArticleNoteEditorSheet(
     var confirmDelete by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
 
-    LaunchedEffect(visible, savedNoteContent, prefillDocument, summaryDraft) {
+    LaunchedEffect(visible, articleTitle, savedNoteContent, prefillDocument) {
         if (!visible || initialized) return@LaunchedEffect
         initialized = true
         val document = when {
             prefillDocument != null -> prefillDocument
-            summaryDraft != null -> summaryDraft
             savedNoteContent != null ->
                 VideoNoteContentCodec.decode(
                     title = savedNoteTitle ?: articleTitle,

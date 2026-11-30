@@ -42,34 +42,54 @@ internal fun feedItemKey(item: ParsedFeedItem): String = "${item.sourceId}\u001f
 internal fun updateReadKeys(keys: List<String>, key: String, read: Boolean): List<String> =
     (keys.filterNot { it == key } + if (read) listOf(key) else emptyList()).takeLast(2_000)
 
+private const val MAX_CACHED_FEED_ITEMS = 180
+private const val PER_SOURCE_FLOOR_ITEMS = 8
+
 internal fun mergeCachedFeedItems(
     cached: List<ParsedFeedItem>,
     fresh: List<ParsedFeedItem>,
     enabledSourceIds: Set<String>,
-): List<ParsedFeedItem> = (fresh + cached)
-    .filter { it.sourceId in enabledSourceIds }
-    .distinctBy(::feedItemKey)
-    .sortedWith(compareBy<ParsedFeedItem> { it.publishedEpochSec == null }
-        .thenByDescending { it.publishedEpochSec ?: 0L })
-    .take(120)
+): List<ParsedFeedItem> {
+    val deduped = (fresh + cached)
+        .filter { it.sourceId in enabledSourceIds }
+        .distinctBy(::feedItemKey)
+        .sortedWith(
+            compareBy<ParsedFeedItem> { it.publishedEpochSec == null }
+                .thenByDescending { it.publishedEpochSec ?: 0L },
+        )
+    if (deduped.size <= MAX_CACHED_FEED_ITEMS) return deduped
+    // 先为每个启用的订阅源保留最近若干条，避免单个高频源挤光低频博客。
+    val guaranteed = deduped.groupBy { it.sourceId }
+        .values
+        .flatMap { it.take(PER_SOURCE_FLOOR_ITEMS) }
+    val guaranteedKeys = guaranteed.mapTo(HashSet(), ::feedItemKey)
+    val remaining = (MAX_CACHED_FEED_ITEMS - guaranteed.size).coerceAtLeast(0)
+    val extra = deduped.filterNot { feedItemKey(it) in guaranteedKeys }.take(remaining)
+    return (guaranteed + extra)
+        .sortedWith(
+            compareBy<ParsedFeedItem> { it.publishedEpochSec == null }
+                .thenByDescending { it.publishedEpochSec ?: 0L },
+        )
+}
 
 object FeedReadingStore {
     private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
+    private val progressMutex = Mutex()
 
     suspend fun load(context: Context): FeedReadingSnapshot = lockedIo { read(context) }
 
     suspend fun saveItems(context: Context, items: List<ParsedFeedItem>) = lockedIo {
-            val previous = read(context)
-            val compact = items.take(120).map { item ->
-                if (item.htmlContent.length > 40_000) item.copy(htmlContent = item.summary) else item
-            }
-            write(context, previous.copy(items = compact))
+        val previous = read(context)
+        val compact = items.take(MAX_CACHED_FEED_ITEMS).map { item ->
+            if (item.htmlContent.length > 40_000) item.copy(htmlContent = item.summary) else item
+        }
+        write(context, previous.copy(items = compact))
     }
 
     suspend fun setRead(context: Context, key: String, read: Boolean) = lockedIo {
-            val previous = read(context)
-            write(context, previous.copy(readKeys = updateReadKeys(previous.readKeys, key, read)))
+        val previous = read(context)
+        write(context, previous.copy(readKeys = updateReadKeys(previous.readKeys, key, read)))
     }
 
     /** 打开/标记已读时记录时间戳，供回顾板块按今日/七天/一月统计。 */
@@ -84,9 +104,52 @@ object FeedReadingStore {
         )
     }
 
-    suspend fun recordProgress(context: Context, key: String, percent: Int) = lockedIo {
+    /** 批量标记当前可见/列表文章为已读，单次原子写入。 */
+    suspend fun markAllRead(
+        context: Context,
+        items: List<ParsedFeedItem>,
+        atMs: Long = System.currentTimeMillis(),
+    ) = lockedIo {
+        if (items.isEmpty()) return@lockedIo
         val previous = read(context)
-        write(context, previous.copy(readProgress = updateReadProgress(previous.readProgress, key, percent)))
+        var nextKeys = previous.readKeys
+        var nextTimestamps = previous.readTimestamps
+        items.forEach { item ->
+            val key = feedItemKey(item)
+            nextKeys = updateReadKeys(nextKeys, key, true)
+            nextTimestamps = updateReadTimestamps(nextTimestamps, key, true, atMs)
+        }
+        write(context, previous.copy(readKeys = nextKeys, readTimestamps = nextTimestamps))
+    }
+
+    /** 删除订阅源时清理对应文章与全文缓存。 */
+    suspend fun removeForSources(context: Context, removedSourceIds: Set<String>) = lockedIo {
+        if (removedSourceIds.isEmpty()) return@lockedIo
+        val previous = read(context)
+        val nextItems = previous.items.filterNot { it.sourceId in removedSourceIds }
+        val nextBodies = previous.fullBodies.filterKeys { key ->
+            val sourceId = key.substringBefore('\u001f')
+            sourceId !in removedSourceIds
+        }
+        if (nextItems.size != previous.items.size || nextBodies.size != previous.fullBodies.size) {
+            write(context, previous.copy(items = nextItems, fullBodies = nextBodies))
+        }
+    }
+
+    suspend fun recordProgress(context: Context, key: String, percent: Int) {
+        val fileExists = lockedProgressIo { progressFile(context).baseFile.exists() }
+        val legacySeed = if (!fileExists) lockedIo { read(context).readProgress } else emptyMap()
+        lockedProgressIo {
+            val current = if (progressFile(context).baseFile.exists()) {
+                readProgressMap(context)
+            } else {
+                legacySeed
+            }
+            val updated = updateReadProgress(current, key, percent)
+            if (updated != current || !progressFile(context).baseFile.exists()) {
+                writeProgressMap(context, updated)
+            }
+        }
     }
 
     /** 按时间倒序返回窗口内已读条目（key→readAtMs）。 */
@@ -97,8 +160,13 @@ object FeedReadingStore {
             .sortedByDescending { it.second }
     }
 
-    suspend fun readProgress(context: Context, key: String): Int = lockedIo {
-        read(context).readProgress[key] ?: 0
+    suspend fun readProgress(context: Context, key: String): Int {
+        val separate = lockedProgressIo {
+            val file = progressFile(context)
+            if (file.baseFile.exists()) readProgressMap(context)[key] ?: 0 else null
+        }
+        if (separate != null) return separate
+        return lockedIo { read(context).readProgress[key] ?: 0 }
     }
 
     suspend fun loadTimestamps(context: Context): Map<String, Long> =
@@ -119,6 +187,36 @@ object FeedReadingStore {
             return withContext(Dispatchers.IO) { block() }
         } finally {
             mutex.unlock()
+        }
+    }
+
+    private suspend fun <T> lockedProgressIo(block: () -> T): T {
+        progressMutex.lock()
+        try {
+            return withContext(Dispatchers.IO) { block() }
+        } finally {
+            progressMutex.unlock()
+        }
+    }
+
+    private fun readProgressMap(context: Context): Map<String, Int> {
+        val file = progressFile(context)
+        if (!file.baseFile.exists()) return emptyMap()
+        return runCatching {
+            file.openRead().bufferedReader().use { json.decodeFromString<Map<String, Int>>(it.readText()) }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun writeProgressMap(context: Context, progress: Map<String, Int>) {
+        val file = progressFile(context)
+        file.baseFile.parentFile?.mkdirs()
+        val stream = file.startWrite()
+        try {
+            stream.writer(Charsets.UTF_8).apply { write(json.encodeToString(progress)); flush() }
+            file.finishWrite(stream)
+        } catch (error: Exception) {
+            file.failWrite(stream)
+            throw error
         }
     }
 
@@ -145,4 +243,7 @@ object FeedReadingStore {
 
     private fun file(context: Context): AtomicFile =
         AtomicFile(File(context.filesDir, "plugin/subscription_reading.json"))
+
+    private fun progressFile(context: Context): AtomicFile =
+        AtomicFile(File(context.filesDir, "plugin/subscription_progress.json"))
 }

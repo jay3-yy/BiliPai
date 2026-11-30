@@ -35,6 +35,7 @@ sealed interface FeedInline {
         val text: String,
         val bold: Boolean = false,
         val italic: Boolean = false,
+        val code: Boolean = false,
     ) : FeedInline
 
     data class Link(
@@ -46,13 +47,24 @@ sealed interface FeedInline {
 sealed interface FeedBlock {
     data class Heading(val level: Int, val inlines: List<FeedInline>) : FeedBlock
     data class Paragraph(val inlines: List<FeedInline>) : FeedBlock
-    data class Image(val url: String, val alt: String) : FeedBlock
+    data class Image(val url: String, val alt: String, val caption: String = "") : FeedBlock
     data class Quote(val inlines: List<FeedInline>) : FeedBlock
     data class Code(val text: String) : FeedBlock
     data class BulletList(val items: List<List<FeedInline>>) : FeedBlock
     data class NumberedList(val items: List<List<FeedInline>>) : FeedBlock
     data class EmbeddedLink(val title: String, val url: String) : FeedBlock
+    data object Divider : FeedBlock
+    data class Table(
+        val headers: List<List<FeedInline>>,
+        val rows: List<List<List<FeedInline>>>,
+    ) : FeedBlock
 }
+
+data class FeedSourceError(
+    val sourceId: String,
+    val sourceTitle: String,
+    val message: String,
+)
 
 data class FeedLoadSnapshot(
     val items: List<ParsedFeedItem>,
@@ -61,4 +73,5 @@ data class FeedLoadSnapshot(
     /** 刷新进度：已完成源数 / 总源数，用于长刷新时的可见反馈。 */
     val completedSources: Int = 0,
     val totalSources: Int = 0,
+    val sourceErrors: List<FeedSourceError> = emptyList(),
 )

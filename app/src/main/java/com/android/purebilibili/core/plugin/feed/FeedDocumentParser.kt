@@ -203,8 +203,33 @@ private fun Element.mediaImageUrl(): String? {
     return null
 }
 
-private fun firstHtmlImage(html: String, baseUrl: String): String? =
-    parseFeedHtml(html, baseUrl).filterIsInstance<FeedBlock.Image>().firstOrNull()?.url
+private fun firstHtmlImage(html: String, baseUrl: String): String? {
+    if (html.isBlank()) return null
+    val doc = org.jsoup.Jsoup.parseBodyFragment(html, baseUrl)
+    return doc.select("img").firstNotNullOfOrNull { img ->
+        val candidate = sequenceOf("data-src", "data-original", "data-lazy-src", "src")
+            .mapNotNull { resolveFeedUrl(img.attr(it), baseUrl) }
+            .firstOrNull()
+            ?: img.attr("srcset").substringBefore(',').trim().substringBefore(' ')
+                .let { resolveFeedUrl(it, baseUrl) }
+            ?: return@firstNotNullOfOrNull null
+        val w = img.attr("width").toIntOrNull()
+        val h = img.attr("height").toIntOrNull()
+        val tooSmall = (w != null && w in 1..48) || (h != null && h in 1..48)
+        if (tooSmall || isLikelyFeedAvatarOrBadgeUrl(candidate)) null else candidate
+    }
+}
+
+internal fun isLikelyFeedAvatarOrBadgeUrl(url: String): Boolean {
+    val lower = url.lowercase()
+    return lower.contains("avatars.githubusercontent.com") ||
+        lower.contains("gravatar.com/avatar") ||
+        lower.contains("shields.io/") ||
+        lower.contains("/emoji") ||
+        lower.contains("favicon") ||
+        lower.endsWith(".ico") ||
+        Regex("""(?:^|[/?&_=-])1x1(?:[.&_=-]|$)""").containsMatchIn(lower)
+}
 
 private fun Element.feedLocalName(): String {
     val local = localName?.takeIf { it.isNotBlank() } ?: nodeName

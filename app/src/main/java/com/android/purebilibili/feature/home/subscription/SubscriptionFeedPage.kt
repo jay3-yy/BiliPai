@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.subscription
 
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.feature.home.collectAsHomeFeedState
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.core.ui.AppContentColors
@@ -23,11 +24,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import android.os.Build
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
 import com.android.purebilibili.core.ui.common.AppSelectionContainer as SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
@@ -63,11 +66,27 @@ import com.android.purebilibili.core.util.animateScrollToTop
 import com.android.purebilibili.core.util.Logger
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.WatchLater
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
@@ -113,22 +132,27 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.android.purebilibili.core.plugin.feed.FeedBlock
+import com.android.purebilibili.core.plugin.feed.ArticleBookmarkStore
 import com.android.purebilibili.core.plugin.feed.ArticleNoteStore
+import com.android.purebilibili.core.plugin.feed.SavedArticleBookmark
 import com.android.purebilibili.core.plugin.feed.SavedArticleNote
 import com.android.purebilibili.core.plugin.feed.FeedInline
+import com.android.purebilibili.core.plugin.feed.FeedSourceError
 import com.android.purebilibili.core.plugin.feed.ParsedFeedItem
 import com.android.purebilibili.core.plugin.feed.FeedSource
 import com.android.purebilibili.core.plugin.feed.FeedReadingStore
@@ -143,6 +167,7 @@ import com.android.purebilibili.core.plugin.feed.fetchArticleHtml
 import com.android.purebilibili.core.plugin.feed.loadEnabledFeedSources
 import com.android.purebilibili.core.plugin.feed.loadFeedSources
 import com.android.purebilibili.core.plugin.feed.parseFeedHtml
+import com.android.purebilibili.core.plugin.feed.resolveSubscriptionCandidate
 import com.android.purebilibili.core.plugin.feed.stabilizeFeedOrder
 import com.android.purebilibili.core.plugin.feed.feedPlainText
 import com.android.purebilibili.feature.video.note.VideoNoteContentCodec
@@ -166,6 +191,9 @@ import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import com.android.purebilibili.core.ui.AdaptivePullToRefreshBox
+import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppDialogAction
+import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppTopBar
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -175,8 +203,12 @@ import com.android.purebilibili.core.ui.components.AppAssistChip
 import com.android.purebilibili.core.ui.components.AppDropdownMenu
 import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
 import com.android.purebilibili.core.ui.components.AppButton
+import com.android.purebilibili.core.ui.components.AppFilterChip
+import com.android.purebilibili.core.ui.components.AppGlassMenuAnchor
+import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
+import com.android.purebilibili.core.ui.components.AppOutlinedTextField
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
@@ -191,6 +223,13 @@ import java.time.ZoneId
 
 /** revision 触发的非手动刷新最小联网间隔；间隔内只重读本地缓存。 */
 private const val MIN_NETWORK_REFRESH_INTERVAL_MS = 8_000L
+
+data class SubscriptionFeedToolbarState(
+    val loading: Boolean = false,
+    val refreshProgress: Pair<Int, Int>? = null,
+    val visibleUnreadCount: Int = 0,
+    val savedNotesCount: Int = 0,
+)
 
 @Composable
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -210,16 +249,44 @@ fun SubscriptionFeedPage(
     /** 下拉中、请求中、回弹中任一阶段为 true，供首页顶栏在刷新会话期间保持展开。 */
     onRefreshInteractionActiveChanged: (Boolean) -> Unit = {},
     pageActive: Boolean = true,
+    externalToolbarEnabled: Boolean = false,
+    externalSearchExpanded: Boolean = false,
+    onExternalSearchExpandedChange: (Boolean) -> Unit = {},
+    externalRefreshRequestId: Int = 0,
+    externalQuickAddRequestId: Int = 0,
+    externalNotesRequestId: Int = 0,
+    externalMarkAllReadRequestId: Int = 0,
+    onToolbarStateChanged: (SubscriptionFeedToolbarState) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val subscriptionRevision by SubscriptionFeedStore.revision
         .collectAsHomeFeedState(pageActive)
+    val noteRevision by ArticleNoteStore.revision.collectAsStateWithLifecycle()
+    val bookmarkRevision by ArticleBookmarkStore.revision.collectAsStateWithLifecycle()
     var sources by remember { mutableStateOf<List<FeedSource>>(emptyList()) }
     var items by remember { mutableStateOf<List<ParsedFeedItem>>(emptyList()) }
     var readKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var cachedBodies by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var unreadOnly by remember { mutableStateOf(false) }
+    var savedNotes by remember { mutableStateOf<List<SavedArticleNote>>(emptyList()) }
+    var bookmarks by remember { mutableStateOf<List<SavedArticleBookmark>>(emptyList()) }
+    var collectionFilter by remember { mutableStateOf(SubscriptionFeedCollectionFilter.ALL) }
+    var internalSearchExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val searchExpanded = if (externalToolbarEnabled) externalSearchExpanded else internalSearchExpanded
+    val setSearchExpanded: (Boolean) -> Unit = { expanded ->
+        if (externalToolbarEnabled) {
+            onExternalSearchExpandedChange(expanded)
+        } else {
+            internalSearchExpanded = expanded
+        }
+        if (!expanded) searchQuery = ""
+    }
+    LaunchedEffect(externalToolbarEnabled, externalSearchExpanded) {
+        if (externalToolbarEnabled && !externalSearchExpanded) {
+            searchQuery = ""
+        }
+    }
     var selectedSourceId by remember { mutableStateOf<String?>(null) }
     var selectedGroup by remember { mutableStateOf<String?>(null) }
     var opened by remember { mutableStateOf<ParsedFeedItem?>(null) }
@@ -229,6 +296,8 @@ fun SubscriptionFeedPage(
     var previewSourceRects by remember { mutableStateOf<Map<Int, androidx.compose.ui.geometry.Rect>>(emptyMap()) }
     var webUrl by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var quickAddVisible by remember { mutableStateOf(false) }
+    var notesSheetVisible by remember { mutableStateOf(false) }
 
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -243,6 +312,12 @@ fun SubscriptionFeedPage(
     val transitionSessionToken = remember { LongArray(1) }
     val isArticleOpen = opened != null || transitionState.currentState != null || transitionState.targetState != null
 
+    LaunchedEffect(noteRevision) {
+        savedNotes = ArticleNoteStore.listAsync(context)
+    }
+    LaunchedEffect(bookmarkRevision) {
+        bookmarks = ArticleBookmarkStore.listAsync(context)
+    }
     LaunchedEffect(isArticleOpen) {
         onArticleOpenChanged(isArticleOpen)
     }
@@ -302,6 +377,7 @@ fun SubscriptionFeedPage(
     }
     var reloadToken by remember { mutableIntStateOf(0) }
     var refreshErrors by remember { mutableStateOf<List<String>>(emptyList()) }
+    var failedSourceErrors by remember { mutableStateOf<List<FeedSourceError>>(emptyList()) }
     var refreshProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var lastNetworkFetchAt by remember { mutableLongStateOf(0L) }
     var lastFetchReloadToken by remember { mutableIntStateOf(-1) }
@@ -350,6 +426,7 @@ fun SubscriptionFeedPage(
             val preserveOrder = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
             items = stabilizeFeedOrder(items, merged, preserveOrder)
             refreshErrors = snapshot.errors
+            failedSourceErrors = snapshot.sourceErrors
             snapshot.errors.forEach { Logger.w("SubscriptionFeed", it) }
             runCatching { FeedReadingStore.saveItems(context, merged) }
                 .onFailure { Logger.w("SubscriptionFeed", "本地缓存保存失败: ${it.message}") }
@@ -369,17 +446,205 @@ fun SubscriptionFeedPage(
         }
     }
 
-    val groupSourceIds = remember(sources, selectedGroup) {
-        if (selectedGroup == null) {
-            emptySet()
-        } else {
-            sources.filter { it.group == selectedGroup }.map { it.id }.toSet()
+    val openArticle: (ParsedFeedItem, Boolean) -> Unit = { item, animateTransition ->
+        ++transitionSessionToken[0]
+        opened = item
+        val key = feedItemKey(item)
+        readKeys = readKeys + key
+        scope.launch {
+            runCatching { FeedReadingStore.recordRead(context, key) }
+                .onFailure { Logger.w("SubscriptionFeed", "阅读状态保存失败: ${it.message}") }
+        }
+        scope.launch {
+            if (animateTransition) {
+                transitionState.animateTo(
+                    targetState = item,
+                    animationSpec = tween(360, easing = LinearEasing)
+                )
+            } else {
+                transitionState.snapTo(item)
+            }
         }
     }
-    val visibleItems = items.filter { item ->
-        (selectedSourceId == null || item.sourceId == selectedSourceId) &&
-            (selectedGroup == null || item.sourceId in groupSourceIds) &&
-            (!unreadOnly || feedItemKey(item) !in readKeys || feedItemKey(item) == opened?.let(::feedItemKey))
+
+    val setItemRead: (ParsedFeedItem, Boolean) -> Unit = { item, read ->
+        val key = feedItemKey(item)
+        readKeys = if (read) readKeys + key else readKeys - key
+        scope.launch {
+            runCatching {
+                if (read) FeedReadingStore.recordRead(context, key)
+                else FeedReadingStore.setRead(context, key, false)
+            }.onFailure { Logger.w("SubscriptionFeed", "阅读状态保存失败: ${it.message}") }
+        }
+    }
+
+    val retryFailedSources: () -> Unit = {
+        val failedIds = failedSourceErrors.mapTo(HashSet()) { it.sourceId }
+        val targets = sources.filter { it.id in failedIds }
+        if (targets.isNotEmpty() && !loading) {
+            scope.launch {
+                loading = true
+                try {
+                    refreshProgress = 0 to targets.size
+                    val enabledIds = sources.map { it.id }.toSet()
+                    val snapshot = loadFeedSources(targets, FeedConditionalStore.load(context)) { update ->
+                        refreshProgress = update.completedSources to update.totalSources
+                    }
+                    val merged = mergeCachedFeedItems(items, snapshot.items, enabledIds)
+                    items = stabilizeFeedOrder(items, merged, preserveVisibleOrder = false)
+                    refreshErrors = snapshot.errors
+                    failedSourceErrors = snapshot.sourceErrors
+                    runCatching { FeedReadingStore.saveItems(context, merged) }
+                    if (snapshot.validators.isNotEmpty()) {
+                        runCatching { FeedConditionalStore.update(context, snapshot.validators) }
+                    }
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    Logger.w("SubscriptionFeed", "单源重试失败: ${failure.message}")
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
+
+    val openedKey = opened?.let(::feedItemKey)
+    val favoriteKeys = remember(bookmarks) {
+        bookmarks.filter { it.isFavorite }.mapTo(HashSet()) { it.key }
+    }
+    val readLaterKeys = remember(bookmarks) {
+        bookmarks.filter { it.isReadLater }.mapTo(HashSet()) { it.key }
+    }
+    val bookmarkedBodies = remember(bookmarks) {
+        bookmarks.mapNotNull { entry -> entry.fullBodyHtml?.let { entry.key to it } }.toMap()
+    }
+    val filterCounts = remember(sources, items, readKeys, bookmarks) {
+        computeSubscriptionUnreadCounts(sources, items, readKeys, bookmarks)
+    }
+    val notedLinks = remember(savedNotes) { savedNotes.mapTo(HashSet()) { it.link } }
+    val baseItems = remember(items, bookmarks, collectionFilter) {
+        resolveSubscriptionCollectionItems(items, bookmarks, collectionFilter)
+    }
+    val visibleItems = remember(
+        baseItems,
+        sources,
+        selectedGroup,
+        selectedSourceId,
+        collectionFilter,
+        searchQuery,
+        readKeys,
+        openedKey,
+    ) {
+        filterSubscriptionFeedItems(
+            items = baseItems,
+            sources = sources,
+            selectedGroup = selectedGroup,
+            selectedSourceId = selectedSourceId,
+            unreadOnly = collectionFilter == SubscriptionFeedCollectionFilter.UNREAD,
+            searchQuery = searchQuery,
+            readKeys = readKeys,
+            openedKey = openedKey,
+        )
+    }
+    val toggleFavorite: (ParsedFeedItem) -> Unit = { target ->
+        val key = feedItemKey(target)
+        val wasFavorite = key in favoriteKeys
+        scope.launch {
+            runCatching {
+                ArticleBookmarkStore.toggleFavorite(
+                    context = context,
+                    item = target,
+                    fullBodyHtml = cachedBodies[key] ?: bookmarkedBodies[key],
+                )
+            }.onSuccess {
+                android.widget.Toast.makeText(
+                    context,
+                    if (wasFavorite) "已取消收藏" else "已收藏文章",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }.onFailure {
+                Logger.w("SubscriptionFeed", "收藏操作失败: ${it.message}")
+            }
+        }
+    }
+    val toggleReadLater: (ParsedFeedItem) -> Unit = { target ->
+        val key = feedItemKey(target)
+        val wasReadLater = key in readLaterKeys
+        scope.launch {
+            runCatching {
+                ArticleBookmarkStore.toggleReadLater(
+                    context = context,
+                    item = target,
+                    fullBodyHtml = cachedBodies[key] ?: bookmarkedBodies[key],
+                )
+            }.onSuccess {
+                android.widget.Toast.makeText(
+                    context,
+                    if (wasReadLater) "已移出稍后读" else "已加入稍后读",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }.onFailure {
+                Logger.w("SubscriptionFeed", "稍后读操作失败: ${it.message}")
+            }
+        }
+    }
+    val markVisibleRead: () -> Unit = {
+        val unreadTargets = visibleItems.filter { feedItemKey(it) !in readKeys }
+        if (unreadTargets.isNotEmpty()) {
+            readKeys = readKeys + unreadTargets.map(::feedItemKey)
+            scope.launch {
+                runCatching { FeedReadingStore.markAllRead(context, unreadTargets) }
+                    .onFailure { Logger.w("SubscriptionFeed", "批量标已读失败: ${it.message}") }
+            }
+            android.widget.Toast.makeText(
+                context,
+                "已将 ${unreadTargets.size} 篇文章标为已读",
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+    val visibleUnreadCount = remember(visibleItems, readKeys) {
+        visibleItems.count { feedItemKey(it) !in readKeys }
+    }
+    val latestOnToolbarStateChanged by rememberUpdatedState(onToolbarStateChanged)
+    LaunchedEffect(loading, refreshProgress, visibleUnreadCount, savedNotes.size) {
+        latestOnToolbarStateChanged(
+            SubscriptionFeedToolbarState(
+                loading = loading,
+                refreshProgress = refreshProgress,
+                visibleUnreadCount = visibleUnreadCount,
+                savedNotesCount = savedNotes.size,
+            )
+        )
+    }
+    var lastExternalRefreshId by remember { mutableIntStateOf(externalRefreshRequestId) }
+    LaunchedEffect(externalRefreshRequestId) {
+        if (externalRefreshRequestId != lastExternalRefreshId) {
+            lastExternalRefreshId = externalRefreshRequestId
+            reloadToken += 1
+        }
+    }
+    var lastExternalQuickAddId by remember { mutableIntStateOf(externalQuickAddRequestId) }
+    LaunchedEffect(externalQuickAddRequestId) {
+        if (externalQuickAddRequestId != lastExternalQuickAddId) {
+            lastExternalQuickAddId = externalQuickAddRequestId
+            quickAddVisible = true
+        }
+    }
+    var lastExternalNotesId by remember { mutableIntStateOf(externalNotesRequestId) }
+    LaunchedEffect(externalNotesRequestId) {
+        if (externalNotesRequestId != lastExternalNotesId) {
+            lastExternalNotesId = externalNotesRequestId
+            notesSheetVisible = true
+        }
+    }
+    var lastExternalMarkAllReadId by remember { mutableIntStateOf(externalMarkAllReadRequestId) }
+    LaunchedEffect(externalMarkAllReadRequestId) {
+        if (externalMarkAllReadRequestId != lastExternalMarkAllReadId) {
+            lastExternalMarkAllReadId = externalMarkAllReadRequestId
+            markVisibleRead()
+        }
     }
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         val transition = rememberTransition(transitionState, label = "subscription-article")
@@ -392,31 +657,34 @@ fun SubscriptionFeedPage(
             modifier = Modifier.fillMaxSize(),
         ) { article ->
             if (article != null) {
+                val articleKey = feedItemKey(article)
+                val articleIndex = remember(visibleItems, article) {
+                    visibleItems.indexOfFirst { feedItemKey(it) == articleKey }
+                }
+                val previousArticle = if (articleIndex > 0) visibleItems[articleIndex - 1] else null
+                val nextArticle = if (articleIndex in 0 until visibleItems.lastIndex) visibleItems[articleIndex + 1] else null
                 SubscriptionArticleScreen(
                     item = article,
                     onScrollInProgressChanged = onArticleScrollInProgressChanged,
                     scrollToTopRequestId = scrollToTopRequestId,
                     contentPadding = articleContentPadding,
-                    cachedBody = cachedBodies[feedItemKey(article)],
-                    isRead = feedItemKey(article) in readKeys,
+                    cachedBody = cachedBodies[articleKey] ?: bookmarkedBodies[articleKey],
+                    isRead = articleKey in readKeys,
+                    isFavorite = articleKey in favoriteKeys,
+                    isReadLater = articleKey in readLaterKeys,
+                    previousItem = previousArticle,
+                    nextItem = nextArticle,
+                    onNavigateArticle = { target -> openArticle(target, false) },
+                    onToggleFavorite = { toggleFavorite(article) },
+                    onToggleReadLater = { toggleReadLater(article) },
                     onOpenUrl = { url -> webUrl = url },
-                    onReadChange = { read ->
-                        val key = feedItemKey(article)
-                        readKeys = if (read) readKeys + key else readKeys - key
-                        scope.launch {
-                            runCatching {
-                                if (read) FeedReadingStore.recordRead(context, key)
-                                else FeedReadingStore.setRead(context, key, false)
-                            }
-                                .onFailure { Logger.w("SubscriptionFeed", "阅读状态保存失败: ${it.message}") }
-                        }
-                    },
+                    onReadChange = { read -> setItemRead(article, read) },
                     onFullBody = { body ->
-                        val key = feedItemKey(article)
-                        cachedBodies = cachedBodies + (key to body)
+                        cachedBodies = cachedBodies + (articleKey to body)
                         scope.launch {
-                            runCatching { FeedReadingStore.saveFullBody(context, key, body) }
+                            runCatching { FeedReadingStore.saveFullBody(context, articleKey, body) }
                                 .onFailure { Logger.w("SubscriptionFeed", "正文缓存保存失败: ${it.message}") }
+                            runCatching { ArticleBookmarkStore.updateFullBodyIfSaved(context, articleKey, body) }
                         }
                     },
                     onBack = {
@@ -449,35 +717,52 @@ fun SubscriptionFeedPage(
                     SubscriptionFeedGrid(
                         sources = sources,
                         visibleItems = visibleItems,
+                        filterCounts = filterCounts,
+                        notedLinks = notedLinks,
+                        favoriteKeys = favoriteKeys,
+                        readLaterKeys = readLaterKeys,
+                        savedNotesCount = savedNotes.size,
                         loading = loading,
-                        unreadOnly = unreadOnly,
+                        showInlineUtilityBar = !externalToolbarEnabled,
+                        collectionFilter = collectionFilter,
+                        onCollectionFilterChange = { collectionFilter = it },
+                        searchExpanded = searchExpanded,
+                        searchQuery = searchQuery,
+                        onSearchExpandedChange = setSearchExpanded,
+                        onSearchQueryChange = { searchQuery = it },
                         refreshErrors = refreshErrors,
-                        onDismissRefreshErrors = { refreshErrors = emptyList() },
+                        canRetryFailedSources = failedSourceErrors.isNotEmpty(),
+                        onRetryFailedSources = retryFailedSources,
+                        onDismissRefreshErrors = {
+                            refreshErrors = emptyList()
+                            failedSourceErrors = emptyList()
+                        },
                         refreshProgress = refreshProgress,
                         selectedGroup = selectedGroup,
-                        onSelectGroup = { selectedGroup = it },
-                        onUnreadOnlyChange = { unreadOnly = it },
+                        onSelectGroup = { nextGroup ->
+                            selectedGroup = nextGroup
+                            if (nextGroup != null && selectedSourceId != null) {
+                                val stillInGroup = sources.any { it.id == selectedSourceId && it.group == nextGroup }
+                                if (!stillInGroup) selectedSourceId = null
+                            }
+                        },
                         readKeys = readKeys,
                         selectedSourceId = selectedSourceId,
                         onSelectSource = { selectedSourceId = it },
                         onRefresh = { reloadToken += 1 },
+                        onMarkAllRead = markVisibleRead,
+                        onOpenQuickAdd = { quickAddVisible = true },
+                        onOpenNotesSheet = { notesSheetVisible = true },
                         onOpenPluginSettings = onOpenPluginSettings,
-                        onOpen = { item ->
-                            ++transitionSessionToken[0]
-                            opened = item
-                            val key = feedItemKey(item)
-                            readKeys = readKeys + key
-                            scope.launch {
-                                runCatching { FeedReadingStore.recordRead(context, key) }
-                                    .onFailure { Logger.w("SubscriptionFeed", "阅读状态保存失败: ${it.message}") }
-                            }
-                            scope.launch {
-                                transitionState.animateTo(
-                                    targetState = item,
-                                    animationSpec = tween(360, easing = LinearEasing)
-                                )
-                            }
+                        onOpen = { item -> openArticle(item, true) },
+                        onSetItemRead = setItemRead,
+                        onToggleFavorite = toggleFavorite,
+                        onToggleReadLater = toggleReadLater,
+                        onFilterBySource = { sourceId ->
+                            selectedGroup = null
+                            selectedSourceId = sourceId
                         },
+                        onOpenUrl = { url -> webUrl = url },
                         contentPadding = contentPadding,
                         listState = listState,
                         gridColumns = gridColumns,
@@ -491,6 +776,35 @@ fun SubscriptionFeedPage(
                 }
             }
         }
+    }
+    if (quickAddVisible) {
+        QuickAddSubscriptionDialog(
+            onDismiss = { quickAddVisible = false },
+            onAdded = {
+                quickAddVisible = false
+                reloadToken += 1
+            },
+        )
+    }
+    if (notesSheetVisible) {
+        SavedArticleNotesSheet(
+            notes = savedNotes,
+            onDismiss = { notesSheetVisible = false },
+            onOpenNoteLink = { note ->
+                notesSheetVisible = false
+                val matched = items.firstOrNull { it.link == note.link }
+                if (matched != null) {
+                    openArticle(matched, true)
+                } else if (isHttpFeedUrl(note.link)) {
+                    webUrl = note.link
+                }
+            },
+            onDeleteNote = { note ->
+                scope.launch {
+                    ArticleNoteStore.removeAsync(context, note.link)
+                }
+            },
+        )
     }
     if (webUrl != null) {
         com.android.purebilibili.feature.web.WebViewScreen(
@@ -524,20 +838,40 @@ fun SubscriptionFeedPage(
 private fun SubscriptionFeedGrid(
     sources: List<FeedSource>,
     visibleItems: List<ParsedFeedItem>,
+    filterCounts: SubscriptionFeedFilterCounts,
+    notedLinks: Set<String>,
+    favoriteKeys: Set<String>,
+    readLaterKeys: Set<String>,
+    savedNotesCount: Int,
     loading: Boolean,
-    unreadOnly: Boolean,
+    showInlineUtilityBar: Boolean,
+    collectionFilter: SubscriptionFeedCollectionFilter,
+    onCollectionFilterChange: (SubscriptionFeedCollectionFilter) -> Unit,
+    searchExpanded: Boolean,
+    searchQuery: String,
+    onSearchExpandedChange: (Boolean) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
     refreshErrors: List<String>,
+    canRetryFailedSources: Boolean,
+    onRetryFailedSources: () -> Unit,
     onDismissRefreshErrors: () -> Unit,
     refreshProgress: Pair<Int, Int>?,
     selectedGroup: String?,
     onSelectGroup: (String?) -> Unit,
-    onUnreadOnlyChange: (Boolean) -> Unit,
     readKeys: Set<String>,
     selectedSourceId: String?,
     onSelectSource: (String?) -> Unit,
     onRefresh: () -> Unit,
+    onMarkAllRead: () -> Unit,
+    onOpenQuickAdd: () -> Unit,
+    onOpenNotesSheet: () -> Unit,
     onOpenPluginSettings: () -> Unit,
     onOpen: (ParsedFeedItem) -> Unit,
+    onSetItemRead: (ParsedFeedItem, Boolean) -> Unit,
+    onToggleFavorite: (ParsedFeedItem) -> Unit,
+    onToggleReadLater: (ParsedFeedItem) -> Unit,
+    onFilterBySource: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
     contentPadding: PaddingValues,
     listState: LazyStaggeredGridState,
     gridColumns: Int,
@@ -548,6 +882,24 @@ private fun SubscriptionFeedGrid(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
+    val groupNames = remember(sources) {
+        sources.map { it.group }.filter { it.isNotBlank() }.distinct()
+    }
+    val hasUngrouped = remember(sources) { sources.any { it.group.isBlank() } }
+    val hasGroups = groupNames.isNotEmpty()
+    val displayedSources = remember(sources, selectedGroup) {
+        if (selectedGroup == null) sources else sources.filter { it.group == selectedGroup }
+    }
+    val visibleUnreadCount = remember(visibleItems, readKeys) {
+        visibleItems.count { feedItemKey(it) !in readKeys }
+    }
+    val selectedSourceTitle = remember(displayedSources, selectedSourceId) {
+        displayedSources.firstOrNull { it.id == selectedSourceId }?.title
+    }
+    var moreMenuExpanded by remember { mutableStateOf(false) }
+    var groupMenuExpanded by remember { mutableStateOf(false) }
+    var sourceMenuExpanded by remember { mutableStateOf(false) }
+
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(gridColumns.coerceAtLeast(1)),
         state = listState,
@@ -564,46 +916,88 @@ private fun SubscriptionFeedGrid(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalItemSpacing = 8.dp,
     ) {
-        item(span = StaggeredGridItemSpan.FullLine) {
-            val groupNames = sources.map { it.group }.filter { it.isNotBlank() }.distinct()
-            val hasGroups = groupNames.isNotEmpty()
-            val displayedSources = if (selectedGroup == null) {
-                sources
-            } else {
-                sources.filter { it.group == selectedGroup }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (hasGroups) {
+        item(span = StaggeredGridItemSpan.FullLine, key = "subscription_filter_header", contentType = "subscription_filter_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (showInlineUtilityBar) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        AppAssistChip(
-                            onClick = { onSelectGroup(null) },
-                            label = { AppText(if (selectedGroup == null) "✓ 全部分组" else "全部分组") },
+                        val progress = refreshProgress
+                        AppText(
+                            text = if (loading && progress != null && progress.second > 0) {
+                                "刷新中 ${progress.first.coerceAtMost(progress.second)}/${progress.second}"
+                            } else if (visibleItems.isNotEmpty()) {
+                                "共 ${visibleItems.size} 篇"
+                            } else {
+                                "RSS 订阅"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AppContentColors.secondaryText(),
+                            modifier = Modifier.weight(1f),
                         )
-                        groupNames.forEach { group ->
-                            AppAssistChip(
-                                onClick = { onSelectGroup(if (selectedGroup == group) null else group) },
-                                label = {
-                                    AppText(
-                                        if (selectedGroup == group) "✓ $group" else group
-                                    )
-                                },
+                        AppIconButton(onClick = { onSearchExpandedChange(!searchExpanded) }) {
+                            AppIcon(
+                                if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
+                                contentDescription = if (searchExpanded) "关闭搜索" else "搜索订阅文章",
                             )
                         }
-                        if (sources.any { it.group.isBlank() }) {
-                            AppAssistChip(
-                                onClick = { onSelectGroup(if (selectedGroup == "") null else "") },
-                                label = {
-                                    AppText(
-                                        if (selectedGroup == "") "✓ 未分组" else "未分组"
-                                    )
-                                },
-                            )
+                        AppIconButton(onClick = onOpenQuickAdd) {
+                            AppIcon(Icons.Outlined.Add, contentDescription = "添加订阅")
+                        }
+                        AppGlassMenuAnchor(onOpen = { moreMenuExpanded = true }) {
+                            AppIconButton(onClick = { moreMenuExpanded = true }) {
+                                AppIcon(Icons.Default.MoreVert, contentDescription = "订阅菜单")
+                            }
+                            AppDropdownMenu(
+                                expanded = moreMenuExpanded,
+                                onDismissRequest = { moreMenuExpanded = false },
+                            ) {
+                                AppDropdownMenuItem(
+                                    text = { AppText(if (loading) "正在刷新…" else "刷新订阅") },
+                                    leadingIcon = { AppIcon(Icons.Outlined.Refresh, contentDescription = null) },
+                                    enabled = !loading,
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        onRefresh()
+                                    },
+                                )
+                                AppDropdownMenuItem(
+                                    text = { AppText("全部标为已读（$visibleUnreadCount）") },
+                                    leadingIcon = { AppIcon(Icons.Outlined.DoneAll, contentDescription = null) },
+                                    enabled = visibleUnreadCount > 0,
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        onMarkAllRead()
+                                    },
+                                )
+                                AppDropdownMenuItem(
+                                    text = {
+                                        AppText(
+                                            if (savedNotesCount > 0) "文章笔记（$savedNotesCount）" else "文章笔记"
+                                        )
+                                    },
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        onOpenNotesSheet()
+                                    },
+                                )
+                                AppDropdownMenuItem(
+                                    text = { AppText("快速添加订阅") },
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        onOpenQuickAdd()
+                                    },
+                                )
+                                AppDropdownMenuItem(
+                                    text = { AppText("管理全部订阅源") },
+                                    onClick = {
+                                        moreMenuExpanded = false
+                                        onOpenPluginSettings()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -611,31 +1005,222 @@ private fun SubscriptionFeedGrid(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    AppAssistChip(onClick = { onSelectSource(null) }, label = { AppText("全部") })
-                    AppAssistChip(
-                        onClick = { onUnreadOnlyChange(!unreadOnly) },
-                        label = { AppText(if (unreadOnly) "✓ 只看未读" else "只看未读") },
+                    AppFilterChip(
+                        selected = collectionFilter == SubscriptionFeedCollectionFilter.ALL,
+                        onClick = { onCollectionFilterChange(SubscriptionFeedCollectionFilter.ALL) },
+                        label = { AppText("全部") },
                     )
-                    displayedSources.forEach { source ->
-                        AppAssistChip(
-                            onClick = { onSelectSource(source.id) },
-                            label = { AppText(source.title) },
-                        )
-                    }
-                    AppTextButton(onClick = onRefresh, enabled = !loading) {
-                        val progress = refreshProgress
-                        AppText(
-                            when {
-                                !loading -> "刷新"
-                                progress == null || progress.second <= 0 -> "刷新中"
-                                progress.first >= progress.second -> "刷新中 ${progress.second}/${progress.second}"
-                                else -> "刷新中 ${progress.first}/${progress.second}"
+                    val unreadSelected = collectionFilter == SubscriptionFeedCollectionFilter.UNREAD
+                    AppFilterChip(
+                        selected = unreadSelected,
+                        onClick = {
+                            onCollectionFilterChange(
+                                if (unreadSelected) SubscriptionFeedCollectionFilter.ALL
+                                else SubscriptionFeedCollectionFilter.UNREAD
+                            )
+                        },
+                        label = {
+                            AppText(
+                                if (filterCounts.totalUnread > 0) "未读 ${filterCounts.totalUnread}"
+                                else "未读",
+                            )
+                        },
+                    )
+                    val readLaterSelected = collectionFilter == SubscriptionFeedCollectionFilter.READ_LATER
+                    AppFilterChip(
+                        selected = readLaterSelected,
+                        onClick = {
+                            onCollectionFilterChange(
+                                if (readLaterSelected) SubscriptionFeedCollectionFilter.ALL
+                                else SubscriptionFeedCollectionFilter.READ_LATER
+                            )
+                        },
+                        label = {
+                            AppText(
+                                if (filterCounts.readLaterCount > 0) "稍后读 ${filterCounts.readLaterCount}"
+                                else "稍后读",
+                            )
+                        },
+                    )
+                    val favoritesSelected = collectionFilter == SubscriptionFeedCollectionFilter.FAVORITES
+                    AppFilterChip(
+                        selected = favoritesSelected,
+                        onClick = {
+                            onCollectionFilterChange(
+                                if (favoritesSelected) SubscriptionFeedCollectionFilter.ALL
+                                else SubscriptionFeedCollectionFilter.FAVORITES
+                            )
+                        },
+                        label = {
+                            AppText(
+                                if (filterCounts.favoritesCount > 0) "收藏 ${filterCounts.favoritesCount}"
+                                else "收藏",
+                            )
+                        },
+                    )
+                }
+                if (hasGroups || displayedSources.isNotEmpty() || (!showInlineUtilityBar && loading)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (hasGroups) {
+                                AppGlassMenuAnchor(onOpen = { groupMenuExpanded = true }) {
+                                    AppFilterChip(
+                                        selected = selectedGroup != null,
+                                        onClick = { groupMenuExpanded = true },
+                                        label = {
+                                            AppText(
+                                                text = selectedGroup?.ifEmpty { "未分组" } ?: "全部分组",
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.widthIn(max = 136.dp),
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            AppIcon(
+                                                Icons.Outlined.KeyboardArrowDown,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        },
+                                    )
+                                    AppDropdownMenu(
+                                        expanded = groupMenuExpanded,
+                                        onDismissRequest = { groupMenuExpanded = false },
+                                    ) {
+                                        AppDropdownMenuItem(
+                                            text = { AppText("全部分组") },
+                                            selected = selectedGroup == null,
+                                            onClick = {
+                                                groupMenuExpanded = false
+                                                onSelectGroup(null)
+                                            },
+                                        )
+                                        groupNames.forEach { group ->
+                                            val groupUnread = filterCounts.unreadByGroup[group] ?: 0
+                                            AppDropdownMenuItem(
+                                                text = {
+                                                    AppText(if (groupUnread > 0) "$group（$groupUnread）" else group)
+                                                },
+                                                selected = selectedGroup == group,
+                                                onClick = {
+                                                    groupMenuExpanded = false
+                                                    onSelectGroup(if (selectedGroup == group) null else group)
+                                                },
+                                            )
+                                        }
+                                        if (hasUngrouped) {
+                                            val ungroupedUnread = filterCounts.unreadByGroup[""] ?: 0
+                                            AppDropdownMenuItem(
+                                                text = {
+                                                    AppText(if (ungroupedUnread > 0) "未分组（$ungroupedUnread）" else "未分组")
+                                                },
+                                                selected = selectedGroup == "",
+                                                onClick = {
+                                                    groupMenuExpanded = false
+                                                    onSelectGroup(if (selectedGroup == "") null else "")
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                        )
+                            if (displayedSources.isNotEmpty()) {
+                                AppGlassMenuAnchor(onOpen = { sourceMenuExpanded = true }) {
+                                    AppFilterChip(
+                                        selected = selectedSourceId != null,
+                                        onClick = { sourceMenuExpanded = true },
+                                        label = {
+                                            AppText(
+                                                text = selectedSourceTitle ?: "全部订阅",
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.widthIn(max = 160.dp),
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            AppIcon(
+                                                Icons.Outlined.KeyboardArrowDown,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        },
+                                    )
+                                    AppDropdownMenu(
+                                        expanded = sourceMenuExpanded,
+                                        onDismissRequest = { sourceMenuExpanded = false },
+                                    ) {
+                                        AppDropdownMenuItem(
+                                            text = { AppText("全部订阅") },
+                                            selected = selectedSourceId == null,
+                                            onClick = {
+                                                sourceMenuExpanded = false
+                                                onSelectSource(null)
+                                            },
+                                        )
+                                        displayedSources.forEach { source ->
+                                            val sourceUnread = filterCounts.unreadBySource[source.id] ?: 0
+                                            AppDropdownMenuItem(
+                                                text = {
+                                                    AppText(
+                                                        text = if (sourceUnread > 0) "${source.title}（$sourceUnread）" else source.title,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                },
+                                                selected = selectedSourceId == source.id,
+                                                onClick = {
+                                                    sourceMenuExpanded = false
+                                                    onSelectSource(if (selectedSourceId == source.id) null else source.id)
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (!showInlineUtilityBar) {
+                            val progress = refreshProgress
+                            if (loading && progress != null && progress.second > 0) {
+                                AppText(
+                                    text = "${progress.first.coerceAtMost(progress.second)}/${progress.second}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AppContentColors.secondaryText(),
+                                )
+                            }
+                        }
                     }
+                }
+                if (searchExpanded) {
+                    AppOutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholderText = "搜索标题、摘要、作者或订阅源",
+                        singleLine = true,
+                        leadingIcon = {
+                            AppIcon(Icons.Outlined.Search, contentDescription = null)
+                        },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                AppIconButton(onClick = { onSearchQueryChange("") }) {
+                                    AppIcon(Icons.Outlined.Close, contentDescription = "清空搜索")
+                                }
+                            }
+                        } else null,
+                    )
                 }
             }
         }
@@ -651,7 +1236,7 @@ private fun SubscriptionFeedGrid(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         AppText(
                             text = if (refreshErrors.size == 1) {
@@ -663,6 +1248,11 @@ private fun SubscriptionFeedGrid(
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f),
                         )
+                        if (canRetryFailedSources) {
+                            AppTextButton(onClick = onRetryFailedSources, enabled = !loading) {
+                                AppText("重试")
+                            }
+                        }
                         AppTextButton(onClick = onDismissRefreshErrors) {
                             AppText("知道了")
                         }
@@ -670,26 +1260,54 @@ private fun SubscriptionFeedGrid(
                 }
             }
         }
-        if (sources.isEmpty() && !loading) {
-            item(span = StaggeredGridItemSpan.FullLine) {
+        if (sources.isEmpty() && visibleItems.isEmpty() && !loading) {
+            item(span = StaggeredGridItemSpan.FullLine, key = "subscription_no_sources", contentType = "subscription_no_sources") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AppText("还没有可用的订阅源。到插件中心添加 RSS 或 Atom 地址，或启用已添加的订阅。")
-                    AppButton(
-                        onClick = onOpenPluginSettings,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        AppText("去添加订阅")
+                    AppText("还没有可用的订阅源。可直接粘贴网站首页或 RSS/Atom 地址快速添加，或到插件中心批量导入 OPML。")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppButton(
+                            onClick = onOpenQuickAdd,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            AppText("快速添加订阅")
+                        }
+                        AppTextButton(
+                            onClick = onOpenPluginSettings,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            AppText("导入 / 管理")
+                        }
                     }
                 }
             }
         }
-        if (sources.isNotEmpty() && visibleItems.isEmpty() && !loading) {
+        if ((sources.isNotEmpty() || collectionFilter != SubscriptionFeedCollectionFilter.ALL) && visibleItems.isEmpty() && !loading) {
             item(
                 key = "subscription_feed_empty",
                 contentType = "subscription_feed_empty",
                 span = StaggeredGridItemSpan.FullLine,
             ) {
-                AppText(if (unreadOnly) "没有未读文章" else "暂无文章，下拉后可刷新订阅。")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppText(
+                        when {
+                            searchQuery.isNotBlank() -> "没有匹配“${searchQuery.trim()}”的文章"
+                            collectionFilter == SubscriptionFeedCollectionFilter.READ_LATER -> "稍后读列表为空，长按文章或阅读时可加入稍后读"
+                            collectionFilter == SubscriptionFeedCollectionFilter.FAVORITES -> "还没有收藏的文章，点击右上角书签即可收藏"
+                            collectionFilter == SubscriptionFeedCollectionFilter.UNREAD -> "没有未读文章"
+                            else -> "暂无文章，下拉后可刷新订阅。"
+                        }
+                    )
+                    if (collectionFilter != SubscriptionFeedCollectionFilter.ALL || selectedSourceId != null || selectedGroup != null || searchQuery.isNotBlank()) {
+                        AppTextButton(onClick = {
+                            onCollectionFilterChange(SubscriptionFeedCollectionFilter.ALL)
+                            onSelectGroup(null)
+                            onSelectSource(null)
+                            onSearchQueryChange("")
+                        }) {
+                            AppText("显示全部文章")
+                        }
+                    }
+                }
             }
         }
         items(
@@ -697,10 +1315,20 @@ private fun SubscriptionFeedGrid(
             key = { "${it.sourceId}:${it.id}" },
             contentType = { "subscription_feed_card" },
         ) { item ->
+            val itemKey = feedItemKey(item)
             SubscriptionFeedCard(
                 item = item,
-                isRead = feedItemKey(item) in readKeys,
+                compactHorizontal = gridColumns <= 1,
+                isRead = itemKey in readKeys,
+                isFavorite = itemKey in favoriteKeys,
+                isReadLater = itemKey in readLaterKeys,
+                hasNote = item.link in notedLinks,
                 onClick = { onOpen(item) },
+                onToggleRead = { onSetItemRead(item, itemKey !in readKeys) },
+                onToggleFavorite = { onToggleFavorite(item) },
+                onToggleReadLater = { onToggleReadLater(item) },
+                onFilterSource = { onFilterBySource(item.sourceId) },
+                onOpenUrl = onOpenUrl,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
             )
@@ -713,12 +1341,21 @@ private fun SubscriptionFeedGrid(
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun SubscriptionFeedCard(
     item: ParsedFeedItem,
+    compactHorizontal: Boolean,
     isRead: Boolean,
+    isFavorite: Boolean,
+    isReadLater: Boolean,
+    hasNote: Boolean,
     onClick: () -> Unit,
+    onToggleRead: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleReadLater: () -> Unit,
+    onFilterSource: () -> Unit,
+    onOpenUrl: (String) -> Unit,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
@@ -732,75 +1369,199 @@ private fun SubscriptionFeedCard(
     val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     val viewportHeightPx = with(LocalDensity.current) { screenHeightDp.dp.toPx() }
     val cardCoordinates = remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-    AppSurface(
-        modifier = with(sharedTransitionScope) {
-            Modifier
-                .fillMaxWidth()
-                .sharedBounds(
-                    sharedContentState = rememberSharedContentState(subscriptionSharedKey(item)),
-                    animatedVisibilityScope = animatedVisibilityScope,
-                    boundsTransform = { _, _ -> tween(360, easing = AppMotionEasing.Continuity) },
-                    clipInOverlayDuringTransition = OverlayClip(AppShapes.container(ContainerLevel.Card)),
-                )
-                .clip(AppShapes.container(ContainerLevel.Card))
-                .then(frost.backdropModifier())
-                .onPlaced { cardCoordinates.value = it }
-                .drawBehind {
-                    val color = if (dynamicTintEnabled && !frost.useRealtimeFrosted) {
-                        scrollTick?.invoke()
-                        val coordinates = cardCoordinates.value
-                        val yFraction = if (coordinates != null && coordinates.isAttached && viewportHeightPx > 0f) {
-                            (coordinates.positionInRoot().y / viewportHeightPx).coerceIn(0f, 1f)
-                        } else 0.5f
-                        com.android.purebilibili.feature.home.components.cards.resolveVideoCardAmbientDrawSpec(
-                            wallpaperPalette = palette,
-                            yFraction = yFraction,
-                            coverTint = null,
-                            wallpaperTintEnabled = palette != null,
-                            isDarkTheme = frost.isDarkCardTheme,
-                            defaultContainerColor = baseColor,
-                            defaultBorderColor = Color.White,
-                            frostedGlassEnabled = frostedGlassEnabled,
-                            dynamicTintEnabled = dynamicTintEnabled,
-                        ).containerColor
-                    } else frost.containerColor
-                    drawRect(color)
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    var menuExpanded by remember { mutableStateOf(false) }
+    val summaryPreview = remember(item.sourceId, item.id, item.summary, item.title) {
+        val cleaned = cleanFeedSummary(item.summary)
+        cleaned.takeIf { it.isNotBlank() && it != item.title.trim() }
+    }
+    val displayCoverUrl = remember(item.imageUrl) {
+        item.imageUrl?.takeIf {
+            it.isNotBlank() && !com.android.purebilibili.core.plugin.feed.isLikelyFeedAvatarOrBadgeUrl(it)
+        }
+    }
+    Box {
+        AppSurface(
+            modifier = with(sharedTransitionScope) {
+                Modifier
+                    .fillMaxWidth()
+                    .sharedBounds(
+                        sharedContentState = rememberSharedContentState(subscriptionSharedKey(item)),
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        boundsTransform = { _, _ -> tween(360, easing = AppMotionEasing.Continuity) },
+                        clipInOverlayDuringTransition = OverlayClip(AppShapes.container(ContainerLevel.Card)),
+                    )
+                    .clip(AppShapes.container(ContainerLevel.Card))
+                    .then(frost.backdropModifier())
+                    .onPlaced { cardCoordinates.value = it }
+                    .drawBehind {
+                        val color = if (dynamicTintEnabled && !frost.useRealtimeFrosted) {
+                            scrollTick?.invoke()
+                            val coordinates = cardCoordinates.value
+                            val yFraction = if (coordinates != null && coordinates.isAttached && viewportHeightPx > 0f) {
+                                (coordinates.positionInRoot().y / viewportHeightPx).coerceIn(0f, 1f)
+                            } else 0.5f
+                            com.android.purebilibili.feature.home.components.cards.resolveVideoCardAmbientDrawSpec(
+                                wallpaperPalette = palette,
+                                yFraction = yFraction,
+                                coverTint = null,
+                                wallpaperTintEnabled = palette != null,
+                                isDarkTheme = frost.isDarkCardTheme,
+                                defaultContainerColor = baseColor,
+                                defaultBorderColor = Color.White,
+                                frostedGlassEnabled = frostedGlassEnabled,
+                                dynamicTintEnabled = dynamicTintEnabled,
+                            ).containerColor
+                        } else frost.containerColor
+                        drawRect(color)
+                    }
+                    .then(frost.borderModifier())
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menuExpanded = true
+                        },
+                    )
+            },
+            // 材质已由 drawBackdrop + drawBehind 绘制，Surface 不再覆盖一层实心底色。
+            color = Color.Transparent,
+            tonalElevation = 0.dp,
+        ) {
+            if (compactHorizontal) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        SubscriptionFeedCardTitleRow(
+                            title = item.title.ifBlank { item.link },
+                            isRead = isRead,
+                        )
+                        if (!summaryPreview.isNullOrBlank()) {
+                            AppText(
+                                text = summaryPreview,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        SubscriptionFeedCardMetadata(
+                            item = item,
+                            isFavorite = isFavorite,
+                            isReadLater = isReadLater,
+                            hasNote = hasNote,
+                        )
+                    }
+                    if (!displayCoverUrl.isNullOrBlank()) {
+                        FeedThumbnailImage(url = displayCoverUrl)
+                    }
                 }
-                .then(frost.borderModifier())
-                .clickable(onClick = onClick)
-        },
-        // 材质已由 drawBackdrop + drawBehind 绘制，Surface 不再覆盖一层实心底色。
-        color = Color.Transparent,
-        tonalElevation = 0.dp,
-    ) {
-        Column {
-            if (!item.imageUrl.isNullOrBlank()) {
-                FeedCoverImage(
-                    url = item.imageUrl,
-                    aspectRatio = item.coverAspectRatio,
+            } else {
+                Column {
+                    if (!displayCoverUrl.isNullOrBlank()) {
+                        FeedCoverImage(
+                            url = displayCoverUrl,
+                            aspectRatio = item.coverAspectRatio,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        SubscriptionFeedCardTitleRow(
+                            title = item.title.ifBlank { item.link },
+                            isRead = isRead,
+                        )
+                        if (!summaryPreview.isNullOrBlank() && displayCoverUrl.isNullOrBlank()) {
+                            AppText(
+                                text = summaryPreview,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        SubscriptionFeedCardMetadata(
+                            item = item,
+                            isFavorite = isFavorite,
+                            isReadLater = isReadLater,
+                            hasNote = hasNote,
+                        )
+                    }
+                }
+            }
+        }
+        AppDropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            AppDropdownMenuItem(
+                text = { AppText(if (isReadLater) "移出稍后读" else "加入稍后读") },
+                leadingIcon = {
+                    AppIcon(
+                        if (isReadLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onToggleReadLater()
+                },
+            )
+            AppDropdownMenuItem(
+                text = { AppText(if (isFavorite) "取消收藏" else "收藏文章") },
+                leadingIcon = {
+                    AppIcon(
+                        if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onToggleFavorite()
+                },
+            )
+            AppDropdownMenuItem(
+                text = { AppText(if (isRead) "标为未读" else "标为已读") },
+                onClick = {
+                    menuExpanded = false
+                    onToggleRead()
+                },
+            )
+            AppDropdownMenuItem(
+                text = { AppText("只看「${item.sourceTitle}」") },
+                onClick = {
+                    menuExpanded = false
+                    onFilterSource()
+                },
+            )
+            if (isHttpFeedUrl(item.link)) {
+                AppDropdownMenuItem(
+                    text = { AppText("打开原文") },
+                    leadingIcon = { AppIcon(Icons.Outlined.OpenInBrowser, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onOpenUrl(item.link)
+                    },
                 )
             }
-            Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                AppText(
-                    text = item.title.ifBlank { item.link },
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (isRead) FontWeight.Normal else FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                AppText(
-                    text = listOf(item.sourceTitle, item.author, formatFeedAge(item.publishedEpochSec))
-                        .filter { it.isNotBlank() }
-                        .joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AppContentColors.secondaryText(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            AppDropdownMenuItem(
+                text = { AppText("分享文章") },
+                leadingIcon = { AppIcon(Icons.Default.Share, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    shareFeedArticle(context, item)
+                },
+            )
         }
     }
 }
@@ -871,18 +1632,95 @@ private fun rememberSubscriptionCardFrost(): SubscriptionCardFrost {
 }
 
 @Composable
+private fun SubscriptionFeedCardTitleRow(
+    title: String,
+    isRead: Boolean,
+) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (!isRead) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 7.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(AppContentColors.accent()),
+            )
+        }
+        AppText(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (isRead) FontWeight.Normal else FontWeight.SemiBold,
+            color = if (isRead) AppContentColors.secondaryText() else AppContentColors.primaryText(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun SubscriptionFeedCardMetadata(
+    item: ParsedFeedItem,
+    isFavorite: Boolean,
+    isReadLater: Boolean,
+    hasNote: Boolean,
+) {
+    AppText(
+        text = listOfNotNull(
+            item.sourceTitle.takeIf { it.isNotBlank() },
+            item.author.takeIf { it.isNotBlank() },
+            formatFeedAge(item.publishedEpochSec).takeIf { it.isNotBlank() },
+            if (isFavorite) "收藏" else null,
+            if (isReadLater) "稍后读" else null,
+            if (hasNote) "笔记" else null,
+        ).joinToString(" · "),
+        style = MaterialTheme.typography.labelSmall,
+        color = AppContentColors.secondaryText(),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun FeedThumbnailImage(
+    url: String,
+) {
+    var failed by remember(url) { mutableStateOf(false) }
+    if (failed) return
+    PageAwareAsyncImage(
+        dimInDarkTheme = true,
+        imageLoader = com.android.purebilibili.core.plugin.feed.PublicContentImageLoader.get(LocalContext.current),
+        model = url,
+        contentDescription = null,
+        modifier = Modifier
+            .size(width = 88.dp, height = 72.dp)
+            .clip(MaterialTheme.shapes.small),
+        contentScale = ContentScale.Crop,
+        onError = { failed = true },
+    )
+}
+
+@Composable
 private fun FeedCoverImage(
     url: String,
     aspectRatio: Float,
 ) {
-    AsyncImage(
+    var failed by remember(url) { mutableStateOf(false) }
+    if (failed) return
+    PageAwareAsyncImage(
+        dimInDarkTheme = true,
         imageLoader = com.android.purebilibili.core.plugin.feed.PublicContentImageLoader.get(LocalContext.current),
         model = url,
         contentDescription = null,
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(aspectRatio.coerceIn(0.62f, 1.35f)),
+            .aspectRatio(aspectRatio.coerceIn(1.25f, 1.65f))
+            .heightIn(max = 168.dp),
         contentScale = ContentScale.Crop,
+        onError = { failed = true },
     )
 }
 
@@ -895,6 +1733,13 @@ private fun SubscriptionArticleScreen(
     contentPadding: PaddingValues,
     cachedBody: String?,
     isRead: Boolean,
+    isFavorite: Boolean = false,
+    isReadLater: Boolean = false,
+    previousItem: ParsedFeedItem? = null,
+    nextItem: ParsedFeedItem? = null,
+    onNavigateArticle: (ParsedFeedItem) -> Unit = {},
+    onToggleFavorite: () -> Unit = {},
+    onToggleReadLater: () -> Unit = {},
     onReadChange: (Boolean) -> Unit,
     onFullBody: (String) -> Unit,
     onBack: () -> Unit,
@@ -988,13 +1833,17 @@ private fun SubscriptionArticleScreen(
     val openArticleWallpaperPicker = { articleWallpaperPickerVisible = true }
     // 文章笔记（本地）：按文章链接为键，写笔记/摘录/摘要草稿共用一个编辑器。
     val noteRevision by ArticleNoteStore.revision.collectAsStateWithLifecycle()
-    val savedArticleNote = remember(noteRevision, item.link) { ArticleNoteStore.get(context, item.link) }
+    var savedArticleNote by remember(item.link) { mutableStateOf<SavedArticleNote?>(null) }
+    LaunchedEffect(noteRevision, item.link) {
+        savedArticleNote = ArticleNoteStore.getAsync(context, item.link)
+    }
     var noteEditorVisible by remember { mutableStateOf(false) }
     var notePrefillDocument by remember { mutableStateOf<VideoNoteEditorDocument?>(null) }
     var savingNote by remember { mutableStateOf(false) }
     var excerptMode by remember { mutableStateOf(false) }
     val pendingExcerpts = remember { mutableStateListOf<String>() }
     val articlePlainText = remember(articleHtml) { feedPlainText(articleHtml) }
+    val estimatedMinutes = remember(articlePlainText) { estimateReadingMinutes(articlePlainText.length) }
     val summaryDraft = remember(item.title, articlePlainText) {
         buildArticleSummaryDraft(articleTitle = item.title, articlePlainText = articlePlainText)
     }
@@ -1032,20 +1881,25 @@ private fun SubscriptionArticleScreen(
     }
     val readingBlocks = blocks
     val onReadingLinkClick: (String) -> Unit = onOpenUrl
-    //  [阅读进展] 记录进度并在重开未读完的文章时自动续读。
+    //  [阅读进展] 等全文补全完成后再恢复位置，避免文章长度变化导致滚动偏移错位。
     val articleKey = feedItemKey(item)
-    LaunchedEffect(articleKey) {
+    var progressRestored by remember(articleKey) { mutableStateOf(false) }
+    LaunchedEffect(articleKey, loadingBody, readingBlocks.size) {
+        if (loadingBody || progressRestored || readingBlocks.isEmpty()) return@LaunchedEffect
+        progressRestored = true
         val savedPercent = runCatching { FeedReadingStore.readProgress(context, articleKey) }.getOrDefault(0)
-        if (savedPercent in 10..95 && readingBlocks.isNotEmpty()) {
-            kotlinx.coroutines.delay(400)
-            articleListState.scrollToItem(
-                index = (readingBlocks.size * savedPercent / 100).coerceIn(0, readingBlocks.size - 1),
-            )
-            android.widget.Toast.makeText(
-                context,
-                "已恢复到上次阅读位置 · ${savedPercent}%",
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+        if (savedPercent in 10..95 && articleListState.firstVisibleItemIndex == 0) {
+            kotlinx.coroutines.delay(250)
+            if (articleListState.firstVisibleItemIndex == 0) {
+                articleListState.scrollToItem(
+                    index = (readingBlocks.size * savedPercent / 100).coerceIn(0, readingBlocks.size - 1),
+                )
+                android.widget.Toast.makeText(
+                    context,
+                    "已恢复到上次阅读位置 · ${savedPercent}%",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
     }
     LaunchedEffect(articleKey, readingBlocks.size) {
@@ -1185,6 +2039,20 @@ private fun SubscriptionArticleScreen(
                                 },
                             )
                             AppDropdownMenuItem(
+                                text = { AppText(if (isReadLater) "移出稍后读" else "加入稍后读") },
+                                onClick = {
+                                    onToggleReadLater()
+                                    actionsExpanded = false
+                                },
+                            )
+                            AppDropdownMenuItem(
+                                text = { AppText(if (isFavorite) "取消收藏" else "收藏文章") },
+                                onClick = {
+                                    onToggleFavorite()
+                                    actionsExpanded = false
+                                },
+                            )
+                            AppDropdownMenuItem(
                                 text = { AppText(if (isRead) "标未读" else "标已读") },
                                 onClick = {
                                     onReadChange(!isRead)
@@ -1311,11 +2179,62 @@ private fun SubscriptionArticleScreen(
                                     )
                                     if (!pureReading) {
                                         AppText(
-                                            text = listOf(item.sourceTitle, item.author, formatFeedAge(item.publishedEpochSec))
-                                                .filter { it.isNotBlank() }
-                                                .joinToString(" · "),
+                                            text = listOfNotNull(
+                                                item.sourceTitle.takeIf { it.isNotBlank() },
+                                                item.author.takeIf { it.isNotBlank() },
+                                                formatFeedAge(item.publishedEpochSec).takeIf { it.isNotBlank() },
+                                                "约 $estimatedMinutes 分钟",
+                                            ).joinToString(" · "),
                                             color = AppContentColors.secondaryText(),
                                         )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            AppFilterChip(
+                                                selected = isFavorite,
+                                                onClick = onToggleFavorite,
+                                                leadingIcon = {
+                                                    AppIcon(
+                                                        if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                },
+                                                label = { AppText(if (isFavorite) "已收藏" else "收藏") },
+                                            )
+                                            AppFilterChip(
+                                                selected = isReadLater,
+                                                onClick = onToggleReadLater,
+                                                leadingIcon = {
+                                                    AppIcon(
+                                                        if (isReadLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                },
+                                                label = { AppText(if (isReadLater) "已加稍后读" else "稍后读") },
+                                            )
+                                            if (savedArticleNote != null) {
+                                                AppAssistChip(
+                                                    onClick = {
+                                                        notePrefillDocument = null
+                                                        noteEditorVisible = true
+                                                    },
+                                                    leadingIcon = {
+                                                        AppIcon(
+                                                            Icons.Outlined.EditNote,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    },
+                                                    label = { AppText("已有笔记") },
+                                                )
+                                            }
+                                        }
                                         if (loadingBody) {
                                             FeedBodySkeleton()
                                         }
@@ -1363,6 +2282,96 @@ private fun SubscriptionArticleScreen(
                                     }
                                 }
                             }
+                            if (previousItem != null || nextItem != null) {
+                                item(key = "article_adjacent_nav") {
+                                    Column(
+                                        modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        AppHorizontalDivider()
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            if (previousItem != null) {
+                                                AppSurface(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(MaterialTheme.shapes.medium)
+                                                        .clickable { onNavigateArticle(previousItem) },
+                                                    color = AppSurfaceTokens.surfaceContainerHigh(),
+                                                    shape = MaterialTheme.shapes.medium,
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            AppIcon(
+                                                                Icons.AutoMirrored.Filled.ArrowBack,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(14.dp),
+                                                            )
+                                                            AppText(
+                                                                "上一篇",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = AppContentColors.secondaryText(),
+                                                            )
+                                                        }
+                                                        AppText(
+                                                            text = previousItem.title.ifBlank { previousItem.link },
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            if (nextItem != null) {
+                                                AppSurface(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(MaterialTheme.shapes.medium)
+                                                        .clickable { onNavigateArticle(nextItem) },
+                                                    color = AppSurfaceTokens.surfaceContainerHigh(),
+                                                    shape = MaterialTheme.shapes.medium,
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                        horizontalAlignment = Alignment.End,
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            AppText(
+                                                                "下一篇",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = AppContentColors.secondaryText(),
+                                                            )
+                                                            AppIcon(
+                                                                Icons.AutoMirrored.Filled.ArrowForward,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(14.dp),
+                                                            )
+                                                        }
+                                                        AppText(
+                                                            text = nextItem.title.ifBlank { nextItem.link },
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             item { Spacer(Modifier.height(28.dp)) }
                         }
                     }
@@ -1375,24 +2384,39 @@ private fun SubscriptionArticleScreen(
                     32.dp,
                     LocalBottomBarContentPadding.current + 64.dp,
                 )
-                AppButton(
-                    onClick = {
-                        notePrefillDocument = buildArticleExcerptDocument(
-                            articleTitle = item.title,
-                            excerpts = pendingExcerpts.toList()
-                        )
-                        noteEditorVisible = true
-                        excerptMode = false
-                        pendingExcerpts.clear()
-                    },
-                    enabled = pendingExcerpts.isNotEmpty(),
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = excerptBottomClearance),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppText(
-                        if (pendingExcerpts.isEmpty()) "摘录模式：点选段落加入笔记"
-                        else "已选 ${pendingExcerpts.size} 段 · 加入笔记"
+                    AppButton(
+                        onClick = {
+                            notePrefillDocument = buildArticleExcerptDocument(
+                                articleTitle = item.title,
+                                excerpts = pendingExcerpts.toList()
+                            )
+                            noteEditorVisible = true
+                            excerptMode = false
+                            pendingExcerpts.clear()
+                        },
+                        enabled = pendingExcerpts.isNotEmpty(),
+                    ) {
+                        AppText(
+                            if (pendingExcerpts.isEmpty()) "摘录模式：点选段落加入笔记"
+                            else "已选 ${pendingExcerpts.size} 段 · 加入笔记"
+                        )
+                    }
+                    AppAssistChip(
+                        onClick = {
+                            if (pendingExcerpts.isNotEmpty()) {
+                                pendingExcerpts.clear()
+                            } else {
+                                excerptMode = false
+                            }
+                        },
+                        label = { AppText(if (pendingExcerpts.isNotEmpty()) "清空" else "退出") },
                     )
                 }
             }
@@ -1413,19 +2437,17 @@ private fun SubscriptionArticleScreen(
                     savingNote = true
                     articleScope.launch {
                         val encoded = VideoNoteContentCodec.encode(document)
-                        withContext(Dispatchers.IO) {
-                            ArticleNoteStore.save(
-                                context,
-                                SavedArticleNote(
-                                    link = item.link,
-                                    articleTitle = item.title,
-                                    sourceTitle = item.sourceTitle,
-                                    noteTitle = document.title,
-                                    content = encoded.content,
-                                    updatedAtEpochMs = System.currentTimeMillis()
-                                )
+                        ArticleNoteStore.saveAsync(
+                            context,
+                            SavedArticleNote(
+                                link = item.link,
+                                articleTitle = item.title,
+                                sourceTitle = item.sourceTitle,
+                                noteTitle = document.title,
+                                content = encoded.content,
+                                updatedAtEpochMs = System.currentTimeMillis()
                             )
-                        }
+                        )
                         savingNote = false
                         noteEditorVisible = false
                         notePrefillDocument = null
@@ -1434,7 +2456,7 @@ private fun SubscriptionArticleScreen(
                 },
                 onDelete = {
                     articleScope.launch {
-                        withContext(Dispatchers.IO) { ArticleNoteStore.remove(context, item.link) }
+                        ArticleNoteStore.removeAsync(context, item.link)
                         noteEditorVisible = false
                         android.widget.Toast.makeText(context, "笔记已删除", android.widget.Toast.LENGTH_SHORT).show()
                     }
@@ -1455,6 +2477,7 @@ internal fun FeedReadingBlock(
     onOpenUrl: (String) -> Unit,
     onOpenImages: (List<String>, Int, androidx.compose.ui.geometry.Rect?, Map<Int, androidx.compose.ui.geometry.Rect>) -> Unit,
 ) {
+    val context = LocalContext.current
     when (block) {
         is FeedBlock.Heading -> SelectionContainer(modifier = modifier) {
             FeedInlineText(
@@ -1480,27 +2503,60 @@ internal fun FeedReadingBlock(
                 onLinkClick = onOpenUrl,
             )
         }
-        is FeedBlock.Code -> SelectionContainer(modifier = modifier) {
-            AppText(
-                block.text,
-                modifier = Modifier.fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(12.dp),
-                style = MaterialTheme.typography.bodySmall,
-            )
+        is FeedBlock.Code -> Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium),
+        ) {
+            SelectionContainer {
+                AppText(
+                    block.text,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 44.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                )
+            }
+            AppIconButton(
+                onClick = {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("代码", block.text))
+                    android.widget.Toast.makeText(context, "已复制代码", android.widget.Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                AppIcon(
+                    Icons.Outlined.ContentCopy,
+                    contentDescription = "复制代码",
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
-        is FeedBlock.Image -> FeedArticleImage(
-            url = block.url,
-            alt = block.alt,
-            pageIndex = imageUrls.indexOf(block.url).coerceAtLeast(0),
-            galleryRects = imageSourceRects,
-            modifier = modifier,
-            onClick = { rect ->
-                val index = imageUrls.indexOf(block.url).coerceAtLeast(0)
-                onOpenImages(imageUrls, index, rect, imageSourceRects.toMap())
-            },
-        )
+        is FeedBlock.Image -> Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FeedArticleImage(
+                url = block.url,
+                alt = block.alt,
+                pageIndex = imageUrls.indexOf(block.url).coerceAtLeast(0),
+                galleryRects = imageSourceRects,
+                onClick = { rect ->
+                    val index = imageUrls.indexOf(block.url).coerceAtLeast(0)
+                    onOpenImages(imageUrls, index, rect, imageSourceRects.toMap())
+                },
+            )
+            val caption = block.caption.ifBlank { "" }
+            if (caption.isNotBlank()) {
+                AppText(
+                    text = caption,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppContentColors.secondaryText(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                )
+            }
+        }
         is FeedBlock.BulletList -> Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             block.items.forEach { line ->
                 Row {
@@ -1521,6 +2577,48 @@ internal fun FeedReadingBlock(
             onClick = { onOpenUrl(block.url) },
             modifier = modifier.heightIn(min = 48.dp),
         ) { AppText(block.title) }
+        FeedBlock.Divider -> AppHorizontalDivider(modifier = modifier.padding(vertical = 4.dp))
+        is FeedBlock.Table -> AppSurface(
+            modifier = modifier.fillMaxWidth(),
+            color = AppSurfaceTokens.surfaceContainerHigh(),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Column(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                if (block.headers.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        block.headers.forEach { cell ->
+                            Box(modifier = Modifier.widthIn(min = 96.dp, max = 220.dp).padding(10.dp)) {
+                                FeedInlineText(
+                                    inlines = cell,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    fontScale = textScale,
+                                    onLinkClick = onOpenUrl,
+                                )
+                            }
+                        }
+                    }
+                }
+                block.rows.forEachIndexed { index, row ->
+                    if (index > 0 || block.headers.isNotEmpty()) {
+                        AppHorizontalDivider()
+                    }
+                    Row {
+                        row.forEach { cell ->
+                            Box(modifier = Modifier.widthIn(min = 96.dp, max = 220.dp).padding(10.dp)) {
+                                FeedInlineText(
+                                    inlines = cell,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontScale = textScale,
+                                    onLinkClick = onOpenUrl,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1534,6 +2632,7 @@ private fun FeedInlineText(
     onLinkClick: ((String) -> Unit)? = null,
 ) {
     val linkColor = AppContentColors.accent()
+    val inlineCodeBackground = MaterialTheme.colorScheme.surfaceVariant
     val linkInteractionListener = remember(onLinkClick) {
         onLinkClick?.let { handler ->
             androidx.compose.ui.text.LinkInteractionListener { link ->
@@ -1548,6 +2647,8 @@ private fun FeedInlineText(
                     SpanStyle(
                         fontWeight = if (inline.bold) FontWeight.Bold else FontWeight.Normal,
                         fontStyle = if (inline.italic || italic) FontStyle.Italic else FontStyle.Normal,
+                        fontFamily = if (inline.code) FontFamily.Monospace else null,
+                        background = if (inline.code) inlineCodeBackground else Color.Unspecified,
                     )
                 ) {
                     append(inline.text)
@@ -1615,7 +2716,8 @@ private fun FeedArticleImage(
             AppText(alt.ifBlank { "图片无法显示" })
         }
     } else {
-        AsyncImage(
+        PageAwareAsyncImage(
+            dimInDarkTheme = true,
             imageLoader = com.android.purebilibili.core.plugin.feed.PublicContentImageLoader.get(LocalContext.current),
             model = url,
             contentDescription = alt.ifBlank { "查看图片" },
@@ -1642,6 +2744,203 @@ private fun FeedArticleImage(
     }
 }
 
+@Composable
+private fun QuickAddSubscriptionDialog(
+    onDismiss: () -> Unit,
+    onAdded: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var urlInput by remember { mutableStateOf("") }
+    var titleInput by remember { mutableStateOf("") }
+    var groupInput by remember { mutableStateOf("") }
+    var submitting by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    AppAlertDialog(
+        onDismissRequest = { if (!submitting) onDismiss() },
+        title = { AppText("快速添加订阅") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppText(
+                    text = "可直接填写 RSS/Atom 地址，或粘贴博客/网站首页自动嗅探订阅地址。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                )
+                AppOutlinedTextField(
+                    value = urlInput,
+                    onValueChange = { urlInput = it },
+                    labelText = "网址或订阅地址",
+                    placeholderText = "https://example.com",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                AppOutlinedTextField(
+                    value = titleInput,
+                    onValueChange = { titleInput = it },
+                    labelText = "名称（可选，留空自动识别）",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                AppOutlinedTextField(
+                    value = groupInput,
+                    onValueChange = { groupInput = it },
+                    labelText = "分组（可选）",
+                    placeholderText = "技术博客",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                errorMessage?.let { msg ->
+                    AppText(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            AppDialogAction(onClick = {
+                if (submitting) return@AppDialogAction
+                submitting = true
+                errorMessage = null
+                scope.launch {
+                    try {
+                        val resolved = withContext(Dispatchers.IO) {
+                            resolveSubscriptionCandidate(urlInput, titleInput).mapCatching { candidate ->
+                                SubscriptionFeedStore.add(
+                                    context = context,
+                                    title = candidate.title,
+                                    url = candidate.url,
+                                    group = groupInput,
+                                ).getOrThrow()
+                                candidate
+                            }
+                        }
+                        resolved.onSuccess { candidate ->
+                            val toastText = if (candidate.discoveredFromPage) {
+                                "已自动发现并订阅「${candidate.title}」"
+                            } else {
+                                "已订阅「${candidate.title}」"
+                            }
+                            android.widget.Toast.makeText(context, toastText, android.widget.Toast.LENGTH_SHORT).show()
+                            onAdded()
+                        }.onFailure { error ->
+                            errorMessage = error.message ?: "添加失败，请检查地址"
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        errorMessage = "添加失败，请稍后重试"
+                    } finally {
+                        submitting = false
+                    }
+                }
+            }) {
+                AppText(if (submitting) "识别中" else "添加")
+            }
+        },
+        dismissButton = {
+            AppDialogAction(onClick = { if (!submitting) onDismiss() }) {
+                AppText("取消")
+            }
+        },
+    )
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun SavedArticleNotesSheet(
+    notes: List<SavedArticleNote>,
+    onDismiss: () -> Unit,
+    onOpenNoteLink: (SavedArticleNote) -> Unit,
+    onDeleteNote: (SavedArticleNote) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    AppModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 220.dp, max = 560.dp)
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AppText(
+                text = "文章笔记（${notes.size}）",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (notes.isEmpty()) {
+                AppText(
+                    text = "还没有保存过文章笔记。在阅读器右上角点击笔记图标，或使用摘录模式即可创建。",
+                    color = AppContentColors.secondaryText(),
+                    modifier = Modifier.padding(vertical = 20.dp),
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    lazyListItems(
+                        items = notes,
+                        key = { it.link },
+                    ) { note ->
+                        AppSurface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable { onOpenNoteLink(note) },
+                            color = AppSurfaceTokens.surfaceContainerHigh(),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    AppText(
+                                        text = note.noteTitle.ifBlank { note.articleTitle },
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    AppText(
+                                        text = listOfNotNull(
+                                            note.sourceTitle.takeIf { it.isNotBlank() },
+                                            formatFeedAge(note.updatedAtEpochMs / 1000L).takeIf { it.isNotBlank() },
+                                        ).joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AppContentColors.secondaryText(),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                AppIconButton(onClick = { onDeleteNote(note) }) {
+                                    AppIcon(
+                                        Icons.Outlined.Delete,
+                                        contentDescription = "删除笔记",
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 private fun subscriptionSharedKey(item: ParsedFeedItem): String = "subscription:${item.sourceId}:${item.id}"
 
@@ -1656,8 +2955,11 @@ private fun feedBlocksPlainText(blocks: List<FeedBlock>): String {
             is FeedBlock.NumberedList -> block.items.mapIndexed { index, line ->
                 "${index + 1}. ${inlinePlainText(line)}"
             }.joinToString("\n")
-            is FeedBlock.Image -> block.alt
+            is FeedBlock.Image -> listOf(block.alt, block.caption).filter { it.isNotBlank() }.joinToString(" ")
             is FeedBlock.EmbeddedLink -> "${block.title} ${block.url}"
+            FeedBlock.Divider -> "---"
+            is FeedBlock.Table -> (listOfNotNull(block.headers.takeIf { it.isNotEmpty() }) + block.rows)
+                .joinToString("\n") { row -> row.joinToString(" | ") { inlinePlainText(it).trim() } }
         }
     }.trim()
 }

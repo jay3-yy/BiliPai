@@ -9,7 +9,35 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import org.jsoup.Jsoup
 import java.net.URI
+
+data class ResolvedSubscription(
+    val url: String,
+    val title: String,
+    val discoveredFromPage: Boolean = false,
+)
+
+/** 从网页 HTML 的 `<link rel="alternate" ...>` 中提取 RSS/Atom 订阅地址。 */
+internal fun discoverFeedUrlsFromHtml(html: String, baseUrl: String): List<String> {
+    if (html.isBlank()) return emptyList()
+    return runCatching {
+        val document = Jsoup.parse(html, baseUrl)
+        document.select("link[rel][href]")
+            .filter { element ->
+                val relTokens = element.attr("rel").lowercase().split(Regex("\\s+"))
+                val type = element.attr("type").lowercase()
+                "alternate" in relTokens && (
+                    type.contains("rss") ||
+                        type.contains("atom") ||
+                        type == "application/xml" ||
+                        type == "text/xml"
+                    )
+            }
+            .mapNotNull { resolveFeedUrl(it.attr("href"), document.baseUri().ifBlank { baseUrl }) }
+            .distinct()
+    }.getOrDefault(emptyList())
+}
 
 internal fun chooseSubscriptionTitle(manualTitle: String, parsedTitle: String?, url: String): String {
     val address = url.trim()
@@ -28,18 +56,61 @@ internal fun chooseSubscriptionTitle(manualTitle: String, parsedTitle: String?, 
     }.getOrDefault(address)
 }
 
+suspend fun resolveSubscriptionCandidate(
+    url: String,
+    manualTitle: String = "",
+): Result<ResolvedSubscription> {
+    val address = url.trim()
+    if (!isHttpFeedUrl(address)) {
+        return Result.failure(IllegalArgumentException("只接受 http 或 https 订阅地址"))
+    }
+    return fetchFeedXml(address).fold(
+        onSuccess = { body ->
+            val direct = runCatching {
+                val feed = parseFeedDocument(body, sourceId = address, sourceTitle = "", sourceUrl = address)
+                ResolvedSubscription(
+                    url = address,
+                    title = chooseSubscriptionTitle(manualTitle, feed.title, address),
+                    discoveredFromPage = false,
+                )
+            }
+            if (direct.isSuccess) return direct
+            // 输入的如果是网站首页或文章页 HTML，尝试自动嗅探 <link rel="alternate"> 订阅源。
+            val discoveredUrls = discoverFeedUrlsFromHtml(body, address)
+            for (candidateUrl in discoveredUrls.take(3)) {
+                val candidateFeed = fetchFeedXml(candidateUrl).mapCatching { candidateXml ->
+                    val parsed = parseFeedDocument(
+                        candidateXml,
+                        sourceId = candidateUrl,
+                        sourceTitle = "",
+                        sourceUrl = candidateUrl,
+                    )
+                    ResolvedSubscription(
+                        url = candidateUrl,
+                        title = chooseSubscriptionTitle(manualTitle, parsed.title, candidateUrl),
+                        discoveredFromPage = true,
+                    )
+                }.getOrNull()
+                if (candidateFeed != null) return Result.success(candidateFeed)
+            }
+            Result.failure(IllegalArgumentException("这不是可识别的 RSS 或 Atom 地址"))
+        },
+        onFailure = {
+            Result.success(
+                ResolvedSubscription(
+                    url = address,
+                    title = chooseSubscriptionTitle(manualTitle, null, address),
+                    discoveredFromPage = false,
+                )
+            )
+        },
+    )
+}
+
 suspend fun resolveSubscriptionTitle(url: String, manualTitle: String = ""): Result<String> {
     val address = url.trim()
     if (manualTitle.isNotBlank() && manualTitle.trim() != address) return Result.success(manualTitle.trim())
-    return fetchFeedXml(address).fold(
-        onSuccess = { xml ->
-            runCatching {
-                val feed = parseFeedDocument(xml, sourceId = address, sourceTitle = "", sourceUrl = address)
-                chooseSubscriptionTitle(manualTitle, feed.title, address)
-            }.recoverCatching { throw IllegalArgumentException("这不是可识别的 RSS 或 Atom 地址") }
-        },
-        onFailure = { Result.success(chooseSubscriptionTitle(manualTitle, null, address)) },
-    )
+    return resolveSubscriptionCandidate(address, manualTitle).map { it.title }
 }
 
 /**

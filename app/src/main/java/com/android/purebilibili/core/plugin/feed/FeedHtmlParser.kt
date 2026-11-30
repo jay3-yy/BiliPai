@@ -19,8 +19,12 @@ fun feedPlainText(html: String): String = parseFeedHtml(html)
             is FeedBlock.BulletList -> block.items.joinToString(" ", transform = ::plain)
             is FeedBlock.NumberedList -> block.items.joinToString(" ", transform = ::plain)
             is FeedBlock.Code -> block.text
-            is FeedBlock.Image -> block.alt
+            is FeedBlock.Image -> listOf(block.alt, block.caption).filter { it.isNotBlank() }.joinToString(" ")
             is FeedBlock.EmbeddedLink -> block.title
+            FeedBlock.Divider -> ""
+            is FeedBlock.Table -> (listOf(block.headers) + block.rows)
+                .flatten()
+                .joinToString(" ", transform = ::plain)
         }
     }.replace(Regex("\\s+"), " ").trim()
 
@@ -31,21 +35,54 @@ internal fun parseFeedHtml(content: Element, baseUrl: String?): List<FeedBlock> 
     val blocks = mutableListOf<FeedBlock>()
     val pending = mutableListOf<FeedInline>()
     fun flush() {
-        val content = trimInlines(pending)
-        if (content.isNotEmpty()) blocks += FeedBlock.Paragraph(content)
+        val contentInlines = trimInlines(pending)
+        if (contentInlines.isNotEmpty()) blocks += FeedBlock.Paragraph(contentInlines)
         pending.clear()
     }
-    fun visit(node: Node, bold: Boolean = false, italic: Boolean = false, link: String? = null) {
+    fun visit(
+        node: Node,
+        bold: Boolean = false,
+        italic: Boolean = false,
+        code: Boolean = false,
+        link: String? = null,
+    ) {
         when (node) {
             is TextNode -> {
                 val text = node.wholeText.replace(htmlWhitespace, " ").replace('\u00A0', ' ')
-                pending += if (link != null) FeedInline.Link(text, link) else FeedInline.Text(text, bold, italic)
+                pending += if (link != null) FeedInline.Link(text, link) else FeedInline.Text(text, bold, italic, code)
             }
             is Element -> {
                 val tag = node.normalName()
                 if (tag in ignoredTags) return
                 when (tag) {
                     "img" -> { flush(); imageBlock(node, baseUrl)?.let(blocks::add) }
+                    "figure" -> {
+                        flush()
+                        val caption = node.selectFirst("figcaption")?.let {
+                            plain(trimInlines(inlines(it.childNodes(), baseUrl)))
+                        }.orEmpty()
+                        val figureImages = node.select("img").mapNotNull { imageBlock(it, baseUrl, caption) }
+                        if (figureImages.isNotEmpty()) {
+                            blocks += figureImages
+                            node.childNodes().forEach { child ->
+                                val childTag = (child as? Element)?.normalName()
+                                if (childTag != "figcaption" && childTag != "img") {
+                                    // Keep non-caption text/links inside figure when no img wrapper handled them.
+                                    if (child is Element && child.selectFirst("img") == null) {
+                                        visit(child, bold, italic, code, link)
+                                    }
+                                }
+                            }
+                            flush()
+                        } else {
+                            node.childNodes().forEach { visit(it, bold, italic, code, link) }
+                            flush()
+                        }
+                    }
+                    "hr" -> {
+                        flush()
+                        blocks += FeedBlock.Divider
+                    }
                     "br" -> pending += FeedInline.Text("\n")
                     "h1", "h2", "h3", "h4", "h5", "h6" -> {
                         flush()
@@ -70,6 +107,10 @@ internal fun parseFeedHtml(content: Element, baseUrl: String?): List<FeedBlock> 
                             .filter { it.isNotEmpty() }
                         if (lines.isNotEmpty()) blocks += if (tag == "ol") FeedBlock.NumberedList(lines) else FeedBlock.BulletList(lines)
                     }
+                    "table" -> {
+                        flush()
+                        tableBlock(node, baseUrl)?.let(blocks::add)
+                    }
                     "iframe", "video", "audio" -> {
                         flush()
                         resolveFeedUrl(node.attr("src").ifBlank { node.attr("href") }, baseUrl)
@@ -81,13 +122,14 @@ internal fun parseFeedHtml(content: Element, baseUrl: String?): List<FeedBlock> 
                                 it,
                                 bold || tag == "b" || tag == "strong",
                                 italic || tag == "i" || tag == "em",
+                                code || tag == "code",
                                 if (tag == "a") resolveFeedUrl(node.attr("href"), baseUrl) else link,
                             )
                         }
                     else -> {
                         val boundary = tag in boundaryTags
                         if (boundary) flush()
-                        node.childNodes().forEach { visit(it, bold, italic, link) }
+                        node.childNodes().forEach { visit(it, bold, italic, code, link) }
                         if (boundary) flush()
                     }
                 }
@@ -102,23 +144,24 @@ internal fun parseFeedHtml(content: Element, baseUrl: String?): List<FeedBlock> 
 
 private fun inlines(
     nodes: List<Node>, baseUrl: String?, bold: Boolean = false,
-    italic: Boolean = false, link: String? = null,
+    italic: Boolean = false, code: Boolean = false, link: String? = null,
 ): List<FeedInline> = buildList {
     nodes.forEach { node ->
         when (node) {
             is TextNode -> {
                 val value = node.wholeText.replace(htmlWhitespace, " ").replace('\u00A0', ' ')
-                if (value.isNotEmpty()) add(if (link != null) FeedInline.Link(value, link) else FeedInline.Text(value, bold, italic))
+                if (value.isNotEmpty()) add(if (link != null) FeedInline.Link(value, link) else FeedInline.Text(value, bold, italic, code))
             }
             is Element -> {
                 val tag = node.normalName()
                 if (tag in ignoredTags || tag == "img") return@forEach
-                if (tag == "br") add(FeedInline.Text("\n", bold, italic))
+                if (tag == "br") add(FeedInline.Text("\n", bold, italic, code))
                 else {
                     addAll(inlines(
                         node.childNodes(), baseUrl,
                         bold || tag == "b" || tag == "strong",
                         italic || tag == "i" || tag == "em",
+                        code || tag == "code",
                         if (tag == "a") resolveFeedUrl(node.attr("href"), baseUrl) else link,
                     ))
                     if (tag in boundaryTags) add(FeedInline.Text(" "))
@@ -142,12 +185,27 @@ private fun trimInlines(input: List<FeedInline>): List<FeedInline> {
     return output.filter { when (it) { is FeedInline.Text -> it.text.isNotEmpty(); is FeedInline.Link -> it.text.isNotEmpty() } }
 }
 
-private fun imageBlock(node: Element, baseUrl: String?): FeedBlock.Image? {
+private fun imageBlock(node: Element, baseUrl: String?, caption: String = ""): FeedBlock.Image? {
     val source = sequenceOf("data-src", "data-original", "data-lazy-src", "src")
         .mapNotNull { resolveFeedUrl(node.attr(it), baseUrl) }.firstOrNull()
         ?: node.attr("srcset").substringBefore(',').trim().substringBefore(' ')
             .let { resolveFeedUrl(it, baseUrl) }
-    return source?.let { FeedBlock.Image(it, node.attr("alt")) }
+    return source?.let { FeedBlock.Image(it, node.attr("alt"), caption) }
+}
+
+private fun tableBlock(table: Element, baseUrl: String?): FeedBlock.Table? {
+    val rows = table.select("tr").mapNotNull { row ->
+        val cells = row.children().filter { it.normalName() == "th" || it.normalName() == "td" }
+        if (cells.isEmpty()) return@mapNotNull null
+        val isHeaderRow = row.parent()?.normalName() == "thead" ||
+            cells.all { it.normalName() == "th" }
+        isHeaderRow to cells.map { cell -> trimInlines(inlines(cell.childNodes(), baseUrl)) }
+    }
+    if (rows.isEmpty()) return null
+    val headerIndex = rows.indexOfFirst { it.first }
+    val headers = if (headerIndex >= 0) rows[headerIndex].second else emptyList()
+    val bodyRows = rows.filterIndexed { index, _ -> index != headerIndex }.map { it.second }
+    return FeedBlock.Table(headers = headers, rows = bodyRows)
 }
 
 private fun plain(inlines: List<FeedInline>): String = inlines.joinToString("") {

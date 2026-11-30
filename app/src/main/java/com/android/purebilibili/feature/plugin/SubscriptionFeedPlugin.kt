@@ -4,12 +4,20 @@ import com.android.purebilibili.core.plugin.BuiltinPluginIds
 
 import com.android.purebilibili.core.ui.AppContentColors
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,18 +37,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.android.purebilibili.core.plugin.BuiltinPlugin
 import com.android.purebilibili.core.plugin.feed.FeedConditionalStore
+import com.android.purebilibili.core.plugin.feed.FeedReadingStore
 import com.android.purebilibili.core.plugin.feed.SavedSubscriptionFeed
 import com.android.purebilibili.core.plugin.feed.SubscriptionFeedStore
 import com.android.purebilibili.core.plugin.feed.buildSubscriptionOpml
-import com.android.purebilibili.core.plugin.feed.resolveSubscriptionTitle
+import com.android.purebilibili.core.plugin.feed.resolveSubscriptionCandidate
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppDialogAction
+import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppCheckbox
+import com.android.purebilibili.core.ui.components.AppFilterChip
+import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField
+import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppSwitch
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.feature.home.subscription.computeSubscriptionGroupSummaries
 import com.android.purebilibili.plugin.sdk.PluginCapability
 import com.android.purebilibili.plugin.sdk.PluginCapabilityManifest
 
@@ -88,14 +103,34 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBatchDelete by remember { mutableStateOf(false) }
-    var editingGroupFeed by remember { mutableStateOf<SavedSubscriptionFeed?>(null) }
+    var batchGroupDialogVisible by remember { mutableStateOf(false) }
+    var editingFeed by remember { mutableStateOf<SavedSubscriptionFeed?>(null) }
+    var feedFilterQuery by remember { mutableStateOf("") }
+    var selectedManageGroup by remember { mutableStateOf<String?>(null) }
     var feeds by remember { mutableStateOf<List<SavedSubscriptionFeed>>(emptyList()) }
+    val groupSummaries = remember(feeds) { computeSubscriptionGroupSummaries(feeds) }
+    val hasNamedGroups = remember(groupSummaries) { groupSummaries.any { it.group.isNotEmpty() } }
+    val displayedFeeds = remember(feeds, feedFilterQuery, selectedManageGroup) {
+        val q = feedFilterQuery.trim()
+        feeds.filter { feed ->
+            val matchesGroup = selectedManageGroup == null || feed.group.trim() == selectedManageGroup
+            val matchesQuery = q.isEmpty() ||
+                feed.title.contains(q, ignoreCase = true) ||
+                feed.url.contains(q, ignoreCase = true) ||
+                feed.group.contains(q, ignoreCase = true)
+            matchesGroup && matchesQuery
+        }
+    }
     LaunchedEffect(revision) {
         feeds = SubscriptionFeedStore.list(context)
     }
-    LaunchedEffect(feeds) {
+    LaunchedEffect(feeds, groupSummaries) {
         selectedIds = selectedIds.intersect(feeds.map { it.id }.toSet())
         if (feeds.isEmpty()) selecting = false
+        val activeGroup = selectedManageGroup
+        if (activeGroup != null && groupSummaries.none { it.group == activeGroup }) {
+            selectedManageGroup = null
+        }
     }
     // 兜底：进入设置页时补全历史遗留的占位标题（上次后台补全未完成的条目）。
     LaunchedEffect(Unit) {
@@ -152,15 +187,15 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppText(
-            text = "添加 RSS 或 Atom 地址，在首页集中阅读更新。可批量导入 OPML、地址列表或 RSS 表格。",
+            text = "添加网站主页、RSS 或 Atom 地址，在首页集中阅读更新。可批量导入 OPML、地址列表或 RSS 表格。",
             color = AppContentColors.secondaryText(),
             style = MaterialTheme.typography.bodyMedium,
         )
         AppOutlinedTextField(
             value = url,
             onValueChange = { url = it },
-            labelText = "订阅地址",
-            placeholderText = "https://example.com/feed.xml",
+            labelText = "网址或订阅地址",
+            placeholderText = "https://example.com 或 https://example.com/feed.xml",
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
@@ -177,14 +212,19 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                 scope.launch {
                     try {
                         val result = withContext(Dispatchers.IO) {
-                            resolveSubscriptionTitle(url, title).mapCatching { resolvedTitle ->
-                                SubscriptionFeedStore.add(context, resolvedTitle, url).getOrThrow()
+                            resolveSubscriptionCandidate(url, title).mapCatching { candidate ->
+                                SubscriptionFeedStore.add(context, candidate.title, candidate.url).getOrThrow()
+                                candidate
                             }
                         }
-                        result.onSuccess {
+                        result.onSuccess { candidate ->
                             title = ""
                             url = ""
-                            error = null
+                            error = if (candidate.discoveredFromPage) {
+                                "已从网页自动发现并添加「${candidate.title}」"
+                            } else {
+                                null
+                            }
                         }.onFailure { error = it.message }
                     } catch (failure: Exception) {
                         if (failure is kotlinx.coroutines.CancellationException) throw failure
@@ -197,7 +237,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
             enabled = !adding,
             modifier = Modifier.align(Alignment.End),
         ) {
-            AppText(if (adding) "正在获取名称" else "添加")
+            AppText(if (adding) "正在识别" else "添加")
         }
         AppOutlinedTextField(
             value = importText,
@@ -252,13 +292,105 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
         }
         error?.let { AppText(it) }
         if (feeds.isNotEmpty()) {
+            if (hasNamedGroups) {
+                AppSurface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = AppSurfaceTokens.surfaceContainerHigh(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            AppText(
+                                text = "OPML 分组批量开关",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            if (selectedManageGroup != null) {
+                                AppTextButton(onClick = { selectedManageGroup = null }) {
+                                    AppText("查看全部分组")
+                                }
+                            }
+                        }
+                        groupSummaries.forEach { summary ->
+                            val isFilteredGroup = selectedManageGroup == summary.group
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.small)
+                                    .clickable {
+                                        selectedManageGroup = if (isFilteredGroup) null else summary.group
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                AppFilterChip(
+                                    selected = isFilteredGroup,
+                                    onClick = {
+                                        selectedManageGroup = if (isFilteredGroup) null else summary.group
+                                    },
+                                    label = {
+                                        AppText(
+                                            text = summary.group.ifEmpty { "未分组" },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                                AppText(
+                                    text = "${summary.enabledCount}/${summary.totalCount} 已启用",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AppContentColors.secondaryText(),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                AppSwitch(
+                                    checked = summary.allEnabled,
+                                    onCheckedChange = { checked ->
+                                        scope.launch {
+                                            SubscriptionFeedStore.setGroupEnabled(context, summary.group, checked)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (feeds.size > 4) {
+                AppOutlinedTextField(
+                    value = feedFilterQuery,
+                    onValueChange = { feedFilterQuery = it },
+                    labelText = "筛选已添加订阅",
+                    placeholderText = "输入名称、地址或分组",
+                    singleLine = true,
+                    leadingIcon = { AppIcon(Icons.Outlined.Search, contentDescription = null) },
+                    trailingIcon = if (feedFilterQuery.isNotEmpty()) {
+                        {
+                            AppIconButton(onClick = { feedFilterQuery = "" }) {
+                                AppIcon(Icons.Outlined.Close, contentDescription = "清空筛选")
+                            }
+                        }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AppText(
-                    if (selecting) "已选 ${selectedIds.size} / ${feeds.size} 个" else "已添加 ${feeds.size} 个",
+                    if (selecting) "已选 ${selectedIds.size} / ${feeds.size} 个"
+                    else if (feedFilterQuery.isNotBlank() || selectedManageGroup != null) "显示 ${displayedFeeds.size} / ${feeds.size} 个"
+                    else "已添加 ${feeds.size} 个",
                     color = AppContentColors.secondaryText(),
                 )
                 AppTextButton(onClick = {
@@ -268,25 +400,50 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
             }
             if (selecting) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppTextButton(onClick = {
-                        selectedIds = if (selectedIds.size == feeds.size) {
-                            emptySet()
+                        val visibleIds = displayedFeeds.map { it.id }.toSet()
+                        selectedIds = if (visibleIds.isNotEmpty() && visibleIds.all { it in selectedIds }) {
+                            selectedIds - visibleIds
                         } else {
-                            feeds.map { it.id }.toSet()
+                            selectedIds + visibleIds
                         }
-                    }) { AppText(if (selectedIds.size == feeds.size) "取消全选" else "全选") }
+                    }) {
+                        val visibleIds = displayedFeeds.map { it.id }
+                        val allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedIds }
+                        AppText(if (allVisibleSelected) "取消全选" else "全选")
+                    }
+                    AppTextButton(
+                        onClick = {
+                            val ids = selectedIds.toSet()
+                            scope.launch { SubscriptionFeedStore.setEnabledForIds(context, ids, true) }
+                        },
+                        enabled = selectedIds.isNotEmpty(),
+                    ) { AppText("启用") }
+                    AppTextButton(
+                        onClick = {
+                            val ids = selectedIds.toSet()
+                            scope.launch { SubscriptionFeedStore.setEnabledForIds(context, ids, false) }
+                        },
+                        enabled = selectedIds.isNotEmpty(),
+                    ) { AppText("停用") }
+                    AppTextButton(
+                        onClick = { batchGroupDialogVisible = true },
+                        enabled = selectedIds.isNotEmpty(),
+                    ) { AppText("改分组") }
                     AppButton(
                         onClick = { confirmBatchDelete = true },
                         enabled = selectedIds.isNotEmpty(),
-                    ) { AppText("删除所选（${selectedIds.size}）") }
+                    ) { AppText("删除（${selectedIds.size}）") }
                 }
             }
         }
-        feeds.forEach { feed ->
+        displayedFeeds.forEach { feed ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -297,7 +454,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                             onValueChange = { checked ->
                                 selectedIds = if (checked) selectedIds + feed.id else selectedIds - feed.id
                             },
-                        ) else Modifier
+                        ) else Modifier.clickable { editingFeed = feed }
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -325,8 +482,15 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                     )
                 }
                 if (!selecting) {
-                    AppTextButton(onClick = { editingGroupFeed = feed }) {
-                        AppText(if (feed.group.isBlank()) "分组" else feed.group)
+                    AppTextButton(
+                        onClick = { editingFeed = feed },
+                        modifier = Modifier.widthIn(max = 104.dp),
+                    ) {
+                        AppText(
+                            text = if (feed.group.isBlank()) "编辑" else feed.group,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     AppSwitch(
                         checked = feed.enabled,
@@ -342,6 +506,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                         scope.launch {
                             withContext(Dispatchers.IO) {
                                 runCatching { FeedConditionalStore.clear(context, setOf(feed.url)) }
+                                runCatching { FeedReadingStore.removeForSources(context, setOf("builtin:${feed.id}")) }
                                 SubscriptionFeedStore.remove(context, feed.id)
                             }
                         }
@@ -352,37 +517,101 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
             }
         }
     }
-    // editingGroupFeed 是委托属性，智能转换不可用；orEmpty() 也不适用于对象类型。
-    editingGroupFeed?.let { feed ->
+    editingFeed?.let { feed ->
+        var titleInput by remember(feed.id) { mutableStateOf(feed.title) }
+        var urlInput by remember(feed.id) { mutableStateOf(feed.url) }
         var groupInput by remember(feed.id) { mutableStateOf(feed.group) }
+        var editError by remember(feed.id) { mutableStateOf<String?>(null) }
         AppAlertDialog(
-            onDismissRequest = { editingGroupFeed = null },
-            title = { AppText("设置分组") },
+            onDismissRequest = { editingFeed = null },
+            title = { AppText("编辑订阅") },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppOutlinedTextField(
+                        value = titleInput,
+                        onValueChange = { titleInput = it },
+                        labelText = "名称",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    AppOutlinedTextField(
+                        value = urlInput,
+                        onValueChange = { urlInput = it },
+                        labelText = "订阅地址",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     AppOutlinedTextField(
                         value = groupInput,
                         onValueChange = { groupInput = it },
                         labelText = "分组名称（留空表示未分组）",
                         placeholderText = "技术博客",
                         singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                    editError?.let { msg ->
+                        AppText(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             },
             confirmButton = {
                 AppDialogAction(onClick = {
                     val target = feed
-                    val group = groupInput
-                    editingGroupFeed = null
                     scope.launch {
-                        withContext(Dispatchers.IO) {
-                            SubscriptionFeedStore.setGroup(context, target.id, group)
+                        val result = SubscriptionFeedStore.updateFeed(
+                            context = context,
+                            id = target.id,
+                            title = titleInput,
+                            url = urlInput,
+                            group = groupInput,
+                        )
+                        result.onSuccess { updated ->
+                            if (updated.url != target.url) {
+                                runCatching { FeedConditionalStore.clear(context, setOf(target.url)) }
+                            }
+                            editingFeed = null
+                        }.onFailure { failure ->
+                            editError = failure.message ?: "保存失败"
                         }
                     }
                 }) { AppText("保存") }
             },
             dismissButton = {
-                AppDialogAction(onClick = { editingGroupFeed = null }) { AppText("取消") }
+                AppDialogAction(onClick = { editingFeed = null }) { AppText("取消") }
+            },
+        )
+    }
+    if (batchGroupDialogVisible) {
+        var batchGroupInput by remember { mutableStateOf("") }
+        AppAlertDialog(
+            onDismissRequest = { batchGroupDialogVisible = false },
+            title = { AppText("批量设置分组") },
+            text = {
+                AppOutlinedTextField(
+                    value = batchGroupInput,
+                    onValueChange = { batchGroupInput = it },
+                    labelText = "分组名称（留空表示移出分组）",
+                    placeholderText = "技术博客",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                AppDialogAction(onClick = {
+                    val ids = selectedIds.toSet()
+                    val targetGroup = batchGroupInput
+                    batchGroupDialogVisible = false
+                    scope.launch {
+                        SubscriptionFeedStore.setGroupForIds(context, ids, targetGroup)
+                    }
+                }) { AppText("保存") }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = { batchGroupDialogVisible = false }) { AppText("取消") }
             },
         )
     }
@@ -396,9 +625,11 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                     // 固定本次删除目标，避免下面清空选择后协程读取到空集合。
                     val idsToRemove = selectedIds.toSet()
                     val removedUrls = feeds.filter { it.id in idsToRemove }.map { it.url }.toSet()
+                    val removedSourceIds = idsToRemove.map { "builtin:$it" }.toSet()
                     scope.launch {
                         withContext(Dispatchers.IO) {
                             runCatching { FeedConditionalStore.clear(context, removedUrls) }
+                            runCatching { FeedReadingStore.removeForSources(context, removedSourceIds) }
                             SubscriptionFeedStore.removeAll(context, idsToRemove)
                         }
                     }

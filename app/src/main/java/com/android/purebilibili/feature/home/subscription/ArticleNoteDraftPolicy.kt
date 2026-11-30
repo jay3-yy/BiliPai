@@ -82,6 +82,11 @@ internal fun feedBlockExcerptText(block: FeedBlock): String? {
             .filter { it.isNotBlank() }
             .takeIf { it.isNotEmpty() }
             ?.joinToString(separator = "\n")
+        is FeedBlock.Table -> (listOfNotNull(block.headers.takeIf { it.isNotEmpty() }) + block.rows)
+            .map { row -> row.joinToString(separator = " | ") { cell -> cell.joinToString("") { it.displayText() }.trim() } }
+            .filter { it.isNotBlank() }
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(separator = "\n")
         else -> null
     }
 }

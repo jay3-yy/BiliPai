@@ -370,5 +370,67 @@ class FeedDocumentParserTest {
         assertTrue(!body.contains("菜单") && !body.contains("页脚"))
     }
 
+    @Test
+    fun `html discovery extracts alternate rss and atom feed links`() {
+        val html = """
+            <html><head>
+              <link rel="alternate" type="text/html" href="/zh/" />
+              <link rel="alternate" type="application/rss+xml" href="/feed.xml" />
+              <link rel="alternate" type="application/atom+xml" href="https://cdn.example.com/atom.xml" />
+            </head></html>
+        """.trimIndent()
+        assertEquals(
+            listOf("https://example.com/feed.xml", "https://cdn.example.com/atom.xml"),
+            discoverFeedUrlsFromHtml(html, "https://example.com/blog/"),
+        )
+    }
+
+    @Test
+    fun `html parser preserves inline code hr figure caption and table`() {
+        val blocks = parseFeedHtml(
+            """
+            <p>使用 <code>remember</code> 缓存。</p>
+            <hr/>
+            <figure><img src="/img.png" alt="示意图"/><figcaption>图注说明</figcaption></figure>
+            <table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>A</td><td>1</td></tr></tbody></table>
+            """.trimIndent(),
+            "https://example.com/post",
+        )
+        val paragraph = blocks[0] as FeedBlock.Paragraph
+        assertTrue(paragraph.inlines.any { it is FeedInline.Text && it.code && it.text == "remember" })
+        assertTrue(blocks[1] is FeedBlock.Divider)
+        val image = blocks[2] as FeedBlock.Image
+        assertEquals("https://example.com/img.png", image.url)
+        assertEquals("图注说明", image.caption)
+        val table = blocks[3] as FeedBlock.Table
+        assertEquals(2, table.headers.size)
+        assertEquals(1, table.rows.size)
+    }
+
+    @Test
+    fun `feed cover extraction skips tiny avatars and badges in favor of article image`() {
+        val feed = parseFeedDocument(
+            xml = """
+                <feed xmlns="http://www.w3.org/2005/Atom">
+                  <title>GitHub Commits</title>
+                  <entry>
+                    <id>c1</id>
+                    <title>fix: bug</title>
+                    <link href="https://github.com/org/repo/commit/1"/>
+                    <content type="html"><![CDATA[
+                      <img src="https://avatars.githubusercontent.com/u/1?s=40" width="20" height="20"/>
+                      <img src="https://example.com/real-cover.jpg"/>
+                    ]]></content>
+                  </entry>
+                </feed>
+            """.trimIndent(),
+            sourceId = "gh",
+            sourceTitle = "GitHub",
+        )
+        assertEquals("https://example.com/real-cover.jpg", feed.items.single().imageUrl)
+        assertTrue(isLikelyFeedAvatarOrBadgeUrl("https://avatars.githubusercontent.com/u/1?s=40"))
+        assertFalse(isLikelyFeedAvatarOrBadgeUrl("https://example.com/real-cover.jpg"))
+    }
+
     private fun sourceIdEpoch(): Long = parseFeedTime("2026-09-22T08:00:00Z")!!
 }
