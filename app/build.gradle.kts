@@ -318,6 +318,13 @@ android {
     }
 }
 
+// 本地 Release 让 Lint 分析先完成，再开始 R8 压缩，避免两个任务同时占用 Gradle 堆。
+if (providers.environmentVariable("CI").orNull != "true") {
+    tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach {
+        mustRunAfter("lintVitalAnalyzeRelease")
+    }
+}
+
 // AGP 中间产物改用 BiliPai-<version> 基名（避免 app-release.apk）；
 // 交付物再由 export 写成最终 `BiliPai-<version>[.dev].apk`。
 val biliApkVersionName: String = android.defaultConfig.versionName ?: "0"
