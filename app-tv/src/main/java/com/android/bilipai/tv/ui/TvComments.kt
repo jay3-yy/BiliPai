@@ -116,10 +116,10 @@ internal fun TvCommentsContent(
         when {
             comments.items.isEmpty() && comments.loading -> TvSkeletonGrid(Modifier.weight(1f))
             comments.items.isEmpty() && comments.error != null -> TvStateFeedback(
-                comments.error, com.android.purebilibili.core.ui.MaidAnimation.RETRY,
+                comments.error,
                 "重试", model::refreshComments, requester, Modifier.weight(1f))
             comments.items.isEmpty() && !comments.loading -> TvStateFeedback(
-                "评论区已关闭或暂无评论", com.android.purebilibili.core.ui.MaidAnimation.EMPTY,
+                "评论区已关闭或暂无评论",
                 "刷新", model::refreshComments, requester, Modifier.weight(1f))
             else -> TvCommentList(comments, model, subClosedTick, onOpenPictures = { pictureViewer = it }, Modifier.weight(1f))
         }

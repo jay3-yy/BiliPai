@@ -10,12 +10,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.widthIn
-import com.android.purebilibili.core.ui.MaidAnimation
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import com.android.bilipai.tv.ui.components.TvStateFeedback
-import com.android.bilipai.tv.ui.components.TvBrandFeedback
 import com.android.bilipai.tv.ui.components.TvFilterChip
 import com.android.bilipai.tv.ui.components.TvNavigationItem
 import androidx.activity.compose.BackHandler
@@ -180,7 +178,6 @@ private fun TvAppContent(state: TvUiState, viewModel: TvAppViewModel) {
                 Text(notice ?: "", style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.tvGlass(TvUiTokens.shape(ContainerLevel.Card)).padding(16.dp))
             }
-            TvBrandFeedback(state.brandFeedback, state.feedbackId, viewModel::consumeFeedback, Modifier.align(Alignment.BottomEnd))
             state.favoriteFolders?.let { TvFavoriteDialog(it, state.actionBusy, state.favoriteSaved, viewModel::saveFavorites,
                 onDismiss = viewModel::dismissFavorites) }
             TvSideRail(
@@ -387,7 +384,7 @@ private fun TvCatalogContent(state: TvUiState, contentFocus: FocusRequester, nav
             if (state.route.screen == TvScreen.Home) {
                 TvSkeletonGrid(Modifier.weight(1f))
             } else {
-                TvStateFeedback("正在加载…", null, "返回推荐", { model.navigate(TvRoute(), root = true) }, contentFocus, Modifier.weight(1f))
+                TvStateFeedback("正在加载…", "返回推荐", { model.navigate(TvRoute(), root = true) }, contentFocus, Modifier.weight(1f))
             }
         }
         when {
@@ -422,12 +419,12 @@ private fun TvCatalogContent(state: TvUiState, contentFocus: FocusRequester, nav
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
                 } else watchProgressContent) }
             !state.catalog.loading && state.catalog.error == null && state.route.screen != TvScreen.Search -> {
-                TvStateFeedback(if (state.catalog.hasMore) "当前页暂无视频" else "暂无内容", MaidAnimation.EMPTY,
+                TvStateFeedback(if (state.catalog.hasMore) "当前页暂无视频" else "暂无内容",
                     if (state.catalog.hasMore) "加载下一页" else "刷新", if (state.catalog.hasMore) model::loadMore else model::refresh,
                     contentFocus, Modifier.weight(1f), requestInitialFocus = state.resumeAction != "follow")
             }
-            state.route.screen == TvScreen.Search && !state.catalog.loading && state.catalog.error == null && state.catalog.page > 0 -> TvStateFeedback("没有找到相关视频，换个关键词试试", MaidAnimation.SEARCH_EMPTY, "重新搜索", model::refresh, contentFocus, Modifier.weight(1f))
-            state.catalog.error != null && state.catalog.items.isEmpty() -> TvStateFeedback(state.catalog.error, MaidAnimation.RETRY, "重新加载", model::refresh, contentFocus, Modifier.weight(1f))
+            state.route.screen == TvScreen.Search && !state.catalog.loading && state.catalog.error == null && state.catalog.page > 0 -> TvStateFeedback("没有找到相关视频，换个关键词试试", "重新搜索", model::refresh, contentFocus, Modifier.weight(1f))
+            state.catalog.error != null && state.catalog.items.isEmpty() -> TvStateFeedback(state.catalog.error, "重新加载", model::refresh, contentFocus, Modifier.weight(1f))
         }
     }
 }

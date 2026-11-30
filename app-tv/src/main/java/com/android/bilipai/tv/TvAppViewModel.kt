@@ -31,7 +31,6 @@ import com.android.purebilibili.data.model.response.toVideoItem
 import com.android.purebilibili.data.repository.ContentRequestException
 import com.android.purebilibili.data.repository.asVideoItem
 import com.android.purebilibili.core.player.RecentPlaybackStore
-import com.android.purebilibili.core.ui.MaidAnimation
 import com.android.purebilibili.data.model.response.FollowingUser
 import com.android.purebilibili.data.model.response.SpaceUserInfo
 import com.android.purebilibili.data.repository.FavoriteRepository
@@ -129,7 +128,7 @@ data class TvUiState(
     val favoriteFolders: List<FavFolder>? = null, val favoriteLoading: Boolean = false, val favoriteSaved: Boolean = false, val favoriteError: String? = null,
     val moveTargets: List<FavFolder>? = null, val moveCopy: Boolean = false, val moveAids: Set<Long> = emptySet(),
     val related: List<VideoItem> = emptyList(), val relatedLoading: Boolean = false, val creator: CreatorCardStats? = null,
-    val brandFeedback: MaidAnimation? = null, val feedbackId: Int = 0, val resumeAction: String? = null,
+    val feedbackId: Int = 0, val resumeAction: String? = null,
     val update: TvUpdateState = TvUpdateState(),
     val danmakuSettings: TvDanmakuSettings = TvDanmakuSettings(),
     val gridDensity: Float = 1f,
@@ -820,12 +819,11 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
             } finally { mutableState.update { it.copy(actionBusy = false) } }
         }
     }
-    private fun feedback(message: String, animation: MaidAnimation? = null) = mutableState.update {
-        it.copy(notice = message, brandFeedback = animation, feedbackId = it.feedbackId + 1)
+    private fun feedback(message: String) = mutableState.update {
+        it.copy(notice = message, feedbackId = it.feedbackId + 1)
     }
     fun consumeRestoredAction() = mutableState.update { it.copy(resumeAction = null) }
     fun clearNotice(message: String) = mutableState.update { if (it.notice == message) it.copy(notice = null) else it }
-    fun consumeFeedback(id: Int) = mutableState.update { if (it.feedbackId == id) it.copy(brandFeedback = null) else it }
     fun addWatchLater() {
         val info = mutableState.value.detail ?: return
         action("later", { WatchLaterRepository.add(info.aid) }) {
@@ -843,7 +841,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         }
         val next = !(known ?: false)
         action("like", { UserActionRepository.like(info.aid, next) }) {
-            mutableState.update { it.copy(liked = next) }; feedback(if (next) "已点赞" else "已取消点赞", MaidAnimation.LIKE_SUCCESS.takeIf { next })
+            mutableState.update { it.copy(liked = next) }; feedback(if (next) "已点赞" else "已取消点赞")
         }
     }
     fun openSpace(mid: Long, name: String = "") = navigate(TvRoute(TvScreen.Space, mid = mid, label = name))
@@ -853,7 +851,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         action("follow", { UserActionRepository.follow(profile.mid, next) }) {
             catalogs.entries.removeAll { it.key.startsWith("Following:") || it.key.startsWith("Followings:") }
             mutableState.update { it.copy(catalog = it.catalog.copy(space = profile.copy(isFollowed = next))) }
-            feedback(if (next) "已关注" else "已取关", if (next) MaidAnimation.FOLLOW_SUCCESS else MaidAnimation.UNFOLLOW_COMPLETE)
+            feedback(if (next) "已关注" else "已取关")
         }
     }
     fun chooseFavorites() {
@@ -881,7 +879,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         if (add.isEmpty() && remove.isEmpty()) { mutableState.update { it.copy(favoriteSaved = true) }; return }
         action("favorite", { UserActionRepository.favorite(info.aid, add, remove) }) {
             catalogs.entries.removeAll { it.key.startsWith("Favorites:") || it.key.startsWith("Folders:") }
-            mutableState.update { it.copy(favoriteSaved = true) }; feedback("收藏夹已更新", MaidAnimation.FAVORITE_SAVED.takeIf { add.isNotEmpty() })
+            mutableState.update { it.copy(favoriteSaved = true) }; feedback("收藏夹已更新")
         }
     }
     fun toggleManagement() = mutableState.update { it.copy(catalog = it.catalog.copy(managing = !it.catalog.managing)) }
@@ -993,7 +991,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
     fun coin(count: Int, alsoLike: Boolean) {
         val info = mutableState.value.detail ?: return
         action("coin", { UserActionRepository.coin(info.aid, count, alsoLike) }) {
-            feedback("投币成功", MaidAnimation.COIN_SUCCESS)
+            feedback("投币成功")
         }
     }
 

@@ -56,9 +56,6 @@ import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.bilipai.tv.TvRoute
 import com.android.purebilibili.core.player.PlaybackFailureReason
-import com.android.purebilibili.core.ui.BlueSnowMaidAnimation
-import com.android.purebilibili.core.ui.MaidAnimation
-import androidx.compose.foundation.layout.size
 import com.android.purebilibili.core.player.PlaybackStatus
 import com.android.purebilibili.core.player.SharedPlaybackRequest
 import com.android.purebilibili.core.player.SharedPlaybackSession
@@ -252,8 +249,6 @@ internal fun TvPlayerRoute(route: TvRoute, defaultQuality: Int, autoContinue: Bo
             val retryFocus = remember { FocusRequester() }
             LaunchedEffect(retryFocus, state.error) { retryFocus.requestFocus() }
             Column(Modifier.align(Alignment.Center).background(TvMediaColors.PanelStrong, TvUiTokens.shape(ContainerLevel.Card)).padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                BlueSnowMaidAnimation(MaidAnimation.RETRY, Modifier.size(112.dp),
-                    reducedMotion = LocalTvReduceMotion.current || LocalTvSimpleEffects.current)
                 Text(state.error ?: "播放失败")
                 if (state.failure?.reason == PlaybackFailureReason.Authentication) TvAppButton({
                     val checkpoint = session.state.value.copy(playing = session.requestedPlaying, speed = session.player.playbackParameters.speed)

@@ -15,7 +15,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.layout.Box
 import com.android.bilipai.tv.ui.components.TvStateFeedback
-import com.android.purebilibili.core.ui.MaidAnimation
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -164,12 +163,12 @@ internal fun TvDetailContent(
     modifier: Modifier = Modifier,
 ) {
     if (state.detailLoading) {
-        TvStateFeedback("正在加载视频详情…", null, "返回列表", onBack, requester, modifier)
+        TvStateFeedback("正在加载视频详情…", "返回列表", onBack, requester, modifier)
         return
     }
     val info = state.detail
     if (info == null) {
-        TvStateFeedback(state.detailError ?: "未找到视频", MaidAnimation.RETRY, "重试", onRetry, requester, modifier)
+        TvStateFeedback(state.detailError ?: "未找到视频", "重试", onRetry, requester, modifier)
         return
     }
     val interactive = LocalTvInteractive.current
