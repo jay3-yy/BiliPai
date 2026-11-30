@@ -1,18 +1,25 @@
 package com.android.purebilibili.feature.settings
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import com.android.purebilibili.core.ui.components.appCombinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +77,10 @@ import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.common.rememberClipboardCopyHandler
 import com.android.purebilibili.core.ui.components.AppPreference
 import com.android.purebilibili.core.ui.components.AppPreferenceSectionTitle
+import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.motion.AppMotionTokens
+import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import com.android.purebilibili.core.ui.rememberVisualWorkActive
 import top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -311,61 +321,133 @@ internal fun AboutDevelopersSection(modifier: Modifier = Modifier) {
     val others = remember(otherLogins) {
         otherLogins.map { login -> AboutDevelopers.first { it.githubLogin == login } }
     }
+    val honeycombDevelopers = remember(developer, others) { listOf(developer) + others }
+    var displayMode by rememberSaveable { mutableStateOf(AboutDevelopersDisplayMode.HONEYCOMB) }
+    val displayModeOptions = remember {
+        AboutDevelopersDisplayMode.entries.map { mode -> AppSegmentOption(mode, mode.label) }
+    }
+    val motionEnabled = LocalComponentMotionEnabled.current && !rememberSystemReduceMotion()
+    val enterSpec = AppMotionTokens.standardSpec<Float>()
+    val exitSpec = AppMotionTokens.expressiveSpec<Float>()
     val uriHandler = LocalUriHandler.current
     val contributorsState = rememberLazyListState()
     Column(modifier = modifier) {
-        AppPreferenceSectionTitle("开发者")
-        Column(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .clip(RoundedCornerShape(24.dp))
-                .clickable(role = Role.Button, onClickLabel = "打开 jay3-yy 的 GitHub") {
-                    uriHandler.openUri(developer.profileUrl)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val compactHeader = maxWidth < 300.dp
+            if (compactHeader) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AppPreferenceSectionTitle("开发者")
+                    AppSegmentedControl(
+                        options = displayModeOptions,
+                        selectedValue = displayMode,
+                        onSelectionChange = { displayMode = it },
+                        height = 32.dp,
+                        indicatorHeight = 26.dp,
+                        labelFontSize = 12.sp,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 8.dp)
+                            .width(128.dp),
+                    )
                 }
-                .padding(horizontal = 32.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Image(
-                painter = painterResource(R.drawable.avatar_jay3_yy),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(72.dp).clip(CircleShape),
-            )
-            AppText(
-                text = developer.name,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = AppContentColors.primaryText(),
-                tapToCopyEnabled = false,
-            )
-            AppText(
-                text = "@${developer.githubLogin}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = AppContentColors.secondaryText(),
-                tapToCopyEnabled = false,
-            )
-        }
-        AppPreferenceSectionTitle("其他贡献者（随机排序）")
-        SettingsCardGroup {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                state = contributorsState,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(others, key = { it.githubLogin }, contentType = { "developer" }) {
-                    AboutDeveloperItem(developer = it)
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        AppPreferenceSectionTitle("开发者")
+                    }
+                    AppSegmentedControl(
+                        options = displayModeOptions,
+                        selectedValue = displayMode,
+                        onSelectionChange = { displayMode = it },
+                        height = 32.dp,
+                        indicatorHeight = 26.dp,
+                        labelFontSize = 12.sp,
+                        modifier = Modifier
+                            .padding(end = 16.dp, bottom = 4.dp)
+                            .width(128.dp),
+                    )
                 }
             }
-            AboutContributorsScrollIndicator(
-                state = contributorsState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 12.dp)
-                    .height(3.dp),
-            )
+        }
+        AnimatedContent(
+            targetState = displayMode,
+            transitionSpec = {
+                if (motionEnabled) {
+                    fadeIn(enterSpec) togetherWith fadeOut(exitSpec)
+                } else {
+                    fadeIn() togetherWith fadeOut()
+                }
+            },
+            label = "about_developers_display_mode",
+        ) { mode ->
+            when (mode) {
+                AboutDevelopersDisplayMode.LIST -> {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .clip(RoundedCornerShape(24.dp))
+                                .clickable(role = Role.Button, onClickLabel = "打开 jay3-yy 的 GitHub") {
+                                    uriHandler.openUri(developer.profileUrl)
+                                }
+                                .padding(horizontal = 32.dp, vertical = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.avatar_jay3_yy),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(72.dp).clip(CircleShape),
+                            )
+                            AppText(
+                                text = developer.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AppContentColors.primaryText(),
+                                tapToCopyEnabled = false,
+                            )
+                            AppText(
+                                text = "@${developer.githubLogin}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = AppContentColors.secondaryText(),
+                                tapToCopyEnabled = false,
+                            )
+                        }
+                        AppPreferenceSectionTitle("其他贡献者（随机排序）")
+                        SettingsCardGroup {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                state = contributorsState,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(others, key = { it.githubLogin }, contentType = { "developer" }) {
+                                    AboutDeveloperItem(developer = it)
+                                }
+                            }
+                            AboutContributorsScrollIndicator(
+                                state = contributorsState,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(bottom = 12.dp)
+                                    .height(3.dp),
+                            )
+                        }
+                    }
+                }
+                AboutDevelopersDisplayMode.HONEYCOMB -> {
+                    AboutDevelopersHoneycombCard(
+                        developers = honeycombDevelopers,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }

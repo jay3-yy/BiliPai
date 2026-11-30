@@ -25,6 +25,10 @@ object SubtitleContentRepository {
         maxAgeMs = 30_000L,
         canCache = { it.isSuccess },
     )
+    private val playerInfoRefreshRequests = OnDemandRequestCache<PlayerInfoKey, Result<PlayerInfoData>>(
+        maxEntries = 8,
+        maxAgeMs = 0L,
+    )
     private val cueRequests = OnDemandRequestCache<String, Result<List<SubtitleCue>>>(
         maxEntries = 8,
         maxAgeMs = 0L,
@@ -34,7 +38,11 @@ object SubtitleContentRepository {
     fun clearCache() = cache.clear()
     fun clearPlayerInfoCache() = playerInfoCache.clearCompleted()
 
-    suspend fun playerInfo(bvid: String, cid: Long): Result<PlayerInfoData> = withContext(Dispatchers.IO) {
+    suspend fun playerInfo(
+        bvid: String,
+        cid: Long,
+        refresh: Boolean = false,
+    ): Result<PlayerInfoData> = withContext(Dispatchers.IO) {
         try {
             TokenManager.awaitRestore()
             val key = PlayerInfoKey(
@@ -42,7 +50,8 @@ object SubtitleContentRepository {
                 bvid = bvid.trim(),
                 cid = cid,
             )
-            val result = playerInfoCache.getOrLoad(key) {
+            val requests = if (refresh) playerInfoRefreshRequests else playerInfoCache
+            val result = requests.getOrLoad(key) {
                 dataRequest {
                     val keys = WbiKeyManager.getWbiKeys().getOrThrow()
                     val response = NetworkModule.api.getPlayerInfo(
@@ -69,17 +78,19 @@ object SubtitleContentRepository {
         subtitleId: Long = 0,
         subtitleIdStr: String = "",
         subtitleLan: String = "",
+        refresh: Boolean = false,
     ): Result<List<SubtitleCue>> = withContext(Dispatchers.IO) {
         try {
             require(bvid.isNotBlank() && cid > 0) { "字幕归属视频信息缺失" }
             val url = normalizeBilibiliSubtitleUrl(subtitleUrl)
             require(isTrustedBilibiliSubtitleUrl(url)) { "字幕地址无效" }
             val key = "$bvid:$cid:$subtitleId:$subtitleIdStr:$subtitleLan:$url"
-            cache[key]?.let { return@withContext Result.success(it) }
+            if (!refresh) cache[key]?.let { return@withContext Result.success(it) }
             cueRequests.getOrLoad(key) {
                 dataRequest {
                     val generation = cache.generation()
-                    cache[key] ?: NetworkModule.okHttpClient.newCall(
+                    val cachedCues = if (refresh) null else cache[key]
+                    cachedCues ?: NetworkModule.okHttpClient.newCall(
                         Request.Builder()
                             .url(url)
                             .cacheControl(CacheControl.FORCE_NETWORK)

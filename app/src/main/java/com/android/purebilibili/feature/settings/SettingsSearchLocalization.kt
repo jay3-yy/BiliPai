@@ -18,9 +18,7 @@ internal fun settingsSearchResultTitleResource(settingId: String): Int? = when (
     "animation.back_exit_direction" -> R.string.animation_exit_direction_title
     "animation.header_blur_enabled" -> R.string.animation_title_header_blur
     "animation.progressive_top_blur_enabled" -> R.string.animation_title_progressive_blur
-    "animation.maid_lottie_animation_enabled" -> R.string.animation_title_maid
     "appearance.splash_icon_animation_enabled" -> R.string.appearance_splash_animation_title
-    "appearance.startup_animation_style" -> R.string.appearance_startup_animation_style_title
     PROGRESSIVE_BLUR_RENDERER_SETTING_ID -> R.string.animation_progressive_renderer_title
     SETTINGS_ICON_GLYPHS_SETTING_ID -> R.string.appearance_settings_icon_glyphs_title
     "legacy.001" -> SettingsRootCategory.APPEARANCE_THEME.titleResource()

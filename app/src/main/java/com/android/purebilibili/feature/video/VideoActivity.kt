@@ -299,8 +299,6 @@ open class VideoActivity : FragmentActivity() {
                 ProvideAppThemeConfig(config = appThemeConfig) {
                 ProvideRuntimeVisualGuard(widthSizeClass = windowWidthSizeClass) {
                 com.android.purebilibili.core.ui.blur.ProvideUnifiedBlurIntensity {
-                // 独立播放窗口必须读取女仆开关，不能依赖 CompositionLocal 默认值。
-                com.android.purebilibili.core.ui.MaidLottieAnimationSettingsHost {
                 ProvideAppTextSelectionHost {
                 val keyboardShortcutOverrides by com.android.purebilibili.core.store.KeyboardShortcutStore
                     .observe(this@VideoActivity)
@@ -406,7 +404,6 @@ open class VideoActivity : FragmentActivity() {
                         MiniPlayerManager.getInstance(this@VideoActivity).shouldKeepPlaybackForPipTransition(),
                 )
                 com.android.purebilibili.feature.plugin.GamepadOverlayHost()
-                }
                 }
                 }
                 }

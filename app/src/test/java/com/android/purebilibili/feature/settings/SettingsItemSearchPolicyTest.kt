@@ -9,7 +9,6 @@ class SettingsItemSearchPolicyTest {
     @Test
     fun animationKeywordsLeadToSpecificSettings() {
         val entries = mapOf(
-            "蓝雪女仆" to "animation.maid_lottie_animation_enabled",
             "渐进模糊" to "animation.progressive_top_blur_enabled",
             "顶栏磨砂" to "animation.header_blur_enabled",
             "容器形变" to "animation.app_navigation_settings.settings_container_morph_enabled",

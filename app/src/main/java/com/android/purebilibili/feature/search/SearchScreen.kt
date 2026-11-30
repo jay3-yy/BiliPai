@@ -1699,7 +1699,6 @@ fun SearchScreen(
                                     targetSearchType = targetSearchType,
                                     activeSearchType = state.searchType,
                                     searchSessionId = state.searchSessionId,
-                                    isPageVisible = { searchPagerState.currentPage == page },
                                     resultGridState = resultGridState,
                                     resultListState = resultListState,
                                     scrollToTopSearchType = scrollToTopSearchType,
@@ -3567,27 +3566,11 @@ internal fun SearchNativeMessageState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    animation: com.android.purebilibili.core.ui.MaidAnimation? = null,
-    isVisible: Boolean = true
+    primaryAction: Boolean = false
 ) {
-    com.android.purebilibili.core.ui.MaidStateViewport(
+    com.android.purebilibili.core.ui.ContentStateViewport(
         modifier = modifier.padding(24.dp)
     ) {
-        if (animation != null) {
-            var replayKey by remember(animation, title, message) { mutableIntStateOf(0) }
-            com.android.purebilibili.core.ui.BlueSnowMaidAnimation(
-                animation = animation,
-                isVisible = isVisible,
-                replayKey = replayKey,
-                modifier = Modifier
-                    .size(com.android.purebilibili.core.ui.maidStateIllustrationSize())
-                    .appActionClickable(
-                        role = androidx.compose.ui.semantics.Role.Button,
-                        onClickLabel = "重播蓝雪女仆动画"
-                    ) { replayKey++ }
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-        }
         AppText(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -3603,7 +3586,7 @@ internal fun SearchNativeMessageState(
         }
         if (actionLabel != null && onAction != null) {
             Spacer(modifier = Modifier.height(16.dp))
-            if (animation == com.android.purebilibili.core.ui.MaidAnimation.RETRY) {
+            if (primaryAction) {
                 com.android.purebilibili.core.ui.components.AppButton(onClick = onAction) {
                     AppText(actionLabel)
                 }

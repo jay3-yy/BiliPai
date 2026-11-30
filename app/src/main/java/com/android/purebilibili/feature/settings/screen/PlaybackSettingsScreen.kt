@@ -506,6 +506,28 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                             )
                         }
                         AppPreferenceDivider()
+                        val longPressSpeedLockFeedbackEnabled by remember(context) {
+                            SettingsManager.getLongPressSpeedLockFeedbackEnabled(context)
+                        }.collectAsStateWithLifecycle(initialValue = SettingsManager.getLongPressSpeedLockFeedbackEnabledSync(context))
+                        SettingsItemAnchor("playback.long_press_speed_lock_feedback_enabled") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_LOCK_FEEDBACK),
+                                title = playbackSettingTitle("playback.long_press_speed_lock_feedback_enabled"),
+                                subtitle = if (longPressSpeedLockFeedbackEnabled) {
+                                    "锁定或解除倍速锁定时显示底部提示气泡"
+                                } else {
+                                    "锁定或解除倍速锁定时静默生效，不弹出提示气泡"
+                                },
+                                checked = longPressSpeedLockFeedbackEnabled,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        SettingsManager.setLongPressSpeedLockFeedbackEnabled(context, enabled)
+                                    }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        AppPreferenceDivider()
                         val twoFingerVerticalSpeedEnabled by remember(context) {
                             SettingsManager.getTwoFingerVerticalSpeedEnabled(context)
                         }.collectAsStateWithLifecycle(initialValue = false)

@@ -54565,8 +54565,6 @@ Lcom/android/purebilibili/core/store/ShareablePreferenceDefinition;
 Lcom/android/purebilibili/core/store/SkeletonSettingsStore;
 Lcom/android/purebilibili/core/store/SplashWallpaperHistoryPolicyKt;
 Lcom/android/purebilibili/core/store/SplashWallpaperScalePolicyKt;
-Lcom/android/purebilibili/core/store/StartupAnimationStyle$Companion;
-Lcom/android/purebilibili/core/store/StartupAnimationStyle;
 Lcom/android/purebilibili/core/store/StartupAnimationStyleKt;
 Lcom/android/purebilibili/core/store/StringShareablePreferenceDefinition;
 Lcom/android/purebilibili/core/store/ThemeModeRoleOverrides;
@@ -54743,8 +54741,6 @@ Lcom/android/purebilibili/core/ui/AppTopBarStyle;
 Lcom/android/purebilibili/core/ui/AppTopChromePolicy;
 Lcom/android/purebilibili/core/ui/AppTopTabPresentation;
 Lcom/android/purebilibili/core/ui/AppWindowSystemUiController;
-Lcom/android/purebilibili/core/ui/BlueSnowMaidAnimationKt$$ExternalSyntheticLambda0;
-Lcom/android/purebilibili/core/ui/BlueSnowMaidAnimationKt;
 Lcom/android/purebilibili/core/ui/BrandSuccessFeedbackHostKt$$ExternalSyntheticLambda1;
 Lcom/android/purebilibili/core/ui/BrandSuccessFeedbackHostKt$BrandSuccessFeedbackHost$1$1$1$1;
 Lcom/android/purebilibili/core/ui/BrandSuccessFeedbackHostKt$BrandSuccessFeedbackHost$1$1$1;
@@ -54775,8 +54771,6 @@ Lcom/android/purebilibili/core/ui/HingeSafeOverlayRegions;
 Lcom/android/purebilibili/core/ui/HingeSafeOverlayRegionsKt$$ExternalSyntheticLambda0;
 Lcom/android/purebilibili/core/ui/HingeSafeOverlayRegionsKt;
 Lcom/android/purebilibili/core/ui/LiquidSwitchThumbMode;
-Lcom/android/purebilibili/core/ui/MaidLottieAnimationSettingsHostKt$$ExternalSyntheticLambda0;
-Lcom/android/purebilibili/core/ui/MaidLottieAnimationSettingsHostKt;
 Lcom/android/purebilibili/core/ui/PredictiveBackPolicyKt$$ExternalSyntheticLambda0;
 Lcom/android/purebilibili/core/ui/PredictiveBackPolicyKt;
 Lcom/android/purebilibili/core/ui/SystemBarCompatKt;
@@ -73358,7 +73352,6 @@ PLcom/android/purebilibili/core/store/SkeletonSettingsStore$breathingEnabled$$in
 PLcom/android/purebilibili/core/store/SkeletonSettingsStore$breathingEnabled$$inlined$map$1;-><init>(Lkotlinx/coroutines/flow/Flow;)V
 PLcom/android/purebilibili/core/store/SkeletonSettingsStore$breathingEnabled$$inlined$map$1;->collect(Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 PLcom/android/purebilibili/core/store/SkeletonSettingsStore;->breathingEnabled(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
-PLcom/android/purebilibili/core/store/StartupAnimationStyle;->values()[Lcom/android/purebilibili/core/store/StartupAnimationStyle;
 PLcom/android/purebilibili/core/store/StoredAccountSession$$serializer;-><clinit>()V
 PLcom/android/purebilibili/core/store/StoredAccountSession$$serializer;-><init>()V
 PLcom/android/purebilibili/core/store/StoredAccountSession$$serializer;->deserialize(Lkotlinx/serialization/encoding/Decoder;)Lcom/android/purebilibili/core/store/StoredAccountSession;
@@ -123413,7 +123406,6 @@ SPLcom/android/purebilibili/core/store/SettingsManager;->getDownloadPathSync(Lan
 SPLcom/android/purebilibili/core/store/SettingsManager;->getFeedApiTypeSync(Landroid/content/Context;)Lcom/android/purebilibili/core/store/SettingsManager$FeedApiType;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getInitialAppThemeSettings(Landroid/content/Context;)Lcom/android/purebilibili/core/store/AppThemeSettings;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getLastAutoCacheClearAt(Landroid/content/Context;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-SPLcom/android/purebilibili/core/store/SettingsManager;->getMaidLottieAnimationEnabled(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getMiniPlayerModeSync(Landroid/content/Context;)Lcom/android/purebilibili/core/store/SettingsManager$MiniPlayerMode;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getPlaybackCompletionBehavior(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getPrivacyContentAuthenticationEnabled(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
@@ -123427,7 +123419,6 @@ SPLcom/android/purebilibili/core/store/SettingsManager;->getSplashRandomPoolUris
 SPLcom/android/purebilibili/core/store/SettingsManager;->getSplashScaleSync(Landroid/content/Context;Z)F
 SPLcom/android/purebilibili/core/store/SettingsManager;->getSplashWallpaperUriSync(Landroid/content/Context;)Ljava/lang/String;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getSponsorBlockEnabled(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
-SPLcom/android/purebilibili/core/store/SettingsManager;->getStartupAnimationStyleSync(Landroid/content/Context;)Lcom/android/purebilibili/core/store/StartupAnimationStyle;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getStopPlaybackOnExit(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getStopPlaybackOnExitSync(Landroid/content/Context;)Z
 SPLcom/android/purebilibili/core/store/SettingsManager;->healPlaybackCompletionSharedPreferences(Landroid/content/Context;Lcom/android/purebilibili/core/store/PlaybackCompletionBehavior;)V
@@ -123461,15 +123452,6 @@ SPLcom/android/purebilibili/core/store/SkeletonSettingsStore;->getBreathingKey$a
 SPLcom/android/purebilibili/core/store/SplashWallpaperHistoryPolicyKt;->decodeSplashWallpaperHistory(Ljava/lang/String;)Ljava/util/List;
 SPLcom/android/purebilibili/core/store/SplashWallpaperScalePolicyKt;->resolveSplashWallpaperScale(ZFF)F
 SPLcom/android/purebilibili/core/store/SplashWallpaperScalePolicyKt;->sanitizeSplashWallpaperScale(F)F
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle$Companion;-><init>()V
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle$Companion;->fromValue(Ljava/lang/String;)Lcom/android/purebilibili/core/store/StartupAnimationStyle;
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle;->$values()[Lcom/android/purebilibili/core/store/StartupAnimationStyle;
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle;-><clinit>()V
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle;-><init>(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)V
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle;->getEntries()Lkotlin/enums/EnumEntries;
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle;->getValue()Ljava/lang/String;
-SPLcom/android/purebilibili/core/store/StartupAnimationStyleKt;->shouldShowMaidStartup(ZZZLcom/android/purebilibili/core/store/StartupAnimationStyle;)Z
 SPLcom/android/purebilibili/core/store/StringShareablePreferenceDefinition;-><init>(Landroidx/datastore/preferences/core/Preferences$Key;Lcom/android/purebilibili/feature/settings/share/SettingsShareSection;)V
 SPLcom/android/purebilibili/core/store/StringShareablePreferenceDefinition;->getEntryDefinition()Lcom/android/purebilibili/feature/settings/share/SettingsShareEntryDefinition;
 SPLcom/android/purebilibili/core/store/StringShareablePreferenceDefinition;->write(Landroidx/datastore/preferences/core/MutablePreferences;Lkotlinx/serialization/json/JsonElement;)Z
@@ -124096,9 +124078,6 @@ SPLcom/android/purebilibili/core/ui/AppWindowSystemUiController;-><clinit>()V
 SPLcom/android/purebilibili/core/ui/AppWindowSystemUiController;-><init>()V
 SPLcom/android/purebilibili/core/ui/AppWindowSystemUiController;->configureEdgeToEdgeHost(Landroid/app/Activity;)V
 SPLcom/android/purebilibili/core/ui/AppWindowSystemUiController;->ensureEdgeToEdge(Landroid/view/Window;)V
-SPLcom/android/purebilibili/core/ui/BlueSnowMaidAnimationKt$$ExternalSyntheticLambda0;-><init>()V
-SPLcom/android/purebilibili/core/ui/BlueSnowMaidAnimationKt;-><clinit>()V
-SPLcom/android/purebilibili/core/ui/BlueSnowMaidAnimationKt;->getLocalMaidLottieAnimationEnabled()Landroidx/compose/runtime/ProvidableCompositionLocal;
 SPLcom/android/purebilibili/core/ui/BrandSuccessFeedbackHostKt$$ExternalSyntheticLambda1;-><init>(Landroidx/compose/foundation/layout/BoxScope;ZFFII)V
 SPLcom/android/purebilibili/core/ui/BrandSuccessFeedbackHostKt$BrandSuccessFeedbackHost$1$1$1$1;-><init>(Landroidx/compose/runtime/MutableState;Lkotlin/coroutines/Continuation;)V
 SPLcom/android/purebilibili/core/ui/BrandSuccessFeedbackHostKt$BrandSuccessFeedbackHost$1$1$1;-><init>(Landroidx/compose/runtime/MutableState;Lkotlin/coroutines/Continuation;)V
@@ -124167,8 +124146,6 @@ SPLcom/android/purebilibili/core/ui/LiquidSwitchThumbMode;->$values()[Lcom/andro
 SPLcom/android/purebilibili/core/ui/LiquidSwitchThumbMode;-><clinit>()V
 SPLcom/android/purebilibili/core/ui/LiquidSwitchThumbMode;-><init>(Ljava/lang/String;ILjava/lang/String;)V
 SPLcom/android/purebilibili/core/ui/LiquidSwitchThumbMode;->getEntries()Lkotlin/enums/EnumEntries;
-SPLcom/android/purebilibili/core/ui/MaidLottieAnimationSettingsHostKt$$ExternalSyntheticLambda0;-><init>(Lkotlin/jvm/functions/Function2;I)V
-SPLcom/android/purebilibili/core/ui/MaidLottieAnimationSettingsHostKt;->MaidLottieAnimationSettingsHost(Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
 SPLcom/android/purebilibili/core/ui/PredictiveBackPolicyKt$$ExternalSyntheticLambda0;-><init>()V
 SPLcom/android/purebilibili/core/ui/PredictiveBackPolicyKt;-><clinit>()V
 SPLcom/android/purebilibili/core/ui/PredictiveBackPolicyKt;->getLocalPredictiveBackGestureEnabled()Landroidx/compose/runtime/ProvidableCompositionLocal;

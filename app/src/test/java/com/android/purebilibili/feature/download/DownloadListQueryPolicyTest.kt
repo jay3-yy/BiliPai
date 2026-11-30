@@ -221,4 +221,94 @@ class DownloadListQueryPolicyTest {
         assertEquals(3, ungrouped.size)
         assertTrue(ungrouped.all { it is DownloadListEntry.Single })
     }
+
+    @Test
+    fun groupsCollectionEpisodesAcrossDifferentBvidsAndFiltersEntries() {
+        val ep2 = sampleTask(
+            bvid = "BV_EP2",
+            cid = 2L,
+            title = "第二章 实战",
+            episodeLabel = "第二章 实战",
+            groupTitle = "Kotlin 全套合集",
+            episodeSortIndex = 2,
+            status = DownloadStatus.DOWNLOADING,
+            createdAt = 200L,
+        ).copy(groupKey = "ugc:999")
+        val ep1 = sampleTask(
+            bvid = "BV_EP1",
+            cid = 1L,
+            title = "第一章 基础",
+            episodeLabel = "第一章 基础",
+            groupTitle = "Kotlin 全套合集",
+            episodeSortIndex = 1,
+            status = DownloadStatus.COMPLETED,
+            createdAt = 100L,
+        ).copy(groupKey = "ugc:999")
+        val audioSolo = sampleTask(
+            bvid = "BV_EP1",
+            cid = 1L,
+            title = "第一章 音频",
+            isAudioOnly = true,
+            status = DownloadStatus.COMPLETED,
+            createdAt = 150L,
+        ).copy(groupKey = "ugc:999:audio")
+
+        val entries = buildDownloadListEntries(listOf(ep2, audioSolo, ep1), groupMultiPart = true)
+        assertEquals(2, entries.size)
+        val collectionGroup = entries[0] as DownloadListEntry.MultiPartGroup
+        assertEquals("ugc:999", collectionGroup.groupKey)
+        assertEquals("Kotlin 全套合集", collectionGroup.groupTitle)
+        assertEquals("合集", collectionGroup.groupTypeBadge)
+        assertTrue(collectionGroup.isCollectionGroup)
+        assertEquals(listOf("BV_EP1", "BV_EP2"), collectionGroup.tasks.map { it.bvid })
+
+        assertEquals(1, filterDownloadListEntries(entries, DownloadListFilterMode.GROUPS).size)
+        assertEquals(1, filterDownloadListEntries(entries, DownloadListFilterMode.IN_PROGRESS).size)
+        assertEquals(1, filterDownloadListEntries(entries, DownloadListFilterMode.AUDIO_ONLY).size)
+    }
+
+    @Test
+    fun groupFilterRetainsMatchingPartWhenGroupingIsDisabledAndSiblingIsOutsideSearch() {
+        val first = sampleTask(bvid = "BVparts", cid = 1L, title = "导论")
+        val second = sampleTask(bvid = first.bvid, cid = 2L, title = "进阶")
+        val single = sampleTask(bvid = "BVsingle", title = "独立稿件")
+        val entries = buildDownloadListEntries(listOf(first, single), groupMultiPart = false)
+
+        val filtered = filterDownloadListEntries(
+            entries,
+            DownloadListFilterMode.GROUPS,
+            allTasks = listOf(first, second, single),
+        )
+
+        assertEquals(listOf(DownloadListEntry.Single(first)), filtered)
+    }
+
+    @Test
+    fun resolveMostRecentOfflineResumeTask_prefersMostRecentlyPlayedPlayableTask() {
+        val olderWatched = sampleTask(
+            bvid = "BV_OLD",
+            cid = 1L,
+            title = "旧视频",
+            status = DownloadStatus.COMPLETED,
+        ).copy(lastPlaybackPositionMs = 90_000L, lastPlayedAt = 100L)
+        val recentWatched = sampleTask(
+            bvid = "BV_NEW",
+            cid = 2L,
+            title = "刚看一半",
+            status = DownloadStatus.COMPLETED,
+        ).copy(lastPlaybackPositionMs = 20_000L, lastPlayedAt = 500L)
+        val barelyStarted = sampleTask(
+            bvid = "BV_SHORT",
+            cid = 3L,
+            title = "刚点开",
+            status = DownloadStatus.COMPLETED,
+        ).copy(lastPlaybackPositionMs = 1_500L, lastPlayedAt = 999L)
+
+        val picked = resolveMostRecentOfflineResumeTask(
+            tasks = listOf(olderWatched, barelyStarted, recentWatched),
+            isPlayable = { true },
+        )
+
+        assertEquals("BV_NEW", picked?.bvid)
+    }
 }

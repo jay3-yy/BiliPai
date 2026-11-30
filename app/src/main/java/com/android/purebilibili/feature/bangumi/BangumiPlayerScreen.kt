@@ -10,8 +10,18 @@ import com.android.purebilibili.core.player.withDynamicScheduling
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.feature.video.player.basicPlayerKeyboardShortcuts
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.AppModalBottomSheet
+import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.appElasticPress
+import com.android.purebilibili.core.ui.rememberAppCollectionIcon
+import com.android.purebilibili.core.ui.rememberAppDownloadIcon
+import com.android.purebilibili.feature.download.BatchDownloadCandidate
+import com.android.purebilibili.feature.download.buildBangumiBatchDownloadCandidates
+import com.android.purebilibili.feature.download.BatchDownloadDialog
+import com.android.purebilibili.feature.download.DownloadManager
+import com.android.purebilibili.feature.download.DownloadQualityDialog
+import androidx.compose.foundation.clickable
 
 
 import com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackSessions
@@ -162,6 +172,9 @@ fun BangumiPlayerScreen(
     val configuration = LocalConfiguration.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val coinDialogVisible by viewModel.coinDialogVisible.collectAsStateWithLifecycle()
+    var showCourseDownloadMenu by remember { mutableStateOf(false) }
+    var showCourseQualityDialog by remember { mutableStateOf(false) }
+    var showCourseBatchDialog by remember { mutableStateOf(false) }
     val favoriteFolders by viewModel.favoriteFolders.collectAsStateWithLifecycle()
     val completionKeepsakePrompt by viewModel.completionKeepsakePrompt.collectAsStateWithLifecycle()
     val userCoinBalance by viewModel.userCoinBalance.collectAsStateWithLifecycle()
@@ -1409,6 +1422,19 @@ fun BangumiPlayerScreen(
                     }
 
                     is BangumiPlayerState.Success -> {
+                        val epTasks by DownloadManager.tasks.collectAsStateWithLifecycle()
+                        val epBvid = state.currentEpisode.bvid.ifBlank { "ep${state.currentEpisode.id}" }
+                        val currentEpDownloadTask = epTasks.values.firstOrNull { task ->
+                            !task.isAudioOnly &&
+                                !task.isFailed &&
+                                task.bvid == epBvid &&
+                                task.cid == state.currentEpisode.cid
+                        }
+                        val currentEpisodeDownloadProgress = when {
+                            currentEpDownloadTask == null -> -1f
+                            currentEpDownloadTask.isComplete -> 1f
+                            else -> currentEpDownloadTask.progress.coerceIn(0f, 0.99f)
+                        }
                         BangumiPlayerContent(
                             detail = state.seasonDetail,
                             currentEpisode = state.currentEpisode,
@@ -1421,7 +1447,8 @@ fun BangumiPlayerScreen(
                             onFollowStatusSelect = { viewModel.updateFollowStatus(it) },
                             onUserClick = onUserClick,
                             onCommentUrlClick = onOpenBilibiliLink,
-                            onDownloadClick = { viewModel.downloadCurrentEpisode(context) },
+                            onDownloadClick = { showCourseDownloadMenu = true },
+                            currentEpisodeDownloadProgress = currentEpisodeDownloadProgress,
                             isLiked = state.isLiked,
                             likeStatusKnown = state.likeStatusKnown,
                             coinCount = state.coinCount,
@@ -1745,6 +1772,160 @@ fun BangumiPlayerScreen(
             viewModel.doCoin(count, alsoLike)
         }
     )
+
+    if (showCourseDownloadMenu && successState != null) {
+        val isCourseContent = successState.seasonDetail.seasonType == 10
+        val episodes = remember(successState.seasonDetail) {
+            bangumiAllEpisodes(successState.seasonDetail)
+        }
+        AppModalBottomSheet(
+            onDismissRequest = { showCourseDownloadMenu = false },
+            useWindowPredictiveBack = true,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 28.dp),
+            ) {
+                AppText(
+                    text = "缓存选项",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            showCourseDownloadMenu = false
+                            showCourseQualityDialog = true
+                        }
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppIcon(
+                        imageVector = rememberAppDownloadIcon(),
+                        contentDescription = null,
+                        tint = AppContentColors.accent(),
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        AppText(
+                            text = "缓存当前集",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = AppContentColors.primaryText(),
+                        )
+                        AppText(
+                            text = if (isCourseContent) {
+                                "选择画质、弹幕和字幕缓存当前课程"
+                            } else {
+                                "选择画质、弹幕和字幕缓存当前剧集"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppContentColors.secondaryText(),
+                        )
+                    }
+                }
+                if (episodes.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showCourseDownloadMenu = false
+                                showCourseBatchDialog = true
+                            }
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIcon(
+                            imageVector = rememberAppCollectionIcon(),
+                            contentDescription = null,
+                            tint = AppContentColors.accent(),
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column {
+                            AppText(
+                                text = if (isCourseContent) "批量缓存课程" else "批量缓存剧集",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = AppContentColors.primaryText(),
+                            )
+                            AppText(
+                                text = if (isCourseContent) {
+                                    "选择多个课时（共 ${episodes.size} 集）统一加入下载"
+                                } else {
+                                    "选择多个剧集（共 ${episodes.size} 集）统一加入下载"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCourseQualityDialog && successState != null) {
+        val qualityOptions = remember(successState.acceptQuality, successState.acceptDescription) {
+            successState.acceptQuality
+                .zip(successState.acceptDescription)
+                .distinctBy { it.first }
+                .sortedByDescending { it.first }
+                .ifEmpty { listOf(successState.quality to "${successState.quality}P") }
+        }
+        DownloadQualityDialog(
+            title = successState.currentEpisode.title.ifBlank { successState.seasonDetail.title },
+            qualityOptions = qualityOptions,
+            currentQuality = successState.quality,
+            vipQualityIds = emptySet(),
+            onQualitySelected = { quality, options ->
+                viewModel.downloadEpisodeWithQuality(quality, options)
+                showCourseQualityDialog = false
+            },
+            onDismiss = { showCourseQualityDialog = false },
+        )
+    }
+
+    if (showCourseBatchDialog && successState != null) {
+        val detail = successState.seasonDetail
+        val episodes = remember(detail) {
+            bangumiAllEpisodes(detail)
+        }
+        val candidates = remember(detail, episodes, successState.currentEpisode.id) {
+            buildBangumiBatchDownloadCandidates(
+                detail = detail,
+                episodes = episodes,
+                isCourse = detail.seasonType == 10,
+                selectedEpisodeId = successState.currentEpisode.id,
+            )
+        }
+        val qualityOptions = remember(successState.acceptQuality, successState.acceptDescription) {
+            successState.acceptQuality
+                .zip(successState.acceptDescription)
+                .distinctBy { it.first }
+                .sortedByDescending { it.first }
+                .ifEmpty { listOf(successState.quality to "${successState.quality}P") }
+        }
+        val downloadTasks by DownloadManager.tasks.collectAsStateWithLifecycle()
+        val downloadedIds = remember(downloadTasks) {
+            downloadTasks.values
+                .filter { !it.isFailed && !it.isAudioOnly }
+                .map { "${it.bvid}#${it.cid}" }
+                .toSet()
+        }
+        BatchDownloadDialog(
+            title = detail.title,
+            candidates = candidates,
+            qualityOptions = qualityOptions,
+            currentQuality = successState.quality,
+            downloadedIds = downloadedIds,
+            onConfirm = { quality, options, selected ->
+                viewModel.downloadEpisodesBatch(quality, options, selected)
+                showCourseBatchDialog = false
+            },
+            onDismiss = { showCourseBatchDialog = false },
+        )
+    }
 }
 
 /**

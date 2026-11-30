@@ -3908,6 +3908,12 @@ private fun VideoPageItem(
             }
         }
 
+    com.android.purebilibili.feature.video.ui.components.PlaybackHttp3Notice(
+        enabled = isCurrentPage && isPlaying && isPortraitPlaybackAllowed && !isInPipMode &&
+            !entryTransitionInProgress && !controlsOverlayOpen && !portraitCleanScreen,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 88.dp),
+    )
+
     val favoriteFolderMenuAnchor = com.android.purebilibili.feature.video.ui.components.rememberFavoriteFolderMenuAnchor()
     PortraitVideoEngagementUi(
         session = pageEngagementSession,
@@ -4708,8 +4714,9 @@ private fun VideoPageItem(
                 },
             )
         }
-        com.android.purebilibili.core.ui.components.AppSnackbarHost(
+        com.android.purebilibili.feature.video.ui.section.PlayerFeedbackSnackbarHost(
             hostState = portraitSnackbarHostState,
+            hintAlpha = longPressSpeedHintAlpha,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()

@@ -401,15 +401,15 @@ class VideoDomainViewModelTest {
         val viewModel = VideoEngagementViewModel(actions = FakeEngagementActions())
         viewModel.bindSubject(subject("BV1", 1L), VideoEngagementSeed(likeStatusKnown = true, followStatusKnown = true))
         viewModel.showShareFeedback("BV1")
-        val oldId = viewModel.uiState.value.maidActionId
+        val oldId = viewModel.uiState.value.actionIndicatorId
         viewModel.bindSubject(subject("BV2", 2L), VideoEngagementSeed(likeStatusKnown = true, followStatusKnown = true))
         viewModel.showShareFeedback("BV1")
-        assertEquals(null, viewModel.uiState.value.maidAction)
+        assertEquals(null, viewModel.uiState.value.actionIndicator)
         viewModel.showShareFeedback("BV2")
-        viewModel.dismissMaidAction(oldId)
-        assertEquals(VideoMaidAction.SHARE, viewModel.uiState.value.maidAction)
-        viewModel.dismissMaidAction(viewModel.uiState.value.maidActionId)
-        assertEquals(null, viewModel.uiState.value.maidAction)
+        viewModel.dismissActionIndicator(oldId)
+        assertEquals(VideoActionIndicator.SHARE, viewModel.uiState.value.actionIndicator)
+        viewModel.dismissActionIndicator(viewModel.uiState.value.actionIndicatorId)
+        assertEquals(null, viewModel.uiState.value.actionIndicator)
     }
 
     @Test
@@ -421,10 +421,10 @@ class VideoDomainViewModelTest {
         viewModel.toggleDislike()
         runCurrent()
         assertFalse(viewModel.uiState.value.isDisliked)
-        assertEquals(null, viewModel.uiState.value.maidAction)
+        assertEquals(null, viewModel.uiState.value.actionIndicator)
         viewModel.doCoin(1, false)
         runCurrent()
-        assertEquals(null, viewModel.uiState.value.maidAction)
+        assertEquals(null, viewModel.uiState.value.actionIndicator)
         assertEquals(0, viewModel.uiState.value.coinCount)
         assertTrue(events.none { it is VideoEngagementEvent.CoinSucceeded })
         eventJob.cancel()
@@ -442,7 +442,7 @@ class VideoDomainViewModelTest {
         viewModel.doCoin(1, true)
         runCurrent()
         assertFalse(viewModel.uiState.value.likeBurstVisible)
-        assertEquals(VideoMaidAction.COIN, viewModel.uiState.value.maidAction)
+        assertEquals(VideoActionIndicator.COIN, viewModel.uiState.value.actionIndicator)
         assertTrue(viewModel.uiState.value.isLiked)
         val coinEvents = events.filterIsInstance<VideoEngagementEvent.CoinSucceeded>()
         assertEquals(1, coinEvents.size)

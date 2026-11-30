@@ -69,6 +69,7 @@ import com.android.purebilibili.core.ui.components.AppPreferenceSectionTitle
 import com.android.purebilibili.core.ui.animation.EntranceGroup
 import com.android.purebilibili.core.ui.animation.entrance
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
+import com.android.purebilibili.feature.download.DownloadManager
 import com.android.purebilibili.feature.dynamic.defaultDynamicTabVisibleIds
 import com.android.purebilibili.feature.dynamic.resolveDynamicVisibleTabIdsAfterToggle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -268,16 +269,14 @@ fun SettingsScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
 
-        val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, takeFlags)
-        }
-
         scope.launch {
-            SettingsManager.setDownloadExportTreeUri(context, uri.toString())
-            SettingsManager.setDownloadPath(context, null)
+            val message = if (DownloadManager.configureExportDirectory(context, uri)) {
+                R.string.settings_download_folder_set
+            } else {
+                R.string.settings_download_folder_permission_failed
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
-        Toast.makeText(context, context.getString(R.string.settings_download_folder_set), Toast.LENGTH_SHORT).show()
     }
     val imageSaveFolderPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()

@@ -30,6 +30,7 @@ class PlayerInteractionSettingsMappingPolicyTest {
             floatPreferencesKey("long_press_speed") to 4.6f,
             stringPreferencesKey("playback_speed_options") to "1,1.5,2",
             booleanPreferencesKey("long_press_speed_lock_enabled") to true,
+            booleanPreferencesKey("long_press_speed_lock_feedback_enabled") to false,
             booleanPreferencesKey("long_press_speed_lock_hint_shown") to true,
             floatPreferencesKey("subtitle_vertical_offset_fraction") to -0.42f,
             booleanPreferencesKey("subtitle_position_locked") to false,
@@ -49,6 +50,7 @@ class PlayerInteractionSettingsMappingPolicyTest {
         assertEquals(TabletCommentPanelWidthPreset.ULTRA_WIDE, result.tabletCommentPanelWidthPreset)
         assertEquals(4.6f, result.longPressSpeed)
         assertTrue(result.longPressSpeedLockEnabled)
+        assertFalse(result.longPressSpeedLockFeedbackEnabled)
         assertTrue(result.longPressSpeedLockHintShown)
         assertEquals(-0.30f, result.subtitleVerticalOffsetFraction)
         assertFalse(result.subtitlePositionLocked)

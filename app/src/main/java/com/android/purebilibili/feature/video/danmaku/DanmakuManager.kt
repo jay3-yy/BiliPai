@@ -104,6 +104,8 @@ class DanmakuManager private constructor(
         private const val WEB_MASK_LOOK_BEHIND_MS = 10_000L
         private const val WEB_MASK_LOOK_AHEAD_MS = 30_000L
         private const val WEB_MASK_REFRESH_GUARD_MS = 5_000L
+        private const val WEB_MASK_NOTICE_KEY = "web_mask_applied_shown"
+        @Volatile private var webMaskNoticeShown = false
         private const val SPECIAL_LOOK_AHEAD_MS = 3_000L
         private const val SPECIAL_REFRESH_GUARD_MS = 1_500L
         private const val SEGMENT_RETRY_INTERVAL_MS = 15_000L
@@ -2560,13 +2562,31 @@ class DanmakuManager private constructor(
         }
     }
 
+    private suspend fun showWebMaskAppliedNotice() {
+        if (webMaskNoticeShown) return
+        val preferences = withContext(Dispatchers.IO) {
+            context.getSharedPreferences("playback_notices", Context.MODE_PRIVATE).also {
+                if (it.getBoolean(WEB_MASK_NOTICE_KEY, false)) webMaskNoticeShown = true
+            }
+        }
+        withContext(Dispatchers.Main.immediate) {
+            if (webMaskNoticeShown || !config.smartOcclusionEnabled ||
+                !isRenderingEnabled || BackgroundManager.isInBackground
+            ) return@withContext
+
+            // 播放器会话共用提示记录，在主线程领取提示，避免多个会话同时弹出。
+            webMaskNoticeShown = true
+            preferences.edit().putBoolean(WEB_MASK_NOTICE_KEY, true).apply()
+            showMaskStatusToast("智能弹幕遮罩已生效")
+        }
+    }
+
     private fun requestWebMask(showStatus: Boolean = false) {
         if (!config.smartOcclusionEnabled || BackgroundManager.isInBackground) return
         val cid = cachedCid
         val bvid = cachedBvid
         if (webMaskSource != null || cid <= 0L || bvid.isBlank() || !config.isEnabled) {
             if (webMaskSource != null) requestWebMaskWindow(player?.currentPosition ?: 0L)
-            if (showStatus) showMaskStatusToast("已开启智能弹幕遮罩")
             return
         }
         // One metadata lookup per playback session until a new video, toggle or cache trim.
@@ -2596,7 +2616,6 @@ class DanmakuManager private constructor(
             webMaskSource = WebMaskSource(bytes, index, maskInfo.fps)
             applyConfigToController("webmask_ready")
             requestWebMaskWindow(player?.currentPosition ?: 0L)
-            if (showStatus) showMaskStatusToast("已开启智能弹幕遮罩")
         }
     }
 
@@ -2640,10 +2659,12 @@ class DanmakuManager private constructor(
                 }
             }
             // This job is cancelled when its video, render target or seek window changes.
-            controller?.replaceMaskFrames(
+            val target = controller ?: return@launch
+            target.replaceMaskFrames(
                 frames,
                 resolveDanmakuDataReadyPositionMs(player?.currentPosition, position)
             )
+            if (frames.isNotEmpty()) showWebMaskAppliedNotice()
         }
     }
 

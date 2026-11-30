@@ -379,8 +379,6 @@
     <string name="animation_haptic_summary">切换页面或完成操作时轻微振动</string>
     <string name="animation_tap_copy_summary">点按正文文字即可复制</string>
     <string name="animation_reduced_motion_notice">系统已开启「减弱动效」，入场动画已自动关闭。</string>
-    <string name="animation_section_maid">蓝雪女仆</string>
-    <string name="animation_maid_summary">关闭后隐藏女仆动画和静态图</string>
     <string name="animation_card_entrance_summary">打开首页时卡片依次淡入</string>
     <string name="animation_card_transition_summary">从来源卡片或按钮连续展开和返回</string>
     <string name="animation_card_removal_dissolve_title">卡片移除粒子消散</string>
@@ -452,7 +450,6 @@
     <string name="animation_title_drag_feedback">全局拖拽反馈</string>
     <string name="animation_title_haptic">触感反馈</string>
     <string name="animation_title_tap_copy">点按文字复制</string>
-    <string name="animation_title_maid">蓝雪女仆动画</string>
     <string name="animation_title_card_entrance">首页卡片淡入</string>
     <string name="animation_title_card_transition">一镜到底动画</string>
     <string name="animation_title_live_transition">用当前画面过渡</string>
@@ -526,6 +523,7 @@
     <string name="settings_build_source_local">本地构建</string>
     <string name="settings_build_fingerprint_unavailable">未读取</string>
     <string name="settings_download_folder_set">已设置导出目录</string>
+    <string name="settings_download_folder_permission_failed">无法保存导出目录授权，请选择可写入的目录</string>
     <string name="settings_image_folder_set">已设置图片保存目录</string>
     <string name="settings_update_checking">检查中…</string>
     <string name="settings_update_failed">检查失败</string>
@@ -822,9 +820,7 @@
     <string name="appearance_splash_no_visible">暂无可见壁纸，请先进入“选择开屏壁纸”加载列表</string>
     <string name="appearance_splash_remaining_count">还有 %1$d 张</string>
     <string name="appearance_splash_animation_title">开屏图标动画</string>
-    <string name="appearance_splash_animation_summary">关闭后不播放图标飞出或蓝雪女仆动画</string>
-    <string name="appearance_startup_animation_style_title">启动动画样式</string>
-    <string name="appearance_startup_animation_style_summary">蓝雪女仆与自定义启动壁纸可同时展示</string>
+    <string name="appearance_splash_animation_summary">关闭后不播放启动图标飞出动画</string>
     <string name="appearance_splash_choose_wallpaper">选择开屏壁纸</string>
     <string name="appearance_splash_wallpaper_set_summary">已设置壁纸，可从官方库或相册更换</string>
     <string name="appearance_splash_wallpaper_empty_summary">从官方壁纸库或相册选择</string>
@@ -832,8 +828,6 @@
     <string name="appearance_search_splash_random_title">随机开屏壁纸</string>
 
     <!-- Startup animation choices -->
-    <string name="appearance_startup_animation_icon_flyout">原图标飞出</string>
-    <string name="appearance_startup_animation_maid">蓝雪女仆</string>
 
     <!-- Home layout settings -->
     <string name="home_settings_section_list">首页与列表</string>
@@ -1172,4 +1166,6 @@
     <string name="watchlater_bangumi_widget_tab_bangumi">今日追番</string>
     <string name="watchlater_bangumi_widget_refresh">刷新小组件</string>
     <string name="watchlater_bangumi_widget_loading">正在读取列表…</string>
+    <string name="playback_http3_notice">HTTP/3 已生效</string>
+    <string name="about_honeycomb_show_developer_details">显示开发者资料</string>
 </resources>

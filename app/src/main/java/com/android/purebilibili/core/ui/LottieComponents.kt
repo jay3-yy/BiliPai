@@ -4,14 +4,12 @@ package com.android.purebilibili.core.ui
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppButton
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -141,40 +139,19 @@ fun CutePersonLoadingIndicator(
     )
 }
 
-/** Local brand empty feedback. Tapping the character explicitly replays one cycle. */
 @Composable
 fun EmptyState(
     message: String = "暂无内容",
     modifier: Modifier = Modifier,
     actionText: String? = null,
     onAction: (() -> Unit)? = null,
-    enableEasterEgg: Boolean = true,
     subtitle: String? = null,
-    animation: MaidAnimation = MaidAnimation.EMPTY,
-    isVisible: Boolean = true
 ) {
-    var replayKey by remember(animation, message) { mutableIntStateOf(0) }
-    var easterEggMessage by remember(message) { mutableStateOf<String?>(null) }
-    MaidStateViewport(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(AppSpacingTokens.DoubleExtraLarge)
+    ContentStateViewport(
+        modifier = modifier.fillMaxWidth().padding(AppSpacingTokens.DoubleExtraLarge)
     ) {
-        BlueSnowMaidAnimation(
-            animation = animation,
-            isVisible = isVisible,
-            replayKey = replayKey,
-            modifier = Modifier.size(maidStateIllustrationSize()).clickable(
-                role = Role.Button,
-                onClickLabel = "重播蓝雪女仆动画"
-            ) {
-                replayKey++
-                if (enableEasterEgg && replayKey % 3 == 0) easterEggMessage = "别戳我啦～ 😆"
-            }
-        )
-        Spacer(modifier = Modifier.height(AppSpacingTokens.Large))
         AppText(
-            text = easterEggMessage ?: message,
+            text = message,
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -197,76 +174,20 @@ fun EmptyState(
     }
 }
 
-/**
- *  错误状态组件
- *  支持点击彩蛋：连续点击会显示鼓励消息
- */
 @Composable
 fun ErrorState(
     message: String = "加载失败",
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
-    //  [彩蛋] 是否启用点击彩蛋
-    enableEasterEgg: Boolean = true,
-    isVisible: Boolean = true
 ) {
-    var replayKey by remember(message) { mutableIntStateOf(0) }
-    //  点击计数器触发彩蛋
-    var clickCount by remember { mutableIntStateOf(0) }
-    var showEncouragement by remember { mutableStateOf(false) }
-    
-    //  鼓励消息列表
-    val encouragements = remember {
-        listOf(
-            "别灰心！再试一次～ 💪",
-            "网络可能在打盹... 😴",
-            "加载失败也要保持微笑！😊",
-            "休息一下再试试？☕",
-            "服务器正在努力中... 🏃",
-            "别担心，问题不大！👌"
-        )
-    }
-    
-    val displayMessage = if (showEncouragement) {
-        encouragements.random()
-    } else message
-    
-    MaidStateViewport(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(AppSpacingTokens.DoubleExtraLarge)
-            .then(
-                if (enableEasterEgg) {
-                    Modifier.clickable {
-                        clickCount++
-                        if (clickCount >= 3) {
-                            showEncouragement = true
-                        }
-                        if (clickCount >= 5) {
-                            clickCount = 0
-                            showEncouragement = false
-                        }
-                    }
-                } else Modifier
-            )
+    ContentStateViewport(
+        modifier = modifier.fillMaxWidth().padding(AppSpacingTokens.DoubleExtraLarge)
     ) {
-        BlueSnowMaidAnimation(
-            animation = MaidAnimation.RETRY,
-            isVisible = isVisible,
-            replayKey = replayKey,
-            modifier = Modifier.size(maidStateIllustrationSize()).clickable(
-                role = Role.Button,
-                onClickLabel = "重播蓝雪女仆动画"
-            ) { replayKey++ }
-        )
-        Spacer(modifier = Modifier.height(AppSpacingTokens.Large))
         AppText(
-            text = displayMessage,
+            text = message,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (showEncouragement)
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-            else
-                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (onRetry != null) {
             Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
@@ -315,16 +236,4 @@ fun SuccessAnimation(
         progress = { progressState.value },
         modifier = modifier.size(size).then(animationGate.modifier)
     )
-}
-
-
-/** Content states can be prominent; short windows keep room for copy and retry controls. */
-@Composable
-internal fun maidStateIllustrationSize(): Dp {
-    val window = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.windowSizeClass
-    return when {
-        window.heightDp < 480.dp -> 128.dp
-        window.widthDp >= 600.dp -> 220.dp
-        else -> 200.dp
-    }
 }

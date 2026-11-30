@@ -20,7 +20,8 @@ enum class DownloadStatus {
 @Immutable
 @Serializable
 data class DownloadOptions(
-    val includeDanmaku: Boolean = true
+    val includeDanmaku: Boolean = true,
+    val includeSubtitle: Boolean = true,
 )
 
 @Serializable
@@ -28,7 +29,8 @@ enum class DownloadAssetKind {
     VIDEO,
     AUDIO,
     COVER,
-    DANMAKU
+    DANMAKU,
+    SUBTITLE,
 }
 
 @Serializable
@@ -89,13 +91,17 @@ data class DownloadTask(
     val localCoverPath: String? = null, // 🖼️ [新增] 本地缓存的封面路径
     val customSaveDir: String? = null,   // 📂 [新增] 自定义保存目录（单视频独立路径）
     val exportedFileUri: String? = null, // 📁 [新增] 导出到用户授权目录后的 URI
+    val exportedSubtitleUris: List<String> = emptyList(), // 💬 [新增] 同步导出的外挂字幕 URI
     val isAudioOnly: Boolean = false,    // 🎵 [新增] 仅下载音频
     val isVerticalVideo: Boolean = false,
     val lastPlaybackPositionMs: Long = 0L,
+    val lastPlayedAt: Long = 0L,
     val options: DownloadOptions = DownloadOptions(),
     val assets: List<DownloadAssetState> = emptyList(),
     val localDanmakuSegmentPaths: List<String> = emptyList(),
     val localDanmakuMetadataPath: String? = null,
+    val localSubtitlePaths: List<String> = emptyList(),
+    val localSubtitleManifestPath: String? = null,
     val workToken: String? = null,
     val pgcEpisodeId: Long = 0L,
     val pgcSeasonId: Long = 0L,
@@ -106,6 +112,7 @@ data class DownloadTask(
     val audioBackupUrls: List<String> = emptyList(),
     val automaticRetries: Int = 0,
     val retryNotBeforeMs: Long = 0L,
+    val queuePriority: Long = 0L,
 ) {
     val id: String get() = if (isAudioOnly) "${bvid}_${cid}_audio" else "${bvid}_${cid}_$quality"
     

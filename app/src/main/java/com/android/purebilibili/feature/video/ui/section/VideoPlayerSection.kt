@@ -1071,6 +1071,8 @@ private fun VideoPlayerSectionContent(
             initialValue = com.android.purebilibili.core.store.PlayerInteractionSettings(
                 longPressSpeedLockEnabled = com.android.purebilibili.core.store.SettingsManager
                     .getLongPressSpeedLockEnabledSync(context),
+                longPressSpeedLockFeedbackEnabled = com.android.purebilibili.core.store.SettingsManager
+                    .getLongPressSpeedLockFeedbackEnabledSync(context),
                 longPressSpeedLockHintShown = com.android.purebilibili.core.store.SettingsManager
                     .getLongPressSpeedLockHintShownSync(context),
                 longPressSpeedHintCloseEnabled = com.android.purebilibili.core.store.SettingsManager
@@ -1144,6 +1146,8 @@ private fun VideoPlayerSectionContent(
     //  [新增] 长按倍速设置和状态
     val longPressSpeed = playerInteractionSettings.longPressSpeed
     val longPressSpeedLockEnabled = playerInteractionSettings.longPressSpeedLockEnabled
+    val longPressSpeedLockFeedbackEnabled = playerInteractionSettings.longPressSpeedLockFeedbackEnabled
+    val currentLongPressSpeedLockFeedbackEnabled by rememberUpdatedState(longPressSpeedLockFeedbackEnabled)
     val longPressSpeedHintCloseEnabled = playerInteractionSettings.longPressSpeedHintCloseEnabled
     val longPressSpeedHintHidden = playerInteractionSettings.longPressSpeedHintHidden
     val twoFingerVerticalSpeedEnabled = playerInteractionSettings.twoFingerVerticalSpeedEnabled
@@ -2201,7 +2205,9 @@ private fun VideoPlayerSectionContent(
         longPressSpeedStartX = -1f
         longPressSpeedStartY = -1f
         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-        showPlayerFeedback("已解除倍速锁定")
+        if (currentLongPressSpeedLockFeedbackEnabled) {
+            showPlayerFeedback("已解除倍速锁定")
+        }
         com.android.purebilibili.core.util.Logger.d("VideoPlayerSection") {
             "🔓 LongPress unlocked: speed ${originalPlaybackParameters.speed}x"
         }
@@ -2872,7 +2878,9 @@ private fun VideoPlayerSectionContent(
                                         applyLongPressPlaybackParameters(originalPlaybackParameters.withSpeed(speed))
                                     }
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                    showPlayerFeedback("已锁定 ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}")
+                                    if (currentLongPressSpeedLockFeedbackEnabled) {
+                                        showPlayerFeedback("已锁定 ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}")
+                                    }
                                 }
                                 change.consume()
                                 return@detectEdgeSafeDragGestures
@@ -3217,7 +3225,9 @@ private fun VideoPlayerSectionContent(
                                 applyLongPressPlaybackParameters(originalPlaybackParameters.withSpeed(speed))
                             }
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                            showPlayerFeedback("已锁定 ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}")
+                            if (currentLongPressSpeedLockFeedbackEnabled) {
+                                showPlayerFeedback("已锁定 ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}")
+                            }
                         }
                         change.consume()
                     }
@@ -6030,8 +6040,9 @@ private fun VideoPlayerSectionContent(
         }
     }
     if (!isInPipMode) {
-        com.android.purebilibili.core.ui.components.AppSnackbarHost(
+        PlayerFeedbackSnackbarHost(
             hostState = playerSnackbarHostState,
+            hintAlpha = longPressSpeedHintAlpha,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)

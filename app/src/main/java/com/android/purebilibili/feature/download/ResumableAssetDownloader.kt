@@ -202,6 +202,7 @@ internal class ResumableAssetDownloader(
                     val read = source.read(buffer, 0, buffer.size)
                     if (read == C.RESULT_END_OF_INPUT) break
                     output.write(buffer, 0, read)
+                    DownloadBandwidthLimiter.throttle(read, ensureActive)
                     downloadedBytes += read
                     onProgress(downloadedBytes, totalBytes)
                 }
@@ -320,6 +321,7 @@ internal class ResumableAssetDownloader(
                     val read = source.read(buffer, 0, buffer.size)
                     if (read == C.RESULT_END_OF_INPUT) break
                     output.write(buffer, 0, read)
+                    DownloadBandwidthLimiter.throttle(read, ensureActive)
                     onProgress(progressBytes.addAndGet(read.toLong()), totalBytes)
                 }
             }

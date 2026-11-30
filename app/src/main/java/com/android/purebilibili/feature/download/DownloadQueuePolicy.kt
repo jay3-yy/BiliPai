@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.download
 
+import java.util.concurrent.atomic.AtomicLong
+
 internal fun isDownloadTaskActive(task: DownloadTask): Boolean {
     return when (task.status) {
         DownloadStatus.PENDING,
@@ -22,7 +24,11 @@ internal fun resolveNextQueuedDownloadTaskIds(
     return tasks
         .asSequence()
         .filter { it.status == DownloadStatus.QUEUED && !it.isWaitingForRetry }
-        .sortedWith(compareBy<DownloadTask> { it.createdAt }.thenBy { it.id })
+        .sortedWith(
+            compareByDescending<DownloadTask> { it.queuePriority }
+                .thenBy { it.createdAt }
+                .thenBy { it.id }
+        )
         .take(slots)
         .map { it.id }
         .toList()
@@ -39,3 +45,52 @@ internal fun shouldRefreshStaleDownloadUrls(
 ): Boolean = createdAtMs in 1 until nowMs && (nowMs - createdAtMs) >= thresholdMs
 
 internal const val STALE_DOWNLOAD_URL_REFRESH_THRESHOLD_MS = 30L * 60_000L
+
+internal fun computeDownloadThrottlePauseMillis(
+    bytesRead: Int,
+    bytesPerSecLimit: Long,
+    nowNanos: Long,
+    nextSlotNanoTime: AtomicLong,
+): Long {
+    if (bytesRead <= 0 || bytesPerSecLimit <= 0L) return 0L
+    val transferNanos = ((bytesRead.toLong() * 1_000_000_000L) / bytesPerSecLimit).coerceAtLeast(1L)
+    while (true) {
+        val currentSlot = nextSlotNanoTime.get()
+        // 不积累过长的空闲信用窗口，避免长时间空闲后瞬间突发超出限速。
+        val baseSlot = maxOf(currentSlot, nowNanos - 250_000_000L)
+        val targetSlot = baseSlot + transferNanos
+        if (nextSlotNanoTime.compareAndSet(currentSlot, targetSlot)) {
+            return ((targetSlot - nowNanos) / 1_000_000L).coerceAtLeast(0L)
+        }
+    }
+}
+
+internal object DownloadBandwidthLimiter {
+    private val nextSlotNanoTime = AtomicLong(0L)
+
+    @Volatile
+    var bytesPerSecLimitProvider: () -> Long = { 0L }
+
+    fun throttle(bytesRead: Int, checkActive: () -> Unit) {
+        val limit = bytesPerSecLimitProvider()
+        if (limit <= 0L || bytesRead <= 0) return
+        var remainingMs = computeDownloadThrottlePauseMillis(
+            bytesRead = bytesRead,
+            bytesPerSecLimit = limit,
+            nowNanos = System.nanoTime(),
+            nextSlotNanoTime = nextSlotNanoTime,
+        )
+        while (remainingMs > 0L) {
+            checkActive()
+            val sleepMs = remainingMs.coerceAtMost(40L)
+            try {
+                Thread.sleep(sleepMs)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                checkActive()
+                return
+            }
+            remainingMs -= sleepMs
+        }
+    }
+}

@@ -48,6 +48,9 @@ import com.android.purebilibili.core.ui.AppModalBottomSheet
 import androidx.compose.ui.platform.LocalConfiguration
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.components.AppLiquidAwareSearchField
+import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.core.util.PinyinUtils
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -64,18 +67,44 @@ internal fun BatchDownloadDialog(
     onRetryExpansion: () -> Unit = {},
     groupPartsByVideo: Boolean = false,
     candidateLoadNotice: String? = null,
+    collectionExpandLabel: String? = null,
+    onExpandCollection: (() -> Unit)? = null,
 ) {
     var selectionOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var collapsedVideos by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var searchQuery by remember { mutableStateOf("") }
     val workingCandidates = candidates.map { candidate ->
         candidate.copy(selected = selectionOverrides[candidate.id] ?: candidate.selected)
+    }
+    val visibleCandidates = remember(workingCandidates, searchQuery) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.isEmpty()) {
+            workingCandidates
+        } else {
+            workingCandidates.filter { candidate ->
+                PinyinUtils.matches(candidate.label, trimmed) ||
+                    PinyinUtils.matches(candidate.title, trimmed) ||
+                    (candidate.sectionTitle.isNotBlank() && PinyinUtils.matches(candidate.sectionTitle, trimmed)) ||
+                    candidate.bvid.contains(trimmed, ignoreCase = true)
+            }
+        }
+    }
+    val selectedCandidates = workingCandidates.filter { it.selected }
+    val selectedCount = selectedCandidates.size
+    val selectedDurationSeconds = selectedCandidates.sumOf { it.durationSeconds.coerceAtLeast(0) }
+    val hasMultipleSections = remember(workingCandidates) {
+        workingCandidates.map { it.sectionId to it.sectionTitle.trim() }.distinct().size > 1
     }
     val selectionHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.REFRESH)
     fun updateCandidates(next: List<BatchDownloadCandidate>) {
         val previousIds = workingCandidates.filter { it.selected }.map { it.id }.toSet()
-        val nextIds = next.filter { it.selected }.map { it.id }.toSet()
-        selectionOverrides = selectionOverrides + next.associate { it.id to it.selected }
-        if (previousIds != nextIds) selectionHaptic(HapticType.LIGHT)
+        val nextMap = next.associate { it.id to it.selected }
+        selectionOverrides = selectionOverrides + nextMap
+        val updatedIds = workingCandidates.mapNotNull { candidate ->
+            val selected = nextMap[candidate.id] ?: candidate.selected
+            if (selected) candidate.id else null
+        }.toSet()
+        if (previousIds != updatedIds) selectionHaptic(HapticType.LIGHT)
     }
     val preferences = rememberDownloadPreferenceState(qualityOptions, currentQuality) ?: return
     val context = LocalContext.current.applicationContext
@@ -136,6 +165,15 @@ internal fun BatchDownloadDialog(
                     AppText(message, style = MaterialTheme.typography.bodySmall)
                     Spacer(modifier = Modifier.height(8.dp))
                 }
+                if (!collectionExpandLabel.isNullOrBlank() && onExpandCollection != null) {
+                    AppOutlinedButton(
+                        enabled = !isLoadingCandidates,
+                        onClick = onExpandCollection,
+                    ) {
+                        AppText(collectionExpandLabel)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
                 androidx.compose.foundation.layout.FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -145,15 +183,15 @@ internal fun BatchDownloadDialog(
                         enabled = !isLoadingCandidates,
                         selected = false,
                         onClick = {
-                            updateCandidates(selectAllBatchDownloadCandidates(workingCandidates))
+                            updateCandidates(selectAllBatchDownloadCandidates(visibleCandidates))
                         },
-                        label = { AppText("全选") }
+                        label = { AppText(if (searchQuery.isBlank()) "全选" else "全选匹配") }
                     )
                     AppFilterChip(
                         enabled = !isLoadingCandidates,
                         selected = false,
                         onClick = {
-                            updateCandidates(invertBatchDownloadCandidateSelection(workingCandidates))
+                            updateCandidates(invertBatchDownloadCandidateSelection(visibleCandidates))
                         },
                         label = { AppText("反选") }
                     )
@@ -162,7 +200,7 @@ internal fun BatchDownloadDialog(
                         selected = false,
                         onClick = {
                             updateCandidates(selectOnlyUndownloadedBatchCandidates(
-                                candidates = workingCandidates,
+                                candidates = visibleCandidates,
                                 downloadedIds = downloadedIds
                             ))
                         },
@@ -170,13 +208,41 @@ internal fun BatchDownloadDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                if (workingCandidates.size > 6) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    AppLiquidAwareSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "搜索分集、分 P 或合集分节",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
 
-                AppText(
-                    text = "选择条目",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    AppText(
+                        text = "选择条目",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    val summaryText = buildString {
+                        append("已选 $selectedCount / ${workingCandidates.size}")
+                        if (selectedDurationSeconds > 0) {
+                            append(" · ")
+                            append(FormatUtils.formatDuration(selectedDurationSeconds))
+                        }
+                    }
+                    AppText(
+                        text = summaryText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AppContentColors.secondaryText(),
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
 
                 LazyColumn(
@@ -184,37 +250,95 @@ internal fun BatchDownloadDialog(
                         .fillMaxWidth()
                         .heightIn(max = candidateListMaxHeight)
                 ) {
-                    val groups = if (groupPartsByVideo) workingCandidates.groupBy { it.bvid }.values
-                    else listOf(workingCandidates)
-                    for (group in groups) {
-                        val video = group.firstOrNull()
-                        if (groupPartsByVideo && group.size > 1 && video != null) {
-                            item(key = "parts:${video.bvid}") {
-                                val collapsed = video.bvid in collapsedVideos
-                                AppTextButton(onClick = {
-                                    collapsedVideos = if (collapsed) collapsedVideos - video.bvid
-                                    else collapsedVideos + video.bvid
-                                }) {
+                    val sectionBuckets = if (hasMultipleSections) {
+                        visibleCandidates.groupBy { it.sectionId to it.sectionTitle.trim() }
+                    } else {
+                        mapOf((0L to "") to visibleCandidates)
+                    }
+                    sectionBuckets.forEach { (section, sectionCandidates) ->
+                        val sectionLabel = section.second.ifBlank { "默认分节" }
+                        val sectionKey = "${section.first}:${section.second}"
+                        if (hasMultipleSections) {
+                            item(key = "section:$sectionKey", contentType = "section") {
+                                val allSectionSelected = sectionCandidates.all { it.selected }
+                                val sectionSelectedCount = sectionCandidates.count { it.selected }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp, bottom = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
                                     AppText(
-                                        "${if (collapsed) "展开" else "收起"} ${video.title} · ${group.size} P",
-                                        maxLines = 2,
+                                        text = "$sectionLabel（$sectionSelectedCount/${sectionCandidates.size}）",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = AppContentColors.accent(),
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
                                     )
+                                    AppTextButton(
+                                        enabled = !isLoadingCandidates,
+                                        onClick = {
+                                            val nextSelected = !allSectionSelected
+                                            updateCandidates(sectionCandidates.map { it.copy(selected = nextSelected) })
+                                        },
+                                    ) {
+                                        AppText(if (allSectionSelected) "取消本节" else "全选本节")
+                                    }
                                 }
                             }
                         }
-                        if (!groupPartsByVideo || video == null || video.bvid !in collapsedVideos || group.size == 1) {
-                            items(group, key = { it.id }) { candidate ->
-                                CandidateRow(
-                                    candidate = candidate,
-                                    enabled = !isLoadingCandidates,
-                                    exists = candidate.id in downloadedIds,
-                                    onCheckedChange = { checked ->
-                                        updateCandidates(workingCandidates.map {
-                                            if (it.id == candidate.id) it.copy(selected = checked) else it
-                                        })
-                                    },
-                                )
+                        val groups = if (groupPartsByVideo) sectionCandidates.groupBy { it.bvid }.values
+                        else listOf(sectionCandidates)
+                        for (group in groups) {
+                            val video = group.firstOrNull()
+                            val partsKey = video?.let { "parts:$sectionKey:${it.bvid}" }
+                            if (groupPartsByVideo && group.size > 1 && video != null && partsKey != null) {
+                                item(key = partsKey, contentType = "parts_header") {
+                                    val collapsed = partsKey in collapsedVideos
+                                    val allPartsSelected = group.all { it.selected }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        AppTextButton(
+                                            onClick = {
+                                                collapsedVideos = if (collapsed) collapsedVideos - partsKey
+                                                else collapsedVideos + partsKey
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            AppText(
+                                                "${if (collapsed) "展开" else "收起"} ${video.title} · ${group.size} P",
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        AppTextButton(
+                                            enabled = !isLoadingCandidates,
+                                            onClick = {
+                                                val nextSelected = !allPartsSelected
+                                                updateCandidates(group.map { it.copy(selected = nextSelected) })
+                                            },
+                                        ) {
+                                            AppText(if (allPartsSelected) "取消" else "全选")
+                                        }
+                                    }
+                                }
+                            }
+                            if (!groupPartsByVideo || partsKey == null || partsKey !in collapsedVideos || group.size == 1) {
+                                items(group, key = { it.id }, contentType = { "candidate" }) { candidate ->
+                                    CandidateRow(
+                                        candidate = candidate,
+                                        enabled = !isLoadingCandidates,
+                                        exists = candidate.id in downloadedIds,
+                                        onCheckedChange = { checked ->
+                                            updateCandidates(listOf(candidate.copy(selected = checked)))
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -278,7 +402,7 @@ internal fun BatchDownloadDialog(
                             qualityOptions.any { it.first == preferences.selectedQuality } &&
                             canConfirmBatchDownload(workingCandidates)
                     ) {
-                        AppText("加入下载")
+                        AppText(if (selectedCount > 0) "加入下载 ($selectedCount)" else "加入下载")
                     }
                 }
             }
@@ -307,9 +431,13 @@ private fun CandidateRow(
         )
         Column(modifier = Modifier.weight(1f)) {
             AppText(candidate.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (candidate.label != candidate.title) {
+            val subtitleParts = buildList {
+                if (candidate.label != candidate.title) add(candidate.title)
+                if (candidate.durationSeconds > 0) add(FormatUtils.formatDuration(candidate.durationSeconds))
+            }
+            if (subtitleParts.isNotEmpty()) {
                 AppText(
-                    candidate.title,
+                    subtitleParts.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                     maxLines = 1,

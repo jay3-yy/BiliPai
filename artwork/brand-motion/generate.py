@@ -9,9 +9,8 @@ import json
 import math
 from pathlib import Path
 from PIL import Image
-from package_assets import build_preview, encode_lossless_webp
+from package_assets import DRAWABLE, RAW, build_preview, encode_lossless_webp
 
-ROOT = Path(__file__).resolve().parents[2]
 ART = Path(__file__).parent
 
 def prop(v): return {'a':0,'k':v}
@@ -65,7 +64,7 @@ def load_art(source='blue-snow-maid-reference.png',static='bilipai_maid_static',
     im.thumbnail(size,Image.Resampling.LANCZOS)
     canvas=Image.new('RGBA',(512,512))
     canvas.alpha_composite(im,((512-im.width)//2,31))
-    target=ROOT/'brand-motion/src/main/res/drawable-nodpi'/f'{static}.webp'
+    target=DRAWABLE/f'{static}.webp'
     target.parent.mkdir(parents=True,exist_ok=True)
     import io
     buffer = io.BytesIO()
@@ -473,6 +472,6 @@ if __name__=='__main__':
             pose_art=load_art('blue-snow-maid-'+kind.replace('_','-')+'-reference.png','bilipai_maid_'+kind+'_static',(450,450))
             data=make_state(kind,pose_art)
         animations[name]=data
-        (ROOT/'brand-motion/src/main/res/raw'/f'{name}.json').write_text(json.dumps(data,separators=(',',':'))+'\n')
+        (RAW/f'{name}.json').write_text(json.dumps(data,separators=(',',':'))+'\n')
     build_preview()
     print('Generated eleven local layered Lotties and matching static fallbacks.')

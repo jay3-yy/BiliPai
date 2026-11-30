@@ -35,6 +35,40 @@ fun buildSafeExportDisplayName(
     return "$baseName.$safeExt"
 }
 
+fun resolveExportSubfolderName(task: DownloadTask): String? {
+    val groupTitle = sanitizeFileNamePart(task.groupTitle.orEmpty())
+    return groupTitle.take(80).trim(' ', '_', '.').ifBlank { null }
+}
+
+fun buildStructuredExportBaseName(task: DownloadTask): String {
+    val safeTitle = sanitizeFileNamePart(task.title).ifBlank { "video" }
+    val safeEpisode = sanitizeFileNamePart(task.episodeLabel.orEmpty())
+    val titleWithEpisode = if (
+        safeEpisode.isNotBlank() &&
+        !safeTitle.startsWith(safeEpisode, ignoreCase = true)
+    ) {
+        "${safeEpisode}_$safeTitle"
+    } else {
+        safeTitle
+    }
+    val safeQuality = sanitizeFileNamePart(task.qualityDesc)
+    val rawBase = if (safeQuality.isBlank()) titleWithEpisode else "${titleWithEpisode}_$safeQuality"
+    return rawBase.take(160).trim(' ', '_', '.').ifBlank { "video" }
+}
+
+fun buildSafeSubtitleExportDisplayName(
+    baseName: String,
+    languageCode: String?,
+    isOnlySubtitle: Boolean
+): String {
+    val safeBase = sanitizeFileNamePart(baseName).ifBlank { "video" }
+    if (isOnlySubtitle) {
+        return "$safeBase.srt"
+    }
+    val safeLang = sanitizeFileNamePart(languageCode.orEmpty())
+    return if (safeLang.isBlank()) "$safeBase.srt" else "$safeBase.$safeLang.srt"
+}
+
 fun resolveManagedDownloadDirectory(
     filesDir: File,
     externalFilesRoot: File?,

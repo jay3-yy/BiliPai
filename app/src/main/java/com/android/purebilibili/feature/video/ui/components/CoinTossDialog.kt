@@ -51,7 +51,7 @@ import kotlin.math.abs
 
 private val coinWithLikePreference = booleanPreferencesKey("coin_with_like")
 
-/** 非女仆投币弹层；单次动作受对话框可见性、窗口焦点、前台状态与系统动效设置控制。 */
+/** 投币弹层；单次动作受对话框可见性、窗口焦点、前台状态与系统动效设置控制。 */
 @Composable
 internal fun CoinTossDialog(
     currentCoinCount: Int,

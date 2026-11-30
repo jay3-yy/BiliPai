@@ -1291,6 +1291,7 @@ data class PlayerInteractionSettings(
     val subtitleAutoPreference: SubtitleAutoPreference = SubtitleAutoPreference.OFF,
     val longPressSpeed: Float = 2.0f,
     val longPressSpeedLockEnabled: Boolean = false,
+    val longPressSpeedLockFeedbackEnabled: Boolean = true,
     val longPressSpeedLockHintShown: Boolean = false,
     /**
      * 长按倍速浮层是否显示关闭（×）按钮。默认 false（始终隐藏），
@@ -1652,6 +1653,8 @@ object SettingsManager {
         booleanPreferencesKey("long_press_speed_hint_hidden")
     private val KEY_LONG_PRESS_SPEED_LOCK_ENABLED =
         booleanPreferencesKey("long_press_speed_lock_enabled")
+    private val KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED =
+        booleanPreferencesKey("long_press_speed_lock_feedback_enabled")
     private val KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN =
         booleanPreferencesKey("long_press_speed_lock_hint_shown")
     private val KEY_LONG_PRESS_SPEED_HINT_SCALE =
@@ -1730,7 +1733,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_SPLASH_RANDOM_POOL_URIS = stringPreferencesKey("splash_random_pool_uris")
     private val KEY_SPLASH_ENABLED = booleanPreferencesKey("splash_enabled")
     private val KEY_SPLASH_RANDOM_ENABLED = booleanPreferencesKey("splash_random_enabled")
-    private val KEY_STARTUP_ANIMATION_STYLE = stringPreferencesKey("startup_animation_style")
     private val KEY_SPLASH_ICON_ANIMATION_ENABLED = booleanPreferencesKey("splash_icon_animation_enabled")
     private val KEY_SPLASH_ALIGNMENT_MOBILE = floatPreferencesKey("splash_alignment_mobile")
     private val KEY_SPLASH_ALIGNMENT_TABLET = floatPreferencesKey("splash_alignment_tablet")
@@ -1742,7 +1744,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private const val SPLASH_PREFS_KEY_RANDOM_POOL_URIS = "random_pool_uris"
     private const val SPLASH_PREFS_KEY_ENABLED = "enabled"
     private const val SPLASH_PREFS_KEY_RANDOM_ENABLED = "random_enabled"
-    private const val SPLASH_PREFS_KEY_ANIMATION_STYLE = "animation_style"
     private const val SPLASH_PREFS_KEY_ICON_ANIMATION_ENABLED = "icon_animation_enabled"
     private const val SPLASH_PREFS_KEY_ALIGNMENT_MOBILE = "alignment_mobile"
     private const val SPLASH_PREFS_KEY_ALIGNMENT_TABLET = "alignment_tablet"
@@ -1841,8 +1842,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("home_hero_carousel_autoplay_enabled")
     //  [新增] 卡片动画开关
     private val KEY_CARD_ANIMATION_ENABLED = booleanPreferencesKey("card_animation_enabled")
-    private val KEY_MAID_LOTTIE_ANIMATION_ENABLED =
-        booleanPreferencesKey("maid_lottie_animation_enabled")
     //  [新增] 卡片过渡动画开关
     private val KEY_CARD_TRANSITION_ENABLED = booleanPreferencesKey("card_transition_enabled")
     private val KEY_CARD_TRANSITION_METHOD = stringPreferencesKey("card_transition_method")
@@ -2268,6 +2267,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 preferences[longPressSpeedPreferenceKey] ?: DEFAULT_LONG_PRESS_SPEED
             ),
             longPressSpeedLockEnabled = preferences[KEY_LONG_PRESS_SPEED_LOCK_ENABLED] ?: false,
+            longPressSpeedLockFeedbackEnabled = preferences[KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED] ?: true,
             longPressSpeedLockHintShown = preferences[KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN] ?: false,
             longPressSpeedHintCloseEnabled =
                 preferences[KEY_LONG_PRESS_SPEED_HINT_CLOSE_ENABLED] ?: false,
@@ -2366,6 +2366,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private const val CACHE_KEY_HI_RES_LONG_PRESS_HINT_SHOWN = "hi_res_long_press_hint_shown"
     private const val LONG_PRESS_SPEED_LOCK_CACHE_PREFS = "long_press_speed_lock_cache"
     private const val CACHE_KEY_LONG_PRESS_SPEED_LOCK_ENABLED = "long_press_speed_lock_enabled"
+    private const val CACHE_KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED =
+        "long_press_speed_lock_feedback_enabled"
     private const val CACHE_KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN = "long_press_speed_lock_hint_shown"
     private const val CACHE_KEY_LONG_PRESS_SPEED_HINT_CLOSE_ENABLED =
         "long_press_speed_hint_close_enabled"
@@ -3550,6 +3552,25 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             .getBoolean(CACHE_KEY_LONG_PRESS_SPEED_LOCK_ENABLED, false)
     }
 
+    fun getLongPressSpeedLockFeedbackEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED] ?: true }
+
+    suspend fun setLongPressSpeedLockFeedbackEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED] = enabled
+        }
+        context.getSharedPreferences(LONG_PRESS_SPEED_LOCK_CACHE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(CACHE_KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED, enabled)
+            .apply()
+    }
+
+    fun getLongPressSpeedLockFeedbackEnabledSync(context: Context): Boolean {
+        return context.getSharedPreferences(LONG_PRESS_SPEED_LOCK_CACHE_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(CACHE_KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED, true)
+    }
+
     fun getLongPressSpeedLockHintShown(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
             .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN] ?: false }
@@ -3957,15 +3978,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.edit { preferences -> preferences[KEY_CARD_ANIMATION_ENABLED] = value }
     }
 
-    fun getMaidLottieAnimationEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_MAID_LOTTIE_ANIMATION_ENABLED] ?: true }
-
-    suspend fun setMaidLottieAnimationEnabled(context: Context, value: Boolean) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_MAID_LOTTIE_ANIMATION_ENABLED] = value
-        }
-    }
-    
     // 卡片展开过渡默认关闭，已保存的用户选择保持优先。
     fun getCardTransitionEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_CARD_TRANSITION_ENABLED] ?: false }
@@ -4616,23 +4628,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getSplashRandomEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_SPLASH_RANDOM_ENABLED] ?: false }
-
-    fun getStartupAnimationStyle(context: Context): Flow<StartupAnimationStyle> =
-        context.settingsDataStore.data.map { StartupAnimationStyle.fromValue(it[KEY_STARTUP_ANIMATION_STYLE]) }
-
-    fun getStartupAnimationStyleSync(context: Context): StartupAnimationStyle =
-        StartupAnimationStyle.fromValue(
-            context.getSharedPreferences(SPLASH_PREFS, Context.MODE_PRIVATE)
-                .getString(SPLASH_PREFS_KEY_ANIMATION_STYLE, null)
-        )
-
-    suspend fun setStartupAnimationStyle(context: Context, value: StartupAnimationStyle) {
-        editSettingsAndCommitPrefs(
-            context, SPLASH_PREFS,
-            editSettings = { this[KEY_STARTUP_ANIMATION_STYLE] = value.value },
-            editPrefs = { putString(SPLASH_PREFS_KEY_ANIMATION_STYLE, value.value) },
-        )
-    }
 
     fun getSplashIconAnimationEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_SPLASH_ICON_ANIMATION_ENABLED] ?: true }
@@ -8538,6 +8533,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_DOWNLOAD_EXPORT_TREE_URI = stringPreferencesKey("download_export_tree_uri")
     private val KEY_DOWNLOAD_LIST_SORT_ORDER = stringPreferencesKey("download_list_sort_order")
     private val KEY_DOWNLOAD_LIST_GROUP_MULTIPART = booleanPreferencesKey("download_list_group_multipart")
+    private val KEY_DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
+    private val KEY_DOWNLOAD_MAX_CONCURRENT = intPreferencesKey("download_max_concurrent")
+    private val KEY_DOWNLOAD_SPEED_LIMIT_KBPS = intPreferencesKey("download_speed_limit_kbps")
     private val KEY_IMAGE_SAVE_TREE_URI = stringPreferencesKey("image_save_tree_uri")
     
     /**
@@ -8588,6 +8586,70 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_DOWNLOAD_LIST_GROUP_MULTIPART] = enabled
         }
+    }
+
+    fun getDownloadWifiOnly(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences ->
+            preferences[KEY_DOWNLOAD_WIFI_ONLY] ?: false
+        }
+
+    suspend fun setDownloadWifiOnly(context: Context, enabled: Boolean) {
+        editSettingsAndCommitPrefs(
+            context, "download_prefs",
+            editSettings = {
+                this[KEY_DOWNLOAD_WIFI_ONLY] = enabled
+            },
+            editPrefs = { putBoolean("wifi_only", enabled) },
+        )
+    }
+
+    fun getDownloadWifiOnlySync(context: Context): Boolean {
+        return context.getSharedPreferences("download_prefs", Context.MODE_PRIVATE)
+            .getBoolean("wifi_only", false)
+    }
+
+    fun getDownloadMaxConcurrent(context: Context): Flow<Int> = context.settingsDataStore.data
+        .map { preferences ->
+            (preferences[KEY_DOWNLOAD_MAX_CONCURRENT] ?: 2).coerceIn(1, 4)
+        }
+
+    suspend fun setDownloadMaxConcurrent(context: Context, maxConcurrent: Int) {
+        val clamped = maxConcurrent.coerceIn(1, 4)
+        editSettingsAndCommitPrefs(
+            context, "download_prefs",
+            editSettings = {
+                this[KEY_DOWNLOAD_MAX_CONCURRENT] = clamped
+            },
+            editPrefs = { putInt("max_concurrent", clamped) },
+        )
+    }
+
+    fun getDownloadMaxConcurrentSync(context: Context): Int {
+        return context.getSharedPreferences("download_prefs", Context.MODE_PRIVATE)
+            .getInt("max_concurrent", 2)
+            .coerceIn(1, 4)
+    }
+
+    fun getDownloadSpeedLimitKbps(context: Context): Flow<Int> = context.settingsDataStore.data
+        .map { preferences ->
+            (preferences[KEY_DOWNLOAD_SPEED_LIMIT_KBPS] ?: 0).coerceAtLeast(0)
+        }
+
+    suspend fun setDownloadSpeedLimitKbps(context: Context, kbps: Int) {
+        val clamped = kbps.coerceAtLeast(0)
+        editSettingsAndCommitPrefs(
+            context, "download_prefs",
+            editSettings = {
+                this[KEY_DOWNLOAD_SPEED_LIMIT_KBPS] = clamped
+            },
+            editPrefs = { putInt("speed_limit_kbps", clamped) },
+        )
+    }
+
+    fun getDownloadSpeedLimitKbpsSync(context: Context): Int {
+        return context.getSharedPreferences("download_prefs", Context.MODE_PRIVATE)
+            .getInt("speed_limit_kbps", 0)
+            .coerceAtLeast(0)
     }
 
     suspend fun setDownloadExportTreeUri(context: Context, uri: String?) {
@@ -10146,7 +10208,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             BooleanShareablePreferenceDefinition(KEY_HOME_HERO_CAROUSEL_AUTOPLAY_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_CARD_ANIMATION_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(SkeletonSettingsStore.breathingKey, SettingsShareSection.APPEARANCE),
-            BooleanShareablePreferenceDefinition(KEY_MAID_LOTTIE_ANIMATION_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_UI_ENTRANCE_ANIMATION_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_GLOBAL_DRAG_FEEDBACK_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(
@@ -10307,6 +10368,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             IntShareablePreferenceDefinition(KEY_SEEK_BACKWARD_SECONDS, SettingsShareSection.GESTURE),
             FloatShareablePreferenceDefinition(longPressSpeedPreferenceKey, SettingsShareSection.GESTURE),
             BooleanShareablePreferenceDefinition(KEY_LONG_PRESS_SPEED_LOCK_ENABLED, SettingsShareSection.GESTURE),
+            BooleanShareablePreferenceDefinition(
+                KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED,
+                SettingsShareSection.GESTURE,
+            ),
             BooleanShareablePreferenceDefinition(KEY_LONG_PRESS_SPEED_HINT_HIDDEN, SettingsShareSection.GESTURE),
             FloatShareablePreferenceDefinition(
                 KEY_SUBTITLE_VERTICAL_OFFSET_FRACTION,

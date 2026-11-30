@@ -105,7 +105,6 @@ internal fun SearchResultPageContent(
     targetSearchType: SearchType,
     activeSearchType: SearchType,
     searchSessionId: Long,
-    isPageVisible: () -> Boolean,
     resultGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
     resultListState: LazyListState,
     scrollToTopSearchType: SearchType?,
@@ -298,8 +297,7 @@ internal fun SearchResultPageContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(resultPadding),
-            animation = com.android.purebilibili.core.ui.MaidAnimation.RETRY,
-            isVisible = isPageVisible()
+            primaryAction = true
         )
     } else if (pagePresentation.body == SearchResultBodyMode.EMPTY) {
         val copy = pageEmptyStateCopy
@@ -317,11 +315,8 @@ internal fun SearchResultPageContent(
                     com.android.purebilibili.core.ui.EmptyState(
                         message = copy.title,
                         subtitle = copy.subtitle,
-                        animation = com.android.purebilibili.core.ui.MaidAnimation.SEARCH_EMPTY,
                         actionText = stringResource(R.string.search_again),
                         onAction = { onRetrySearch(pageResultState.query) },
-                        enableEasterEgg = false,
-                        isVisible = isPageVisible()
                     )
                     if (onSwitchSearchType != null) {
                         val alternativeTypes = remember(targetSearchType) {
@@ -742,9 +737,6 @@ internal fun SearchResultPageContent(
                             com.android.purebilibili.core.ui.EmptyState(
                                 message = pageEmptyStateCopy.title,
                                 subtitle = pageEmptyStateCopy.subtitle,
-                                animation = com.android.purebilibili.core.ui.MaidAnimation.SEARCH_EMPTY,
-                                enableEasterEgg = false,
-                                isVisible = isPageVisible()
                             )
                         }
                     }
@@ -845,9 +837,6 @@ internal fun SearchResultPageContent(
                             com.android.purebilibili.core.ui.EmptyState(
                                 message = pageEmptyStateCopy.title,
                                 subtitle = pageEmptyStateCopy.subtitle,
-                                animation = com.android.purebilibili.core.ui.MaidAnimation.SEARCH_EMPTY,
-                                enableEasterEgg = false,
-                                isVisible = isPageVisible()
                             )
                         }
                     }
@@ -951,9 +940,6 @@ internal fun SearchResultPageContent(
                             com.android.purebilibili.core.ui.EmptyState(
                                 message = pageEmptyStateCopy.title,
                                 subtitle = pageEmptyStateCopy.subtitle,
-                                animation = com.android.purebilibili.core.ui.MaidAnimation.SEARCH_EMPTY,
-                                enableEasterEgg = false,
-                                isVisible = isPageVisible()
                             )
                         }
                     }
@@ -1005,9 +991,6 @@ internal fun SearchResultPageContent(
                             com.android.purebilibili.core.ui.EmptyState(
                                 message = pageEmptyStateCopy.title,
                                 subtitle = pageEmptyStateCopy.subtitle,
-                                animation = com.android.purebilibili.core.ui.MaidAnimation.SEARCH_EMPTY,
-                                enableEasterEgg = false,
-                                isVisible = isPageVisible()
                             )
                         }
                     }
@@ -1134,9 +1117,6 @@ internal fun SearchResultPageContent(
                             com.android.purebilibili.core.ui.EmptyState(
                                 message = pageEmptyStateCopy.title,
                                 subtitle = pageEmptyStateCopy.subtitle,
-                                animation = com.android.purebilibili.core.ui.MaidAnimation.SEARCH_EMPTY,
-                                enableEasterEgg = false,
-                                isVisible = isPageVisible()
                             )
                         }
                     }

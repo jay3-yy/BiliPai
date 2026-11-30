@@ -4,6 +4,16 @@ import com.android.purebilibili.core.util.PinyinUtils
 import java.text.Collator
 import java.util.Locale
 
+internal enum class DownloadListFilterMode(
+    val label: String,
+) {
+    ALL("全部"),
+    IN_PROGRESS("进行中"),
+    COMPLETED("已完成"),
+    GROUPS("合集/分P"),
+    AUDIO_ONLY("纯音频"),
+}
+
 internal enum class DownloadListSortOrder(
     val storageKey: String,
     val label: String,
@@ -135,9 +145,22 @@ internal sealed interface DownloadListEntry {
         val bvid: String,
         val groupTitle: String,
         override val tasks: List<DownloadTask>,
+        val groupKey: String = bvid,
+        val isCollectionGroup: Boolean = false,
+        val groupTypeBadge: String = "分P",
     ) : DownloadListEntry {
-        override val key: String get() = "group_$bvid"
+        override val key: String get() = "group_$groupKey"
         val primaryTask: DownloadTask get() = tasks.first()
+    }
+}
+
+internal fun resolveDownloadGroupBucketKey(task: DownloadTask): String? {
+    val explicit = task.groupKey?.trim()?.takeIf { it.isNotEmpty() }
+    val base = explicit ?: task.bvid.trim().takeIf { it.isNotEmpty() }?.let { "bvid:$it" } ?: return null
+    return if (task.isAudioOnly && !base.endsWith(":audio") && !base.startsWith("bangumi-audio:")) {
+        "$base:audio"
+    } else {
+        base
     }
 }
 
@@ -159,8 +182,8 @@ internal fun resolveMultiPartGroupTitle(tasks: List<DownloadTask>): String {
 }
 
 /**
- * 将同一 BV 号下的多个分P任务合并为单个分组条目；单分P视频保持独立卡片。
- * 分组在列表中的位置保持其首个任务在当前排序下的位置，组内按分P序号升序排列。
+ * 将同一合集、课程或同一 BV 号下的多个分P任务合并为单个分组条目；单集单P视频保持独立卡片。
+ * 分组在列表中的位置保持其首个任务在当前排序下的位置，组内按集数/分P序号升序排列。
  */
 internal fun buildDownloadListEntries(
     tasks: List<DownloadTask>,
@@ -169,25 +192,25 @@ internal fun buildDownloadListEntries(
     if (!groupMultiPart || tasks.size <= 1) {
         return tasks.map(DownloadListEntry::Single)
     }
-    val groupedByBvid = LinkedHashMap<String, MutableList<DownloadTask>>()
+    val groupedByBucket = LinkedHashMap<String, MutableList<DownloadTask>>()
     tasks.forEach { task ->
-        val normalizedBvid = task.bvid.trim()
-        if (normalizedBvid.isNotEmpty()) {
-            groupedByBvid.getOrPut(normalizedBvid) { mutableListOf() }.add(task)
+        val bucketKey = resolveDownloadGroupBucketKey(task)
+        if (bucketKey != null) {
+            groupedByBucket.getOrPut(bucketKey) { mutableListOf() }.add(task)
         }
     }
-    val emittedBvids = HashSet<String>()
+    val emittedBuckets = HashSet<String>()
     val entries = ArrayList<DownloadListEntry>(tasks.size)
     tasks.forEach { task ->
-        val normalizedBvid = task.bvid.trim()
-        if (normalizedBvid.isEmpty()) {
+        val bucketKey = resolveDownloadGroupBucketKey(task)
+        if (bucketKey == null) {
             entries.add(DownloadListEntry.Single(task))
             return@forEach
         }
-        val bucket = groupedByBvid[normalizedBvid].orEmpty()
+        val bucket = groupedByBucket[bucketKey].orEmpty()
         if (bucket.size <= 1) {
             entries.add(DownloadListEntry.Single(task))
-        } else if (emittedBvids.add(normalizedBvid)) {
+        } else if (emittedBuckets.add(bucketKey)) {
             val orderedParts = bucket.sortedWith(
                 compareBy<DownloadTask>(
                     { resolveOfflineEpisodeSortIndex(it) },
@@ -196,16 +219,61 @@ internal fun buildDownloadListEntries(
                     { it.id },
                 )
             )
+            val distinctBvids = orderedParts.map { it.bvid.trim() }.filter { it.isNotEmpty() }.distinct()
+            val isCollectionGroup = distinctBvids.size > 1 ||
+                bucketKey.startsWith("ugc:") ||
+                bucketKey.startsWith("course:") ||
+                bucketKey.startsWith("bangumi-audio:") ||
+                orderedParts.any { it.isCourse || it.pgcSeasonId > 0L }
+            val groupTypeBadge = when {
+                orderedParts.all { it.isAudioOnly } -> "音频"
+                orderedParts.any { it.isCourse } -> "课程"
+                orderedParts.any { it.pgcSeasonId > 0L } -> "剧集"
+                isCollectionGroup -> "合集"
+                else -> "分P"
+            }
             entries.add(
                 DownloadListEntry.MultiPartGroup(
-                    bvid = normalizedBvid,
+                    bvid = orderedParts.first().bvid.trim(),
                     groupTitle = resolveMultiPartGroupTitle(orderedParts),
                     tasks = orderedParts,
+                    groupKey = bucketKey,
+                    isCollectionGroup = isCollectionGroup,
+                    groupTypeBadge = groupTypeBadge,
                 )
             )
         }
     }
     return entries
+}
+
+internal fun filterDownloadListEntries(
+    entries: List<DownloadListEntry>,
+    filterMode: DownloadListFilterMode,
+    allTasks: Collection<DownloadTask> = entries.flatMap { it.tasks },
+): List<DownloadListEntry> = when (filterMode) {
+    DownloadListFilterMode.ALL -> entries
+    DownloadListFilterMode.IN_PROGRESS -> entries.filter { entry ->
+        entry.tasks.any { !it.isComplete }
+    }
+    DownloadListFilterMode.COMPLETED -> entries.filter { entry ->
+        entry.tasks.any { it.isComplete }
+    }
+    DownloadListFilterMode.GROUPS -> {
+        val countsByGroup = allTasks.groupingBy(::resolveDownloadGroupBucketKey).eachCount()
+        entries.filter { entry ->
+            entry is DownloadListEntry.MultiPartGroup || entry.tasks.any { task ->
+                val key = resolveDownloadGroupBucketKey(task)
+                val hasCollectionKey = !task.isAudioOnly && key != null &&
+                    (key.startsWith("ugc:") || key.startsWith("season:") || key.startsWith("collection:"))
+                task.episodeCount > 1 || task.pgcSeasonId > 0L || task.episodeSortIndex > 1 ||
+                    (countsByGroup[key] ?: 0) > 1 || hasCollectionKey
+            }
+        }
+    }
+    DownloadListFilterMode.AUDIO_ONLY -> entries.filter { entry ->
+        entry.tasks.any { it.isAudioOnly }
+    }
 }
 
 internal fun resolveDownloadSelectionAllToggle(
@@ -219,4 +287,24 @@ internal fun resolveDownloadSelectionAllToggle(
     } else {
         currentSelected + visibleCompletedIds
     }
+}
+
+internal fun resolveMostRecentOfflineResumeTask(
+    tasks: Collection<DownloadTask>,
+    minResumePositionMs: Long = 5_000L,
+    isPlayable: (DownloadTask) -> Boolean,
+): DownloadTask? {
+    return tasks
+        .asSequence()
+        .filter { task ->
+            task.isComplete &&
+                task.lastPlaybackPositionMs > minResumePositionMs &&
+                isPlayable(task)
+        }
+        .sortedWith(
+            compareByDescending<DownloadTask> { it.lastPlayedAt }
+                .thenByDescending { it.lastPlaybackPositionMs }
+                .thenByDescending { it.createdAt }
+        )
+        .firstOrNull()
 }

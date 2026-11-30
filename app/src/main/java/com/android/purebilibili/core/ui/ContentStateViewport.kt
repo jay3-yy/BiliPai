@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
  * Unbounded list/header parents already scroll, so do not nest another vertical scroller.
  */
 @Composable
-fun MaidStateViewport(
+fun ContentStateViewport(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {

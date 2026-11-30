@@ -111,6 +111,30 @@ class DownloadQueuePolicyTest {
         )
     }
 
+    @Test
+    fun prioritizedQueuedTasks_jumpAheadOfOlderQueuedTasks() {
+        val older = baseTask.copy(cid = 1L, status = DownloadStatus.QUEUED, createdAt = 10L, queuePriority = 0L)
+        val newerPrioritized = baseTask.copy(cid = 2L, status = DownloadStatus.QUEUED, createdAt = 20L, queuePriority = 100L)
+
+        assertEquals(
+            listOf(newerPrioritized.id),
+            resolveNextQueuedDownloadTaskIds(listOf(older, newerPrioritized), maxConcurrent = 1),
+        )
+    }
+
+    @Test
+    fun bandwidthThrottle_pacesLinearlyOnlyWhenLimitEnabled() {
+        val slot = java.util.concurrent.atomic.AtomicLong(0L)
+        val now = 1_000_000_000L
+        assertEquals(0L, computeDownloadThrottlePauseMillis(65536, bytesPerSecLimit = 0L, nowNanos = now, nextSlotNanoTime = slot))
+
+        // 限制为 1 MB/s 时，连续读取两次 512 KB 应累计约 500ms + 500ms - 空闲窗口(250ms) -> 约 750ms
+        val firstWait = computeDownloadThrottlePauseMillis(512 * 1024, bytesPerSecLimit = 1024L * 1024L, nowNanos = now, nextSlotNanoTime = slot)
+        val secondWait = computeDownloadThrottlePauseMillis(512 * 1024, bytesPerSecLimit = 1024L * 1024L, nowNanos = now, nextSlotNanoTime = slot)
+        assertEquals(250L, firstWait)
+        assertEquals(750L, secondWait)
+    }
+
     private val baseTask = DownloadTask(
         bvid = "BV1queue",
         cid = 1L,

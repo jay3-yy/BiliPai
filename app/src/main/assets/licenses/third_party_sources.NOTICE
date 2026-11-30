@@ -217,9 +217,8 @@ Coin selection interaction and content display/filter behavior referenced agains
 PiliPlus (GPL-3.0): lib/pages/video/pay_coins/view.dart,
 lib/pages/setting/models/extra_settings.dart, lib/models/dynamics/result.dart,
 and lib/grpc/reply.dart. https://github.com/bggRGjQaUbCoE/PiliPlus
-When Blue Snow Maid animation is enabled, the Android implementation retains
-BiliPai's character artwork. The disabled path adapts the coin-selection layout,
-gestures and finite animation timeline from lib/pages/video/pay_coins/view.dart
+The coin-selection layout, gestures and finite animation timeline adapt
+lib/pages/video/pay_coins/view.dart
 at revision 3d0aed958b3b7e59c39c121196f189f429719904, and includes its raster
 assets from assets/images/paycoins/ as drawable-nodpi/coin_toss_*.png:
 ic_22_mario.png, ic_22_gun_sister.png, ic_22_not_enough_pay.png,

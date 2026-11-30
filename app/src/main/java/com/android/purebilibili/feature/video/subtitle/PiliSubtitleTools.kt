@@ -49,6 +49,7 @@ class PiliSubtitleTools internal constructor(
     val onSaveSubtitle: () -> Unit,
     val onSubtitleSettings: () -> Unit,
     internal val session: PiliSubtitleSession,
+    internal val rendersAcquiredTracks: Boolean,
     internal val player: Player?,
     internal val appearance: PlayerSubtitleAppearance,
 ) {
@@ -70,6 +71,8 @@ fun rememberPiliSubtitleTools(
     acquireNativeSubtitles: Boolean = false,
     nativeTracksKnown: Boolean = false,
     acquisitionActive: Boolean = true,
+    preloadedTracks: List<SubtitleTrackMeta> = emptyList(),
+    preloadedCuesByTrackKey: Map<String, List<SubtitleCue>> = emptyMap(),
 ): PiliSubtitleTools {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -98,19 +101,75 @@ fun rememberPiliSubtitleTools(
     var exportRequest by remember { mutableStateOf<SubtitleExportRequest?>(null) }
     fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     var nativeSelectionSerial by remember(identity) { mutableLongStateOf(0L) }
-    suspend fun loadNativeCues(track: SubtitleTrackMeta): List<SubtitleCue> = withContext(Dispatchers.IO) {
-        session.acquiredCues[track.trackKey] ?: SubtitleContentRepository.cues(
-            track.subtitleUrl, bvid, cid, track.id, track.idStr, track.lan
-        ).getOrThrow()
-    }
+    suspend fun loadNativeCues(track: SubtitleTrackMeta): List<SubtitleCue> =
+        preloadedCuesByTrackKey[track.trackKey]
+            ?: session.acquiredCues[track.trackKey]
+            ?: SubtitleContentRepository.cues(
+                track.subtitleUrl, bvid, cid, track.id, track.idStr, track.lan
+            ).getOrThrow()
+
+    val hasPreloadedOfflineTracks = preloadedTracks.isNotEmpty() && preloadedCuesByTrackKey.isNotEmpty()
     val visualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
-    LaunchedEffect(identity, acquireNativeSubtitles, nativeTracks, nativeTracksKnown, sessionInUse, visualWorkActive) {
-        if (!acquireNativeSubtitles || !sessionInUse || !visualWorkActive ||
+    LaunchedEffect(
+        identity,
+        acquireNativeSubtitles,
+        nativeTracks,
+        nativeTracksKnown,
+        preloadedTracks,
+        preloadedCuesByTrackKey,
+        sessionInUse,
+        visualWorkActive,
+    ) {
+        if ((!acquireNativeSubtitles && !hasPreloadedOfflineTracks) || !sessionInUse || !visualWorkActive ||
             bvid.isBlank() || cid <= 0L
         ) return@LaunchedEffect
         val cueGeneration = session.downloadedCueGeneration
         val initializationSelectionSerial = nativeSelectionSerial
         try {
+            if (hasPreloadedOfflineTracks) {
+                val initializeDisplay = !session.acquiredInitialized || session.acquiredTracks.isEmpty()
+                val preference = if (initializeDisplay) SettingsManager.getSubtitleAutoPreference(context).first() else null
+                if (!subtitleDocumentResultBelongsTo(identity, currentIdentity)) return@LaunchedEffect
+                if (!session.replaceOfflineCues(preloadedCuesByTrackKey, cueGeneration)) return@LaunchedEffect
+
+                session.acquiredTracks = preloadedTracks
+                val languages = resolveDefaultSubtitleLanguages(preloadedTracks)
+                val primary = preloadedTracks.firstOrNull { it.lan == languages.primaryLanguage }
+                    ?: preloadedTracks.firstOrNull()
+                if (session.selectedTrackKey == null ||
+                    (session.importedTracks.none { it.key == session.selectedTrackKey } &&
+                        preloadedTracks.none { it.trackKey == session.selectedTrackKey })
+                ) {
+                    session.selectedTrackKey = primary?.trackKey
+                }
+                if (preference != null && initializationSelectionSerial == nativeSelectionSerial) {
+                    val secondary = preloadedTracks.firstOrNull {
+                        it.lan == languages.secondaryLanguage && it.trackKey != primary?.trackKey
+                    }
+                    session.acquiredSecondaryTrackKey = secondary?.trackKey
+                    session.acquiredDisplayMode = resolveSubtitleDisplayModeByAutoPreference(
+                        preference = preference,
+                        hasPrimaryTrack = primary != null,
+                        hasSecondaryTrack = secondary != null,
+                        primaryTrackLikelyAi = primary?.let(::isLikelyAiSubtitleTrack) ?: false,
+                        secondaryTrackLikelyAi = secondary?.let(::isLikelyAiSubtitleTrack) ?: false,
+                        isMuted = player?.volume == 0f,
+                        primaryTrackLanguage = primary?.lan,
+                        secondaryTrackLanguage = secondary?.lan,
+                    )
+                } else {
+                    session.acquiredSecondaryTrackKey = session.acquiredSecondaryTrackKey?.takeIf { key ->
+                        key != session.selectedTrackKey && preloadedTracks.any { it.trackKey == key }
+                    }
+                    session.acquiredDisplayMode = normalizeSubtitleDisplayMode(
+                        session.acquiredDisplayMode,
+                        primary != null,
+                        session.acquiredSecondaryTrackKey != null,
+                    )
+                }
+                session.acquiredInitialized = true
+                return@LaunchedEffect
+            }
             if (session.acquiredInitialized) {
                 val loaded = session.missingSelectedNativeTracks().associate { it.trackKey to loadNativeCues(it) }
                 if (subtitleDocumentResultBelongsTo(identity, currentIdentity)) {
@@ -150,8 +209,8 @@ fun rememberPiliSubtitleTools(
             if (identity == currentIdentity) message(error.toUserFriendlyMessage("字幕加载失败"))
         }
     }
-    LaunchedEffect(acquireNativeSubtitles, nativeControls.trackAvailable) {
-        if (!acquireNativeSubtitles && nativeControls.trackAvailable &&
+    LaunchedEffect(acquireNativeSubtitles, hasPreloadedOfflineTracks, nativeControls.trackAvailable) {
+        if (!acquireNativeSubtitles && !hasPreloadedOfflineTracks && nativeControls.trackAvailable &&
             session.acquiredTracks.any { it.trackKey == session.selectedTrackKey }) {
             session.selectedTrackKey = null
         }
@@ -245,7 +304,7 @@ fun rememberPiliSubtitleTools(
 
     val external = session.importedTracks.firstOrNull { it.key == session.selectedTrackKey }
     val acquired = session.acquiredTracks.firstOrNull { it.trackKey == session.selectedTrackKey }
-    val managedNative = acquireNativeSubtitles && session.acquiredTracks.isNotEmpty()
+    val managedNative = (acquireNativeSubtitles || hasPreloadedOfflineTracks) && session.acquiredTracks.isNotEmpty()
     val availableNativeTracks = (nativeTracks + session.acquiredTracks).distinctBy { it.trackKey }
     val nativeOptions = if (managedNative) buildSubtitleTrackOptions(session.acquiredTracks, session.selectedTrackKey)
         else nativeControls.trackOptions
@@ -364,10 +423,13 @@ fun rememberPiliSubtitleTools(
                             busy = true
                             scope.launch {
                                 try {
-                                    val data = session.importedTracks.firstOrNull { it.key == key }?.cues ?: withContext(Dispatchers.IO) {
-                                        val track = availableNativeTracks.first { it.trackKey == key }
-                                        SubtitleContentRepository.cues(track.subtitleUrl, bvid, cid, track.id, track.idStr, track.lan).getOrThrow()
-                                    }
+                                    val data = session.importedTracks.firstOrNull { it.key == key }?.cues
+                                        ?: preloadedCuesByTrackKey[key]
+                                        ?: session.acquiredCues[key]
+                                        ?: withContext(Dispatchers.IO) {
+                                            val track = availableNativeTracks.first { it.trackKey == key }
+                                            SubtitleContentRepository.cues(track.subtitleUrl, bvid, cid, track.id, track.idStr, track.lan).getOrThrow()
+                                        }
                                     require(data.isNotEmpty()) { "字幕内容为空" }
                                     val text = withContext(Dispatchers.Default) { encodeSubtitleDocument(data, format) }
                                     if (subtitleDocumentResultBelongsTo(requestIdentity, currentIdentity)) {
@@ -394,7 +456,7 @@ fun rememberPiliSubtitleTools(
     return PiliSubtitleTools(controls, callbacks,
         onLoadSubtitle = { if (identity.bvid.isNotBlank() && identity.cid > 0 && !busy) { nativeSelectionSerial++; importIdentity = identity; importLauncher.launch(arrayOf("*/*")) } },
         onSaveSubtitle = { showExport = true }, onSubtitleSettings = { showStyle = true },
-        session = session, player = player, appearance = appearance)
+        session = session, rendersAcquiredTracks = managedNative, player = player, appearance = appearance)
 }
 
 @Composable
@@ -409,7 +471,11 @@ fun PiliExternalSubtitleOverlay(
 ) {
     val session = tools.session
     val track = session.importedTracks.firstOrNull { it.key == session.selectedTrackKey }
-    val nativeTrack = session.acquiredTracks.firstOrNull { it.trackKey == session.selectedTrackKey }
+    val nativeTrack = if (tools.rendersAcquiredTracks) {
+        session.acquiredTracks.firstOrNull { it.trackKey == session.selectedTrackKey }
+    } else {
+        null
+    }
     if (track == null && nativeTrack == null) return
     val player = tools.player ?: return
     if (track != null && !session.externalEnabled) return

@@ -28,6 +28,7 @@ import com.android.purebilibili.core.ui.components.AppText
 internal class DownloadPreferenceState(preferences: DownloadPreferences, initialQuality: Int) {
     var selectedQuality by mutableIntStateOf(initialQuality)
     var includeDanmaku by mutableStateOf(!preferences.rememberSelection || preferences.includeDanmaku)
+    var includeSubtitle by mutableStateOf(!preferences.rememberSelection || preferences.includeSubtitle)
     var rememberSelection by mutableStateOf(preferences.rememberSelection)
     var saving by mutableStateOf(false)
         private set
@@ -35,8 +36,16 @@ internal class DownloadPreferenceState(preferences: DownloadPreferences, initial
     suspend fun confirm(context: android.content.Context, onConfirm: (Int, DownloadOptions) -> Unit) {
         if (saving) return
         val quality = selectedQuality
-        val options = DownloadOptions(includeDanmaku = includeDanmaku)
-        val preferences = DownloadPreferences(rememberSelection, quality, includeDanmaku)
+        val options = DownloadOptions(
+            includeDanmaku = includeDanmaku,
+            includeSubtitle = includeSubtitle,
+        )
+        val preferences = DownloadPreferences(
+            rememberSelection = rememberSelection,
+            quality = quality,
+            includeDanmaku = includeDanmaku,
+            includeSubtitle = includeSubtitle,
+        )
         saving = true
         try {
             DownloadPreferencesStore.save(context, preferences)
@@ -77,15 +86,20 @@ internal fun DownloadPreferenceControls(state: DownloadPreferenceState, modifier
             title = "同时缓存弹幕",
         )
         DownloadCheckboxRow(
+            checked = state.includeSubtitle,
+            onCheckedChange = { state.includeSubtitle = it },
+            title = "同时缓存字幕",
+        )
+        DownloadCheckboxRow(
             checked = state.rememberSelection,
             onCheckedChange = { state.rememberSelection = it },
-            title = "记住画质和弹幕选项",
+            title = "记住画质、弹幕和字幕选项",
         )
         AppText(
             text = if (state.rememberSelection) {
                 "确认下载时保存，下次自动选中，可随时修改"
             } else {
-                "开启后，下次下载会自动选中本次画质和弹幕选项"
+                "开启后，下次下载会自动选中本次画质、弹幕和字幕选项"
             },
             style = MaterialTheme.typography.bodySmall,
         )

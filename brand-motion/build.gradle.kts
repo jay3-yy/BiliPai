@@ -17,8 +17,5 @@ android {
 
 dependencies {
     api(platform(libs.androidx.compose.bom))
-    implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
-    implementation("com.airbnb.android:lottie-compose:6.7.1")
 }

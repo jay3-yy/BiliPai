@@ -26,7 +26,13 @@ import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
+import com.android.purebilibili.core.ui.rememberAppDownloadIcon
 import com.android.purebilibili.core.ui.resolveGlobalWallpaperProtectiveColor
+import com.android.purebilibili.feature.download.BatchDownloadReportDialog
+import com.android.purebilibili.feature.download.FeedBatchDownloadModalHost
+import com.android.purebilibili.feature.download.FeedBatchDownloadReport
+import com.android.purebilibili.feature.download.FeedDownloadVideo
+import com.android.purebilibili.feature.download.summarizeBatchDownloadQueueResult
 
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -316,6 +322,8 @@ fun DynamicCardV2(
     var pendingDeleteAction by remember(item.id_str) { mutableStateOf<DynamicDeleteAction?>(null) }
     var pendingBlockAuthor by remember(item.id_str) { mutableStateOf<DynamicManageAction.BlockAuthor?>(null) }
     var pendingVoteId by remember(item.id_str) { mutableStateOf<Long?>(null) }
+    var pendingDownloadVideos by remember(item.id_str) { mutableStateOf<List<FeedDownloadVideo>?>(null) }
+    var pendingDownloadReport by remember(item.id_str) { mutableStateOf<FeedBatchDownloadReport?>(null) }
     //  附加内容卡（相关游戏 / 投稿 / 商品 / 预约 / 投票 / 赛事 / 充电抽奖）统一映射，
     //  与详情页 opus 正文段落里的 link_card 走同一个模型和同一个组件，
     //  这样信息流与详情页的版式、高度、交互完全一致，进入详情不再闪烁。
@@ -415,6 +423,29 @@ fun DynamicCardV2(
             voteId = voteId,
             dynamicId = item.id_str,
             onDismiss = { pendingVoteId = null }
+        )
+    }
+
+    FeedBatchDownloadModalHost(
+        request = pendingDownloadVideos,
+        onDismissRequest = { pendingDownloadVideos = null },
+        onCompleted = { completed ->
+            if (completed.failures.isNotEmpty()) {
+                pendingDownloadReport = completed
+            } else {
+                android.widget.Toast.makeText(
+                    context,
+                    summarizeBatchDownloadQueueResult(completed.result),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+    )
+
+    pendingDownloadReport?.let { completed ->
+        BatchDownloadReportDialog(
+            report = completed,
+            onDismiss = { pendingDownloadReport = null },
         )
     }
 
@@ -723,6 +754,7 @@ fun DynamicCardV2(
                 val chevronUpIcon = rememberAppChevronUpIcon()
                 val visibilityOnIcon = rememberAppVisibilityOnIcon()
                 val commentIcon = rememberAppCommentIcon()
+                val downloadIcon = rememberAppDownloadIcon()
                 val warningIcon = rememberAppWarningIcon()
                 val errorTint = AppContentColors.error()
                 val fullText = if (presentation.allowCopyFullText) {
@@ -791,6 +823,29 @@ fun DynamicCardV2(
                                         label = "稍后再看",
                                         icon = historyIcon,
                                         onClick = { onWatchLaterClick(watchLaterAid) },
+                                    )
+                                )
+                            }
+                            val dynamicVideoForDownload = remember(item, cardClickAction) {
+                                val openAction = cardClickAction as? DynamicCardPrimaryAction.OpenVideo
+                                val bvid = openAction?.bvid?.takeIf { it.startsWith("BV", ignoreCase = true) }
+                                if (bvid == null) {
+                                    null
+                                } else {
+                                    val major = (item.orig ?: item).modules.module_dynamic?.major
+                                    val title = major?.archive?.title?.takeIf(String::isNotBlank)
+                                        ?: major?.ugc_season?.title?.takeIf(String::isNotBlank)
+                                        ?: major?.ugc_season?.archive?.title?.takeIf(String::isNotBlank)
+                                        ?: "动态视频"
+                                    FeedDownloadVideo(bvid = bvid, title = title)
+                                }
+                            }
+                            if (dynamicVideoForDownload != null) {
+                                add(
+                                    AppWindowAction(
+                                        label = "缓存视频",
+                                        icon = downloadIcon,
+                                        onClick = { pendingDownloadVideos = listOf(dynamicVideoForDownload) },
                                     )
                                 )
                             }

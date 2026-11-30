@@ -82,11 +82,8 @@ import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppPopupSurface
 import com.android.purebilibili.core.ui.AppPopupSurfaceType
 import com.android.purebilibili.core.ui.AppShapes
-import com.android.purebilibili.core.ui.BlueSnowMaidAnimation
 import com.android.purebilibili.core.ui.ContainerLevel
-import com.android.purebilibili.core.ui.LocalMaidLottieAnimationEnabled
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
-import com.android.purebilibili.core.ui.MaidAnimation
 import com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
@@ -100,7 +97,6 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
-import com.android.purebilibili.core.ui.rememberDecorativeAnimationGate
 import com.android.purebilibili.core.util.CacheClearTarget
 import com.android.purebilibili.core.util.CacheUtils
 import kotlinx.coroutines.Dispatchers
@@ -747,11 +743,6 @@ private fun CacheClearProgressContent(
     dialogMaxHeight: Dp,
     progress: CacheClearProgress,
 ) {
-    val gate = rememberDecorativeAnimationGate(
-        respectComponentMotion = false,
-        respectSystemReduceMotion = false
-    )
-    val maidLottieEnabled = LocalMaidLottieAnimationEnabled.current
     val reduceMotion = LocalSystemReduceMotion.current
     val value = cacheClearProgressFraction(progress.current, progress.total)?.let {
         if (progress.isComplete) 1f else it.coerceAtMost(0.99f)
@@ -761,7 +752,6 @@ private fun CacheClearProgressContent(
         animationSpec = if (reduceMotion) snap() else AppMotionTokens.standardSpec(),
         label = "cacheClearProgress"
     )
-    val characterSize = if (dialogMaxHeight < 480.dp) 96.dp else 132.dp
 
     Column(
         Modifier
@@ -771,31 +761,18 @@ private fun CacheClearProgressContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (maidLottieEnabled) {
-            BlueSnowMaidAnimation(
-                animation = MaidAnimation.CLEANING,
-                modifier = Modifier
-                    .size(characterSize)
-                    .then(gate.modifier),
-                isVisible = gate.active,
-                reducedMotion = reduceMotion,
-                staticDisplayDurationMs = 600L,
-                completionHoldDurationMs = 0L
+        val ringSize = if (dialogMaxHeight < 480.dp) 56.dp else 72.dp
+        if (value != null) {
+            AppCircularProgressIndicator(
+                progress = { animated.value },
+                modifier = Modifier.size(ringSize),
+                strokeWidth = 6.dp
             )
         } else {
-            val ringSize = if (dialogMaxHeight < 480.dp) 56.dp else 72.dp
-            if (value != null) {
-                AppCircularProgressIndicator(
-                    progress = { animated.value },
-                    modifier = Modifier.size(ringSize),
-                    strokeWidth = 6.dp
-                )
-            } else {
-                AppCircularProgressIndicator(
-                    modifier = Modifier.size(ringSize),
-                    strokeWidth = 6.dp
-                )
-            }
+            AppCircularProgressIndicator(
+                modifier = Modifier.size(ringSize),
+                strokeWidth = 6.dp
+            )
         }
         AppText(
             text = if (value == null) "准备中…" else "${ceil(value * 100).toInt()}%",
@@ -851,13 +828,6 @@ private fun CacheClearCompleteContent(
     onContinueSelect: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val gate = rememberDecorativeAnimationGate(
-        respectComponentMotion = false,
-        respectSystemReduceMotion = false
-    )
-    val maidLottieEnabled = LocalMaidLottieAnimationEnabled.current
-    val reduceMotion = LocalSystemReduceMotion.current
-    val characterSize = if (dialogMaxHeight < 480.dp) 96.dp else 132.dp
     val deltaSummary = resolveCacheClearDeltaSummary(beforeDiskBytes, breakdown?.reclaimableDiskSize)
 
     Column(
@@ -868,22 +838,9 @@ private fun CacheClearCompleteContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (maidLottieEnabled) {
-            BlueSnowMaidAnimation(
-                animation = MaidAnimation.CLEAN_COMPLETE,
-                modifier = Modifier
-                    .size(characterSize)
-                    .then(gate.modifier),
-                isVisible = gate.active,
-                reducedMotion = reduceMotion,
-                staticDisplayDurationMs = 600L,
-                completionHoldDurationMs = 0L
-            )
-        } else {
-            CacheClearCompletionBadge(
-                badgeSize = if (dialogMaxHeight < 480.dp) 72.dp else 88.dp
-            )
-        }
+        CacheClearCompletionBadge(
+            badgeSize = if (dialogMaxHeight < 480.dp) 72.dp else 88.dp
+        )
         AppText(
             text = "清理完成",
             style = MaterialTheme.typography.titleLarge,

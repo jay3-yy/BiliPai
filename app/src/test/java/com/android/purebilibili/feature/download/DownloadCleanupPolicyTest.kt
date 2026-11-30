@@ -24,7 +24,9 @@ class DownloadCleanupPolicyTest {
             audioUrl = "",
             status = DownloadStatus.COMPLETED,
             filePath = "/tmp/downloads/BV1cleanup_7_80.mp4",
-            localCoverPath = "/tmp/downloads/BV1cleanup_7_80_cover.jpg"
+            localCoverPath = "/tmp/downloads/BV1cleanup_7_80_cover.jpg",
+            localSubtitleManifestPath = "/tmp/downloads/subtitle/BV1cleanup_7_80_manifest.json",
+            localSubtitlePaths = listOf("/tmp/downloads/subtitle/BV1cleanup_7_80_sub_1.json"),
         )
 
         val targets = resolveDownloadCleanupTargets(
@@ -40,5 +42,7 @@ class DownloadCleanupPolicyTest {
         assertTrue(File(directory, "${task.id}_cover.jpg").absolutePath in targets.filePaths)
         assertTrue("/tmp/downloads/BV1cleanup_7_80.mp4" in targets.filePaths)
         assertTrue("/tmp/downloads/BV1cleanup_7_80_cover.jpg" in targets.filePaths)
+        assertTrue("/tmp/downloads/subtitle/BV1cleanup_7_80_manifest.json" in targets.filePaths)
+        assertTrue("/tmp/downloads/subtitle/BV1cleanup_7_80_sub_1.json" in targets.filePaths)
     }
 }

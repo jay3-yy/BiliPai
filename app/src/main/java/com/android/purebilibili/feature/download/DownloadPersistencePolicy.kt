@@ -25,6 +25,7 @@ internal fun shouldPersistDownloadTaskUpdate(
         previous.downloadAttempts != updated.downloadAttempts ||
         previous.automaticRetries != updated.automaticRetries ||
         previous.retryNotBeforeMs != updated.retryNotBeforeMs ||
+        previous.queuePriority != updated.queuePriority ||
         previous.filePath != updated.filePath ||
         previous.fileSize != updated.fileSize ||
         previous.downloadedSize != updated.downloadedSize ||
@@ -32,9 +33,13 @@ internal fun shouldPersistDownloadTaskUpdate(
         previous.localCoverPath != updated.localCoverPath ||
         previous.customSaveDir != updated.customSaveDir ||
         previous.exportedFileUri != updated.exportedFileUri ||
+        previous.exportedSubtitleUris != updated.exportedSubtitleUris ||
         previous.lastPlaybackPositionMs != updated.lastPlaybackPositionMs ||
+        previous.lastPlayedAt != updated.lastPlayedAt ||
         previous.options != updated.options ||
         previous.assets != updated.assets ||
         previous.localDanmakuSegmentPaths != updated.localDanmakuSegmentPaths ||
-        previous.localDanmakuMetadataPath != updated.localDanmakuMetadataPath
+        previous.localDanmakuMetadataPath != updated.localDanmakuMetadataPath ||
+        previous.localSubtitlePaths != updated.localSubtitlePaths ||
+        previous.localSubtitleManifestPath != updated.localSubtitleManifestPath
 }

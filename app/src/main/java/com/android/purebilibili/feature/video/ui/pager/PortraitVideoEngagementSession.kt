@@ -523,7 +523,7 @@ internal fun PortraitVideoEngagementUi(
         if (state.tripleCelebrationVisible) Box(Modifier.fillMaxSize()) {
             key(state.tripleCelebrationId) {
                 TripleSuccessAnimation(
-                    visible = true, isCompact = true, size = 180.dp,
+                    visible = true,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 80.dp),
                     onAnimationEnd = { session.model.completeTripleCelebration(state.tripleCelebrationId) },
                 )

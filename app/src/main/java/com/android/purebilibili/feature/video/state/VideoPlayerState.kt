@@ -54,6 +54,7 @@ import com.android.purebilibili.feature.video.playback.session.PlaybackPauseOwne
 import com.android.purebilibili.feature.video.playback.session.PendingPlaybackUserAction
 import com.android.purebilibili.feature.video.playback.session.PlaybackFirstFrameTracker
 import com.android.purebilibili.feature.video.playback.session.PlaybackUserActionTracker
+import com.android.purebilibili.feature.video.playback.session.schedulePlaybackRelease
 import com.android.purebilibili.feature.video.ui.overlay.PlaybackDebugInfo
 import com.android.purebilibili.feature.video.viewmodel.resolvePlaybackCompletionRepeatMode
 import kotlinx.coroutines.CoroutineScope
@@ -1108,6 +1109,11 @@ class VideoPlayerState(
     private suspend fun loadBitmap(context: Context, url: String): Bitmap? = null
 }
 
+private fun MiniPlayerManager.hasDetailPlayerOwner(player: ExoPlayer): Boolean =
+    isPlayerRetainedByPage(player) ||
+        (isPlayerManaged(player) &&
+            (isActive || com.android.purebilibili.feature.audio.player.AudioNowPlayingSession.active.value))
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun rememberVideoPlayerState(
@@ -1236,16 +1242,7 @@ fun rememberVideoPlayerState(
             // Pair retain/release on the same manager, even if its singleton is later replaced.
             miniPlayerManager.releasePlayerFromPage(player)
             holder.release()
-            val shouldKeepPlayer = miniPlayerManager.isPlayerRetainedByPage(player) ||
-                (
-                    miniPlayerManager.isPlayerManaged(player) &&
-                        (
-                            miniPlayerManager.isActive ||
-                                com.android.purebilibili.feature.audio.player.AudioNowPlayingSession.active.value
-                        )
-                )
-            
-            if (shouldKeepPlayer) {
+            if (miniPlayerManager.hasDetailPlayerOwner(player)) {
                 // Another page or the mini/audio session still owns this instance.
                 Logger.d("VideoPlayerState", "Keep player retained by another page or playback session")
             } else {
@@ -1257,17 +1254,20 @@ fun rememberVideoPlayerState(
                 // 仅当引用匹配时才清理，避免误清理新页面正在使用的 player
                 miniPlayerManager.clearExternalPlayerIfMatches(player)
                 
-                // 释放仍在播放器所属主线程执行；post 只退出当前 dispose 调用栈，
-                // 不代表下一帧或导航动画已经完成。
-                val playerToRelease = player
+                // 先停止退场实例的播放，再为下一页的绘制留出时间。
+                player.pause()
                 val appContext = context.applicationContext
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    com.android.purebilibili.core.util.Logger.d("VideoPlayerState", "⚡ 延迟释放播放器资源")
+                val windowView = context.findActivity()?.window?.decorView
+                schedulePlaybackRelease(windowView) {
+                    if (miniPlayerManager.hasDetailPlayerOwner(player)) return@schedulePlaybackRelease
                     com.android.purebilibili.core.ui.transition.VideoCardTransitionDiagnostics.measureWork(
                         "player_release",
-                    ) { playerToRelease.release() }
-                    val notificationManager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    notificationManager.cancel(NOTIFICATION_ID)
+                    ) { player.release() }
+                    val currentPlayer = miniPlayerManager.player
+                    if (currentPlayer == null || currentPlayer === player) {
+                        val notificationManager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        notificationManager.cancel(NOTIFICATION_ID)
+                    }
                 }
             }
             

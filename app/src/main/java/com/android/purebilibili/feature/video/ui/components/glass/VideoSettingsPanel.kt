@@ -409,6 +409,10 @@ fun VideoSettingsPanel(
         .getLongPressSpeedLockEnabled(context)
         .collectAsStateWithLifecycle(initialValue = false
         )
+    val longPressSpeedLockFeedbackEnabled by com.android.purebilibili.core.store.SettingsManager
+        .getLongPressSpeedLockFeedbackEnabled(context)
+        .collectAsStateWithLifecycle(initialValue = true
+        )
     val twoFingerVerticalSpeedEnabled by com.android.purebilibili.core.store.SettingsManager
         .getTwoFingerVerticalSpeedEnabled(context)
         .collectAsStateWithLifecycle(initialValue = false
@@ -1702,6 +1706,22 @@ fun VideoSettingsPanel(
                                 com.android.purebilibili.core.store.SettingsManager
                                     .setLongPressSpeedLockHintShown(context, true)
                             }
+                        }
+                    }
+                )
+                SettingsDivider()
+            }
+
+            groups.item {
+                VideoSettingsSwitchRow(
+                    icon = gestureTapIcon,
+                    title = "倍速锁定与解锁气泡",
+                    subtitle = "锁定或解除倍速锁定时显示底部提示气泡",
+                    checked = longPressSpeedLockFeedbackEnabled,
+                    onCheckedChange = { checked ->
+                        scope.launch {
+                            com.android.purebilibili.core.store.SettingsManager
+                                .setLongPressSpeedLockFeedbackEnabled(context, checked)
                         }
                     }
                 )

@@ -72,7 +72,6 @@ internal fun animationSettingsScrollItemKeys(advancedOnly: Boolean): List<String
             ANIMATION_GLASS_HEADER, ANIMATION_GLASS_SURFACES,
             "animation_card_title", "animation_card",
             "animation_page_title", "animation_page",
-            "animation_maid_lottie_title", "animation_maid_lottie",
         ))
     }
 }

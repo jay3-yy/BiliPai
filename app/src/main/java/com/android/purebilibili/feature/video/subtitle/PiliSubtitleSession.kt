@@ -70,6 +70,15 @@ class PiliSubtitleSession internal constructor(val identity: SubtitleDocumentIde
         return true
     }
 
+    internal fun replaceOfflineCues(cues: Map<String, List<SubtitleCue>>, generation: Long): Boolean {
+        if (downloadedCueUsers == 0 || generation != downloadedCueGeneration) return false
+        if (acquiredCues != cues) {
+            acquiredCues = cues
+            downloadedCueGeneration++
+        }
+        return true
+    }
+
     /** 恢复已选原生轨道的正文，导入文档与显示选项不参与清理或重新初始化。 */
     internal fun missingSelectedNativeTracks(): List<SubtitleTrackMeta> {
         val primary = acquiredTracks.firstOrNull { it.trackKey == selectedTrackKey } ?: return emptyList()

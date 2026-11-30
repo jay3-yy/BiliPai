@@ -5,6 +5,13 @@ import com.android.purebilibili.core.ui.common.copyPlainTextToClipboard
 import com.android.purebilibili.core.ui.components.VideoStatusBadges
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.ClientAiSummaryIcon
+import com.android.purebilibili.core.ui.rememberAppDownloadIcon
+import com.android.purebilibili.feature.download.BatchDownloadReportDialog
+import com.android.purebilibili.feature.download.FeedBatchDownloadModalHost
+import com.android.purebilibili.feature.download.FeedBatchDownloadReport
+import com.android.purebilibili.feature.download.FeedDownloadVideo
+import com.android.purebilibili.feature.download.summarizeBatchDownloadQueueResult
+import com.android.purebilibili.feature.download.supportsBatchVideoDownload
 
 
 import android.os.Build
@@ -630,6 +637,8 @@ internal fun ElegantVideoCard(
     val cardActionScope = rememberCoroutineScope()
     var showBlockDialog by remember(video.bvid) { mutableStateOf(false) }
     var aiSummaryState by remember(video.bvid, video.cid) { mutableStateOf<VideoCardAiSummaryState?>(null) }
+    var pendingDownloadVideos by remember(video.bvid) { mutableStateOf<List<FeedDownloadVideo>?>(null) }
+    var pendingDownloadReport by remember(video.bvid) { mutableStateOf<FeedBatchDownloadReport?>(null) }
     val launchAiSummary: () -> Unit = {
         if (aiSummaryState?.loading != true && video.cid > 0L && video.bvid.isNotBlank()) {
             val request = VideoCardAiSummaryState()
@@ -703,6 +712,29 @@ internal fun ElegantVideoCard(
         )
     }
 
+    FeedBatchDownloadModalHost(
+        request = pendingDownloadVideos,
+        onDismissRequest = { pendingDownloadVideos = null },
+        onCompleted = { completed ->
+            if (completed.failures.isNotEmpty()) {
+                pendingDownloadReport = completed
+            } else {
+                android.widget.Toast.makeText(
+                    context,
+                    summarizeBatchDownloadQueueResult(completed.result),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+    )
+
+    pendingDownloadReport?.let { completed ->
+        BatchDownloadReportDialog(
+            report = completed,
+            onDismiss = { pendingDownloadReport = null },
+        )
+    }
+
     if (singleColumn) {
         val actions = buildList {
             if (video.bvid.isNotBlank()) {
@@ -721,6 +753,13 @@ internal fun ElegantVideoCard(
             }
             onWatchLater?.let {
                 add(com.android.purebilibili.core.ui.components.AppWindowAction(label = "加入稍后再看", onClick = it))
+            }
+            if (video.supportsBatchVideoDownload()) {
+                add(com.android.purebilibili.core.ui.components.AppWindowAction(
+                    label = "缓存视频",
+                    icon = rememberAppDownloadIcon(),
+                    onClick = { pendingDownloadVideos = listOf(FeedDownloadVideo(video.bvid, video.title)) },
+                ))
             }
             if (video.cid > 0L && video.bvid.isNotBlank()) {
                 add(com.android.purebilibili.core.ui.components.AppWindowAction(
@@ -2543,6 +2582,23 @@ internal fun ElegantVideoCard(
                                     ).show()
                                 }
                             )
+                            if (video.supportsBatchVideoDownload()) {
+                                AppDropdownMenuItem(
+                                    leadingIcon = {
+                                        AppIcon(
+                                            rememberAppDownloadIcon(),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                            tint = AppContentColors.primaryText(),
+                                        )
+                                    },
+                                    text = { AppText("缓存视频", color = AppContentColors.primaryText()) },
+                                    onClick = {
+                                        menu.expanded = false
+                                        pendingDownloadVideos = listOf(FeedDownloadVideo(video.bvid, video.title))
+                                    }
+                                )
+                            }
                         }
 
                         // AI 总结（需要 cid 才能请求）

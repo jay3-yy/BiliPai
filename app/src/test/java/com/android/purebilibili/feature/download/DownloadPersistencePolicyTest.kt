@@ -104,6 +104,35 @@ class DownloadPersistencePolicyTest {
                 baseTask.copy(localDanmakuSegmentPaths = listOf("/tmp/seg.pb"))
             )
         )
+        assertTrue(
+            shouldPersistDownloadTaskUpdate(
+                baseTask,
+                baseTask.copy(
+                    options = DownloadOptions(includeDanmaku = true, includeSubtitle = false)
+                )
+            )
+        )
+        assertTrue(
+            shouldPersistDownloadTaskUpdate(
+                baseTask,
+                baseTask.copy(
+                    localSubtitleManifestPath = "/tmp/sub_manifest.json",
+                    localSubtitlePaths = listOf("/tmp/sub_1.json")
+                )
+            )
+        )
+        assertTrue(
+            shouldPersistDownloadTaskUpdate(
+                baseTask,
+                baseTask.copy(exportedSubtitleUris = listOf("content://sub.srt"))
+            )
+        )
+        assertTrue(
+            shouldPersistDownloadTaskUpdate(
+                baseTask,
+                baseTask.copy(queuePriority = 42L)
+            )
+        )
     }
 
     private val baseTask = DownloadTask(

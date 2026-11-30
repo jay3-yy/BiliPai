@@ -2508,7 +2508,7 @@ internal val AboutDevelopers = listOf(
         avatarUrl = "https://avatars.githubusercontent.com/u/223883074?v=4"
     ),
     AboutDeveloper("Chenx Dust", "chenx-dust", R.drawable.avatar_chenx_dust),
-    AboutDeveloper("usontong", "usontong", R.drawable.avatar_usontong),
+    AboutDeveloper("usontong", "UsonTong", R.drawable.avatar_usontong),
     AboutDeveloper("Leko", "lekoOwO", R.drawable.avatar_lekoowo),
     AboutDeveloper("TanakaLun", "TanakaLun", R.drawable.avatar_tanakalun),
     AboutDeveloper("Matt Van Horn", "mvanhorn", R.drawable.avatar_mvanhorn),
@@ -2572,7 +2572,32 @@ internal val AboutDevelopers = listOf(
         name = "bugrsix",
         githubLogin = "bugrsix",
         avatarUrl = "https://avatars.githubusercontent.com/u/104134191?v=4"
-    )
+    ),
+    AboutDeveloper(
+        name = "longdaydream40",
+        githubLogin = "longdaydream40",
+        avatarUrl = "https://avatars.githubusercontent.com/u/216629344?v=4"
+    ),
+    AboutDeveloper(
+        name = "Aralc7",
+        githubLogin = "Aralc7",
+        avatarUrl = "https://avatars.githubusercontent.com/u/212843035?v=4"
+    ),
+    AboutDeveloper(
+        name = "Des1d3rium",
+        githubLogin = "Des1d3rium",
+        avatarUrl = "https://avatars.githubusercontent.com/u/43518696?v=4"
+    ),
+    AboutDeveloper(
+        name = "DSQsqblxhq",
+        githubLogin = "DSQsqblxhq",
+        avatarUrl = "https://avatars.githubusercontent.com/u/104306833?v=4"
+    ),
+    AboutDeveloper(
+        name = "Roroca-1",
+        githubLogin = "Roroca-1",
+        avatarUrl = "https://avatars.githubusercontent.com/u/81666000?v=4"
+    ),
 )
 
 @Composable

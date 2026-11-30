@@ -1,24 +1,66 @@
 package com.android.purebilibili.feature.download
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppModalBottomSheet
+import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
+import com.android.purebilibili.core.util.MediaUtils
+import com.android.purebilibili.data.model.response.BangumiDetail
+import com.android.purebilibili.data.model.response.BangumiEpisode
 import com.android.purebilibili.data.model.response.PlayUrlData
+import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.model.response.ViewInfo
+import com.android.purebilibili.data.model.response.getBestVideo
+import com.android.purebilibili.data.repository.BangumiRepository
 import com.android.purebilibili.data.repository.VideoRepository
+import com.android.purebilibili.feature.bangumi.bangumiAllEpisodes
+import com.android.purebilibili.feature.bangumi.resolveBangumiQualityOptions
+import com.android.purebilibili.feature.bangumi.resolveBangumiPlaybackEpisodes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 internal data class FeedDownloadVideo(val bvid: String, val title: String)
 
 internal data class FeedDownloadFailure(val title: String, val reason: String)
+
+internal fun VideoItem.supportsBatchVideoDownload(): Boolean =
+    bvid.startsWith("BV", ignoreCase = true) &&
+        contentType != "bangumi" && contentType != "picture" && episodeId <= 0L
 
 internal data class FeedBatchDownloadInput(
     val candidates: List<BatchDownloadCandidate>,
     val qualities: List<Pair<Int, String>>,
     val preferredQuality: Int,
     val failures: List<FeedDownloadFailure>,
+    val collectionInfo: ViewInfo? = null,
 )
 
 internal data class FeedBatchDownloadReport(
@@ -26,17 +68,627 @@ internal data class FeedBatchDownloadReport(
     val failures: List<FeedDownloadFailure>,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FeedBatchDownloadModalHost(
+    request: List<FeedDownloadVideo>?,
+    onDismissRequest: () -> Unit,
+    onCompleted: (FeedBatchDownloadReport) -> Unit,
+    dialogTitle: String? = null,
+    groupKeyOverride: String? = null,
+    groupTitleOverride: String? = null,
+) {
+    val scope = rememberCoroutineScope()
+    var submitting by remember { mutableStateOf(false) }
+
+    if (submitting) {
+        BatchDownloadQueueingDialog()
+    } else if (request != null) {
+        var input by remember(request, groupKeyOverride, groupTitleOverride) {
+            mutableStateOf<FeedBatchDownloadInput?>(null)
+        }
+        var retry by remember(request, groupKeyOverride, groupTitleOverride) { mutableIntStateOf(0) }
+        var expandedCollectionResult by remember(request, groupKeyOverride, groupTitleOverride) {
+            mutableStateOf<BatchDownloadCandidateLoadResult?>(null)
+        }
+        var isExpandingCollection by remember(request, groupKeyOverride, groupTitleOverride) {
+            mutableStateOf(false)
+        }
+        LaunchedEffect(request, groupKeyOverride, groupTitleOverride, retry) {
+            input = loadFeedBatchDownloadInput(
+                videos = request,
+                groupKeyOverride = groupKeyOverride,
+                groupTitleOverride = groupTitleOverride,
+            )
+        }
+        val loaded = input
+        if (loaded == null || loaded.qualities.isEmpty()) {
+            AppModalBottomSheet(onDismissRequest = onDismissRequest) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppText(if (loaded == null) "正在读取分 P 和下载画质…" else "未获取到可下载画质")
+                    if (loaded != null) {
+                        if (loaded.failures.isNotEmpty()) {
+                            Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
+                                loaded.failures.forEach { AppText("${it.title}：${it.reason}") }
+                            }
+                        }
+                        AppTextButton(onClick = {
+                            input = null
+                            retry++
+                        }) { AppText("重试") }
+                    }
+                }
+            }
+        } else {
+            val tasks by DownloadManager.tasks.collectAsStateWithLifecycle()
+            val existingIds = remember(tasks) {
+                tasks.values.filter { !it.isFailed && !it.isAudioOnly }.map { "${it.bvid}#${it.cid}" }.toSet()
+            }
+            val collectionInfo = loaded.collectionInfo
+            val collectionSeason = collectionInfo?.ugc_season
+            val collectionEpisodeCount = collectionSeason?.sections.orEmpty().sumOf { it.episodes.size }
+            fun expandCollection() {
+                val targetInfo = collectionInfo ?: return
+                if (isExpandingCollection) return
+                scope.launch {
+                    isExpandingCollection = true
+                    try {
+                        val knownDetails = expandedCollectionResult?.detailsByBvid.orEmpty() +
+                            (targetInfo.bvid to targetInfo)
+                        expandedCollectionResult = loadBatchDownloadCandidates(
+                            info = targetInfo,
+                            knownDetails = knownDetails,
+                            loadDetail = VideoRepository::getVideoInfoOnly,
+                        )
+                    } finally {
+                        isExpandingCollection = false
+                    }
+                }
+            }
+            val resolvedTitle = expandedCollectionResult?.let {
+                collectionSeason?.title?.takeIf(String::isNotBlank)
+            } ?: dialogTitle?.takeIf(String::isNotBlank)
+                ?: request.singleOrNull()?.title
+                ?: "已选 ${request.size} 个视频"
+            val dialogCandidates = expandedCollectionResult?.candidates ?: loaded.candidates
+            BatchDownloadDialog(
+                title = resolvedTitle,
+                candidates = dialogCandidates,
+                qualityOptions = loaded.qualities,
+                currentQuality = loaded.preferredQuality,
+                downloadedIds = existingIds,
+                isLoadingCandidates = isExpandingCollection,
+                failedExpansionCount = expandedCollectionResult?.failedBvids?.size ?: 0,
+                onRetryExpansion = ::expandCollection,
+                groupPartsByVideo = true,
+                collectionExpandLabel = if (
+                    collectionInfo != null &&
+                    expandedCollectionResult == null &&
+                    !isExpandingCollection
+                ) {
+                    val seasonName = collectionSeason?.title?.takeIf(String::isNotBlank)
+                    if (seasonName != null) {
+                        "展开合集《$seasonName》（共 $collectionEpisodeCount 集）"
+                    } else {
+                        "展开所属合集（共 $collectionEpisodeCount 集）"
+                    }
+                } else {
+                    null
+                },
+                onExpandCollection = if (
+                    collectionInfo != null &&
+                    expandedCollectionResult == null &&
+                    !isExpandingCollection
+                ) {
+                    ::expandCollection
+                } else {
+                    null
+                },
+                candidateLoadNotice = loaded.failures.takeIf { it.isNotEmpty() }
+                    ?.let { "有 ${it.size} 个视频未能读取分 P，其余视频可继续下载。" },
+                onDismiss = onDismissRequest,
+                onConfirm = { qualityId, options, candidates ->
+                    if (!submitting) {
+                        submitting = true
+                        onDismissRequest()
+                        val quality = loaded.qualities.first { it.first == qualityId }
+                        scope.launch {
+                            val queued = try {
+                                enqueueFeedBatchDownload(quality, options, candidates)
+                            } finally {
+                                submitting = false
+                            }
+                            val failures = loaded.failures + queued.failures
+                            val result = queued.result.copy(failedCount = failures.size)
+                            onCompleted(FeedBatchDownloadReport(result, failures))
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BatchDownloadQueueingDialog() {
+    AppAlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { AppText("正在加入下载队列…") },
+    )
+}
+
+@Composable
+internal fun BatchDownloadReportDialog(
+    report: FeedBatchDownloadReport,
+    onDismiss: () -> Unit,
+    confirmLabel: String = "确定",
+    onConfirm: (() -> Unit)? = null,
+) {
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { AppText(summarizeBatchDownloadQueueResult(report.result)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 240.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                report.failures.forEach { AppText("${it.title}：${it.reason}") }
+            }
+        },
+        dismissButton = if (onConfirm != null) {
+            {
+                AppTextButton(onClick = onDismiss) { AppText("关闭") }
+            }
+        } else {
+            null
+        },
+        confirmButton = {
+            AppTextButton(onClick = onConfirm ?: onDismiss) {
+                AppText(confirmLabel)
+            }
+        },
+    )
+}
+
+internal data class PgcSupplementContext(
+    val detail: BangumiDetail,
+    val episodes: List<BangumiEpisode>,
+    val isCourse: Boolean,
+)
+
+internal data class GroupSupplementInput(
+    val title: String,
+    val candidates: List<BatchDownloadCandidate>,
+    val qualities: List<Pair<Int, String>>,
+    val preferredQuality: Int,
+    val failedExpansionCount: Int = 0,
+    val allAlreadyCached: Boolean = false,
+    val pgcContext: PgcSupplementContext? = null,
+)
+
+internal suspend fun resolveBangumiEpisodeDownloadTask(
+    detail: BangumiDetail,
+    episode: BangumiEpisode,
+    episodeSortIndex: Int,
+    episodeCount: Int,
+    requestedQuality: Int,
+    isCourse: Boolean,
+    options: DownloadOptions,
+    fallbackAcceptQuality: List<Int> = emptyList(),
+    fallbackAcceptDescription: List<String> = emptyList(),
+    requireExactQuality: Boolean = false,
+): DownloadTask? {
+    val owner = detail.upInfo
+    val normalizedBvid = episode.bvid.ifBlank { "ep${episode.id}" }
+    val fallbackLabel = if (isCourse) {
+        "第${episodeSortIndex.coerceAtLeast(1)}讲"
+    } else {
+        "第${episodeSortIndex.coerceAtLeast(1)}集"
+    }
+    val episodeLabel = listOf(episode.title, episode.longTitle)
+        .filter { it.isNotBlank() }
+        .joinToString(" ")
+        .ifBlank { fallbackLabel }
+    val groupPrefix = if (isCourse) "course" else "bangumi"
+    var targetQn = requestedQuality.takeIf { it > 0 } ?: 80
+    var playResult = BangumiRepository.getBangumiPlayUrl(
+        epId = episode.id,
+        qn = targetQn,
+        cid = episode.cid,
+        bvid = episode.bvid,
+        seasonId = detail.seasonId,
+        aid = episode.aid,
+        isCourse = isCourse,
+    )
+    if (!requireExactQuality && playResult.getOrNull()?.isDrm == true && targetQn > 80) {
+        targetQn = 80
+        playResult = BangumiRepository.getBangumiPlayUrl(
+            epId = episode.id,
+            qn = targetQn,
+            cid = episode.cid,
+            bvid = episode.bvid,
+            seasonId = detail.seasonId,
+            aid = episode.aid,
+            isCourse = isCourse,
+        )
+    }
+    playResult.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+    val playData = playResult.getOrNull() ?: return null
+    if (requireExactQuality && (playData.isDrm || playData.isPreview)) return null
+    val dash = playData.dash ?: return null
+    val availableVideo = if (requireExactQuality) dash.copy(video = dash.video.filter { it.id == targetQn }) else dash
+    val preferCodec = if (isCourse) {
+        "avc1"
+    } else if (MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext)) {
+        "hev1"
+    } else {
+        "avc1"
+    }
+    val videoTrack = availableVideo.getBestVideo(
+        targetQn,
+        preferCodec = preferCodec,
+        isHevcSupported = MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext),
+    ) ?: return null
+    val videoUrl = videoTrack.getValidUrl().takeIf { it.isNotBlank() }
+        ?: videoTrack.backupUrl?.firstOrNull { it.isNotBlank() }
+        ?: return null
+    val allAudios = dash.allDownloadAudioTracks()
+    val audioTrack = allAudios.firstOrNull { it.getValidUrl().isNotBlank() }
+        ?: allAudios.firstOrNull { !it.backupUrl.isNullOrEmpty() }
+    val audioUrl = audioTrack?.getValidUrl().orEmpty()
+        .ifBlank { audioTrack?.backupUrl?.firstOrNull { it.isNotBlank() }.orEmpty() }
+    if (requireExactQuality && audioUrl.isBlank()) return null
+    val resolvedQuality = videoTrack.id
+    val qualityIndex = playData.acceptQuality.orEmpty().indexOf(resolvedQuality)
+    val qualityDesc = playData.acceptDescription.orEmpty().getOrNull(qualityIndex)
+        ?: fallbackAcceptDescription.getOrNull(fallbackAcceptQuality.indexOf(resolvedQuality))
+        ?: "${resolvedQuality}P"
+    return DownloadTask(
+        aid = episode.aid,
+        bvid = normalizedBvid,
+        cid = episode.cid,
+        title = detail.title.ifBlank { episode.title },
+        episodeLabel = episodeLabel,
+        groupKey = "$groupPrefix:${detail.seasonId}",
+        groupTitle = detail.title,
+        episodeSortIndex = episodeSortIndex,
+        episodeCount = episodeCount,
+        cover = episode.cover.ifBlank { detail.cover },
+        ownerName = owner?.uname.orEmpty(),
+        ownerFace = owner?.avatar.orEmpty(),
+        duration = (episode.duration / 1000L).coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+        quality = resolvedQuality,
+        qualityDesc = qualityDesc,
+        videoUrl = videoUrl,
+        audioUrl = audioUrl,
+        videoBackupUrls = dash.video.downloadVideoBackupUrls(videoUrl),
+        audioBackupUrls = allAudios.downloadAudioBackupUrls(audioUrl),
+        pgcEpisodeId = episode.id,
+        pgcSeasonId = detail.seasonId,
+        isCourse = isCourse,
+        options = options,
+    )
+}
+
+private suspend fun enqueueBangumiBatchDownload(
+    pgcContext: PgcSupplementContext,
+    quality: Pair<Int, String>,
+    options: DownloadOptions,
+    candidates: List<BatchDownloadCandidate>,
+): FeedBatchDownloadReport {
+    val (qualityId, qualityLabel) = quality
+    val selected = candidates.filter { it.selected }.distinctBy { it.id }
+    val tasksToEnqueue = mutableListOf<DownloadTask>()
+    var skippedExisting = 0
+    val failures = mutableListOf<FeedDownloadFailure>()
+    selected.forEach { candidate ->
+        val ep = pgcContext.episodes.firstOrNull { item ->
+            item.cid == candidate.cid &&
+                (item.bvid.ifBlank { "ep${item.id}" } == candidate.bvid)
+        }
+        if (ep == null) {
+            failures += FeedDownloadFailure(candidate.label, "未匹配到剧集信息")
+            return@forEach
+        }
+        val existing = DownloadManager.getVideoTask(candidate.bvid, candidate.cid)
+        if (existing != null && !existing.isFailed) {
+            skippedExisting++
+            return@forEach
+        }
+        val task = resolveBangumiEpisodeDownloadTask(
+            detail = pgcContext.detail,
+            episode = ep,
+            episodeSortIndex = candidate.episodeSortIndex,
+            episodeCount = candidate.episodeCount,
+            requestedQuality = qualityId,
+            isCourse = pgcContext.isCourse,
+            options = options,
+            requireExactQuality = true,
+        )
+        if (task == null) {
+            failures += FeedDownloadFailure(candidate.label, "未取得 $qualityLabel 的完整音视频流")
+        } else {
+            tasksToEnqueue += task.copy(groupKey = candidate.groupKey, groupTitle = candidate.groupTitle)
+        }
+    }
+    val (added, duplicates) = DownloadManager.addTasks(tasksToEnqueue)
+    skippedExisting += duplicates
+    return FeedBatchDownloadReport(
+        result = BatchDownloadQueueResult(added, skippedExisting, failures.size),
+        failures = failures,
+    )
+}
+
+private fun BatchDownloadCandidate.forSupplementGroup(group: DownloadListEntry.MultiPartGroup): BatchDownloadCandidate =
+    copy(groupKey = group.groupKey, groupTitle = group.groupTitle.ifBlank { groupTitle })
+
+internal suspend fun loadGroupSupplementInput(
+    group: DownloadListEntry.MultiPartGroup,
+    existingDownloadedIds: Set<String>,
+): Result<GroupSupplementInput> {
+    val account = withContext(Dispatchers.IO) {
+        TokenManager.awaitRestore()
+        TokenManager.accountIdentity.value
+    }
+    val pgcSeasonId = group.primaryTask.pgcSeasonId
+    if (pgcSeasonId > 0L) {
+        return try {
+            val isCourse = group.primaryTask.isCourse || group.groupKey.startsWith("course:")
+            val detail = if (isCourse) {
+                BangumiRepository.getPugvSeasonDetail(seasonId = pgcSeasonId).getOrThrow()
+            } else {
+                BangumiRepository.getSeasonDetail(seasonId = pgcSeasonId).getOrThrow()
+            }
+            val episodes = bangumiAllEpisodes(detail)
+                .ifEmpty { resolveBangumiPlaybackEpisodes(detail, group.primaryTask.pgcEpisodeId) }
+            val rawCandidates = buildBangumiBatchDownloadCandidates(
+                detail = detail,
+                episodes = episodes,
+                isCourse = isCourse,
+                selectedEpisodeId = 0L,
+            )
+            DownloadManager.regroupCompletedSupplementCandidates(group, rawCandidates, account)
+            val candidates = selectOnlyUndownloadedBatchCandidates(
+                candidates = rawCandidates.map { it.forSupplementGroup(group) },
+                downloadedIds = existingDownloadedIds,
+            )
+            val undownloaded = candidates.filter { it.selected }
+            if (rawCandidates.isNotEmpty() && undownloaded.isEmpty()) {
+                return Result.success(
+                    GroupSupplementInput(
+                        title = group.groupTitle,
+                        candidates = emptyList(),
+                        qualities = emptyList(),
+                        preferredQuality = 0,
+                        allAlreadyCached = true,
+                    )
+                )
+            }
+            val probeCandidate = undownloaded.firstOrNull() ?: rawCandidates.firstOrNull()
+                ?: return Result.failure(IllegalStateException("未获取到可下载的分集"))
+            val probeEp = episodes.firstOrNull { ep ->
+                ep.cid == probeCandidate.cid &&
+                    (ep.bvid.ifBlank { "ep${ep.id}" } == probeCandidate.bvid)
+            } ?: return Result.failure(IllegalStateException("未能定位试探剧集"))
+            val probeStream = BangumiRepository.getBangumiPlayUrl(
+                epId = probeEp.id,
+                qn = group.primaryTask.quality.takeIf { it > 0 } ?: 80,
+                cid = probeEp.cid,
+                bvid = probeEp.bvid,
+                seasonId = detail.seasonId,
+                aid = probeEp.aid,
+                isCourse = isCourse,
+            ).getOrThrow()
+            val qualityOptions = resolveBangumiQualityOptions(probeStream)
+            val qualities = qualityOptions.ids.zip(qualityOptions.labels)
+            if (qualities.isEmpty()) {
+                return Result.failure(IllegalStateException("未获取到可用下载画质"))
+            }
+            val preferredQuality = qualities.firstOrNull { it.first == group.primaryTask.quality }?.first
+                ?: qualities.first().first
+            Result.success(
+                GroupSupplementInput(
+                    title = group.groupTitle.ifBlank { detail.title },
+                    candidates = candidates,
+                    qualities = qualities,
+                    preferredQuality = preferredQuality,
+                    pgcContext = PgcSupplementContext(
+                        detail = detail,
+                        episodes = episodes,
+                        isCourse = isCourse,
+                    ),
+                )
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    if (group.bvid.isBlank()) {
+        return Result.failure(IllegalStateException("缺少视频 BV 号，无法补全分集"))
+    }
+    return try {
+        val detail = VideoRepository.getVideoInfoOnly(group.bvid).getOrThrow()
+        val hasSeason = detail.ugc_season?.sections.orEmpty().sumOf { it.episodes.size } > 1
+        val isSeasonGroup = when {
+            group.groupKey.startsWith("ugc:") || group.groupKey.startsWith("season:") ->
+                detail.ugc_season != null
+            group.groupKey.startsWith("bvid:") -> detail.pages.size <= 1 && hasSeason
+            else -> detail.pages.size <= 1 && hasSeason
+        }
+        val loadResult = if (isSeasonGroup) {
+            loadBatchDownloadCandidates(
+                info = detail,
+                loadDetail = VideoRepository::getVideoInfoOnly,
+            )
+        } else {
+            val parts = resolveBatchDownloadCandidates(detail.copy(ugc_season = null))
+            BatchDownloadCandidateLoadResult(candidates = parts)
+        }
+        if (loadResult.failedBvids.isEmpty()) {
+            DownloadManager.regroupCompletedSupplementCandidates(group, loadResult.candidates, account)
+        }
+        val candidates = selectOnlyUndownloadedBatchCandidates(
+            candidates = loadResult.candidates.map { it.forSupplementGroup(group) },
+            downloadedIds = existingDownloadedIds,
+        )
+        val undownloaded = candidates.filter { it.selected }
+        if (loadResult.candidates.isNotEmpty() && undownloaded.isEmpty() && loadResult.failedBvids.isEmpty()) {
+            return Result.success(
+                GroupSupplementInput(
+                    title = group.groupTitle,
+                    candidates = emptyList(),
+                    qualities = emptyList(),
+                    preferredQuality = 0,
+                    allAlreadyCached = true,
+                )
+            )
+        }
+        val probeCandidate = undownloaded.firstOrNull() ?: loadResult.candidates.firstOrNull()
+            ?: return Result.failure(IllegalStateException("未获取到可下载的分集"))
+        val stream = VideoRepository.getPlayUrlDataForDownload(probeCandidate.bvid, probeCandidate.cid)
+        val qualities = stream?.downloadQualities().orEmpty().sortedByDescending { it.first }
+        if (qualities.isEmpty()) {
+            return Result.failure(IllegalStateException("未获取到可用下载画质"))
+        }
+        val preferredQuality = qualities.firstOrNull { it.first == group.primaryTask.quality }?.first
+            ?: qualities.first().first
+        Result.success(
+            GroupSupplementInput(
+                title = group.groupTitle.ifBlank { detail.title },
+                candidates = candidates,
+                qualities = qualities,
+                preferredQuality = preferredQuality,
+                failedExpansionCount = loadResult.failedBvids.size,
+            )
+        )
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DownloadGroupSupplementModalHost(
+    targetGroup: DownloadListEntry.MultiPartGroup?,
+    onDismissRequest: () -> Unit,
+    onCompleted: (FeedBatchDownloadReport) -> Unit,
+    onAllCached: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var submitting by remember { mutableStateOf(false) }
+
+    if (submitting) {
+        BatchDownloadQueueingDialog()
+    } else if (targetGroup != null) {
+        val tasks by DownloadManager.tasks.collectAsStateWithLifecycle()
+        val existingIds = remember(tasks) {
+            tasks.values.filter { !it.isFailed && !it.isAudioOnly }.map { "${it.bvid}#${it.cid}" }.toSet()
+        }
+        var loadResult by remember(targetGroup.groupKey) {
+            mutableStateOf<Result<GroupSupplementInput>?>(null)
+        }
+        var retry by remember(targetGroup.groupKey) { mutableIntStateOf(0) }
+        LaunchedEffect(targetGroup.groupKey, retry) {
+            val result = loadGroupSupplementInput(targetGroup, existingIds)
+            val value = result.getOrNull()
+            if (value != null && value.allAlreadyCached) {
+                onAllCached("「${targetGroup.groupTitle}」已全部缓存，暂无缺集")
+                onDismissRequest()
+            } else {
+                loadResult = result
+            }
+        }
+        val currentResult = loadResult
+        val loaded = currentResult?.getOrNull()
+        if (currentResult == null || loaded == null) {
+            val failureMessage = currentResult?.exceptionOrNull()?.message
+            AppModalBottomSheet(onDismissRequest = onDismissRequest) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppText(
+                        if (currentResult == null) {
+                            "正在对比线上分集与本地缓存…"
+                        } else {
+                            failureMessage ?: "无法读取分集列表"
+                        }
+                    )
+                    if (currentResult != null) {
+                        AppTextButton(onClick = {
+                            loadResult = null
+                            retry++
+                        }) {
+                            AppText("重试")
+                        }
+                    }
+                }
+            }
+        } else {
+            BatchDownloadDialog(
+                title = loaded.title,
+                candidates = loaded.candidates,
+                qualityOptions = loaded.qualities,
+                currentQuality = loaded.preferredQuality,
+                downloadedIds = existingIds,
+                failedExpansionCount = loaded.failedExpansionCount,
+                onRetryExpansion = {
+                    loadResult = null
+                    retry++
+                },
+                groupPartsByVideo = true,
+                onDismiss = onDismissRequest,
+                onConfirm = { qualityId, options, candidates ->
+                    if (!submitting) {
+                        submitting = true
+                        onDismissRequest()
+                        val quality = loaded.qualities.first { it.first == qualityId }
+                        scope.launch {
+                            val queued = try {
+                                val pgcContext = loaded.pgcContext
+                                if (pgcContext != null) {
+                                    enqueueBangumiBatchDownload(pgcContext, quality, options, candidates)
+                                } else {
+                                    enqueueFeedBatchDownload(quality, options, candidates)
+                                }
+                            } finally {
+                                submitting = false
+                            }
+                            onCompleted(queued)
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
 private data class FeedDownloadDetails(
     val candidates: List<BatchDownloadCandidate>,
     val qualities: List<Pair<Int, String>>,
+    val info: ViewInfo? = null,
     val failure: FeedDownloadFailure? = null,
 )
 
 internal suspend fun loadFeedBatchDownloadInput(
     videos: List<FeedDownloadVideo>,
+    groupKeyOverride: String? = null,
+    groupTitleOverride: String? = null,
 ): FeedBatchDownloadInput = coroutineScope {
     val limiter = Semaphore(4)
-    val results = videos.distinctBy { it.bvid }.map { video ->
+    val distinctVideos = videos.distinctBy { it.bvid }
+    val results = distinctVideos.map { video ->
         async {
             limiter.withPermit {
                 val detail = VideoRepository.getVideoInfoOnly(video.bvid).getOrElse {
@@ -61,7 +713,7 @@ internal suspend fun loadFeedBatchDownloadInput(
                 } catch (_: Exception) {
                     null
                 }
-                FeedDownloadDetails(candidates, stream?.downloadQualities().orEmpty())
+                FeedDownloadDetails(candidates, stream?.downloadQualities().orEmpty(), info = detail)
             }
         }
     }.awaitAll()
@@ -71,11 +723,34 @@ internal suspend fun loadFeedBatchDownloadInput(
     val preferred = qualities.firstOrNull { (id, _) ->
         probed.all { video -> video.qualities.any { it.first == id } }
     } ?: qualities.firstOrNull()
+    val rawCandidates = results.flatMap { it.candidates }.distinctBy { it.id }
+    val effectiveGroupKey = groupKeyOverride?.trim().orEmpty()
+    val effectiveGroupTitle = groupTitleOverride?.trim().orEmpty()
+    val finalCandidates = if (effectiveGroupKey.isNotEmpty()) {
+        rawCandidates.mapIndexed { idx, candidate ->
+            candidate.copy(
+                groupKey = effectiveGroupKey,
+                groupTitle = effectiveGroupTitle.ifBlank { candidate.groupTitle },
+                episodeSortIndex = idx + 1,
+                episodeCount = rawCandidates.size,
+            )
+        }
+    } else {
+        rawCandidates
+    }
+    val singleDetail = if (distinctVideos.size == 1 && effectiveGroupKey.isEmpty()) {
+        results.singleOrNull()?.info?.takeIf { info ->
+            info.ugc_season?.sections.orEmpty().sumOf { it.episodes.size } > 1
+        }
+    } else {
+        null
+    }
     FeedBatchDownloadInput(
-        candidates = results.flatMap { it.candidates }.distinctBy { it.id },
+        candidates = finalCandidates,
         qualities = qualities,
         preferredQuality = preferred?.first ?: 0,
         failures = results.mapNotNull { it.failure },
+        collectionInfo = singleDetail,
     )
 }
 
@@ -122,7 +797,15 @@ internal suspend fun enqueueFeedBatchDownload(
     var existing = 0
     val failures = mutableListOf<FeedDownloadFailure>()
     for (candidate in candidates.filter { it.selected }.distinctBy { it.id }) {
-        val title = if (candidate.episodeCount > 1) "${candidate.title} · ${candidate.label}" else candidate.title
+        val title = if (
+            candidate.episodeCount > 1 &&
+            candidate.label.isNotBlank() &&
+            candidate.label != candidate.title
+        ) {
+            "${candidate.title} · ${candidate.label}"
+        } else {
+            candidate.title
+        }
         if (DownloadManager.tasks.value.values.any {
                 !it.isFailed && !it.isAudioOnly && it.bvid == candidate.bvid && it.cid == candidate.cid
             }

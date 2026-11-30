@@ -39,6 +39,15 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
         get() = type == SpaceCollectionDetailType.FAVORITE.raw ||
             type == SpaceCollectionDetailType.FAVORITE_SEASON.raw
 
+    val collectionGroupKey: String
+        get() = "collection:${type.ifBlank { "list" }}:$id"
+
+    val collectionGroupTitle: String
+        get() = pageTitle.trim()
+
+    val canBatchDownloadCollection: Boolean
+        get() = id > 0L && SpaceCollectionDetailType.fromRaw(type) != null
+
     val canCopyFavoriteResources: Boolean
         get() = id > 0L && mid > 0L && canCopySpaceFavoriteResources(type, TokenManager.midCache)
 

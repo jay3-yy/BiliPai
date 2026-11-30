@@ -64,7 +64,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import com.android.purebilibili.core.ui.common.ProvideAppTextSelectionHost
-import com.android.purebilibili.core.ui.MaidLottieAnimationSettingsHost
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -1125,15 +1124,7 @@ class MainActivity : AppCompatActivity() {
         val runColdStartSplash = shouldRunColdStartSplash(savedInstanceStatePresent = savedInstanceState != null)
         val splashIconVisible = SettingsManager.isSplashIconAnimationEnabledSync(this)
         val userAgreementAcked = UserAgreementStore.isAccepted(this)
-        val startupStyle = SettingsManager.getStartupAnimationStyleSync(this)
-        val maidStartupEnabled = com.android.purebilibili.core.store.shouldShowMaidStartup(
-            coldStart = runColdStartSplash,
-            agreementAccepted = userAgreementAcked,
-            iconAnimationEnabled = splashIconVisible,
-            style = startupStyle
-        )
-        val splashFlyoutEnabled = startupStyle == com.android.purebilibili.core.store.StartupAnimationStyle.ICON_FLYOUT &&
-            runColdStartSplash && shouldEnableSplashFlyoutAnimation(
+        val splashFlyoutEnabled = runColdStartSplash && shouldEnableSplashFlyoutAnimation(
             sdkInt = Build.VERSION.SDK_INT,
             agreementAccepted = userAgreementAcked,
             splashIconAnimationEnabled = splashIconVisible
@@ -1667,7 +1658,6 @@ class MainActivity : AppCompatActivity() {
                     ) {
                     com.android.purebilibili.feature.dynamic.visibility.DynamicVisibilityNoticeHost()
                     com.android.purebilibili.feature.comment.visibility.PostedCommentVisibilityHost()
-                    MaidLottieAnimationSettingsHost {
                     val isPipRenderingActive =
                         isInPipMode || miniPlayerManager.shouldKeepPlaybackForPipTransition()
                     val isFullscreenPlayerLocked = AppScreenshotGestureBlockState.fullscreenPlayerLocked
@@ -2235,9 +2225,8 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                     var showSplash by remember { mutableStateOf(showCustomSplashInitially) }
-                    var showMaidStartup by remember { mutableStateOf(maidStartupEnabled) }
-                    LaunchedEffect(showSplash, showMaidStartup) {
-                        isAppScreenshotBlockedBySplash = showSplash || showMaidStartup
+                    LaunchedEffect(showSplash) {
+                        isAppScreenshotBlockedBySplash = showSplash
                     }
                     // Preserve normal handoff timing, but never let a missing native exit
                     // callback keep the custom wallpaper over the home screen indefinitely.
@@ -2250,10 +2239,7 @@ class MainActivity : AppCompatActivity() {
                                 true
                             } ?: false
                             if (!nativeSplashExited) {
-                                Logger.w(TAG, "Custom splash exit wait timed out; dismissing startup overlays")
-                                // The maid also waits for native handoff before mounting its
-                                // player. Remove that waiting layer so it cannot block touches.
-                                showMaidStartup = false
+                                Logger.w(TAG, "Custom splash exit wait timed out; dismissing wallpaper overlay")
                             }
                             showSplash = false
                         }
@@ -2369,55 +2355,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showMaidStartup,
-                        enter = androidx.compose.animation.EnterTransition.None,
-                        exit = androidx.compose.animation.fadeOut(
-                            animationSpec = com.android.purebilibili.core.ui.motion.AppMotionTokens.standardSpec()
-                        )
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    if (showCustomSplashInitially) Color.Transparent
-                                    else MaterialTheme.colorScheme.background
-                                )
-                                .clickable(
-                                    enabled = showMaidStartup,
-                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = {}
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val maidStartupSize = minOf(
-                                240.dp,
-                                (com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
-                                    .windowSizeClass.heightDp - 96.dp).coerceAtLeast(80.dp)
-                            )
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (systemSplashExited) {
-                                    com.android.purebilibili.core.ui.BlueSnowMaidAnimation(
-                                        animation = com.android.purebilibili.core.ui.MaidAnimation.WELCOME,
-                                        modifier = Modifier.size(maidStartupSize),
-                                        onFinished = { showMaidStartup = false }
-                                    )
-                                } else {
-                                    if (com.android.purebilibili.core.ui.LocalMaidLottieAnimationEnabled.current) {
-                                        Image(
-                                            painter = androidx.compose.ui.res.painterResource(com.android.bilipai.brandmotion.R.drawable.bilipai_maid_static),
-                                            contentDescription = "蓝雪女仆",
-                                            modifier = Modifier.size(maidStartupSize)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     val homeFirstContentReady = homeFirstCardDrawn && systemSplashExited &&
-                        !showSplash && !showMaidStartup && splashOverlayAlpha <= 0.01f
+                        !showSplash && splashOverlayAlpha <= 0.01f
                     LaunchedEffect(homeFirstContentReady) {
                         if (homeFirstContentReady && !ttfdReported) {
                             ttfdReported = true
@@ -2428,7 +2367,7 @@ class MainActivity : AppCompatActivity() {
                     BrandSuccessFeedbackHost(
                         bottomContentInset = brandFeedbackBottomInset,
                         extraBottomClearance = if (showAudioNowPlaying) 64.dp else 0.dp,
-                        enabled = systemSplashExited && !showSplash && !showMaidStartup &&
+                        enabled = systemSplashExited && !showSplash &&
                             !isPipRenderingActive && !isFullscreenPlayerLocked && appScreenshotRegionBitmap == null
                     )
 
@@ -2790,7 +2729,6 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
 
-                    }
                     }
                 }
                 }

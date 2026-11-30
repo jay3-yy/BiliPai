@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.data.model.response.BangumiDetail
+import com.android.purebilibili.data.model.response.BangumiEpisode
 import com.android.purebilibili.data.model.response.ViewInfo
 
 internal data class BatchDownloadCandidate(
@@ -10,6 +12,8 @@ internal data class BatchDownloadCandidate(
     val label: String,
     val groupKey: String = "",
     val groupTitle: String = "",
+    val sectionId: Long = 0L,
+    val sectionTitle: String = "",
     val episodeSortIndex: Int = 0,
     val episodeCount: Int = 1,
     val cover: String,
@@ -30,7 +34,8 @@ internal fun resolveBatchDownloadCandidates(
         ?.takeIf { it > 0L }
         ?.let { "ugc:$it" }
         ?: "ugc:${info.bvid}"
-    val episodes = info.ugc_season?.sections.orEmpty().flatMap { it.episodes }
+    val sections = info.ugc_season?.sections.orEmpty()
+    val episodes = sections.flatMap { it.episodes }
     val knownPages = episodes.groupBy { it.bvid.trim() }.mapValues { (bvid, entries) ->
         // 详情分 P 优先；同稿件重复出现在不同分组时合并，不能重复加入任务。
         val detailPages = detailsByBvid[bvid]?.pages.orEmpty() +
@@ -40,48 +45,54 @@ internal fun resolveBatchDownloadCandidates(
             .distinctBy { it.cid }
             .sortedBy { it.page.takeIf { number -> number > 0 } ?: Int.MAX_VALUE }
     }
-    val seasonCandidates = episodes.flatMap { episode ->
-        val bvid = episode.bvid.trim()
-        if (bvid.isBlank()) return@flatMap emptyList()
-        val detail = detailsByBvid[bvid]
-        val title = detail?.title?.trim().orEmpty().ifBlank {
-            episode.arc?.title?.trim().orEmpty().ifBlank {
-                episode.title.trim().ifBlank { info.title }
+    val seasonCandidates = sections.flatMap { section ->
+        val sectionTitle = section.title.trim()
+        section.episodes.flatMap { episode ->
+            val bvid = episode.bvid.trim()
+            if (bvid.isBlank()) return@flatMap emptyList()
+            val detail = detailsByBvid[bvid]
+            val title = detail?.title?.trim().orEmpty().ifBlank {
+                episode.arc?.title?.trim().orEmpty().ifBlank {
+                    episode.title.trim().ifBlank { info.title }
+                }
             }
-        }
-        val cover = detail?.pic?.takeIf { it.isNotBlank() }
-            ?: episode.arc?.pic?.takeIf { it.isNotBlank() } ?: info.pic
-        val pages = knownPages[bvid].orEmpty()
-        val seed = BatchDownloadCandidate(
-            id = "$bvid#${episode.cid}",
-            bvid = bvid,
-            cid = episode.cid,
-            title = title,
-            label = title,
-            groupKey = groupKey,
-            groupTitle = groupTitle,
-            cover = cover,
-            ownerName = detail?.owner?.name?.takeIf { it.isNotBlank() } ?: info.owner.name,
-            durationSeconds = episode.arc?.duration?.coerceAtLeast(0) ?: 0,
-            isVerticalVideo = detail?.dimension?.isVertical ?: (info.dimension?.isVertical == true),
-            selected = bvid == info.bvid && episode.cid == info.cid,
-            aid = detail?.aid?.takeIf { it > 0L } ?: episode.aid.takeIf { it > 0L }
-                ?: episode.arc?.aid ?: 0L,
-        )
-        if (pages.isEmpty()) {
-            // 未取得分 P 资料时保留原条目，界面会单独提示尚未展开的稿件。
-            if (episode.cid > 0L) listOf(seed) else emptyList()
-        } else {
-            pages.mapIndexed { index, page ->
-                val pageNo = page.page.takeIf { it > 0 } ?: index + 1
-                val partLabel = page.part.trim().ifBlank { title }
-                seed.copy(
-                    id = "$bvid#${page.cid}",
-                    cid = page.cid,
-                    label = if (pages.size > 1) "P$pageNo $partLabel" else title,
-                    durationSeconds = page.duration.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-                    selected = bvid == info.bvid && page.cid == info.cid,
-                )
+            val cover = detail?.pic?.takeIf { it.isNotBlank() }
+                ?: episode.arc?.pic?.takeIf { it.isNotBlank() } ?: info.pic
+            val pages = knownPages[bvid].orEmpty()
+            val seed = BatchDownloadCandidate(
+                id = "$bvid#${episode.cid}",
+                bvid = bvid,
+                cid = episode.cid,
+                title = title,
+                label = title,
+                groupKey = groupKey,
+                groupTitle = groupTitle,
+                sectionId = section.id,
+                sectionTitle = sectionTitle,
+                cover = cover,
+                ownerName = detail?.owner?.name?.takeIf { it.isNotBlank() } ?: info.owner.name,
+                ownerFace = detail?.owner?.face?.takeIf { it.isNotBlank() } ?: info.owner.face,
+                durationSeconds = episode.arc?.duration?.coerceAtLeast(0) ?: 0,
+                isVerticalVideo = detail?.dimension?.isVertical ?: (info.dimension?.isVertical == true),
+                selected = bvid == info.bvid && episode.cid == info.cid,
+                aid = detail?.aid?.takeIf { it > 0L } ?: episode.aid.takeIf { it > 0L }
+                    ?: episode.arc?.aid ?: 0L,
+            )
+            if (pages.isEmpty()) {
+                // 未取得分 P 资料时保留原条目，界面会单独提示尚未展开的稿件。
+                if (episode.cid > 0L) listOf(seed) else emptyList()
+            } else {
+                pages.mapIndexed { index, page ->
+                    val pageNo = page.page.takeIf { it > 0 } ?: index + 1
+                    val partLabel = page.part.trim().ifBlank { title }
+                    seed.copy(
+                        id = "$bvid#${page.cid}",
+                        cid = page.cid,
+                        label = if (pages.size > 1) "P$pageNo $partLabel" else title,
+                        durationSeconds = page.duration.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                        selected = bvid == info.bvid && page.cid == info.cid,
+                    )
+                }
             }
         }
     }.distinctBy { it.id }
@@ -108,6 +119,7 @@ internal fun resolveBatchDownloadCandidates(
             episodeCount = 1,
             cover = info.pic,
             ownerName = info.owner.name,
+            ownerFace = info.owner.face,
             durationSeconds = page.duration.toInt().coerceAtLeast(0),
             isVerticalVideo = info.dimension?.isVertical == true,
             selected = cid == info.cid,
@@ -129,4 +141,109 @@ internal fun resolveBatchDownloadCandidate(
 ): BatchDownloadCandidate? {
     return resolveBatchDownloadCandidates(info)
         .firstOrNull { it.bvid == targetBvid && it.cid == targetCid }
+}
+
+internal fun buildBangumiBatchDownloadCandidates(
+    detail: BangumiDetail,
+    episodes: List<BangumiEpisode>,
+    isCourse: Boolean,
+    selectedEpisodeId: Long = 0L,
+): List<BatchDownloadCandidate> {
+    val ownerName = detail.upInfo?.uname.orEmpty()
+    val ownerFace = detail.upInfo?.avatar.orEmpty()
+    val groupPrefix = if (isCourse) "course" else "bangumi"
+    val extraSections = detail.section.orEmpty().filter { !it.episodes.isNullOrEmpty() }
+    val sectionMetaByEpisodeId = HashMap<Long, Pair<Long, String>>()
+    if (extraSections.isNotEmpty()) {
+        val mainSectionLabel = if (isCourse) "正课" else "正片"
+        detail.episodes.orEmpty().forEach { ep ->
+            sectionMetaByEpisodeId.putIfAbsent(ep.id, 0L to mainSectionLabel)
+        }
+        extraSections.forEach { sec ->
+            val secTitle = sec.title.trim().ifBlank { "其他分节" }
+            sec.episodes.orEmpty().forEach { ep ->
+                sectionMetaByEpisodeId.putIfAbsent(ep.id, sec.id to secTitle)
+            }
+        }
+    }
+    return episodes.mapIndexed { index, ep ->
+        val epBvid = ep.bvid.ifBlank { "ep${ep.id}" }
+        val fallbackLabel = if (isCourse) "第${index + 1}讲" else "第${index + 1}集"
+        val label = listOf(ep.title, ep.longTitle)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { fallbackLabel }
+        val (sectionId, sectionTitle) = sectionMetaByEpisodeId[ep.id] ?: (0L to "")
+        BatchDownloadCandidate(
+            id = "$epBvid#${ep.cid}",
+            bvid = epBvid,
+            cid = ep.cid,
+            title = detail.title.ifBlank { label },
+            label = label,
+            groupKey = "$groupPrefix:${detail.seasonId}",
+            groupTitle = detail.title,
+            sectionId = sectionId,
+            sectionTitle = sectionTitle,
+            episodeSortIndex = index + 1,
+            episodeCount = episodes.size,
+            cover = ep.cover.ifBlank { detail.cover },
+            ownerName = ownerName,
+            ownerFace = ownerFace,
+            durationSeconds = (ep.duration / 1000L)
+                .coerceAtLeast(0L)
+                .coerceAtMost(Int.MAX_VALUE.toLong())
+                .toInt(),
+            selected = ep.id == selectedEpisodeId,
+            aid = ep.aid,
+        )
+    }.distinctBy { it.id }
+}
+
+
+internal fun regroupCompletedDownloadCandidates(
+    tasks: Map<String, DownloadTask>,
+    group: DownloadListEntry.MultiPartGroup,
+    candidates: List<BatchDownloadCandidate>,
+): Map<String, DownloadTask> {
+    val targetGroup = group.groupKey
+    if (group.tasks.none { seed -> tasks[seed.id]?.let(::resolveDownloadGroupBucketKey) == targetGroup }) return tasks
+    val candidatesByMedia = candidates.associateBy { it.bvid to it.cid }
+    val relatedGroups = candidates.asSequence().map { it.groupKey }.filter { it.isNotBlank() }.flatMap { key ->
+        when {
+            key.startsWith("ugc:") -> sequenceOf(key, "season:${key.substringAfter(':')}")
+            key.startsWith("season:") -> sequenceOf(key, "ugc:${key.substringAfter(':')}")
+            else -> sequenceOf(key)
+        }
+    }.toSet()
+    val isCollection = relatedGroups.any {
+        it.startsWith("ugc:") || it.startsWith("season:") || it.startsWith("bangumi:") || it.startsWith("course:")
+    }
+    val matchingLegacyBuckets = if (isCollection) {
+        tasks.values.asSequence()
+            .filterNot { it.isAudioOnly }
+            .groupBy(::resolveDownloadGroupBucketKey)
+            .filter { (key, bucket) ->
+                key?.startsWith("bvid:") == true && bucket.all { (it.bvid to it.cid) in candidatesByMedia }
+            }
+            .keys
+    } else {
+        emptySet()
+    }
+
+    return tasks.mapValues { (_, task) ->
+        val candidate = candidatesByMedia[task.bvid to task.cid]
+        val existingGroup = resolveDownloadGroupBucketKey(task)
+        if (task.isComplete && !task.isAudioOnly && candidate != null && existingGroup != null &&
+            (existingGroup == targetGroup || existingGroup in relatedGroups || existingGroup in matchingLegacyBuckets)
+        ) {
+            task.copy(
+                groupKey = targetGroup,
+                groupTitle = group.groupTitle.ifBlank { candidate.groupTitle },
+                episodeSortIndex = candidate.episodeSortIndex,
+                episodeCount = candidate.episodeCount,
+            )
+        } else {
+            task
+        }
+    }
 }

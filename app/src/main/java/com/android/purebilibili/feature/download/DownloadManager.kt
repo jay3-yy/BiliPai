@@ -1,14 +1,20 @@
 package com.android.purebilibili.feature.download
 
 import com.android.purebilibili.core.network.buildAppDns
+import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.util.isBilibiliMediaHost
 import com.android.purebilibili.feature.plugin.PlaybackCdnPreference
 import com.android.purebilibili.feature.plugin.rewriteBilivideoHost
+import com.android.purebilibili.feature.video.subtitle.SubtitleDocumentFormat
+import com.android.purebilibili.feature.video.subtitle.encodeSubtitleDocument
 import kotlinx.coroutines.flow.first
 import android.util.AtomicFile
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.android.purebilibili.data.model.response.getBestAudio
 import com.android.purebilibili.data.model.response.getBestVideo
@@ -85,6 +91,7 @@ object DownloadManager {
     private val persistenceMutex = Mutex()
     private val schedulingMutex = Mutex()
     private val taskControlMutex = Mutex()
+    private val exportPublishMutex = Mutex()
     private val transferLocks = Array(32) { Mutex() }
 
     private fun transferLock(taskId: String): Mutex = transferLocks[(taskId.hashCode() and Int.MAX_VALUE) % transferLocks.size]
@@ -124,6 +131,13 @@ object DownloadManager {
             if (!initializationReady.isCompleted) {
                 withContext(Dispatchers.IO + NonCancellable) {
                     appContext = context.applicationContext
+                    DownloadBandwidthLimiter.bytesPerSecLimitProvider = {
+                        appContext
+                            ?.let { com.android.purebilibili.core.store.SettingsManager.getDownloadSpeedLimitKbpsSync(it) }
+                            ?.takeIf { it > 0 }
+                            ?.let { it.toLong() * 1024L }
+                            ?: 0L
+                    }
                     val initialPath = com.android.purebilibili.core.store.SettingsManager
                         .getDownloadPathSync(context)
                     downloadDir = resolveDownloadDir(context, initialPath)
@@ -210,7 +224,106 @@ object DownloadManager {
             Result.failure(e)
         }
     }
-    
+
+    /**
+     * 为已缓存任务重新拉取并替换本地字幕文件。
+     * 仅在新字幕写入成功后替换记录并清理多余旧文件，失败或无字幕时保留原有本地字幕。
+     */
+    suspend fun refreshTaskSubtitle(taskId: String): Result<Int> = withContext(Dispatchers.IO) {
+        transferLock(taskId).withLock {
+            val task = _tasks.value[taskId]
+                ?: return@withLock Result.failure(IllegalStateException("缓存任务不存在"))
+            if (!task.isComplete) {
+                return@withLock Result.failure(IllegalStateException("请等待视频缓存完成后再更新字幕"))
+            }
+            if (task.isAudioOnly) {
+                return@withLock Result.failure(IllegalStateException("纯音频缓存不支持字幕"))
+            }
+            if (task.bvid.isBlank() || task.cid <= 0L) {
+                return@withLock Result.failure(IllegalStateException("缺少视频标识，无法更新字幕"))
+            }
+
+            try {
+                val taskDir = task.filePath?.let { File(it).parentFile } ?: getTaskDir(taskId)
+                val subtitles = DownloadSubtitleAssetService.download(task, taskDir, forceDownload = true)
+                if (subtitles.manifestPath == null) {
+                    val message = subtitles.state.errorMessage ?: "该视频暂无可用字幕"
+                    return@withLock Result.failure(IllegalStateException(message))
+                }
+                val installed = installLocalSubtitles(task, subtitles, enableSubtitles = true) {
+                    it.isComplete && it.createdAt == task.createdAt
+                }
+                if (!installed) return@withLock Result.failure(IllegalStateException("缓存任务已删除"))
+
+                val context = appContext
+                if (context != null && task.exportedFileUri != null) {
+                    syncExportedSubtitles(context, subtitles.applyTo(task), missingOnly = false)
+                }
+                Result.success(subtitles.trackPaths.size)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (task.localSubtitleManifestPath == null) {
+                    updateAssetState(taskId, DownloadAssetKind.SUBTITLE) {
+                        it.copy(status = DownloadAssetStatus.FAILED, errorMessage = error.message ?: "字幕更新失败")
+                    }
+                }
+                Result.failure(error)
+            }
+        }
+    }
+
+    private suspend fun installLocalSubtitles(
+        previous: DownloadTask,
+        subtitles: DownloadSubtitleAssetResult,
+        enableSubtitles: Boolean = false,
+        isCurrent: (DownloadTask) -> Boolean,
+    ): Boolean {
+        var installed = false
+        try {
+            currentCoroutineContext().ensureActive()
+            return withContext(NonCancellable) {
+                installed = updateTaskInMemory(previous.id, checkPersistence = true) { task ->
+                    if (isCurrent(task)) {
+                        val updated = subtitles.applyTo(task)
+                        if (enableSubtitles) updated.copy(options = updated.options.copy(includeSubtitle = true))
+                        else updated
+                    } else {
+                        task
+                    }
+                }
+                if (!installed) return@withContext false
+                if (!saveTasks()) {
+                    updateTaskInMemory(previous.id) { task ->
+                        if (task.localSubtitleManifestPath == subtitles.manifestPath) {
+                            task.copy(
+                                options = task.options.copy(includeSubtitle = previous.options.includeSubtitle),
+                                localSubtitlePaths = previous.localSubtitlePaths,
+                                localSubtitleManifestPath = previous.localSubtitleManifestPath,
+                                assets = task.assets.filterNot { it.kind == DownloadAssetKind.SUBTITLE },
+                            ).let { restored ->
+                                previous.assetState(DownloadAssetKind.SUBTITLE)?.let(restored::withAssetState) ?: restored
+                            }
+                        } else {
+                            task
+                        }
+                    }
+                    installed = false
+                    throw IOException("无法保存字幕缓存记录")
+                }
+                DownloadSubtitleAssetService.deleteLocalFiles(
+                    previous.localSubtitlePaths,
+                    previous.localSubtitleManifestPath,
+                )
+                true
+            }
+        } finally {
+            if (!installed) {
+                DownloadSubtitleAssetService.deleteLocalFiles(subtitles.trackPaths, subtitles.manifestPath)
+            }
+        }
+    }
+
     /**
      * 添加下载任务
      */
@@ -234,7 +347,82 @@ object DownloadManager {
             true
         }
     }
+
+    /**
+     * 批量添加下载任务，合并持久化与调度以减少合集/分P批量入队开销。
+     * @return (成功入队数, 已存在跳过数)
+     */
+    suspend fun addTasks(tasks: List<DownloadTask>): Pair<Int, Int> {
+        if (tasks.isEmpty()) return 0 to 0
+        val telemetry = DownloadTelemetry()
+        initializationReady.await()
+        return withTaskControl {
+            var addedCount = 0
+            var existingCount = 0
+            while (true) {
+                val current = _tasks.value
+                val next = current.toMutableMap()
+                addedCount = 0
+                existingCount = 0
+                tasks.forEach { task ->
+                    val existing = next[task.id]
+                    if (existing != null &&
+                        existing.status != DownloadStatus.FAILED &&
+                        existing.status != DownloadStatus.PAUSED
+                    ) {
+                        telemetry.record(DownloadStage.QUEUE, DownloadOutcome.DUPLICATE)
+                        existingCount++
+                    } else {
+                        next[task.id] = task.copy(status = DownloadStatus.QUEUED, errorMessage = null)
+                        telemetry.record(DownloadStage.QUEUE, DownloadOutcome.ACCEPTED)
+                        addedCount++
+                    }
+                }
+                if (_tasks.compareAndSet(current, next)) break
+            }
+            if (addedCount > 0) {
+                saveTasks()
+                scheduleNextQueuedDownload()
+            }
+            addedCount to existingCount
+        }
+    }
     
+    internal suspend fun regroupCompletedSupplementCandidates(
+        group: DownloadListEntry.MultiPartGroup,
+        candidates: List<BatchDownloadCandidate>,
+        account: AccountSessionIdentity,
+    ) {
+        initializationReady.await()
+        withTaskControl {
+            check(TokenManager.accountIdentity.value == account) { "账号已切换，请重新打开补全集数" }
+            while (true) {
+                val current = _tasks.value
+                val next = regroupCompletedDownloadCandidates(current, group, candidates)
+                if (next == current) return@withTaskControl
+                if (_tasks.compareAndSet(current, next)) {
+                    if (saveTasks()) return@withTaskControl
+                    _tasks.update { latest ->
+                        latest.mapValues { (id, task) ->
+                            val previous = current[id]
+                            if (previous != null && previous != next[id]) {
+                                task.copy(
+                                    groupKey = previous.groupKey,
+                                    groupTitle = previous.groupTitle,
+                                    episodeSortIndex = previous.episodeSortIndex,
+                                    episodeCount = previous.episodeCount,
+                                )
+                            } else {
+                                task
+                            }
+                        }
+                    }
+                    throw IOException("无法保存分集归组")
+                }
+            }
+        }
+    }
+
     /**
      * 开始下载（使用 WorkManager 调度）
      */
@@ -249,7 +437,207 @@ object DownloadManager {
             scheduleNextQueuedDownload()
         }
     }
-    
+
+    /**
+     * 批量重试失败任务（可限定到指定任务 ID 集合）
+     */
+    suspend fun retryFailedTasks(taskIds: Collection<String>? = null): Int {
+        initializationReady.await()
+        val idFilter = taskIds?.toSet()
+        return withTaskControl {
+            var retriedCount = 0
+            while (true) {
+                val current = _tasks.value
+                var batchCount = 0
+                val next = current.mapValues { (id, task) ->
+                    if (task.status == DownloadStatus.FAILED && (idFilter == null || id in idFilter)) {
+                        batchCount++
+                        task.copy(
+                            status = DownloadStatus.QUEUED,
+                            errorMessage = null,
+                            automaticRetries = 0,
+                            retryNotBeforeMs = 0L
+                        )
+                    } else {
+                        task
+                    }
+                }
+                if (_tasks.compareAndSet(current, next)) {
+                    retriedCount = batchCount
+                    break
+                }
+            }
+            if (retriedCount > 0) {
+                saveTasks()
+                scheduleNextQueuedDownload()
+            }
+            retriedCount
+        }
+    }
+
+    /**
+     * 并发配置更新后立即补充调度等待队列
+     */
+    suspend fun triggerQueueSchedule() {
+        initializationReady.await()
+        scheduleNextQueuedDownload()
+    }
+
+    /**
+     * 将排队、暂停或失败任务置顶优先下载
+     */
+    suspend fun prioritizeTask(taskId: String): Boolean {
+        initializationReady.await()
+        return withTaskControl {
+            val target = _tasks.value[taskId] ?: return@withTaskControl false
+            if (target.isComplete || target.isDownloading) return@withTaskControl false
+            val maxPriority = _tasks.value.values.maxOfOrNull { it.queuePriority } ?: 0L
+            val nextPriority = maxOf(System.currentTimeMillis(), maxPriority + 1L)
+            updateTask(taskId) { current ->
+                if (current.isComplete || current.isDownloading) {
+                    current
+                } else {
+                    current.copy(
+                        status = DownloadStatus.QUEUED,
+                        errorMessage = null,
+                        automaticRetries = 0,
+                        retryNotBeforeMs = 0L,
+                        queuePriority = nextPriority,
+                    )
+                }
+            }
+            scheduleNextQueuedDownload()
+            true
+        }
+    }
+
+    internal suspend fun configureExportDirectory(context: Context, uri: Uri): Boolean =
+        withContext(Dispatchers.IO) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            } catch (_: SecurityException) {
+                return@withContext false
+            }
+            SettingsManager.setDownloadExportTreeUri(context, uri.toString())
+            true
+        }
+
+    private fun isSafExportedFilePresent(context: Context, uri: String): Boolean =
+        DocumentFile.fromSingleUri(context, Uri.parse(uri))?.isFile == true
+
+    private fun isExportClaimedByAnotherTask(taskId: String, uri: String): Boolean =
+        _tasks.value.values.any { it.id != taskId && (it.exportedFileUri == uri || uri in it.exportedSubtitleUris) }
+
+    /** 将已完成的媒体补导出，或在已有媒体旁补齐缺失字幕。 */
+    suspend fun exportCompletedTasksToUserDirectory(
+        taskIds: Collection<String>? = null
+    ): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        initializationReady.await()
+        val context = appContext ?: return@withContext 0 to 0
+        val treeUri = SettingsManager.getDownloadExportTreeUriSync(context)?.let(Uri::parse)
+            ?: return@withContext 0 to 0
+        val idFilter = taskIds?.toSet()
+        val targets = _tasks.value.values.filter { it.isComplete && (idFilter == null || it.id in idFilter) }
+
+        var exportedCount = 0
+        var failedCount = 0
+        for (target in targets) {
+            currentCoroutineContext().ensureActive()
+            val exported = transferLock(target.id).withLock {
+                val task = _tasks.value[target.id]?.takeIf { it.isComplete }
+                    ?: return@withLock null
+                val mediaUri = task.exportedFileUri?.takeIf { isSafExportedFilePresent(context, it) }
+                if (idFilter == null && mediaUri != null && !isExportClaimedByAnotherTask(task.id, mediaUri)) {
+                    val needsSubtitles = task.localSubtitleManifestPath != null &&
+                        (task.exportedSubtitleUris.distinct().size != task.localSubtitlePaths.size ||
+                            task.exportedSubtitleUris.any {
+                                isExportClaimedByAnotherTask(task.id, it) || !isSafExportedFilePresent(context, it)
+                            })
+                    if (needsSubtitles) return@withLock syncExportedSubtitles(context, task, missingOnly = true)
+                    return@withLock null
+                }
+
+                val sourceFile = task.filePath?.let(::File)?.takeIf { it.isFile && it.length() > 0L }
+                    ?: return@withLock false
+                val assets = exportToUserSelectedDirectory(context, sourceFile, task, treeUri)
+                    ?: return@withLock false
+
+                withContext(NonCancellable) {
+                    if (!assets.subtitlesComplete && mediaUri != null) {
+                        deleteExportedFile(context, assets.mediaUri)
+                        assets.subtitleUris.forEach { deleteExportedFile(context, it) }
+                        return@withContext false
+                    }
+                    val updated = updateTaskInMemory(task.id, checkPersistence = true) {
+                        it.copy(exportedFileUri = assets.mediaUri, exportedSubtitleUris = assets.subtitleUris)
+                    }
+                    if (updated && saveTasks()) {
+                        task.exportedFileUri?.takeIf {
+                            it != assets.mediaUri && !isExportClaimedByAnotherTask(task.id, it)
+                        }?.let { deleteExportedFile(context, it) }
+                        deleteSupersededSubtitleExports(context, task.id, task.exportedSubtitleUris, assets.subtitleUris)
+                        assets.subtitlesComplete
+                    } else {
+                        if (updated) {
+                            updateTaskInMemory(task.id) {
+                                it.copy(exportedFileUri = task.exportedFileUri, exportedSubtitleUris = task.exportedSubtitleUris)
+                            }
+                        }
+                        deleteExportedFile(context, assets.mediaUri)
+                        assets.subtitleUris.forEach { deleteExportedFile(context, it) }
+                        false
+                    }
+                }
+            }
+            when (exported) {
+                true -> exportedCount++
+                false -> failedCount++
+                null -> Unit
+            }
+        }
+        exportedCount to failedCount
+    }
+
+    /**
+     * 保存下载网络设置并重新应用队列约束。
+     */
+    suspend fun setWifiOnly(wifiOnly: Boolean) {
+        initializationReady.await()
+        val context = appContext ?: return
+        withTaskControl {
+            schedulingMutex.withLock {
+                SettingsManager.setDownloadWifiOnly(context, wifiOnly)
+                val rescheduledTaskIds = requeueTasksForNetworkChange(wifiOnly)
+                if (rescheduledTaskIds.isNotEmpty()) {
+                    saveTasks()
+                    rescheduledTaskIds.forEach { DownloadWorker.cancel(context, it) }
+                }
+
+                _tasks.value.values.filter { it.isWaitingForRetry }.forEach { task ->
+                    enqueueRetryWakeup(task, replace = true)
+                }
+            }
+            scheduleNextQueuedDownload()
+        }
+    }
+
+    private fun requeueTasksForNetworkChange(wifiOnly: Boolean): List<String> {
+        while (true) {
+            val current = _tasks.value
+            val affected = current.values.filter {
+                it.status == DownloadStatus.PENDING ||
+                    (wifiOnly && it.status == DownloadStatus.DOWNLOADING)
+            }
+            if (affected.isEmpty()) return emptyList()
+            val next = current.toMutableMap()
+            affected.forEach { task ->
+                next[task.id] = task.copy(status = DownloadStatus.QUEUED, workToken = null)
+            }
+            if (_tasks.compareAndSet(current, next)) return affected.map { it.id }
+        }
+    }
+
     /**
      * 🔧 [新增] 执行下载（由 WorkManager 调用）
      * @throws Exception 下载失败时抛出异常
@@ -310,7 +698,7 @@ object DownloadManager {
         scheduleNextQueuedDownload()
     }
 
-    private suspend fun enqueueRetryWakeup(task: DownloadTask): Boolean {
+    private suspend fun enqueueRetryWakeup(task: DownloadTask, replace: Boolean = false): Boolean {
         val telemetry = DownloadTelemetry()
         return try {
             DownloadWorker.enqueue(
@@ -318,6 +706,7 @@ object DownloadManager {
                 taskId = task.id,
                 workToken = checkNotNull(task.workToken),
                 retryDelayMs = (task.retryNotBeforeMs - System.currentTimeMillis()).coerceAtLeast(0L),
+                replaceRetryWakeup = replace,
             )
             true
         } catch (cancelled: CancellationException) {
@@ -377,31 +766,67 @@ object DownloadManager {
             }
             saveTasks()
             DownloadWorker.cancel(context, taskId)
-            transferLock(taskId).withLock {
-                removedTask?.let { task ->
-                    val cleanupTargets = resolveDownloadCleanupTargets(
-                        taskId = taskId,
-                        task = task,
-                        taskDirectoryPath = getTaskDir(taskId).absolutePath
-                    )
-                    cleanupTargets.filePaths.forEach { path ->
-                        runCatching { File(path).delete() }
-                    }
-                    task.exportedFileUri?.let { deleteExportedFile(context, it) }
-                    val taskDir = File(cleanupTargets.taskDirectoryPath)
-                    if (taskDir.exists() && taskDir.isDirectory && taskDir.listFiles().isNullOrEmpty()) {
-                        taskDir.delete()
-                    }
-                }
+            removedTask?.let { task ->
+                cleanupRemovedTaskFiles(context, taskId, task)
             }
             scheduleNextQueuedDownload()
         }
     }
 
+    /**
+     * 批量清理全部失败任务及其残留文件
+     */
+    suspend fun removeFailedTasks(): Int {
+        initializationReady.await()
+        val context = appContext ?: return 0
+        return withTaskControl {
+            val failedTasks = _tasks.value.values.filter { it.status == DownloadStatus.FAILED }
+            if (failedTasks.isEmpty()) return@withTaskControl 0
+            val failedIds = failedTasks.map { it.id }.toSet()
+            _tasks.update { current -> current - failedIds }
+            saveTasks()
+            failedTasks.forEach { task ->
+                DownloadWorker.cancel(context, task.id)
+                cleanupRemovedTaskFiles(context, task.id, task)
+            }
+            scheduleNextQueuedDownload()
+            failedTasks.size
+        }
+    }
+
+    private suspend fun cleanupRemovedTaskFiles(
+        context: Context,
+        taskId: String,
+        task: DownloadTask,
+    ) {
+        transferLock(taskId).withLock {
+            val cleanupTargets = resolveDownloadCleanupTargets(
+                taskId = taskId,
+                task = task,
+                taskDirectoryPath = getTaskDir(taskId).absolutePath
+            )
+            cleanupTargets.filePaths.forEach { path ->
+                runCatching { File(path).delete() }
+            }
+            DownloadSubtitleAssetService.deleteLocalFiles(emptyList(), task.localSubtitleManifestPath)
+            task.exportedFileUri?.takeUnless { isExportClaimedByAnotherTask(task.id, it) }
+                ?.let { deleteExportedFile(context, it) }
+            deleteSupersededSubtitleExports(context, task.id, task.exportedSubtitleUris, emptyList())
+            val taskDir = File(cleanupTargets.taskDirectoryPath)
+            if (taskDir.exists() && taskDir.isDirectory && taskDir.listFiles().isNullOrEmpty()) {
+                taskDir.delete()
+            }
+        }
+    }
+
     suspend fun updatePlaybackPosition(taskId: String, positionMs: Long) {
         initializationReady.await()
+        val now = System.currentTimeMillis()
         updateTask(taskId) { current ->
-            current.copy(lastPlaybackPositionMs = positionMs.coerceAtLeast(0L))
+            current.copy(
+                lastPlaybackPositionMs = positionMs.coerceAtLeast(0L),
+                lastPlayedAt = if (positionMs > 0L) now else current.lastPlayedAt,
+            )
         }
     }
     
@@ -501,7 +926,41 @@ object DownloadManager {
             }
             com.android.purebilibili.core.util.Logger.w("DownloadManager", "⚠️ Danmaku download failed, video download continues", e)
         }
-        
+
+        if (task.localSubtitleManifestPath?.let { File(it).isFile } != true) {
+            try {
+                if (task.options.includeSubtitle && !task.isAudioOnly) {
+                    updateWorkerTask(taskId, workToken) {
+                        it.withAssetState(DownloadAssetState(DownloadAssetKind.SUBTITLE, DownloadAssetStatus.DOWNLOADING))
+                    }
+                }
+                val subtitles = DownloadSubtitleAssetService.download(task, getTaskDir(task.id))
+                if (subtitles.manifestPath != null) {
+                    val installed = installLocalSubtitles(task, subtitles) {
+                        it.workToken == workToken && isDownloadTaskActive(it)
+                    }
+                    if (!installed) throw CancellationException("下载任务已停止：$taskId")
+                } else {
+                    updateWorkerTask(taskId, workToken) { it.withAssetState(subtitles.state) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                updateWorkerTask(taskId, workToken) {
+                    it.withAssetState(
+                        DownloadAssetState(
+                            kind = DownloadAssetKind.SUBTITLE,
+                            status = DownloadAssetStatus.FAILED,
+                            errorMessage = error.message ?: "字幕下载失败",
+                        )
+                    )
+                }
+                com.android.purebilibili.core.util.Logger.w(
+                    "DownloadManager", "Subtitle download failed, video download continues", error,
+                )
+            }
+        }
+
         if (!task.isAudioOnly) {
             onStage(DownloadStage.VIDEO_TRANSFER)
             downloadAndVerifyTrack(task, DownloadAssetKind.VIDEO, videoFile)
@@ -530,14 +989,10 @@ object DownloadManager {
         currentCoroutineContext().ensureActive()
         ensureTaskCanRun(task.id, workToken)
         onStage(DownloadStage.EXPORT)
-        val exportedUri = appContext?.let { context ->
-            exportToUserSelectedDirectory(
-                context = context,
-                sourceFile = outputFile,
-                title = task.title,
-                qualityDesc = task.qualityDesc,
-                isAudioOnly = task.isAudioOnly
-            )
+        val exportedAssets = appContext?.let { context ->
+            SettingsManager.getDownloadExportTreeUriSync(context)?.let { treeUri ->
+                exportToUserSelectedDirectory(context, outputFile, audioTask, Uri.parse(treeUri))
+            }
         }
 
         // 5. 更新状态
@@ -546,10 +1001,11 @@ object DownloadManager {
                 status = DownloadStatus.COMPLETED, 
                 progress = 1f,
                 filePath = outputFile.absolutePath,
-                exportedFileUri = exportedUri,
+                exportedFileUri = exportedAssets?.mediaUri,
+                exportedSubtitleUris = exportedAssets?.subtitleUris.orEmpty(),
                 fileSize = outputFile.length(),
                 localDanmakuSegmentPaths = localDanmakuSegmentPaths,
-                localDanmakuMetadataPath = localDanmakuMetadataPath
+                localDanmakuMetadataPath = localDanmakuMetadataPath,
             ) 
         }
         val completed = _tasks.value[task.id]?.takeIf {
@@ -566,8 +1022,11 @@ object DownloadManager {
                 createdAt = completed.createdAt,
                 title = completed.title
             )
-        } else if (exportedUri != null) {
-            appContext?.let { deleteExportedFile(it, exportedUri) }
+        } else if (exportedAssets != null) {
+            appContext?.let { context ->
+                deleteExportedFile(context, exportedAssets.mediaUri)
+                exportedAssets.subtitleUris.forEach { deleteExportedFile(context, it) }
+            }
         }
         scheduleNextQueuedDownload()
         
@@ -990,7 +1449,7 @@ object DownloadManager {
     private suspend fun updateTask(
         taskId: String,
         update: (DownloadTask) -> DownloadTask
-    ) = withContext(NonCancellable) {
+    ): Unit = withContext(NonCancellable) {
         if (updateTaskInMemory(taskId, checkPersistence = true, update = update)) saveTasks()
     }
 
@@ -1149,7 +1608,13 @@ object DownloadManager {
     private suspend fun scheduleNextQueuedDownload() = withContext(Dispatchers.IO + NonCancellable) {
         schedulingMutex.withLock {
             while (true) {
-                val next = resolveNextQueuedDownloadTaskIds(_tasks.value.values)
+                val maxConcurrent = appContext
+                    ?.let { SettingsManager.getDownloadMaxConcurrentSync(it) }
+                    ?: DEFAULT_MAX_CONCURRENT_DOWNLOADS
+                val next = resolveNextQueuedDownloadTaskIds(
+                    tasks = _tasks.value.values,
+                    maxConcurrent = maxConcurrent,
+                )
                 if (next.isEmpty()) break
                 var deferred = false
                 for (taskId in next) if (!enqueueDownload(taskId)) deferred = true
@@ -1179,15 +1644,15 @@ object DownloadManager {
         }
     }
     
-    private suspend fun saveTasks() = withContext(Dispatchers.IO + NonCancellable) {
+    private suspend fun saveTasks(): Boolean = withContext(Dispatchers.IO + NonCancellable) {
         persistenceMutex.withLock {
             try {
-                val file = tasksFile ?: return@withLock
+                val file = tasksFile ?: return@withLock false
                 // Read after acquiring the writer lock: queued saves cannot overwrite newer state.
                 val snapshot = _tasks.value
-                if (snapshot == lastPersistedTasks) return@withLock
+                if (snapshot == lastPersistedTasks) return@withLock true
                 val content = json.encodeToString(snapshot.values.toList())
-                val parent = file.parentFile ?: return@withLock
+                val parent = file.parentFile ?: return@withLock false
                 if (!parent.exists()) parent.mkdirs()
                 val atomicFile = AtomicFile(file)
                 val output = atomicFile.startWrite()
@@ -1199,8 +1664,10 @@ object DownloadManager {
                     throw failure
                 }
                 lastPersistedTasks = snapshot
+                true
             } catch (e: Exception) {
                 com.android.purebilibili.core.util.Logger.e("DownloadManager", "Failed to save tasks", e)
+                false
             }
         }
     }
@@ -1307,66 +1774,311 @@ object DownloadManager {
         }
     }
 
+    private data class ExportedSafAssets(
+        val mediaUri: String,
+        val subtitleUris: List<String>,
+        val subtitlesComplete: Boolean,
+    )
+
+    private fun resolveSafTargetDirectory(
+        treeDoc: DocumentFile,
+        task: DownloadTask
+    ): DocumentFile {
+        val subfolderName = resolveExportSubfolderName(task)
+        return if (subfolderName != null) {
+            val existingDir = treeDoc.findFile(subfolderName)?.takeIf { it.isDirectory }
+            existingDir ?: treeDoc.createDirectory(subfolderName) ?: treeDoc
+        } else {
+            treeDoc
+        }
+    }
+
+    private suspend fun syncExportedSubtitles(
+        context: Context,
+        task: DownloadTask,
+        missingOnly: Boolean,
+    ): Boolean = withContext(NonCancellable) {
+        if (_tasks.value[task.id] == null) return@withContext false
+        try {
+            val exportedMediaUri = task.exportedFileUri ?: return@withContext false
+            if (isExportClaimedByAnotherTask(task.id, exportedMediaUri)) return@withContext false
+            val mediaUri = Uri.parse(exportedMediaUri)
+            val media = DocumentFile.fromSingleUri(context, mediaUri) ?: return@withContext false
+            val mediaName = media.name ?: return@withContext false
+            val targetDir = resolveExportedMediaDirectory(context, task, mediaUri) ?: return@withContext false
+            val previousUris = task.exportedSubtitleUris
+            exportPublishMutex.withLock subtitleExport@{
+                val subtitles = exportSubtitlesToDirectory(
+                    context,
+                    targetDir,
+                    mediaName.substringBeforeLast('.'),
+                    task,
+                    missingOnly,
+                    reuseOwnedFiles = true,
+                ) ?: return@subtitleExport false
+                val nextUris = subtitles.uris
+                if (_tasks.value[task.id] == null) {
+                    subtitles.rollback()
+                    return@subtitleExport false
+                }
+                if (nextUris != previousUris) {
+                    val updated = updateTaskInMemory(task.id, checkPersistence = true) {
+                        it.copy(exportedSubtitleUris = nextUris)
+                    }
+                    if (!updated || !saveTasks()) {
+                        if (updated) updateTaskInMemory(task.id) { it.copy(exportedSubtitleUris = previousUris) }
+                        subtitles.rollback()
+                        return@subtitleExport false
+                    }
+                }
+                subtitles.commit()
+                deleteSupersededSubtitleExports(context, task.id, previousUris, nextUris)
+                true
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            com.android.purebilibili.core.util.Logger.w("DownloadManager", "Failed to sync exported subtitles", error)
+            false
+        }
+    }
+
+    private fun resolveExportedMediaDirectory(context: Context, task: DownloadTask, mediaUri: Uri): DocumentFile? {
+        if (!DocumentsContract.isTreeUri(mediaUri)) return null
+        // The media URI retains the original tree grant even after the export setting changes.
+        val root = DocumentFile.fromTreeUri(context, mediaUri) ?: return null
+        val rootChildren = root.listFiles()
+        if (rootChildren.any { it.uri == mediaUri }) return root
+        val groupName = resolveExportSubfolderName(task)
+        val directories = rootChildren.filter { it.isDirectory }
+        val group = directories.firstOrNull { it.name == groupName }
+        if (group?.listFiles()?.any { it.uri == mediaUri } == true) return group
+
+        // Older exports may predate the current group title. App exports use at most one subfolder.
+        val existingSubfolder = directories.firstOrNull { directory ->
+            directory !== group && directory.listFiles().any { it.uri == mediaUri }
+        }
+        if (existingSubfolder != null) return existingSubfolder
+
+        val path = DocumentsContract.findDocumentPath(context.contentResolver, mediaUri)?.path ?: return null
+        if (path.size < 2 || path.first() != DocumentsContract.getTreeDocumentId(mediaUri)) return null
+        var directory = root
+        for (documentId in path.subList(1, path.lastIndex)) {
+            directory = directory.listFiles().firstOrNull {
+                it.isDirectory && DocumentsContract.getDocumentId(it.uri) == documentId
+            } ?: return null
+        }
+        return directory.takeIf { it.listFiles().any { file -> file.uri == mediaUri } }
+    }
+
+    private fun deleteSupersededSubtitleExports(
+        context: Context,
+        taskId: String,
+        previous: List<String>,
+        current: List<String>,
+    ) {
+        val currentUris = current.toSet()
+        previous.forEach { if (it !in currentUris && !isExportClaimedByAnotherTask(taskId, it)) deleteExportedFile(context, it) }
+    }
+
     private suspend fun exportToUserSelectedDirectory(
         context: Context,
         sourceFile: File,
-        title: String,
-        qualityDesc: String,
-        isAudioOnly: Boolean
-    ): String? {
-        val treeUriString = com.android.purebilibili.core.store.SettingsManager
-            .getDownloadExportTreeUriSync(context)
-            ?: return null
-
+        task: DownloadTask,
+        treeUri: Uri,
+    ): ExportedSafAssets? {
         val exportContext = currentCoroutineContext()
         val telemetry = DownloadTelemetry()
         return runCatching {
-            val treeUri = Uri.parse(treeUriString)
             val treeDoc = DocumentFile.fromTreeUri(context, treeUri)
                 ?: throw IOException("导出目录不可用")
-
-            val extension = if (isAudioOnly) "m4a" else "mp4"
-            val mimeType = if (isAudioOnly) "audio/mp4" else "video/mp4"
-            val displayName = buildSafeExportDisplayName(
-                title = title,
-                qualityDesc = qualityDesc,
-                extension = extension
-            )
-
-            treeDoc.findFile(displayName)?.delete()
-            val target = treeDoc.createFile(mimeType, displayName)
+            val targetDir = exportPublishMutex.withLock { resolveSafTargetDirectory(treeDoc, task) }
+            val extension = if (task.isAudioOnly) "m4a" else "mp4"
+            val mimeType = if (task.isAudioOnly) "audio/mp4" else "video/mp4"
+            val baseName = buildStructuredExportBaseName(task)
+            val temporary = targetDir.createFile(mimeType, ".${UUID.randomUUID()}.$extension")
                 ?: throw IOException("无法创建导出文件")
-
+            var media = temporary
+            var complete = false
             try {
-                sourceFile.inputStream().use { input ->
-                    val stream = context.contentResolver.openOutputStream(target.uri, "w")
-                        ?: throw IOException("无法打开导出文件")
-                    stream.use { output ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        while (true) {
-                            exportContext.ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                        }
+                copyToSafExport(context, sourceFile, temporary)
+                exportContext.ensureActive()
+                exportPublishMutex.withLock {
+                    val displayName = findAvailableExportName(targetDir, "$baseName.$extension")
+                    if (!temporary.renameTo(displayName)) {
+                        media = targetDir.createFile(mimeType, displayName)
+                            ?: throw IOException("无法发布导出文件")
                     }
                 }
+                if (media !== temporary) copyToSafExport(context, sourceFile, media)
                 exportContext.ensureActive()
-                target.uri.toString()
-            } catch (error: Exception) {
-                runCatching { target.delete() }
-                throw error
+
+                val subtitles = if (task.localSubtitleManifestPath != null) {
+                    val actualBaseName = media.name?.substringBeforeLast('.') ?: throw IOException("无法读取导出文件名")
+                    exportPublishMutex.withLock {
+                        exportSubtitlesToDirectory(
+                            context, targetDir, actualBaseName, task, missingOnly = false, reuseOwnedFiles = false,
+                        )
+                    }
+                } else {
+                    null
+                }
+                subtitles?.commit()
+                complete = true
+                ExportedSafAssets(
+                    mediaUri = media.uri.toString(),
+                    subtitleUris = subtitles?.uris.orEmpty(),
+                    subtitlesComplete = subtitles != null || task.localSubtitleManifestPath == null,
+                )
+            } finally {
+                if (!complete) media.delete()
+                if (media !== temporary) temporary.delete()
             }
-        }.onSuccess {
-            telemetry.record(DownloadStage.EXPORT, DownloadOutcome.COMPLETED)
-        }.onFailure { e ->
-            if (e is CancellationException) throw e
-            telemetry.record(DownloadStage.EXPORT, DownloadOutcome.FAILED, e)
-            com.android.purebilibili.core.util.Logger.w(
-                "DownloadManager",
-                "⚠️ Failed to export to SAF directory",
-                e
+        }.onSuccess { assets ->
+            telemetry.record(
+                DownloadStage.EXPORT,
+                if (assets.subtitlesComplete) DownloadOutcome.COMPLETED else DownloadOutcome.FAILED,
             )
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            telemetry.record(DownloadStage.EXPORT, DownloadOutcome.FAILED, error)
+            com.android.purebilibili.core.util.Logger.w("DownloadManager", "Failed to export to SAF directory", error)
         }.getOrNull()
+    }
+
+    private suspend fun copyToSafExport(context: Context, source: File, target: DocumentFile) {
+        val exportContext = currentCoroutineContext()
+        source.inputStream().use { input ->
+            val stream = context.contentResolver.openOutputStream(target.uri, "w")
+                ?: throw IOException("无法打开导出文件")
+            stream.use { output ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    exportContext.ensureActive()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                }
+            }
+        }
+    }
+
+    private fun findAvailableExportName(targetDir: DocumentFile, displayName: String): String {
+        var name = displayName
+        var suffix = 2
+        while (targetDir.findFile(name) != null) {
+            name = appendExportNameSuffix(displayName, suffix++)
+        }
+        return name
+    }
+
+    private fun appendExportNameSuffix(displayName: String, suffix: Int): String =
+        "${displayName.substringBeforeLast('.')} ($suffix).${displayName.substringAfterLast('.')}"
+
+    private class SafSubtitleWrite(
+        val document: DocumentFile,
+        private val previous: DocumentFile?,
+        private val displayName: String,
+    ) {
+        fun commit() {
+            previous?.delete()
+        }
+
+        fun rollback() {
+            document.delete()
+            if (previous != null && !previous.renameTo(displayName)) {
+                com.android.purebilibili.core.util.Logger.w("DownloadManager", "Failed to restore subtitle: $displayName")
+            }
+        }
+    }
+
+    private data class ExportedSubtitles(val uris: List<String>, val writes: List<SafSubtitleWrite>) {
+        fun commit() = writes.forEach { it.commit() }
+        fun rollback() = writes.asReversed().forEach { it.rollback() }
+    }
+
+    private suspend fun exportSubtitlesToDirectory(
+        context: Context,
+        targetDir: DocumentFile,
+        baseName: String,
+        task: DownloadTask,
+        missingOnly: Boolean,
+        reuseOwnedFiles: Boolean,
+    ): ExportedSubtitles? {
+        val exportContext = currentCoroutineContext()
+        val localSource = DownloadSubtitleAssetService.readLocalSource(task)
+        if (localSource.tracks.size != task.localSubtitlePaths.size || localSource.tracks.isEmpty()) return null
+        val uris = mutableListOf<String>()
+        val writes = mutableListOf<SafSubtitleWrite>()
+        val assignedNames = mutableSetOf<String>()
+        val ownedUris = if (reuseOwnedFiles) {
+            task.exportedSubtitleUris.filterNot { isExportClaimedByAnotherTask(task.id, it) }.toSet()
+        } else {
+            emptySet()
+        }
+        try {
+            for (track in localSource.tracks) {
+                exportContext.ensureActive()
+                val cues = localSource.cuesByTrackKey.getValue(track.trackKey)
+                val preferredName = buildSafeSubtitleExportDisplayName(
+                    baseName = baseName,
+                    languageCode = track.lan,
+                    isOnlySubtitle = localSource.tracks.size == 1,
+                )
+                var name = preferredName
+                var suffix = 2
+                var previous = targetDir.findFile(name)
+                while (name in assignedNames || (previous != null && previous.uri.toString() !in ownedUris)) {
+                    name = appendExportNameSuffix(preferredName, suffix++)
+                    previous = targetDir.findFile(name)
+                }
+                assignedNames += name
+                if (missingOnly && previous != null && previous.isFile) {
+                    uris += previous.uri.toString()
+                } else {
+                    val content = encodeSubtitleDocument(cues = cues, format = SubtitleDocumentFormat.SRT)
+                    val write = writeExportedSubtitle(context, targetDir, name, previous, content)
+                    writes += write
+                    uris += write.document.uri.toString()
+                }
+            }
+            exportContext.ensureActive()
+            return ExportedSubtitles(uris, writes)
+        } catch (error: Exception) {
+            writes.asReversed().forEach { it.rollback() }
+            if (error is CancellationException) throw error
+            com.android.purebilibili.core.util.Logger.w("DownloadManager", "Failed to export subtitle files", error)
+            return null
+        }
+    }
+
+    private fun writeExportedSubtitle(
+        context: Context,
+        targetDir: DocumentFile,
+        displayName: String,
+        previous: DocumentFile?,
+        content: String,
+    ): SafSubtitleWrite {
+        val writeName = if (previous == null) displayName else ".${UUID.randomUUID()}.srt"
+        val document = targetDir.createFile("application/x-subrip", writeName)
+            ?: targetDir.createFile("text/plain", writeName)
+            ?: throw IOException("无法创建导出字幕文件")
+        var previousMoved = false
+        try {
+            val stream = context.contentResolver.openOutputStream(document.uri, "w")
+                ?: throw IOException("无法打开导出字幕文件")
+            stream.bufferedWriter().use { it.write(content) }
+            if (previous != null) {
+                previousMoved = previous.renameTo(".${UUID.randomUUID()}.srt")
+                if (!previousMoved) throw IOException("无法备份导出字幕文件")
+            }
+            if (document.name != displayName && !document.renameTo(displayName)) {
+                throw IOException("无法发布导出字幕文件")
+            }
+            return SafSubtitleWrite(document, previous, displayName)
+        } catch (error: Exception) {
+            SafSubtitleWrite(document, previous.takeIf { previousMoved }, displayName).rollback()
+            throw error
+        }
     }
 }

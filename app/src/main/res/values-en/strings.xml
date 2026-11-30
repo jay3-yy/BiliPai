@@ -376,8 +376,6 @@
     <string name="animation_haptic_summary">Vibrates lightly when changing pages or completing an action</string>
     <string name="animation_tap_copy_summary">Tap body text to copy it</string>
     <string name="animation_reduced_motion_notice">Reduce Motion is enabled by the system, so entrance animations are turned off.</string>
-    <string name="animation_section_maid">Blue Snow Maid</string>
-    <string name="animation_maid_summary">Hides maid animations and static images when turned off</string>
     <string name="animation_card_entrance_summary">Fade cards in one at a time when opening Home</string>
     <string name="animation_card_transition_summary">Open and return to the source card or button with a continuous transition.</string>
     <string name="animation_card_removal_dissolve_title">Card removal effect</string>
@@ -449,7 +447,6 @@
     <string name="animation_title_drag_feedback">Global drag feedback</string>
     <string name="animation_title_haptic">Haptic feedback</string>
     <string name="animation_title_tap_copy">Tap text to copy</string>
-    <string name="animation_title_maid">Blue Snow Maid animation</string>
     <string name="animation_title_card_entrance">Home card fade-in</string>
     <string name="animation_title_card_transition">One-take animation</string>
     <string name="animation_title_live_transition">Transition from current frame</string>
@@ -523,6 +520,7 @@
     <string name="settings_build_source_local">Local build</string>
     <string name="settings_build_fingerprint_unavailable">Unavailable</string>
     <string name="settings_download_folder_set">Export folder set</string>
+    <string name="settings_download_folder_permission_failed">Could not save access to the export folder. Choose a writable folder.</string>
     <string name="settings_image_folder_set">Image save folder set</string>
     <string name="settings_update_checking">Checking…</string>
     <string name="settings_update_failed">Check failed</string>
@@ -819,9 +817,7 @@
     <string name="appearance_splash_no_visible">No visible wallpapers. Open “Choose startup wallpaper” to load the list first.</string>
     <string name="appearance_splash_remaining_count">%1$d more</string>
     <string name="appearance_splash_animation_title">Startup icon animation</string>
-    <string name="appearance_splash_animation_summary">Turn off icon fly-out and Blue Snow Maid animations.</string>
-    <string name="appearance_startup_animation_style_title">Startup animation style</string>
-    <string name="appearance_startup_animation_style_summary">Blue Snow Maid animation can appear with a custom startup wallpaper.</string>
+    <string name="appearance_splash_animation_summary">Turn off the startup icon fly-out animation.</string>
     <string name="appearance_splash_choose_wallpaper">Choose startup wallpaper</string>
     <string name="appearance_splash_wallpaper_set_summary">A wallpaper is set. Choose another from the official library or gallery.</string>
     <string name="appearance_splash_wallpaper_empty_summary">Choose from the official wallpaper library or gallery.</string>
@@ -829,8 +825,6 @@
     <string name="appearance_search_splash_random_title">Random startup wallpaper</string>
 
     <!-- Startup animation choices -->
-    <string name="appearance_startup_animation_icon_flyout">Original icon fly-out</string>
-    <string name="appearance_startup_animation_maid">Blue Snow Maid</string>
 
     <!-- Home layout settings -->
     <string name="home_settings_section_list">Home and lists</string>
@@ -1170,4 +1164,6 @@
     <string name="watchlater_bangumi_widget_tab_bangumi">Today\'s Anime</string>
     <string name="watchlater_bangumi_widget_refresh">Refresh widget</string>
     <string name="watchlater_bangumi_widget_loading">Loading list…</string>
+    <string name="playback_http3_notice">HTTP/3 is active</string>
+    <string name="about_honeycomb_show_developer_details">Show developer details</string>
 </resources>

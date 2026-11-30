@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -21,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,8 +53,7 @@ fun BoxScope.BrandSuccessFeedbackHost(
             try {
                 BrandSuccessEvents.events.collectLatest { event ->
                     feedback = event
-                    // A final guard also dismisses a feedback slot that failed to lay out.
-                    delay(2_600L)
+                    delay(1_500L)
                     if (feedback?.id == event.id) feedback = null
                 }
             } finally {
@@ -69,11 +66,10 @@ fun BoxScope.BrandSuccessFeedbackHost(
     val bottomPadding = maxOf(safePadding.calculateBottomPadding(), bottomContentInset + extraBottomClearance) + 16.dp
     val window = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.windowSizeClass
     val availableHeight = (window.heightDp - bottomPadding - safePadding.calculateTopPadding()).value
-    if (availableHeight < 120f) return // Leave room for input when the keyboard occupies a tiny window.
+    if (availableHeight < 72f) return // Leave room for input when the keyboard occupies a tiny window.
     val availableWidth = window.widthDp.value - safePadding.calculateLeftPadding(LocalLayoutDirection.current).value -
         safePadding.calculateRightPadding(LocalLayoutDirection.current).value - 56f
     if (availableWidth < 64f) return
-    val illustrationSize = minOf((availableHeight - 72f).coerceIn(64f, 144f), availableWidth).dp
     // Capture once per event: sheet dismissal or later layout reports must not move
     // an already visible card from the fallback corner to a newly available anchor.
     val anchorBounds = remember(current.id) {
@@ -127,35 +123,24 @@ fun BoxScope.BrandSuccessFeedbackHost(
                         )
                 }
             )
-            .widthIn(max = 192.dp),
+            .widthIn(max = minOf(192f, availableWidth).dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, AppShapes.container(ContainerLevel.Card))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        BlueSnowMaidAnimation(
-            animation = when (current.kind) {
-                BrandSuccessKind.FAVORITE -> MaidAnimation.FAVORITE_SAVED
-                BrandSuccessKind.DOWNLOAD -> MaidAnimation.DOWNLOAD_COMPLETE
-                BrandSuccessKind.FOLLOW -> MaidAnimation.FOLLOW_SUCCESS
-                BrandSuccessKind.UNFOLLOW -> MaidAnimation.UNFOLLOW_COMPLETE
-            },
-            modifier = Modifier.size(illustrationSize),
-            replayKey = current.id,
-            completionHoldDurationMs = if (current.kind == BrandSuccessKind.UNFOLLOW) 500L else 800L,
-            onFinished = { if (feedback?.id == current.id) feedback = null }
-        )
         val completionText = when (current.kind) {
             BrandSuccessKind.FAVORITE -> "收藏成功"
             BrandSuccessKind.DOWNLOAD -> "缓存完成"
-            BrandSuccessKind.FOLLOW, BrandSuccessKind.UNFOLLOW -> null
+            BrandSuccessKind.FOLLOW -> "已关注"
+            BrandSuccessKind.UNFOLLOW -> "已取消关注"
         }
-        if (completionText != null) {
-            AppText(
-                text = completionText,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                tapToCopyEnabled = false
-            )
-        }
+        AppText(
+            text = completionText,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            tapToCopyEnabled = false
+        )
         current.detail?.takeIf { it.isNotBlank() }?.let { detail ->
             AppText(
                 text = detail,

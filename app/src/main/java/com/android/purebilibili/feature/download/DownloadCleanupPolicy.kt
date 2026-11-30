@@ -23,6 +23,8 @@ internal fun resolveDownloadCleanupTargets(
         task.localCoverPath?.takeIf { it.isNotBlank() }?.let(::add)
         task.localDanmakuMetadataPath?.takeIf { it.isNotBlank() }?.let(::add)
         task.localDanmakuSegmentPaths.filter { it.isNotBlank() }.forEach(::add)
+        task.localSubtitleManifestPath?.takeIf { it.isNotBlank() }?.let(::add)
+        task.localSubtitlePaths.filter { it.isNotBlank() }.forEach(::add)
         task.assets.mapNotNull { it.filePath?.takeIf(String::isNotBlank) }.forEach(::add)
         task.assets.mapNotNull { it.tempPath?.takeIf(String::isNotBlank) }.forEach(::add)
         directory.listFiles { file ->

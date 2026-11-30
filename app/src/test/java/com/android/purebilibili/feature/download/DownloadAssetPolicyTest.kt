@@ -66,10 +66,12 @@ class DownloadAssetPolicyTest {
             .withAssetState(DownloadAssetState(kind = DownloadAssetKind.VIDEO, status = DownloadAssetStatus.PENDING))
             .withAssetState(DownloadAssetState(kind = DownloadAssetKind.AUDIO, status = DownloadAssetStatus.COMPLETED))
             .withAssetState(DownloadAssetState(kind = DownloadAssetKind.VIDEO, status = DownloadAssetStatus.FAILED))
+            .withAssetState(DownloadAssetState(kind = DownloadAssetKind.SUBTITLE, status = DownloadAssetStatus.COMPLETED))
 
-        assertEquals(2, task.assets.size)
+        assertEquals(3, task.assets.size)
         assertEquals(DownloadAssetStatus.FAILED, task.assetState(DownloadAssetKind.VIDEO)?.status)
         assertEquals(DownloadAssetStatus.COMPLETED, task.assetState(DownloadAssetKind.AUDIO)?.status)
+        assertEquals("字幕完成", resolveDownloadAssetSummary(task).subtitleText)
     }
 
     private val baseTask = DownloadTask(

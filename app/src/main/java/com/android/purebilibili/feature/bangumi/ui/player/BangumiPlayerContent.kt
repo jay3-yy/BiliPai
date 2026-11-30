@@ -10,10 +10,12 @@ import com.android.purebilibili.feature.video.viewmodel.resolveReplyCount
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppIcons
 import com.android.purebilibili.core.ui.AppInteractionColors
+import com.android.purebilibili.core.ui.rememberAppDownloadIcon
 import com.android.purebilibili.core.ui.rememberAppShareIcon
 import com.android.purebilibili.core.ui.rememberAppWatchLaterIcon
 import com.android.purebilibili.feature.video.ui.section.BiliActionButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.outlined.StarBorder
@@ -122,6 +124,7 @@ fun BangumiPlayerContent(
     onUserClick: ((Long) -> Unit)? = null,
     onCommentUrlClick: ((String) -> Unit)? = null,
     onDownloadClick: () -> Unit = {},
+    currentEpisodeDownloadProgress: Float = -1f,
     onShareClick: () -> Unit = {},
     isLiked: Boolean = false,
     likeStatusKnown: Boolean = false,
@@ -789,8 +792,9 @@ fun BangumiPlayerContent(
                 var confirmTriple by remember(currentEpisode.id) { mutableStateOf(false) }
                 val actionColor = MaterialTheme.colorScheme.primary
                 val episodeActionEnabled = currentEpisode.aid > 0L && !tripleInProgress
+                val actionButtonHorizontalPadding = 2.dp
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -804,6 +808,7 @@ fun BangumiPlayerContent(
                             onLongClick = if (currentEpisode.id > 0L && !tripleInProgress) {
                                 { confirmTriple = true }
                             } else null,
+                            horizontalPadding = actionButtonHorizontalPadding,
                         )
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -814,6 +819,7 @@ fun BangumiPlayerContent(
                             activeColor = actionColor,
                             enabled = episodeActionEnabled,
                             onClick = onCoin,
+                            horizontalPadding = actionButtonHorizontalPadding,
                         )
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -824,6 +830,7 @@ fun BangumiPlayerContent(
                             activeColor = actionColor,
                             enabled = episodeActionEnabled,
                             onClick = onFavorite,
+                            horizontalPadding = actionButtonHorizontalPadding,
                         )
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -834,6 +841,26 @@ fun BangumiPlayerContent(
                             activeColor = actionColor,
                             enabled = currentEpisode.aid > 0L && !watchLaterBusy,
                             onClick = onWatchLater,
+                            horizontalPadding = actionButtonHorizontalPadding,
+                        )
+                    }
+                    val canDownloadEpisode = detail.rights?.allowDownload != 0 && currentEpisode.cid > 0L
+                    val isEpisodeDownloaded = currentEpisodeDownloadProgress >= 1f
+                    val isEpisodeDownloading = currentEpisodeDownloadProgress in 0f..0.99f
+                    val downloadLabel = when {
+                        isEpisodeDownloaded -> "已缓存"
+                        isEpisodeDownloading -> "${(currentEpisodeDownloadProgress * 100).toInt()}%"
+                        else -> "缓存"
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        BiliActionButton(
+                            icon = if (isEpisodeDownloaded) Icons.Outlined.Check else rememberAppDownloadIcon(),
+                            text = downloadLabel,
+                            isActive = isEpisodeDownloaded || isEpisodeDownloading,
+                            activeColor = actionColor,
+                            enabled = canDownloadEpisode,
+                            onClick = onDownloadClick,
+                            horizontalPadding = actionButtonHorizontalPadding,
                         )
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -843,6 +870,7 @@ fun BangumiPlayerContent(
                             isActive = false,
                             activeColor = actionColor,
                             onClick = onShareClick,
+                            horizontalPadding = actionButtonHorizontalPadding,
                         )
                     }
 
@@ -879,7 +907,7 @@ fun BangumiPlayerContent(
                             contentColor = AppContentColors.secondaryText()
                         )
                     ) {
-                        AppText("下载当前集")
+                        AppText("缓存课程")
                     }
                     AppButton(
                         onClick = onShareClick,

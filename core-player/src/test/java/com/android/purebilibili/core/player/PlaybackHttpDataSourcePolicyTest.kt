@@ -9,6 +9,17 @@ import org.junit.jupiter.api.Test
 
 class PlaybackHttpDataSourcePolicyTest {
     @Test
+    fun `only a negotiated HTTP3 protocol qualifies for the playback notice`() {
+        assertTrue(isNegotiatedHttp3("h3"))
+        assertTrue(isNegotiatedHttp3("h3-29"))
+        assertFalse(isNegotiatedHttp3("h2"))
+        assertFalse(isNegotiatedHttp3("http/1.1"))
+        assertFalse(isNegotiatedHttp3("quic/1+spdy/3"))
+        assertFalse(isNegotiatedHttp3(""))
+        assertFalse(isNegotiatedHttp3(null))
+    }
+
+    @Test
     fun `only secure CDN media GETs use the bundled transport`() {
         assertTrue(
             canUsePlaybackHttp3(

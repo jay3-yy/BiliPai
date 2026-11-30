@@ -44,9 +44,17 @@ class DownloadWorker(
             taskId: String,
             workToken: String,
             retryDelayMs: Long? = null,
+            replaceRetryWakeup: Boolean = false,
         ) {
+            val requiredNetworkType = if (
+                com.android.purebilibili.core.store.SettingsManager.getDownloadWifiOnlySync(context)
+            ) {
+                NetworkType.UNMETERED
+            } else {
+                NetworkType.CONNECTED
+            }
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiredNetworkType(requiredNetworkType)
                 .build()
             
             val inputData = Data.Builder()
@@ -66,7 +74,11 @@ class DownloadWorker(
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(
                     if (retryDelayMs == null) taskId else "$taskId:retry:$workToken",
-                    if (retryDelayMs == null) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                    if (retryDelayMs != null && !replaceRetryWakeup) {
+                        ExistingWorkPolicy.KEEP
+                    } else {
+                        ExistingWorkPolicy.REPLACE
+                    },
                     workRequest
                 ).await()
 

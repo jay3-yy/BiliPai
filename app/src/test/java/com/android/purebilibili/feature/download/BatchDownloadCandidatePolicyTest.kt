@@ -1,5 +1,8 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.data.model.response.BangumiDetail
+import com.android.purebilibili.data.model.response.BangumiEpisode
+import com.android.purebilibili.data.model.response.BangumiSection
 import com.android.purebilibili.data.model.response.Owner
 import com.android.purebilibili.data.model.response.Page
 import com.android.purebilibili.data.model.response.Stat
@@ -87,6 +90,8 @@ class BatchDownloadCandidatePolicyTest {
         assertEquals("第一集", candidates[0].label)
         assertEquals("ugc:1", candidates[0].groupKey)
         assertEquals("合集", candidates[0].groupTitle)
+        assertEquals(11L, candidates[0].sectionId)
+        assertEquals("正片", candidates[0].sectionTitle)
         assertEquals(1, candidates[0].episodeSortIndex)
         assertTrue(candidates[1].selected)
     }
@@ -213,6 +218,48 @@ class BatchDownloadCandidatePolicyTest {
         assertEquals(30, candidates.last().durationSeconds)
         assertEquals(20L, candidates.last().aid)
         assertTrue(candidates.first().selected)
+    }
+
+    @Test
+    fun buildBangumiBatchDownloadCandidates_handlesCourseAndBangumiPrefixAndFallbackBvid() {
+        val detail = BangumiDetail(
+            seasonId = 777L,
+            title = "测试课程",
+            cover = "season-cover",
+        )
+        val episodes = listOf(
+            BangumiEpisode(id = 101L, cid = 5001L, aid = 11L, title = "第1讲", longTitle = "导学", duration = 120_000L),
+            BangumiEpisode(id = 102L, cid = 5002L, aid = 12L, bvid = "BVep102", title = "第2讲", duration = 90_000L),
+        )
+
+        val courseCandidates = buildBangumiBatchDownloadCandidates(
+            detail = detail,
+            episodes = episodes,
+            isCourse = true,
+            selectedEpisodeId = 102L,
+        )
+
+        assertEquals(listOf("ep101#5001", "BVep102#5002"), courseCandidates.map { it.id })
+        assertEquals(listOf("course:777", "course:777"), courseCandidates.map { it.groupKey })
+        assertEquals(listOf(1, 2), courseCandidates.map { it.episodeSortIndex })
+        assertEquals("第1讲 导学", courseCandidates[0].label)
+        assertEquals(listOf(false, true), courseCandidates.map { it.selected })
+
+        val bangumiCandidates = buildBangumiBatchDownloadCandidates(
+            detail = detail.copy(
+                title = "测试番剧",
+                episodes = listOf(episodes.first()),
+                section = listOf(
+                    BangumiSection(id = 88L, title = "番外", episodes = listOf(episodes[1]))
+                ),
+            ),
+            episodes = episodes,
+            isCourse = false,
+            selectedEpisodeId = 0L,
+        )
+        assertTrue(bangumiCandidates.all { it.groupKey == "bangumi:777" && !it.selected })
+        assertEquals(listOf("正片", "番外"), bangumiCandidates.map { it.sectionTitle })
+        assertEquals(listOf(0L, 88L), bangumiCandidates.map { it.sectionId })
     }
 
 }

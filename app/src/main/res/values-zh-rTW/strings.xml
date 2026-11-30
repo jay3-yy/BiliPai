@@ -237,4 +237,6 @@
     <string name="ai_reply_filter_expand">疑似 AI 掛機留言 · 點擊展開</string>
     <string name="ai_reply_filter_collapse">重新摺疊</string>
     <string name="ai_reply_filter_open_thread">疑似 AI 掛機回覆 · 查看對話</string>
+    <string name="playback_http3_notice">HTTP/3 已生效</string>
+    <string name="settings_download_folder_permission_failed">無法儲存匯出資料夾的授權，請選擇可寫入的資料夾</string>
 </resources>

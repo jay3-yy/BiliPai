@@ -6374,21 +6374,38 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             return
         }
         
+        val candidate = com.android.purebilibili.feature.download.resolveBatchDownloadCandidate(
+            info = current.info,
+            targetBvid = current.info.bvid,
+            targetCid = current.info.cid,
+        )
         val task = com.android.purebilibili.feature.download.DownloadTask(
+            aid = current.info.aid,
             bvid = current.info.bvid,
             cid = current.info.cid,
             title = current.info.title,
+            episodeLabel = candidate?.label?.takeIf { it.isNotBlank() && it != current.info.title },
+            groupKey = candidate?.groupKey?.takeIf { it.isNotBlank() }?.let { "$it:audio" },
+            groupTitle = candidate?.groupTitle?.takeIf { it.isNotBlank() },
+            episodeSortIndex = candidate?.episodeSortIndex ?: 0,
+            episodeCount = candidate?.episodeCount ?: 1,
             cover = current.info.pic,
             ownerName = current.info.owner.name,
             ownerFace = current.info.owner.face,
-            duration = exoPlayer?.duration?.toInt()?.div(1000) ?: 0,
+            duration = candidate?.durationSeconds
+                ?: exoPlayer?.duration?.toInt()?.div(1000)?.coerceAtLeast(0)
+                ?: 0,
             quality = 0,
             qualityDesc = "音频",
             videoUrl = "",
             audioUrl = audioUrl,
             audioBackupUrls = current.cachedDashAudios.downloadAudioBackupUrls(audioUrl),
             isAudioOnly = true,
-            isVerticalVideo = false
+            isVerticalVideo = current.info.dimension?.isVertical == true,
+            options = com.android.purebilibili.feature.download.DownloadOptions(
+                includeDanmaku = false,
+                includeSubtitle = false,
+            ),
         )
         
         enqueueAudioDownload(task)
@@ -8111,8 +8128,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             episodeCount = candidate?.episodeCount ?: 1,
             cover = targetCover.ifBlank { current.info.pic },
             ownerName = candidate?.ownerName?.takeIf { it.isNotBlank() } ?: current.info.owner.name,
-            ownerFace = current.info.owner.face,
-            duration = candidate?.durationSeconds ?: 0,
+            ownerFace = candidate?.ownerFace?.takeIf { it.isNotBlank() } ?: current.info.owner.face,
+            duration = candidate?.durationSeconds?.takeIf { it > 0 }
+                ?: current.info.pages.firstOrNull { it.cid == targetCid }?.duration?.toInt()?.coerceAtLeast(0)
+                ?: 0,
             quality = qualityId,
             qualityDesc = qualityDesc,
             videoUrl = videoUrl,
@@ -8167,9 +8186,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         _showDownloadDialog.value = false
 
         viewModelScope.launch {
-            var addedCount = 0
             var skippedExistingCount = 0
             var failedCount = 0
+            val tasksToEnqueue = mutableListOf<com.android.purebilibili.feature.download.DownloadTask>()
 
             candidates.filter { it.selected }.forEach { candidate ->
                 val existingTask = com.android.purebilibili.feature.download.DownloadManager.getVideoTask(
@@ -8196,14 +8215,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     failedCount += 1
                     return@forEach
                 }
-
-                val added = com.android.purebilibili.feature.download.DownloadManager.addTask(task)
-                if (added) {
-                    addedCount += 1
-                } else {
-                    skippedExistingCount += 1
-                }
+                tasksToEnqueue += task
             }
+
+            val (addedCount, duplicateCount) = com.android.purebilibili.feature.download.DownloadManager
+                .addTasks(tasksToEnqueue)
+            skippedExistingCount += duplicateCount
 
             toast(
                 com.android.purebilibili.feature.download.summarizeBatchDownloadQueueResult(

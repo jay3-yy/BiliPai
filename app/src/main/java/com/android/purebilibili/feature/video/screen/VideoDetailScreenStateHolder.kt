@@ -5947,6 +5947,8 @@ internal fun VideoDetailScreenStateHolder(
             isFullscreenMode = isFullscreenMode,
             isLandscape = isLandscape,
             reducedMotion = isReducedActionMotion,
+            http3NoticeEnabled = isVisible && isScreenActive && isVideoPlaying &&
+                !isPipMode && !isFullscreenPlayerLocked,
         )
 
         VideoDetailPlayerSettingsOverlayAdapter(

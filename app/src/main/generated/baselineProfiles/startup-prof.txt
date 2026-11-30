@@ -5348,8 +5348,6 @@ Lcom/android/purebilibili/core/store/SettingsManagerKt$WhenMappings;
 Lcom/android/purebilibili/core/store/SettingsManagerKt;
 Lcom/android/purebilibili/core/store/SplashWallpaperHistoryPolicyKt;
 Lcom/android/purebilibili/core/store/SplashWallpaperScalePolicyKt;
-Lcom/android/purebilibili/core/store/StartupAnimationStyle$Companion;
-Lcom/android/purebilibili/core/store/StartupAnimationStyle;
 Lcom/android/purebilibili/core/store/StartupAnimationStyleKt;
 Lcom/android/purebilibili/core/store/StoredAccountSession$$serializer;
 Lcom/android/purebilibili/core/store/StoredAccountSession$Companion;
@@ -5620,8 +5618,6 @@ Lcom/android/purebilibili/core/ui/AppTopBarStyle;
 Lcom/android/purebilibili/core/ui/AppTopChromePolicy;
 Lcom/android/purebilibili/core/ui/AppTopTabPresentation;
 Lcom/android/purebilibili/core/ui/AppWindowSystemUiController;
-Lcom/android/purebilibili/core/ui/BlueSnowMaidAnimationKt$$ExternalSyntheticLambda0;
-Lcom/android/purebilibili/core/ui/BlueSnowMaidAnimationKt;
 Lcom/android/purebilibili/core/ui/BottomBarContentPaddingPolicyKt;
 Lcom/android/purebilibili/core/ui/BottomBarContentPaddingSpec;
 Lcom/android/purebilibili/core/ui/BrandSuccessFeedbackHostKt$$ExternalSyntheticLambda1;
@@ -5681,8 +5677,6 @@ Lcom/android/purebilibili/core/ui/HingeSafeOverlayRegionsKt$$ExternalSyntheticLa
 Lcom/android/purebilibili/core/ui/HingeSafeOverlayRegionsKt;
 Lcom/android/purebilibili/core/ui/LiquidSwitchThumbMode;
 Lcom/android/purebilibili/core/ui/LocalNavigationBackHandlerKt;
-Lcom/android/purebilibili/core/ui/MaidLottieAnimationSettingsHostKt$$ExternalSyntheticLambda0;
-Lcom/android/purebilibili/core/ui/MaidLottieAnimationSettingsHostKt;
 Lcom/android/purebilibili/core/ui/MatchedLiquidIndicatorGeometry;
 Lcom/android/purebilibili/core/ui/MatchedLiquidIndicatorGeometryKt;
 Lcom/android/purebilibili/core/ui/MiuixPullReboundGuard$Companion;
@@ -32250,7 +32244,6 @@ SPLcom/android/purebilibili/core/store/SettingsManager;->getIncrementalTimelineR
 SPLcom/android/purebilibili/core/store/SettingsManager;->getInitialAppThemeSettings(Landroid/content/Context;)Lcom/android/purebilibili/core/store/AppThemeSettings;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getLastAutoCacheClearAt(Landroid/content/Context;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getLinkPreviewEnabled(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
-SPLcom/android/purebilibili/core/store/SettingsManager;->getMaidLottieAnimationEnabled(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getMiniPlayerModeSync(Landroid/content/Context;)Lcom/android/purebilibili/core/store/SettingsManager$MiniPlayerMode;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getPlayerInteractionSettings(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getPrivacyContentAuthenticationEnabled(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
@@ -32263,7 +32256,6 @@ SPLcom/android/purebilibili/core/store/SettingsManager;->getSplashRandomPoolUris
 SPLcom/android/purebilibili/core/store/SettingsManager;->getSplashScaleSync(Landroid/content/Context;Z)F
 SPLcom/android/purebilibili/core/store/SettingsManager;->getSplashWallpaperUri(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getSplashWallpaperUriSync(Landroid/content/Context;)Ljava/lang/String;
-SPLcom/android/purebilibili/core/store/SettingsManager;->getStartupAnimationStyleSync(Landroid/content/Context;)Lcom/android/purebilibili/core/store/StartupAnimationStyle;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getStopPlaybackOnExitSync(Landroid/content/Context;)Z
 SPLcom/android/purebilibili/core/store/SettingsManager;->getVideoCompanionEnabled(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
 SPLcom/android/purebilibili/core/store/SettingsManager;->getVideoTransitionRealtimeBlurEnabled(Landroid/content/Context;)Lkotlinx/coroutines/flow/Flow;
@@ -32308,15 +32300,6 @@ SPLcom/android/purebilibili/core/store/SettingsManagerKt;->resolveStoredLiquidGl
 SPLcom/android/purebilibili/core/store/SplashWallpaperHistoryPolicyKt;->decodeSplashWallpaperHistory(Ljava/lang/String;)Ljava/util/List;
 SPLcom/android/purebilibili/core/store/SplashWallpaperScalePolicyKt;->resolveSplashWallpaperScale(ZFF)F
 SPLcom/android/purebilibili/core/store/SplashWallpaperScalePolicyKt;->sanitizeSplashWallpaperScale(F)F
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle$Companion;-><init>()V
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle$Companion;->fromValue(Ljava/lang/String;)Lcom/android/purebilibili/core/store/StartupAnimationStyle;
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle;->$values()[Lcom/android/purebilibili/core/store/StartupAnimationStyle;
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle;-><clinit>()V
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle;-><init>(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)V
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle;->getEntries()Lkotlin/enums/EnumEntries;
-SPLcom/android/purebilibili/core/store/StartupAnimationStyle;->getValue()Ljava/lang/String;
-SPLcom/android/purebilibili/core/store/StartupAnimationStyleKt;->shouldShowMaidStartup(ZZZLcom/android/purebilibili/core/store/StartupAnimationStyle;)Z
 SPLcom/android/purebilibili/core/store/StoredAccountSession$$serializer;-><clinit>()V
 SPLcom/android/purebilibili/core/store/StoredAccountSession$$serializer;-><init>()V
 SPLcom/android/purebilibili/core/store/StoredAccountSession$$serializer;->deserialize(Lkotlinx/serialization/encoding/Decoder;)Lcom/android/purebilibili/core/store/StoredAccountSession;
@@ -33231,9 +33214,6 @@ SPLcom/android/purebilibili/core/ui/AppWindowSystemUiController;-><clinit>()V
 SPLcom/android/purebilibili/core/ui/AppWindowSystemUiController;-><init>()V
 SPLcom/android/purebilibili/core/ui/AppWindowSystemUiController;->configureEdgeToEdgeHost(Landroid/app/Activity;)V
 SPLcom/android/purebilibili/core/ui/AppWindowSystemUiController;->ensureEdgeToEdge(Landroid/view/Window;)V
-SPLcom/android/purebilibili/core/ui/BlueSnowMaidAnimationKt$$ExternalSyntheticLambda0;-><init>()V
-SPLcom/android/purebilibili/core/ui/BlueSnowMaidAnimationKt;-><clinit>()V
-SPLcom/android/purebilibili/core/ui/BlueSnowMaidAnimationKt;->getLocalMaidLottieAnimationEnabled()Landroidx/compose/runtime/ProvidableCompositionLocal;
 SPLcom/android/purebilibili/core/ui/BottomBarContentPaddingPolicyKt;->calculateBottomBarContentPadding-kzzbwII(FZZLcom/android/purebilibili/core/ui/BottomBarContentPaddingSpec;F)F
 SPLcom/android/purebilibili/core/ui/BottomBarContentPaddingPolicyKt;->rememberAppBottomBarContentPadding-pCx_U_g(FZZZFLandroidx/compose/runtime/Composer;II)F
 SPLcom/android/purebilibili/core/ui/BottomBarContentPaddingPolicyKt;->resolveBottomBarContentPaddingSpec(ZZ)Lcom/android/purebilibili/core/ui/BottomBarContentPaddingSpec;
@@ -33389,8 +33369,6 @@ SPLcom/android/purebilibili/core/ui/LiquidSwitchThumbMode;-><clinit>()V
 SPLcom/android/purebilibili/core/ui/LiquidSwitchThumbMode;-><init>(Ljava/lang/String;ILjava/lang/String;)V
 SPLcom/android/purebilibili/core/ui/LiquidSwitchThumbMode;->getEntries()Lkotlin/enums/EnumEntries;
 SPLcom/android/purebilibili/core/ui/LocalNavigationBackHandlerKt;->LocalNavigationBackHandler(ZLkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)V
-SPLcom/android/purebilibili/core/ui/MaidLottieAnimationSettingsHostKt$$ExternalSyntheticLambda0;-><init>(Lkotlin/jvm/functions/Function2;I)V
-SPLcom/android/purebilibili/core/ui/MaidLottieAnimationSettingsHostKt;->MaidLottieAnimationSettingsHost(Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
 SPLcom/android/purebilibili/core/ui/MatchedLiquidIndicatorGeometry;-><clinit>()V
 SPLcom/android/purebilibili/core/ui/MatchedLiquidIndicatorGeometry;-><init>(FFF)V
 SPLcom/android/purebilibili/core/ui/MatchedLiquidIndicatorGeometry;->getPressedHeightDp()F

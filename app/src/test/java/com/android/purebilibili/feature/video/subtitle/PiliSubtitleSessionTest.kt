@@ -68,6 +68,25 @@ class PiliSubtitleSessionTest {
         assertTrue(session.mergeAcquiredCues(cues, session.downloadedCueGeneration))
     }
 
+    @Test fun offlineRefreshReplacesSameTrackAndRejectsAnOlderLoad() {
+        val session = PiliSubtitleSession(SubtitleDocumentIdentity("BVrefresh", 1))
+        session.retainDownloadedCues()
+        session.append("local.srt", listOf(SubtitleCue(0, 1_000, "导入字幕")))
+        val importedKey = session.selectedTrackKey
+        val generation = session.downloadedCueGeneration
+        val previous = mapOf(
+            "zh" to listOf(SubtitleCue(0, 1_000, "旧正文")),
+            "en" to listOf(SubtitleCue(0, 1_000, "Old track")),
+        )
+        assertTrue(session.mergeAcquiredCues(previous, generation))
+
+        val refreshed = mapOf("zh" to listOf(SubtitleCue(0, 1_000, "新正文")))
+        assertTrue(session.replaceOfflineCues(refreshed, generation))
+        assertFalse(session.mergeAcquiredCues(previous, generation))
+        assertEquals(refreshed, session.acquiredCues)
+        assertEquals(importedKey, session.selectedTrackKey)
+    }
+
     @Test fun restorationLoadsOnlyMissingSelectedNativeTracksAndNeverReinitializesImports() {
         val session = PiliSubtitleSession(SubtitleDocumentIdentity("BVrestore", 1))
         val primary = nativeTrack("en")

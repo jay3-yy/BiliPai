@@ -22,8 +22,13 @@ import com.android.purebilibili.data.repository.BangumiRepository
 import com.android.purebilibili.feature.video.player.ExternalPlaylistSource
 import com.android.purebilibili.feature.video.player.PlaylistItem
 import com.android.purebilibili.feature.video.player.PlaylistManager
+import com.android.purebilibili.feature.download.BatchDownloadCandidate
+import com.android.purebilibili.feature.download.BatchDownloadQueueResult
 import com.android.purebilibili.feature.download.DownloadManager
+import com.android.purebilibili.feature.download.DownloadOptions
 import com.android.purebilibili.feature.download.DownloadTask
+import com.android.purebilibili.feature.download.resolveBangumiEpisodeDownloadTask
+import com.android.purebilibili.feature.download.summarizeBatchDownloadQueueResult
 import com.android.purebilibili.core.player.PlaybackProgressManager
 import com.android.purebilibili.feature.video.playback.audio.AudioFallbackReason
 import com.android.purebilibili.feature.video.playback.audio.AudioQualityOption
@@ -1046,45 +1051,160 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
     /** Enqueue the currently loaded course episode in the existing offline manager. */
     fun downloadCurrentEpisode(context: Context) {
         val state = _uiState.value as? BangumiPlayerState.Success ?: return
-        val videoUrl = state.playUrl.orEmpty()
-        if (videoUrl.isBlank()) {
-            viewModelScope.launch { _toastEvent.send(state.playbackErrorMessage ?: "当前集暂时无法下载") }
-            return
+        downloadEpisodeWithQuality(
+            qualityId = state.quality,
+            options = DownloadOptions(),
+        )
+    }
+
+    fun downloadEpisodeWithQuality(
+        qualityId: Int,
+        options: DownloadOptions = DownloadOptions(),
+    ) {
+        val state = _uiState.value as? BangumiPlayerState.Success ?: return
+        viewModelScope.launch {
+            val episode = state.currentEpisode
+            val episodes = resolveBangumiPlaybackEpisodes(state.seasonDetail, episode.id)
+            val task = buildEpisodeDownloadTask(
+                state = state,
+                episode = episode,
+                episodeSortIndex = state.currentEpisodeIndex.coerceAtLeast(0) + 1,
+                episodeCount = episodes.size.coerceAtLeast(1),
+                requestedQuality = qualityId,
+                options = options,
+            )
+            if (task == null) {
+                _toastEvent.send(state.playbackErrorMessage ?: "当前集暂时无法下载")
+                return@launch
+            }
+            val added = DownloadManager.addTask(task)
+            _toastEvent.send(if (added) "已加入下载：${task.episodeLabel ?: task.title}" else "该集已在下载列表")
         }
-        val episode = state.currentEpisode
+    }
+
+    internal fun downloadEpisodesBatch(
+        qualityId: Int,
+        options: DownloadOptions = DownloadOptions(),
+        candidates: List<BatchDownloadCandidate>,
+    ) {
+        val state = _uiState.value as? BangumiPlayerState.Success ?: return
+        val detail = state.seasonDetail
+        val episodes = bangumiAllEpisodes(detail)
+        val selected = candidates.filter { it.selected }
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            val tasksToEnqueue = mutableListOf<DownloadTask>()
+            var skippedExisting = 0
+            var failed = 0
+            selected.forEach { candidate ->
+                val ep = episodes.firstOrNull { item ->
+                    item.cid == candidate.cid &&
+                        (item.bvid.ifBlank { "ep${item.id}" } == candidate.bvid)
+                }
+                if (ep == null) {
+                    failed++
+                    return@forEach
+                }
+                val existing = DownloadManager.getVideoTask(candidate.bvid, candidate.cid)
+                if (existing != null && !existing.isFailed) {
+                    skippedExisting++
+                    return@forEach
+                }
+                val task = buildEpisodeDownloadTask(
+                    state = state,
+                    episode = ep,
+                    episodeSortIndex = candidate.episodeSortIndex,
+                    episodeCount = candidate.episodeCount,
+                    requestedQuality = qualityId,
+                    options = options,
+                    requireExactQuality = true,
+                )
+                if (task == null) {
+                    failed++
+                } else {
+                    tasksToEnqueue += task
+                }
+            }
+            val (added, duplicates) = DownloadManager.addTasks(tasksToEnqueue)
+            skippedExisting += duplicates
+            _toastEvent.send(
+                summarizeBatchDownloadQueueResult(
+                    BatchDownloadQueueResult(
+                        addedCount = added,
+                        skippedExistingCount = skippedExisting,
+                        failedCount = failed,
+                    )
+                )
+            )
+        }
+    }
+
+    private suspend fun buildEpisodeDownloadTask(
+        state: BangumiPlayerState.Success,
+        episode: BangumiEpisode,
+        episodeSortIndex: Int,
+        episodeCount: Int,
+        requestedQuality: Int,
+        options: DownloadOptions,
+        requireExactQuality: Boolean = false,
+    ): DownloadTask? {
         val detail = state.seasonDetail
         val owner = detail.upInfo
-        val qualityIndex = state.acceptQuality.indexOf(state.quality)
-        val qualityDesc = state.acceptDescription.getOrNull(qualityIndex)
-            ?: "${state.quality}P"
-        val task = DownloadTask(
-            aid = episode.aid,
-            bvid = episode.bvid,
-            cid = episode.cid,
-            title = detail.title.ifBlank { episode.title },
-            episodeLabel = episode.title.ifBlank { "第${state.currentEpisodeIndex + 1}讲" },
-            groupKey = "course:${detail.seasonId}",
-            groupTitle = detail.title,
-            episodeSortIndex = state.currentEpisodeIndex,
-            episodeCount = resolveBangumiPlaybackEpisodes(detail, episode.id).size,
-            cover = episode.cover.ifBlank { detail.cover },
-            ownerName = owner?.uname.orEmpty(),
-            ownerFace = owner?.avatar.orEmpty(),
-            duration = (episode.duration / 1000L).coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-            quality = state.quality,
-            qualityDesc = qualityDesc,
-            videoUrl = videoUrl,
-            audioUrl = state.audioUrl.orEmpty(),
-            videoBackupUrls = state.cachedDash?.video.orEmpty().downloadVideoBackupUrls(videoUrl),
-            audioBackupUrls = state.cachedDash?.allDownloadAudioTracks().orEmpty().downloadAudioBackupUrls(state.audioUrl.orEmpty()),
-            pgcEpisodeId = episode.id,
-            pgcSeasonId = detail.seasonId,
-            isCourse = isCourseMode,
-        )
-        viewModelScope.launch {
-            val added = DownloadManager.addTask(task)
-            _toastEvent.send(if (added) "已加入课程下载" else "该集已在下载列表")
+        val isCourse = isCourseMode
+        val normalizedBvid = episode.bvid.ifBlank { "ep${episode.id}" }
+        val episodeLabel = listOf(episode.title, episode.longTitle)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { "第${episodeSortIndex.coerceAtLeast(1)}讲" }
+        val groupPrefix = if (isCourse) "course" else "bangumi"
+        val canReuseCurrent = episode.id == state.currentEpisode.id &&
+            requestedQuality == state.quality &&
+            !state.playUrl.isNullOrBlank() &&
+            (!requireExactQuality || (!state.isPreview && !state.audioUrl.isNullOrBlank()))
+        if (canReuseCurrent) {
+            val qualityIndex = state.acceptQuality.indexOf(state.quality)
+            val qualityDesc = state.acceptDescription.getOrNull(qualityIndex) ?: "${state.quality}P"
+            val videoUrl = state.playUrl.orEmpty()
+            val audioUrl = state.audioUrl.orEmpty()
+            return DownloadTask(
+                aid = episode.aid,
+                bvid = normalizedBvid,
+                cid = episode.cid,
+                title = detail.title.ifBlank { episode.title },
+                episodeLabel = episodeLabel,
+                groupKey = "$groupPrefix:${detail.seasonId}",
+                groupTitle = detail.title,
+                episodeSortIndex = episodeSortIndex,
+                episodeCount = episodeCount,
+                cover = episode.cover.ifBlank { detail.cover },
+                ownerName = owner?.uname.orEmpty(),
+                ownerFace = owner?.avatar.orEmpty(),
+                duration = (episode.duration / 1000L).coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                quality = state.quality,
+                qualityDesc = qualityDesc,
+                videoUrl = videoUrl,
+                audioUrl = audioUrl,
+                videoBackupUrls = state.cachedDash?.video.orEmpty().downloadVideoBackupUrls(videoUrl),
+                audioBackupUrls = state.cachedDash?.allDownloadAudioTracks().orEmpty().downloadAudioBackupUrls(audioUrl),
+                pgcEpisodeId = episode.id,
+                pgcSeasonId = detail.seasonId,
+                isCourse = isCourse,
+                options = options,
+            )
         }
+
+        return resolveBangumiEpisodeDownloadTask(
+            detail = detail,
+            episode = episode,
+            episodeSortIndex = episodeSortIndex,
+            episodeCount = episodeCount,
+            requestedQuality = requestedQuality,
+            isCourse = isCourse,
+            options = options,
+            fallbackAcceptQuality = state.acceptQuality,
+            fallbackAcceptDescription = state.acceptDescription,
+            requireExactQuality = requireExactQuality,
+        )
     }
     
     /**

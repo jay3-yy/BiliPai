@@ -19,7 +19,8 @@ internal data class DownloadChunkRange(
 internal data class DownloadAssetSummary(
     val videoText: String?,
     val audioText: String?,
-    val danmakuText: String?
+    val danmakuText: String?,
+    val subtitleText: String? = null,
 )
 
 internal fun DownloadTask.assetState(kind: DownloadAssetKind): DownloadAssetState? {
@@ -107,7 +108,8 @@ internal fun resolveDownloadAssetSummary(task: DownloadTask): DownloadAssetSumma
     return DownloadAssetSummary(
         videoText = textFor(DownloadAssetKind.VIDEO, "视频"),
         audioText = textFor(DownloadAssetKind.AUDIO, "音频"),
-        danmakuText = textFor(DownloadAssetKind.DANMAKU, "弹幕")
+        danmakuText = textFor(DownloadAssetKind.DANMAKU, "弹幕"),
+        subtitleText = textFor(DownloadAssetKind.SUBTITLE, "字幕"),
     )
 }
 

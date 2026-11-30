@@ -1,6 +1,7 @@
 package com.android.purebilibili.core.store
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -26,6 +27,16 @@ internal object AboutAppearanceStore {
     val topColorKey = intPreferencesKey("about_miuix_background_top")
     val bottomColorKey = intPreferencesKey("about_miuix_background_bottom")
     val glowColorKey = intPreferencesKey("about_miuix_background_glow")
+
+    private val honeycombDetailsKey = booleanPreferencesKey("about_honeycomb_show_developer_details")
+
+    fun observeHoneycombDetails(context: Context) = context.settingsDataStore.data
+        .map { it[honeycombDetailsKey] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setHoneycombDetails(context: Context, visible: Boolean) {
+        context.settingsDataStore.edit { it[honeycombDetailsKey] = visible }
+    }
 
     fun observe(context: Context) = context.settingsDataStore.data.map { preferences ->
         val defaults = AboutBackgroundSettings()

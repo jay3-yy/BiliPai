@@ -284,7 +284,7 @@ private fun BgmDetailContent(
                                         comments.isRepliesLoading -> AppCircularProgressIndicator()
                                         comments.repliesError != null -> { AppText(comments.repliesError); AppTextButton(onClick = onLoadMore) { AppText("重试") } }
                                         comments.replies.isEmpty() -> {
-                                            EmptyState(message = "还没有评论，来聊聊这首音乐吧", enableEasterEgg = false)
+                                            EmptyState(message = "还没有评论，来聊聊这首音乐吧")
                                             AppTextButton(onClick = onCompose, modifier = Modifier.heightIn(min = 48.dp)) { AppText("写评论") }
                                         }
                                         !comments.isRepliesEnd -> AppTextButton(onClick = onLoadMore) { AppText("加载更多") }

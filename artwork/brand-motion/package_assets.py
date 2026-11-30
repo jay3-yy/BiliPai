@@ -1,4 +1,4 @@
-"""Deduplicate shipped images; keep the artwork preview self-contained and offline."""
+"""Package archived artwork for a self-contained offline preview."""
 import argparse
 import base64
 import copy
@@ -11,9 +11,8 @@ from PIL import Image
 from pathlib import Path
 
 ART = Path(__file__).resolve().parent
-ROOT = ART.parents[1]
-RAW = ROOT / 'brand-motion/src/main/res/raw'
-DRAWABLE = ROOT / 'brand-motion/src/main/res/drawable-nodpi'
+RAW = ART / 'archived/raw'
+DRAWABLE = ART / 'archived/drawable-nodpi'
 FALLBACKS = {
     'welcome': 'bilipai_maid_static',
     'clean_complete': 'bilipai_maid_clean_static',
