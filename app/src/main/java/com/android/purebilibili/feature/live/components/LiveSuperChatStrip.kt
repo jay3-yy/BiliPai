@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -31,6 +32,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -63,6 +66,7 @@ internal fun LiveSuperChatStrip(
     onUserClick: (Long) -> Unit,
     onReport: (LiveDanmakuItem) -> Unit,
     onCountdownPauseChange: (LiveDanmakuItem, Boolean) -> Unit,
+    onDialogWindowChanged: (WindowInfo, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selected by remember { mutableStateOf<LiveDanmakuItem?>(null) }
@@ -118,7 +122,14 @@ internal fun LiveSuperChatStrip(
     val dismiss = { selected = null }
     AppAlertDialog(
         onDismissRequest = dismiss,
-        title = { AppText("醒目留言") },
+        title = {
+            val windowInfo = LocalWindowInfo.current
+            DisposableEffect(windowInfo, onDialogWindowChanged) {
+                onDialogWindowChanged(windowInfo, true)
+                onDispose { onDialogWindowChanged(windowInfo, false) }
+            }
+            AppText("醒目留言")
+        },
         text = {
             Box(Modifier.verticalScroll(rememberScrollState())) {
                 LiveSuperChatCard(

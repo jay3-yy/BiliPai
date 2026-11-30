@@ -78,6 +78,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -101,6 +102,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import com.android.purebilibili.feature.video.danmaku.rememberPlayerDanmakuTargetFrameRateHz
 import com.android.purebilibili.feature.video.danmaku.shouldUseIndependentDanmakuSurface
+import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
+import com.android.purebilibili.core.ui.shouldRunVisualWork
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -1194,6 +1197,19 @@ private fun LiveRoomScreen(
         if (canInteractWithRoom) reportTarget = item
         else showLiveFeedback("账号未登录")
     }
+    var superChatDialogWindow by remember(roomId, siteId) { mutableStateOf<WindowInfo?>(null) }
+    val onSuperChatDialogWindowChanged: (WindowInfo, Boolean) -> Unit = remember(roomId, siteId) {
+        { window, attached ->
+            if (attached) superChatDialogWindow = window
+            else if (superChatDialogWindow === window) superChatDialogWindow = null
+        }
+    }
+    // 醒目留言窗口接管焦点时，仍按直播页的可见性与生命周期运行普通弹幕。
+    val liveDanmakuVisualWorkActive = liveVisualWorkActive || shouldRunVisualWork(
+        pageActive = LocalVisualWorkAllowed.current,
+        resumed = liveHostLifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+        focused = superChatDialogWindow?.isWindowFocused == true,
+    )
 
     val superChatStrip: @Composable (Modifier) -> Unit = { modifier ->
         key(roomId, siteId) {
@@ -1209,6 +1225,7 @@ private fun LiveRoomScreen(
                     onUserClick = onUserClick,
                     onReport = onSuperChatReport,
                     onCountdownPauseChange = onSuperChatCountdownPauseChange,
+                    onDialogWindowChanged = onSuperChatDialogWindowChanged,
                     modifier = modifier,
                 )
             }
@@ -1329,7 +1346,7 @@ private fun LiveRoomScreen(
             val liveDanmakuInPip = pipPresentation
             if (liveDanmakuLayerEnabled && sharedSurfaceVisible) {
                 val liveDanmakuActive = showLiveDanmakuOverlay && (
-                    (liveVisualWorkActive && !miniPlayerManager.isMiniMode) ||
+                    (liveDanmakuVisualWorkActive && !miniPlayerManager.isMiniMode) ||
                         (liveDanmakuInPip && !pipNoDanmaku)
                     )
                 val useIndependentLiveDanmakuSurface = shouldUseIndependentDanmakuSurface(

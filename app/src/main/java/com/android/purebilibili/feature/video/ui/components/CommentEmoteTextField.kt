@@ -25,7 +25,6 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,6 +51,8 @@ import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.target
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.common.ClipboardSafeEditText
+import com.android.purebilibili.core.ui.common.readPrimaryClipOrNull
 
 internal fun resolveCommentEmoteTextColor(
     styleColor: Color,
@@ -183,7 +184,7 @@ private class CommentEmoteEditText(
     context: Context,
     private val emoteSizePx: Int,
     private val emotePaddingPx: Int,
-) : EditText(context) {
+) : ClipboardSafeEditText(context) {
     var onValueChange: ((TextFieldValue) -> Unit)? = null
     var onEditingRequested: (() -> Unit)? = null
     var cursorColor: Int? = null
@@ -416,7 +417,7 @@ private class CommentEmoteEditText(
             }
             android.R.id.paste, android.R.id.pasteAsPlainText -> {
                 if (panelReadOnly) return false
-                val clip = clipboard.primaryClip ?: return false
+                val clip = clipboard.readPrimaryClipOrNull() ?: return false
                 if (clip.itemCount == 0) return false
                 replaceSelection(clip.getItemAt(0).coerceToText(context).toString())
                 return true

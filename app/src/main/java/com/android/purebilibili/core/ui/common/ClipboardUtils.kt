@@ -4,6 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 
+internal fun ClipboardManager.readPrimaryClipOrNull(): ClipData? =
+    try {
+        primaryClip
+    } catch (_: SecurityException) {
+        null
+    }
+
 internal fun copyPlainTextToClipboard(
     context: Context,
     text: String,

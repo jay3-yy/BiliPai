@@ -18,7 +18,6 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
 import android.view.inputmethod.TextAttribute
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -33,6 +32,7 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.common.ClipboardSafeEditText
 import com.android.purebilibili.data.model.response.LiveMessageEmote
 import com.android.purebilibili.data.repository.LiveEmoticonPackage
 import com.android.purebilibili.feature.live.liveDraftEmoteResources
@@ -82,7 +82,7 @@ internal fun LiveRichDanmakuEditor(
     )
 }
 
-private class LiveRichEditText(context: Context) : EditText(context) {
+private class LiveRichEditText(context: Context) : ClipboardSafeEditText(context) {
     var onDraftChanged: (TextFieldValue) -> Unit = {}
     var onReplyRemoved: () -> Unit = {}
     var onSend: (String) -> Unit = {}

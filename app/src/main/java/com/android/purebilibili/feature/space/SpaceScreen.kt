@@ -531,12 +531,7 @@ fun SpaceScreen(
     } == true
     val showContributionLayoutToggle = currentSuccessState?.let { state ->
         state.tabShellState.selectedTab == SpaceMainTab.CONTRIBUTION &&
-            state.selectedSubTab in setOf(
-                SpaceSubTab.VIDEO,
-                SpaceSubTab.CHARGING_VIDEO,
-                SpaceSubTab.SEASON_VIDEO,
-                SpaceSubTab.SERIES,
-            )
+            state.selectedSubTab.supportsContributionVideoLayout
     } == true
     val playedVideoBvid = targetBvid?.trim().orEmpty()
     val playedVideoLocatePromptEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getSpacePlayedVideoLocatePromptEnabled(context) }
@@ -1023,6 +1018,7 @@ fun SpaceScreen(
                             onCategorySelected = viewModel::selectCategory,
                             onSelectSortOrder = viewModel::selectSortOrder,
                             contributionVideoLayoutMode = contributionVideoLayoutMode,
+                            onContributionVideoLayoutModeChange = { contributionVideoLayoutMode = it },
                             onLoadMoreVideos = viewModel::loadMoreVideos,
                             onCollectionPreview = viewModel::loadCollectionPreview,
                             onLoadDynamic = { viewModel.loadSpaceDynamic(refresh = true) },
@@ -1454,6 +1450,7 @@ private fun SpaceContent(
     onCategorySelected: (Int) -> Unit,
     onSelectSortOrder: (VideoSortOrder) -> Unit = {},
     contributionVideoLayoutMode: SpaceContributionVideoLayoutMode,
+    onContributionVideoLayoutModeChange: (SpaceContributionVideoLayoutMode) -> Unit,
     onLoadMoreVideos: () -> Unit,
     onCollectionPreview: (SpaceCollectionPreviewKey) -> Unit,
     onLoadDynamic: () -> Unit,
@@ -1903,11 +1900,14 @@ private fun SpaceContent(
             contentMaxWidthDp = adaptiveLayoutSpec.contentMaxWidthDp,
             widthSizeClass = windowSizeClass.widthSizeClass,
         )
+        val pinchColumnBounds = remember(windowSizeClass.widthSizeClass, windowWidthDp) {
+            resolveHomeFeedPinchColumnBounds(windowSizeClass.widthSizeClass, windowWidthDp)
+        }
         val gridColumnPreference = rememberFeedGridColumnPreference(
             settings = homeSettings,
             widthSizeClass = windowSizeClass.widthSizeClass,
             defaultColumns = preferredGridColumns,
-            bounds = resolveHomeFeedPinchColumnBounds(windowSizeClass.widthSizeClass, windowWidthDp),
+            bounds = pinchColumnBounds,
         )
         var isPinchPillVisible by remember { mutableStateOf(false) }
         var pinchPillDismissJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -1920,6 +1920,11 @@ private fun SpaceContent(
         } else {
             effectivePreferredColumns
         }
+        val showsSingleColumnContributionVideos =
+            selectedMainTab == SpaceMainTab.CONTRIBUTION &&
+                contributionVideoLayoutMode == SpaceContributionVideoLayoutMode.SINGLE_COLUMN &&
+                selectedContributionTab.subTab.supportsContributionVideoLayout
+        val visibleColumns = if (showsSingleColumnContributionVideos) 1 else gridColumns
         LaunchedEffect(
             state.pendingLocateBvid,
             selectedMainTab,
@@ -1981,12 +1986,6 @@ private fun SpaceContent(
                 highlightedLocateBvid = null
                 onLocateTargetConsumed(targetBvid)
             }
-        }
-        val pinchColumnBounds = remember(windowSizeClass.widthSizeClass, windowWidthDp) {
-            resolveHomeFeedPinchColumnBounds(
-                widthSizeClass = windowSizeClass.widthSizeClass,
-                contentWidthDp = windowWidthDp,
-            )
         }
         val spaceFeedCardLayout = resolveHomeFeedCardLayout(
             style = homeSettings.homeFeedCardStyle,
@@ -2160,17 +2159,23 @@ private fun SpaceContent(
                 .fillMaxSize()
                 .nestedScroll(bannerPullConnection)
                 .homeFeedPinchZoom(
-                    enabled = selectedMainTab != SpaceMainTab.DYNAMIC && homeSettings.gridColumnPinchEnabled,
-                    currentColumns = gridColumns,
-                    bounds = pinchColumnBounds,
+                    enabled = selectedMainTab != SpaceMainTab.DYNAMIC &&
+                        homeSettings.gridColumnPinchEnabled && pinchColumnBounds.last > 1,
+                    currentColumns = visibleColumns,
+                    bounds = if (showsSingleColumnContributionVideos) 1..pinchColumnBounds.last else pinchColumnBounds,
                     onColumnsChange = { newColumns ->
                         gridColumnPreference.onChange(newColumns)
+                        if (showsSingleColumnContributionVideos && newColumns > 1) {
+                            onContributionVideoLayoutModeChange(SpaceContributionVideoLayoutMode.GRID)
+                        }
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         isPinchPillVisible = true
                         pinchPillDismissJob?.cancel()
                     },
                     onGestureEnd = { finalColumns ->
-                        gridColumnPreference.onGestureEnd(finalColumns)
+                        if (!showsSingleColumnContributionVideos || finalColumns > 1) {
+                            gridColumnPreference.onGestureEnd(finalColumns)
+                        }
                         pinchPillDismissJob?.cancel()
                         pinchPillDismissJob = coroutineScope.launch {
                             kotlinx.coroutines.delay(1000)
@@ -3615,7 +3620,7 @@ private fun SpaceContent(
         // [新增] 双指缩放切换网格列数 HUD 胶囊 (自适应 MD3 / MIUIX)
         GridPinchColumnHudPill(
             visible = isPinchPillVisible,
-            columns = gridColumns,
+            columns = visibleColumns,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .zIndex(2f)
@@ -5270,6 +5275,13 @@ private fun SpaceNoticeCard(notice: String) {
         }
     }
 }
+
+private val SpaceSubTab.supportsContributionVideoLayout: Boolean
+    get() = when (this) {
+        SpaceSubTab.VIDEO, SpaceSubTab.CHARGING_VIDEO,
+        SpaceSubTab.SEASON_VIDEO, SpaceSubTab.SERIES -> true
+        else -> false
+    }
 
 private fun contributionLayoutToggleAction(
     layoutMode: SpaceContributionVideoLayoutMode,
