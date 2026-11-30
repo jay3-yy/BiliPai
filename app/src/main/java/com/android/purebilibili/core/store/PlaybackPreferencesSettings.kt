@@ -22,4 +22,5 @@ internal data class PlaybackPreferencesSettings(
     val videoSecondCodecPreference: String,
     val defaultAudioQuality: Int,
     val dataSaverMode: SettingsManager.DataSaverMode,
+    val superIslandMediaShareEnabled: Boolean = true,
 )

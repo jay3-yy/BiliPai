@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +54,8 @@ import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.adaptive.externalImageDragSource
+import com.android.purebilibili.core.ui.adaptive.rememberImageDragShareUri
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppFilterChip
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -206,17 +207,10 @@ internal fun VideoPostcardSheet(
     var rendering by remember(draft.imageUri) { mutableStateOf(true) }
     var busy by remember(draft.imageUri) { mutableStateOf(false) }
 
-    DisposableEffect(draft.imageUri) {
-        onDispose {
-            previewBitmap?.recycle()
-            previewBitmap = null
-        }
-    }
-
     LaunchedEffect(draft.imageUri, template, quoteText, moodNote, showMetadata) {
         rendering = true
         delay(160L)
-        val rendered = renderVideoPostcardBitmap(
+        previewBitmap = renderVideoPostcardBitmap(
             context = context,
             draft = draft,
             config = VideoPostcardRenderConfig(
@@ -226,12 +220,10 @@ internal fun VideoPostcardSheet(
                 showMetadata = showMetadata,
             ),
         )
-        val previous = previewBitmap
-        previewBitmap = rendered
-        if (previous != null && previous !== rendered) {
-            previous.recycle()
-        }
         rendering = false
+    }
+    val preparedShareUri = rememberImageDragShareUri(previewBitmap.takeUnless { rendering }) {
+        writeVideoPostcardShareFile(context, it)
     }
 
     suspend fun performSaveToGallery() {
@@ -293,6 +285,12 @@ internal fun VideoPostcardSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 180.dp, max = 340.dp)
+                    .externalImageDragSource(
+                        uri = preparedShareUri,
+                        label = "台词明信片",
+                        previewTitle = draft.videoTitle.ifBlank { "台词明信片" },
+                        enabled = !busy,
+                    )
                     .clip(AppShapes.container(ContainerLevel.Card)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -425,7 +423,7 @@ internal fun VideoPostcardSheet(
                         scope.launch {
                             busy = true
                             try {
-                                val shareUri = writeVideoPostcardShareFile(context, currentBitmap)
+                                val shareUri = preparedShareUri ?: writeVideoPostcardShareFile(context, currentBitmap)
                                 if (shareUri != null) {
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "image/png"

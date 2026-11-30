@@ -4919,6 +4919,7 @@ private fun SpaceHomeVideoCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             AsyncImage(
+                dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -5145,6 +5146,7 @@ private fun SpaceAggregateMediaCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             AsyncImage(
+                dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -5195,6 +5197,7 @@ private fun SpaceAggregatePosterCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             AsyncImage(
+                dimInDarkTheme = true,
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(FormatUtils.buildSizedImageUrl(item.cover, width = 480, height = 720))
                     .crossfade(true)
@@ -5515,6 +5518,7 @@ private fun SpaceArchiveListItemRow(
                 },
         coverContent = {
             AsyncImage(
+                dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -5628,6 +5632,7 @@ private fun SpaceAudioListItem(
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             AsyncImage(
+                dimInDarkTheme = true,
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(FormatUtils.buildSizedImageUrl(audio.cover, width = 256, height = 256))
                     .crossfade(true)
@@ -5721,6 +5726,7 @@ private fun SpaceArticleListItem(
                     key = { it }
                 ) { imageUrl ->
                     AsyncImage(
+                        dimInDarkTheme = true,
                         model = ImageRequest.Builder(LocalContext.current)
                             .data(FormatUtils.buildSizedImageUrl(imageUrl, width = 480, height = 320))
                             .crossfade(true)
@@ -5811,6 +5817,7 @@ private fun SpaceBangumiCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             AsyncImage(
+                dimInDarkTheme = true,
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(
                         FormatUtils.buildSizedImageUrl(
@@ -5872,6 +5879,7 @@ private fun SpaceCheeseCard(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 AsyncImage(
+                    dimInDarkTheme = true,
                     model = ImageRequest.Builder(LocalContext.current)
                         .data(FormatUtils.buildSizedImageUrl(item.cover, width = 480, height = 300))
                         .crossfade(true)
@@ -6034,6 +6042,7 @@ private fun SpaceCollectionSummaryCard(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 AsyncImage(
+                    dimInDarkTheme = true,
                     model = ImageRequest.Builder(LocalContext.current)
                         .data(FormatUtils.buildSizedImageUrl(cover, width = 480, height = 300))
                         .crossfade(true)
@@ -6105,6 +6114,7 @@ private fun SpaceCollectionWithPreviewCard(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     AsyncImage(
+                        dimInDarkTheme = true,
                         model = ImageRequest.Builder(LocalContext.current)
                             .data(FormatUtils.buildSizedImageUrl(cover, width = 480, height = 300))
                             .crossfade(true)
@@ -6146,6 +6156,7 @@ private fun SpaceCollectionWithPreviewCard(
                     items(previews, key = { "${it.cover}_${it.title}" }) { preview ->
                         Column(modifier = Modifier.width(112.dp)) {
                             AsyncImage(
+                                dimInDarkTheme = true,
                                 model = ImageRequest.Builder(LocalContext.current)
                                     .data(FormatUtils.buildSizedImageUrl(preview.cover, width = 320, height = 200))
                                     .crossfade(true)

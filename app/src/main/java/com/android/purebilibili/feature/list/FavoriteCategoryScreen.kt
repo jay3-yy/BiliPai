@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.theme.AppUiStyle
@@ -929,7 +929,8 @@ private fun FavoritePgcCard(
     ) {
         Column {
             Box {
-                AsyncImage(
+                PageAwareAsyncImage(
+                    dimInDarkTheme = true,
                     model = FormatUtils.fixImageUrl(item.cover),
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
@@ -1046,7 +1047,8 @@ private fun FavoriteGenericCategoryCard(
             }
         },
         coverContent = {
-            AsyncImage(
+            PageAwareAsyncImage(
+                dimInDarkTheme = true,
                 model = FormatUtils.fixImageUrl(item.cover),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,

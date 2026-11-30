@@ -2661,7 +2661,7 @@ private fun ImagePreviewCommentActionButton(
 internal fun normalizeImageUrl(rawSrc: String): String {
     val trimmed = rawSrc.trim()
     if (trimmed.startsWith("file://") || trimmed.startsWith("content://")) return trimmed
-    var result = when {
+    val result = when {
         trimmed.startsWith("https://") -> trimmed
         trimmed.startsWith("http://") -> trimmed.replace("http://", "https://")
         trimmed.startsWith("//") -> "https:$trimmed"
@@ -2669,12 +2669,7 @@ internal fun normalizeImageUrl(rawSrc: String): String {
         else -> ""
     }
 
-    //  移除 Bilibili 图片尺寸参数（例如 @640w_400h.webp）以获取最高质量
-    if (result.contains("@")) {
-        result = result.substringBefore("@")
-    }
-
-    return result
+    return com.android.purebilibili.core.util.BiliImageQualityPolicy.resolveOriginalUrl(result)
 }
 
 /** Stable cache identity shared by a source thumbnail and its preview placeholder. */
@@ -2692,7 +2687,7 @@ internal fun resolveImagePreviewPlaceholderCacheKey(rawSrc: String): String? {
 }
 
 internal fun resolveImageShareMimeType(imageUrl: String): String {
-    val normalizedUrl = imageUrl.substringBefore('?').substringBefore('@').lowercase()
+    val normalizedUrl = normalizeImageUrl(imageUrl).substringBefore('?').substringBefore('#').lowercase()
     return when {
         normalizedUrl.endsWith(".gif") -> "image/gif"
         normalizedUrl.endsWith(".webp") -> "image/webp"

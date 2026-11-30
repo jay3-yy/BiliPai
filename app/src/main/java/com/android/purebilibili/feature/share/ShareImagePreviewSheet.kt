@@ -19,11 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import com.android.purebilibili.core.ui.LocalNavigationBackHandler
 import com.android.purebilibili.core.ui.LocalPredictiveBackGestureEnabled
 import com.android.purebilibili.core.ui.ModalWindowBackHandler
+import com.android.purebilibili.core.ui.adaptive.externalImageDragSource
 import com.android.purebilibili.core.ui.motion.rememberExpandablePreviewMotion
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.components.*
@@ -124,9 +126,23 @@ internal fun ShareImagePreviewSheet(document: ShareImageDocument, onDismiss: () 
                         items(files, key = { it.absolutePath }) { file ->
                             val bounds = remember(file) { shareImageAspectRatio(file) }
                             val thumbnailPainter = rememberAsyncImagePainter(file)
+                            val shareUri = remember(context, file) {
+                                runCatching {
+                                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                }.getOrNull()
+                            }
                             val image = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(bounds)
+                                .externalImageDragSource(
+                                    uri = shareUri,
+                                    label = document.title.ifBlank { "BiliPai" },
+                                    previewTitle = document.title.ifBlank { "分享图片" },
+                                    mimeType = if (file.extension.equals("jpg", ignoreCase = true) ||
+                                        file.extension.equals("jpeg", ignoreCase = true)
+                                    ) "image/jpeg" else "image/png",
+                                    enabled = !busy && !previewActive,
+                                )
                                 .clickable(
                                     enabled = !busy && !previewActive,
                                     role = Role.Button,

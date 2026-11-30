@@ -1579,6 +1579,9 @@ class MainActivity : AppCompatActivity() {
             val keyboardShortcutOverrides by com.android.purebilibili.core.store.KeyboardShortcutStore
                 .observe(this@MainActivity)
                 .collectAsState(initial = com.android.purebilibili.core.store.KeyboardShortcutStore.current)
+            val externalDragShareEnabled by remember {
+                SettingsManager.getExternalDragShareEnabled(this@MainActivity)
+            }.collectAsState(initial = false)
 
             // 6. 传入参数
             com.android.purebilibili.core.theme.ThemeSwitchSnapshotHost(
@@ -1645,6 +1648,7 @@ class MainActivity : AppCompatActivity() {
                         com.android.purebilibili.core.ui.LocalCommentHideSearchKeywords provides commentHideSearchKeywords,
                         LocalWindowSizeClass provides windowSizeClass,
                         LocalAppWindowAdaptiveInfo provides appWindowAdaptiveInfo,
+                        com.android.purebilibili.core.ui.adaptive.LocalExternalDragShareEnabled provides externalDragShareEnabled,
                         com.android.purebilibili.core.ui.adaptive.LocalKeyboardShortcutOverrides provides keyboardShortcutOverrides,
                         com.android.purebilibili.core.ui.LocalHingeSafeOverlayRegions provides
                             com.android.purebilibili.core.ui.adaptive.rememberHingeSafeOverlayRegions(

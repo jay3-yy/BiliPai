@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +39,8 @@ import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.adaptive.externalImageDragSource
+import com.android.purebilibili.core.ui.adaptive.rememberImageDragShareUri
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppFilterChip
 import com.android.purebilibili.core.ui.components.AppOutlinedButton
@@ -66,20 +67,13 @@ internal fun PersonalRecapShareSheet(
     var rendering by remember(payload) { mutableStateOf(true) }
     var busy by remember(payload) { mutableStateOf(false) }
 
-    DisposableEffect(payload) {
-        onDispose {
-            previewBitmap?.recycle()
-            previewBitmap = null
-        }
-    }
-
     LaunchedEffect(payload, selectedTheme) {
         rendering = true
-        val rendered = renderPersonalRecapCardBitmap(payload, selectedTheme)
-        val previous = previewBitmap
-        previewBitmap = rendered
-        if (previous != null && previous !== rendered) previous.recycle()
+        previewBitmap = renderPersonalRecapCardBitmap(payload, selectedTheme)
         rendering = false
+    }
+    val preparedShareUri = rememberImageDragShareUri(previewBitmap.takeUnless { rendering }) {
+        writePersonalRecapShareFile(context, it)
     }
 
     suspend fun saveCard() {
@@ -128,6 +122,12 @@ internal fun PersonalRecapShareSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 200.dp, max = 380.dp)
+                    .externalImageDragSource(
+                        uri = preparedShareUri,
+                        label = "时光纪念卡片",
+                        previewTitle = "时光纪念卡片",
+                        enabled = !busy,
+                    )
                     .clip(AppShapes.container(ContainerLevel.Card)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -169,7 +169,7 @@ internal fun PersonalRecapShareSheet(
                         scope.launch {
                             busy = true
                             try {
-                                val uri = writePersonalRecapShareFile(context, current)
+                                val uri = preparedShareUri ?: writePersonalRecapShareFile(context, current)
                                 if (uri != null) {
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "image/png"

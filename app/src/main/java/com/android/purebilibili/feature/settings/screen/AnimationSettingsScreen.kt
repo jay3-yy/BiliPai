@@ -227,6 +227,8 @@ fun AnimationSettingsContent(
         .collectAsStateWithLifecycle(initialValue = themeConfiguration.uiEntranceAnimationEnabled)
     val globalDragFeedbackEnabled by remember(context) { SettingsManager.getGlobalDragFeedbackEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = themeConfiguration.globalDragFeedbackEnabled)
+    val externalDragShareEnabled by remember(context) { SettingsManager.getExternalDragShareEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
     val skeletonBreathingEnabled = com.android.purebilibili.core.ui.skeleton.rememberSkeletonBreathingEnabled()
     val appNavigationSettings = rememberSettingsNavigationConfiguration()
     val transitionWindowConfiguration = LocalConfiguration.current
@@ -977,6 +979,23 @@ fun AnimationSettingsContent(
                                 checked = globalDragFeedbackEnabled,
                                 onCheckedChange = { value ->
                                     scope.launch { SettingsManager.setGlobalDragFeedbackEnabled(context, value) }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        AppPreferenceDivider()
+                        SettingsItemAnchor("animation.external_drag_share_enabled") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.SETTINGS_SHARE),
+                                title = settingItemTitle("animation.external_drag_share_enabled"),
+                                subtitle = if (externalDragShareEnabled) {
+                                    "允许长按分享卡片或用键鼠拖拽内容至中转站、原子岛与分屏窗口"
+                                } else {
+                                    "关闭后不再从卡片或分享预览发起跨应用系统拖拽"
+                                },
+                                checked = externalDragShareEnabled,
+                                onCheckedChange = { value ->
+                                    scope.launch { SettingsManager.setExternalDragShareEnabled(context, value) }
                                 },
                                 iconTint = AppContentColors.secondaryText(),
                             )

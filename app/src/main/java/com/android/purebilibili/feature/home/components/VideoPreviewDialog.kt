@@ -46,7 +46,10 @@ import com.android.purebilibili.core.ui.rememberAppWatchLaterIcon
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.LocalBottomBarContentPadding
+import com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
 import com.android.purebilibili.core.ui.components.AppSurface
+import com.android.purebilibili.core.ui.rememberNowPlayingBarOverlayVisible
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.VideoItem
 import androidx.compose.material.icons.Icons
@@ -109,6 +112,16 @@ fun VideoPreviewDialog(
     val watchLaterIcon = rememberAppWatchLaterIcon()
     val downloadIcon = com.android.purebilibili.core.ui.rememberAppDownloadIcon()
     val batchDownloadIcon = com.android.purebilibili.core.ui.rememberAppCollectionIcon()
+    val safeDrawingPadding = WindowInsets.safeDrawing.asPaddingValues()
+    val bottomBarPadding = maxOf(
+        LocalBottomBarContentPadding.current,
+        safeDrawingPadding.calculateBottomPadding(),
+    )
+    val nowPlayingPadding = if (rememberNowPlayingBarOverlayVisible()) {
+        NowPlayingBarOverlayAvoidancePadding
+    } else {
+        AppSpacingTokens.None
+    }
     val allowBackgroundBlur = backgroundBlurEnabled &&
         shouldAllowRenderEffectBackedHazeEffect(android.os.Build.VERSION.SDK_INT) &&
         !isLowBlurBudgetForced()
@@ -188,7 +201,14 @@ fun VideoPreviewDialog(
             preset = com.android.purebilibili.core.ui.animation.DissolveAnimationPreset.TELEGRAM_FAST,
             collapseAfterDissolve = false,
             publishGlobalDissolveState = false,
-            modifier = Modifier.width(AppSpacingTokens.TripleExtraLarge * 6 + AppSpacingTokens.Medium),
+            modifier = Modifier
+                .padding(
+                    start = AppSpacingTokens.Small,
+                    top = safeDrawingPadding.calculateTopPadding() + AppSpacingTokens.Small,
+                    end = AppSpacingTokens.Small,
+                    bottom = bottomBarPadding + nowPlayingPadding + AppSpacingTokens.Small,
+                )
+                .width(AppSpacingTokens.TripleExtraLarge * 6 + AppSpacingTokens.Medium),
         ) {
             Column(
                 modifier = Modifier
@@ -264,7 +284,12 @@ fun VideoPreviewDialog(
                             }
 
                             // 2. Title & Info
-                            Column(modifier = Modifier.padding(AppSpacingTokens.Large)) {
+                            Column(
+                                modifier = Modifier.padding(
+                                    horizontal = AppSpacingTokens.Large,
+                                    vertical = AppSpacingTokens.Medium,
+                                ),
+                            ) {
                                 AppText(
                                     text = video.title,
                                     style = MaterialTheme.typography.titleMedium,
@@ -272,7 +297,7 @@ fun VideoPreviewDialog(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
+                                Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                                 AppText(
                                     text = "${video.owner.name} · ${FormatUtils.formatStat(video.stat.view.toLong())}播放",
                                     style = MaterialTheme.typography.bodySmall,
@@ -465,33 +490,31 @@ private fun PreviewMenuItem(
     isDestructive: Boolean = false,
     onClick: () -> Unit
 ) {
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(AppSpacingTokens.TripleExtraLarge + AppSpacingTokens.Small)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.CenterStart
+            .heightIn(min = AppChromeSizeTokens.MinimumTouchTarget)
+            .clickable(onClick = onClick)
+            .padding(
+                horizontal = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall,
+                vertical = AppSpacingTokens.ExtraSmall,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            AppText(
-                text = text,
-                fontSize = MaterialTheme.typography.titleMedium.fontSize,
-                fontWeight = FontWeight.Normal,
-                color = if (isDestructive) AppContentColors.error() else AppContentColors.primaryText()
-            )
-            AppIcon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isDestructive) AppContentColors.error() else AppContentColors.accent(),
-                modifier = Modifier.size(AppSpacingTokens.ExtraLarge - AppSpacingTokens.Micro)
-            )
-        }
+        AppText(
+            text = text,
+            modifier = Modifier.weight(1f),
+            fontSize = MaterialTheme.typography.titleMedium.fontSize,
+            fontWeight = FontWeight.Normal,
+            color = if (isDestructive) AppContentColors.error() else AppContentColors.primaryText()
+        )
+        AppIcon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (isDestructive) AppContentColors.error() else AppContentColors.accent(),
+            modifier = Modifier.size(AppSpacingTokens.ExtraLarge - AppSpacingTokens.Micro)
+        )
     }
 }
 

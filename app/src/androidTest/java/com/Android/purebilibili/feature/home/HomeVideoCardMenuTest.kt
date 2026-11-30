@@ -1,12 +1,19 @@
 package com.android.purebilibili.feature.home
 
 import android.view.View
+import android.view.ViewConfiguration
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -15,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.android.purebilibili.core.theme.AppUiStyle
@@ -86,8 +94,9 @@ class HomeVideoCardMenuTest {
     }
 
     @Test
-    fun glassMenuRetainsTheButtonSourceAcrossDismissAndReopen() {
+    fun glassMenuWaitsForReleaseAndLetsADeferredDragScroll() {
         val requests = mutableListOf<AppGlassMenuRequest>()
+        val scrollState = ScrollState(0)
         rule.setContent {
             val view = LocalView.current
             val presenter = remember(view) {
@@ -103,7 +112,7 @@ class HomeVideoCardMenuTest {
             ) {
                 ProvideAppThemeConfig(AppThemeConfig(liquidGlassEnabled = true)) {
                     MaterialTheme {
-                        Box(Modifier.width(240.dp)) {
+                        Column(Modifier.width(240.dp).height(260.dp).verticalScroll(scrollState)) {
                             ElegantVideoCard(
                                 video = VideoItem(bvid = "BV_glass_menu", title = "菜单测试", owner = Owner(name = "UP")),
                                 index = 0,
@@ -112,13 +121,19 @@ class HomeVideoCardMenuTest {
                                 onDismiss = {},
                                 onClick = { _, _ -> },
                             )
+                            Spacer(Modifier.height(400.dp))
                         }
                     }
                 }
             }
         }
         rule.runOnIdle { assertEquals(0, requests.size) }
-        rule.onNodeWithContentDescription("更多操作").performClick()
+        val overflow = rule.onNodeWithContentDescription("更多操作")
+        val holdTime = ViewConfiguration.getTapTimeout().toLong() + 32L
+        overflow.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(holdTime)
+        rule.runOnIdle { assertEquals(0, requests.size) }
+        overflow.performTouchInput { advanceEventTime(holdTime); up() }
         rule.waitUntil { requests.size == 1 }
         rule.runOnIdle {
             assertNotNull(requests.last().sourceLayer)
@@ -126,8 +141,23 @@ class HomeVideoCardMenuTest {
             requests.last().onDismissRequest()
         }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("更多操作").performClick()
+        overflow.performClick()
         rule.waitUntil { requests.size == 2 }
-        rule.runOnIdle { assertNotNull(requests.last().sourceLayer) }
+        rule.runOnIdle {
+            assertNotNull(requests.last().sourceLayer)
+            requests.last().onDismissRequest()
+        }
+        overflow.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(holdTime)
+        overflow.performTouchInput {
+            advanceEventTime(holdTime)
+            moveBy(Offset(0f, -64f))
+            moveBy(Offset(0f, -64f))
+            up()
+        }
+        rule.runOnIdle {
+            assertTrue(scrollState.value > 0)
+            assertEquals(2, requests.size)
+        }
     }
 }

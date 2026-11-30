@@ -56,7 +56,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
@@ -244,7 +244,8 @@ private fun FavoriteFolderCard(
             contentAlignment = Alignment.Center,
         ) {
             if (coverUrl != null) {
-                AsyncImage(
+                PageAwareAsyncImage(
+                    dimInDarkTheme = true,
                     model = FormatUtils.fixImageUrl(coverUrl),
                     contentDescription = folder.title,
                     contentScale = ContentScale.Crop,

@@ -21,6 +21,7 @@ import android.graphics.drawable.Icon
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import com.android.purebilibili.core.util.Logger
@@ -1212,6 +1213,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     private var notificationMetadataJob: kotlinx.coroutines.Job? = null
     private var notificationThemeJob: Job? = null
     private var notificationThemeSettings: AppThemeSettings? = null
+    private var notificationSuperIslandShareEnabled = false
     private var notificationThemeMetadata: Pair<String, String>? = null
     internal var onNotificationRefreshRequested: (() -> Unit)? = null
     
@@ -3057,6 +3059,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
         notificationThemeJob?.cancel()
         notificationThemeJob = null
         notificationThemeSettings = null
+        notificationSuperIslandShareEnabled = false
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.cancel(NOTIFICATION_ID)
         currentNotification = null
@@ -3876,8 +3879,13 @@ class MiniPlayerManager private constructor(private val context: Context) :
         notificationThemeMetadata = title to artist
         if (notificationThemeJob?.isActive != true) {
             notificationThemeJob = scope.launch {
-                SettingsManager.getAppThemeSettings(context).collect { settings ->
+                combine(
+                    SettingsManager.getAppThemeSettings(context),
+                    SettingsManager.getSuperIslandMediaShareEnabled(context),
+                    ::Pair,
+                ).collect { (settings, superIslandShareEnabled) ->
                     notificationThemeSettings = settings
+                    notificationSuperIslandShareEnabled = superIslandShareEnabled
                     notificationThemeMetadata?.let { (latestTitle, latestArtist) ->
                         pushNotification(latestTitle, latestArtist, bitmap = null)
                     }
@@ -3902,6 +3910,19 @@ class MiniPlayerManager private constructor(private val context: Context) :
         cachedArtworkBitmap?.let { builder.setLargeIcon(it) }
         notificationThemeSettings?.let { settings ->
             builder.setColor(resolvePlaybackNotificationColor(context, settings)).setColorized(true)
+        }
+        if (notificationSuperIslandShareEnabled) {
+            resolvePlaybackSuperIslandMediaParamJson(
+                isLiveMode = isLiveMode,
+                bvid = currentBvid,
+                roomId = currentRoomId,
+                title = currentTitle,
+                owner = if (isLiveMode) currentLiveUname.ifBlank { currentOwner } else currentOwner,
+            )?.let { islandJson ->
+                builder.addExtras(Bundle().apply {
+                    putString(EXTRA_MIUI_FOCUS_PARAM_MEDIA, islandJson)
+                })
+            }
         }
         return builder.build().also { currentNotification = it }
     }

@@ -1193,7 +1193,7 @@ internal fun ElegantVideoCard(
         sharedElementSourceRoute ?: localSharedElementSourceRoute
     }
 
-    // ⋮ 按钮入口额外提供源图层：玻璃菜单从按钮本身形变展开并跟随按住拖拽；
+    // ⋮ 抬手点击后由按钮源图层形变展开，手指从按钮起滑时交给列表。
     // 长按入口（pressOffset 非空）不接此 source，继续走按点锚点。原生路径不读取。
     val hasOverflowMenu = onDismiss != null || onWatchLater != null
     // Native menus need neither a source layer nor glass press/capture machinery.
@@ -2430,12 +2430,8 @@ internal fun ElegantVideoCard(
                                 .onPlaced { coordinates ->
                                     menuButtonCoordsRef.value = coordinates
                                 }
-                                // 玻璃开启时按住即从按钮源图层展开菜单；关闭时 source 短路，仅剩 clickable。
                                 .then(if (overflowMenuSource != null) {
-                                    Modifier.appGlassMenuSource(overflowMenuSource, onOpen = {
-                                        haptic(HapticType.LIGHT)
-                                        openDismissMenu(menuButtonCoordsRef.value, null)
-                                    })
+                                    Modifier.appGlassMenuSource(overflowMenuSource)
                                 } else Modifier)
                                 .appActionClickable {
                                     haptic(HapticType.LIGHT)

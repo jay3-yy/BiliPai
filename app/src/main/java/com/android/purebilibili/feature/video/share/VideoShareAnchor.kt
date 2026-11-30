@@ -24,6 +24,7 @@ internal val LocalVideoShareAnchorState = compositionLocalOf<VideoShareAnchorSta
 @Composable
 internal fun VideoShareActionAnchor(
     onClick: () -> Unit,
+    enabled: Boolean = true,
     content: @Composable (onClick: () -> Unit) -> Unit,
 ) {
     val state = LocalVideoShareAnchorState.current
@@ -33,5 +34,14 @@ internal fun VideoShareActionAnchor(
     }
     val source = rememberAppGlassMenuSource()
     val open = { state.source = source; onClick() }
-    Box(Modifier.appGlassMenuSource(source, onOpen = open)) { content(open) }
+    Box(
+        Modifier.appGlassMenuSource(
+            source,
+            onOpen = open,
+            enabled = enabled,
+            captureSurface = enabled,
+        ),
+    ) {
+        content(open)
+    }
 }

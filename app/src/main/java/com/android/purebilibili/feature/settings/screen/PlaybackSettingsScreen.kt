@@ -198,6 +198,7 @@ fun PlaybackSettingsContent(
     val modeControlsEnabled = !stopPlaybackOnExit && backgroundPlaybackEnabled
     var pipPermissionGranted by remember(context) { mutableStateOf<Boolean?>(null) }
     val audioFocusEnabled = playbackPreferences.audioFocusEnabled
+    val superIslandMediaShareEnabled = playbackPreferences.superIslandMediaShareEnabled
     val audioModeAutoPipEnabled = playbackPreferences.audioModeAutoPipEnabled
     val audioNowPlayingBarEnabled = playbackPreferences.audioNowPlayingBarEnabled
     val audioNowPlayingBarDeleteButton by remember(context) {
@@ -793,6 +794,26 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                             settingsScope.launch {
                                 com.android.purebilibili.core.store.SettingsManager
                                     .setAudioFocusEnabled(context, it)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText()
+                    )
+                }
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.super_island_media_share_enabled") {
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.SETTINGS_SHARE),
+                        title = playbackSettingTitle("playback.super_island_media_share_enabled"),
+                        subtitle = if (superIslandMediaShareEnabled) {
+                            "在小米 HyperOS 3+ 设备后台或小窗播放时，支持直接从超级岛拖出分享链接"
+                        } else {
+                            "关闭后不再向媒体通知写入小米超级岛拖拽分享参数"
+                        },
+                        checked = superIslandMediaShareEnabled,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.SettingsManager
+                                    .setSuperIslandMediaShareEnabled(context, enabled)
                             }
                         },
                         iconTint = AppContentColors.secondaryText()
@@ -2509,6 +2530,7 @@ internal enum class PlaybackMiniPlayerGroup(
         "playback.stop_playback_on_exit",
         "playback.background_playback_enabled",
         "playback.audio_focus_enabled",
+        "playback.super_island_media_share_enabled",
         "playback.mini_player_mode",
     ),
     NOW_PLAYING_BAR(

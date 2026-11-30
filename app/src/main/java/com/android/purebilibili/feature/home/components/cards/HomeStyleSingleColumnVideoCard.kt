@@ -2,6 +2,8 @@ package com.android.purebilibili.feature.home.components.cards
 
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
+import com.android.purebilibili.core.ui.adaptive.adaptiveExternalTextDragSource
+import com.android.purebilibili.core.ui.adaptive.buildVideoDragShareText
 import com.android.purebilibili.core.ui.components.VideoStatusBadges
 import com.android.purebilibili.core.ui.components.wallpaperAwareMediaCardBackground
 import com.android.purebilibili.core.ui.AppContentColors
@@ -298,7 +300,13 @@ internal fun HomeStyleSingleColumnVideoCard(
                 onClick = triggerClick,
                 onLongClick = if (isLongPressEnabled) onLongClick else null,
             ),
-        coverModifier = Modifier.onPlaced { coordinates ->
+        coverModifier = Modifier
+            .adaptiveExternalTextDragSource(
+                label = video.bvid.ifBlank { "BiliPai" },
+                textProvider = { buildVideoDragShareText(video.bvid, video.title) },
+                previewTitleProvider = { video.title.ifBlank { video.bvid } },
+            )
+            .onPlaced { coordinates ->
             coverCoordinates.value = coordinates
         },
         infoModifier = Modifier.onPlaced { coordinates ->

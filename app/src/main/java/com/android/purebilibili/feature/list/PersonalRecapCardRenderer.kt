@@ -288,7 +288,7 @@ internal suspend fun writePersonalRecapShareFile(
             ?.sortedByDescending { it.lastModified() }
             ?.drop(4)
             ?.forEach { it.delete() }
-        val file = File(dir, "recap_${System.currentTimeMillis()}.png")
+        val file = File.createTempFile("recap_", ".png", dir)
         FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }.onFailure {

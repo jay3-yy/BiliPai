@@ -113,7 +113,7 @@ internal suspend fun writeVideoPostcardShareFile(
             ?.sortedByDescending { it.lastModified() }
             ?.drop(4)
             ?.forEach { it.delete() }
-        val file = File(dir, "postcard_${System.currentTimeMillis()}.png")
+        val file = File.createTempFile("postcard_", ".png", dir)
         FileOutputStream(file).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }

@@ -16,6 +16,7 @@ class PlaybackPreferencesSettingsTest {
         val settings = SettingsManager.mapPlaybackPreferencesSettings(mutablePreferencesOf())
         assertEquals(SettingsManager.MiniPlayerMode.OFF, settings.miniPlayerMode)
         assertTrue(settings.backgroundPlaybackEnabled)
+        assertTrue(settings.superIslandMediaShareEnabled)
         assertTrue(settings.audioNowPlayingBarEnabled)
         assertEquals(80, settings.wifiQuality)
         assertEquals(64, settings.mobileQuality)
@@ -31,6 +32,7 @@ class PlaybackPreferencesSettingsTest {
             intPreferencesKey("mini_player_mode") to 3,
             booleanPreferencesKey("stop_playback_on_exit") to true,
             booleanPreferencesKey("background_playback_enabled") to false,
+            booleanPreferencesKey("super_island_media_share_enabled") to false,
             booleanPreferencesKey("audio_now_playing_bar_enabled") to false,
             intPreferencesKey("wifi_default_quality") to 120,
             intPreferencesKey("mobile_default_quality") to 32,
@@ -42,6 +44,7 @@ class PlaybackPreferencesSettingsTest {
         assertEquals(SettingsManager.MiniPlayerMode.IN_APP_AND_SYSTEM_PIP, settings.miniPlayerMode)
         assertTrue(settings.stopPlaybackOnExit)
         assertFalse(settings.backgroundPlaybackEnabled)
+        assertFalse(settings.superIslandMediaShareEnabled)
         assertFalse(settings.audioNowPlayingBarEnabled)
         assertEquals(120, settings.wifiQuality)
         assertEquals(32, settings.mobileQuality)

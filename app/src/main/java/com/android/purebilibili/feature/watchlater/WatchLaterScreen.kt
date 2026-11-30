@@ -2247,6 +2247,7 @@ private fun WatchLaterVideoCard(
         },
         coverContent = {
             PageAwareAsyncImage(
+                dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,

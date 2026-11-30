@@ -58,6 +58,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,11 @@ import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.components.AppCheckbox
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.feature.home.components.BottomBarLiquidSegmentedControl
+import com.android.purebilibili.core.ui.adaptive.ExternalDragPayload
+import com.android.purebilibili.core.ui.adaptive.LocalExternalDragShareEnabled
+import com.android.purebilibili.core.ui.adaptive.adaptiveExternalDragSource
+import com.android.purebilibili.core.ui.adaptive.buildUrlDragShareText
+import com.android.purebilibili.core.ui.adaptive.touchLongPressExternalDragSource
 import com.android.purebilibili.core.ui.common.copyPlainTextToClipboard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -130,6 +136,19 @@ internal fun VideoShareSheet(
     var showMoreTargets by remember { mutableStateOf(false) }
     var moreShareMedia by remember { mutableStateOf<VideoShareCoverFile?>(null) }
     var shareStyle by remember { mutableStateOf(VideoShareStyle.LINK) }
+    var preparedCardFile by remember(effectivePayload) { mutableStateOf<VideoShareCoverFile?>(null) }
+    val externalDragShareEnabled = LocalExternalDragShareEnabled.current
+    var cardPreviewFailed by remember(effectivePayload, shareStyle, externalDragShareEnabled) {
+        mutableStateOf(false)
+    }
+    val preparingCardPreview = externalDragShareEnabled && shareStyle == VideoShareStyle.CARD &&
+        preparedCardFile == null && !cardPreviewFailed
+    LaunchedEffect(effectivePayload, shareStyle, externalDragShareEnabled) {
+        if (!preparingCardPreview) return@LaunchedEffect
+        val file = prepareVideoShareCardFile(context, effectivePayload)
+        preparedCardFile = file
+        cardPreviewFailed = file == null
+    }
     val neutralIconBackground = MaterialTheme.colorScheme.surfaceContainerHighest
     val neutralIconContent = AppContentColors.primaryText()
     val styleOptions = remember {
@@ -234,6 +253,17 @@ internal fun VideoShareSheet(
     suspend fun hideSharePanel() {
         hideVideoShareSheet(sheetState)
     }
+    suspend fun resolveShareMediaForAction(): VideoShareCoverFile? {
+        if (shareStyle == VideoShareStyle.CARD && preparedCardFile != null) {
+            return preparedCardFile
+        }
+        return prepareVideoShareMedia(
+            context = context,
+            payload = effectivePayload,
+            style = shareStyle,
+            progressMessage = "正在生成分享卡片",
+        )
+    }
 
     AppModalBottomSheet(
         onDismissRequest = { if (actionsEnabled) onDismiss() },
@@ -309,7 +339,9 @@ internal fun VideoShareSheet(
                 VideoSharePreviewCard(
                     payload = effectivePayload,
                     shareStyle = shareStyle,
-                    isPreparingCard = savingCardToGallery || (sharingTarget != null && shareStyle == VideoShareStyle.CARD),
+                    preparedCardFile = preparedCardFile,
+                    cardPreviewFailed = cardPreviewFailed,
+                    isPreparingCard = savingCardToGallery || preparingCardPreview || (sharingTarget != null && shareStyle == VideoShareStyle.CARD),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 16.dp),
@@ -345,12 +377,7 @@ internal fun VideoShareSheet(
                                     sharingTarget = item.target
                                     shareScope.launch {
                                         try {
-                                            val shareMedia = prepareVideoShareMedia(
-                                                context = context,
-                                                payload = effectivePayload,
-                                                style = shareStyle,
-                                                progressMessage = "正在生成分享卡片",
-                                            )
+                                            val shareMedia = resolveShareMediaForAction()
                                             hideSharePanel()
                                             context.startTargetedVideoShare(
                                                 payload = effectivePayload,
@@ -378,12 +405,7 @@ internal fun VideoShareSheet(
                                     shareScope.launch {
                                         var openedLocalTargets = false
                                         try {
-                                            val shareMedia = prepareVideoShareMedia(
-                                                context = context,
-                                                payload = effectivePayload,
-                                                style = shareStyle,
-                                                progressMessage = "正在生成分享卡片",
-                                            )
+                                            val shareMedia = resolveShareMediaForAction()
                                             hideSharePanel()
                                             if (isLandscape) {
                                                 moreShareMedia = shareMedia
@@ -590,6 +612,8 @@ internal fun VideoShareSheet(
 private fun VideoSharePreviewCard(
     payload: VideoSharePayload,
     shareStyle: VideoShareStyle,
+    preparedCardFile: VideoShareCoverFile?,
+    cardPreviewFailed: Boolean,
     isPreparingCard: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -601,8 +625,38 @@ private fun VideoSharePreviewCard(
             }
         }.joinToString(" · ")
     }
+    val dragPayloadProvider: () -> ExternalDragPayload? = {
+        val label = payload.title.ifBlank { payload.bvid.ifBlank { "BiliPai" } }
+        val previewTitle = payload.title.ifBlank { payload.bvid }
+        if (shareStyle == VideoShareStyle.CARD) {
+            preparedCardFile?.let { file ->
+                ExternalDragPayload.ContentUri(
+                    label = label,
+                    uri = file.uri,
+                    mimeType = file.mimeType,
+                    previewTitle = previewTitle,
+                )
+            }
+        } else {
+            buildUrlDragShareText(payload.url, payload.title)?.let { shareText ->
+                ExternalDragPayload.PlainText(
+                    label = label,
+                    text = shareText,
+                    previewTitle = previewTitle,
+                )
+            }
+        }
+    }
+    val dragModifier = if (shareStyle == VideoShareStyle.LINK || preparedCardFile != null) {
+        Modifier
+            .touchLongPressExternalDragSource(payloadProvider = dragPayloadProvider)
+            .adaptiveExternalDragSource(payloadProvider = dragPayloadProvider)
+    } else {
+        Modifier
+    }
     Row(
         modifier = modifier
+            .then(dragModifier)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(10.dp),
@@ -664,7 +718,11 @@ private fun VideoSharePreviewCard(
                     )
                 } else {
                     AppText(
-                        text = if (shareStyle == VideoShareStyle.CARD) "图片卡片" else "直达链接",
+                        text = when {
+                            cardPreviewFailed -> "卡片生成失败"
+                            shareStyle == VideoShareStyle.CARD -> "图片卡片"
+                            else -> "直达链接"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier

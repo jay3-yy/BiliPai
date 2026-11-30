@@ -44,7 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
@@ -326,8 +326,13 @@ internal fun HistoryPersonalCard(
                 AppText(text = viewedAt, style = contentTypography.author)
             },
             coverContent = {
-                AsyncImage(model = stationaryCoverRequest, contentDescription = null,
-                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                PageAwareAsyncImage(
+                    model = stationaryCoverRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    dimInDarkTheme = true,
+                )
             },
             coverOverlayContent = {
                 VideoStatusBadges(
@@ -372,7 +377,8 @@ internal fun HistoryPersonalCard(
         },
         coverOverlayModifier = transition.nativeCardSnapshot.coverOverlayModifier,
         coverContent = {
-            AsyncImage(
+            PageAwareAsyncImage(
+                dimInDarkTheme = true,
                 model = stationaryCoverRequest,
                 contentDescription = video.title,
                 contentScale = ContentScale.Crop,

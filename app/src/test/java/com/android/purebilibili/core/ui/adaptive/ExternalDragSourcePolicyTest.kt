@@ -1,6 +1,8 @@
 package com.android.purebilibili.core.ui.adaptive
 
+import android.content.ClipDescription
 import android.view.InputDevice
+import android.view.View
 import com.android.purebilibili.core.util.AppDisplayContext
 import com.android.purebilibili.core.util.AppWindowAdaptiveInfo
 import com.android.purebilibili.core.util.WindowHeightSizeClass
@@ -33,6 +35,18 @@ class ExternalDragSourcePolicyTest {
             buildDynamicDragShareText(" 987654321 ", "动态\t摘要"),
         )
         assertNull(buildDynamicDragShareText(""))
+
+        assertEquals(
+            "直播标题 https://live.bilibili.com/21452505",
+            buildLiveDragShareText(21452505L, " 直播\n标题 "),
+        )
+        assertNull(buildLiveDragShareText(0L, "直播"))
+
+        assertEquals(
+            "精准空降 https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=95",
+            buildUrlDragShareText("https://www.bilibili.com/video/BV1xx411c7mD?p=2&t=95", "精准空降"),
+        )
+        assertNull(buildUrlDragShareText("   ", "标题"))
     }
 
     @Test
@@ -75,5 +89,23 @@ class ExternalDragSourcePolicyTest {
         assertTrue(isPrecisePointerSource(InputDevice.SOURCE_STYLUS))
         assertTrue(isPrecisePointerSource(InputDevice.SOURCE_BLUETOOTH_STYLUS))
         assertFalse(isPrecisePointerSource(InputDevice.SOURCE_TOUCHSCREEN))
+    }
+
+    @Test
+    fun contentUriPayloadRequestsGlobalReadGrantAndImageMimeType() {
+        assertEquals(View.DRAG_FLAG_GLOBAL, resolveExternalDragFlags(hasContentUri = false))
+        assertEquals(
+            listOf(ClipDescription.MIMETYPE_TEXT_PLAIN),
+            resolveExternalDragMimeTypes(mimeType = null).toList(),
+        )
+
+        assertEquals(
+            View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ,
+            resolveExternalDragFlags(hasContentUri = true),
+        )
+        assertEquals(
+            listOf("image/jpeg"),
+            resolveExternalDragMimeTypes(mimeType = "image/jpeg").toList(),
+        )
     }
 }

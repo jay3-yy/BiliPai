@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +39,8 @@ import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.adaptive.externalImageDragSource
+import com.android.purebilibili.core.ui.adaptive.rememberImageDragShareUri
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppFilterChip
 import com.android.purebilibili.core.ui.components.AppOutlinedButton
@@ -67,20 +68,13 @@ internal fun CompletionKeepsakeShareSheet(
     var rendering by remember(record.id) { mutableStateOf(true) }
     var busy by remember(record.id) { mutableStateOf(false) }
 
-    DisposableEffect(record.id) {
-        onDispose {
-            previewBitmap?.recycle()
-            previewBitmap = null
-        }
-    }
-
     LaunchedEffect(payload, selectedTheme) {
         rendering = true
-        val rendered = renderCompletionKeepsakeCardBitmap(context, payload, selectedTheme)
-        val previous = previewBitmap
-        previewBitmap = rendered
-        if (previous != null && previous !== rendered) previous.recycle()
+        previewBitmap = renderCompletionKeepsakeCardBitmap(context, payload, selectedTheme)
         rendering = false
+    }
+    val preparedShareUri = rememberImageDragShareUri(previewBitmap.takeUnless { rendering }) {
+        writeCompletionKeepsakeShareFile(context, it)
     }
 
     suspend fun saveCard() {
@@ -129,6 +123,12 @@ internal fun CompletionKeepsakeShareSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 200.dp, max = 380.dp)
+                    .externalImageDragSource(
+                        uri = preparedShareUri,
+                        label = "完结纪念卡片",
+                        previewTitle = "完结纪念卡片",
+                        enabled = !busy,
+                    )
                     .clip(AppShapes.container(ContainerLevel.Card)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -170,7 +170,7 @@ internal fun CompletionKeepsakeShareSheet(
                         scope.launch {
                             busy = true
                             try {
-                                val uri = writeCompletionKeepsakeShareFile(context, current)
+                                val uri = preparedShareUri ?: writeCompletionKeepsakeShareFile(context, current)
                                 if (uri != null) {
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "image/png"

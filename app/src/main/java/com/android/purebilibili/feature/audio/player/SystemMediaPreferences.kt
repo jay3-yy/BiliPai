@@ -28,9 +28,10 @@ internal object SystemMediaPreferences {
     private val privateHistory = booleanPreferencesKey("private_history")
     private val audioEffectPresetKey = stringPreferencesKey("audio_effect_preset")
     private val audioAmplificationKey = floatPreferencesKey("audio_amplification")
+    private val superIslandMediaShareKey = booleanPreferencesKey("super_island_media_share_enabled")
 
     suspend fun observe(context: Context) {
-        combine(
+        val baseFlow = combine(
             SettingsManager.getPrivacyContentAuthenticationEnabled(context),
             SettingsManager.getPrivacyModeEnabled(context),
             context.dataStore.data.map { it[androidx.datastore.preferences.core.longPreferencesKey("session_mid")] }.distinctUntilChanged(),
@@ -38,6 +39,12 @@ internal object SystemMediaPreferences {
             PiliPlayerMenuStore.amplification(context),
         ) { locked, privacy, accountMid, preset, amplification ->
             AudioMirrorSnapshot(locked, privacy, accountMid, preset, amplification)
+        }
+        combine(
+            baseFlow,
+            SettingsManager.getSuperIslandMediaShareEnabled(context),
+        ) { mirror, superIslandShare ->
+            mirror.copy(superIslandMediaShareEnabled = superIslandShare)
         }.distinctUntilChanged()
             .collect { mirror ->
                 MultiProcessPreferences.get(context, "system_media_preferences").edit {
@@ -45,6 +52,7 @@ internal object SystemMediaPreferences {
                     it[privateHistory] = mirror.privacy
                     it[audioEffectPresetKey] = mirror.preset.storageKey
                     it[audioAmplificationKey] = mirror.amplification
+                    it[superIslandMediaShareKey] = mirror.superIslandMediaShareEnabled
                 }
                 com.android.purebilibili.feature.widget.PlaybackWidgetProvider.requestUpdate(context)
                 com.android.purebilibili.feature.widget.WatchLaterBangumiWidgetProvider.requestUpdate(context)
@@ -59,7 +67,13 @@ internal object SystemMediaPreferences {
         val accountMid: Long?,
         val preset: PlayerAudioEffectPreset,
         val amplification: Float,
+        val superIslandMediaShareEnabled: Boolean = true,
     )
+
+    fun observeSuperIslandMediaShareEnabled(context: Context): Flow<Boolean> =
+        MultiProcessPreferences.get(context, "system_media_preferences").data
+            .map { prefs -> prefs[superIslandMediaShareKey] ?: true }
+            .distinctUntilChanged()
 
     fun observeAudioEffectPreferences(context: Context): Flow<BackgroundAudioEffectPreferences> =
         MultiProcessPreferences.get(context, "system_media_preferences").data.map { prefs ->

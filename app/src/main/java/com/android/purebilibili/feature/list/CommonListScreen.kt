@@ -3765,6 +3765,7 @@ private fun HistoryArticleCard(
                     .clip(RoundedCornerShape(topStart = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall, topEnd = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall))
             ) {
                 PageAwareAsyncImage(
+                    dimInDarkTheme = true,
                     model = article.pic,
                     contentDescription = article.title,
                     modifier = coverModifier,
@@ -4024,6 +4025,7 @@ private fun FavoriteSubscribedFolderPreview(
     ) {
         if (coverUrl != null) {
             PageAwareAsyncImage(
+                dimInDarkTheme = true,
                 model = FormatUtils.fixImageUrl(coverUrl),
                 contentDescription = "$title 最新视频封面",
                 modifier = Modifier.fillMaxSize(),

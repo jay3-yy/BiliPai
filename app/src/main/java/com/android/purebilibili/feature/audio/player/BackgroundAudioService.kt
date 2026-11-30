@@ -42,7 +42,9 @@ import com.android.purebilibili.core.util.MediaUtils
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.feature.video.playback.audio.resolveAudioStreamSelection
 import com.android.purebilibili.feature.video.player.PlayMode
+import com.android.purebilibili.feature.video.player.SuperIslandDecoratingMediaNotificationProvider
 import com.android.purebilibili.feature.video.player.resolveActivePlaybackLaunchIntent
+import com.android.purebilibili.feature.video.player.resolveMediaItemSuperIslandShareData
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CancellationException
@@ -79,6 +81,7 @@ class BackgroundAudioService : MediaLibraryService() {
     private val sleepVolumeFadeController = PlayerVolumeFadeController()
     private val audioEffectController = com.android.purebilibili.core.player.audio.PlayerAudioEffectController()
     private var audioEffectPrefs = BackgroundAudioEffectPreferences()
+    private var superIslandMediaShareEnabled = false
     private var generation = 0L
     private var libraryRequestGeneration = 0L
     private var playedMs = 0L
@@ -131,8 +134,28 @@ class BackgroundAudioService : MediaLibraryService() {
             }
         session = MediaLibrarySession.Builder(this, player, callback).build()
         updateSessionActivity(null)
-        setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this)
-            .setNotificationId(NOTIFICATION_ID).setChannelId(CHANNEL_ID).build())
+        setMediaNotificationProvider(
+            SuperIslandDecoratingMediaNotificationProvider(
+                context = this,
+                delegate = DefaultMediaNotificationProvider.Builder(this)
+                    .setNotificationId(NOTIFICATION_ID)
+                    .setChannelId(CHANNEL_ID)
+                    .build(),
+                shareDataProvider = { mediaSession ->
+                    if (!superIslandMediaShareEnabled) {
+                        null
+                    } else {
+                        val currentItem = snapshot?.current
+                        resolveMediaItemSuperIslandShareData(
+                            mediaItem = mediaSession.player.currentMediaItem,
+                            fallbackBvid = currentItem?.bvid,
+                            fallbackTitle = currentItem?.title.orEmpty(),
+                            fallbackOwner = currentItem?.owner.orEmpty(),
+                        )
+                    }
+                },
+            )
+        )
         scope.launch {
             var ticks = 0
             while (isActive) {
@@ -155,6 +178,13 @@ class BackgroundAudioService : MediaLibraryService() {
             SystemMediaPreferences.observeAudioEffectPreferences(this@BackgroundAudioService).collect { prefs ->
                 audioEffectPrefs = prefs
                 applyAudioHardwarePipeline()
+            }
+        }
+        scope.launch {
+            SystemMediaPreferences.observeSuperIslandMediaShareEnabled(this@BackgroundAudioService).collect { enabled ->
+                if (superIslandMediaShareEnabled == enabled) return@collect
+                superIslandMediaShareEnabled = enabled
+                triggerNotificationUpdate()
             }
         }
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {

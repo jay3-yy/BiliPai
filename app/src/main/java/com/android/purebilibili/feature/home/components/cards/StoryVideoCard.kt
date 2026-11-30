@@ -1,6 +1,8 @@
 // 文件路径: feature/home/components/cards/StoryVideoCard.kt
 package com.android.purebilibili.feature.home.components.cards
 
+import com.android.purebilibili.core.ui.adaptive.adaptiveExternalTextDragSource
+import com.android.purebilibili.core.ui.adaptive.buildVideoDragShareText
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
@@ -464,6 +466,11 @@ internal fun StoryVideoCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .adaptiveExternalTextDragSource(
+                    label = video.bvid.ifBlank { "BiliPai" },
+                    textProvider = { buildVideoDragShareText(video.bvid, video.title) },
+                    previewTitleProvider = { video.title.ifBlank { video.bvid } },
+                )
                 .videoCardShellReturnCoverAlpha(
                     enabled = useCardShellSharedBounds,
                     bvid = video.bvid,

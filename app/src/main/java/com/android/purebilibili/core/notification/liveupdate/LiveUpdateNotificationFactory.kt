@@ -84,6 +84,7 @@ internal object LiveUpdateNotificationFactory {
             .setContentTitle(title)
             .setContentText(contentText)
             .setContentIntent(launchIntent)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(100, clamped, indeterminate)
@@ -137,6 +138,7 @@ internal object LiveUpdateNotificationFactory {
             sdkInt = Build.VERSION.SDK_INT,
             canPostPromoted = canPromoteLiveUpdates(context),
         )
+        ensureLiveUpdateChannel(context)
 
         val builder = NotificationCompat.Builder(context, LIVE_UPDATE_NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ms_headphones_24)

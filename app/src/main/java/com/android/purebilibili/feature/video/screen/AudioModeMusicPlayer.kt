@@ -262,8 +262,9 @@ internal fun AudioModeMusicPlayer(
     }
     LaunchedEffect(player) {
         if (AudioStartupAutoPlayGuard.handled) return@LaunchedEffect
+        val enabled = SettingsManager.getStartupAutoPlayEnabled(context).firstOrNull() == true
+        if (AudioStartupAutoPlayGuard.handled) return@LaunchedEffect
         AudioStartupAutoPlayGuard.handled = true
-        val enabled = SettingsManager.getStartupAutoPlayEnabledSync(context)
         if (!enabled) return@LaunchedEffect
         if (PlaylistManager.playlist.value.isNotEmpty()) return@LaunchedEffect
         val session = PlayHistoryStore.lastSession(context).firstOrNull() ?: return@LaunchedEffect
