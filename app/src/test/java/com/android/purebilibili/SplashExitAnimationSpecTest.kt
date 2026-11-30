@@ -8,7 +8,7 @@ class SplashExitAnimationSpecTest {
 
     @Test
     fun usesExpectedDefaultAnimationSpecValues() {
-        assertEquals(600L, splashExitDurationMs())
+        assertEquals(300L, splashExitDurationMs())
         assertEquals(220f, splashExitTranslateYDp(), 0.001f)
         assertEquals(1.12f, splashExitScaleEnd(), 0.001f)
         assertEquals(24f, splashExitBlurRadiusEnd(), 0.001f)
@@ -38,8 +38,11 @@ class SplashExitAnimationSpecTest {
     }
 
     @Test
-    fun keepsTrailSubtleAndFadesOutCompletely() {
-        assertEquals(0f, splashTrailPrimaryAlpha(0f), 0.001f)
+    fun trailsFadeInFromZeroAndFadeOutCompletely() {
+        assertEquals(0f, splashTrailPrimaryAlpha(0.08f), 0.001f)
+        assertEquals(0f, splashTrailSecondaryAlpha(0.16f), 0.001f)
+        assertTrue(splashTrailPrimaryAlpha(0.09f) in 0.0001f..0.01f)
+        assertTrue(splashTrailSecondaryAlpha(0.17f) in 0.0001f..0.01f)
         assertTrue(splashTrailPrimaryAlpha(0.22f) > splashTrailSecondaryAlpha(0.22f))
         assertEquals(0f, splashTrailPrimaryAlpha(1f), 0.001f)
         assertEquals(0f, splashTrailSecondaryAlpha(1f), 0.001f)
@@ -49,11 +52,11 @@ class SplashExitAnimationSpecTest {
     fun usesDynamicTravelDistanceToFlyOutOfScreen() {
         val minTravel = 220f
         val dynamic = splashExitTravelDistancePx(
-            splashHeightPx = 2400,
+            iconCenterYPx = 1200f,
             targetSizePx = 224,
             minTravelPx = minTravel
         )
         assertTrue(dynamic > minTravel)
-        assertEquals(minTravel, splashExitTravelDistancePx(0, 224, minTravel), 0.001f)
+        assertEquals(minTravel, splashExitTravelDistancePx(0f, 224, minTravel), 0.001f)
     }
 }

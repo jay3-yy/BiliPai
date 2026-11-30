@@ -41,31 +41,10 @@ class StartupSplashPolicyTest {
     }
 
     @Test
-    fun customSplashExit_exitsQuicklyAfterNativeSplash() {
-        assertEquals(700, customSplashFadeDurationMs())
-        assertTrue(customSplashFadeDurationMs() < 1000)
-    }
-
-    @Test
     fun customSplashOverlayRenderPolicy_keepsOverlayDuringFadeTail() {
         assertTrue(customSplashShouldRender(showSplash = true, overlayAlpha = 1f))
         assertTrue(customSplashShouldRender(showSplash = false, overlayAlpha = 0.12f))
         assertFalse(customSplashShouldRender(showSplash = false, overlayAlpha = 0.01f))
-    }
-
-    @Test
-    fun customSplashOverlayVisualCurve_usesGentleTailForIosLikeTransition() {
-        assertEquals(0f, customSplashFadeProgress(overlayAlpha = 1f), 0.001f)
-        assertEquals(1f, customSplashFadeProgress(overlayAlpha = 0f), 0.001f)
-
-        assertEquals(1f, customSplashOverlayScale(fadeProgress = 0f), 0.001f)
-        assertTrue(customSplashOverlayScale(fadeProgress = 1f) > 1f)
-
-        assertEquals(0f, customSplashOverlayScrimAlpha(fadeProgress = 0f), 0.001f)
-        assertTrue(customSplashOverlayScrimAlpha(fadeProgress = 1f) > 0.1f)
-
-        assertEquals(0f, customSplashExtraBlurDp(fadeProgress = 0f), 0.001f)
-        assertTrue(customSplashExtraBlurDp(fadeProgress = 1f) >= 10f)
     }
 
     @Test
