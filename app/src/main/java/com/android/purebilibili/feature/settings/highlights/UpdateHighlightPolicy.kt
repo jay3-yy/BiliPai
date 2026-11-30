@@ -420,6 +420,47 @@ internal val updateHighlightCatalog = listOf(
         actionLabel = "外观设置",
         icon = UpdateHighlightIcon.PALETTE,
     ),
+    UpdateHighlight(
+        id = "batch_cache_and_queue_630",
+        introducedVersionCode = 630,
+        title = "批量缓存与队列管理",
+        description = "分 P、合集、番剧和课程可按条目批量缓存。缓存页支持置顶、失败批量重试，并可设置并发、限速和导出目录。",
+        action = UpdateHighlightAction.OPEN_DOWNLOAD_LIST,
+        actionLabel = "打开离线缓存",
+        icon = UpdateHighlightIcon.DOWNLOAD,
+    ),
+    UpdateHighlight(
+        id = "offline_playback_and_subtitles_630",
+        introducedVersionCode = 630,
+        title = "离线切集与字幕",
+        description = "继续上次观看或在播放器里切集。可导入本地字幕，也可为已缓存的视频单独更新字幕和弹幕。",
+        action = UpdateHighlightAction.OPEN_DOWNLOAD_LIST,
+        actionLabel = "查看已缓存内容",
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
+    ),
+    UpdateHighlight(
+        id = "live_danmaku_and_space_pinch_630",
+        introducedVersionCode = 630,
+        title = "直播弹幕与空间缩放修复",
+        description = "打开醒目留言时普通弹幕继续滚动；UP 主空间的单列视频列表可向内捏合切回多列。",
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "playback_feedback_630",
+        introducedVersionCode = 630,
+        title = "倍速气泡可关闭",
+        description = "长按倍速锁定与解锁的底部气泡可以单独关闭。播放器实际通过 HTTP/3 连接时会显示提示。",
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = "播放设置",
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "developer_honeycomb_and_feedback_630",
+        introducedVersionCode = 630,
+        title = "开发者蜂窝视图与状态反馈",
+        description = "关于页可切换蜂窝或列表查看开发者与贡献者。启动、缺省页、清理缓存和视频互动采用轻量反馈。",
+        icon = UpdateHighlightIcon.WIDGETS,
+    ),
 )
 
 internal data class UpdateHighlightHistory(
