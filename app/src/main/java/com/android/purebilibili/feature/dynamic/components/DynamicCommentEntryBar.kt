@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +35,7 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.LocalAppButtonSlotColorCorrectionEnabled
 import com.android.purebilibili.core.ui.components.appElasticPress
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
@@ -49,6 +51,10 @@ import com.android.purebilibili.feature.home.components.BottomBarMatchedReusable
 import com.android.purebilibili.feature.home.components.resolveFloatingDockGeometryScale
 import com.android.purebilibili.feature.home.components.resolveSharedBottomBarCapsuleShape
 import com.android.purebilibili.feature.video.ui.components.CommentEntryBarContent
+import com.android.purebilibili.feature.video.ui.components.commentDockActionFade
+import com.android.purebilibili.feature.video.ui.components.commentDockActionSemantics
+import com.android.purebilibili.feature.video.ui.components.commentDockActionShellFade
+import com.android.purebilibili.feature.video.ui.components.rememberCommentDockCapsuleModifiers
 import com.android.purebilibili.feature.video.ui.components.resolveBottomInputBarPlaceholderTextColor
 import top.yukonga.miuix.kmp.blur.Backdrop
 
@@ -104,6 +110,7 @@ internal fun DynamicCommentEntryBar(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     isScrollInProgressProvider: () -> Boolean = { false },
     glassHeight: Dp = DynamicCommentBarSpec.Glass.height,
+    enabled: Boolean = true,
 ) {
     val dimensions = if (liquidGlassEnabled) DynamicCommentBarSpec.Glass else DynamicCommentBarSpec.Native
     val shape = resolveSharedBottomBarCapsuleShape()
@@ -126,7 +133,7 @@ internal fun DynamicCommentEntryBar(
             backdrop = backdrop,
             reuseEnabled = true,
             materialEnabled = true,
-            elasticFeedbackEnabled = true,
+            elasticFeedbackEnabled = enabled,
             drawShellLens = true,
             shellLensIntensity = resolveFloatingDockGeometryScale(glassHeight.value),
             isScrollInProgressProvider = isScrollInProgressProvider,
@@ -137,7 +144,7 @@ internal fun DynamicCommentEntryBar(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(if (liquidChromeActive) Color.Transparent else containerColor, shape)
-                    .appActionClickable(role = Role.Button, onClick = onClick)
+                    .appActionClickable(enabled = enabled, role = Role.Button, onClick = onClick)
                     .padding(horizontal = dimensions.horizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -153,10 +160,10 @@ internal fun DynamicCommentEntryBar(
         Box(
             modifier = modifier
                 .height(dimensions.height)
-                .appElasticPress()
+                .appElasticPress(enabled = enabled)
                 .clip(AppShapes.container(ContainerLevel.Card))
                 .background(containerColor)
-                .appActionClickable(role = Role.Button, onClick = onClick)
+                .appActionClickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = dimensions.horizontalPadding),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -185,6 +192,10 @@ internal fun DynamicDetailCommentBar(
     onFavorite: () -> Unit,
     isScrollInProgressProvider: () -> Boolean,
     modifier: Modifier = Modifier,
+    mergeProgress: (() -> Float)?,
+    mergeTowardStart: Boolean,
+    interactionsEnabled: Boolean,
+    actionsEnabled: Boolean,
 ) {
     val actions = listOfNotNull(
         AppWindowAction(
@@ -219,6 +230,8 @@ internal fun DynamicDetailCommentBar(
     val preferredActionPadding = dimensions.preferredActionPadding
     val minimumActionPadding = DynamicCommentBarSpec.MinimumActionPadding
     val dockGap = DynamicCommentBarSpec.DockGap
+    val (replyMotion, actionMotion) =
+        rememberCommentDockCapsuleModifiers(mergeProgress, dockGap, mergeTowardStart)
     val commentStyle = if (liquidGlassEnabled) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -250,10 +263,12 @@ internal fun DynamicDetailCommentBar(
                 backdrop = backdrop,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = commentInset),
+                    .padding(start = commentInset)
+                    .then(replyMotion),
                 containerColor = containerColor,
                 isScrollInProgressProvider = isScrollInProgressProvider,
                 glassHeight = DynamicCommentBarSpec.DetailGlassCommentHeight,
+                enabled = interactionsEnabled,
             )
             val actionModifier = if (compact) {
                 Modifier.size(actionHeight)
@@ -265,13 +280,23 @@ internal fun DynamicDetailCommentBar(
                     AppWindowActionMenu(
                         groups = listOf(actions),
                         modifier = Modifier.fillMaxSize(),
-                        anchorModifier = Modifier.size(actionHeight),
+                        enabled = actionsEnabled,
+                        anchorModifier = Modifier.size(actionHeight).commentDockActionFade(mergeProgress, index = 0),
                     ) {
-                        AppIcon(
-                            rememberAppMoreIcon(),
-                            contentDescription = "动态操作",
-                            modifier = Modifier.size(DynamicCommentBarSpec.OverflowIconSize),
-                        )
+                        val icon = rememberAppMoreIcon()
+                        val iconModifier = Modifier.size(DynamicCommentBarSpec.OverflowIconSize)
+                        if (mergeProgress == null) {
+                            AppIcon(icon, contentDescription = "动态操作", modifier = iconModifier)
+                        } else {
+                            CompositionLocalProvider(LocalAppButtonSlotColorCorrectionEnabled provides false) {
+                                AppIcon(
+                                    icon,
+                                    contentDescription = "动态操作",
+                                    tint = AppContentColors.primaryText(),
+                                    modifier = iconModifier,
+                                )
+                            }
+                        }
                     }
                 } else {
                     DynamicDetailCommentActions(
@@ -279,6 +304,8 @@ internal fun DynamicDetailCommentBar(
                         actionHeight = actionHeight,
                         iconSize = actionIconSize,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = actionPadding),
+                        mergeProgress = mergeProgress,
+                        interactionsEnabled = actionsEnabled,
                     )
                 }
             }
@@ -287,11 +314,14 @@ internal fun DynamicDetailCommentBar(
                 val shape = resolveSharedBottomBarCapsuleShape()
                 BottomBarMatchedReusableLiquidDock(
                     shape = shape,
-                    modifier = actionModifier,
+                    modifier = actionModifier
+                        .then(actionMotion)
+                        .commentDockActionSemantics(actionsEnabled),
+                    shellModifier = Modifier.commentDockActionShellFade(mergeProgress, mergeTowardStart),
                     backdrop = backdrop,
                     reuseEnabled = true,
                     materialEnabled = true,
-                    elasticFeedbackEnabled = true,
+                    elasticFeedbackEnabled = actionsEnabled,
                     drawShellLens = true,
                     shellLensIntensity = resolveFloatingDockGeometryScale(actionHeight.value),
                     captureShellForContent = false,
@@ -325,20 +355,27 @@ private fun DynamicDetailCommentActions(
     actionHeight: Dp,
     iconSize: Dp,
     modifier: Modifier = Modifier,
+    mergeProgress: (() -> Float)?,
+    interactionsEnabled: Boolean,
 ) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        for (action in actions) {
+        actions.forEachIndexed { index, action ->
             val tint = action.iconTint ?: if (action.enabled) AppContentColors.primaryText() else AppContentColors.secondaryText()
             AppIconButton(
-                enabled = action.enabled,
+                enabled = interactionsEnabled && action.enabled,
                 onClick = { action.onClick?.invoke() },
-                modifier = Modifier.size(actionHeight),
+                modifier = Modifier.size(actionHeight).commentDockActionFade(mergeProgress, index),
             ) {
-                action.icon?.let { icon ->
-                    AppIcon(icon, contentDescription = action.label, tint = tint, modifier = Modifier.size(iconSize))
+                CompositionLocalProvider(
+                    LocalAppButtonSlotColorCorrectionEnabled provides
+                        (mergeProgress == null && LocalAppButtonSlotColorCorrectionEnabled.current),
+                ) {
+                    action.icon?.let { icon ->
+                        AppIcon(icon, contentDescription = action.label, tint = tint, modifier = Modifier.size(iconSize))
+                    }
                 }
             }
         }

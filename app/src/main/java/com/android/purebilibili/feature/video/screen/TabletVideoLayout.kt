@@ -1322,7 +1322,18 @@ internal fun TabletSecondaryContent(
                         )
                     } else {
                         val commentGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
-                        val commentChromeBackdropSource = if (commentGlassEnabled) {
+                        val commentBarGlassEnabled = rememberVideoCommentBarGlassEnabled()
+                        val commentListBottomPadding = if (commentBarGlassEnabled) {
+                            104.dp
+                        } else {
+                            resolveBottomInputBarContentBottomPadding(
+                                showBar = true,
+                                floatingLiquidGlass = false,
+                                showActionButtonsFallback = false,
+                                replyButtonBottomInset = commentReplyButtonBottomInset(),
+                            )
+                        }
+                        val commentChromeBackdropSource = if (commentGlassEnabled || commentBarGlassEnabled) {
                             com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
                         } else null
                         val commentChromeBackdrop = commentChromeBackdropSource?.backdrop
@@ -1356,7 +1367,7 @@ internal fun TabletSecondaryContent(
                                     start = 8.dp,
                                     top = 8.dp,
                                     end = 8.dp,
-                                    bottom = 104.dp,
+                                    bottom = commentListBottomPadding,
                                 )
                             ) {
                             commentSectionNotice(commentState.pageControl)
@@ -1502,6 +1513,7 @@ internal fun TabletSecondaryContent(
 
                         BottomInputBar(
                             modifier = Modifier.align(Alignment.BottomCenter),
+                            floatingLiquidGlass = commentBarGlassEnabled,
                             isLiked = engagementState.isLiked,
                             likeStatusKnown = engagementState.likeStatusKnown,
                             isFavorited = engagementState.isFavorited,

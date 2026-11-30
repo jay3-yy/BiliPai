@@ -322,6 +322,8 @@ internal fun BottomBarMatchedReusableLiquidDock(
     isScrollInProgressProvider: () -> Boolean = { false },
     /** 仅含文字、图标的内容无需录制外壳；内部有玻璃采样控件时保留默认值。 */
     captureShellForContent: Boolean = true,
+    /** 外壳可独立测量和放置，内容沿用原有槽位。 */
+    shellModifier: Modifier = Modifier,
     content: @Composable BoxScope.(liquidChromeActive: Boolean) -> Unit
 ) {
     val elasticState = com.android.purebilibili.core.ui.components.rememberAppElasticPressState(
@@ -434,7 +436,10 @@ internal fun BottomBarMatchedReusableLiquidDock(
             drawShellLens = drawShellLens,
             shellLensIntensity = shellLensIntensity,
             blurRadius = tuning.shellBlurRadiusDp.dp,
-            modifier = Modifier.matchParentSize().then(shellSource?.modifier ?: Modifier),
+            modifier = Modifier
+                .matchParentSize()
+                .then(shellModifier)
+                .then(shellSource?.modifier ?: Modifier),
             liquidGlassPreset = renderConfig.preset,
             liquidGlassTuning = liquidGlassTuning,
             isScrollInProgressProvider = isScrollInProgressProvider

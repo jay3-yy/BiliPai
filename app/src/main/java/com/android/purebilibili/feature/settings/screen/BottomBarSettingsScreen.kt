@@ -413,6 +413,21 @@ fun BottomBarSettingsContent(
                                 iconTint = AppContentColors.secondaryText(),
                             )
                         }
+                        AppPreferenceDivider()
+                        SettingsItemAnchor("navigation.linked_dock_merge_on_scroll_enabled") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.LINKED_DOCK_MERGE),
+                                title = settingItemTitle("navigation.linked_dock_merge_on_scroll_enabled"),
+                                subtitle = "向下浏览时合并首页搜索按钮；详情底栏始终显示时收成评论入口，向上返回时展开",
+                                checked = linkedDockMergeOnScrollEnabled,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        SettingsManager.setLinkedDockMergeOnScrollEnabled(context, enabled)
+                                    }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
                         if (bottomBarSearchEnabled) {
                             AppPreferenceDivider()
                             SettingsItemAnchor("navigation.bottom_bar_search_inside_dock") {
@@ -436,21 +451,6 @@ fun BottomBarSettingsContent(
                                     checked = keepHomeTopSearch,
                                     onCheckedChange = { enabled ->
                                         scope.launch { SettingsManager.setKeepHomeTopSearchWithBottomSearch(context, enabled) }
-                                    },
-                                    iconTint = AppContentColors.secondaryText(),
-                                )
-                            }
-                            AppPreferenceDivider()
-                            SettingsItemAnchor("navigation.linked_dock_merge_on_scroll_enabled") {
-                                AppSwitchPreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.LINKED_DOCK_MERGE),
-                                    title = settingItemTitle("navigation.linked_dock_merge_on_scroll_enabled"),
-                                    subtitle = "向下浏览时，搜索按钮与底栏合并",
-                                    checked = linkedDockMergeOnScrollEnabled,
-                                    onCheckedChange = { enabled ->
-                                        scope.launch {
-                                            SettingsManager.setLinkedDockMergeOnScrollEnabled(context, enabled)
-                                        }
                                     },
                                     iconTint = AppContentColors.secondaryText(),
                                 )
@@ -622,10 +622,11 @@ fun BottomBarSettingsContent(
                             )
                         }
                         AppPreferenceDivider()
-                        SettingsSingleChoicePreference(
+                        SettingsItemAnchor("appearance.is_header_collapse_enabled") {
+                            SettingsSingleChoicePreference(
                                 icon = rememberSettingsVector(R.drawable.ph_detective_24, R.drawable.ms_troubleshoot_24),
                                 iconTint = AppContentColors.secondaryText(),
-                                title = "首页顶栏显示",
+                                title = settingItemTitle("appearance.is_header_collapse_enabled"),
                                 subtitle = homeHeaderCollapseMode.description,
                                 optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.HeaderCollapse(
                                     searchVisible = !value.collapseSearch, tabsVisible = !value.collapseTabs,
@@ -642,6 +643,7 @@ fun BottomBarSettingsContent(
                                     scope.launch { SettingsManager.setHomeHeaderCollapseMode(context, mode) }
                                 },
                             )
+                        }
                         if (!hideTopTabs) {
                             AppHorizontalDivider()
                             Column(

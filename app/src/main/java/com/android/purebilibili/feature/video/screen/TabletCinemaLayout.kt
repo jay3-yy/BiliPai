@@ -130,6 +130,8 @@ import com.android.purebilibili.feature.video.progress.PbpProgressData
 import com.android.purebilibili.feature.video.ui.components.CommentSortHeader
 import com.android.purebilibili.feature.video.ui.components.CommentSearchSheet
 import com.android.purebilibili.feature.video.ui.components.BottomInputBar
+import com.android.purebilibili.feature.video.ui.components.rememberVideoCommentBarGlassEnabled
+import com.android.purebilibili.feature.video.ui.components.resolveBottomInputBarContentBottomPadding
 import com.android.purebilibili.feature.video.ui.components.CollectionRow
 import com.android.purebilibili.feature.video.ui.components.CollectionSheet
 import com.android.purebilibili.feature.video.ui.components.PagesSelector
@@ -1466,7 +1468,13 @@ private fun CinemaCommentsPane(
         )
     } else {
         val commentGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
-        val commentChromeBackdropSource = if (commentGlassEnabled) {
+        val commentBarGlassEnabled = rememberVideoCommentBarGlassEnabled()
+        val commentListBottomPadding = resolveBottomInputBarContentBottomPadding(
+            showBar = true,
+            floatingLiquidGlass = commentBarGlassEnabled,
+            showActionButtonsFallback = false,
+        )
+        val commentChromeBackdropSource = if (commentGlassEnabled || commentBarGlassEnabled) {
             com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
         } else null
         val commentChromeBackdrop = commentChromeBackdropSource?.backdrop
@@ -1495,7 +1503,7 @@ private fun CinemaCommentsPane(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(commentChromeBackdropSource?.modifier ?: Modifier),
-                    contentPadding = PaddingValues(bottom = 112.dp)
+                    contentPadding = PaddingValues(bottom = commentListBottomPadding)
                 ) {
             commentSectionNotice(commentState.pageControl)
             commentState.voteCard?.let { card ->
@@ -1628,6 +1636,7 @@ private fun CinemaCommentsPane(
 
             BottomInputBar(
                 modifier = Modifier.align(Alignment.BottomCenter),
+                floatingLiquidGlass = commentBarGlassEnabled,
                 isLiked = engagementState.isLiked,
                 likeStatusKnown = engagementState.likeStatusKnown,
                 isFavorited = engagementState.isFavorited,

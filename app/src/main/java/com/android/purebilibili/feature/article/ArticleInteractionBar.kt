@@ -7,12 +7,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.*
@@ -22,14 +28,10 @@ import com.android.purebilibili.data.repository.ArticleDetailUiModel
 import com.android.purebilibili.data.repository.ArticleRepository
 import com.android.purebilibili.feature.dynamic.DynamicViewModel
 import com.android.purebilibili.feature.dynamic.components.RepostDialog
+import com.android.purebilibili.feature.video.ui.components.CommentDockVisibility
+import com.android.purebilibili.feature.video.ui.components.commentDockActionFade
+import com.android.purebilibili.feature.video.ui.components.commentDockActionSemantics
 import kotlinx.coroutines.launch
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import com.android.purebilibili.core.ui.blur.unifiedBlur
 import com.android.purebilibili.core.ui.blur.BlurSurfaceType
 import com.android.purebilibili.core.ui.blur.currentUnifiedBlurIntensity
@@ -47,6 +49,8 @@ internal fun ArticleInteractionBar(
     openCommentRootRpid: Long = 0L,
     openCommentTargetRpid: Long = 0L,
     visible: Boolean = true,
+    mergeOnScroll: Boolean = false,
+    compact: Boolean? = null,
     backdrop: Backdrop? = null,
     hazeState: HazeState? = null,
     onCoveredBlurProgressChange: ((Float) -> Unit)? = null,
@@ -54,7 +58,22 @@ internal fun ArticleInteractionBar(
     val account by TokenManager.accountIdentity.collectAsStateWithLifecycle()
     // 操作协程与状态同时绑定文章、账号，切换后不接收旧文章的异步结果。
     key(article.articleId, account) {
-        ArticleInteractionSession(article, comments, onCommentClick, onUserClick, onLinkClick, modifier, openCommentRootRpid, openCommentTargetRpid, visible, backdrop, hazeState, onCoveredBlurProgressChange)
+        ArticleInteractionSession(
+            article = article,
+            comments = comments,
+            onCommentClick = onCommentClick,
+            onUserClick = onUserClick,
+            onLinkClick = onLinkClick,
+            modifier = modifier,
+            openCommentRootRpid = openCommentRootRpid,
+            openCommentTargetRpid = openCommentTargetRpid,
+            visible = visible,
+            mergeOnScroll = mergeOnScroll,
+            compact = compact,
+            backdrop = backdrop,
+            hazeState = hazeState,
+            onCoveredBlurProgressChange = onCoveredBlurProgressChange,
+        )
     }
 }
 
@@ -69,6 +88,8 @@ private fun ArticleInteractionSession(
     openCommentRootRpid: Long = 0L,
     openCommentTargetRpid: Long = 0L,
     visible: Boolean = true,
+    mergeOnScroll: Boolean,
+    compact: Boolean?,
     backdrop: Backdrop? = null,
     hazeState: HazeState? = null,
     onCoveredBlurProgressChange: ((Float) -> Unit)? = null,
@@ -194,6 +215,8 @@ private fun ArticleInteractionSession(
         onComment = ::onCommentJump,
         onLike = ::onLikeClick,
         visible = visible,
+        mergeOnScroll = mergeOnScroll,
+        compact = compact,
         backdrop = backdrop,
         hazeState = hazeState,
         modifier = modifier,
@@ -246,29 +269,55 @@ private fun ArticleInteractionBarContent(
     onComment: () -> Unit,
     onLike: () -> Unit,
     visible: Boolean,
+    mergeOnScroll: Boolean,
+    compact: Boolean?,
     backdrop: Backdrop?,
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
     val config = LocalAppThemeConfig.current
-    val reduceMotion = LocalSystemReduceMotion.current || !LocalComponentMotionEnabled.current
-    val actions: @Composable RowScope.() -> Unit = {
-            ArticleAction("转发", state.stats?.share, rememberAppShareIcon(), enabled = state.canRepost, onClick = onRepost)
-            ArticleAction("收藏", state.stats?.favorite, rememberAppCollectionIcon(), selected = state.info?.favorite == true, toggleable = true,
-                enabled = state.favoriteEnabled, onClick = onFavorite)
-            ArticleAction("评论", state.commentCount, rememberAppCommentIcon(), onClick = onComment)
-            ArticleAction("点赞", state.stats?.like,
-                if (state.info?.like == true) rememberAppLikeFilledIcon() else rememberAppLikeIcon(),
-                selected = state.info?.like == true, toggleable = true, enabled = state.likeEnabled, onClick = onLike)
-    }
-    AnimatedVisibility(
+    CommentDockVisibility(
         visible = visible,
-        enter = if (reduceMotion) EnterTransition.None else slideInVertically { it } + fadeIn(),
-        exit = if (reduceMotion) ExitTransition.None else slideOutVertically { it } + fadeOut(),
-    ) {
-        // 两种材质共用紧凑悬浮几何；玻璃光学参数不参与原生底板绘制。
+        glassEnabled = config.liquidGlassEnabled,
+        mergeOnExit = mergeOnScroll,
+        compact = compact,
+    ) { barMotion, mergeProgress, interactionsEnabled, actionsEnabled ->
+        val endDirection = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f
+        val mergeTowardStart = compact != null
+        val commentMotion = if (mergeProgress == null || !mergeTowardStart) Modifier else Modifier
+            .zIndex(1f)
+            .graphicsLayer {
+                translationX = -endDirection * size.width * ARTICLE_COMMENT_SLOT_INDEX * mergeProgress()
+            }
+        val secondaryAction = Modifier.commentDockActionSemantics(actionsEnabled)
+        val actions: @Composable RowScope.() -> Unit = {
+            ArticleAction(
+                label = "转发", count = state.stats?.share, icon = rememberAppShareIcon(),
+                modifier = secondaryAction.commentDockActionFade(mergeProgress, index = 2),
+                enabled = state.canRepost, interactionAllowed = actionsEnabled, onClick = onRepost,
+            )
+            ArticleAction(
+                label = "收藏", count = state.stats?.favorite, icon = rememberAppCollectionIcon(),
+                modifier = secondaryAction.commentDockActionFade(mergeProgress, index = 1),
+                selected = state.info?.favorite == true, toggleable = true,
+                enabled = state.favoriteEnabled, interactionAllowed = actionsEnabled, onClick = onFavorite,
+            )
+            ArticleAction(
+                label = "评论", count = state.commentCount, icon = rememberAppCommentIcon(),
+                modifier = commentMotion,
+                interactionAllowed = interactionsEnabled, onClick = onComment,
+            )
+            ArticleAction(
+                label = "点赞", count = state.stats?.like,
+                icon = if (state.info?.like == true) rememberAppLikeFilledIcon() else rememberAppLikeIcon(),
+                modifier = secondaryAction.commentDockActionFade(mergeProgress, index = 0),
+                selected = state.info?.like == true, toggleable = true,
+                enabled = state.likeEnabled, interactionAllowed = actionsEnabled, onClick = onLike,
+            )
+        }
         Box(
             modifier = modifier
+                .then(barMotion)
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -278,16 +327,17 @@ private fun ArticleInteractionBarContent(
             val dockModifier = Modifier.widthIn(max = 304.dp).fillMaxWidth()
             val rowModifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = ArticleActionRowInset, vertical = 2.dp)
             if (config.liquidGlassEnabled) {
                 com.android.purebilibili.feature.home.components.BottomBarMatchedReusableLiquidDock(
                     shape = shape,
                     modifier = dockModifier,
                     backdrop = backdrop,
                     reuseEnabled = true,
-                    elasticFeedbackEnabled = true,
+                    elasticFeedbackEnabled = interactionsEnabled,
                     shellLensIntensity = com.android.purebilibili.feature.home.components.resolveFloatingDockGeometryScale(52f),
                     captureShellForContent = false,
+                    shellModifier = Modifier.articleCommentDockShell(mergeProgress, mergeTowardStart),
                 ) {
                     Row(rowModifier, verticalAlignment = Alignment.CenterVertically, content = actions)
                 }
@@ -314,6 +364,31 @@ private fun ArticleInteractionBarContent(
     }
 }
 
+private val ArticleActionRowInset = 4.dp
+private const val ARTICLE_ACTION_SLOT_COUNT = 4
+private const val ARTICLE_COMMENT_SLOT_INDEX = 2
+
+private fun Modifier.articleCommentDockShell(
+    mergeProgress: (() -> Float)?,
+    mergeTowardStart: Boolean,
+): Modifier =
+    if (mergeProgress == null) this else layout { measurable, constraints ->
+        val barWidth = constraints.maxWidth
+        val inset = ArticleActionRowInset.roundToPx().coerceAtMost(barWidth / 2)
+        val slotArea = barWidth - 2 * inset
+        val progress = mergeProgress()
+        val targetLeft = if (mergeTowardStart) 0 else {
+            inset + slotArea * ARTICLE_COMMENT_SLOT_INDEX / ARTICLE_ACTION_SLOT_COUNT
+        }
+        val targetRight = if (mergeTowardStart) 2 * inset + slotArea / ARTICLE_ACTION_SLOT_COUNT else {
+            inset + slotArea * (ARTICLE_COMMENT_SLOT_INDEX + 1) / ARTICLE_ACTION_SLOT_COUNT
+        }
+        val left = lerp(0, targetLeft, progress)
+        val shellWidth = lerp(barWidth, targetRight, progress) - left
+        val shell = measurable.measure(constraints.copy(minWidth = shellWidth, maxWidth = shellWidth))
+        layout(barWidth, shell.height) { shell.placeRelative(left, 0) }
+    }
+
 // 四个操作使用等宽槽位，异步数量只更新槽位内文字，不改变操作栏几何尺寸。
 @Composable
 private fun RowScope.ArticleAction(
@@ -321,17 +396,28 @@ private fun RowScope.ArticleAction(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     toggleable: Boolean = false,
-    enabled: Boolean = true, onClick: () -> Unit,
+    enabled: Boolean = true,
+    interactionAllowed: Boolean = true,
+    onClick: () -> Unit,
 ) {
-    AppTextButton(onClick = onClick, enabled = enabled,
+    val colors = AppTextButtonDefaults.colors()
+    AppTextButton(onClick = onClick, enabled = enabled && interactionAllowed,
+        colors = if (enabled && !interactionAllowed) {
+            colors.copy(disabledContainerColor = colors.containerColor, disabledContentColor = colors.contentColor)
+        } else colors,
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
         modifier = modifier.weight(1f).heightIn(min = 48.dp).semantics(mergeDescendants = true) {
         contentDescription = if (count != null) "$label，$count" else label
         if (toggleable) this.selected = selected
     }) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            AppIcon(icon, contentDescription = null, modifier = Modifier.size(20.dp),
-                tint = if (selected) androidx.compose.material3.MaterialTheme.colorScheme.primary else AppContentColors.secondaryText())
+            CompositionLocalProvider(
+                LocalAppButtonSlotColorCorrectionEnabled provides
+                    ((!enabled || interactionAllowed) && LocalAppButtonSlotColorCorrectionEnabled.current),
+            ) {
+                AppIcon(icon, contentDescription = null, modifier = Modifier.size(20.dp),
+                    tint = if (selected) androidx.compose.material3.MaterialTheme.colorScheme.primary else AppContentColors.secondaryText())
+            }
             AppText(count?.let(::formatArticleActionCount) ?: label, maxLines = 1, tapToCopyEnabled = false,
                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
         }

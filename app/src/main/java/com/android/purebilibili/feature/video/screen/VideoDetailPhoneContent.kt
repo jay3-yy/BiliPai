@@ -53,6 +53,7 @@ import com.android.purebilibili.feature.video.share.buildVideoSharePayload
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
 import com.android.purebilibili.feature.video.state.VideoPlayerState
 import com.android.purebilibili.feature.video.ui.components.BottomInputBar
+import com.android.purebilibili.feature.video.ui.components.commentReplyButtonBottomInset
 import com.android.purebilibili.feature.video.ui.components.resolveBottomInputBarContentBottomPadding
 import com.android.purebilibili.feature.video.ui.components.shouldUseFloatingLiquidBottomInputBar
 import com.android.purebilibili.feature.home.components.BottomBarMatchedReusableLiquidDock
@@ -211,7 +212,8 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                         val videoContentBottomPadding = resolveBottomInputBarContentBottomPadding(
                             showBar = showFrozenCommentBar,
                             floatingLiquidGlass = floatingLiquidBottomInputBar,
-                            showActionButtonsFallback = showInteractionActions
+                            showActionButtonsFallback = showInteractionActions,
+                            replyButtonBottomInset = if (floatingLiquidBottomInputBar) 0.dp else commentReplyButtonBottomInset(),
                         )
                         val currentPageIndex = success.info.pages
                             .indexOfFirst { it.cid == success.info.cid }
@@ -415,7 +417,12 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                         val commentBarVisible by remember(commentBarProgress, showFrozenCommentBar) {
                             derivedStateOf { showFrozenCommentBar || commentBarProgress.value > 0f }
                         }
-                        if (commentBarVisible) {
+                        val showCommentEntry = if (floatingLiquidBottomInputBar) {
+                            commentBarVisible
+                        } else {
+                            showFrozenCommentBar && !isCommentThreadVisible
+                        }
+                        if (showCommentEntry) {
                             BottomInputBar(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
@@ -424,6 +431,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                         alpha = progress
                                         translationY = (1f - progress) * 32f
                                     },
+                                floatingLiquidGlass = floatingLiquidBottomInputBar,
                                 isLiked = engagementState.isLiked,
                                 likeStatusKnown = engagementState.likeStatusKnown,
                                 isFavorited = engagementState.isFavorited,
@@ -452,19 +460,14 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                     android.util.Log.d("VideoDetailScreen", "Comment input clicked")
                                     playbackActions.openRootCommentComposer()
                                 },
-                                backdrop = if (floatingLiquidBottomInputBar) {
-                                    bottomInputBarBackdrop
-                                } else {
-                                    null
-                                },
-                                hazeState = hazeState,
+                                backdrop = bottomInputBarBackdrop,
                                 isScrollInProgressProvider = {
                                     introListState.isScrollInProgress ||
                                         commentListState.isScrollInProgress ||
                                         videoContentPagerState.isScrollInProgress
                                 },
                                 scrollPositionProvider = {
-                                    val state = if (videoContentPagerState.currentPage == 0) {
+                                    val state = if (floatingLiquidBottomInputBar && videoContentPagerState.currentPage == 0) {
                                         introListState
                                     } else {
                                         commentListState

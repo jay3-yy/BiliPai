@@ -4,18 +4,23 @@ import com.android.purebilibili.core.ui.components.appActionClickable
 import com.android.purebilibili.core.ui.components.appActionWithFeedback
 
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.AppSpacingTokens
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
+import com.android.purebilibili.core.ui.components.AppFloatingActionButton
 import com.android.purebilibili.core.ui.BottomBarScrollHideIntent
 import com.android.purebilibili.core.ui.BottomBarScrollHideState
 import com.android.purebilibili.core.ui.BottomBarScrollHideTopRevealPx
 import com.android.purebilibili.core.ui.reduceBottomBarScrollHideDelta
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import com.android.purebilibili.core.ui.components.appCombinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,25 +29,29 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.outlined.Edit
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.appElasticPress
 import androidx.compose.material3.MaterialTheme
-import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,17 +82,11 @@ import com.android.purebilibili.core.ui.rememberAppCoinIcon
 import com.android.purebilibili.core.ui.rememberAppLikeFilledIcon
 import com.android.purebilibili.core.ui.rememberAppLikeIcon
 import com.android.purebilibili.core.ui.rememberAppShareIcon
-import com.android.purebilibili.core.ui.blur.BlurSurfaceType
-import com.android.purebilibili.core.ui.blur.currentUnifiedBlurIntensity
-import com.android.purebilibili.core.ui.blur.unifiedBlur
 import com.android.purebilibili.feature.home.components.BottomBarMatchedReusableLiquidDock
-import com.android.purebilibili.feature.home.components.resolveBottomBarSurfaceColor
 import com.android.purebilibili.feature.home.components.resolveFloatingDockGeometryScale
 import com.android.purebilibili.feature.home.components.resolveSharedBottomBarCapsuleShape
-import dev.chrisbanes.haze.HazeState
+import com.android.purebilibili.feature.settings.rememberSettingsHomeConfiguration
 import top.yukonga.miuix.kmp.blur.Backdrop
-import com.android.purebilibili.core.ui.AppShapes
-import com.android.purebilibili.core.ui.ContainerLevel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 
@@ -104,33 +106,44 @@ internal fun resolveBottomInputBarPlaceholderTextColor(
     } ?: onSurfaceColor
 }
 
-/**
- * Floating liquid-glass chrome for the detail comment/action bar is gated only by the
- * global "安卓原生液态玻璃" reuse master switch (option 1).
- */
+/** The caller supplies the effective glass setting for this comment entry. */
 internal fun shouldUseFloatingLiquidBottomInputBar(
     androidNativeLiquidGlassEnabled: Boolean
 ): Boolean = resolveGlobalLiquidGlassReuseEnabled(androidNativeLiquidGlassEnabled)
 
-/** The comment bar follows the bottom-bar blur preference when liquid glass is not active. */
-internal fun shouldUseFrostedBottomInputBar(
-    bottomBarBlurEnabled: Boolean,
-    floatingLiquidGlass: Boolean,
-    hasHazeState: Boolean
-): Boolean =
-    bottomBarBlurEnabled &&
-        !floatingLiquidGlass &&
-        hasHazeState
+@Composable
+internal fun rememberVideoCommentBarGlassEnabled(): Boolean {
+    val context = LocalContext.current
+    val homeSettings by remember(context) { SettingsManager.getHomeSettings(context) }
+        .collectAsStateWithLifecycle(initialValue = HomeSettings())
+    return shouldUseFloatingLiquidBottomInputBar(homeSettings.commentBarGlassEnabled)
+}
+
+private val CommentReplyButtonMargin = AppSpacingTokens.Large
+private val CommentReplyButtonMaxHeight = 60.dp
+
+@Composable
+private fun commentReplyButtonInsets(): WindowInsets =
+    WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+
+@Composable
+internal fun commentReplyButtonBottomInset(): Dp =
+    commentReplyButtonInsets().asPaddingValues().calculateBottomPadding()
 
 internal fun resolveBottomInputBarContentBottomPadding(
     showBar: Boolean,
     floatingLiquidGlass: Boolean,
-    showActionButtonsFallback: Boolean
+    showActionButtonsFallback: Boolean,
+    replyButtonBottomInset: Dp = 0.dp,
 ): Dp {
     if (!showBar) {
         return if (showActionButtonsFallback) 84.dp else 12.dp
     }
-    return if (floatingLiquidGlass) 112.dp else 96.dp
+    return if (floatingLiquidGlass) {
+        112.dp
+    } else {
+        CommentReplyButtonMaxHeight + CommentReplyButtonMargin + AppSpacingTokens.Small + replyButtonBottomInset
+    }
 }
 
 internal const val BOTTOM_INPUT_BAR_ACTIONS_MIN_WIDTH_DP = 380
@@ -139,6 +152,10 @@ internal fun shouldShowBottomInputBarActionButtons(
     showActionButtons: Boolean,
     availableWidthDp: Int
 ): Boolean = showActionButtons && availableWidthDp >= BOTTOM_INPUT_BAR_ACTIONS_MIN_WIDTH_DP
+
+private const val COMMENT_DOCK_REPLY_WEIGHT = 0.9f
+private const val COMMENT_DOCK_ACTIONS_WEIGHT = 1.1f
+private val CommentDockGap = AppSpacingTokens.Small
 
 @Composable
 internal fun rememberCommentBarScrollVisible(
@@ -182,8 +199,9 @@ internal fun rememberCommentBarScrollVisible(
 }
 
 @Composable
-fun BottomInputBar(
+internal fun BottomInputBar(
     modifier: Modifier = Modifier,
+    floatingLiquidGlass: Boolean,
     isLiked: Boolean,
     likeStatusKnown: Boolean,
     isFavorited: Boolean,
@@ -195,29 +213,49 @@ fun BottomInputBar(
     onShareClick: () -> Unit,
     onCommentClick: () -> Unit,
     backdrop: Backdrop? = null,
-    hazeState: HazeState? = null,
     isScrollInProgressProvider: () -> Boolean = { false },
     scrollPositionProvider: () -> Pair<Int, Int>? = { null },
     showActionButtons: Boolean = true,
 ) {
     val context = LocalContext.current
-    val homeSettings by SettingsManager
-        .getHomeSettings(context)
-        .collectAsStateWithLifecycle(initialValue = HomeSettings())
     val appNavigationSettings by SettingsManager
         .getAppNavigationSettings(context)
         .collectAsStateWithLifecycle(initialValue = AppNavigationSettings())
     val autoHideOnScroll = appNavigationSettings.bottomBarVisibilityMode ==
         SettingsManager.BottomBarVisibilityMode.SCROLL_HIDE
     val isVisible = rememberCommentBarScrollVisible(autoHideOnScroll, scrollPositionProvider = scrollPositionProvider)
-    val floatingLiquidGlass = shouldUseFloatingLiquidBottomInputBar(
-        androidNativeLiquidGlassEnabled = homeSettings.commentBarGlassEnabled
-    )
-    val frostedBottomBar = shouldUseFrostedBottomInputBar(
-        bottomBarBlurEnabled = homeSettings.isBottomBarBlurEnabled,
-        floatingLiquidGlass = floatingLiquidGlass,
-        hasHazeState = hazeState != null
-    )
+    if (!floatingLiquidGlass) {
+        val reduceMotion = LocalSystemReduceMotion.current
+        AnimatedVisibility(
+            visible = isVisible,
+            modifier = modifier.fillMaxWidth(),
+            enter = if (reduceMotion) EnterTransition.None else slideInVertically { it } + fadeIn(),
+            exit = if (reduceMotion) ExitTransition.None else slideOutVertically { it } + fadeOut(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(
+                        commentReplyButtonInsets().only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                    )
+                    .padding(end = CommentReplyButtonMargin, bottom = CommentReplyButtonMargin),
+                contentAlignment = Alignment.BottomEnd,
+            ) {
+                val themeConfig = LocalAppThemeConfig.current
+                CompositionLocalProvider(
+                    LocalAppThemeConfig provides themeConfig.copy(liquidGlassEnabled = false),
+                ) {
+                    AppFloatingActionButton(onClick = onCommentClick) {
+                        AppIcon(
+                            imageVector = Icons.AutoMirrored.Filled.Reply,
+                            contentDescription = "发评论",
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
 
     BoxWithConstraints(modifier = modifier) {
         val availableWidthDp = maxWidth.value.toInt()
@@ -225,117 +263,39 @@ fun BottomInputBar(
             showActionButtons = showActionButtons,
             availableWidthDp = availableWidthDp,
         )
-
-        AnimatedVisibility(
+        val compactOnScroll = effectiveShowActionButtons &&
+            appNavigationSettings.bottomBarVisibilityMode == SettingsManager.BottomBarVisibilityMode.ALWAYS_VISIBLE &&
+            rememberSettingsHomeConfiguration().linkedDockMergeOnScrollEnabled
+        val compact = if (compactOnScroll) {
+            !rememberCommentBarScrollVisible(true, scrollPositionProvider = scrollPositionProvider)
+        } else null
+        CommentDockVisibility(
             visible = isVisible,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
-            modifier = Modifier,
-        ) {
-            if (floatingLiquidGlass) {
-                FloatingLiquidBottomInputBar(
-                    modifier = Modifier,
-                    backdrop = backdrop,
-                    isLiked = isLiked,
-                    likeStatusKnown = likeStatusKnown,
-                    isFavorited = isFavorited,
-                    isCoined = isCoined,
-                    onLikeClick = onLikeClick,
-                    onFavoriteClick = onFavoriteClick,
-                    onFavoriteLongClick = onFavoriteLongClick,
-                    onCoinClick = onCoinClick,
-                    onShareClick = onShareClick,
-                    onCommentClick = onCommentClick,
-                    isScrollInProgressProvider = isScrollInProgressProvider,
-                    showActionButtons = effectiveShowActionButtons,
-                )
-            } else {
-                DockedSolidBottomInputBar(
-                    modifier = Modifier,
-                    hazeState = hazeState,
-                    frostedBottomBar = frostedBottomBar,
-                    isLiked = isLiked,
-                    likeStatusKnown = likeStatusKnown,
-                    isFavorited = isFavorited,
-                    isCoined = isCoined,
-                    onLikeClick = onLikeClick,
-                    onFavoriteClick = onFavoriteClick,
-                    onFavoriteLongClick = onFavoriteLongClick,
-                    onCoinClick = onCoinClick,
-                    onShareClick = onShareClick,
-                    onCommentClick = onCommentClick,
-                    showActionButtons = effectiveShowActionButtons,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DockedSolidBottomInputBar(
-    modifier: Modifier,
-    hazeState: HazeState?,
-    frostedBottomBar: Boolean,
-    isLiked: Boolean,
-    likeStatusKnown: Boolean,
-    isFavorited: Boolean,
-    isCoined: Boolean,
-    onLikeClick: () -> Unit,
-    onFavoriteClick: () -> Unit,
-    onFavoriteLongClick: () -> Unit = {},
-    onCoinClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onCommentClick: () -> Unit,
-    showActionButtons: Boolean = true,
-) {
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val bottomBarColor = resolveBottomBarSurfaceColor(
-        surfaceColor = surfaceColor,
-        blurEnabled = frostedBottomBar,
-        blurIntensity = currentUnifiedBlurIntensity()
-    )
-    val inputContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val inputTextColor = resolveBottomInputBarPlaceholderTextColor(
-        inputContainerColor = inputContainerColor,
-        onSurfaceColor = AppContentColors.primaryText(),
-        onSurfaceVariantColor = AppContentColors.secondaryText()
-    )
-
-    AppSurface(
-        color = bottomBarColor,
-        tonalElevation = if (frostedBottomBar) 0.dp else 8.dp,
-        shadowElevation = if (frostedBottomBar) 0.dp else 8.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (frostedBottomBar && hazeState != null) {
-                    Modifier.unifiedBlur(
-                        hazeState = hazeState,
-                        surfaceType = BlurSurfaceType.BOTTOM_BAR
-                    )
-                } else {
-                    Modifier
-                }
+            glassEnabled = true,
+            mergeOnExit = autoHideOnScroll && effectiveShowActionButtons,
+            compact = compact,
+        ) { barModifier, mergeProgress, interactionsEnabled, actionsEnabled ->
+            FloatingLiquidBottomInputBar(
+                modifier = barModifier,
+                backdrop = backdrop,
+                isLiked = isLiked,
+                likeStatusKnown = likeStatusKnown,
+                isFavorited = isFavorited,
+                isCoined = isCoined,
+                onLikeClick = onLikeClick,
+                onFavoriteClick = onFavoriteClick,
+                onFavoriteLongClick = onFavoriteLongClick,
+                onCoinClick = onCoinClick,
+                onShareClick = onShareClick,
+                onCommentClick = onCommentClick,
+                isScrollInProgressProvider = isScrollInProgressProvider,
+                showActionButtons = effectiveShowActionButtons,
+                mergeProgress = mergeProgress,
+                mergeTowardStart = compactOnScroll,
+                interactionsEnabled = interactionsEnabled,
+                actionsEnabled = actionsEnabled,
             )
-    ) {
-        BottomInputBarContentRow(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
-            inputContainerColor = inputContainerColor,
-            inputTextColor = inputTextColor,
-            isLiked = isLiked,
-                    likeStatusKnown = likeStatusKnown,
-            isFavorited = isFavorited,
-            isCoined = isCoined,
-            onLikeClick = onLikeClick,
-            onFavoriteClick = onFavoriteClick,
-            onFavoriteLongClick = onFavoriteLongClick,
-            onCoinClick = onCoinClick,
-            onShareClick = onShareClick,
-            onCommentClick = onCommentClick,
-            showActionButtons = showActionButtons,
-        )
+        }
     }
 }
 
@@ -387,6 +347,10 @@ private fun FloatingLiquidBottomInputBar(
     onCommentClick: () -> Unit,
     isScrollInProgressProvider: () -> Boolean,
     showActionButtons: Boolean = true,
+    mergeProgress: (() -> Float)?,
+    mergeTowardStart: Boolean,
+    interactionsEnabled: Boolean,
+    actionsEnabled: Boolean,
 ) {
     com.android.purebilibili.core.ui.components.ProvideAppElasticFeedback {
         val shellShape = resolveSharedBottomBarCapsuleShape()
@@ -399,6 +363,8 @@ private fun FloatingLiquidBottomInputBar(
             .asPaddingValues()
             .calculateBottomPadding()
         val bottomInset = 12.dp + navigationBarBottomPadding
+        val (replyMotion, actionMotion) =
+            rememberCommentDockCapsuleModifiers(mergeProgress, CommentDockGap, mergeTowardStart)
 
         Box(
             modifier = modifier.fillMaxWidth(),
@@ -412,28 +378,26 @@ private fun FloatingLiquidBottomInputBar(
                     .padding(bottom = bottomInset)
                     .widthIn(max = if (showActionButtons) 360.dp else 420.dp)
                     .fillMaxWidth(),
-                horizontalArrangement = if (showActionButtons) Arrangement.spacedBy(8.dp) else Arrangement.Center,
+                horizontalArrangement = if (showActionButtons) Arrangement.spacedBy(CommentDockGap) else Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 黑虾线防回归：左右是两个视觉上独立的胶囊，必须分别渲染，不能合成长壳；
-                // 两边都保留 lens，并按 44dp 实际高度缩放折射。直接关 lens 会损失液态玻璃，
-                // 使用满强度 64dp 几何则会让上下 refraction 在短胶囊中线相撞。
+                // 两枚胶囊各自保留按 44dp 高度缩放的透镜。融合时操作胶囊把轮廓交给回复胶囊。
                 BottomBarMatchedReusableLiquidDock(
                     shape = shellShape,
                     // Wrap the whole shell, not just its clickable content.
                     modifier = (if (showActionButtons) {
                         Modifier
-                            .weight(0.9f)
+                            .weight(COMMENT_DOCK_REPLY_WEIGHT)
                             .height(44.dp)
                     } else {
                         Modifier
                             .fillMaxWidth()
                             .height(44.dp)
-                    }),
+                    }).then(replyMotion),
                     backdrop = backdrop,
                     reuseEnabled = true,
                     materialEnabled = true,
-                    elasticFeedbackEnabled = true,
+                    elasticFeedbackEnabled = interactionsEnabled,
                     drawShellLens = true,
                     shellLensIntensity = resolveFloatingDockGeometryScale(44f),
                     isScrollInProgressProvider = isScrollInProgressProvider,
@@ -445,7 +409,7 @@ private fun FloatingLiquidBottomInputBar(
                         textStyle = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier
                             .fillMaxSize()
-                            .appActionClickable(role = Role.Button) { onCommentClick() }
+                            .appActionClickable(enabled = interactionsEnabled, role = Role.Button) { onCommentClick() }
                             .padding(horizontal = if (showActionButtons) 12.dp else 16.dp),
                     )
                 }
@@ -454,12 +418,15 @@ private fun FloatingLiquidBottomInputBar(
                     BottomBarMatchedReusableLiquidDock(
                         shape = shellShape,
                         modifier = Modifier
-                            .weight(1.1f)
-                            .height(44.dp),
+                            .weight(COMMENT_DOCK_ACTIONS_WEIGHT)
+                            .height(44.dp)
+                            .then(actionMotion)
+                            .commentDockActionSemantics(actionsEnabled),
+                        shellModifier = Modifier.commentDockActionShellFade(mergeProgress, mergeTowardStart),
                         backdrop = backdrop,
                         reuseEnabled = true,
                         materialEnabled = true,
-                        elasticFeedbackEnabled = true,
+                        elasticFeedbackEnabled = actionsEnabled,
                         drawShellLens = true,
                         shellLensIntensity = resolveFloatingDockGeometryScale(44f),
                         isScrollInProgressProvider = isScrollInProgressProvider,
@@ -472,13 +439,15 @@ private fun FloatingLiquidBottomInputBar(
                             iconSize = 19.dp,
                             spreadItems = true,
                             elasticFeedbackEnabled = false,
+                            interactionsEnabled = actionsEnabled,
+                            mergeProgress = mergeProgress,
                             favoriteIcon = rememberAppBookmarkIcon(),
                             coinIcon = rememberAppCoinIcon(),
                             likeIcon = rememberAppLikeIcon(),
                             likeFilledIcon = rememberAppLikeFilledIcon(),
                             shareIcon = rememberAppShareIcon(),
                             isLiked = isLiked,
-                    likeStatusKnown = likeStatusKnown,
+                            likeStatusKnown = likeStatusKnown,
                             isFavorited = isFavorited,
                             isCoined = isCoined,
                             onLikeClick = onLikeClick,
@@ -495,77 +464,6 @@ private fun FloatingLiquidBottomInputBar(
 }
 
 @Composable
-private fun BottomInputBarContentRow(
-    modifier: Modifier,
-    inputContainerColor: Color,
-    inputTextColor: Color,
-    isLiked: Boolean,
-    likeStatusKnown: Boolean,
-    isFavorited: Boolean,
-    isCoined: Boolean,
-    onLikeClick: () -> Unit,
-    onFavoriteClick: () -> Unit,
-    onFavoriteLongClick: () -> Unit = {},
-    onCoinClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onCommentClick: () -> Unit,
-    showActionButtons: Boolean = true,
-) {
-    com.android.purebilibili.core.ui.components.ProvideAppElasticFeedback {
-        val favoriteIcon = rememberAppBookmarkIcon()
-        val coinIcon = rememberAppCoinIcon()
-        val likeIcon = rememberAppLikeIcon()
-        val likeFilledIcon = rememberAppLikeFilledIcon()
-        val shareIcon = rememberAppShareIcon()
-
-        Row(
-            modifier = modifier,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .appElasticPress()
-                    .clip(AppShapes.container(ContainerLevel.Card))
-                    .background(inputContainerColor)
-                    .appActionClickable(role = Role.Button) { onCommentClick() }
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                CommentEntryBarContent(
-                    textColor = inputTextColor,
-                    iconSize = 18.dp,
-                    iconSpacing = 8.dp,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                )
-            }
-
-            if (showActionButtons) {
-                Spacer(modifier = Modifier.width(8.dp))
-
-                BottomInputBarActionButtons(
-                    favoriteIcon = favoriteIcon,
-                    coinIcon = coinIcon,
-                    likeIcon = likeIcon,
-                    likeFilledIcon = likeFilledIcon,
-                    shareIcon = shareIcon,
-                    isLiked = isLiked,
-                    likeStatusKnown = likeStatusKnown,
-                    isFavorited = isFavorited,
-                    isCoined = isCoined,
-                    onLikeClick = onLikeClick,
-                    onFavoriteClick = onFavoriteClick,
-                    onFavoriteLongClick = onFavoriteLongClick,
-                    onCoinClick = onCoinClick,
-                    onShareClick = onShareClick
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun BottomInputBarActionButtons(
     modifier: Modifier = Modifier,
     itemSize: Dp = 48.dp,
@@ -573,6 +471,8 @@ private fun BottomInputBarActionButtons(
     itemSpacing: Dp = 4.dp,
     spreadItems: Boolean = false,
     elasticFeedbackEnabled: Boolean = true,
+    interactionsEnabled: Boolean,
+    mergeProgress: (() -> Float)?,
     favoriteIcon: ImageVector,
     coinIcon: ImageVector,
     likeIcon: ImageVector,
@@ -598,43 +498,54 @@ private fun BottomInputBarActionButtons(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconActionButton(
+            modifier = Modifier.commentDockActionFade(mergeProgress, index = 0),
             icon = if (likeStatusKnown && isLiked) likeFilledIcon else likeIcon,
             label = if (likeStatusKnown) "点赞" else "点赞状态待确认",
             tint = if (likeStatusKnown && isLiked) AppContentColors.accent() else AppContentColors.primaryText(),
             onClick = onLikeClick,
             itemSize = itemSize,
+            enabled = interactionsEnabled,
             elasticFeedbackEnabled = elasticFeedbackEnabled,
             iconSize = iconSize,
             showLabel = false
         )
         IconActionButton(
+            modifier = Modifier.commentDockActionFade(mergeProgress, index = 1),
             icon = coinIcon,
             label = "投币",
             tint = if (isCoined) AppContentColors.accent() else AppContentColors.primaryText(),
             onClick = onCoinClick,
             itemSize = itemSize,
+            enabled = interactionsEnabled,
             elasticFeedbackEnabled = elasticFeedbackEnabled,
             iconSize = iconSize,
             showLabel = false
         )
         IconActionButton(
+            modifier = Modifier.commentDockActionFade(mergeProgress, index = 2),
             icon = favoriteIcon,
             label = "收藏",
             tint = if (isFavorited) AppContentColors.accent() else AppContentColors.primaryText(),
             onClick = onFavoriteClick,
             onLongClick = onFavoriteLongClick,
             itemSize = itemSize,
+            enabled = interactionsEnabled,
             elasticFeedbackEnabled = elasticFeedbackEnabled,
             iconSize = iconSize,
             showLabel = false
         )
-        com.android.purebilibili.feature.video.share.VideoShareActionAnchor(onShareClick) { anchoredShare ->
+        com.android.purebilibili.feature.video.share.VideoShareActionAnchor(
+            onClick = onShareClick,
+            enabled = interactionsEnabled,
+        ) { anchoredShare ->
             IconActionButton(
+                modifier = Modifier.commentDockActionFade(mergeProgress, index = 3),
                 icon = shareIcon,
                 label = "分享",
                 tint = AppContentColors.primaryText(),
                 onClick = anchoredShare,
                 itemSize = itemSize,
+                enabled = interactionsEnabled,
                 elasticFeedbackEnabled = elasticFeedbackEnabled,
                 iconSize = iconSize,
                 showLabel = false
@@ -652,6 +563,7 @@ private fun IconActionButton(
     onClick: () -> Unit,
     itemSize: Dp,
     iconSize: Dp,
+    modifier: Modifier = Modifier,
     showLabel: Boolean = false,
     elasticFeedbackEnabled: Boolean = true,
     enabled: Boolean = true,
@@ -661,7 +573,7 @@ private fun IconActionButton(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier
+            modifier = modifier
                 .sizeIn(minWidth = itemSize, minHeight = itemSize)
                 .appElasticPress(
                     enabled = elasticFeedbackEnabled && enabled,
