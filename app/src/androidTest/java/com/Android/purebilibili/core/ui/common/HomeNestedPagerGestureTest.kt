@@ -21,16 +21,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.components.AppHorizontalPager
+import com.android.purebilibili.feature.home.homeNativePagerDrawerGesture
+import com.android.purebilibili.feature.home.HomeCategoryPager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -48,27 +52,49 @@ class HomeNestedPagerGestureTest {
     @Test
     fun materialCarouselKeepsTouchWhenHomePagerYields() = checkNestedPaging(AppUiStyle.MATERIAL3)
 
-    private fun checkNestedPaging(style: AppUiStyle) {
+    @Test
+    fun nativePagerLeavesTheCarouselAndVerticalFeedInControlOfTheirGestures() =
+        checkNestedPaging(AppUiStyle.MATERIAL3, nativeHome = true)
+
+    @Test
+    fun nativePagerKeepsMiuixCarouselGestures() = checkNestedPaging(AppUiStyle.MIUIX, nativeHome = true)
+
+    private fun checkNestedPaging(style: AppUiStyle, nativeHome: Boolean = false) {
         lateinit var home: PagerState
         lateinit var hero: PagerState
         lateinit var feed: LazyListState
         var touchSlop = 0f
+        var shortFlingDistance = 0f
         var clicks = 0
+        var drawerOpens = 0
         rule.setContent {
             CompositionLocalProvider(LocalAppUiStyle provides style) {
                 home = rememberPagerState { 2 }
                 hero = rememberPagerState { 3 }
                 feed = rememberLazyListState(initialFirstVisibleItemIndex = 20)
                 touchSlop = LocalViewConfiguration.current.touchSlop
+                shortFlingDistance = touchSlop * HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER +
+                    with(LocalDensity.current) { 10.dp.toPx() }
                 val heroPointerActive = remember { mutableStateOf(false) }
-                AppHorizontalPager(
-                    state = home,
-                    userScrollEnabled = false,
-                    modifier = Modifier.fillMaxSize().verticalPriorityHorizontalPagerSwipe(
+                val gesture = if (nativeHome) {
+                    Modifier.homeNativePagerDrawerGesture(
+                        canStart = { home.settledPage == 0 && !home.isScrollInProgress },
+                        isAtStart = { !home.canScrollBackward },
+                        shouldYield = { heroPointerActive.value },
+                        onOpen = { drawerOpens++ },
+                    )
+                } else {
+                    Modifier.verticalPriorityHorizontalPagerSwipe(
                         state = home,
                         horizontalLockSlopMultiplier = HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER,
                         shouldYield = { heroPointerActive.value },
-                    ),
+                    )
+                }
+                HomeCategoryPager(
+                    state = home,
+                    userScrollEnabled = nativeHome,
+                    useNativeGestures = nativeHome,
+                    modifier = Modifier.fillMaxSize().then(gesture),
                 ) { page ->
                     if (page == 0) {
                         Column(Modifier.fillMaxSize()) {
@@ -122,7 +148,6 @@ class HomeNestedPagerGestureTest {
             assertEquals(1, clicks)
         }
 
-        // A brief horizontal start crosses native touch slop before the gesture turns downward.
         rule.onNodeWithTag("feed").performTouchInput {
             val start = Offset(width * 0.75f, height * 0.2f)
             down(start)
@@ -135,6 +160,27 @@ class HomeNestedPagerGestureTest {
             assertTrue(feed.firstVisibleItemIndex < 20)
             assertEquals(0, home.settledPage)
             assertEquals(1, clicks)
+            assertEquals(0, drawerOpens)
+        }
+
+        if (nativeHome) {
+            rule.onNodeWithTag("feed").performTouchInput {
+                val start = center
+                down(start)
+                for (step in 1..4) {
+                    moveTo(start + Offset(shortFlingDistance * step / 4, 0f), delayMillis = 8)
+                }
+                up()
+            }
+            rule.runOnIdle {
+                assertEquals(1, drawerOpens)
+                assertEquals(0, home.settledPage)
+            }
+            rule.onNodeWithTag("feed").performTouchInput { swipeRight() }
+            rule.runOnIdle {
+                assertEquals(2, drawerOpens)
+                assertEquals(0, home.settledPage)
+            }
         }
 
         // Outside the carousel, the home categories must still accept horizontal swipes.

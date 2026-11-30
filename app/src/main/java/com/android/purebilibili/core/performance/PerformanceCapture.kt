@@ -29,7 +29,7 @@ internal const val PERFORMANCE_CAPTURE_SETTING_ID = "diagnostics.performance_cap
 internal const val PERFORMANCE_CAPTURE_TITLE = "性能专项测试"
 internal const val PERFORMANCE_CAPTURE_SECTION = "performance_diagnostics"
 internal const val PERFORMANCE_CAPTURE_SECTION_TITLE = "性能排查"
-private const val PERFORMANCE_MEASUREMENT_NOTES = "offsetMs 相对 startedMonotonicNs，使用不含深度休眠的单调时钟；elapsedMs 包含休眠。API31+ 硬件窗口的 frames 与 hwui 同源，按原始 intended-vsync 去重；其他窗口的 UI 统计使用 JankStats。UI 卡顿采用截止时间两倍启发式，API31 以下沿用 JankStats 判定；≥100ms 长帧独立计数，不受截止时间放宽影响。uiFrameSource 标记每窗来源，duplicateHwuiCallbacks 记录重复回调。原始帧的 activeSignals 未采集时为 null。面板刷新率不代表应用提交帧率。百分位为 1ms 桶上界，501 表示超过 500ms。CPU 以单核 100% 计。资源约每 5 秒采样，恢复前台时重置区间。前台窗口分别记录，最多 32 个窗口，每窗保留最近 40 次转场。窗口恢复到首个 UI 帧记录应用生命周期响应时间。转场 startReason、outcome 和 completeMotionBoundaries 标记观察边界；转场时长包含手势停留，不等于页面加载耗时。导航排行只覆盖每窗保留的最近 40 次转场。滚动尾段为最后位移后的 120ms。GPU 和帧截止指标由 API31+ 系统提供，缺失项为 null。droppedMetricCallbacks 记录采集回调丢失数。检查点按采样周期保存。播放器解码、缓冲和媒体丢帧不在采集范围内。"
+private const val PERFORMANCE_MEASUREMENT_NOTES = "offsetMs 相对 startedMonotonicNs，使用不含深度休眠的单调时钟；elapsedMs 包含休眠。API31+ 硬件窗口的 frames 与 hwui 同源，按原始 intended-vsync 去重；其他窗口的 UI 统计使用 JankStats。UI 卡顿采用截止时间两倍启发式，API31 以下沿用 JankStats 判定；≥100ms 长帧独立计数，不受截止时间放宽影响。uiFrameSource 标记每窗来源，duplicateHwuiCallbacks 记录重复回调。慢帧的 activeSignals 记录与帧时间区间相交的操作。homeInteractionFrames 汇总首页各操作的 UI 帧，同一帧可以计入多个操作。面板刷新率不代表应用提交帧率。百分位为 1ms 桶上界，501 表示超过 500ms。CPU 以单核 100% 计。资源约每 5 秒采样，恢复前台时重置区间。前台窗口分别记录，最多 32 个窗口，每窗保留最近 40 次转场。窗口恢复到首个 UI 帧记录应用生命周期响应时间。转场 startReason、outcome 和 completeMotionBoundaries 标记观察边界；转场时长包含手势停留，不等于页面加载耗时。导航排行只覆盖每窗保留的最近 40 次转场。滚动尾段为最后位移后的 120ms。GPU 和帧截止指标由 API31+ 系统提供，缺失项为 null。droppedMetricCallbacks 记录采集回调丢失数。检查点按采样周期保存。播放器解码、缓冲和媒体丢帧不在采集范围内。"
 private const val PERFORMANCE_COVERAGE_NOTE = "页面排序包含停留、滚动和切换，优先按 ≥100ms 长帧数排序；sceneRanking 保留各操作独立分布，navigationRanking 保留单次转场。pageAtEnd 和 windowIdAtEnd 仅记录采样结束时的位置。"
 private const val MAX_CAPTURE_MS = 15 * 60 * 1000L
 private val HWUI_UI_METRIC_IDS = intArrayOf(
@@ -73,6 +73,8 @@ internal object PerformanceCapture {
         var pendingHandoff: WindowHandoff? = null
     }
     private val registeredWindows = java.util.IdentityHashMap<Any, WindowState>()
+    private val mutableInteractionTimelines = MutableStateFlow<Map<Any, PerformanceSceneTimeline>>(emptyMap())
+    val interactionTimelines = mutableInteractionTimelines.asStateFlow()
     private var nextWindowId = 0
     private var resumeOrder = 0L
     private val samplingOwner = MutableStateFlow<Any?>(null)
@@ -137,6 +139,7 @@ internal object PerformanceCapture {
         val handoffs = ArrayDeque<WindowHandoff>()
         var lastForeground: Pair<Int, String>? = null
         val scenes = linkedMapOf<String, PerformanceFrameSummary>()
+        val homeInteractionFrames = linkedMapOf<PerformanceHomeSignal, PerformanceFrameSummary>()
         val hwui = PerformanceHwuiSummary()
         val hwuiScenes = linkedMapOf<String, PerformanceHwuiSummary>()
         val slowHwuiFrames = JSONArray()
@@ -171,6 +174,7 @@ internal object PerformanceCapture {
     @Synchronized
     fun unregisterWindow(owner: Any) {
         val state = registeredWindows.remove(owner) ?: return
+        mutableInteractionTimelines.update { it - owner }
         session?.windows?.get(state.id)?.let {
             it.navigation.finish(System.nanoTime(), "window_destroyed")
             it.pendingHandoff?.outcome = "window_destroyed_before_ui_frame"
@@ -179,6 +183,14 @@ internal object PerformanceCapture {
         }
         selectSampler()
         if (registeredWindows.values.none { it.resumed }) session?.let(::closeForeground)
+    }
+
+    private fun publishInteractionTimelines(current: Session) {
+        mutableInteractionTimelines.value = buildMap {
+            for ((owner, state) in registeredWindows) {
+                if (state.resumed) current.windows[state.id]?.let { put(owner, it.timeline) }
+            }
+        }
     }
 
     private fun pageName(route: String?) = route?.substringBefore('/')?.substringBefore('?') ?: "unknown"
@@ -229,14 +241,18 @@ internal object PerformanceCapture {
         }
         if (frame.frameStartNanos < current.startedNanoTime) return
         if (!captured.fallbackUiIdentity.accept(frame.frameStartNanos)) return
-        recordUiFrame(current, captured, frame.frameStartNanos, frame.frameDurationUiNanos, frame.isJank,
-            frame.states.map { it.key }.filter { it in diagnosticSignalKeys })
+        val startNs = frame.frameStartNanos
+        val durationNs = frame.frameDurationUiNanos
+        val scene = captured.timeline.sceneAt(startNs, startNs + durationNs)
+        recordUiFrame(current, captured, startNs, durationNs, frame.isJank, scene) {
+            frame.states.map { it.key }.filter { it in diagnosticSignalKeys }
+        }
     }
 
-    private fun recordUiFrame(current: Session, captured: CapturedWindow, startNs: Long, durationNs: Long,
-        isJank: Boolean, activeSignals: List<String>? = null,
+    private inline fun recordUiFrame(
+        current: Session, captured: CapturedWindow, startNs: Long, durationNs: Long,
+        isJank: Boolean, scene: PerformanceScene, extraSignals: () -> List<String> = { emptyList() },
     ) {
-        val scene = captured.timeline.sceneAt(startNs, startNs + durationNs)
         val windowSceneKey = "${captured.id}/${scene.key}"
         val sceneKey = if (windowSceneKey in current.scenes || current.scenes.size < 64) windowSceneKey else "other"
         captured.pendingHandoff?.takeIf { startNs >= it.resumedNs }?.let {
@@ -252,17 +268,19 @@ internal object PerformanceCapture {
         val pageKey = if (windowPage in current.pages || current.pages.size < 48) windowPage else "other"
         current.pages.getOrPut(pageKey) { PerformanceFrameSummary() }
             .add(durationNs, isJank)
+        for (signal in scene.homeSignals) {
+            current.homeInteractionFrames.getOrPut(signal) { PerformanceFrameSummary() }.add(durationNs, isJank)
+        }
         if (durationNs >= 100_000_000L) {
             if (current.slowFrames.length() == 100) current.slowFrames.remove(0)
             current.slowFrames.put(JSONObject().put("offsetMs", (startNs - current.startedNanoTime) / 1_000_000.0)
                 .put("windowId", captured.id).put("page", scene.page).put("interaction", scene.interaction).put("uiDurationMs", durationNs / 1_000_000.0)
-                .put("activeSignals", activeSignals?.let(::JSONArray) ?: JSONObject.NULL))
+                .put("activeSignals", JSONArray(scene.homeSignals.map { it.reportKey } + extraSignals())))
         }
     }
 
-    @Synchronized
-    fun onScroll(owner: Any) {
-        recordingWindow(owner)?.timeline?.scroll(System.nanoTime())
+    fun onScroll(owner: Any, vertical: Boolean = false) {
+        interactionTimelines.value[owner]?.scroll(System.nanoTime(), vertical)
     }
 
     @Synchronized
@@ -305,7 +323,7 @@ internal object PerformanceCapture {
         val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
         val deadline = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.DEADLINE) else -1L
         if (Build.VERSION.SDK_INT >= 31) {
-            recordUiFrame(current, captured, startNs, uiDuration, isPerformanceUiJank(uiDuration, deadline))
+            recordUiFrame(current, captured, startNs, uiDuration, isPerformanceUiJank(uiDuration, deadline), scene)
         }
         val gpuDuration = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) else -1L
         captured.navigation.hwuiFrame(startNs, startNs + uiDuration, total, metrics.getMetric(FrameMetrics.DRAW_DURATION), gpuDuration, deadline, droppedCallbacks)
@@ -314,6 +332,7 @@ internal object PerformanceCapture {
             current.slowHwuiFrames.put(JSONObject()
                 .put("offsetMs", (startNs - current.startedNanoTime) / 1_000_000.0)
                 .put("intendedVsyncNs", startNs).put("windowId", captured.id).put("page", scene.page).put("interaction", scene.interaction)
+                .put("activeSignals", JSONArray(scene.homeSignals.map { it.reportKey }))
                 .put("deadlineMs", if (deadline < 0) JSONObject.NULL else deadline / 1_000_000.0)
                 .put("stagesMs", JSONObject().apply {
                     for ((name, metric) in PerformanceHwuiSummary.BASE_STAGES) {
@@ -337,13 +356,15 @@ internal object PerformanceCapture {
                 .put("liquidGlass", com.android.purebilibili.core.store.SettingsManager.getLiquidGlassEnabled(context).first())
         }
         synchronized(this) {
-            session = Session(environment).apply {
+            val current = Session(environment).apply {
                 registeredWindows.values.forEach { addWindow(this, it) }
                 registeredWindows.values.filter { it.resumed }.maxByOrNull { it.lastResumeOrder }?.let {
                     lastForeground = it.id to it.page
                     foregroundSinceMs = SystemClock.elapsedRealtime()
                 }
             }
+            session = current
+            publishInteractionTimelines(current)
             mutableStatus.value = PerformanceCaptureStatus(true, "正在采集；请正常使用并复现问题，最长 15 分钟")
         }
         checkpoint(context)
@@ -384,6 +405,7 @@ internal object PerformanceCapture {
         current.stopReason = reason
         current.stoppedElapsedMs = SystemClock.elapsedRealtime()
         current.stoppedNanoTime = System.nanoTime()
+        mutableInteractionTimelines.value = emptyMap()
         mutableStatus.value = PerformanceCaptureStatus(false,
             "采集已结束：${current.windows.size} 个窗口，${current.windows.values.sumOf { it.navigation.observedMotions }} 次转场，${current.total.frames} 帧；可分享报告")
     }
@@ -414,6 +436,7 @@ internal object PerformanceCapture {
             }
         }
         session?.takeIf { status.value.recording }?.let {
+            publishInteractionTimelines(it)
             if (registeredWindows.values.any { state -> state.resumed }) {
                 if (it.foregroundSinceMs == null) it.foregroundSinceMs = SystemClock.elapsedRealtime()
             } else closeForeground(it)
@@ -572,6 +595,7 @@ internal object PerformanceCapture {
         val total = current.total.snapshot()
         val pages = current.pages.mapValues { it.value.snapshot() }
         val scenes = current.scenes.mapValues { it.value.snapshot() }
+        val homeInteractionFrames = current.homeInteractionFrames.mapValues { it.value.snapshot() }
         val hwui = current.hwui.snapshot()
         val hwuiScenes = current.hwuiScenes.mapValues { it.value.snapshot() }
         val navigationInputs = mutableListOf<PerformanceNavigationInsight>()
@@ -641,6 +665,9 @@ internal object PerformanceCapture {
                         JSONObject().put("windowId", it.windowId).put("page", it.page)
                             .put("interaction", it.interaction).put("ui", it.frames.json())
                     }))
+                    .put("homeInteractionFrames", JSONObject().apply {
+                        for ((signal, frames) in homeInteractionFrames) put(signal.reportKey, frames.json())
+                    })
                     .put("navigationRanking", JSONArray(navigationRanking.map {
                         it.record.json(startedNanoTime).put("windowId", it.windowId)
                     }))

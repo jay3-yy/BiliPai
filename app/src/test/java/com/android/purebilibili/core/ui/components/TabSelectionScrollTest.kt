@@ -52,6 +52,25 @@ class TabSelectionScrollTest {
     }
 
     @Test
+    fun `subpixel focus and clamped edges produce the same lazy scroll request`() {
+        val rail = TabRailGeometry(
+            viewportWidthPx = 240,
+            itemWidthPx = 80,
+            beforePaddingPx = 4,
+            afterPaddingPx = 4,
+            itemSpacingPx = 0,
+            itemCount = 6,
+        )
+
+        assertEquals(LazyTabRailTarget(0, 0), resolveLazyTabRailTarget(0.6f, 0, true, rail))
+        assertEquals(LazyTabRailTarget(2, 4), resolveLazyTabRailTarget(3.004f, 3, true, rail))
+        assertEquals(LazyTabRailTarget(2, 4), resolveLazyTabRailTarget(3f, 3, false, rail))
+        assertEquals(LazyTabRailTarget(2, 5), resolveLazyTabRailTarget(3.013f, 3, true, rail))
+        assertEquals(LazyTabRailTarget(3, 8), resolveLazyTabRailTarget(4.9f, 5, true, rail))
+        assertEquals(LazyTabRailTarget(3, 8), resolveLazyTabRailTarget(5f, 5, false, rail))
+    }
+
+    @Test
     fun `continuous indicator drag scrolls only after crossing a viewport edge`() {
         assertEquals(
             0f,

@@ -13,6 +13,7 @@ import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
 import com.android.purebilibili.core.ui.wallpaper.LocalGlobalWallpaperBackdropSource
 import com.android.purebilibili.core.ui.wallpaper.LocalGlobalWallpaperUri
 import android.os.SystemClock
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.MutableTransitionState
@@ -33,7 +34,6 @@ import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
 import com.android.purebilibili.core.ui.blur.rememberPagerChromeBackdropRecordingAllowed
 import com.android.purebilibili.core.ui.common.HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER
 import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSwipe
-import com.android.purebilibili.core.ui.components.AppHorizontalPager as HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -67,6 +67,9 @@ import com.android.purebilibili.feature.home.components.resolveHomeTopLinkedBott
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.luminance  //  状态栏亮度计算
 import androidx.compose.ui.unit.Dp
@@ -163,6 +166,9 @@ import com.android.purebilibili.core.ui.motion.AppMotionTokens
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import com.android.purebilibili.core.ui.performance.TrackJankStateFlag
 import com.android.purebilibili.core.ui.performance.TrackJankStateValue
+import com.android.purebilibili.core.performance.PerformanceHomeSignal
+import com.android.purebilibili.core.performance.TrackPerformanceHomeInteraction
+import com.android.purebilibili.BuildConfig
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -317,6 +323,14 @@ internal fun HomeScreen(
     val recommendOldContentRevealKey by viewModel.recommendOldContentRevealKey.collectAsStateWithLifecycle()
 // val pullRefreshState = rememberPullToRefreshState() // [Removed] Moved inside HorizontalPager
     val context = LocalContext.current
+    val benchmarkNativePager = if (BuildConfig.BUILD_TYPE.startsWith("benchmark")) {
+        val activity = LocalActivity.current
+        remember(activity) {
+            activity?.intent?.takeIf { it.hasExtra("benchmark.homeNativePager") }
+                ?.getBooleanExtra("benchmark.homeNativePager", false)
+        }
+    } else null
+    val useNativeHomePager = benchmarkNativePager == true
     val messageBadgeMode = remember(context) {
         com.android.purebilibili.core.store.MessageCenterPreferences.messageBadgeMode(context)
     }
@@ -580,6 +594,9 @@ internal fun HomeScreen(
         stateName = "home:pager_swipe",
         isActive = pagerState.isScrollInProgress
     )
+    TrackPerformanceHomeInteraction(PerformanceHomeSignal.TOP_PAGER) {
+        isTopLevelActive && pagerState.isScrollInProgress
+    }
     TrackJankStateValue(
         stateName = "home:current_category",
         stateValue = currentCategory.name
@@ -1508,9 +1525,20 @@ internal fun HomeScreen(
     // 刷新会话（下拉中、请求中、回弹中）由各页面上报，顶栏滚动连接据此不反向收起。
     // 每页注册自己的读取器；邻页预加载、刷新完成或销毁不覆盖当前页。
     val homeRefreshInteractionProviders = remember {
-        mutableMapOf<HomeTopTabEntry, () -> Boolean>()
+        mutableStateMapOf<HomeTopTabEntry, () -> Boolean>()
     }
     var subscriptionRefreshInteractionActive by remember { mutableStateOf(false) }
+    val homeRefreshInteractionActive = {
+        val entry = resolveHomeTopTabEntryOrNull(topTabEntries, pagerState.currentPage)
+        if (entry == HomeTopTabEntry.Subscriptions) {
+            subscriptionRefreshInteractionActive
+        } else {
+            homeRefreshInteractionProviders[entry]?.invoke() == true
+        }
+    }
+    TrackPerformanceHomeInteraction(PerformanceHomeSignal.FEED_REFRESH) {
+        isTopLevelActive && homeRefreshInteractionActive()
+    }
 
     val partitionListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val nestedScrollConnection = rememberHomeHeaderScrollConnection(
@@ -1543,14 +1571,7 @@ internal fun HomeScreen(
         subscriptionListState = subscriptionListState,
         partitionListState = partitionListState,
         revealLocked = headerScrollState.revealLocked,
-        refreshInteractionActiveProvider = {
-            val entry = resolveHomeTopTabEntryOrNull(topTabEntries, pagerState.currentPage)
-            if (entry == HomeTopTabEntry.Subscriptions) {
-                subscriptionRefreshInteractionActive
-            } else {
-                homeRefreshInteractionProviders[entry]?.invoke() == true
-            }
-        },
+        refreshInteractionActiveProvider = homeRefreshInteractionActive,
         headerOffsetProvider = headerOffsetProvider,
         globalScrollOffset = globalScrollOffset,
         onHeaderOffsetChanged = { offsetPx, shouldAnimate ->
@@ -1953,41 +1974,68 @@ internal fun HomeScreen(
                                 )
                             }
                         }
-                        HorizontalPager(
-                            state = pagerState,
-                            beyondViewportPageCount = 0,
-                            userScrollEnabled = false,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalPriorityHorizontalPagerSwipe(
-                                    state = pagerState,
-                                    enabled = homeTopPagerSwipeEnabled,
-                                    horizontalLockSlopMultiplier = HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER,
+                        val benchmarkPagerSemantics = if (benchmarkNativePager == null) Modifier else Modifier.semantics {
+                            testTagsAsResourceId = true
+                            val settledPage = pagerState.settledPage
+                            val entry = topTabEntries.getOrNull(settledPage)
+                            if (!pagerState.isScrollInProgress && entry != null &&
+                                displayedTabIndexFromState == settledPage && displayedTabEntryFromState == entry &&
+                                (entry !is HomeTopTabEntry.Category || currentCategory == entry.category)
+                            ) {
+                                val engine = if (useNativeHomePager) "native" else "custom"
+                                testTag = "home_pager_${engine}_${entry.id}"
+                            }
+                        }
+                        val canStartPagerDrawerSwipe = {
+                            shouldAllowHomeFirstTabSwipeToOpenDrawer(
+                                isSwipeDrawerEnabled = homeSettings.homeTopTabSwipeDrawerEnabled,
+                                isHomeDrawerAvailable = isHomeDrawerEnabled,
+                                hideTopTabs = effectiveHomeSettings.hideTopTabs,
+                                isTopLevelActive = isTopLevelActive,
+                                currentPage = pagerState.currentPage,
+                                isPagerScrollInProgress = pagerState.isScrollInProgress,
+                                isDrawerClosed = drawerState.currentValue == DrawerValue.Closed &&
+                                    drawerState.targetValue == DrawerValue.Closed,
+                                isSubscriptionArticleOpen = subscriptionArticleOpen,
+                            )
+                        }
+                        val openDrawerFromPager = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            openHomeDrawer()
+                        }
+                        val pagerGesture = if (useNativeHomePager) {
+                            if (homeSettings.homeTopTabSwipeDrawerEnabled && isHomeDrawerEnabled &&
+                                homeTopPagerSwipeEnabled && !effectiveHomeSettings.hideTopTabs
+                            ) {
+                                Modifier.homeNativePagerDrawerGesture(
+                                    canStart = canStartPagerDrawerSwipe,
+                                    isAtStart = {
+                                        pagerState.currentPage == 0 && !pagerState.canScrollBackward &&
+                                            drawerState.targetValue == DrawerValue.Closed
+                                    },
                                     shouldYield = shouldYieldHomePagerToHeroCarousel,
-                                    onEdgeBackwardSwipe = if (
-                                        shouldAllowHomeFirstTabSwipeToOpenDrawer(
-                                            isSwipeDrawerEnabled = homeSettings.homeTopTabSwipeDrawerEnabled,
-                                            isHomeDrawerAvailable = isHomeDrawerEnabled,
-                                            hideTopTabs = effectiveHomeSettings.hideTopTabs,
-                                            isTopLevelActive = isTopLevelActive,
-                                            currentPage = pagerState.currentPage,
-                                            isPagerScrollInProgress = pagerState.isScrollInProgress,
-                                            isDrawerClosed = drawerState.currentValue == DrawerValue.Closed &&
-                                                drawerState.targetValue == DrawerValue.Closed,
-                                            isSubscriptionArticleOpen = subscriptionArticleOpen,
-                                        )
-                                    ) {
-                                        {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            openHomeDrawer()
-                                        }
-                                    } else null,
-                                ),
+                                    onOpen = openDrawerFromPager,
+                                )
+                            } else Modifier
+                        } else {
+                            Modifier.verticalPriorityHorizontalPagerSwipe(
+                                state = pagerState,
+                                enabled = homeTopPagerSwipeEnabled,
+                                horizontalLockSlopMultiplier = HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER,
+                                shouldYield = shouldYieldHomePagerToHeroCarousel,
+                                onEdgeBackwardSwipe = openDrawerFromPager.takeIf { canStartPagerDrawerSwipe() },
+                            )
+                        }
+                        HomeCategoryPager(
+                            state = pagerState,
+                            userScrollEnabled = useNativeHomePager && homeTopPagerSwipeEnabled,
+                            useNativeGestures = useNativeHomePager,
+                            modifier = Modifier.fillMaxSize().then(benchmarkPagerSemantics).then(pagerGesture),
                             key = { index -> resolveHomeTopTabEntryKey(topTabEntries, index) }
                         ) { page ->
                         val pageWork = resolveHomePagerPageWork(
                             visible = rememberHomePagerPageVisible(pagerState, page),
-                            currentPage = pagerState.currentPage == page,
+                            currentPage = pagerState.settledPage == page,
                             pagerScrolling = pagerState.isScrollInProgress,
                             updatesAllowed = homeFeedUpdatesAllowed,
                             workAllowed = homeFeedWorkAllowed,
@@ -2385,7 +2433,6 @@ internal fun HomeScreen(
                                  ) {
                                      ModernErrorState(
                                          message = categoryError,
-                                         isVisible = pagerState.currentPage == page,
                                          onRetry = { viewModel.refresh(category) }
                                      )
                                  }
@@ -2463,6 +2510,8 @@ internal fun HomeScreen(
                                  HomeTodayWatchContentHost(viewModel, category, pageWork.collectUpdates) { todayWatch ->
                                      HomeCategoryPageContent(
                                          category = category,
+                                         benchmarkFeedAnchorEnabled = benchmarkNativePager != null &&
+                                             category == HomeCategory.RECOMMEND,
                                          showGuestLoginBanner = shouldShowHomeGuestLoginBanner(
                                              category = category,
                                              isUserLoggedIn = user.isLogin,

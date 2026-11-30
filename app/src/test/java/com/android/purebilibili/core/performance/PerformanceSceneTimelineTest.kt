@@ -40,4 +40,33 @@ class PerformanceSceneTimelineTest {
         assertEquals(PerformanceScene("settings", "transition"), timeline.sceneAt(110, 120))
         assertEquals(PerformanceScene("settings", "idle"), timeline.sceneAt(210, 220))
     }
+
+    @Test
+    fun `home pager is attributed without nested scroll and keeps its original frame boundary`() {
+        val timeline = PerformanceSceneTimeline(0, "home", false)
+        timeline.homeInteraction(PerformanceHomeSignal.TOP_PAGER, true, 10)
+        timeline.homeInteraction(PerformanceHomeSignal.TOP_PAGER, false, 20)
+        timeline.homeInteraction(PerformanceHomeSignal.TOP_PAGER, true, 30)
+
+        assertEquals(listOf(PerformanceHomeSignal.TOP_PAGER), timeline.sceneAt(5, 15).homeSignals)
+        assertEquals(emptyList(), timeline.sceneAt(21, 29).homeSignals)
+        assertEquals(listOf(PerformanceHomeSignal.TOP_PAGER), timeline.sceneAt(31, 40).homeSignals)
+    }
+
+    @Test
+    fun `refresh and vertical scrolling can overlap while non-home scrolls never add home tags`() {
+        val timeline = PerformanceSceneTimeline(0, "settings", false)
+        timeline.scroll(10_000_000, vertical = true)
+        timeline.boundary(20_000_000, "home", false)
+        timeline.homeInteraction(PerformanceHomeSignal.FEED_REFRESH, true, 25_000_000)
+        assertEquals(listOf(PerformanceHomeSignal.FEED_REFRESH), timeline.sceneAt(30_000_000, 35_000_000).homeSignals)
+
+        timeline.scroll(40_000_000, vertical = true)
+        timeline.homeInteraction(PerformanceHomeSignal.FEED_REFRESH, false, 50_000_000)
+        assertEquals(
+            listOf(PerformanceHomeSignal.VERTICAL_SCROLL, PerformanceHomeSignal.FEED_REFRESH),
+            timeline.sceneAt(40_000_000, 55_000_000).homeSignals,
+        )
+        assertEquals(listOf(PerformanceHomeSignal.VERTICAL_SCROLL), timeline.sceneAt(51_000_000, 55_000_000).homeSignals)
+    }
 }

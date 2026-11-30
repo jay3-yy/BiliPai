@@ -71,6 +71,7 @@ import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.rememberVisualWorkActive
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick as semanticClick
 import androidx.compose.ui.semantics.selected
@@ -241,6 +242,7 @@ internal fun shouldShowHomeGuestLoginBanner(
 internal fun HomeCategoryPageContent(
     category: HomeCategory,
     categoryState: CategoryContent,
+    benchmarkFeedAnchorEnabled: Boolean = false,
     memoryRecovery: HomeFeedMemorySnapshot? = null,
     onMemoryRecoveryConsumed: (String, Boolean) -> Unit = { _, _ -> },
     isActive: Boolean,
@@ -1083,6 +1085,9 @@ internal fun HomeCategoryPageContent(
 
             if (visibleGridVideos.isNotEmpty()) {
                 val dividerIndex = alignedDividerIndex
+                val benchmarkAnchor = if (benchmarkFeedAnchorEnabled) {
+                    Modifier.testTag("home_pager_feed_card")
+                } else Modifier
 
                 fun addCards(startIndex: Int, endExclusive: Int) {
                     items(
@@ -1099,7 +1104,7 @@ internal fun HomeCategoryPageContent(
                                 dissolveReflowEnabled = dissolveReflowEnabled && isActive &&
                                     visualWorkActive && componentMotionEnabled && !reduceMotion,
                                 dissolveReflowActive = cardReflowActive,
-                            ),
+                            ).then(benchmarkAnchor),
                             videoGridKeys[index],
                         )
                     }

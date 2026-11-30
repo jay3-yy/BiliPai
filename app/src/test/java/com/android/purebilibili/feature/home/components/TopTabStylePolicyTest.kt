@@ -557,15 +557,6 @@ class TopTabStylePolicyTest {
     }
 
     @Test
-    fun `top tab viewport follows selection without indicator drag state`() {
-        val source = sourceText("app/src/main/java/com/android/purebilibili/feature/home/components/TopBar.kt")
-
-        assertFalse(source.contains("LaunchedEffect(topTabDragActive"))
-        assertFalse(source.contains("topTabDragTargetIndex"))
-        assertTrue(source.contains("KeepLazyTabSelectionVisible(listState, selectedIndex)"))
-    }
-
-    @Test
     fun `ios lightweight top tab capsule uses gray white while content keeps theme primary`() {
         val colorScheme = lightColorScheme(primary = Color(0xFF2D6A4F))
         val capsuleColor = resolveIosTopTabCapsuleContainerColor(

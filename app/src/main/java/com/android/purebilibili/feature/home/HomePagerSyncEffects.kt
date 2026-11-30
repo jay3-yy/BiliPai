@@ -43,7 +43,7 @@ internal fun HomePagerSyncEffects(
     ) {
         if (!isTopLevelActive) return@LaunchedEffect
         if (!coordinator.hasSynced) return@LaunchedEffect
-        snapshotFlow { Triple(pagerState.currentPage, pagerState.isScrollInProgress, coordinator.isSwitching) }
+        snapshotFlow { Triple(pagerState.settledPage, pagerState.isScrollInProgress, coordinator.isSwitching) }
             .distinctUntilChanged()
             .collect { (page, scrolling, switching) ->
                 val currentCategoryIndex = topTabEntries
