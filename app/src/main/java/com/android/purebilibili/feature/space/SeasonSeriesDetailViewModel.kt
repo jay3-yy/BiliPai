@@ -37,6 +37,14 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
 
     val isFavoriteDetail: Boolean
         get() = type == SpaceCollectionDetailType.FAVORITE.raw ||
+            type == SpaceCollectionDetailType.FAVORITE_SEASON.raw ||
+            type == SpaceCollectionDetailType.FAVORITE_RANDOM_ALL.raw
+
+    internal val isRandomAllFavorite: Boolean
+        get() = type == SpaceCollectionDetailType.FAVORITE_RANDOM_ALL.raw
+
+    internal val isSeasonCollectionDetail: Boolean
+        get() = type == SpaceCollectionDetailType.SEASON.raw ||
             type == SpaceCollectionDetailType.FAVORITE_SEASON.raw
 
     val collectionGroupKey: String
@@ -95,17 +103,50 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
         val requestMid = mid
         val requestOwner = ownerName
         val ordinaryFavorite = requestType == SpaceCollectionDetailType.FAVORITE.raw
+        val randomAllFavorite = requestType == SpaceCollectionDetailType.FAVORITE_RANDOM_ALL.raw
         val favoriteDetail = isFavoriteDetail
         val favoriteSort = _favoriteDetailSortOrder.value
         val oldestFirst = ordinaryFavorite && favoriteSort == FavoriteDetailSortOrder.OLDEST_FIRST
+        val randomBrowse = ordinaryFavorite && favoriteSort == FavoriteDetailSortOrder.RANDOM
         _uiState.update { it.copy(isLoading = showLoading || it.items.isEmpty(), error = null, loadMoreError = null) }
         var appliedPages = 0
         lateinit var session: ForwardPagingSession<CollectionDetailPageKey, CollectionDetailPageChunk>
         session = ForwardPagingSession(
             config = PagingConfig(pageSize = 1, initialLoadSize = 1, prefetchDistance = 1, enablePlaceholders = false),
             sourceFactory = {
+                if (randomAllFavorite) {
+                    favoriteRandomAllPagingSource(
+                        loadFolders = {
+                            val targetMid = TokenManager.midCache ?: 0L
+                            check(targetMid > 0L) { "请先登录" }
+                            val folders = FavoriteRepository.getFavFolders(targetMid).getOrThrow()
+                            currentCoroutineContext().ensureActive()
+                            folders.map { folder ->
+                                com.android.purebilibili.feature.list.resolveFavoriteFolderMediaId(folder) to folder.media_count
+                            }
+                        },
+                        loadSlot = { slot ->
+                            val data = FavoriteRepository.getFavoriteList(
+                                mediaId = slot.mediaId,
+                                pn = slot.pageNumber,
+                                order = FavoriteDetailSortOrder.NEWEST_FIRST.serverOrder,
+                            ).getOrThrow()
+                            currentCoroutineContext().ensureActive()
+                            val slotOwnerMid = data.info?.upper?.mid?.takeIf { it > 0L }
+                                ?: data.info?.mid?.takeIf { it > 0L } ?: requestMid
+                            val items = data.medias.orEmpty().map {
+                                it.toVideoItem(ownerFallbackMid = slotOwnerMid, ownerFallbackName = requestOwner)
+                            }
+                            CollectionDetailServerPage(
+                                items = items,
+                                hasMore = data.has_more,
+                                invalidCount = data.medias.orEmpty().count { it.attr != 0 },
+                            )
+                        },
+                    )
+                } else {
                 var resolvedOwnerMid = requestMid
-                collectionDetailPagingSource(ordinaryFavorite, oldestFirst) { number ->
+                collectionDetailPagingSource(ordinaryFavorite, oldestFirst, randomBrowse = randomBrowse) { number ->
                     when (requestType) {
                         "season" -> {
                             val response = spaceApi.getSeasonArchives(requestMid, requestId, number)
@@ -135,7 +176,7 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                                 resolvedOwnerMid = info.upper?.mid?.takeIf { it > 0L }
                                     ?: info.mid.takeIf { it > 0L } ?: resolvedOwnerMid
                             }
-                            if (ordinaryFavorite) check(data.medias?.isNotEmpty() == true || data.info?.media_count == 0) {
+                            if (ordinaryFavorite && !(randomBrowse && number > 1)) check(data.medias?.isNotEmpty() == true || data.info?.media_count == 0) {
                                 "收藏夹分页数据为空，请重试"
                             }
                             val items = data.medias.orEmpty().map {
@@ -149,6 +190,7 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                             )
                         }
                     }
+                }
                 }
             },
             onChanged = { pages, states ->
@@ -195,7 +237,8 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
     }
 
     internal fun changeFavoriteDetailSortOrder(order: FavoriteDetailSortOrder): Boolean {
-        if (!canSortFavoriteFolder || order == _favoriteDetailSortOrder.value ||
+        if (!canSortFavoriteFolder ||
+            (order == _favoriteDetailSortOrder.value && order != FavoriteDetailSortOrder.RANDOM) ||
             _uiState.value.isLoading || isLoadingMore || _isManagingState.value) return false
         _favoriteDetailSortOrder.value = order
         loadData()
@@ -244,9 +287,20 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
     private val _favoriteDetailProgressState = MutableStateFlow(FavoriteDetailProgressState())
     val favoriteDetailProgressState = _favoriteDetailProgressState.asStateFlow()
 
-    fun init(type: String, id: Long, mid: Long, title: String, ownerName: String = "") {
+    internal fun init(
+        type: String,
+        id: Long,
+        mid: Long,
+        title: String,
+        ownerName: String = "",
+        initialSortOrder: FavoriteDetailSortOrder = FavoriteDetailSortOrder.NEWEST_FIRST,
+    ) {
         if (this.type != type || this.id != id || this.mid != mid) {
-            _favoriteDetailSortOrder.value = FavoriteDetailSortOrder.NEWEST_FIRST
+            _favoriteDetailSortOrder.value = if (type == SpaceCollectionDetailType.FAVORITE.raw) {
+                initialSortOrder
+            } else {
+                FavoriteDetailSortOrder.NEWEST_FIRST
+            }
         }
         ++requestGeneration
         pagingJob?.cancel()

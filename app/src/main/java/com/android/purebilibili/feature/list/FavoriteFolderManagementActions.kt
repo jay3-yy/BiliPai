@@ -11,16 +11,21 @@ import com.android.purebilibili.data.model.response.FavFolder
 internal fun FavoriteFolderOverviewMenu(
     busy: Boolean,
     canSelect: Boolean,
+    canRandomBrowse: Boolean = false,
+    onRandomBrowse: (() -> Unit)? = null,
     onCreate: () -> Unit,
     onSelect: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     AppWindowActionMenu(
         enabled = !busy,
-        groups = listOf(listOf(
-            AppWindowAction(label = "新建收藏夹", onClick = onCreate),
-            AppWindowAction(label = "多选/批量管理", enabled = canSelect, onClick = onSelect),
-        )),
+        groups = listOf(buildList {
+            if (onRandomBrowse != null) {
+                add(AppWindowAction(label = "全部收藏随机漫游", enabled = canRandomBrowse, onClick = onRandomBrowse))
+            }
+            add(AppWindowAction(label = "新建收藏夹", onClick = onCreate))
+            add(AppWindowAction(label = "多选/批量管理", enabled = canSelect, onClick = onSelect))
+        }),
         content = content,
     )
 }

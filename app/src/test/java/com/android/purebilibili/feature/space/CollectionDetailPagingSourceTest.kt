@@ -6,6 +6,7 @@ import com.android.purebilibili.data.model.response.VideoItem
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.random.Random
 
 class CollectionDetailPagingSourceTest {
     private fun params(page: Int? = null) = PagingSource.LoadParams.Refresh(CollectionDetailPageKey(page), 1, false)
@@ -54,5 +55,72 @@ class CollectionDetailPagingSourceTest {
         val duplicate = source.load(params(2)) as PagingSource.LoadResult.Page<CollectionDetailPageKey, CollectionDetailPageChunk>
         assertTrue(duplicate.data.single().page.items.isEmpty())
         assertNull(duplicate.nextKey)
+    }
+
+    @Test fun randomBrowsePreloadsBatchesReusesFirstPageAndSkipsEmptyTail() = runTest {
+        val requested = mutableListOf<Int>()
+        val pageData = mapOf(
+            1 to (1..20).map(::video),
+            2 to (21..40).map(::video),
+            3 to (41..60).map(::video),
+            4 to (61..80).map(::video),
+            5 to emptyList(),
+        )
+        val source = collectionDetailPagingSource(
+            ordinaryFavorite = true,
+            oldestFirst = false,
+            randomBrowse = true,
+            randomBatchPageCount = 2,
+            random = Random(42),
+        ) { number ->
+            requested += number
+            CollectionDetailServerPage(
+                items = pageData.getValue(number),
+                hasMore = number < 5,
+                info = FavoriteInfo(media_count = 81),
+            )
+        }
+        val first = source.load(params()) as PagingSource.LoadResult.Page<CollectionDetailPageKey, CollectionDetailPageChunk>
+        assertEquals(40, first.data.single().page.items.size)
+        assertNotNull(first.nextKey)
+        assertEquals(81, first.data.single().page.info?.media_count)
+
+        val second = source.load(params(first.nextKey!!.serverPage)) as PagingSource.LoadResult.Page<CollectionDetailPageKey, CollectionDetailPageChunk>
+        assertEquals(40, second.data.single().page.items.size)
+        assertNull(second.nextKey)
+
+        val allIds = (first.data.single().page.items + second.data.single().page.items).map { it.id }
+        assertEquals((1L..80L).toSet(), allIds.toSet())
+        assertEquals(80, allIds.size)
+        assertEquals(1, requested.count { it == 1 })
+    }
+
+    @Test fun favoriteRandomAllDrawsAcrossFoldersDeduplicatesAndExhaustsPool() = runTest {
+        val folderPages = mapOf(
+            FavoriteRandomPageSlot(10L, 1) to listOf(video(1), video(2), video(3)),
+            FavoriteRandomPageSlot(10L, 2) to listOf(video(4), video(5)),
+            FavoriteRandomPageSlot(20L, 1) to listOf(video(3), video(6), video(7)),
+        )
+        val source = favoriteRandomAllPagingSource(
+            randomBatchPageCount = 2,
+            random = Random(7),
+            loadFolders = { listOf(10L to 22, 20L to 3, 30L to 0) },
+            loadSlot = { slot ->
+                CollectionDetailServerPage(
+                    items = folderPages[slot].orEmpty(),
+                    hasMore = false,
+                )
+            },
+        )
+        val first = source.load(params()) as PagingSource.LoadResult.Page<CollectionDetailPageKey, CollectionDetailPageChunk>
+        assertNotNull(first.nextKey)
+        assertEquals(25, first.data.single().page.info?.media_count)
+
+        val second = source.load(params(first.nextKey!!.serverPage)) as PagingSource.LoadResult.Page<CollectionDetailPageKey, CollectionDetailPageChunk>
+        assertNull(second.nextKey)
+
+        val allIds = (first.data.single().page.items + second.data.single().page.items).map { it.id }
+        assertEquals((1L..7L).toSet(), allIds.toSet())
+        assertEquals(7, allIds.size)
     }
 }

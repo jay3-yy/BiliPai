@@ -122,6 +122,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
+import com.android.purebilibili.core.ui.rememberAppRefreshIcon
 import com.android.purebilibili.core.ui.components.AppFloatingToolbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -692,9 +693,10 @@ fun CommonListScreen(
         hasLikedVideosViewModel = likedVideosViewModel != null,
         hasSeasonSeriesDetailViewModel = seasonSeriesDetailViewModel != null
     )
+    val isSeasonCollectionDetail = seasonSeriesDetailViewModel?.isSeasonCollectionDetail == true
     val shouldUseFavoritePlaybackQueue = shouldUseFavoriteExternalPlaylist(
         hasFavoriteViewModel = favoriteViewModel != null,
-        isFavoriteDetail = seasonSeriesDetailViewModel?.isFavoriteDetail == true
+        isFavoriteDetail = seasonSeriesDetailViewModel?.isFavoriteDetail == true && !isSeasonCollectionDetail
     )
     val favoriteContentMode = resolveFavoriteContentMode(
         isFavoritePage = favoriteViewModel != null &&
@@ -1720,6 +1722,10 @@ fun CommonListScreen(
                                 if (shouldUseFavoritePlaybackQueue) {
                                     playFavoriteVideo(state.items, bvid, cid, coverUrl, null, false)
                                 } else {
+                                    // 直接从合集选集时，结束之前的外部队列，由视频详情的合集负责续播。
+                                    if (isSeasonCollectionDetail && PlaylistManager.isExternalPlaylist.value) {
+                                        PlaylistManager.clearPlaylist()
+                                    }
                                     onVideoClick(bvid, cid, coverUrl, isVertical)
                                 }
                             },
@@ -2138,9 +2144,24 @@ fun CommonListScreen(
                                     }
 
                                     if (!isSubscribedBrowse) {
+                                        val currentAccountMid = accountIdentity.mid ?: 0L
+                                        val canRandomBrowseAll = foldersState.any { it.media_count > 0 } && currentAccountMid > 0L
                                         FavoriteFolderOverviewMenu(
                                             busy = isFavoriteManaging,
                                             canSelect = foldersState.isNotEmpty(),
+                                            canRandomBrowse = canRandomBrowseAll,
+                                            onRandomBrowse = onCollectionClick?.let { openCollection ->
+                                                {
+                                                    openCollection(
+                                                        FavoriteCollectionRoute(
+                                                            type = com.android.purebilibili.feature.space.SpaceCollectionDetailType.FAVORITE_RANDOM_ALL.raw,
+                                                            id = 1L,
+                                                            mid = currentAccountMid,
+                                                            title = "随机漫游",
+                                                        )
+                                                    )
+                                                }
+                                            },
                                             onCreate = {
                                                 showCreateFavoriteFolder = true
                                                 favoriteFolderEditorTitle = ""
@@ -2158,6 +2179,25 @@ fun CommonListScreen(
                                             )
                                         }
                                     }
+                                    }
+                                }
+
+                                if (seasonSeriesDetailViewModel?.isRandomAllFavorite == true &&
+                                    !isBatchActionMode
+                                ) {
+                                    AppIconButton(
+                                        enabled = !isFavoriteDetailBusy,
+                                        onClick = {
+                                            seasonSeriesDetailViewModel.loadData()
+                                            coroutineScope.launch {
+                                                primaryGridState.scrollToItem(0)
+                                            }
+                                        },
+                                    ) {
+                                        AppIcon(
+                                            imageVector = rememberAppRefreshIcon(),
+                                            contentDescription = "换一批随机漫游",
+                                        )
                                     }
                                 }
 
@@ -2218,6 +2258,7 @@ fun CommonListScreen(
                                                                 // Only an accepted user sort change starts a new list at the top.
                                                                 if (seasonSeriesDetailViewModel.changeFavoriteDetailSortOrder(order)) {
                                                                     coroutineScope.launch {
+                                                                        SettingsManager.setFavoriteDetailSortOrder(context, order.name)
                                                                         primaryGridState.scrollToItem(0)
                                                                     }
                                                                 }

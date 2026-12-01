@@ -16,4 +16,12 @@ class FavoriteDetailPolicyTest {
     fun `final server page arithmetic does not overflow`() {
         assertEquals(107374183, favoriteLastServerPage(Int.MAX_VALUE))
     }
+
+    @Test
+    fun `storage key restores saved sort order and falls back to newest first`() {
+        assertEquals(FavoriteDetailSortOrder.RANDOM, FavoriteDetailSortOrder.fromStorageKey("RANDOM"))
+        assertEquals(FavoriteDetailSortOrder.OLDEST_FIRST, FavoriteDetailSortOrder.fromStorageKey("OLDEST_FIRST"))
+        assertEquals(FavoriteDetailSortOrder.NEWEST_FIRST, FavoriteDetailSortOrder.fromStorageKey(null))
+        assertEquals(FavoriteDetailSortOrder.NEWEST_FIRST, FavoriteDetailSortOrder.fromStorageKey("UNKNOWN"))
+    }
 }

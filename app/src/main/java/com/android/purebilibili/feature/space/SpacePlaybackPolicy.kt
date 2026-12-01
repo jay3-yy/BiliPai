@@ -38,7 +38,8 @@ enum class SpaceCollectionDetailType(val raw: String) {
     SEASON("season"),
     SERIES("series"),
     FAVORITE("favorite"),
-    FAVORITE_SEASON("favorite_season");
+    FAVORITE_SEASON("favorite_season"),
+    FAVORITE_RANDOM_ALL("favorite_random_all");
 
     companion object {
         fun fromRaw(raw: String): SpaceCollectionDetailType? {
@@ -63,7 +64,8 @@ internal fun resolveSpaceCollectionHasMore(
     favoriteHasMore: Boolean = false,
 ): Boolean = when (type) {
     SpaceCollectionDetailType.FAVORITE.raw,
-    SpaceCollectionDetailType.FAVORITE_SEASON.raw -> favoriteHasMore
+    SpaceCollectionDetailType.FAVORITE_SEASON.raw,
+    SpaceCollectionDetailType.FAVORITE_RANDOM_ALL.raw -> favoriteHasMore
     else -> pageItemCount >= 30
 }
 
