@@ -16,10 +16,19 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 internal data class BackgroundAudioEffectPreferences(
     val preset: PlayerAudioEffectPreset = PlayerAudioEffectPreset.OFF,
     val amplification: Float = 1f,
+    val devicePresets: Map<String, PlayerAudioEffectPreset> = emptyMap(),
+    val bluetoothSafeGainEnabled: Boolean = true,
+    val monoAudioEnabled: Boolean = false,
+    val bluetoothDisconnectRewindEnabled: Boolean = true,
+    val bluetoothMediaButtonBehavior: com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior =
+        com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK,
 )
 
 /** 主进程读取设置，音频进程只读镜像，避免跨进程同时打开单进程设置 DataStore。 */
@@ -28,6 +37,13 @@ internal object SystemMediaPreferences {
     private val privateHistory = booleanPreferencesKey("private_history")
     private val audioEffectPresetKey = stringPreferencesKey("audio_effect_preset")
     private val audioAmplificationKey = floatPreferencesKey("audio_amplification")
+    private val devicePresetsKey = stringPreferencesKey("device_audio_presets")
+    private val bluetoothSafeGainKey = booleanPreferencesKey("bt_safe_gain_enabled")
+    private val devicePresetsSerializer = MapSerializer(String.serializer(), String.serializer())
+    private val monoAudioEnabledKey = booleanPreferencesKey("mono_audio_enabled")
+    private val bluetoothDisconnectRewindKey = booleanPreferencesKey("bt_disconnect_rewind_enabled")
+    private val bluetoothMediaButtonBehaviorKey = stringPreferencesKey("bt_media_button_behavior")
+    private val headphoneHiResPolicyKey = booleanPreferencesKey("bt_headphone_hires_policy_enabled")
     private val superIslandMediaShareKey = booleanPreferencesKey("super_island_media_share_enabled")
 
     suspend fun observe(context: Context) {
@@ -43,8 +59,22 @@ internal object SystemMediaPreferences {
         combine(
             baseFlow,
             SettingsManager.getSuperIslandMediaShareEnabled(context),
-        ) { mirror, superIslandShare ->
-            mirror.copy(superIslandMediaShareEnabled = superIslandShare)
+            PiliPlayerMenuStore.monoAudioEnabled(context),
+            PiliPlayerMenuStore.bluetoothDisconnectRewindEnabled(context),
+            PiliPlayerMenuStore.bluetoothMediaButtonBehavior(context),
+        ) { mirror, superIslandShare, monoEnabled, disconnectRewind, mediaButtonBehavior ->
+            mirror.copy(
+                superIslandMediaShareEnabled = superIslandShare,
+                monoAudioEnabled = monoEnabled,
+                bluetoothDisconnectRewindEnabled = disconnectRewind,
+                bluetoothMediaButtonBehavior = mediaButtonBehavior,
+            )
+        }.combine(PiliPlayerMenuStore.deviceAudioEffectPresets(context)) { mirror, presets ->
+            mirror.copy(devicePresets = presets)
+        }.combine(PiliPlayerMenuStore.bluetoothSafeGainEnabled(context)) { mirror, enabled ->
+            mirror.copy(bluetoothSafeGainEnabled = enabled)
+        }.combine(PiliPlayerMenuStore.bluetoothHeadphoneHiResPolicyEnabled(context)) { mirror, enabled ->
+            mirror.copy(headphoneHiResPolicyEnabled = enabled)
         }.distinctUntilChanged()
             .collect { mirror ->
                 MultiProcessPreferences.get(context, "system_media_preferences").edit {
@@ -52,6 +82,14 @@ internal object SystemMediaPreferences {
                     it[privateHistory] = mirror.privacy
                     it[audioEffectPresetKey] = mirror.preset.storageKey
                     it[audioAmplificationKey] = mirror.amplification
+                    it[devicePresetsKey] = Json.encodeToString(
+                        devicePresetsSerializer, mirror.devicePresets.mapValues { entry -> entry.value.storageKey },
+                    )
+                    it[bluetoothSafeGainKey] = mirror.bluetoothSafeGainEnabled
+                    it[monoAudioEnabledKey] = mirror.monoAudioEnabled
+                    it[bluetoothDisconnectRewindKey] = mirror.bluetoothDisconnectRewindEnabled
+                    it[bluetoothMediaButtonBehaviorKey] = mirror.bluetoothMediaButtonBehavior.storageKey
+                    it[headphoneHiResPolicyKey] = mirror.headphoneHiResPolicyEnabled
                     it[superIslandMediaShareKey] = mirror.superIslandMediaShareEnabled
                 }
                 com.android.purebilibili.feature.widget.PlaybackWidgetProvider.requestUpdate(context)
@@ -67,8 +105,20 @@ internal object SystemMediaPreferences {
         val accountMid: Long?,
         val preset: PlayerAudioEffectPreset,
         val amplification: Float,
+        val devicePresets: Map<String, PlayerAudioEffectPreset> = emptyMap(),
+        val bluetoothSafeGainEnabled: Boolean = true,
+        val monoAudioEnabled: Boolean = false,
+        val bluetoothDisconnectRewindEnabled: Boolean = true,
+        val bluetoothMediaButtonBehavior: com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior =
+            com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK,
         val superIslandMediaShareEnabled: Boolean = true,
+        val headphoneHiResPolicyEnabled: Boolean = false,
     )
+
+    fun observeHeadphoneHiResPolicyEnabled(context: Context): Flow<Boolean> =
+        MultiProcessPreferences.get(context, "system_media_preferences").data
+            .map { it[headphoneHiResPolicyKey] ?: false }
+            .distinctUntilChanged()
 
     fun observeSuperIslandMediaShareEnabled(context: Context): Flow<Boolean> =
         MultiProcessPreferences.get(context, "system_media_preferences").data
@@ -80,6 +130,14 @@ internal object SystemMediaPreferences {
             BackgroundAudioEffectPreferences(
                 preset = PlayerAudioEffectPreset.fromStorageKey(prefs[audioEffectPresetKey]),
                 amplification = (prefs[audioAmplificationKey] ?: 1f).coerceIn(1f, 3f),
+                devicePresets = prefs[devicePresetsKey]?.let { encoded ->
+                    runCatching { Json.decodeFromString(devicePresetsSerializer, encoded) }.getOrNull()
+                }.orEmpty().mapValues { PlayerAudioEffectPreset.fromStorageKey(it.value) },
+                bluetoothSafeGainEnabled = prefs[bluetoothSafeGainKey] ?: true,
+                monoAudioEnabled = prefs[monoAudioEnabledKey] ?: false,
+                bluetoothDisconnectRewindEnabled = prefs[bluetoothDisconnectRewindKey] ?: true,
+                bluetoothMediaButtonBehavior = com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior
+                    .fromStorageKey(prefs[bluetoothMediaButtonBehaviorKey]),
             )
         }.distinctUntilChanged()
 

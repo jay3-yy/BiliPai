@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.android.purebilibili.core.store.settingsDataStore
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +14,11 @@ import kotlinx.coroutines.flow.map
 object PiliPlayerMenuStore {
     private val amplificationKey = floatPreferencesKey("pili_player_amplification")
     private val audioEffectPresetKey = stringPreferencesKey("pili_player_audio_effect_preset")
+    private val monoAudioEnabledKey = booleanPreferencesKey("pili_player_mono_audio_enabled")
+    private val bluetoothSafeGainEnabledKey = booleanPreferencesKey("pili_bt_safe_gain_enabled")
+    private val bluetoothDisconnectRewindEnabledKey = booleanPreferencesKey("pili_bt_disconnect_rewind_enabled")
+    private val bluetoothHeadphoneHiResPolicyKey = booleanPreferencesKey("pili_bt_headphone_hires_policy")
+    private val bluetoothMediaButtonBehaviorKey = stringPreferencesKey("pili_bt_media_button_behavior")
     private val exitAppKey = booleanPreferencesKey("pili_sleep_exit_app")
     // 与设置页共用同一个 key。原先播放界面单独存 "pili_player_cdn_service"，
     // 和设置页的 "playback_cdn_preference" 互不相通，表现为「设置里选了 ali，
@@ -70,6 +76,93 @@ object PiliPlayerMenuStore {
         preset: com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset,
     ) {
         context.settingsDataStore.edit { it[audioEffectPresetKey] = preset.storageKey }
+    }
+    fun monoAudioEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[monoAudioEnabledKey] ?: false }
+    suspend fun setMonoAudioEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[monoAudioEnabledKey] = enabled }
+    }
+    fun bluetoothSafeGainEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[bluetoothSafeGainEnabledKey] ?: true }
+    suspend fun setBluetoothSafeGainEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[bluetoothSafeGainEnabledKey] = enabled }
+    }
+    fun bluetoothDisconnectRewindEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[bluetoothDisconnectRewindEnabledKey] ?: true }
+    suspend fun setBluetoothDisconnectRewindEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[bluetoothDisconnectRewindEnabledKey] = enabled }
+    }
+    fun bluetoothHeadphoneHiResPolicyEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data.map { it[bluetoothHeadphoneHiResPolicyKey] ?: false }
+    suspend fun setBluetoothHeadphoneHiResPolicyEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[bluetoothHeadphoneHiResPolicyKey] = enabled }
+    }
+    fun bluetoothMediaButtonBehavior(context: Context): Flow<com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior> =
+        context.settingsDataStore.data.map {
+            com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.fromStorageKey(
+                it[bluetoothMediaButtonBehaviorKey]
+            )
+        }
+    suspend fun setBluetoothMediaButtonBehavior(
+        context: Context,
+        behavior: com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior,
+    ) {
+        context.settingsDataStore.edit { it[bluetoothMediaButtonBehaviorKey] = behavior.storageKey }
+    }
+    internal fun deviceAudioEffectPresets(context: Context):
+        Flow<Map<String, com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset>> =
+        context.settingsDataStore.data.map { preferences ->
+            preferences.asMap().mapNotNull { (key, value) ->
+                if (!key.name.startsWith("pili_device_audio_preset_") || value !is String) null
+                else key.name.removePrefix("pili_device_audio_preset_") to
+                    com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset.fromStorageKey(value)
+            }.toMap()
+        }
+
+    internal fun audioEffectPresetForRoute(
+        context: Context,
+        deviceKey: String?,
+    ): Flow<com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset> =
+        kotlinx.coroutines.flow.combine(audioEffectPreset(context), deviceAudioEffectPresets(context)) { fallback, presets ->
+            deviceKey?.let(presets::get) ?: fallback
+        }
+
+    suspend fun setDeviceAudioEffectPreset(
+        context: Context,
+        deviceKey: String,
+        preset: com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset,
+    ) {
+        context.settingsDataStore.edit {
+            it[stringPreferencesKey("pili_device_audio_preset_$deviceKey")] = preset.storageKey
+        }
+    }
+    internal fun audioSyncOffsets(context: Context): Flow<Map<String, Int>> =
+        context.settingsDataStore.data.map { preferences ->
+            preferences.asMap().mapNotNull { (key, value) ->
+                if (!key.name.startsWith("pili_device_av_sync_ms_") || value !is Int) null
+                else key.name.removePrefix("pili_device_av_sync_ms_") to
+                    com.android.purebilibili.core.player.audio.clampBluetoothAvSyncOffsetMs(value)
+            }.toMap()
+        }
+
+    fun deviceAudioSyncOffsetMs(
+        context: Context,
+        deviceKey: String,
+    ): Flow<Int> =
+        context.settingsDataStore.data.map { prefs ->
+            com.android.purebilibili.core.player.audio.clampBluetoothAvSyncOffsetMs(
+                prefs[intPreferencesKey("pili_device_av_sync_ms_$deviceKey")] ?: 0
+            )
+        }
+    suspend fun setDeviceAudioSyncOffsetMs(
+        context: Context,
+        deviceKey: String,
+        offsetMs: Int,
+    ) {
+        val clamped = com.android.purebilibili.core.player.audio.clampBluetoothAvSyncOffsetMs(offsetMs)
+        context.settingsDataStore.edit {
+            it[intPreferencesKey("pili_device_av_sync_ms_$deviceKey")] = clamped
+        }
     }
     fun sleepExitApp(context: Context): Flow<Boolean> = context.settingsDataStore.data.map { it[exitAppKey] ?: false }
     suspend fun setSleepExitApp(context: Context, value: Boolean) {

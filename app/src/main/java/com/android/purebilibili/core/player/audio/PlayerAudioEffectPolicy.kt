@@ -45,6 +45,17 @@ enum class PlayerAudioEffectPreset(
         mbcPostGainDb = 4.0f,
         limiterThresholdDb = -2.0f,
     ),
+    COMMUTE_VOICE(
+        storageKey = "commute_voice",
+        label = "通勤人声",
+        description = "衰减地铁低频轰鸣，强化语音频段，低音量也能听清",
+        bandGainsDb = floatArrayOf(-5.5f, -1.0f, 3.5f, 2.0f, -1.0f),
+        enableDynamicCompression = true,
+        mbcThresholdDb = -22f,
+        mbcRatio = 3.5f,
+        mbcPostGainDb = 3.0f,
+        limiterThresholdDb = -1.5f,
+    ),
     BASS_CLEAR(
         storageKey = "bass_clear",
         label = "低频通透",
@@ -78,14 +89,16 @@ data class SpatialAudioHardwareStatus(
     }
 }
 
-/** 仅在 1x 恒速、原声直出且未开启额外音量放大时允许音频硬件省电卸载。 */
+/** 仅在 1x 恒速、原声直出、未开启音量放大且未开启单耳合单声道时允许音频硬件省电卸载。 */
 internal fun shouldEnableBackgroundAudioOffload(
     speed: Float,
     preset: PlayerAudioEffectPreset,
     amplification: Float,
+    monoAudioEnabled: Boolean = false,
 ): Boolean {
     if (!speed.isFinite() || !amplification.isFinite()) return false
-    return speed in 0.99f..1.01f &&
+    return !monoAudioEnabled &&
+        speed in 0.99f..1.01f &&
         preset == PlayerAudioEffectPreset.OFF &&
         amplification <= 1.01f
 }

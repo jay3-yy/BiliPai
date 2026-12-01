@@ -36,15 +36,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Timer
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
@@ -390,12 +383,12 @@ internal fun ListenVideoScreen(
                     placeholderText = "筛选播放列表、专辑或 UP 主",
                     singleLine = true,
                     leadingIcon = {
-                        AppIcon(Icons.Filled.Search, contentDescription = null)
+                        AppIcon(MusicPlayerIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     },
                     trailingIcon = if (filterQuery.isNotEmpty()) {
                         {
                             AppIconButton(onClick = { filterQuery = "" }) {
-                                AppIcon(Icons.Filled.Close, contentDescription = "清空筛选")
+                                AppIcon(MusicPlayerIcons.Close, contentDescription = "清空筛选", modifier = Modifier.size(16.dp))
                             }
                         }
                     } else {
@@ -509,27 +502,37 @@ private fun ListenVideoHeader(
             }
             AppIconButton(onClick = onToggleSearch, modifier = Modifier.size(40.dp)) {
                 AppIcon(
-                    imageVector = Icons.Filled.Search,
+                    imageVector = MusicPlayerIcons.Search,
                     contentDescription = if (isSearchExpanded) "收起筛选" else "筛选内容",
-                    tint = if (isSearchExpanded || hasActiveFilter) AppContentColors.accent() else AppContentColors.primaryText()
+                    tint = if (isSearchExpanded || hasActiveFilter) AppContentColors.accent() else AppContentColors.primaryText(),
+                    modifier = Modifier.size(20.dp),
                 )
             }
             AppIconButton(onClick = onOpenSleepTimer, modifier = Modifier.size(40.dp)) {
                 AppIcon(
-                    imageVector = Icons.Outlined.Timer,
+                    imageVector = MusicPlayerIcons.Timer,
                     contentDescription = "定时关闭",
-                    tint = if (sleepTimerActive) AppContentColors.accent() else AppContentColors.primaryText()
+                    tint = if (sleepTimerActive) AppContentColors.accent() else AppContentColors.primaryText(),
+                    modifier = Modifier.size(20.dp),
                 )
             }
             AppIconButton(onClick = onOpenHistory, modifier = Modifier.size(40.dp)) {
-                AppIcon(Icons.Filled.History, contentDescription = "最近播放")
+                AppIcon(
+                    imageVector = MusicPlayerIcons.History,
+                    contentDescription = "最近播放",
+                    modifier = Modifier.size(20.dp),
+                )
             }
             AppIconButton(
                 onClick = onRefresh,
                 enabled = !isRefreshing,
                 modifier = Modifier.size(40.dp)
             ) {
-                AppIcon(Icons.Filled.Refresh, contentDescription = "刷新音乐资料")
+                AppIcon(
+                    imageVector = MusicPlayerIcons.Refresh,
+                    contentDescription = "刷新音乐资料",
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
         nowPlaying?.let { item ->
@@ -564,7 +567,7 @@ private fun ListenVideoHeader(
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             AppIcon(
-                                Icons.Filled.MusicNote,
+                                MusicPlayerIcons.LyricsNote,
                                 contentDescription = null,
                                 tint = AppContentColors.accent(),
                                 modifier = Modifier.size(12.dp)
@@ -1045,7 +1048,11 @@ private fun MusicEntityCard(
                 )
             }
             AppIconButton(onClick = onQuickPlay, modifier = Modifier.size(40.dp)) {
-                AppIcon(Icons.Filled.PlayArrow, contentDescription = "播放 $title")
+                AppIcon(
+                    MusicPlayerIcons.Play,
+                    contentDescription = "播放 $title",
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
@@ -1120,7 +1127,11 @@ private fun ListenVideoTrackSheet(
                 }
             }
             AppIconButton(onClick = onClose) {
-                AppIcon(Icons.Filled.Close, contentDescription = "关闭曲目列表")
+                AppIcon(
+                    MusicPlayerIcons.Close,
+                    contentDescription = "关闭曲目列表",
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
         when {
@@ -1188,7 +1199,12 @@ private fun ListenVideoTrackSheet(
                                 color = AppContentColors.secondaryText()
                             )
                         }
-                        AppIcon(Icons.Filled.PlayArrow, contentDescription = "播放 ${track.title}")
+                        AppIcon(
+                            MusicPlayerIcons.Play,
+                            contentDescription = "播放 ${track.title}",
+                            modifier = Modifier.size(18.dp),
+                            tint = AppContentColors.secondaryText(),
+                        )
                     }
                 }
             }

@@ -1,7 +1,10 @@
 package com.android.purebilibili.feature.audio.player
 
+import com.android.purebilibili.feature.video.playback.audio.AUDIO_QUALITY_AUTO
+import com.android.purebilibili.feature.video.playback.audio.AUDIO_QUALITY_HI_RES
 import com.android.purebilibili.feature.video.player.PlayMode
 import com.android.purebilibili.feature.video.player.PlaylistItem
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -53,5 +56,28 @@ class BackgroundAudioPreferencePersistenceTest {
     fun `legacy checkpoints retain the original order when no saved baseline was supplied`() {
         val legacy = running.copy(savedPlayMode = null, savedShuffle = null, backgroundPlaybackOverride = null, backgroundOverrideBvid = null)
         assertEquals(legacy, legacy.forPersistence())
+    }
+
+    @Test
+    fun `handoff keeps the selected output while a saved checkpoint keeps the original audio preference`() {
+        val live = running.copy(
+            audioQuality = AUDIO_QUALITY_HI_RES,
+            preferredAudioQuality = AUDIO_QUALITY_AUTO,
+            preparedAudioQualityPreference = AUDIO_QUALITY_HI_RES,
+            manualAudioQualityOutputDeviceId = 9,
+        )
+        val serializer = BackgroundAudioSnapshot.serializer()
+        val received = backgroundAudioJson.decodeFromString(serializer, backgroundAudioJson.encodeToString(serializer, live))
+        assertEquals(AUDIO_QUALITY_HI_RES, received.audioQuality)
+        assertEquals(AUDIO_QUALITY_HI_RES, received.preparedAudioQualityPreference)
+        assertEquals(9, received.manualAudioQualityOutputDeviceId)
+        val checkpoint = received.forPersistence()
+        assertEquals(AUDIO_QUALITY_AUTO, checkpoint.baseAudioQuality)
+        assertNull(checkpoint.preparedAudioQualityPreference)
+        assertNull(checkpoint.manualAudioQualityOutputDeviceId)
+
+        val legacyJson = Json.encodeToString(serializer, running.copy(audioQuality = AUDIO_QUALITY_HI_RES))
+        val legacy = backgroundAudioJson.decodeFromString(serializer, legacyJson)
+        assertEquals(AUDIO_QUALITY_HI_RES, legacy.baseAudioQuality)
     }
 }

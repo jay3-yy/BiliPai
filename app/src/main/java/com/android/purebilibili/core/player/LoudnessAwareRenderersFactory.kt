@@ -6,7 +6,6 @@ import androidx.annotation.OptIn
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioSink
 
 /**
  * 在 Hi-Res 兼容渲染工厂之上注入响度均衡音频处理器。
@@ -22,12 +21,10 @@ internal class LoudnessAwareRenderersFactory(
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
-        enableAudioTrackPlaybackParams: Boolean
+        enableAudioOutputPlaybackParams: Boolean
     ): AudioSink {
         // 注入音频处理器后 offload 会被旁路，PCM 处理链路保持生效
-        return DefaultAudioSink.Builder(context)
-            .setEnableFloatOutput(enableFloatOutput)
-            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+        return routedAudioSinkBuilder(context, enableFloatOutput, enableAudioOutputPlaybackParams)
             .setAudioProcessors(arrayOf(loudnessProcessor as AudioProcessor))
             .build()
     }

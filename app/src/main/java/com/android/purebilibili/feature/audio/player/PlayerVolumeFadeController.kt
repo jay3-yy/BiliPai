@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 internal class PlayerVolumeFadeController {
     private var activePlayer: Player? = null
     private var savedOriginalVolume: Float? = null
+    private var fadeGeneration = 0L
 
     fun originalVolumeFor(player: Player): Float? =
         savedOriginalVolume.takeIf { activePlayer === player }
@@ -23,6 +24,7 @@ internal class PlayerVolumeFadeController {
         val target = activePlayer ?: return
         if (player != null && target !== player) return
         val original = savedOriginalVolume
+        fadeGeneration++
         activePlayer = null
         savedOriginalVolume = null
         if (original != null) {
@@ -44,12 +46,13 @@ internal class PlayerVolumeFadeController {
         val originalVolume = savedOriginalVolume
             ?.takeIf { activePlayer === player }
             ?: player.volume.coerceIn(0f, 1f)
+        val generation = ++fadeGeneration
         activePlayer = player
         savedOriginalVolume = originalVolume
 
         val startMs = SystemClock.elapsedRealtime()
         try {
-            while (true) {
+            while (fadeGeneration == generation) {
                 val elapsed = SystemClock.elapsedRealtime() - startMs
                 if (elapsed >= fadeWindowMs) break
                 val factor = computeSleepTimerFadeVolumeFactor(elapsed, fadeWindowMs)
@@ -57,16 +60,63 @@ internal class PlayerVolumeFadeController {
                 val nextDelay = minOf(SLEEP_TIMER_FADE_STEP_MS, (fadeWindowMs - elapsed).coerceAtLeast(16L))
                 delay(nextDelay)
             }
+            if (fadeGeneration != generation) return@withContext
             player.volume = 0f
             activePlayer = null
             savedOriginalVolume = null
             onFinish()
             player.volume = originalVolume
         } catch (cancelled: CancellationException) {
-            if (activePlayer === player) {
+            if (fadeGeneration == generation) {
                 activePlayer = null
                 savedOriginalVolume = null
                 player.volume = originalVolume
+            }
+            throw cancelled
+        }
+    }
+
+    /**
+     * 从静音平滑淡入到目标音量（如蓝牙耳机断连/通话恢复续播），避免突然出声炸耳。
+     * 无论正常结束还是中途取消，都会确保最终音量停在 targetVolume。
+     */
+    suspend fun fadeIn(
+        player: Player,
+        targetVolume: Float,
+        durationMs: Long,
+    ) = withContext(Dispatchers.Main.immediate) {
+        val safeTarget = targetVolume.coerceIn(0f, 1f)
+        if (durationMs <= 0L || safeTarget <= 0.001f) {
+            cancelAndRestore(player)
+            player.volume = safeTarget
+            return@withContext
+        }
+        val generation = ++fadeGeneration
+        activePlayer = player
+        savedOriginalVolume = safeTarget
+        player.volume = 0f
+        val startMs = SystemClock.elapsedRealtime()
+        try {
+            while (fadeGeneration == generation) {
+                val elapsed = SystemClock.elapsedRealtime() - startMs
+                if (elapsed >= durationMs) break
+                val progress = (elapsed.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                // 二次缓出，起声更柔和不突兀
+                val curved = 1f - (1f - progress) * (1f - progress)
+                player.volume = (safeTarget * curved).coerceIn(0f, 1f)
+                val nextDelay = minOf(16L, durationMs - elapsed)
+                delay(nextDelay)
+            }
+            if (fadeGeneration == generation) {
+                activePlayer = null
+                savedOriginalVolume = null
+                player.volume = safeTarget
+            }
+        } catch (cancelled: CancellationException) {
+            if (fadeGeneration == generation) {
+                activePlayer = null
+                savedOriginalVolume = null
+                player.volume = safeTarget
             }
             throw cancelled
         }

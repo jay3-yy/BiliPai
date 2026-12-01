@@ -2,14 +2,19 @@ package com.android.purebilibili.feature.audio.screen
 
 import com.android.purebilibili.core.ui.AppContentColors
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateTo
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import com.android.purebilibili.core.ui.components.appElasticPress
@@ -31,11 +36,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.theme.LocalSettingsLiquidGlassEnabled
 import dev.chrisbanes.haze.HazeState
@@ -188,6 +188,7 @@ internal fun AudioNowPlayingBar(
     onExpand: (hasRecordedSource: Boolean) -> Unit,
     onCompactClick: (() -> Unit)? = null,
     isLayoutStable: Boolean = true,
+    hostInteractive: Boolean = true,
     pauseArtworkRotation: Boolean = false,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -208,7 +209,6 @@ internal fun AudioNowPlayingBar(
     dockHosted: Boolean = false,
     dockMergeProgress: () -> Float = { 0f },
     iconOnlyProgress: () -> Float = { 0f },
-    surfaceMergeProgress: () -> Float = dockMergeProgress,
     modifier: Modifier = Modifier
 ) {
     com.android.purebilibili.core.ui.components.ProvideAppElasticFeedback {
@@ -477,7 +477,7 @@ internal fun AudioNowPlayingBar(
             !pauseArtworkRotation && !captureInProgress && !cancelDissolving && !sourceInActiveReturn
         val elasticState = rememberAppElasticPressState()
         val glassMotion = glassActive && miuixBackdrop != null
-        val interactionEnabled = !sourceInActiveReturn && !captureInProgress && !cancelDissolving
+        val interactionEnabled = hostInteractive && !sourceInActiveReturn && !captureInProgress && !cancelDissolving
         val swipeFeedbackEnabled = interactionEnabled && !reduceMotion && LocalComponentMotionEnabled.current &&
             LocalElasticPressEnabled.current && LocalAppThemeConfig.current.globalDragFeedbackEnabled
         val swipeOffset = remember(sourceRoute, swipeFeedbackEnabled) { mutableFloatStateOf(0f) }
@@ -585,7 +585,6 @@ internal fun AudioNowPlayingBar(
         ) {
             if (!dissolveContentHidden) Box(
                 Modifier.matchParentSize()
-                    .graphicsLayer { alpha = 1f - surfaceMergeProgress().coerceIn(0f, 1f) }
                     .biliPaiFloatingDockShell(
                         backdrop = miuixBackdrop,
                         interactionLayerBlock = glassLayer.takeIf { glassMotion },
@@ -681,13 +680,26 @@ internal fun AudioNowPlayingBar(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                AppIconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
-                                    AppIcon(
-                                        imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        modifier = Modifier.size(22.dp),
-                                        contentDescription = if (state.isPlaying) "暂停" else "播放",
-                                        tint = immersiveContentColor ?: AppContentColors.primaryText()
-                                    )
+                                AppIconButton(
+                                    onClick = onPlayPause,
+                                    enabled = hostInteractive,
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    AnimatedContent(
+                                        targetState = state.isPlaying,
+                                        transitionSpec = {
+                                            (fadeIn(tween(130)) + scaleIn(initialScale = 0.82f, animationSpec = tween(150))) togetherWith
+                                                (fadeOut(tween(100)) + scaleOut(targetScale = 0.82f, animationSpec = tween(110)))
+                                        },
+                                        label = "audio-bar-play-pause",
+                                    ) { playing ->
+                                        AppIcon(
+                                            imageVector = if (playing) MusicPlayerIcons.Pause else MusicPlayerIcons.Play,
+                                            modifier = Modifier.size(20.dp),
+                                            contentDescription = if (playing) "暂停" else "播放",
+                                            tint = immersiveContentColor ?: AppContentColors.primaryText()
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -710,10 +722,14 @@ internal fun AudioNowPlayingBar(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                AppIconButton(onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
+                                AppIconButton(
+                                    onClick = onSkipNext,
+                                    enabled = hostInteractive,
+                                    modifier = Modifier.size(48.dp),
+                                ) {
                                     AppIcon(
-                                        Icons.Filled.SkipNext,
-                                        modifier = Modifier.size(24.dp),
+                                        MusicPlayerIcons.Next,
+                                        modifier = Modifier.size(22.dp),
                                         contentDescription = "下一首",
                                         tint = immersiveContentColor ?: AppContentColors.primaryText(),
                                     )
@@ -725,7 +741,7 @@ internal fun AudioNowPlayingBar(
                 if (showDeleteButton && !dissolveContentHidden) {
                     AppIconButton(
                         onClick = handleCancelClick,
-                        enabled = !sourceInActiveReturn && !captureInProgress && !cancelDissolving,
+                        enabled = interactionEnabled,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(top = 1.dp, end = 2.dp)
@@ -739,9 +755,9 @@ internal fun AudioNowPlayingBar(
                             },
                     ) {
                         AppIcon(
-                            Icons.Filled.Close,
+                            MusicPlayerIcons.Close,
                             contentDescription = "删除听视频条",
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(13.dp),
                             tint = immersiveContentColor ?: AppContentColors.secondaryText(),
                         )
                     }

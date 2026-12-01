@@ -19,6 +19,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -36,12 +37,19 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.player.SharedPlaybackRepository
 import com.android.purebilibili.core.player.SharedPlaybackRequest
+import com.android.purebilibili.core.player.audio.AudioOutputDeviceInfo
+import com.android.purebilibili.core.player.audio.AudioOutputRouteMonitor
+import com.android.purebilibili.core.player.audio.resolveRouteAwareAudioQualityPreference
 import com.android.purebilibili.core.store.MultiProcessPreferences
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.util.MediaUtils
 import com.android.purebilibili.core.util.Logger
+import com.android.purebilibili.data.model.response.Dash
+import com.android.purebilibili.feature.video.playback.audio.AUDIO_QUALITY_AUTO
+import com.android.purebilibili.feature.video.playback.audio.isPremiumAudioPlaybackFailure
 import com.android.purebilibili.feature.video.playback.audio.resolveAudioStreamSelection
 import com.android.purebilibili.feature.video.player.PlayMode
+import com.android.purebilibili.feature.video.player.PlaylistItem
 import com.android.purebilibili.feature.video.player.SuperIslandDecoratingMediaNotificationProvider
 import com.android.purebilibili.feature.video.player.resolveActivePlaybackLaunchIntent
 import com.android.purebilibili.feature.video.player.resolveMediaItemSuperIslandShareData
@@ -57,8 +65,12 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -79,8 +91,19 @@ class BackgroundAudioService : MediaLibraryService() {
     private var pauseRelease: Job? = null
     private var sleepTimerJob: Job? = null
     private val sleepVolumeFadeController = PlayerVolumeFadeController()
+    private val resumeVolumeFadeController = PlayerVolumeFadeController()
+    private var resumeFadeJob: Job? = null
+    private val bluetoothDisconnectRewindTracker =
+        com.android.purebilibili.core.player.audio.BluetoothDisconnectRewindTracker()
+    private var lastAudioOutputDevice = AudioOutputDeviceInfo.UNKNOWN
+    private val audioSessionId = MutableStateFlow(C.AUDIO_SESSION_ID_UNSET)
+    private val routeAudioQualityChanges = Channel<Unit>(Channel.CONFLATED)
+    private var headphoneHiResPolicyEnabled = false
+    private var replacingCurrentAudio = false
     private val audioEffectController = com.android.purebilibili.core.player.audio.PlayerAudioEffectController()
     private var audioEffectPrefs = BackgroundAudioEffectPreferences()
+    private var audioEffectPrefsLoaded = false
+    private var routeLimitedAmplification = false
     private var superIslandMediaShareEnabled = false
     private var generation = 0L
     private var libraryRequestGeneration = 0L
@@ -132,6 +155,7 @@ class BackgroundAudioService : MediaLibraryService() {
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
                 addListener(listener)
             }
+        audioSessionId.value = player.audioSessionId
         session = MediaLibrarySession.Builder(this, player, callback).build()
         updateSessionActivity(null)
         setMediaNotificationProvider(
@@ -176,8 +200,56 @@ class BackgroundAudioService : MediaLibraryService() {
         }
         scope.launch {
             SystemMediaPreferences.observeAudioEffectPreferences(this@BackgroundAudioService).collect { prefs ->
+                if (prefs.amplification != audioEffectPrefs.amplification || !prefs.bluetoothSafeGainEnabled) {
+                    routeLimitedAmplification = !audioEffectPrefsLoaded && prefs.bluetoothSafeGainEnabled &&
+                        lastAudioOutputDevice.isHeadphoneLike && prefs.amplification > 1.01f
+                }
+                audioEffectPrefsLoaded = true
                 audioEffectPrefs = prefs
+                if (!prefs.bluetoothDisconnectRewindEnabled) bluetoothDisconnectRewindTracker.clear()
+                com.android.purebilibili.core.player.HiResCompatibleRenderersFactory.updateMonoAudioEnabled(
+                    prefs.monoAudioEnabled
+                )
                 applyAudioHardwarePipeline()
+            }
+        }
+        scope.launch {
+            AudioOutputRouteMonitor.observeRouteForSession(audioSessionId)
+                .collect { currentDevice ->
+                    bluetoothDisconnectRewindTracker.onRouteChanged(currentDevice, android.os.SystemClock.elapsedRealtime())
+                    if (currentDevice == AudioOutputDeviceInfo.UNKNOWN || nativeReleased) return@collect
+                    routeAudioQualityChanges.trySend(Unit)
+                    if (currentDevice == lastAudioOutputDevice) return@collect
+                    val previousDevice = lastAudioOutputDevice
+                    lastAudioOutputDevice = currentDevice
+                    if (com.android.purebilibili.core.player.audio.shouldResetAmplificationForRouteTransition(
+                            previousDevice, currentDevice, audioEffectPrefs.amplification, audioEffectPrefs.bluetoothSafeGainEnabled,
+                        )
+                    ) {
+                        routeLimitedAmplification = true
+                    }
+                    applyAudioHardwarePipeline()
+                    if (com.android.purebilibili.core.player.audio.isScoToMediaRecovery(previousDevice, currentDevice) &&
+                        player.isPlaying
+                    ) triggerSmoothResumeFadeIn()
+                }
+        }
+        scope.launch {
+            SystemMediaPreferences.observeHeadphoneHiResPolicyEnabled(this@BackgroundAudioService).collect { enabled ->
+                headphoneHiResPolicyEnabled = enabled
+                routeAudioQualityChanges.trySend(Unit)
+            }
+        }
+        scope.launch {
+            routeAudioQualityChanges.receiveAsFlow().collectLatest {
+                delay(150)
+                try {
+                    applyAudioQualityForCurrentOutput()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Logger.w("BackgroundAudio", "Unable to resolve audio for the current output", error)
+                }
             }
         }
         scope.launch {
@@ -289,6 +361,8 @@ class BackgroundAudioService : MediaLibraryService() {
         snapshot = next
         committed = true
         libraryPlaybackOwned = true
+        cancelSmoothResumeFadeIn()
+        bluetoothDisconnectRewindTracker.clear()
         player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
         player.volume = request.volume
@@ -344,6 +418,48 @@ class BackgroundAudioService : MediaLibraryService() {
                 val saved = checkNotNull(currentSnapshot() ?: library.saved()) { getString(R.string.audio_library_empty) }
                 MediaSession.MediaItemsWithStartPosition(listOf(library.item(AudioMediaLibrary.QUEUE, checkNotNull(saved.current))), 0, saved.positionMs)
             }
+        }
+
+        override fun onMediaButtonEvent(
+            session: MediaSession,
+            controllerInfo: MediaSession.ControllerInfo,
+            intent: android.content.Intent,
+        ): Boolean {
+            val keyEvent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(android.content.Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(android.content.Intent.EXTRA_KEY_EVENT) as? android.view.KeyEvent
+            }
+            if (keyEvent?.action == android.view.KeyEvent.ACTION_DOWN &&
+                (keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_NEXT ||
+                    keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS) &&
+                !nativeReleased && ::player.isInitialized
+            ) {
+                val isNext = keyEvent.keyCode == android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+                val navAction = com.android.purebilibili.core.player.audio.resolveBluetoothNavigationAction(
+                    isNext = isNext,
+                    behavior = audioEffectPrefs.bluetoothMediaButtonBehavior,
+                    hasQueueNavigation = if (isNext) player.hasNextMediaItem() else player.hasPreviousMediaItem(),
+                    isLiveMode = false,
+                )
+                if (navAction == com.android.purebilibili.core.player.audio.BluetoothNavigationAction.SEEK_FORWARD_15S ||
+                    navAction == com.android.purebilibili.core.player.audio.BluetoothNavigationAction.SEEK_BACKWARD_15S
+                ) {
+                    val deltaMs = if (navAction == com.android.purebilibili.core.player.audio.BluetoothNavigationAction.SEEK_FORWARD_15S) {
+                        com.android.purebilibili.core.player.audio.BLUETOOTH_MEDIA_SEEK_STEP_MS
+                    } else {
+                        -com.android.purebilibili.core.player.audio.BLUETOOTH_MEDIA_SEEK_STEP_MS
+                    }
+                    if (!player.isCurrentMediaItemSeekable) return true
+                    val current = player.currentPosition.coerceAtLeast(0L)
+                    val duration = player.duration
+                    val target = if (duration > 0L) (current + deltaMs).coerceIn(0L, duration) else (current + deltaMs).coerceAtLeast(0L)
+                    player.seekTo(target)
+                    return true
+                }
+            }
+            return super.onMediaButtonEvent(session, controllerInfo, intent)
         }
 
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
@@ -475,12 +591,22 @@ class BackgroundAudioService : MediaLibraryService() {
         nextLoad?.cancel()
         errorRecovery?.cancel()
         sleepTimerJob?.cancel()
+        cancelSmoothResumeFadeIn()
+        bluetoothDisconnectRewindTracker.clear()
         sleepVolumeFadeController.cancelAndRestore(player)
         snapshot = request
         committed = resume
         val item = request.current ?: error("Missing audio entry")
         updateSessionActivity(item.bvid)
-        val media = if (request.audioUrl.isNotBlank()) mediaItem(request.index, item, request.audioUrl) else resolve(request.index)
+        val media = if (request.audioUrl.isNotBlank()) {
+            mediaItem(request.index, item, request.audioUrl, AudioSource(
+                requestedQuality = request.preparedAudioQualityPreference ?: request.audioQuality,
+                selectedQuality = request.audioQuality,
+                manualOutputDeviceId = request.manualAudioQualityOutputDeviceId,
+            ))
+        } else {
+            resolve(request.index)
+        }
         player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), request.handleAudioFocus)
         player.volume = request.volume.coerceIn(0f, 1f)
@@ -561,6 +687,7 @@ class BackgroundAudioService : MediaLibraryService() {
                         contentIntent = launchIntent,
                     )
             }
+            cancelSmoothResumeFadeIn()
             sleepVolumeFadeController.fadeOutAndFinish(player, actualFadeMs) {
                 expireSleepCountdown(toleranceMs = 500L)
             }
@@ -587,8 +714,31 @@ class BackgroundAudioService : MediaLibraryService() {
         applySleepPlaybackMode(stopped)
     }
 
-    private fun mediaItem(index: Int, entry: com.android.purebilibili.feature.video.player.PlaylistItem, url: String): MediaItem =
-        MediaItem.Builder().setMediaId("${entry.bvid}:${entry.cid}").setUri(url)
+    private data class AudioSource(
+        val requestedQuality: Int,
+        val selectedQuality: Int,
+        val catalog: AudioCatalog? = null,
+        val manualOutputDeviceId: Int? = null,
+    )
+
+    private data class AudioCatalog(val cid: Long, val dash: Dash, val dolbySupported: Boolean, val dolbySoftware: Boolean) {
+        fun select(quality: Int, speed: Float): SelectedAudio? {
+            val candidate = resolveAudioStreamSelection(
+                dash = dash,
+                requestedAudioQuality = quality,
+                playbackSpeed = speed,
+                isDolbyAudioSupported = dolbySupported,
+                isDolbyAudioSoftwareDecoded = dolbySoftware,
+            ).selected ?: return null
+            val url = candidate.track.getValidUrl().takeIf { it.startsWith("https://") } ?: return null
+            return SelectedAudio(candidate.preferenceId, url)
+        }
+    }
+
+    private data class SelectedAudio(val quality: Int, val url: String)
+
+    private fun mediaItem(index: Int, entry: PlaylistItem, url: String, source: AudioSource): MediaItem =
+        MediaItem.Builder().setMediaId("${entry.bvid}:${entry.cid}").setUri(url).setTag(source)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(entry.title).setArtist(entry.owner)
                 .setIsBrowsable(false).setIsPlayable(true).setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                 .setArtworkUri(entry.cover.takeIf { it.isNotBlank() }?.let { android.net.Uri.parse(if (it.startsWith("//")) "https:$it" else it) })
@@ -597,27 +747,108 @@ class BackgroundAudioService : MediaLibraryService() {
                     putString("cover", entry.cover)
                 }).build()).build()
 
-    private suspend fun resolve(index: Int, request: BackgroundAudioSnapshot = checkNotNull(snapshot)): MediaItem {
+    private suspend fun loadAudioCatalog(entry: PlaylistItem, request: BackgroundAudioSnapshot): AudioCatalog {
         TokenManager.refreshServiceSession(this)
         check(request.accountMid == TokenManager.midCache)
-        val entry = request.queue[index]
         val loaded = SharedPlaybackRepository.load(SharedPlaybackRequest(
             bvid = entry.bvid, cid = entry.cid, quality = request.quality,
-            audioQuality = request.audioQuality, audioLanguage = request.audioLanguage
+            audioQuality = request.baseAudioQuality, audioLanguage = request.audioLanguage
         ), allowTokenRefresh = false, usePlaybackAccount = false).getOrThrow()
+        // Audio-only DASH is required; a video-only fallback is left to the foreground player.
+        val dash = checkNotNull(loaded.streams.dash).copy(video = emptyList())
+        val catalog = withContext(Dispatchers.IO) {
+            AudioCatalog(
+                cid = loaded.info.cid,
+                dash = dash,
+                dolbySupported = MediaUtils.isDolbyAtmosAudioSupported(),
+                dolbySoftware = MediaUtils.isDolbySoftwareAudioDecoderRequired(),
+            )
+        }
         TokenManager.refreshServiceSession(this)
         check(request.accountMid == TokenManager.midCache)
-        // Audio-only DASH is required; a video-only fallback is left to the foreground player.
-        val audio = loaded.streams.dash?.let { dash ->
-            resolveAudioStreamSelection(
-                dash = dash,
-                requestedAudioQuality = request.audioQuality,
-                playbackSpeed = request.speed,
-                isDolbyAudioSupported = MediaUtils.isDolbyAtmosAudioSupported(),
-                isDolbyAudioSoftwareDecoded = MediaUtils.isDolbySoftwareAudioDecoderRequired()
-            ).selected?.track?.getValidUrl()
-        }?.takeIf { it.startsWith("https://") } ?: error("Audio stream unavailable")
-        return mediaItem(index, entry.copy(cid = loaded.info.cid), audio)
+        return catalog
+    }
+
+    private suspend fun resolve(
+        index: Int,
+        request: BackgroundAudioSnapshot = checkNotNull(snapshot),
+        preferStandardAudio: Boolean = false,
+        failedSource: AudioSource? = null,
+    ): MediaItem {
+        val entry = request.queue[index]
+        val initialRoute = if (headphoneHiResPolicyEnabled) {
+            AudioOutputRouteMonitor.snapshot(this, player.audioSessionId)
+        } else {
+            AudioOutputDeviceInfo.UNKNOWN
+        }
+        val catalog = loadAudioCatalog(entry, request)
+        val route = AudioOutputRouteMonitor.currentForSession(player.audioSessionId)
+            .takeUnless { it == AudioOutputDeviceInfo.UNKNOWN } ?: initialRoute
+        val manualSource = failedSource?.takeIf { it.manualOutputDeviceId != null }
+        val requested = manualSource?.requestedQuality ?: audioQualityForRoute(request, route)
+        val standard = if (preferStandardAudio) catalog.select(AUDIO_QUALITY_AUTO, request.speed) else null
+        val audio = standard ?: catalog.select(requested, request.speed) ?: error("Audio stream unavailable")
+        return mediaItem(
+            index, entry.copy(cid = catalog.cid), audio.url,
+            AudioSource(requested, audio.quality, catalog, manualSource?.manualOutputDeviceId),
+        )
+    }
+
+    private fun audioQualityForRoute(request: BackgroundAudioSnapshot, route: AudioOutputDeviceInfo): Int =
+        resolveRouteAwareAudioQualityPreference(request.baseAudioQuality, route, headphoneHiResPolicyEnabled)
+
+    private suspend fun applyAudioQualityForCurrentOutput() {
+        if (nativeReleased || !committed || !player.playWhenReady || player.playbackState != Player.STATE_READY) return
+        val route = AudioOutputRouteMonitor.currentForSession(player.audioSessionId)
+        if (route == AudioOutputDeviceInfo.UNKNOWN) return
+        val request = snapshot ?: return
+        val entry = request.current ?: return
+        val item = player.currentMediaItem ?: return
+        if (item.mediaId != "${entry.bvid}:${entry.cid}") return
+        val local = item.localConfiguration ?: return
+        val currentSource = local.tag as? AudioSource ?: return
+        val requested = audioQualityForRoute(request, route)
+        val manualDeviceId = currentSource.manualOutputDeviceId
+        if (manualDeviceId == route.deviceId) return
+        if (manualDeviceId == 0 || currentSource.requestedQuality == requested) {
+            if (manualDeviceId != null) {
+                val source = currentSource.copy(manualOutputDeviceId = route.deviceId.takeIf { manualDeviceId == 0 })
+                player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setTag(source).build())
+            }
+            return
+        }
+
+        val ticket = generation
+        val catalog = currentSource.catalog ?: loadAudioCatalog(entry, request)
+        if (nativeReleased || !committed || ticket != generation || !player.playWhenReady ||
+            player.playbackState != Player.STATE_READY ||
+            player.currentMediaItem !== item || catalog.cid != entry.cid || request.accountMid != TokenManager.midCache ||
+            AudioOutputRouteMonitor.currentForSession(player.audioSessionId) != route ||
+            requested != audioQualityForRoute(request, route)
+        ) return
+
+        val audio = catalog.select(requested, player.playbackParameters.speed)
+        val currentUrl = local.uri.toString()
+        val source = AudioSource(requested, audio?.quality ?: currentSource.selectedQuality, catalog)
+        val replacement = item.buildUpon().setUri(audio?.url ?: currentUrl).setTag(source).build()
+        if (audio == null || audio.url == currentUrl) {
+            player.replaceMediaItem(player.currentMediaItemIndex, replacement)
+        } else if (player.isCurrentMediaItemSeekable) {
+            replaceCurrentAudio(replacement, player.currentPosition.coerceAtLeast(0L))
+        }
+    }
+
+    private fun replaceCurrentAudio(item: MediaItem, positionMs: Long) {
+        val index = player.currentMediaItemIndex
+        // Seek to the new period before removing the old current period, which can end repeat-one playback.
+        replacingCurrentAudio = true
+        try {
+            player.addMediaItem(index, item)
+            player.seekTo(index, positionMs)
+            player.removeMediaItem(index + 1)
+        } finally {
+            replacingCurrentAudio = false
+        }
     }
 
     private fun prefetchNext() {
@@ -656,7 +887,12 @@ class BackgroundAudioService : MediaLibraryService() {
     }
 
     private val listener = object : Player.Listener {
+        override fun onAudioSessionIdChanged(sessionId: Int) {
+            audioSessionId.value = sessionId
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
+            if (replacingCurrentAudio) return
             if (snapshot != null && events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
                     Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)) {
                 com.android.purebilibili.feature.widget.PlaybackWidgetProvider.publish(this@BackgroundAudioService, player)
@@ -668,12 +904,14 @@ class BackgroundAudioService : MediaLibraryService() {
         }
 
         override fun onPlaybackStateChanged(state: Int) {
+            if (replacingCurrentAudio) return
             if (state == Player.STATE_ENDED && committed) {
                 finishSleepAfterCurrent()
                 prefetchNext()
                 onIsPlayingChanged(false)
             }
             if (state == Player.STATE_READY) {
+                routeAudioQualityChanges.trySend(Unit)
                 preparing?.set(SessionResult(SessionResult.RESULT_SUCCESS))
                 preparing = null
                 if (committed) prefetchNext()
@@ -684,7 +922,7 @@ class BackgroundAudioService : MediaLibraryService() {
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
-            if (!committed) return
+            if (!committed || replacingCurrentAudio) return
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 scope.launch {
                     try {
@@ -714,6 +952,9 @@ class BackgroundAudioService : MediaLibraryService() {
             }
         }
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            if (replacingCurrentAudio) return
+            bluetoothDisconnectRewindTracker.clear()
+            cancelSmoothResumeFadeIn()
             updateWatchTime()
             playedMs = 0L
             historyStartedAt = System.currentTimeMillis() / 1000L
@@ -741,10 +982,32 @@ class BackgroundAudioService : MediaLibraryService() {
                 player.removeMediaItems(player.currentMediaItemIndex + 2, player.mediaItemCount)
             }
             if (committed) prefetchNext()
+            routeAudioQualityChanges.trySend(Unit)
         }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (replacingCurrentAudio) return
+            if (playWhenReady) routeAudioQualityChanges.trySend(Unit)
             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && committed) {
                 finishSleepAfterCurrent()
+            }
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (!playWhenReady) cancelSmoothResumeFadeIn()
+            player.currentMediaItem?.let { item ->
+                if (!playWhenReady && audioEffectPrefs.bluetoothDisconnectRewindEnabled &&
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+                ) {
+                    bluetoothDisconnectRewindTracker.onNoisyPause(player, item, now)
+                } else if (playWhenReady &&
+                    bluetoothDisconnectRewindTracker.consumeIfWithinWindow(player, item, now) &&
+                    audioEffectPrefs.bluetoothDisconnectRewindEnabled
+                ) {
+                    if (player.isCurrentMediaItemSeekable) {
+                        com.android.purebilibili.core.player.audio.resolveDisconnectRewindPositionMs(
+                            player.currentPosition, isLiveMode = false,
+                        )?.let(player::seekTo)
+                    }
+                    triggerSmoothResumeFadeIn()
+                }
             }
             if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
                 memoryTerminationCheckpointed = false
@@ -756,6 +1019,7 @@ class BackgroundAudioService : MediaLibraryService() {
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             updateWatchTime()
+            if (replacingCurrentAudio) return
             pauseRelease?.cancel()
             if (committed) scope.launch { persist() }
             if (committed && (!player.playWhenReady || player.playbackState == Player.STATE_ENDED)) pauseRelease = scope.launch {
@@ -772,20 +1036,33 @@ class BackgroundAudioService : MediaLibraryService() {
             preparing?.set(SessionResult(SessionResult.RESULT_ERROR_IO))
             preparing = null
             val current = currentSnapshot()
-            val key = player.currentMediaItem?.mediaId
+            val failedItem = player.currentMediaItem
             if (!committed || current == null) {
                 scope.launch { closeSession() }
                 return
             }
             player.pause()
-            if (key == null || retriedMediaId == key || errorRecovery?.isActive == true) return
-            retriedMediaId = key
+            if (failedItem == null || retriedMediaId == failedItem.mediaId || errorRecovery?.isActive == true) return
+            retriedMediaId = failedItem.mediaId
             val ticket = generation
+            val failedSource = failedItem.localConfiguration?.tag as? AudioSource
+            val rendererError = error as? ExoPlaybackException
+            val preferStandardAudio = failedSource != null && isPremiumAudioPlaybackFailure(
+                errorCode = error.errorCode,
+                selectedAudioQuality = failedSource.selectedQuality,
+                rendererName = rendererError?.rendererName,
+                rendererSampleMimeType = rendererError?.rendererFormat?.sampleMimeType,
+            )
             errorRecovery = scope.launch {
                 try {
-                    val media = resolve(current.index)
-                    if (ticket != generation || !committed) return@launch
-                    player.setMediaItem(media, current.positionMs)
+                    val media = resolve(
+                        current.index,
+                        request = current,
+                        preferStandardAudio = preferStandardAudio,
+                        failedSource = failedSource,
+                    )
+                    if (nativeReleased || ticket != generation || !committed || player.currentMediaItem !== failedItem) return@launch
+                    replaceCurrentAudio(media, current.positionMs)
                     player.playWhenReady = current.playing
                     player.prepare()
                 } catch (e: CancellationException) {
@@ -819,7 +1096,8 @@ class BackgroundAudioService : MediaLibraryService() {
 
     private fun currentSnapshot(): BackgroundAudioSnapshot? = snapshot?.copy(
         positionMs = player.currentPosition.coerceAtLeast(0L), playing = player.playWhenReady && committed && player.playbackState != Player.STATE_ENDED,
-        speed = player.playbackParameters.speed, audioUrl = ""
+        speed = player.playbackParameters.speed, audioUrl = "",
+        preparedAudioQualityPreference = null, manualAudioQualityOutputDeviceId = null,
     )
 
     private suspend fun persist(): Unit = persistenceMutex.withLock {
@@ -886,10 +1164,14 @@ class BackgroundAudioService : MediaLibraryService() {
 
     private fun applyAudioHardwarePipeline() {
         if (nativeReleased || !::player.isInitialized) return
+        val preset = lastAudioOutputDevice.profileStorageKey()?.let(audioEffectPrefs.devicePresets::get)
+            ?: audioEffectPrefs.preset
+        val amplification = if (routeLimitedAmplification) 1f else audioEffectPrefs.amplification
         val offloadEnabled = com.android.purebilibili.core.player.audio.shouldEnableBackgroundAudioOffload(
             speed = player.playbackParameters.speed,
-            preset = audioEffectPrefs.preset,
-            amplification = audioEffectPrefs.amplification,
+            preset = preset,
+            amplification = amplification,
+            monoAudioEnabled = audioEffectPrefs.monoAudioEnabled,
         )
         val offloadPrefs = androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.Builder()
             .setAudioOffloadMode(
@@ -910,14 +1192,37 @@ class BackgroundAudioService : MediaLibraryService() {
         }
         audioEffectController.bindOrUpdate(
             sessionId = player.audioSessionId,
-            preset = audioEffectPrefs.preset,
-            amplification = audioEffectPrefs.amplification,
+            preset = preset,
+            amplification = amplification,
         )
+    }
+
+    private fun triggerSmoothResumeFadeIn() {
+        if (nativeReleased || !::player.isInitialized) return
+        if (sleepVolumeFadeController.originalVolumeFor(player) != null) return
+        cancelSmoothResumeFadeIn()
+        val targetVolume = player.volume.coerceIn(0f, 1f)
+        resumeFadeJob = scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            resumeVolumeFadeController.fadeIn(
+                player = player,
+                targetVolume = targetVolume,
+                durationMs = com.android.purebilibili.core.player.audio.BLUETOOTH_RESUME_FADE_IN_MS,
+            )
+        }
+    }
+
+    private fun cancelSmoothResumeFadeIn() {
+        resumeFadeJob?.cancel()
+        resumeFadeJob = null
+        if (::player.isInitialized) {
+            resumeVolumeFadeController.cancelAndRestore(player)
+        }
     }
 
     private fun releaseNativeResources() {
         if (nativeReleased) return
         nativeReleased = true
+        cancelSmoothResumeFadeIn()
         audioEffectController.release()
         com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
             .cancelSleepTimerNotification(this)

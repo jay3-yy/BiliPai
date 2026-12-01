@@ -48,8 +48,12 @@ internal data class BackgroundAudioSnapshot(
     val sleepTimer: PlaybackSleepTimer? = null,
     val sleepTimerFadeEnabled: Boolean = true,
     val sleepTimerFadeDurationSec: Int = SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC,
+    val preferredAudioQuality: Int? = null,
+    val preparedAudioQualityPreference: Int? = null,
+    val manualAudioQualityOutputDeviceId: Int? = null,
 ) {
     val current: PlaylistItem? get() = queue.getOrNull(index)
+    val baseAudioQuality: Int get() = preferredAudioQuality ?: audioQuality
 }
 
 /** 恢复记录使用已保存的顺序，临时后台播放只随正在运行的接力传递。 */
@@ -59,6 +63,8 @@ internal fun BackgroundAudioSnapshot.forPersistence(): BackgroundAudioSnapshot =
     backgroundPlaybackOverride = null,
     backgroundOverrideBvid = null,
     sleepTimer = null,
+    preparedAudioQualityPreference = null,
+    manualAudioQualityOutputDeviceId = null,
 )
 
 internal fun BackgroundAudioSnapshot.toAudioBundle(): Bundle = Bundle().apply {

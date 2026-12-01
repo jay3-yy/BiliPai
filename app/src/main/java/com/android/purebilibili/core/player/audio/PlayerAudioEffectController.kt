@@ -20,7 +20,28 @@ internal data class PlayerAudioEffectAvailability(
 internal class PlayerAudioEffectController(
     private val onAvailabilityChanged: (PlayerAudioEffectAvailability) -> Unit = {},
 ) {
+    companion object {
+        private const val CHANNEL_COUNT = 2
+        private const val MBC_BAND_COUNT = 2
+
+        // Controllers and players are bound and updated on the application thread.
+        private val activeControllers = java.util.Collections.newSetFromMap(
+            java.util.WeakHashMap<PlayerAudioEffectController, Boolean>(),
+        )
+
+        fun resetAmplificationForSession(sessionId: Int) {
+            activeControllers.toList().forEach { controller ->
+                if (controller.boundSessionId == sessionId && controller.currentAmplification > 1f) {
+                    controller.pendingSafetyResetSessionId = sessionId
+                    controller.currentAmplification = 1f
+                    controller.applyCurrentParameters()
+                }
+            }
+        }
+    }
+
     private var boundSessionId: Int = 0
+    private var pendingSafetyResetSessionId: Int? = null
     private var dynamicsProcessing: DynamicsProcessing? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var currentPreset: PlayerAudioEffectPreset = PlayerAudioEffectPreset.OFF
@@ -36,7 +57,10 @@ internal class PlayerAudioEffectController(
         forceAttach: Boolean = false,
     ): Boolean {
         currentPreset = preset
-        currentAmplification = amplification.coerceIn(1f, 3f)
+        if (pendingSafetyResetSessionId != sessionId || amplification <= 1f) {
+            pendingSafetyResetSessionId = null
+        }
+        currentAmplification = if (pendingSafetyResetSessionId != null) 1f else amplification.coerceIn(1f, 3f)
         val needsEffect = forceAttach ||
             currentPreset != PlayerAudioEffectPreset.OFF ||
             currentAmplification > 1.001f
@@ -61,11 +85,13 @@ internal class PlayerAudioEffectController(
 
         release()
         boundSessionId = sessionId
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val attached = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             attachDynamicsProcessing(sessionId)
         } else {
             attachLoudnessEnhancer(sessionId)
         }
+        if (attached) activeControllers.add(this)
+        return attached
     }
 
     private fun attachDynamicsProcessing(sessionId: Int): Boolean {
@@ -288,6 +314,7 @@ internal class PlayerAudioEffectController(
     }
 
     fun release() {
+        activeControllers.remove(this)
         boundSessionId = 0
         dynamicsProcessing?.let { effect ->
             runCatching { effect.setControlStatusListener(null) }
@@ -299,10 +326,5 @@ internal class PlayerAudioEffectController(
             runCatching { effect.release() }
         }
         loudnessEnhancer = null
-    }
-
-    companion object {
-        private const val CHANNEL_COUNT = 2
-        private const val MBC_BAND_COUNT = 2
     }
 }

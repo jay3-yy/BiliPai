@@ -23,9 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Edit
 import com.android.purebilibili.core.ui.components.AppButton as Button
 import com.android.purebilibili.core.ui.components.AppCard as Card
 import com.android.purebilibili.core.ui.components.AppCardDefaults as CardDefaults
@@ -352,7 +349,7 @@ fun ExternalPlaylistImportDialog(
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = onDismiss, modifier = Modifier.appElasticPress()) {
-                            Icon(Icons.Outlined.Close, contentDescription = "关闭")
+                            Icon(MusicPlayerIcons.Close, contentDescription = "关闭", modifier = Modifier.size(18.dp))
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -676,7 +673,7 @@ fun ExternalPlaylistImportDialog(
                                         enabled = matchResults.isNotEmpty() && !matching && !favoriting,
                                     ),
                                 ) {
-                                    Icon(Icons.Outlined.Edit, contentDescription = "手动修正")
+                                    Icon(MusicPlayerIcons.Edit, contentDescription = "手动修正", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
