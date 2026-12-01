@@ -171,21 +171,28 @@ fun SubscriptionBottomTabScreen(
             }
         },
     ) { innerPadding ->
+        val innerTop = innerPadding.calculateTopPadding()
         val bottomPadding = maxOf(innerPadding.calculateBottomPadding(), bottomBarPadding)
-        SubscriptionFeedPage(
-            pageActive = pageActive,
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + AppSpacingTokens.Small,
+        val feedContentPadding = remember(innerTop, bottomPadding) {
+            PaddingValues(
+                top = innerTop + AppSpacingTokens.Small,
                 bottom = bottomPadding + AppSpacingTokens.Large,
                 start = AppSpacingTokens.Large,
                 end = AppSpacingTokens.Large,
-            ),
-            articleContentPadding = PaddingValues(
+            )
+        }
+        val articlePadding = remember(statusBarTop, bottomPadding) {
+            PaddingValues(
                 top = statusBarTop + AppSpacingTokens.Small,
                 bottom = bottomPadding + AppSpacingTokens.Large,
                 start = AppSpacingTokens.Large,
                 end = AppSpacingTokens.Large,
-            ),
+            )
+        }
+        SubscriptionFeedPage(
+            pageActive = pageActive,
+            contentPadding = feedContentPadding,
+            articleContentPadding = articlePadding,
             scrollToTopRequestId = scrollToTopRequestId,
             onArticleOpenChanged = { isArticleOpen = it },
             onOpenPluginSettings = onOpenPluginSettings,

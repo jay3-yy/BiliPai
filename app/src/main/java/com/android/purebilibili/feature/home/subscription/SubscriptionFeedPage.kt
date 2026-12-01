@@ -8,6 +8,7 @@ import com.android.purebilibili.core.ui.AppContentColors
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -20,8 +21,10 @@ import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -56,6 +59,9 @@ import androidx.compose.foundation.layout.widthIn
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items as lazyListItems
+import androidx.compose.foundation.lazy.itemsIndexed as lazyListItemsIndexed
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import com.android.purebilibili.core.ui.components.AppLazyVerticalStaggeredGrid as LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -86,10 +92,12 @@ import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -99,24 +107,26 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.SideEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -132,6 +142,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -142,6 +153,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -212,6 +224,10 @@ import com.android.purebilibili.core.ui.components.AppOutlinedTextField
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
+import com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock
+import com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonBlockColor
+import com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonPulseState
 import com.android.purebilibili.feature.dynamic.components.ImagePreviewDialog
 import com.android.purebilibili.feature.dynamic.components.isImagePreviewSourceHidden
 import com.android.purebilibili.feature.dynamic.components.imagePreviewSourceBounds
@@ -224,6 +240,7 @@ import java.time.ZoneId
 /** revision 触发的非手动刷新最小联网间隔；间隔内只重读本地缓存。 */
 private const val MIN_NETWORK_REFRESH_INTERVAL_MS = 8_000L
 
+@Immutable
 data class SubscriptionFeedToolbarState(
     val loading: Boolean = false,
     val refreshProgress: Pair<Int, Int>? = null,
@@ -302,15 +319,27 @@ fun SubscriptionFeedPage(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     // 提升到文章分支之外：文章打开导致刷新容器离场时也能把会话结束上报给顶栏。
+    // 通过 snapshotFlow 订阅而非在组合阶段直读 distanceFraction，避免下拉每帧触发整页重组。
     val pullRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
-    SideEffect {
-        onRefreshInteractionActiveChanged(
-            loading || pullRefreshState.distanceFraction > 0f || pullRefreshState.isAnimating
-        )
+    val latestOnRefreshInteractionActiveChanged by rememberUpdatedState(onRefreshInteractionActiveChanged)
+    val latestLoading by rememberUpdatedState(loading)
+    LaunchedEffect(pullRefreshState) {
+        snapshotFlow {
+            latestLoading || pullRefreshState.distanceFraction > 0f || pullRefreshState.isAnimating
+        }
+            .distinctUntilChanged()
+            .collect { active -> latestOnRefreshInteractionActiveChanged(active) }
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnRefreshInteractionActiveChanged(false) }
     }
     val transitionState = remember { SeekableTransitionState<ParsedFeedItem?>(null) }
     val transitionSessionToken = remember { LongArray(1) }
     val isArticleOpen = opened != null || transitionState.currentState != null || transitionState.targetState != null
+
+    BackHandler(enabled = pageActive && searchExpanded && !isArticleOpen) {
+        setSearchExpanded(false)
+    }
 
     LaunchedEffect(noteRevision) {
         savedNotes = ArticleNoteStore.listAsync(context)
@@ -385,9 +414,20 @@ fun SubscriptionFeedPage(
     LaunchedEffect(scrollToTopRequestId) {
         if (pageActive && scrollToTopRequestId > 0 && !isArticleOpen) listState.animateScrollToTop()
     }
+    var filterScrollInitialized by remember { mutableStateOf(false) }
+    LaunchedEffect(collectionFilter, selectedGroup, selectedSourceId) {
+        if (!filterScrollInitialized) {
+            filterScrollInitialized = true
+            return@LaunchedEffect
+        }
+        if (!isArticleOpen && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+            listState.scrollToItem(0)
+        }
+    }
     LaunchedEffect(reloadToken, subscriptionRevision, pageActive) {
         if (!pageActive) return@LaunchedEffect
         loading = true
+        var incrementalMergeJob: kotlinx.coroutines.Job? = null
         try {
             val loadedSources = withContext(Dispatchers.IO) { loadEnabledFeedSources(context) }
             sources = loadedSources
@@ -403,7 +443,9 @@ fun SubscriptionFeedPage(
             readKeys = cache.readKeys.toSet()
             cachedBodies = cache.fullBodies
             val enabledIds = loadedSources.map { it.id }.toSet()
-            items = mergeCachedFeedItems(cache.items, emptyList(), enabledIds)
+            items = withContext(Dispatchers.Default) {
+                mergeCachedFeedItems(cache.items, emptyList(), enabledIds)
+            }
             // 手动下拉始终联网；revision 触发（如设置里切换开关）在最小间隔内只重读本地缓存，
             // 避免每次开关订阅都全量请求所有源。
             val manualRefresh = reloadToken != lastFetchReloadToken
@@ -416,15 +458,28 @@ fun SubscriptionFeedPage(
             refreshProgress = 0 to loadedSources.size
             val snapshot = loadFeedSources(loadedSources, FeedConditionalStore.load(context)) { update ->
                 refreshProgress = update.completedSources to update.totalSources
+                if (!update.itemsChanged) return@loadFeedSources
+                val currentItems = items
                 val preserveOrder = listState.firstVisibleItemIndex > 0 ||
                     listState.firstVisibleItemScrollOffset > 0
-                val merged = mergeCachedFeedItems(cache.items, update.items, enabledIds)
-                items = stabilizeFeedOrder(items, merged, preserveOrder)
+                incrementalMergeJob?.cancel()
+                incrementalMergeJob = launch(Dispatchers.Default) {
+                    val merged = mergeCachedFeedItems(cache.items, update.items, enabledIds)
+                    val stabilized = stabilizeFeedOrder(currentItems, merged, preserveOrder)
+                    withContext(Dispatchers.Main.immediate) {
+                        items = stabilized
+                    }
+                }
             }
+            incrementalMergeJob?.cancel()
             refreshProgress = snapshot.completedSources to snapshot.totalSources
-            val merged = mergeCachedFeedItems(cache.items, snapshot.items, enabledIds)
+            val currentItems = items
             val preserveOrder = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
-            items = stabilizeFeedOrder(items, merged, preserveOrder)
+            val (merged, stabilized) = withContext(Dispatchers.Default) {
+                val m = mergeCachedFeedItems(cache.items, snapshot.items, enabledIds)
+                m to stabilizeFeedOrder(currentItems, m, preserveOrder)
+            }
+            items = stabilized
             refreshErrors = snapshot.errors
             failedSourceErrors = snapshot.sourceErrors
             snapshot.errors.forEach { Logger.w("SubscriptionFeed", it) }
@@ -438,10 +493,12 @@ fun SubscriptionFeedPage(
             lastFetchReloadToken = reloadToken
             lastNetworkFetchAt = System.currentTimeMillis()
         } catch (failure: CancellationException) {
+            incrementalMergeJob?.cancel()
             throw failure
         } catch (failure: Exception) {
             Logger.w("SubscriptionFeed", "刷新失败，保留已显示内容: ${failure.message}")
         } finally {
+            incrementalMergeJob?.cancel()
             loading = false
         }
     }
@@ -717,6 +774,7 @@ fun SubscriptionFeedPage(
                     SubscriptionFeedGrid(
                         sources = sources,
                         visibleItems = visibleItems,
+                        visibleUnreadCount = visibleUnreadCount,
                         filterCounts = filterCounts,
                         notedLinks = notedLinks,
                         favoriteKeys = favoriteKeys,
@@ -838,6 +896,7 @@ fun SubscriptionFeedPage(
 private fun SubscriptionFeedGrid(
     sources: List<FeedSource>,
     visibleItems: List<ParsedFeedItem>,
+    visibleUnreadCount: Int,
     filterCounts: SubscriptionFeedFilterCounts,
     notedLinks: Set<String>,
     favoriteKeys: Set<String>,
@@ -890,11 +949,23 @@ private fun SubscriptionFeedGrid(
     val displayedSources = remember(sources, selectedGroup) {
         if (selectedGroup == null) sources else sources.filter { it.group == selectedGroup }
     }
-    val visibleUnreadCount = remember(visibleItems, readKeys) {
-        visibleItems.count { feedItemKey(it) !in readKeys }
-    }
     val selectedSourceTitle = remember(displayedSources, selectedSourceId) {
         displayedSources.firstOrNull { it.id == selectedSourceId }?.title
+    }
+    val cardFrost = rememberSubscriptionCardFrost()
+    val showSkeleton = loading && visibleItems.isEmpty()
+    val skeletonBlockColor = if (showSkeleton) {
+        rememberContentSkeletonBlockColor(rememberContentSkeletonPulseState())
+    } else null
+    val haptics = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val searchFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
+            runCatching { searchFocusRequester.requestFocus() }
+        } else {
+            focusManager.clearFocus()
+        }
     }
     var moreMenuExpanded by remember { mutableStateOf(false) }
     var groupMenuExpanded by remember { mutableStateOf(false) }
@@ -978,6 +1049,7 @@ private fun SubscriptionFeedGrid(
                                             if (savedNotesCount > 0) "文章笔记（$savedNotesCount）" else "文章笔记"
                                         )
                                     },
+                                    leadingIcon = { AppIcon(Icons.Outlined.EditNote, contentDescription = null) },
                                     onClick = {
                                         moreMenuExpanded = false
                                         onOpenNotesSheet()
@@ -985,6 +1057,7 @@ private fun SubscriptionFeedGrid(
                                 )
                                 AppDropdownMenuItem(
                                     text = { AppText("快速添加订阅") },
+                                    leadingIcon = { AppIcon(Icons.Outlined.Add, contentDescription = null) },
                                     onClick = {
                                         moreMenuExpanded = false
                                         onOpenQuickAdd()
@@ -992,6 +1065,7 @@ private fun SubscriptionFeedGrid(
                                 )
                                 AppDropdownMenuItem(
                                     text = { AppText("管理全部订阅源") },
+                                    leadingIcon = { AppIcon(Icons.Outlined.Extension, contentDescription = null) },
                                     onClick = {
                                         moreMenuExpanded = false
                                         onOpenPluginSettings()
@@ -1010,13 +1084,19 @@ private fun SubscriptionFeedGrid(
                 ) {
                     AppFilterChip(
                         selected = collectionFilter == SubscriptionFeedCollectionFilter.ALL,
-                        onClick = { onCollectionFilterChange(SubscriptionFeedCollectionFilter.ALL) },
+                        onClick = {
+                            if (collectionFilter != SubscriptionFeedCollectionFilter.ALL) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onCollectionFilterChange(SubscriptionFeedCollectionFilter.ALL)
+                        },
                         label = { AppText("全部") },
                     )
                     val unreadSelected = collectionFilter == SubscriptionFeedCollectionFilter.UNREAD
                     AppFilterChip(
                         selected = unreadSelected,
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onCollectionFilterChange(
                                 if (unreadSelected) SubscriptionFeedCollectionFilter.ALL
                                 else SubscriptionFeedCollectionFilter.UNREAD
@@ -1033,6 +1113,7 @@ private fun SubscriptionFeedGrid(
                     AppFilterChip(
                         selected = readLaterSelected,
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onCollectionFilterChange(
                                 if (readLaterSelected) SubscriptionFeedCollectionFilter.ALL
                                 else SubscriptionFeedCollectionFilter.READ_LATER
@@ -1049,6 +1130,7 @@ private fun SubscriptionFeedGrid(
                     AppFilterChip(
                         selected = favoritesSelected,
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onCollectionFilterChange(
                                 if (favoritesSelected) SubscriptionFeedCollectionFilter.ALL
                                 else SubscriptionFeedCollectionFilter.FAVORITES
@@ -1203,13 +1285,20 @@ private fun SubscriptionFeedGrid(
                         }
                     }
                 }
-                if (searchExpanded) {
+                AnimatedVisibility(
+                    visible = searchExpanded,
+                    enter = expandVertically(tween(200, easing = AppMotionEasing.M1Standard)) + fadeIn(tween(160)),
+                    exit = shrinkVertically(tween(180, easing = AppMotionEasing.M1Standard)) + fadeOut(tween(120)),
+                ) {
                     AppOutlinedTextField(
                         value = searchQuery,
                         onValueChange = onSearchQueryChange,
                         modifier = Modifier.fillMaxWidth(),
                         placeholderText = "搜索标题、摘要、作者或订阅源",
                         singleLine = true,
+                        focusRequester = searchFocusRequester,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         leadingIcon = {
                             AppIcon(Icons.Outlined.Search, contentDescription = null)
                         },
@@ -1310,14 +1399,33 @@ private fun SubscriptionFeedGrid(
                 }
             }
         }
+        if (showSkeleton && skeletonBlockColor != null) {
+            val skeletonCount = if (gridColumns <= 1) 5 else gridColumns * 3
+            items(
+                count = skeletonCount,
+                key = { index -> "subscription_skeleton_$index" },
+                contentType = { "subscription_feed_skeleton" },
+            ) { index ->
+                SubscriptionFeedSkeletonCard(
+                    blockColor = skeletonBlockColor,
+                    compactHorizontal = gridColumns <= 1,
+                    showCover = index % 2 == 0,
+                )
+            }
+        }
         items(
             items = visibleItems,
             key = { "${it.sourceId}:${it.id}" },
-            contentType = { "subscription_feed_card" },
+            contentType = { item ->
+                val hasCover = !item.imageUrl.isNullOrBlank() &&
+                    !com.android.purebilibili.core.plugin.feed.isLikelyFeedAvatarOrBadgeUrl(item.imageUrl)
+                if (hasCover) "subscription_feed_card_media" else "subscription_feed_card_text"
+            },
         ) { item ->
             val itemKey = feedItemKey(item)
             SubscriptionFeedCard(
                 item = item,
+                frost = cardFrost,
                 compactHorizontal = gridColumns <= 1,
                 isRead = itemKey in readKeys,
                 isFavorite = itemKey in favoriteKeys,
@@ -1345,6 +1453,7 @@ private fun SubscriptionFeedGrid(
 @Composable
 private fun SubscriptionFeedCard(
     item: ParsedFeedItem,
+    frost: SubscriptionCardFrost,
     compactHorizontal: Boolean,
     isRead: Boolean,
     isFavorite: Boolean,
@@ -1359,8 +1468,7 @@ private fun SubscriptionFeedCard(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
-    //  [壁纸毛玻璃] 与首页视频卡片同一套壁纸模糊样式（详见 SubscriptionCardFrost）。
-    val frost = rememberSubscriptionCardFrost()
+    //  [壁纸毛玻璃] 与首页视频卡片同一套壁纸模糊样式（由父级 Grid 统一计算后下传）。
     val palette = com.android.purebilibili.feature.home.components.cards.LocalWallpaperPalette.current
     val dynamicTintEnabled = com.android.purebilibili.feature.home.components.cards.LocalHomeCardDynamicTintEnabled.current
     val frostedGlassEnabled = com.android.purebilibili.feature.home.components.cards.LocalHomeCardFrostedGlassEnabled.current
@@ -1567,6 +1675,7 @@ private fun SubscriptionFeedCard(
 }
 
 /** 订阅卡片与回顾卡共用的壁纸毛玻璃外观（与首页 VideoCard 实时毛玻璃同参数）。 */
+@Immutable
 private class SubscriptionCardFrost(
     val useRealtimeFrosted: Boolean,
     val isDarkCardTheme: Boolean,
@@ -1601,34 +1710,136 @@ private fun rememberSubscriptionCardFrost(): SubscriptionCardFrost {
     val context = LocalContext.current
     val backdrop = LocalHomeWallpaperBackdrop.current
     val frostedGlassEnabled = com.android.purebilibili.feature.home.components.cards.LocalHomeCardFrostedGlassEnabled.current
-    val surfaceMode = resolveHomeCardWallpaperSurfaceMode(
-        dynamicTintEnabled = false,
-        frostedGlassEnabled = frostedGlassEnabled,
-        wallpaperVisible = LocalHomeWallpaperBackdropReady.current,
-        wallpaperIsStatic = LocalHomeWallpaperIsStatic.current,
-        backdropReady = LocalHomeWallpaperBackdropReady.current,
-        blurEnabled = true,
-        isDataSaverActive = false,
-        lowBlurBudgetForced = false,
-        sdkInt = Build.VERSION.SDK_INT,
-    )
-    return SubscriptionCardFrost(
-        useRealtimeFrosted = surfaceMode == HomeCardWallpaperSurfaceMode.REALTIME_FROSTED && backdrop != null,
-        isDarkCardTheme = AppSurfaceTokens.chromeBackground().luminance() < 0.5f,
-        backdrop = backdrop,
-        shape = AppShapes.container(ContainerLevel.Card),
-        blurRadiusPx = with(LocalDensity.current) { 24.dp.toPx() },
-        containerColor = if (surfaceMode == HomeCardWallpaperSurfaceMode.REALTIME_FROSTED) {
-            //  与 VideoCard 实时毛玻璃一致的不透明度，保证标题文字可读。
-            AppSurfaceTokens.cardContainer().copy(alpha = if (AppSurfaceTokens.chromeBackground().luminance() < 0.5f) 0.44f else 0.36f)
-        } else if (frostedGlassEnabled) {
-            AppSurfaceTokens.cardContainer().copy(
-                alpha = if (AppSurfaceTokens.chromeBackground().luminance() < 0.5f) 0.38f else 0.34f
-            )
+    val wallpaperReady = LocalHomeWallpaperBackdropReady.current
+    val wallpaperIsStatic = LocalHomeWallpaperIsStatic.current
+    val dataSaverActive = remember(context) { SettingsManager.isDataSaverActive(context) }
+    val lowBlurBudgetForced = isLowBlurBudgetForced()
+    val isDarkCardTheme = AppSurfaceTokens.chromeBackground().luminance() < 0.5f
+    val cardContainer = AppSurfaceTokens.cardContainer()
+    val cardShape = AppShapes.container(ContainerLevel.Card)
+    val blurRadiusPx = with(LocalDensity.current) { 24.dp.toPx() }
+    return remember(
+        backdrop,
+        frostedGlassEnabled,
+        wallpaperReady,
+        wallpaperIsStatic,
+        dataSaverActive,
+        lowBlurBudgetForced,
+        isDarkCardTheme,
+        cardContainer,
+        cardShape,
+        blurRadiusPx,
+    ) {
+        val surfaceMode = resolveHomeCardWallpaperSurfaceMode(
+            dynamicTintEnabled = false,
+            frostedGlassEnabled = frostedGlassEnabled,
+            wallpaperVisible = wallpaperReady,
+            wallpaperIsStatic = wallpaperIsStatic,
+            backdropReady = wallpaperReady,
+            blurEnabled = true,
+            isDataSaverActive = dataSaverActive,
+            lowBlurBudgetForced = lowBlurBudgetForced,
+            sdkInt = Build.VERSION.SDK_INT,
+        )
+        SubscriptionCardFrost(
+            useRealtimeFrosted = surfaceMode == HomeCardWallpaperSurfaceMode.REALTIME_FROSTED && backdrop != null,
+            isDarkCardTheme = isDarkCardTheme,
+            backdrop = backdrop,
+            shape = cardShape,
+            blurRadiusPx = blurRadiusPx,
+            containerColor = if (surfaceMode == HomeCardWallpaperSurfaceMode.REALTIME_FROSTED) {
+                //  与 VideoCard 实时毛玻璃一致的不透明度，保证标题文字可读。
+                cardContainer.copy(alpha = if (isDarkCardTheme) 0.44f else 0.36f)
+            } else if (frostedGlassEnabled) {
+                cardContainer.copy(alpha = if (isDarkCardTheme) 0.38f else 0.34f)
+            } else {
+                cardContainer
+            },
+        )
+    }
+}
+
+@Composable
+private fun SubscriptionFeedSkeletonCard(
+    blockColor: () -> Color,
+    compactHorizontal: Boolean,
+    showCover: Boolean,
+) {
+    val cardShape = AppShapes.container(ContainerLevel.Card)
+    AppSurface(
+        modifier = Modifier.fillMaxWidth(),
+        color = AppSurfaceTokens.cardContainer(),
+        shape = cardShape,
+        tonalElevation = 0.dp,
+    ) {
+        if (compactHorizontal) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ContentSkeletonBlock(
+                        color = blockColor,
+                        modifier = Modifier.fillMaxWidth(0.92f).height(16.dp),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    ContentSkeletonBlock(
+                        color = blockColor,
+                        modifier = Modifier.fillMaxWidth(0.7f).height(14.dp),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    ContentSkeletonBlock(
+                        color = blockColor,
+                        modifier = Modifier.fillMaxWidth(0.45f).height(12.dp),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                }
+                if (showCover) {
+                    ContentSkeletonBlock(
+                        color = blockColor,
+                        modifier = Modifier.size(width = 88.dp, height = 72.dp),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                }
+            }
         } else {
-            AppSurfaceTokens.cardContainer()
-        },
-    )
+            Column {
+                if (showCover) {
+                    ContentSkeletonBlock(
+                        color = blockColor,
+                        modifier = Modifier.fillMaxWidth().height(112.dp),
+                        shape = cardShape,
+                    )
+                }
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ContentSkeletonBlock(
+                        color = blockColor,
+                        modifier = Modifier.fillMaxWidth(0.9f).height(15.dp),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    ContentSkeletonBlock(
+                        color = blockColor,
+                        modifier = Modifier.fillMaxWidth(0.62f).height(13.dp),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    ContentSkeletonBlock(
+                        color = blockColor,
+                        modifier = Modifier.fillMaxWidth(0.48f).height(11.dp),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1668,15 +1879,25 @@ private fun SubscriptionFeedCardMetadata(
     isReadLater: Boolean,
     hasNote: Boolean,
 ) {
-    AppText(
-        text = listOfNotNull(
+    val metadataText = remember(
+        item.sourceTitle,
+        item.author,
+        item.publishedEpochSec,
+        isFavorite,
+        isReadLater,
+        hasNote,
+    ) {
+        listOfNotNull(
             item.sourceTitle.takeIf { it.isNotBlank() },
             item.author.takeIf { it.isNotBlank() },
             formatFeedAge(item.publishedEpochSec).takeIf { it.isNotBlank() },
             if (isFavorite) "收藏" else null,
             if (isReadLater) "稍后读" else null,
             if (hasNote) "笔记" else null,
-        ).joinToString(" · "),
+        ).joinToString(" · ")
+    }
+    AppText(
+        text = metadataText,
         style = MaterialTheme.typography.labelSmall,
         color = AppContentColors.secondaryText(),
         maxLines = 1,
@@ -1842,10 +2063,44 @@ private fun SubscriptionArticleScreen(
     var savingNote by remember { mutableStateOf(false) }
     var excerptMode by remember { mutableStateOf(false) }
     val pendingExcerpts = remember { mutableStateListOf<String>() }
-    val articlePlainText = remember(articleHtml) { feedPlainText(articleHtml) }
-    val estimatedMinutes = remember(articlePlainText) { estimateReadingMinutes(articlePlainText.length) }
-    val summaryDraft = remember(item.title, articlePlainText) {
-        buildArticleSummaryDraft(articleTitle = item.title, articlePlainText = articlePlainText)
+    val haptics = LocalHapticFeedback.current
+    BackHandler(enabled = excerptMode) {
+        excerptMode = false
+        pendingExcerpts.clear()
+    }
+    val initialSummary = remember(item.sourceId, item.id, item.summary, item.title) {
+        cleanFeedSummary(item.summary).ifBlank { item.title }
+    }
+    val parsedArticle by produceState(
+        initialValue = ParsedArticleContent(
+            blocks = emptyList(),
+            plainText = initialSummary,
+            estimatedMinutes = estimateReadingMinutes(initialSummary.length),
+            parsed = false,
+        ),
+        key1 = articleHtml,
+        key2 = item.link,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val plain = feedPlainText(articleHtml)
+            val parsedBlocks = parseFeedHtml(articleHtml, item.link).ifEmpty {
+                listOf(FeedBlock.Paragraph(listOf(FeedInline.Text(initialSummary))))
+            }
+            ParsedArticleContent(
+                blocks = parsedBlocks,
+                plainText = plain,
+                estimatedMinutes = estimateReadingMinutes(plain.length),
+                parsed = true,
+            )
+        }
+    }
+    val estimatedMinutes = parsedArticle.estimatedMinutes
+    val summaryDraft = remember(noteEditorVisible, item.title, parsedArticle.plainText) {
+        if (noteEditorVisible) {
+            buildArticleSummaryDraft(articleTitle = item.title, articlePlainText = parsedArticle.plainText)
+        } else {
+            VideoNoteEditorDocument(title = item.title)
+        }
     }
     LaunchedEffect(Unit) {
         fontScale = com.android.purebilibili.core.store.SettingsManager
@@ -1859,9 +2114,11 @@ private fun SubscriptionArticleScreen(
         try {
             fetchArticleHtml(item.link)
                 .onSuccess { fetched ->
-                    if (com.android.purebilibili.core.plugin.feed.feedPlainText(fetched).length >
-                        com.android.purebilibili.core.plugin.feed.feedPlainText(articleHtml).length
-                    ) {
+                    val currentHtml = articleHtml
+                    val isLonger = withContext(Dispatchers.Default) {
+                        feedPlainText(fetched).length > feedPlainText(currentHtml).length
+                    }
+                    if (isLonger) {
                         articleHtml = fetched
                         onFullBody(fetched)
                     }
@@ -1874,25 +2131,21 @@ private fun SubscriptionArticleScreen(
             loadingBody = false
         }
     }
-    val blocks = remember(articleHtml) {
-        parseFeedHtml(articleHtml, item.link).ifEmpty {
-            listOf(FeedBlock.Paragraph(listOf(FeedInline.Text(cleanFeedSummary(item.summary).ifBlank { item.title }))))
-        }
-    }
+    val blocks = parsedArticle.blocks
     val readingBlocks = blocks
     val onReadingLinkClick: (String) -> Unit = onOpenUrl
-    //  [阅读进展] 等全文补全完成后再恢复位置，避免文章长度变化导致滚动偏移错位。
+    //  [阅读进展] 等全文补全与异步解析完成后再恢复位置，避免文章长度变化导致滚动偏移错位。
     val articleKey = feedItemKey(item)
     var progressRestored by remember(articleKey) { mutableStateOf(false) }
-    LaunchedEffect(articleKey, loadingBody, readingBlocks.size) {
-        if (loadingBody || progressRestored || readingBlocks.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(articleKey, loadingBody, parsedArticle.parsed, readingBlocks.size) {
+        if (loadingBody || !parsedArticle.parsed || progressRestored || readingBlocks.isEmpty()) return@LaunchedEffect
         progressRestored = true
         val savedPercent = runCatching { FeedReadingStore.readProgress(context, articleKey) }.getOrDefault(0)
         if (savedPercent in 10..95 && articleListState.firstVisibleItemIndex == 0) {
             kotlinx.coroutines.delay(250)
             if (articleListState.firstVisibleItemIndex == 0) {
                 articleListState.scrollToItem(
-                    index = (readingBlocks.size * savedPercent / 100).coerceIn(0, readingBlocks.size - 1),
+                    index = (readingBlocks.size * savedPercent / 100 + 1).coerceIn(1, readingBlocks.size),
                 )
                 android.widget.Toast.makeText(
                     context,
@@ -1907,8 +2160,9 @@ private fun SubscriptionArticleScreen(
         snapshotFlow {
             val first = articleListState.firstVisibleItemIndex
             if (first <= 0) 0
-            else ((first + 1) * 100 / readingBlocks.size).coerceIn(0, 100)
+            else (first * 100 / readingBlocks.size).coerceIn(0, 100)
         }
+            .distinctUntilChanged()
             .sample(1200L)
             .collect { percent ->
                 runCatching { FeedReadingStore.recordProgress(context, articleKey, percent) }
@@ -1916,6 +2170,9 @@ private fun SubscriptionArticleScreen(
     }
     val imageUrls = remember(blocks) {
         blocks.filterIsInstance<FeedBlock.Image>().map { it.url }.distinct()
+    }
+    val imageIndexMap = remember(imageUrls) {
+        imageUrls.withIndex().associate { it.value to it.index }
     }
     val imageSourceRects = remember(item.sourceId, item.id, item.link) {
         mutableMapOf<Int, androidx.compose.ui.geometry.Rect>()
@@ -1950,6 +2207,17 @@ private fun SubscriptionArticleScreen(
                     }
                     val cycleFontScale = {
                         fontScale = (fontScale + 1) % 3
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val label = when (fontScale) {
+                            0 -> "小"
+                            2 -> "大"
+                            else -> "标准"
+                        }
+                        android.widget.Toast.makeText(
+                            context,
+                            "正文大小：$label",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                         articleScope.launch {
                             SettingsManager.setSubscriptionArticleFontScale(context, fontScale)
                         }
@@ -2165,7 +2433,7 @@ private fun SubscriptionArticleScreen(
                             verticalArrangement = Arrangement.spacedBy(18.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            item {
+                            item(key = "article_header", contentType = "article_header") {
                                 Column(
                                     modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -2178,13 +2446,16 @@ private fun SubscriptionArticleScreen(
                                         fontWeight = FontWeight.Bold,
                                     )
                                     if (!pureReading) {
-                                        AppText(
-                                            text = listOfNotNull(
+                                        val articleMeta = remember(item.sourceTitle, item.author, item.publishedEpochSec, estimatedMinutes) {
+                                            listOfNotNull(
                                                 item.sourceTitle.takeIf { it.isNotBlank() },
                                                 item.author.takeIf { it.isNotBlank() },
                                                 formatFeedAge(item.publishedEpochSec).takeIf { it.isNotBlank() },
                                                 "约 $estimatedMinutes 分钟",
-                                            ).joinToString(" · "),
+                                            ).joinToString(" · ")
+                                        }
+                                        AppText(
+                                            text = articleMeta,
                                             color = AppContentColors.secondaryText(),
                                         )
                                         Row(
@@ -2196,7 +2467,10 @@ private fun SubscriptionArticleScreen(
                                         ) {
                                             AppFilterChip(
                                                 selected = isFavorite,
-                                                onClick = onToggleFavorite,
+                                                onClick = {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onToggleFavorite()
+                                                },
                                                 leadingIcon = {
                                                     AppIcon(
                                                         if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
@@ -2208,7 +2482,10 @@ private fun SubscriptionArticleScreen(
                                             )
                                             AppFilterChip(
                                                 selected = isReadLater,
-                                                onClick = onToggleReadLater,
+                                                onClick = {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onToggleReadLater()
+                                                },
                                                 leadingIcon = {
                                                     AppIcon(
                                                         if (isReadLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
@@ -2235,7 +2512,7 @@ private fun SubscriptionArticleScreen(
                                                 )
                                             }
                                         }
-                                        if (loadingBody) {
+                                        if (loadingBody || !parsedArticle.parsed) {
                                             FeedBodySkeleton()
                                         }
                                         if (bodyLoadFailed) {
@@ -2248,7 +2525,11 @@ private fun SubscriptionArticleScreen(
                                     }
                                 }
                             }
-                            lazyListItems(readingBlocks) { block ->
+                            lazyListItemsIndexed(
+                                items = readingBlocks,
+                                key = { index, block -> "${block::class.simpleName}_$index" },
+                                contentType = { _, block -> block::class.simpleName },
+                            ) { _, block ->
                                 val excerptText = if (excerptMode) feedBlockExcerptText(block) else null
                                 val excerptSelected = excerptText != null && excerptText in pendingExcerpts
                                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -2261,6 +2542,7 @@ private fun SubscriptionArticleScreen(
                                                     else Color.Transparent
                                                 )
                                                 .clickable {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     if (excerptSelected) {
                                                         pendingExcerpts.remove(excerptText)
                                                     } else {
@@ -2275,6 +2557,7 @@ private fun SubscriptionArticleScreen(
                                             block = block,
                                             textScale = textScale,
                                             imageUrls = imageUrls,
+                                            imageIndexMap = imageIndexMap,
                                             imageSourceRects = imageSourceRects,
                                             onOpenUrl = onReadingLinkClick,
                                             onOpenImages = onOpenImages,
@@ -2283,7 +2566,7 @@ private fun SubscriptionArticleScreen(
                                 }
                             }
                             if (previousItem != null || nextItem != null) {
-                                item(key = "article_adjacent_nav") {
+                                item(key = "article_adjacent_nav", contentType = "article_adjacent_nav") {
                                     Column(
                                         modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2372,7 +2655,9 @@ private fun SubscriptionArticleScreen(
                                     }
                                 }
                             }
-                            item { Spacer(Modifier.height(28.dp)) }
+                            item(key = "article_bottom_spacer", contentType = "article_bottom_spacer") {
+                                Spacer(Modifier.height(28.dp))
+                            }
                         }
                     }
                 }
@@ -2384,40 +2669,48 @@ private fun SubscriptionArticleScreen(
                     32.dp,
                     LocalBottomBarContentPadding.current + 64.dp,
                 )
-                Row(
+                AppSurface(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp)
                         .padding(bottom = excerptBottomClearance),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    color = AppSurfaceTokens.surfaceContainerHigh(),
+                    shape = AppShapes.container(ContainerLevel.Floating),
+                    shadowElevation = 4.dp,
                 ) {
-                    AppButton(
-                        onClick = {
-                            notePrefillDocument = buildArticleExcerptDocument(
-                                articleTitle = item.title,
-                                excerpts = pendingExcerpts.toList()
-                            )
-                            noteEditorVisible = true
-                            excerptMode = false
-                            pendingExcerpts.clear()
-                        },
-                        enabled = pendingExcerpts.isNotEmpty(),
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AppText(
-                            if (pendingExcerpts.isEmpty()) "摘录模式：点选段落加入笔记"
-                            else "已选 ${pendingExcerpts.size} 段 · 加入笔记"
+                        AppButton(
+                            onClick = {
+                                notePrefillDocument = buildArticleExcerptDocument(
+                                    articleTitle = item.title,
+                                    excerpts = pendingExcerpts.toList()
+                                )
+                                noteEditorVisible = true
+                                excerptMode = false
+                                pendingExcerpts.clear()
+                            },
+                            enabled = pendingExcerpts.isNotEmpty(),
+                        ) {
+                            AppText(
+                                if (pendingExcerpts.isEmpty()) "摘录模式：点选段落加入笔记"
+                                else "已选 ${pendingExcerpts.size} 段 · 加入笔记"
+                            )
+                        }
+                        AppAssistChip(
+                            onClick = {
+                                if (pendingExcerpts.isNotEmpty()) {
+                                    pendingExcerpts.clear()
+                                } else {
+                                    excerptMode = false
+                                }
+                            },
+                            label = { AppText(if (pendingExcerpts.isNotEmpty()) "清空" else "退出") },
                         )
                     }
-                    AppAssistChip(
-                        onClick = {
-                            if (pendingExcerpts.isNotEmpty()) {
-                                pendingExcerpts.clear()
-                            } else {
-                                excerptMode = false
-                            }
-                        },
-                        label = { AppText(if (pendingExcerpts.isNotEmpty()) "清空" else "退出") },
-                    )
                 }
             }
             ArticleNoteEditorSheet(
@@ -2466,6 +2759,14 @@ private fun SubscriptionArticleScreen(
     }
 }
 
+@Immutable
+private data class ParsedArticleContent(
+    val blocks: List<FeedBlock>,
+    val plainText: String,
+    val estimatedMinutes: Int,
+    val parsed: Boolean,
+)
+
 /** Shared article rendering; all material branches retain the RSS reader's original styles. */
 @Composable
 internal fun FeedReadingBlock(
@@ -2474,6 +2775,7 @@ internal fun FeedReadingBlock(
     imageUrls: List<String>,
     imageSourceRects: MutableMap<Int, androidx.compose.ui.geometry.Rect>,
     modifier: Modifier = Modifier,
+    imageIndexMap: Map<String, Int> = emptyMap(),
     onOpenUrl: (String) -> Unit,
     onOpenImages: (List<String>, Int, androidx.compose.ui.geometry.Rect?, Map<Int, androidx.compose.ui.geometry.Rect>) -> Unit,
 ) {
@@ -2537,14 +2839,14 @@ internal fun FeedReadingBlock(
             modifier = modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val imageIndex = imageIndexMap[block.url] ?: imageUrls.indexOf(block.url).coerceAtLeast(0)
             FeedArticleImage(
                 url = block.url,
                 alt = block.alt,
-                pageIndex = imageUrls.indexOf(block.url).coerceAtLeast(0),
+                pageIndex = imageIndex,
                 galleryRects = imageSourceRects,
                 onClick = { rect ->
-                    val index = imageUrls.indexOf(block.url).coerceAtLeast(0)
-                    onOpenImages(imageUrls, index, rect, imageSourceRects.toMap())
+                    onOpenImages(imageUrls, imageIndex, rect, imageSourceRects.toMap())
                 },
             )
             val caption = block.caption.ifBlank { "" }
@@ -2640,54 +2942,61 @@ private fun FeedInlineText(
             }
         }
     }
-    val annotated = buildAnnotatedString {
-        inlines.forEach { inline ->
-            when (inline) {
-                is FeedInline.Text -> withStyle(
-                    SpanStyle(
-                        fontWeight = if (inline.bold) FontWeight.Bold else FontWeight.Normal,
-                        fontStyle = if (inline.italic || italic) FontStyle.Italic else FontStyle.Normal,
-                        fontFamily = if (inline.code) FontFamily.Monospace else null,
-                        background = if (inline.code) inlineCodeBackground else Color.Unspecified,
-                    )
-                ) {
-                    append(inline.text)
-                }
-                is FeedInline.Link -> withLink(
-                    LinkAnnotation.Url(
-                        inline.url,
-                        TextLinkStyles(SpanStyle(color = linkColor)),
-                        linkInteractionListener,
-                    )
-                ) {
-                    append(inline.text)
+    val annotated = remember(inlines, italic, linkColor, inlineCodeBackground, linkInteractionListener) {
+        buildAnnotatedString {
+            inlines.forEach { inline ->
+                when (inline) {
+                    is FeedInline.Text -> withStyle(
+                        SpanStyle(
+                            fontWeight = if (inline.bold) FontWeight.Bold else FontWeight.Normal,
+                            fontStyle = if (inline.italic || italic) FontStyle.Italic else FontStyle.Normal,
+                            fontFamily = if (inline.code) FontFamily.Monospace else null,
+                            background = if (inline.code) inlineCodeBackground else Color.Unspecified,
+                        )
+                    ) {
+                        append(inline.text)
+                    }
+                    is FeedInline.Link -> withLink(
+                        LinkAnnotation.Url(
+                            inline.url,
+                            TextLinkStyles(SpanStyle(color = linkColor)),
+                            linkInteractionListener,
+                        )
+                    ) {
+                        append(inline.text)
+                    }
                 }
             }
         }
     }
-    val scaledStyle = if (fontScale != 1f) {
-        style.copy(fontSize = style.fontSize * fontScale, lineHeight = style.lineHeight * fontScale)
-    } else {
-        style
+    val resolvedStyle = remember(style, fontScale) {
+        val scaled = if (fontScale != 1f) {
+            style.copy(fontSize = style.fontSize * fontScale, lineHeight = style.lineHeight * fontScale)
+        } else {
+            style
+        }
+        scaled.copy(lineHeight = scaled.fontSize * 1.55f)
     }
     Text(
         text = annotated,
         modifier = modifier,
-        style = scaledStyle.copy(lineHeight = scaledStyle.fontSize * 1.55f),
+        style = resolvedStyle,
         color = AppContentColors.primaryText(),
     )
 }
 
 @Composable
 private fun FeedBodySkeleton(modifier: Modifier = Modifier) {
-    val barColor = MaterialTheme.colorScheme.surfaceVariant
+    val pulse = rememberContentSkeletonPulseState()
+    val blockColor = rememberContentSkeletonBlockColor(pulse)
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf(0.92f, 1f, 0.78f, 1f, 0.64f).forEach { fraction ->
-            Box(
+            ContentSkeletonBlock(
+                color = blockColor,
                 modifier = Modifier
                     .fillMaxWidth(fraction)
-                    .height(14.dp)
-                    .background(barColor, MaterialTheme.shapes.small),
+                    .height(14.dp),
+                shape = MaterialTheme.shapes.small,
             )
         }
     }

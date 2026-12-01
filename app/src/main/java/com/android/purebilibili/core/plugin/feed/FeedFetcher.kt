@@ -172,18 +172,22 @@ suspend fun loadFeedSources(
     val sourceErrors = mutableListOf<FeedSourceError>()
     val updatedValidators = mutableMapOf<String, FeedConditionalValidators>()
     var completedSources = 0
-    fun publish(): FeedLoadSnapshot {
-        val sorted = items.sortedWith(
-            compareBy<ParsedFeedItem> { it.publishedEpochSec == null }
-                .thenByDescending { it.publishedEpochSec ?: 0L }
-        )
+    var cachedSortedItems: List<ParsedFeedItem> = emptyList()
+    fun publish(itemsChanged: Boolean): FeedLoadSnapshot {
+        if (itemsChanged) {
+            cachedSortedItems = items.sortedWith(
+                compareBy<ParsedFeedItem> { it.publishedEpochSec == null }
+                    .thenByDescending { it.publishedEpochSec ?: 0L }
+            )
+        }
         return FeedLoadSnapshot(
-            items = sorted.toList(),
+            items = cachedSortedItems,
             errors = errors.toList(),
             validators = updatedValidators.toMap(),
             completedSources = completedSources,
             totalSources = sources.size,
             sourceErrors = sourceErrors.toList(),
+            itemsChanged = itemsChanged,
         )
     }
     val gate = Semaphore(4)
@@ -201,13 +205,17 @@ suspend fun loadFeedSources(
             }
             val snapshot = synchronized(items) {
                 completedSources += 1
+                var changed = false
                 outcome
                     .onSuccess { parsed ->
                         if (parsed == null) {
                             // 304：内容未变，沿用旧校验器即可，条目继续走本地缓存
                             updatedValidators[source.url] = saved ?: FeedConditionalValidators()
                         } else {
-                            items += parsed.first.items
+                            if (parsed.first.items.isNotEmpty()) {
+                                items += parsed.first.items
+                                changed = true
+                            }
                             updatedValidators[source.url] = parsed.second
                         }
                     }
@@ -220,10 +228,10 @@ suspend fun loadFeedSources(
                             message = friendly,
                         )
                     }
-                publish()
+                publish(itemsChanged = changed)
             }
             withContext(Dispatchers.Main.immediate) { onUpdate(snapshot) }
         }
     }.awaitAll()
-    synchronized(items) { publish() }
+    synchronized(items) { publish(itemsChanged = false) }
 }

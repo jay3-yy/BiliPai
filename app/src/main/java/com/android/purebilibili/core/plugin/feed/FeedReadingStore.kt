@@ -112,13 +112,18 @@ object FeedReadingStore {
     ) = lockedIo {
         if (items.isEmpty()) return@lockedIo
         val previous = read(context)
-        var nextKeys = previous.readKeys
-        var nextTimestamps = previous.readTimestamps
-        items.forEach { item ->
-            val key = feedItemKey(item)
-            nextKeys = updateReadKeys(nextKeys, key, true)
-            nextTimestamps = updateReadTimestamps(nextTimestamps, key, true, atMs)
-        }
+        val newKeys = items.mapTo(LinkedHashSet(items.size), ::feedItemKey)
+        val nextKeys = buildList(previous.readKeys.size + newKeys.size) {
+            previous.readKeys.forEach { if (it !in newKeys) add(it) }
+            addAll(newKeys)
+        }.takeLast(2_000)
+        val mergedTimestamps = LinkedHashMap<String, Long>(previous.readTimestamps.size + newKeys.size)
+        previous.readTimestamps.forEach { (k, v) -> if (k !in newKeys) mergedTimestamps[k] = v }
+        newKeys.forEach { mergedTimestamps[it] = atMs }
+        val nextTimestamps = mergedTimestamps.entries
+            .sortedByDescending { it.value }
+            .take(2_000)
+            .associate { it.key to it.value }
         write(context, previous.copy(readKeys = nextKeys, readTimestamps = nextTimestamps))
     }
 

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.subscription
 
+import androidx.compose.runtime.Immutable
 import com.android.purebilibili.core.plugin.feed.FeedSource
 import com.android.purebilibili.core.plugin.feed.ParsedFeedItem
 import com.android.purebilibili.core.plugin.feed.SavedArticleBookmark
@@ -13,6 +14,7 @@ internal enum class SubscriptionFeedCollectionFilter {
     FAVORITES,
 }
 
+@Immutable
 internal data class SubscriptionFeedFilterCounts(
     val totalUnread: Int,
     val readLaterCount: Int,
