@@ -1034,8 +1034,17 @@ class VideoDetailLayoutModePolicyTest {
         assertFalse(
             shouldReleasePhoneManualPortraitHold(orientationDegrees = 90)
         )
+        assertFalse(
+            shouldReleasePhoneManualPortraitHold(orientationDegrees = 180)
+        )
         assertTrue(
             shouldReleasePhoneManualPortraitHold(orientationDegrees = 8)
+        )
+        assertFalse(
+            shouldReleasePhoneManualPortraitHold(orientationDegrees = 20, portraitSnapDegrees = 15)
+        )
+        assertTrue(
+            shouldReleasePhoneManualPortraitHold(orientationDegrees = 30, portraitSnapDegrees = 35)
         )
     }
 
@@ -1356,6 +1365,17 @@ class VideoDetailLayoutModePolicyTest {
             shouldEnterPortraitFullscreenOnFullscreenToggle(
                 targetOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
                 portraitExperienceEnabled = false
+            )
+        )
+    }
+
+    @Test
+    fun fullscreenTogglePolicy_keepsTheCurrentVideo_whenPortraitFeedEntryIsDisabled() {
+        assertFalse(
+            shouldEnterPortraitFullscreenOnFullscreenToggle(
+                targetOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                portraitExperienceEnabled = true,
+                fullscreenButtonOpensPortraitFeed = false,
             )
         )
     }

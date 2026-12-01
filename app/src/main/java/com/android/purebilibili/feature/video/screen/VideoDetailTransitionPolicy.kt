@@ -580,9 +580,6 @@ internal fun resolvePlayerCollapseProgressForLayout(
     return manualOrCompactCollapseProgress.coerceIn(0f, 1f)
 }
 
-internal fun resolveVideoDetailCollapseShadowAlpha(collapseProgress: Float): Float =
-    collapseProgress.coerceIn(0f, 1f) * 0.16f
-
 /** Darkens the still-visible media while it collapses, without washing it out in light theme. */
 internal fun resolveCollapsedPlayerMediaScrimAlpha(collapseProgress: Float): Float =
     collapseProgress.coerceIn(0f, 1f) * 0.42f

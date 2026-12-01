@@ -6,8 +6,7 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
 import com.android.purebilibili.feature.video.ui.overlay.VideoPlayerOverlayActions
 
-// 只组装弹幕设置事件，保留其他控制回调。保存工作由播放器宿主的 UI 作用域启动，
-// 即时渲染更新与持久化请求沿用原有顺序；当前显示范围由宿主传入。
+// 当前弹幕设置范围由播放器宿主传入。
 internal fun VideoPlayerOverlayActions.withPlayerDanmakuSettingsCallbacks(
     context: Context,
     danmakuManager: DanmakuManager,
@@ -36,13 +35,7 @@ internal fun VideoPlayerOverlayActions.withPlayerDanmakuSettingsCallbacks(
     },
     onDanmakuOpacityChange = { value ->
         danmakuManager.opacity = value
-        launchSettingsWrite {
-            SettingsManager.setDanmakuOpacity(
-                context,
-                value,
-                activeDanmakuScope
-            )
-        }
+        SettingsManager.saveDanmakuOpacity(context, value, activeDanmakuScope)
     },
     onDanmakuFontScaleChange = { value ->
         danmakuManager.fontScale = value

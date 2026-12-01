@@ -24,8 +24,10 @@ internal class PlaybackHistorySession {
         if (isPlaying && bvid.isNotBlank() && cid > 0L) started = true
     }
 
-    fun canWriteHistory(bvid: String, cid: Long): Boolean =
-        started && bvid.isNotBlank() && cid > 0L && this.bvid == bvid && this.cid == cid
+    fun isBoundTo(bvid: String, cid: Long): Boolean =
+        bvid.isNotBlank() && cid > 0L && this.bvid == bvid && this.cid == cid
+
+    fun canWriteHistory(bvid: String, cid: Long): Boolean = started && isBoundTo(bvid, cid)
 
     fun captureProgress(
         bvid: String,

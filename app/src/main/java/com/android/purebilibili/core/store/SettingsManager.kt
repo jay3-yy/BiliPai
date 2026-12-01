@@ -84,6 +84,7 @@ import com.android.purebilibili.core.theme.SeedPaletteStyle
 import com.materialkolor.Contrast
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1177,6 +1178,10 @@ data class AppNavigationSettings(
     val bottomBarOrder: List<String> = listOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE"),
     val bottomBarVisibleTabs: Set<String> = setOf("HOME", "DYNAMIC", "HISTORY", "LISTEN_VIDEO", "PROFILE"),
     val savedBottomBarVisibilityMode: SettingsManager.BottomBarVisibilityMode = bottomBarVisibilityMode,
+    val phoneDockPlacement: com.android.purebilibili.core.store.navigation.PhoneDockPlacement =
+        com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Horizontal,
+    val sidebarPlacement: com.android.purebilibili.core.store.navigation.SidebarPlacement =
+        com.android.purebilibili.core.store.navigation.SidebarPlacement.Left,
 )
 
 internal data class BottomTabMigrationResult(
@@ -1772,8 +1777,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private const val LEGACY_DEFAULT_SEARCH_FILTER_TAB_ORDER =
         "video,media_bangumi,media_ft,live_room,live_user,bili_user,article,topic,photo"
     private const val DEFAULT_TOP_TAB_VISIBLE = "RECOMMEND,FOLLOW,POPULAR,LIVE,GAME"
-    /** 首页顶部 dock 标签数量上限。 */
-    const val MAX_TOP_TABS = 5
     private const val DEFAULT_DYNAMIC_TAB_VISIBLE = "all,video,pgc,article"
     private const val DEFAULT_DYNAMIC_TAB_ORDER = "all,video,pgc,article"
     //  [新增] 模糊效果开关
@@ -1977,7 +1980,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("comment_hide_search_keywords")
 
     /** 偏好的调用方作用域之外落盘专用；进程存续期即作用域生命期。 */
-    private val commentPreferenceWriteScope =
+    private val preferenceWriteScope =
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private val KEY_SUB_REPLY_THREADED_ENABLED = booleanPreferencesKey("sub_reply_threaded_enabled")
     private val KEY_SUB_REPLY_LOADED_COUNT_ENABLED =
@@ -2210,17 +2213,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             .split(",")
             .filter { it.isNotBlank() }
             .toSet()
-        // 旧版本可能保存超过上限的可见标签：按用户顺序裁剪到 MAX_TOP_TABS，
-        // 保证运行时展示与设置界面上限一致。
-        val cappedVisibleIds = if (visibleIds.size <= MAX_TOP_TABS) {
-            visibleIds
-        } else {
-            orderIds.filter { it in visibleIds }.take(MAX_TOP_TABS).toSet()
-        }
         val hideTopTabs = preferences[KEY_HIDE_TOP_TABS] ?: false
         return HomeTopTabSettings(
             orderIds = orderIds,
-            visibleIds = cappedVisibleIds,
+            visibleIds = visibleIds,
             hideTopTabs = hideTopTabs
         )
     }
@@ -5825,6 +5821,13 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         if (scope == DanmakuSettingsScope.PORTRAIT) DanmakuSettingsScope.LANDSCAPE
         else DanmakuSettingsScope.PORTRAIT
 
+    private fun readDanmakuOpacity(preferences: Preferences, scope: DanmakuSettingsScope): Float =
+        normalizeDanmakuOpacity(
+            preferences[keyDanmakuOpacity(scope)]
+                ?: preferences[keyDanmakuOpacity(oppositeDanmakuScope(scope))]
+                ?: preferences[KEY_DANMAKU_OPACITY]
+        )
+
     private fun readDanmakuFontScale(preferences: Preferences, scope: DanmakuSettingsScope): Float =
         normalizeDanmakuFontScale(
             preferences[keyDanmakuFontScale(scope)]
@@ -5914,14 +5917,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_ENABLED,
                 defaultValue = true
             ),
-            opacity = normalizeDanmakuOpacity(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuOpacity(scope),
-                    legacyKey = KEY_DANMAKU_OPACITY,
-                    defaultValue = DEFAULT_DANMAKU_OPACITY
-                )
-            ),
+            opacity = readDanmakuOpacity(preferences, scope),
             fontScale = readDanmakuFontScale(preferences, scope),
             speed = readScopedDanmakuPreference(
                 preferences = preferences,
@@ -6106,21 +6102,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         }
     }
     
-    // --- 弹幕透明度 (0.0 ~ 1.0, 默认 0.85) ---
+    // 未单独设置的播放模式沿用另一模式的不透明度。
     fun getDanmakuOpacity(
         context: Context,
         scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
     ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences ->
-            normalizeDanmakuOpacity(
-                readScopedDanmakuPreference(
-                    preferences = preferences,
-                    scopeKey = keyDanmakuOpacity(scope),
-                    legacyKey = KEY_DANMAKU_OPACITY,
-                    defaultValue = DEFAULT_DANMAKU_OPACITY
-                )
-            )
-        }
+        .map { preferences -> readDanmakuOpacity(preferences, scope) }
 
     suspend fun setDanmakuOpacity(
         context: Context,
@@ -6129,6 +6116,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     ) {
         context.settingsDataStore.edit { preferences ->
             preferences[keyDanmakuOpacity(scope)] = normalizeDanmakuOpacity(value)
+        }
+    }
+
+    /** 提交滑块后立即入队，切换播放器宿主时继续完成写入。 */
+    internal fun saveDanmakuOpacity(context: Context, value: Float, scope: DanmakuSettingsScope) {
+        val appContext = context.applicationContext
+        preferenceWriteScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            setDanmakuOpacity(appContext, value, scope)
         }
     }
     
@@ -6942,6 +6937,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     private val KEY_PORTRAIT_FULLSCREEN_ENABLED = booleanPreferencesKey("portrait_fullscreen_enabled")
     private val KEY_AUTO_PORTRAIT_FULLSCREEN = booleanPreferencesKey("auto_portrait_fullscreen")
+    private val KEY_FULLSCREEN_BUTTON_OPENS_PORTRAIT_FEED =
+        booleanPreferencesKey("fullscreen_button_opens_portrait_feed")
     private val KEY_LAUNCH_TO_PORTRAIT_FEED_ON_STARTUP = booleanPreferencesKey("launch_to_portrait_feed_on_startup")
     private val KEY_PORTRAIT_ONLY_VERTICAL_RECOMMENDATIONS =
         booleanPreferencesKey("portrait_only_vertical_recommendations")
@@ -7027,6 +7024,15 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     suspend fun setAutoPortraitFullscreen(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_AUTO_PORTRAIT_FULLSCREEN] = value }
+    }
+
+    fun getFullscreenButtonOpensPortraitFeed(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_FULLSCREEN_BUTTON_OPENS_PORTRAIT_FEED] ?: true }
+
+    suspend fun setFullscreenButtonOpensPortraitFeed(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_FULLSCREEN_BUTTON_OPENS_PORTRAIT_FEED] = value
+        }
     }
 
     /** Last observed value in this process; null before DataStore emits so callers wait instead of assuming false. */
@@ -7743,7 +7749,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * 挂起写盘必须在调用方作用域之外完成，否则开关可能一次都写不进去。
      */
     fun setCommentReplyPreviewVisibleDetached(context: Context, visible: Boolean) {
-        commentPreferenceWriteScope.launch {
+        preferenceWriteScope.launch {
             setCommentReplyPreviewVisible(context.applicationContext, visible)
         }
     }
@@ -7756,7 +7762,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     /** 评论长按菜单的落盘入口：与回复按钮开关同因，写入不依赖弹层作用域。 */
     fun setDetailedCommentTimeEnabledDetached(context: Context, enabled: Boolean) {
-        commentPreferenceWriteScope.launch {
+        preferenceWriteScope.launch {
             setDetailedCommentTimeEnabled(context.applicationContext, enabled)
         }
     }
@@ -8565,6 +8571,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_DOWNLOAD_PATH = stringPreferencesKey("download_path")
     private val KEY_DOWNLOAD_EXPORT_TREE_URI = stringPreferencesKey("download_export_tree_uri")
     private val KEY_DOWNLOAD_LIST_SORT_ORDER = stringPreferencesKey("download_list_sort_order")
+    private val KEY_FAVORITE_DETAIL_SORT_ORDER = stringPreferencesKey("favorite_detail_sort_order")
     private val KEY_DOWNLOAD_LIST_GROUP_MULTIPART = booleanPreferencesKey("download_list_group_multipart")
     private val KEY_DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
     private val KEY_DOWNLOAD_MAX_CONCURRENT = intPreferencesKey("download_max_concurrent")
@@ -8607,6 +8614,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setDownloadListSortOrder(context: Context, sortOrderKey: String) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_DOWNLOAD_LIST_SORT_ORDER] = sortOrderKey
+        }
+    }
+
+    fun getFavoriteDetailSortOrder(context: Context): Flow<String?> = context.settingsDataStore.data
+        .map { preferences ->
+            preferences[KEY_FAVORITE_DETAIL_SORT_ORDER]
+        }
+
+    suspend fun setFavoriteDetailSortOrder(context: Context, sortOrderKey: String) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_FAVORITE_DETAIL_SORT_ORDER] = sortOrderKey
         }
     }
 
@@ -9794,6 +9812,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 preferences[com.android.purebilibili.core.store.navigation.liquidIndicatorWobblePreferencesKey] ?: true,
             bottomBarVisibilityMode = savedVisibility,
             savedBottomBarVisibilityMode = savedVisibility,
+            phoneDockPlacement = com.android.purebilibili.core.store.navigation.PhoneDockPlacement.fromValue(
+                preferences[com.android.purebilibili.core.store.navigation.phoneDockPlacementPreferencesKey]
+            ),
+            sidebarPlacement = com.android.purebilibili.core.store.navigation.SidebarPlacement.fromValue(
+                preferences[com.android.purebilibili.core.store.navigation.sidebarPlacementPreferencesKey]
+            ),
             bottomBarOrder = order,
             bottomBarVisibleTabs = visible.toSet(),
             orderedVisibleTabIds = resolveOrderedVisibleBottomTabs(order, visible),
@@ -10145,6 +10169,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             IntShareablePreferenceDefinition(KEY_APP_LINE_ICON_COLOR, SettingsShareSection.APPEARANCE),
             StringShareablePreferenceDefinition(KEY_APP_LIST_ITEM_STYLE, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_BOTTOM_BAR_FLOATING, SettingsShareSection.APPEARANCE),
+            StringShareablePreferenceDefinition(
+                com.android.purebilibili.core.store.navigation.phoneDockPlacementPreferencesKey,
+                SettingsShareSection.APPEARANCE,
+            ),
             BooleanShareablePreferenceDefinition(
                 KEY_NAVIGATION_ICON_CROSS_SCALE_ENABLED,
                 SettingsShareSection.APPEARANCE,
@@ -10366,6 +10394,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             IntShareablePreferenceDefinition(KEY_DATA_SAVER_MODE, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_PORTRAIT_FULLSCREEN_ENABLED, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_AUTO_PORTRAIT_FULLSCREEN, SettingsShareSection.PLAYBACK),
+            BooleanShareablePreferenceDefinition(KEY_FULLSCREEN_BUTTON_OPENS_PORTRAIT_FEED, SettingsShareSection.PLAYBACK),
             FloatShareablePreferenceDefinition(KEY_VERTICAL_VIDEO_RATIO, SettingsShareSection.PLAYBACK),
             IntShareablePreferenceDefinition(KEY_FULLSCREEN_MODE, SettingsShareSection.PLAYBACK),
             IntShareablePreferenceDefinition(KEY_FULLSCREEN_ASPECT_RATIO, SettingsShareSection.PLAYBACK),

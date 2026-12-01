@@ -332,12 +332,12 @@ private fun FullscreenPlayerOverlayContent(
     val danmakuManager = rememberDanmakuManager(miniPlayerManager.currentBvid ?: player ?: miniPlayerManager)
 
     val danmakuScope = com.android.purebilibili.core.store.DanmakuSettingsScope.LANDSCAPE
-    val danmakuSettings by SettingsManager
-        .getDanmakuSettings(context, danmakuScope)
-        .collectAsStateWithLifecycle(initialValue = DanmakuSettings(),
-            context = kotlin.coroutines.EmptyCoroutineContext
-        )
-    val danmakuEnabled = danmakuSettings.enabled
+    val loadedDanmakuSettings by remember(context, danmakuScope) {
+        SettingsManager.getDanmakuSettings(context, danmakuScope)
+    }.collectAsStateWithLifecycle<DanmakuSettings?>(initialValue = null)
+    val danmakuSettings = loadedDanmakuSettings ?: DanmakuSettings()
+    val danmakuSettingsLoaded = loadedDanmakuSettings != null
+    val danmakuEnabled = loadedDanmakuSettings?.enabled == true
 
     DisposableEffect(player) {
         val exoPlayer = player
@@ -1173,9 +1173,12 @@ private fun FullscreenPlayerOverlayContent(
         val danmakuBlockRules = danmakuSettings.blockRules
         //  获取当前 cid 并加载弹幕
         val currentCid = miniPlayerManager.currentCid
-        LaunchedEffect(danmakuManager, currentCid, danmakuEnabled, player) {
+        LaunchedEffect(danmakuManager, loadedDanmakuSettings) {
+            loadedDanmakuSettings?.let { danmakuManager.updateSettings(settings = it) }
+        }
+        LaunchedEffect(danmakuManager, currentCid, danmakuEnabled, danmakuSettingsLoaded, player) {
+            if (!danmakuSettingsLoaded) return@LaunchedEffect
             if (currentCid > 0 && danmakuEnabled) {
-                danmakuManager.updateSettings(settings = danmakuSettings)
                 danmakuManager.isEnabled = true
                 // UP 主弹幕徽章：全屏路径经小窗管理器，owner.mid 从其缓存的详情状态取
                 danmakuManager.bindUpOwnerMid(
@@ -1200,11 +1203,6 @@ private fun FullscreenPlayerOverlayContent(
             } else if (!danmakuEnabled) {
                 danmakuManager.isEnabled = false
             }
-        }
-
-        //  弹幕设置变化时实时应用
-        LaunchedEffect(danmakuManager, danmakuSettings) {
-            danmakuManager.updateSettings(settings = danmakuSettings)
         }
 
         // 播放器 owner 成对绑定；渲染 View 由 AndroidView.onRelease 独立解绑。
@@ -1694,7 +1692,7 @@ private fun FullscreenPlayerOverlayContent(
                 onOpacityChange = {
                     localOpacity = it
                     danmakuManager.opacity = it
-                    scope.launch { SettingsManager.setDanmakuOpacity(context, it, danmakuScope) }
+                    SettingsManager.saveDanmakuOpacity(context, it, danmakuScope)
                 },
                 onFontScaleChange = {
                     localFontScale = it

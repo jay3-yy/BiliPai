@@ -102,10 +102,7 @@ fun buildAdaptiveDashTrackSet(
     )
 
     val sortedAudios = if (preferredAudioQuality == AUDIO_QUALITY_AUTO) {
-        collectAudioStreamCandidates(dash)
-            .filter { it.kind == AudioStreamKind.STANDARD }
-            .map { it.track }
-            .sortedByDescending { it.bandwidth }
+        standardAdaptiveDashAudioTracks(dash)
     } else {
         resolveAudioStreamSelection(
             dash = dash,
@@ -119,3 +116,9 @@ fun buildAdaptiveDashTrackSet(
         audioTracks = sortedAudios
     )
 }
+
+internal fun standardAdaptiveDashAudioTracks(dash: Dash): List<DashAudio> =
+    collectAudioStreamCandidates(dash)
+        .filter { it.kind == AudioStreamKind.STANDARD }
+        .map { it.track }
+        .sortedByDescending { it.bandwidth }

@@ -152,11 +152,12 @@ class PortraitCollectionPolicyTest {
     }
 
     @Test
-    fun collectionPageIndex_prefersExactCidThenBvid() {
+    fun collectionPageIndex_prefersExactCidAndCanReuseAnUnresolvedCard() {
         val pages = listOf(
             RelatedVideo(bvid = "BV1", cid = 1L),
             RelatedVideo(bvid = "BV1", cid = 2L),
-            RelatedVideo(bvid = "BV2", cid = 9L)
+            RelatedVideo(bvid = "BV2", cid = 9L),
+            RelatedVideo(bvid = "BV2", cid = 0L),
         )
         assertEquals(
             1,
@@ -174,5 +175,7 @@ class PortraitCollectionPolicyTest {
                 targetCid = 0L
             )
         )
+        assertEquals(-1, resolvePortraitCollectionPageIndex(pages, targetBvid = "BV1", targetCid = 3L))
+        assertEquals(3, resolvePortraitCollectionPageIndex(pages, targetBvid = "BV2", targetCid = 10L))
     }
 }

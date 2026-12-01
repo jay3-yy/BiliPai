@@ -42,6 +42,7 @@ internal fun DanmakuSettingsPanelHost(
         com.android.purebilibili.core.ui.components.LocalAppGlassMenuSource.current,
     uiStyle: AppUiStyle = AppUiStyle.MATERIAL3,
     blurContainerOnly: Boolean = false,
+    allowUserDismiss: () -> Boolean = { true },
     content: @Composable (requestDismiss: () -> Unit) -> Unit,
 ) {
     val config = LocalAppThemeConfig.current
@@ -61,6 +62,7 @@ internal fun DanmakuSettingsPanelHost(
             maxHeight = layoutPolicy.maxHeightDp.dp,
             modifier = modifier,
             interactiveContent = true,
+            allowUserDismiss = allowUserDismiss,
         ) {
             CompositionLocalProvider(LocalPlayerGlassSettingsSurface provides true) {
                 PlayerNativeMenuTheme(uiStyle) { content(onDismiss) }
@@ -85,8 +87,12 @@ internal fun DanmakuSettingsPanelHost(
     }
     val dismiss: () -> Unit = {
         if (!closing) {
-            closing = true
-            settle(1f)
+            if (allowUserDismiss()) {
+                closing = true
+                settle(1f)
+            } else {
+                settle(0f)
+            }
         }
     }
     LaunchedEffect(Unit) { settle(0f) }

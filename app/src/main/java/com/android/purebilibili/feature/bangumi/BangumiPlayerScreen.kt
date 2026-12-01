@@ -218,23 +218,31 @@ fun BangumiPlayerScreen(
     )
     val isTablet = windowSizeClass.shouldUseSplitLayout || appWindowAdaptiveInfo.shouldAvoidHinge
     val hostActivity = remember(context) { context.findActivity() }
+    val isActivityInMultiWindowMode = hostActivity?.let {
+        com.android.purebilibili.feature.video.screen.isActivityInMultiWindowOrFloatingMode(
+            activity = it,
+            displayContext = displayContext,
+        )
+    } ?: displayContext.isInMultiWindowMode
     val playerWindowOrientationPolicy = remember(displayContext) {
         resolvePlayerWindowOrientationPolicy(displayContext)
     }
     val usesInWindowFullscreen = playerWindowOrientationPolicy.usesInWindowFullscreen
     var userRequestedFullscreen by rememberSaveable(seasonId) { mutableStateOf(false) }
+    var manualPortraitHoldActive by rememberSaveable(seasonId) { mutableStateOf(false) }
     val playerPresentation = remember(
         displayContext,
         isLandscape,
         userRequestedFullscreen,
         isTablet,
+        isActivityInMultiWindowMode,
     ) {
         resolvePlayerPresentationPolicy(
             displayContext = displayContext,
             isLandscape = isLandscape,
             userFullscreenIntent = userRequestedFullscreen,
             prefersManualFullscreen = isTablet,
-            isInMultiWindowMode = displayContext.isInMultiWindowMode,
+            isInMultiWindowMode = isActivityInMultiWindowMode,
         )
     }
     var isInPipMode by remember(hostActivity) {
@@ -250,7 +258,6 @@ fun BangumiPlayerScreen(
     }
     val isFullscreen = playerPresentation.isFullscreen || isInPipMode
     var isPlayerScreenLocked by rememberSaveable(seasonId) { mutableStateOf(false) }
-    val latestIsLandscape by rememberUpdatedState(isLandscape)
     val statusBarsInsetTop = WindowInsets.statusBars
         .asPaddingValues()
         .calculateTopPadding()
@@ -279,18 +286,19 @@ fun BangumiPlayerScreen(
             }?.raw
         }
     }
-    val autoRotateEnabled by com.android.purebilibili.core.store.SettingsManager
-        .getAutoRotateEnabled(context).collectAsStateWithLifecycle(initialValue = false)
-    // The app switch explicitly opts into sensor rotation, independently of the system lock.
-    val rotationLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val rotationLifecycle by rotationLifecycleOwner.lifecycle.currentStateAsState()
-    val rotationWindowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
-    val rotationWindowFocused = rotationWindowInfo.isWindowFocused
+    val autoRotateEnabled by remember(context) {
+        com.android.purebilibili.core.store.SettingsManager.getAutoRotateEnabled(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = remember(context) {
+            com.android.purebilibili.core.store.SettingsManager.isAutoRotateEnabledSync(context)
+        }
+    )
     val rotationSensitivity by remember(context) {
         com.android.purebilibili.core.store.ContentDisplayPreferences.rotationSensitivity(context)
     }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.util.PlayerRotationSensitivity.STANDARD)
     val landscapeHoldEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getLandscapeHoldEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = false)
+    val systemAutoRotateEnabled by com.android.purebilibili.feature.video.screen.rememberSystemAutoRotateEnabled(context)
     val sensorAutoRotateEnabled = autoRotateEnabled
 
     // 创建 ExoPlayer
@@ -812,11 +820,22 @@ fun BangumiPlayerScreen(
             return
         }
         val activity = context.findActivity() ?: return
-        userRequestedFullscreen = !isFullscreen
+        val nextFullscreen = !isFullscreen
+        userRequestedFullscreen = nextFullscreen
+        manualPortraitHoldActive = !nextFullscreen
+        val effectiveTarget = if (
+            !sensorAutoRotateEnabled &&
+            !systemAutoRotateEnabled &&
+            target == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        ) {
+            com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
+                activity.requestedOrientation
+            ) ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            target
+        }
         activity.applyPlayerRequestedOrientation(
-            requestedOrientation = if (!sensorAutoRotateEnabled && target == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
-                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            } else target,
+            requestedOrientation = effectiveTarget,
             displayContext = displayContext,
         )
     }
@@ -830,6 +849,7 @@ fun BangumiPlayerScreen(
             nextRole = displayContext.foldableDisplayRole,
         )
         if (shouldReleaseLock || usesInWindowFullscreen) {
+            manualPortraitHoldActive = false
             hostActivity?.applyPlayerRequestedOrientation(
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
                 displayContext = displayContext,
@@ -882,133 +902,58 @@ fun BangumiPlayerScreen(
     }
 
     // 关闭自动旋转时固定在用户选择的模式，避免系统方向设置绕过应用开关。
-    LaunchedEffect(hostActivity, sensorAutoRotateEnabled, isTablet, usesInWindowFullscreen, userRequestedFullscreen, isPlayerScreenLocked, isInPipMode) {
-        if (!isInPipMode && !sensorAutoRotateEnabled && !isTablet && !usesInWindowFullscreen && !isPlayerScreenLocked) {
+    LaunchedEffect(
+        hostActivity,
+        sensorAutoRotateEnabled,
+        systemAutoRotateEnabled,
+        isTablet,
+        usesInWindowFullscreen,
+        userRequestedFullscreen,
+        isPlayerScreenLocked,
+        isInPipMode,
+        isActivityInMultiWindowMode,
+    ) {
+        if (
+            !isInPipMode &&
+            !isActivityInMultiWindowMode &&
+            !sensorAutoRotateEnabled &&
+            !isTablet &&
+            !usesInWindowFullscreen &&
+            !isPlayerScreenLocked
+        ) {
+            val targetOrientation = if (userRequestedFullscreen) {
+                com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
+                    hostActivity?.requestedOrientation
+                ) ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
             hostActivity?.applyPlayerRequestedOrientation(
-                requestedOrientation = if (userRequestedFullscreen) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                    else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                requestedOrientation = targetOrientation,
                 displayContext = displayContext,
             )
         }
     }
 
-    // 自动检测设备方向变化；播放器锁定时不再响应传感器。
-    DisposableEffect(
-        context,
-        displayContext,
-        isTablet,
-        usesInWindowFullscreen,
-        isPlayerScreenLocked,
-        sensorAutoRotateEnabled,
-        isInPipMode,
-        rotationSensitivity,
-        landscapeHoldEnabled,
-        rotationLifecycle,
-        rotationWindowFocused,
-    ) {
-        if (isInPipMode || !sensorAutoRotateEnabled || isPlayerScreenLocked ||
-            !rotationLifecycle.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || !rotationWindowFocused
-        ) return@DisposableEffect onDispose {}
-        val activity = context.findActivity()
-        var lastPortraitAppliedAtMs = 0L
-        var lastLandscapeAppliedAtMs: Long? = null
-        val orientationEventListener = object : android.view.OrientationEventListener(context) {
-            private var lastOrientation = -1
-
-            override fun onOrientationChanged(orientation: Int) {
-                if (!rotationLifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) ||
-                    !rotationWindowInfo.isWindowFocused || orientation == ORIENTATION_UNKNOWN
-                ) return
-                if (rotationSensitivity != com.android.purebilibili.core.util.PlayerRotationSensitivity.STANDARD) {
-                    val thresholds = rotationSensitivity.thresholds
-                    val candidate = com.android.purebilibili.feature.video.screen.resolvePhoneAutoRotateRequestedOrientation(
-                        orientationDegrees = orientation,
-                        isCurrentlyLandscape = latestIsLandscape,
-                        landscapeHoldEnabled = landscapeHoldEnabled,
-                        allowPortraitTransitions = com.android.purebilibili.feature.video.screen.shouldAllowPhoneSensorPortraitTransition(
-                            autoRotateEnabled = sensorAutoRotateEnabled,
-                            manualFullscreenRequested = userRequestedFullscreen,
-                        ),
-                        portraitSnapDegrees = thresholds.portraitSnap,
-                        landscapeEnterMinDegrees = thresholds.landscapeEnterMin,
-                        landscapeEnterMaxDegrees = thresholds.landscapeEnterMax,
-                        landscapeKeepMinDegrees = thresholds.landscapeKeepMin,
-                        landscapeKeepMaxDegrees = thresholds.landscapeKeepMax,
-                    )
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    val target = com.android.purebilibili.feature.video.screen.resolvePhoneAutoRotateTargetToApply(
-                        candidateOrientation = candidate,
-                        lastLandscapeAppliedAtMs = lastLandscapeAppliedAtMs,
-                        lastPortraitAppliedAtMs = lastPortraitAppliedAtMs.takeIf { it > 0L },
-                        nowMs = now,
-                    ) ?: return
-                    activity?.let { act ->
-                        if (com.android.purebilibili.feature.video.screen.shouldReleaseManualFullscreenRequestAfterSensorTarget(
-                                manualFullscreenRequested = userRequestedFullscreen,
-                                sensorTargetOrientation = target,
-                                autoRotateEnabled = sensorAutoRotateEnabled,
-                            )) userRequestedFullscreen = false
-                        if (act.requestedOrientation != target) {
-                            if (target == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
-                                userRequestedFullscreen = false
-                                lastPortraitAppliedAtMs = now
-                            } else {
-                                lastLandscapeAppliedAtMs = now
-                            }
-                            act.applyPlayerRequestedOrientation(target, displayContext = displayContext)
-                        }
-                    }
-                    return
-                }
-
-                val newOrientation = when (orientation) {
-                    in 315..360, in 0..45 -> 0   // Portrait
-                    in 46..134 -> 270           // Landscape (reverse)
-                    in 135..224 -> 180          // Portrait (upside down)
-                    in 225..314 -> 90           // Landscape
-                    else -> lastOrientation
-                }
-
-                if (newOrientation != lastOrientation && lastOrientation != -1) {
-                    val isDeviceLandscape = newOrientation == 90 || newOrientation == 270
-                    // 横屏时 180° 是翻转到另一侧的中点，不能当成竖屏，否则会先识别再转回去。
-                    val isUprightPortrait = newOrientation == 0
-
-                    activity?.let { act ->
-                        val now = android.os.SystemClock.elapsedRealtime()
-                        if (latestIsLandscape && isUprightPortrait && !landscapeHoldEnabled) {
-                            if (now - lastPortraitAppliedAtMs >= 700L) {
-                                lastPortraitAppliedAtMs = now
-                                userRequestedFullscreen = false
-                                act.applyPlayerRequestedOrientation(
-                                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                                    displayContext = displayContext,
-                                )
-                            }
-                        } else if (!latestIsLandscape && isDeviceLandscape) {
-                            act.applyPlayerRequestedOrientation(
-                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-                                displayContext = displayContext,
-                            )
-                        }
-                    }
-                }
-                lastOrientation = newOrientation
-            }
-        }
-
-        if (
-            !isTablet &&
-            !usesInWindowFullscreen &&
-            orientationEventListener.canDetectOrientation()
-        ) {
-            orientationEventListener.enable()
-        }
-
-        onDispose {
-            orientationEventListener.disable()
-        }
-    }
+    // 自动检测设备方向变化；统一复用共享旋转监听，播放器锁定时不再响应传感器。
+    com.android.purebilibili.feature.video.screen.PhoneAutoRotateSensorEffect(
+        activity = hostActivity,
+        displayContext = displayContext,
+        enabled = !isInPipMode && !isPlayerScreenLocked && !isTablet && !usesInWindowFullscreen,
+        autoRotateEnabled = sensorAutoRotateEnabled,
+        systemAutoRotateEnabled = systemAutoRotateEnabled,
+        isOrientationDrivenFullscreen = playerPresentation.isOrientationDriven,
+        fullscreenMode = com.android.purebilibili.core.store.FullscreenMode.AUTO,
+        isFullscreenMode = isFullscreen,
+        manualFullscreenRequested = userRequestedFullscreen,
+        manualPortraitHoldActive = manualPortraitHoldActive,
+        isInMultiWindowMode = isActivityInMultiWindowMode,
+        isInPictureInPictureMode = isInPipMode,
+        landscapeHoldEnabled = landscapeHoldEnabled,
+        rotationSensitivity = rotationSensitivity,
+        onReleaseManualPortraitHold = { manualPortraitHoldActive = false },
+        onClearManualFullscreenRequest = { userRequestedFullscreen = false },
+    )
 
     LaunchedEffect(isLandscape) {
         if (!isLandscape && !isTablet && !usesInWindowFullscreen) {

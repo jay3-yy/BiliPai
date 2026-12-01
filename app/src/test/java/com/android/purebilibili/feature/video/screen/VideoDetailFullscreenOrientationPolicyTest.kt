@@ -259,6 +259,34 @@ class VideoDetailFullscreenOrientationPolicyTest {
 
         // 4. After settle window passes, requests are granted
         assertEquals(
+            300L,
+            resolvePhoneAutoRotateRemainingSettleMs(
+                candidateOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                lastLandscapeAppliedAtMs = 800L,
+                nowMs = nowMs,
+                landscapeSettleMs = 500L,
+            )
+        )
+        assertEquals(
+            300L,
+            resolvePhoneAutoRotateRemainingSettleMs(
+                candidateOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+                lastLandscapeAppliedAtMs = null,
+                nowMs = nowMs,
+                lastPortraitAppliedAtMs = 800L,
+                portraitSettleMs = 500L,
+            )
+        )
+        assertEquals(
+            0L,
+            resolvePhoneAutoRotateRemainingSettleMs(
+                candidateOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+                lastLandscapeAppliedAtMs = 400L,
+                nowMs = nowMs,
+                landscapeSettleMs = 500L,
+            )
+        )
+        assertEquals(
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
             resolvePhoneAutoRotateTargetToApply(
                 candidateOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,

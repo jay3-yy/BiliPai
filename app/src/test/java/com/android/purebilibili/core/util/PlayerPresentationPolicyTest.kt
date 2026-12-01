@@ -156,6 +156,37 @@ class PlayerPresentationPolicyTest {
     }
 
     @Test
+    fun `clamshell foldable compact inner display uses phone orientation fullscreen`() {
+        val displayContext = resolveAppDisplayContext(
+            AppDisplayContextInput(
+                currentWindowWidthDp = 408,
+                currentWindowHeightDp = 970,
+                maximumWindowWidthDp = 408,
+                maximumWindowHeightDp = 970,
+                smallestScreenWidthDp = 408,
+                configurationOrientation = Configuration.ORIENTATION_PORTRAIT,
+                displayRotation = Surface.ROTATION_0,
+                displayModeWidthPx = 1224,
+                displayModeHeightPx = 2912,
+                hasCurrentFoldingFeature = true,
+                hasHingeAngleSensor = true,
+            )
+        )
+        val presentation = resolvePlayerPresentationPolicy(
+            displayContext = displayContext,
+            isLandscape = false,
+            userFullscreenIntent = false,
+            prefersManualFullscreen = false,
+            isInMultiWindowMode = false,
+        )
+        assertEquals(AppFoldableDisplayRole.Inner, displayContext.foldableDisplayRole)
+        assertFalse(presentation.usesInWindowFullscreen)
+        assertTrue(shouldUsePhonePlayerOrientation(displayContext))
+        assertTrue(presentation.isOrientationDriven)
+        assertFalse(presentation.isFullscreen)
+    }
+
+    @Test
     fun `ordinary landscape phone still auto-generates fullscreen`() {
         val displayContext = resolveAppDisplayContext(
             AppDisplayContextInput(

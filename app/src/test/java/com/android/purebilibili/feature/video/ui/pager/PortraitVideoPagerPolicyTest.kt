@@ -59,40 +59,23 @@ class PortraitVideoPagerPolicyTest {
     }
 
     @Test
-    fun sharedPlayerSurfaceRebindPolicy_requiresCurrentReadyPageWithVideoFrame() {
+    fun sharedPlayerSurfaceRebindPolicy_allowsCurrentReadyPage() {
         assertTrue(
             shouldRebindSharedPlayerSurfaceOnAttach(
                 isCurrentPage = true,
                 isPlayerReadyForThisVideo = true,
                 hasPlayerView = true,
-                videoWidth = 720,
-                videoHeight = 1280
             )
         )
     }
 
     @Test
-    fun sharedPlayerSurfaceRebindPolicy_allowsCurrentPageRebindBeforeVideoSizeAvailable() {
-        assertTrue(
-            shouldRebindSharedPlayerSurfaceOnAttach(
-                isCurrentPage = true,
-                isPlayerReadyForThisVideo = true,
-                hasPlayerView = true,
-                videoWidth = 0,
-                videoHeight = 1280
-            )
-        )
-    }
-
-    @Test
-    fun sharedPlayerSurfaceRebindPolicy_skipsWhenPageIsNotReady() {
+    fun sharedPlayerSurfaceRebindPolicy_skipsInactivePage() {
         assertFalse(
             shouldRebindSharedPlayerSurfaceOnAttach(
                 isCurrentPage = false,
                 isPlayerReadyForThisVideo = true,
                 hasPlayerView = true,
-                videoWidth = 720,
-                videoHeight = 1280
             )
         )
     }

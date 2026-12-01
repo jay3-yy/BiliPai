@@ -361,6 +361,7 @@ internal fun PlayerDetailPanel(title: String, isFullscreen: Boolean, playerBound
     onDismiss: () -> Unit, modifier: Modifier = Modifier,
     compactHeight: Boolean = false, useGlassSurface: Boolean = false,
     draggable: Boolean = false,
+    allowUserDismiss: () -> Boolean = { true },
     content: @Composable ColumnScope.(requestDismiss: () -> Unit) -> Unit) {
     if (!rememberPlayerPopupHostActive(onDismiss)) return
     val density = LocalDensity.current
@@ -440,6 +441,7 @@ internal fun PlayerDetailPanel(title: String, isFullscreen: Boolean, playerBound
                     distancePx = if (landscape) dragDistancePx.toFloat() else (size.height - bounds.top).toFloat(),
                     closeProgress = closeProgress,
                     onDismiss = onDismiss,
+                    allowUserDismiss = allowUserDismiss,
                     onDismissAction = { dismissAction.value = it },
                     content = surfaceContent,
                 )

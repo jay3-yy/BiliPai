@@ -269,6 +269,19 @@ class DanmakuSettingsMappingPolicyTest {
     }
 
     @Test
+    fun opacityFollowsTheSavedModeWhenTheOtherModeHasNoOverride() {
+        for (savedScope in DanmakuSettingsScope.entries) {
+            val prefs = mutablePreferencesOf(
+                floatPreferencesKey("danmaku_opacity") to 0.8f,
+                floatPreferencesKey("danmaku_${savedScope.keyPrefix}_opacity") to 0f,
+            )
+
+            assertEquals(0f, mapDanmakuSettingsFromPreferences(prefs, portraitScope).opacity)
+            assertEquals(0f, mapDanmakuSettingsFromPreferences(prefs, landscapeScope).opacity)
+        }
+    }
+
+    @Test
     fun sharedPreferences_keepFontScaleIndependentWhileSharingEnabledLineHeightAndArea() {
         val prefs = mutablePreferencesOf(
             booleanPreferencesKey("danmaku_portrait_enabled") to true,

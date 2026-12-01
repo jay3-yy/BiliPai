@@ -88,6 +88,21 @@ class DanmakuSurfacePolicyTest {
     }
 
     @Test
+    fun `fullscreen ambient glow keeps danmaku in the window drawing layer`() {
+        assertFalse(
+            shouldUseIndependentDanmakuSurface(
+                useTextureVideoSurface = false,
+                anime4kActive = false,
+                capturePlayerPage = false,
+                isInPipMode = false,
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                preferCompatibleTextureSurface = false,
+                fullscreenAmbientGlowEnabled = true,
+            )
+        )
+    }
+
+    @Test
     fun `resolves LTPO target frame rate across playback states, video fps, and thermal tiers`() {
         // Paused / hidden releases frame rate lock for LTPO idle drop
         assertEquals(

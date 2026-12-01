@@ -90,6 +90,21 @@ data class PiliPlayerMenuSession(
         com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset.OFF,
     val onAudioEffectPresetChange: ((com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset) -> Unit)? = null,
     val spatialAudioBadge: String? = null,
+    val audioOutputBadge: String? = null,
+    val audioOutputIdentity: String? = null,
+    val monoAudioEnabled: Boolean = false,
+    val onMonoAudioEnabledChange: ((Boolean) -> Unit)? = null,
+    val bluetoothSafeGainEnabled: Boolean = true,
+    val onBluetoothSafeGainEnabledChange: ((Boolean) -> Unit)? = null,
+    val bluetoothDisconnectRewindEnabled: Boolean = true,
+    val onBluetoothDisconnectRewindEnabledChange: ((Boolean) -> Unit)? = null,
+    val bluetoothMediaButtonBehavior: com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior =
+        com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK,
+    val onBluetoothMediaButtonBehaviorChange: ((com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior) -> Unit)? = null,
+    val audioSyncOffsetMs: Int = 0,
+    val onAudioSyncOffsetMsChange: ((Int) -> Unit)? = null,
+    val bluetoothHeadphoneHiResPolicyEnabled: Boolean = false,
+    val onBluetoothHeadphoneHiResPolicyEnabledChange: ((Boolean) -> Unit)? = null,
     val isBackgroundPlaybackEnabled: Boolean,
     val onBackgroundPlaybackChange: (Boolean) -> Unit,
     val onWatchLater: (() -> Unit)?,
@@ -141,8 +156,6 @@ fun rememberPiliPlayerMenuSession(
     val scope = rememberCoroutineScope()
     val amplification by remember(context) { PiliPlayerMenuStore.amplification(context) }
         .collectAsStateWithLifecycle(initialValue = 1f)
-    val audioEffectPreset by remember(context) { PiliPlayerMenuStore.audioEffectPreset(context) }
-        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset.OFF)
     val spatialAudioStatus by remember(context) {
         com.android.purebilibili.core.player.audio.SpatialAudioStatusMonitor.observe(context)
     }.collectAsStateWithLifecycle(
@@ -150,6 +163,37 @@ fun rememberPiliPlayerMenuSession(
             com.android.purebilibili.core.player.audio.SpatialAudioStatusMonitor.snapshot(context)
         }
     )
+    val audioOutputDevice by remember(context) {
+        com.android.purebilibili.core.player.audio.AudioOutputRouteMonitor.observe(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = remember(context) {
+            com.android.purebilibili.core.player.audio.AudioOutputRouteMonitor.current()
+        }
+    )
+    val monoAudioEnabled by remember(context) { PiliPlayerMenuStore.monoAudioEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val bluetoothSafeGainEnabled by remember(context) { PiliPlayerMenuStore.bluetoothSafeGainEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val bluetoothDisconnectRewindEnabled by remember(context) { PiliPlayerMenuStore.bluetoothDisconnectRewindEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val bluetoothHeadphoneHiResPolicyEnabled by remember(context) { PiliPlayerMenuStore.bluetoothHeadphoneHiResPolicyEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    val bluetoothMediaButtonBehavior by remember(context) { PiliPlayerMenuStore.bluetoothMediaButtonBehavior(context) }
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK)
+    val currentDeviceProfileKey = remember(audioOutputDevice) { audioOutputDevice.profileStorageKey() }
+    val audioEffectPreset = androidx.compose.runtime.key(audioOutputDevice) {
+        remember(context, currentDeviceProfileKey) {
+            PiliPlayerMenuStore.audioEffectPresetForRoute(context, currentDeviceProfileKey)
+        }.collectAsStateWithLifecycle(
+            initialValue = com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset.OFF,
+        ).value
+    }
+    val audioSyncOffsetMs = androidx.compose.runtime.key(audioOutputDevice) {
+        remember(context, currentDeviceProfileKey) {
+            if (currentDeviceProfileKey != null) PiliPlayerMenuStore.deviceAudioSyncOffsetMs(context, currentDeviceProfileKey)
+            else kotlinx.coroutines.flow.flowOf(0)
+        }.collectAsStateWithLifecycle(initialValue = 0).value
+    }
     val savedBackgroundEnabled by remember(context) { SettingsManager.getBackgroundPlaybackEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = SettingsManager.getBackgroundPlaybackEnabledSync(context))
     val backgroundManager = remember(context) { com.android.purebilibili.feature.video.player.MiniPlayerManager.getInstance(context) }
@@ -336,9 +380,43 @@ fun rememberPiliPlayerMenuSession(
         playerVolumeUnavailableReason = volumeFailure,
         audioEffectPreset = audioEffectPreset,
         onAudioEffectPresetChange = if (dspPresetAvailable) ({ preset ->
-            scope.launch { PiliPlayerMenuStore.setAudioEffectPreset(context, preset) }
+            scope.launch {
+                if (currentDeviceProfileKey == null) PiliPlayerMenuStore.setAudioEffectPreset(context, preset)
+                else PiliPlayerMenuStore.setDeviceAudioEffectPreset(context, currentDeviceProfileKey, preset)
+            }
         }) else null,
         spatialAudioBadge = spatialAudioStatus.formatBadge(),
+        audioOutputBadge = audioOutputDevice.takeUnless {
+            it == com.android.purebilibili.core.player.audio.AudioOutputDeviceInfo.UNKNOWN
+        }?.formatBadge(),
+        audioOutputIdentity = "${audioOutputDevice.kind}:${audioOutputDevice.deviceId}",
+        monoAudioEnabled = monoAudioEnabled,
+        onMonoAudioEnabledChange = { enabled ->
+            scope.launch { PiliPlayerMenuStore.setMonoAudioEnabled(context, enabled) }
+        },
+        bluetoothSafeGainEnabled = bluetoothSafeGainEnabled,
+        onBluetoothSafeGainEnabledChange = { enabled ->
+            scope.launch { PiliPlayerMenuStore.setBluetoothSafeGainEnabled(context, enabled) }
+        },
+        bluetoothDisconnectRewindEnabled = bluetoothDisconnectRewindEnabled,
+        onBluetoothDisconnectRewindEnabledChange = { enabled ->
+            scope.launch { PiliPlayerMenuStore.setBluetoothDisconnectRewindEnabled(context, enabled) }
+        },
+        bluetoothMediaButtonBehavior = bluetoothMediaButtonBehavior,
+        onBluetoothMediaButtonBehaviorChange = { behavior ->
+            scope.launch { PiliPlayerMenuStore.setBluetoothMediaButtonBehavior(context, behavior) }
+        },
+        audioSyncOffsetMs = audioSyncOffsetMs,
+        onAudioSyncOffsetMsChange = currentDeviceProfileKey?.let { deviceKey ->
+            { offsetMs ->
+                val clamped = com.android.purebilibili.core.player.audio.clampBluetoothAvSyncOffsetMs(offsetMs)
+                scope.launch { PiliPlayerMenuStore.setDeviceAudioSyncOffsetMs(context, deviceKey, clamped) }
+            }
+        },
+        bluetoothHeadphoneHiResPolicyEnabled = bluetoothHeadphoneHiResPolicyEnabled,
+        onBluetoothHeadphoneHiResPolicyEnabledChange = { enabled ->
+            scope.launch { PiliPlayerMenuStore.setBluetoothHeadphoneHiResPolicyEnabled(context, enabled) }
+        },
         isBackgroundPlaybackEnabled = backgroundEnabled,
         onBackgroundPlaybackChange = { value ->
             backgroundSession.select(value)

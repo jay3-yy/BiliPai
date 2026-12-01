@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.player.PlayerBottomControlPlacement
 import com.android.purebilibili.core.store.player.PlayerMenuConfiguration
 import com.android.purebilibili.core.store.player.PlayerMenuStore
+import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppLazyColumn
@@ -46,11 +47,19 @@ internal data class PlayerBottomControlOption(val title: String, val showInMenuB
 private const val ONLY_ON_BOTTOM_BAR = "仅底栏"
 private const val ONLY_IN_MORE_MENU = "仅「更多」"
 
-private fun bottomControlPlacementLabel(placement: PlayerBottomControlPlacement?, option: PlayerBottomControlOption): String =
+private fun bottomControlPlacementLabel(
+    placement: PlayerBottomControlPlacement?,
+    option: PlayerBottomControlOption,
+    hiddenInMore: Boolean,
+): String =
     when (placement) {
         PlayerBottomControlPlacement.BOTTOM_BAR -> ONLY_ON_BOTTOM_BAR
         PlayerBottomControlPlacement.MORE_MENU -> ONLY_IN_MORE_MENU
-        null -> if (option.showInMenuByDefault) "默认（更多可隐藏）" else ONLY_ON_BOTTOM_BAR
+        null -> when {
+            !option.showInMenuByDefault -> ONLY_ON_BOTTOM_BAR
+            hiddenInMore -> "默认（底栏显示，更多已隐藏）"
+            else -> "默认（底栏和更多均显示）"
+        }
     }
 
 internal fun <Entry : PlayerMenuEntry> PlayerMenuConfiguration.orderedEntries(
@@ -63,15 +72,16 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuConfiguration.orderedEntries(
 internal fun <Entry : PlayerMenuEntry> PlayerMenuConfiguration?.visibleEntries(
     defaultEntries: List<Entry>,
     available: Set<Entry>,
+    overflowEntries: Set<Entry> = emptySet(),
 ): List<Entry> = if (this == null) {
     defaultEntries.filter { it in available }
 } else {
     orderedEntries(defaultEntries).filter { entry ->
-        entry in available && when (bottomControlPlacements[entry.id]) {
+        entry in available && (entry in overflowEntries || when (bottomControlPlacements[entry.id]) {
             PlayerBottomControlPlacement.BOTTOM_BAR -> false
             PlayerBottomControlPlacement.MORE_MENU -> true
             null -> entry.id !in hidden
-        }
+        })
     }
 }
 
@@ -82,6 +92,33 @@ internal fun rememberPlayerMenuConfiguration(store: PlayerMenuStore): PlayerMenu
         .collectAsStateWithLifecycle(initialValue = null).value
 }
 
+internal class PlayerMenuEditorExitGuard {
+    var dirty by mutableStateOf(false)
+    var saving by mutableStateOf(false)
+    var pendingExit by mutableStateOf<(() -> Unit)?>(null)
+        private set
+
+    fun request(action: () -> Unit) {
+        if (allowDismiss(action)) action()
+    }
+
+    fun allowDismiss(action: () -> Unit): Boolean {
+        if (saving) return false
+        if (!dirty) return true
+        pendingExit = action
+        return false
+    }
+
+    fun resolve(discard: Boolean) {
+        val action = pendingExit
+        pendingExit = null
+        if (discard && action != null) {
+            dirty = false
+            action()
+        }
+    }
+}
+
 @Composable
 internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
     configuration: PlayerMenuConfiguration,
@@ -90,6 +127,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
     onBack: () -> Unit,
     onSave: suspend (PlayerMenuConfiguration) -> Unit,
     onSaved: () -> Unit,
+    exitGuard: PlayerMenuEditorExitGuard,
     modifier: Modifier = Modifier,
     topShortcutEntries: List<Entry> = emptyList(),
     bottomControlOptions: Map<Entry, PlayerBottomControlOption> = emptyMap(),
@@ -103,24 +141,44 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
         mutableStateOf(topShortcutEntries.firstOrNull { it.id == configuration.topShortcutId })
     }
     var bottomPlacements by remember { mutableStateOf(configuration.bottomControlPlacements) }
-    var saving by remember { mutableStateOf(false) }
+    val saving = exitGuard.saving
     var saveFailed by remember { mutableStateOf(false) }
     var draggedEntry by remember { mutableStateOf<Entry?>(null) }
     val dragCenter = remember { mutableFloatStateOf(0f) }
     val canEdit = !saving && draggedEntry == null
+    val originalOrder = remember { order }
+    val originalHidden = remember { hidden }
+    val originalTopShortcut = remember { topShortcut }
+    val originalPlacements = remember { bottomPlacements }
+    SideEffect {
+        exitGuard.dirty = order != originalOrder || hidden != originalHidden ||
+            topShortcut != originalTopShortcut || bottomPlacements != originalPlacements
+    }
+    if (exitGuard.pendingExit != null) {
+        AppAlertDialog(
+            onDismissRequest = { exitGuard.resolve(discard = false) },
+            title = { AppText("放弃未保存的修改？") },
+            confirmButton = {
+                AppTextButton(onClick = { exitGuard.resolve(discard = true) }) { AppText("放弃修改") }
+            },
+            dismissButton = {
+                AppTextButton(onClick = { exitGuard.resolve(discard = false) }) { AppText("继续编辑") }
+            },
+        )
+    }
 
     fun move(from: Int, to: Int) {
         order = order.toMutableList().apply { add(to, removeAt(from)) }
     }
 
     Column(modifier) {
+        PlayerSettingsRow("返回", onClick = if (canEdit) ({ exitGuard.request(onBack) }) else null)
         AppLazyColumn(
             modifier = Modifier.weight(1f, fill = false),
             state = listState,
             userScrollEnabled = draggedEntry == null,
         ) {
             item {
-                PlayerSettingsRow("返回", onClick = onBack.takeIf { canEdit })
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     AppText(PLAYER_MENU_EDITOR_TITLE)
                     AppText("关闭开关可隐藏条目，长按右侧手柄可排序。部分条目仅在支持时显示。")
@@ -142,6 +200,9 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                     }
                     AppText("顶栏空间不足时，所选操作仍会显示在「更多」中。", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
+                if (bottomControlOptions.isNotEmpty()) {
+                    AppText("底栏放不下时，画质和倍速会移到「更多」。", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                }
                 bottomControlOptions.forEach { (entry, option) ->
                     val placements = if (option.showInMenuByDefault) {
                         listOf(null, PlayerBottomControlPlacement.BOTTOM_BAR, PlayerBottomControlPlacement.MORE_MENU)
@@ -150,8 +211,8 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                     }
                     PlayerSettingsPopupRow(
                         title = option.title,
-                        current = bottomControlPlacementLabel(bottomPlacements[entry.id], option),
-                        options = placements.map { bottomControlPlacementLabel(it, option) },
+                        current = bottomControlPlacementLabel(bottomPlacements[entry.id], option, entry.id in hidden),
+                        options = placements.map { bottomControlPlacementLabel(it, option, entry.id in hidden) },
                         enabled = canEdit,
                     ) { index ->
                         val placement = placements[index]
@@ -206,7 +267,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                             hidden = if (checked) hidden - entry.id else hidden + entry.id
                         },
                         enabled = canEdit && entry != topShortcut && placement == null,
-                        modifier = Modifier.semantics { contentDescription = "显示$title" },
+                        modifier = Modifier.semantics { contentDescription = "在更多中显示$title" },
                     )
                     Box(
                         modifier = Modifier
@@ -290,16 +351,17 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                         topShortcutId = topShortcut?.id,
                         bottomControlPlacements = bottomPlacements,
                     )
-                    saving = true
+                    exitGuard.saving = true
                     saveFailed = false
                     scope.launch {
                         try {
                             onSave(draft)
+                            exitGuard.dirty = false
                             onSaved()
                         } catch (_: IOException) {
                             saveFailed = true
                         } finally {
-                            saving = false
+                            exitGuard.saving = false
                         }
                     }
                 },
@@ -319,10 +381,12 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditorPanel(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val exitGuard = remember { PlayerMenuEditorExitGuard() }
     // 编辑器居中使用可用窗口宽度，原菜单仍从原按钮展开。
     CompositionLocalProvider(LocalAppGlassMenuSource provides null) {
         PlayerNativeSettingsHost(
             onDismiss = onDismiss,
+            allowUserDismiss = { exitGuard.allowDismiss(onDismiss) },
             title = PLAYER_MENU_EDITOR_TITLE,
         ) {
             val dispatchAfterDismiss = LocalAppGlassPanelDismissAction.current
@@ -337,6 +401,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditorPanel(
                 onBack = returnToMenu,
                 onSave = { store.save(context, it) },
                 onSaved = returnToMenu,
+                exitGuard = exitGuard,
                 modifier = Modifier.fillMaxWidth().then(
                     if (LocalPlayerGlassSettingsSurface.current) Modifier else Modifier.navigationBarsPadding()
                 ),

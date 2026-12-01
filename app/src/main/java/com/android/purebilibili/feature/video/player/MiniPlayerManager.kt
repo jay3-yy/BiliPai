@@ -935,6 +935,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
                     fadeEnabled = SettingsManager.getSleepTimerFadeOutEnabledSync(context),
                     configuredFadeMs = SettingsManager.getSleepTimerFadeDurationSecSync(context) * 1_000L,
                 )
+                cancelSmoothResumeFadeIn()
                 sleepVolumeFadeController.fadeOutAndFinish(target, actualFadeMs) {
                     expireSleepCountdown(target)
                 }
@@ -1032,8 +1033,13 @@ class MiniPlayerManager private constructor(private val context: Context) :
             speed = local.playbackParameters.speed, accountMid = TokenManager.midCache,
             playMode = PlaylistManager.playMode.value, shuffle = PlaylistManager.shuffleEnabled.value,
             quality = state.currentQuality, audioQuality = state.selectedAudioQuality,
+            preferredAudioQuality = state.preferredAudioQuality ?: state.requestedAudioQuality,
+            preparedAudioQualityPreference = state.requestedAudioQuality,
+            manualAudioQualityOutputDeviceId = state.manualAudioQualityOutputDeviceId,
             audioUrl = state.audioUrl.orEmpty(), audioLanguage = state.currentAudioLang,
-            volume = sleepVolumeFadeController.originalVolumeFor(local) ?: local.volume, handleAudioFocus = SettingsManager.getAudioFocusEnabledSync(context),
+            volume = sleepVolumeFadeController.originalVolumeFor(local)
+                ?: resumeVolumeFadeController.originalVolumeFor(local)
+                ?: local.volume, handleAudioFocus = SettingsManager.getAudioFocusEnabledSync(context),
             reportHistory = !SettingsManager.isPrivacyModeEnabledSync(context),
             savedPlayMode = PlaylistManager.savedTransport.value.playMode,
             savedShuffle = PlaylistManager.savedTransport.value.shuffleEnabled,
@@ -1265,15 +1271,64 @@ class MiniPlayerManager private constructor(private val context: Context) :
     private var mediaControlReceiverRegistered = false
     private var backgroundListenerRegistered = false
     @Volatile
-    private var audioEffectPreset = com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset.OFF
+    private var defaultAudioEffectPreset = com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset.OFF
+    private var deviceAudioEffectPresets =
+        emptyMap<String, com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset>()
     @Volatile
     private var audioAmplification = 1f
+    @Volatile
+    private var monoAudioEnabled = false
+    @Volatile
+    private var bluetoothSafeGainEnabled = true
+    private var bluetoothGainPreferencesLoaded = false
+    @Volatile
+    private var bluetoothDisconnectRewindEnabled = true
+    @Volatile
+    private var bluetoothMediaButtonBehavior =
+        com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK
+
+    private val resumeVolumeFadeController =
+        com.android.purebilibili.feature.audio.player.PlayerVolumeFadeController()
+    private var resumeFadeJob: Job? = null
+    private val bluetoothDisconnectRewindTracker =
+        com.android.purebilibili.core.player.audio.BluetoothDisconnectRewindTracker()
+    private var lastAudioOutputDevice =
+        com.android.purebilibili.core.player.audio.AudioOutputDeviceInfo.UNKNOWN
+
+    private fun triggerSmoothResumeFadeIn(target: Player) {
+        if (sleepVolumeFadeController.originalVolumeFor(target) != null) return
+        cancelSmoothResumeFadeIn()
+        val targetVolume = target.volume.coerceIn(0f, 1f)
+        resumeFadeJob = scope.launch(Dispatchers.Main.immediate) {
+            resumeVolumeFadeController.fadeIn(
+                player = target,
+                targetVolume = targetVolume,
+                durationMs = com.android.purebilibili.core.player.audio.BLUETOOTH_RESUME_FADE_IN_MS,
+            )
+        }
+    }
+
+    private fun cancelSmoothResumeFadeIn() {
+        resumeFadeJob?.cancel()
+        resumeFadeJob = null
+        resumeVolumeFadeController.cancelAndRestore()
+    }
+
+    private suspend fun resetAmplificationForCurrentOutput() {
+        audioAmplification = 1f
+        player?.audioSessionId?.let {
+            com.android.purebilibili.core.player.audio.PlayerAudioEffectController.resetAmplificationForSession(it)
+        }
+        com.android.purebilibili.core.store.player.PiliPlayerMenuStore.setAmplification(context, 1f)
+    }
 
     private fun shouldEnableAudioOffloadForPlayer(target: Player): Boolean =
         com.android.purebilibili.core.player.audio.shouldEnableBackgroundAudioOffload(
             speed = target.playbackParameters.speed,
-            preset = audioEffectPreset,
+            preset = lastAudioOutputDevice.profileStorageKey()?.let(deviceAudioEffectPresets::get)
+                ?: defaultAudioEffectPreset,
             amplification = audioAmplification,
+            monoAudioEnabled = monoAudioEnabled,
         )
 
     private fun syncAudioOffloadForVideoDisabledPlayer(target: Player) {
@@ -1299,12 +1354,72 @@ class MiniPlayerManager private constructor(private val context: Context) :
         scope.launch {
             combine(
                 com.android.purebilibili.core.store.player.PiliPlayerMenuStore.audioEffectPreset(context),
-                com.android.purebilibili.core.store.player.PiliPlayerMenuStore.amplification(context),
+                com.android.purebilibili.core.store.player.PiliPlayerMenuStore.monoAudioEnabled(context),
                 ::Pair,
-            ).collect { (preset, amplification) ->
-                audioEffectPreset = preset
-                audioAmplification = amplification
+            ).collect { (preset, mono) ->
+                defaultAudioEffectPreset = preset
+                monoAudioEnabled = mono
+                HiResCompatibleRenderersFactory.updateMonoAudioEnabled(mono)
                 player?.let(::syncAudioOffloadForVideoDisabledPlayer)
+            }
+        }
+        scope.launch {
+            combine(
+                com.android.purebilibili.core.store.player.PiliPlayerMenuStore.amplification(context),
+                com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothSafeGainEnabled(context),
+                ::Pair,
+            ).collect { (amplification, safeGain) ->
+                val firstLoad = !bluetoothGainPreferencesLoaded
+                bluetoothGainPreferencesLoaded = true
+                audioAmplification = amplification
+                bluetoothSafeGainEnabled = safeGain
+                if (firstLoad && safeGain && lastAudioOutputDevice.isHeadphoneLike && amplification > 1.01f) {
+                    resetAmplificationForCurrentOutput()
+                }
+                player?.let(::syncAudioOffloadForVideoDisabledPlayer)
+            }
+        }
+        scope.launch {
+            combine(
+                com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothDisconnectRewindEnabled(context),
+                com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothMediaButtonBehavior(context),
+                ::Pair,
+            ).collect { (disconnectRewind, mediaButtonBehavior) ->
+                bluetoothDisconnectRewindEnabled = disconnectRewind
+                if (!disconnectRewind) bluetoothDisconnectRewindTracker.clear()
+                bluetoothMediaButtonBehavior = mediaButtonBehavior
+            }
+        }
+        scope.launch {
+            com.android.purebilibili.core.store.player.PiliPlayerMenuStore.audioSyncOffsets(context).collect {
+                HiResCompatibleRenderersFactory.updateAudioSyncOffsets(it)
+            }
+        }
+        scope.launch {
+            com.android.purebilibili.core.store.player.PiliPlayerMenuStore.deviceAudioEffectPresets(context).collect {
+                deviceAudioEffectPresets = it
+                player?.let(::syncAudioOffloadForVideoDisabledPlayer)
+            }
+        }
+        scope.launch {
+            com.android.purebilibili.core.player.audio.AudioOutputRouteMonitor.observeActiveRoute().collect { currentDevice ->
+                bluetoothDisconnectRewindTracker.onRouteChanged(currentDevice, SystemClock.elapsedRealtime())
+                if (currentDevice == com.android.purebilibili.core.player.audio.AudioOutputDeviceInfo.UNKNOWN) return@collect
+                val previousDevice = lastAudioOutputDevice
+                if (previousDevice == currentDevice) return@collect
+                lastAudioOutputDevice = currentDevice
+                player?.let(::syncAudioOffloadForVideoDisabledPlayer)
+
+                if (bluetoothGainPreferencesLoaded &&
+                    com.android.purebilibili.core.player.audio.shouldResetAmplificationForRouteTransition(
+                        previousDevice, currentDevice, audioAmplification, bluetoothSafeGainEnabled,
+                    )
+                ) {
+                    resetAmplificationForCurrentOutput()
+                }
+                if (com.android.purebilibili.core.player.audio.isScoToMediaRecovery(previousDevice, currentDevice)) {
+                    player?.takeIf { it.isPlaying }?.let(::triggerSmoothResumeFadeIn)
+                }
             }
         }
         //  注册媒体控制广播接收器
@@ -1328,6 +1443,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     
     /** Cancel work and discard resume flags before handing off or closing a player. */
     private fun resetBackgroundOptimizationState() {
+        cancelSmoothResumeFadeIn()
         backgroundPausedReleaseJob?.cancel()
         backgroundPausedReleaseJob = null
         backgroundHeavyOptimizationJob?.cancel()
@@ -2088,6 +2204,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
             clearDetachedAudioTrackParameters(target)
             clearAudioModeTrackParameters(target)
             Logger.d(TAG, "clearExternalPlayerIfMatches: cleared external player ${target.hashCode()}")
+            bluetoothDisconnectRewindTracker.clear()
             target.removeListener(playerListener)
             _externalPlayer = null
             // 会话包装器也持有播放器；只释放仍绑定该实例的会话。
@@ -2102,6 +2219,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
     //  [修复2] 清除外部播放器引用（从小窗返回全屏时调用）
     fun resetExternalPlayer() {
         resetBackgroundOptimizationState()
+        bluetoothDisconnectRewindTracker.clear()
         Logger.d(TAG, " resetExternalPlayer: clearing external player reference")
         _externalPlayer?.let {
             clearDetachedAudioTrackParameters(it)
@@ -2285,7 +2403,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
             val controlType = keyEvent?.let { resolveMediaButtonControlType(it.keyCode, it.action) }
             if (controlType != null) {
                 Logger.d(TAG, "🎮 媒体按键控制: $controlType")
-                performMediaControl(controlType)
+                performMediaControl(controlType, fromHardwareMediaButton = true)
                 return true
             }
             return super.onMediaButtonEvent(session, controllerInfo, intent)
@@ -2616,6 +2734,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
             forcedMiniMode = false
             Logger.d(TAG, "🔇 ${mode.label}：通过导航离开，立即停止播放")
             // 停止所有播放器（外部和内部）
+            cancelSmoothResumeFadeIn()
+            bluetoothDisconnectRewindTracker.clear()
             _externalPlayer?.let { player ->
                 player.volume = 0f
                 player.playWhenReady = false
@@ -3006,6 +3126,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
             remoteAudio.close()
         }
         resetBackgroundOptimizationState()
+        bluetoothDisconnectRewindTracker.clear()
         Logger.d(TAG) { "Dismissing mini player (isLiveMode=$isLiveMode)" }
         
         //  [修复] 先停止所有播放器的声音
@@ -3083,7 +3204,10 @@ class MiniPlayerManager private constructor(private val context: Context) :
             remotePreferencesJob?.cancel()
             remoteAudio.close()
         }
-        if (player !== incomingPlayer) resetBackgroundOptimizationState()
+        if (player !== incomingPlayer) {
+            resetBackgroundOptimizationState()
+            bluetoothDisconnectRewindTracker.clear()
+        }
         val previousPlayer = _externalPlayer
         if (previousPlayer != null && previousPlayer !== incomingPlayer) {
             clearDetachedAudioTrackParameters(previousPlayer)
@@ -3283,21 +3407,83 @@ class MiniPlayerManager private constructor(private val context: Context) :
         return true
     }
 
-    internal fun performMediaControl(controlType: MediaControlType) {
+    private fun seekByBluetoothStep(target: Player, deltaMs: Long) {
+        if (!target.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) ||
+            !target.isCurrentMediaItemSeekable
+        ) return
+        val current = target.currentPosition.coerceAtLeast(0L)
+        val duration = target.duration
+        val destination = if (duration > 0L) {
+            (current + deltaMs).coerceIn(0L, duration)
+        } else {
+            (current + deltaMs).coerceAtLeast(0L)
+        }
+        target.seekTo(destination)
+    }
+
+    internal fun performMediaControl(
+        controlType: MediaControlType,
+        fromHardwareMediaButton: Boolean = false,
+    ) {
         if (remoteAudio.active) {
             remoteAudio.controller?.let { remote ->
                 when (controlType) {
                     MediaControlType.PLAY -> remote.play()
                     MediaControlType.PAUSE -> remote.pause()
                     MediaControlType.PLAY_PAUSE -> if (remote.playWhenReady) remote.pause() else remote.play()
-                    MediaControlType.NEXT -> remote.seekToNextMediaItem()
-                    MediaControlType.PREVIOUS -> remote.seekToPreviousMediaItem()
+                    MediaControlType.NEXT,
+                    MediaControlType.PREVIOUS -> {
+                        val isNext = controlType == MediaControlType.NEXT
+                        val navAction = if (fromHardwareMediaButton) {
+                            com.android.purebilibili.core.player.audio.resolveBluetoothNavigationAction(
+                                isNext = isNext,
+                                behavior = bluetoothMediaButtonBehavior,
+                                hasQueueNavigation = if (isNext) remote.hasNextMediaItem() else remote.hasPreviousMediaItem(),
+                                isLiveMode = false,
+                            )
+                        } else if (isNext) {
+                            com.android.purebilibili.core.player.audio.BluetoothNavigationAction.NEXT_ITEM
+                        } else {
+                            com.android.purebilibili.core.player.audio.BluetoothNavigationAction.PREVIOUS_ITEM
+                        }
+                        when (navAction) {
+                            com.android.purebilibili.core.player.audio.BluetoothNavigationAction.NEXT_ITEM -> remote.seekToNextMediaItem()
+                            com.android.purebilibili.core.player.audio.BluetoothNavigationAction.PREVIOUS_ITEM -> remote.seekToPreviousMediaItem()
+                            com.android.purebilibili.core.player.audio.BluetoothNavigationAction.SEEK_FORWARD_15S ->
+                                seekByBluetoothStep(remote, com.android.purebilibili.core.player.audio.BLUETOOTH_MEDIA_SEEK_STEP_MS)
+                            com.android.purebilibili.core.player.audio.BluetoothNavigationAction.SEEK_BACKWARD_15S ->
+                                seekByBluetoothStep(remote, -com.android.purebilibili.core.player.audio.BLUETOOTH_MEDIA_SEEK_STEP_MS)
+                        }
+                    }
                 }
             }
             return
         }
         when (controlType) {
-            MediaControlType.PREVIOUS -> playPrevious()
+            MediaControlType.PREVIOUS,
+            MediaControlType.NEXT -> {
+                val isNext = controlType == MediaControlType.NEXT
+                val navAction = if (fromHardwareMediaButton) {
+                    com.android.purebilibili.core.player.audio.resolveBluetoothNavigationAction(
+                        isNext = isNext,
+                        behavior = bluetoothMediaButtonBehavior,
+                        hasQueueNavigation = canNavigatePlaybackQueue(isNext),
+                        isLiveMode = isLiveMode,
+                    )
+                } else if (isNext) {
+                    com.android.purebilibili.core.player.audio.BluetoothNavigationAction.NEXT_ITEM
+                } else {
+                    com.android.purebilibili.core.player.audio.BluetoothNavigationAction.PREVIOUS_ITEM
+                }
+                when (navAction) {
+                    com.android.purebilibili.core.player.audio.BluetoothNavigationAction.NEXT_ITEM -> playNext()
+                    com.android.purebilibili.core.player.audio.BluetoothNavigationAction.PREVIOUS_ITEM -> playPrevious()
+                    com.android.purebilibili.core.player.audio.BluetoothNavigationAction.SEEK_FORWARD_15S ->
+                        player?.let { seekByBluetoothStep(it, com.android.purebilibili.core.player.audio.BLUETOOTH_MEDIA_SEEK_STEP_MS) }
+                    com.android.purebilibili.core.player.audio.BluetoothNavigationAction.SEEK_BACKWARD_15S ->
+                        player?.let { seekByBluetoothStep(it, -com.android.purebilibili.core.player.audio.BLUETOOTH_MEDIA_SEEK_STEP_MS) }
+                }
+            }
             MediaControlType.PLAY,
             MediaControlType.PAUSE,
             MediaControlType.PLAY_PAUSE -> player?.let { currentPlayer ->
@@ -3308,8 +3494,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
                     MediaControlType.PLAY_PAUSE -> !previousIsPlaying
                     else -> false
                 }
-                if (willPlay) {
-                    // Shared detail player may still be at volume 0 after session-inactive mute.
+                if (willPlay && !currentPlayer.playWhenReady) {
                     PlayerVolumeController.applyPreferredVolume(currentPlayer)
                 }
                 if (applyPlaybackMediaControlToPlayer(currentPlayer, controlType)) {
@@ -3322,7 +3507,6 @@ class MiniPlayerManager private constructor(private val context: Context) :
                     }
                 }
             }
-            MediaControlType.NEXT -> playNext()
         }
     }
 
@@ -3345,8 +3529,9 @@ class MiniPlayerManager private constructor(private val context: Context) :
         )
     }
 
-    private fun isStandardQueueNavigationEnabled(): Boolean {
-        return resolveSessionNavigationAvailability().isEnabled
+    private fun canNavigatePlaybackQueue(isNext: Boolean): Boolean {
+        val callback = if (isNext) onHasNextNavigationCallback else onHasPreviousNavigationCallback
+        return callback?.invoke() ?: if (isNext) PlaylistManager.hasNext() else PlaylistManager.hasPrevious()
     }
 
     private fun restorePlaylistIndexIfNeeded(index: Int) {
@@ -3673,6 +3858,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
             playMode = PlaylistManager.savedTransport.value.playMode,
             shuffle = PlaylistManager.savedTransport.value.shuffleEnabled,
             audioQuality = cachedUiState?.selectedAudioQuality ?: -1,
+            preferredAudioQuality = cachedUiState?.let { it.preferredAudioQuality ?: it.requestedAudioQuality },
             audioLanguage = cachedUiState?.currentAudioLang,
             reportHistory = !SettingsManager.isPrivacyModeEnabledSync(context),
         )
@@ -3700,9 +3886,36 @@ class MiniPlayerManager private constructor(private val context: Context) :
             player?.let(::syncAudioOffloadForVideoDisabledPlayer)
         }
 
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            bluetoothDisconnectRewindTracker.clear()
+            cancelSmoothResumeFadeIn()
+        }
+
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (remoteAudio.active) return
-            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+            val currentPlayer = player ?: return
+            val now = SystemClock.elapsedRealtime()
+            if (!playWhenReady) cancelSmoothResumeFadeIn()
+            currentPlayer.currentMediaItem?.takeUnless { isLiveMode }?.let { item ->
+                if (!playWhenReady && bluetoothDisconnectRewindEnabled &&
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+                ) {
+                    bluetoothDisconnectRewindTracker.onNoisyPause(currentPlayer, item, now)
+                } else if (playWhenReady &&
+                    bluetoothDisconnectRewindTracker.consumeIfWithinWindow(currentPlayer, item, now) &&
+                    bluetoothDisconnectRewindEnabled
+                ) {
+                    if (currentPlayer.isCurrentMediaItemSeekable) {
+                        com.android.purebilibili.core.player.audio.resolveDisconnectRewindPositionMs(
+                            currentPlayer.currentPosition, isLiveMode = false,
+                        )?.let(currentPlayer::seekTo)
+                    }
+                    triggerSmoothResumeFadeIn(currentPlayer)
+                }
+            }
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST ||
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+            ) {
                 onBackgroundPlayWhenReadyChanged(playWhenReady)
                 if (!playWhenReady) releasePausedDetachedDetailBuffers()
             }

@@ -2333,9 +2333,9 @@ fun AboutSection(
     SettingsSectionTitle(title = "更新")
     SettingsCardGroup {
         SettingClickableItem(
-            icon = sparklesIcon,
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.CURRENT_RELEASE_NOTES),
             title = "本次更新",
-            subtitle = "随时重复查看当前版本更新要点，一键前往对应区域",
+            subtitle = "查看当前版本的更新说明",
             value = "v$versionName",
             onClick = { showUpdateHighlights = true },
             iconTint = AppContentColors.accent(),

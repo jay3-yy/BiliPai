@@ -45,6 +45,7 @@ internal fun PlayerDetailPanelMotion(
     closeProgress: MutableFloatState,
     onDismiss: () -> Unit,
     onDismissAction: (() -> Unit) -> Unit,
+    allowUserDismiss: () -> Boolean = { true },
     content: @Composable (requestDismiss: () -> Unit) -> Unit,
 ) {
     val motionEnabled = LocalComponentMotionEnabled.current && !rememberSystemReduceMotion()
@@ -72,9 +73,13 @@ internal fun PlayerDetailPanelMotion(
     }
     val requestDismiss: () -> Unit = {
         if (!closing) {
-            closing = true
             trackingBack = false
-            settle(1f, dismiss = true)
+            if (allowUserDismiss()) {
+                closing = true
+                settle(1f, dismiss = true)
+            } else {
+                settle(0f)
+            }
         }
     }
     SideEffect { onDismissAction(requestDismiss) }

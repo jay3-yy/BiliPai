@@ -66,6 +66,7 @@ internal fun PlayerNativeSettingsHost(
     isFullscreen: Boolean = false,
     playerBounds: androidx.compose.ui.unit.IntRect? = null,
     title: String = "更多操作",
+    allowUserDismiss: () -> Boolean = { true },
     content: @Composable () -> Unit,
 ) {
     val uiStyle = LocalAppUiStyle.current
@@ -109,6 +110,7 @@ internal fun PlayerNativeSettingsHost(
             interactiveContent = true,
             showScrollbar = false,
             useAvailableHeight = true,
+            allowUserDismiss = allowUserDismiss,
         ) {
             PlayerNativeMenuTheme(uiStyle) {
                 CompositionLocalProvider(LocalPlayerGlassSettingsSurface provides true) {
@@ -119,7 +121,10 @@ internal fun PlayerNativeSettingsHost(
     // 播放器提供避让宿主时，横屏更多操作与选集共用侧面板；其他入口保留原有弹窗。
     if (sidePanel) {
         PlayerNativeMenuTheme(uiStyle) {
-            PlayerDetailPanel(title, isFullscreen, playerBounds, onDismiss) { requestDismiss ->
+            PlayerDetailPanel(
+                title, isFullscreen, playerBounds, onDismiss,
+                allowUserDismiss = allowUserDismiss,
+            ) { requestDismiss ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -137,7 +142,7 @@ internal fun PlayerNativeSettingsHost(
         return
     }
     PlayerNativeMenuTheme(uiStyle) {
-        DanmakuSettingsPanelHost(false, policy, onDismiss, uiStyle = uiStyle) {
+        DanmakuSettingsPanelHost(false, policy, onDismiss, uiStyle = uiStyle, allowUserDismiss = allowUserDismiss) {
             AppSurface(
                 modifier = Modifier
                     .padding(12.dp)

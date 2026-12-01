@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.ViewSidebar
 import com.android.purebilibili.feature.video.screen.LocalTabletTheaterModeController
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -233,6 +234,7 @@ fun BottomControlBar(
     onSendDanmakuClick: () -> Unit = {},
     showFullscreenSpeedAction: Boolean = true,
     showFullscreenQualityAction: Boolean = true,
+    onBottomActionOverflow: ((Set<PlayerControlAnchor>) -> Unit)? = null,
 ) {
     val glass = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
     // 玻璃时间和文字胶囊对齐圆形按钮；MD3、Miuix 保留原生 30dp 控件高度。
@@ -323,7 +325,7 @@ fun BottomControlBar(
                         modifier = Modifier
                             .align(androidx.compose.ui.Alignment.BottomCenter)
                             .testTag("player_progress")
-                            .wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = isSeekScrubbing),
+                            .wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = true),
                     )
                 }
                 PortraitPlaybackControls(
@@ -368,7 +370,7 @@ fun BottomControlBar(
                         displayPositionProvider = displayPosition,
                         isSeekScrubbing = isSeekScrubbing,
                         layoutPolicy = progressLayout,
-                        seekAreaHeight = PILI_PLAYER_PROGRESS_HEIGHT_DP.dp,
+                        seekAreaHeight = PILI_PLAYER_PROGRESS_TOUCH_HEIGHT_DP.dp,
                         onSeek = onSeek,
                         onSeekStart = onSeekStart,
                         onSeekDragStart = onSeekDragStart,
@@ -387,7 +389,7 @@ fun BottomControlBar(
                         modifier = Modifier
                             .align(androidx.compose.ui.Alignment.BottomCenter)
                             .testTag("player_progress")
-                            .wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = isSeekScrubbing),
+                            .wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = true),
                     )
                     PlayerControlViewPointSegments(
                         progressProvider = progressProvider,
@@ -403,6 +405,7 @@ fun BottomControlBar(
                     groupGlassControls = false,
                     // 竖屏按时间与工具分组收口，两种材质均不将空隙摊到每个按钮之间。
                     distributeActions = !isFullscreen && !compactInline,
+                    onBottomActionOverflow = onBottomActionOverflow,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(PILI_PLAYER_BOTTOM_ROW_HEIGHT_DP.dp)
                         .testTag("player_control_row"),
                     left = {
@@ -511,7 +514,7 @@ fun BottomControlBar(
                             PlayerControlTextAction(
                                 height = controlContentHeight,
                                 text = "${currentSpeed}X", description = "倍速", onClick = onSpeedClick,
-                                modifier = anchor(PlayerControlAnchor.SPEED, "player_speed_action"),
+                                modifier = anchor(PlayerControlAnchor.SPEED, "player_speed_action").layoutId(PlayerControlAnchor.SPEED),
                             )
                         }
                         // 竖屏详情入口共用同一动作，玻璃与原生只由按钮材质决定外观。
@@ -530,7 +533,8 @@ fun BottomControlBar(
                             PlayerControlTextAction(
                                 height = controlContentHeight,
                                 text = currentQualityLabel, description = "画质", onClick = onQualityClick,
-                                modifier = anchor(PlayerControlAnchor.QUALITY, "player_quality_action"),
+                                modifier = anchor(PlayerControlAnchor.QUALITY, "player_quality_action")
+                                    .layoutId(PlayerControlAnchor.QUALITY),
                             )
                         }
                         val theaterController = LocalTabletTheaterModeController.current

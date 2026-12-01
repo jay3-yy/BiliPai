@@ -64,8 +64,37 @@ internal fun PiliPlaybackInformationDialog(
         videoDecoderFallbackReason = decoder.fallbackReason,
         videoDecoderDropWarning = decoder.dropRateWarning,
     ) else debugInfo
-    val rows = remember(player, playerRevision, effectiveDebugInfo, videoUrl, audioUrl) {
-        playbackInformationRows(player, effectiveDebugInfo, videoUrl, audioUrl)
+    val audioOutputDevice by remember(context) {
+        com.android.purebilibili.core.player.audio.AudioOutputRouteMonitor.observe(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = remember(context) {
+            com.android.purebilibili.core.player.audio.AudioOutputRouteMonitor.current()
+        }
+    )
+    val spatialAudioStatus by remember(context) {
+        com.android.purebilibili.core.player.audio.SpatialAudioStatusMonitor.observe(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = remember(context) {
+            com.android.purebilibili.core.player.audio.SpatialAudioStatusMonitor.snapshot(context)
+        }
+    )
+    val deviceProfileKey = remember(audioOutputDevice) { audioOutputDevice.profileStorageKey() }
+    val audioSyncOffsetMs by remember(context, deviceProfileKey) {
+        if (deviceProfileKey != null) {
+            com.android.purebilibili.core.store.player.PiliPlayerMenuStore.deviceAudioSyncOffsetMs(context, deviceProfileKey)
+        } else {
+            kotlinx.coroutines.flow.flowOf(0)
+        }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+    val audioOutputSummary = remember(audioOutputDevice, spatialAudioStatus, audioSyncOffsetMs) {
+        buildList {
+            add(audioOutputDevice.formatBadge())
+            com.android.purebilibili.core.player.audio.formatBluetoothAvSyncBadge(audioSyncOffsetMs)?.let(::add)
+            spatialAudioStatus.formatBadge()?.let(::add)
+        }.joinToString(" · ")
+    }
+    val rows = remember(player, playerRevision, effectiveDebugInfo, videoUrl, audioUrl, audioOutputSummary) {
+        playbackInformationRows(player, effectiveDebugInfo, videoUrl, audioUrl, audioOutputSummary)
     }
 
     AppAlertDialog(
@@ -109,6 +138,7 @@ private fun playbackInformationRows(
     debugInfo: PlaybackDebugInfo?,
     videoUrl: String,
     audioUrl: String,
+    audioOutputSummary: String? = null,
 ): List<DebugStatRow> {
     val tracks = player?.currentTracks
     val video = tracks?.selectedPlaybackFormat(C.TRACK_TYPE_VIDEO)
@@ -121,6 +151,7 @@ private fun playbackInformationRows(
             ?.let { "${it.width} × ${it.height}" } ?: debugInfo?.resolution)
         row("VideoParams", video?.playbackFormatDescription() ?: debugInfo?.videoCodec)
         row("AudioParams", audio?.playbackFormatDescription() ?: debugInfo?.audioCodec)
+        audioOutputSummary?.takeIf { it.isNotBlank() }?.let { row("Audio Output", it) }
         row("Video bitrate", video?.playbackBitrate() ?: debugInfo?.videoBitrate)
         row("Audio bitrate", audio?.playbackBitrate() ?: debugInfo?.audioBitrate)
         row("Frame rate", video?.frameRate?.takeIf { it > 0f }?.let { "$it fps" } ?: debugInfo?.frameRate)

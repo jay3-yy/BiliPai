@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.playback.next
 
+import com.android.purebilibili.data.model.response.ViewInfo
+
 /** An immutable, clickable snapshot. Looking ahead never advances the playback queue. */
 internal data class NextWatchSuggestion(
     val sourceBvid: String,
@@ -24,7 +26,7 @@ internal fun nextWatchRemainingSeconds(durationMs: Long, positionMs: Long): Int?
 
 /** Same-video CID navigation, independent of collection membership. */
 internal fun resolvePageWatchTarget(
-    info: com.android.purebilibili.data.model.response.ViewInfo,
+    info: ViewInfo,
     forward: Boolean = true
 ): NextWatchSuggestion? {
     val step = PiliPlaybackOrder.pageStep(info.bvid)
@@ -40,11 +42,12 @@ internal fun resolvePageWatchTarget(
 
 /** Cross-video collection navigation; external queues must never select this target. */
 internal fun resolveSeasonWatchTarget(
-    info: com.android.purebilibili.data.model.response.ViewInfo,
+    info: ViewInfo,
     forward: Boolean = true,
     loopAtEnd: Boolean = false,
+    respectDisplayOrder: Boolean = true,
 ): NextWatchSuggestion? {
-    val step = PiliPlaybackOrder.seasonStep(info)
+    val step = if (respectDisplayOrder) PiliPlaybackOrder.seasonStep(info) else 1
     val episodes = info.ugc_season?.episodesInPublishOrder().orEmpty()
     val index = com.android.purebilibili.feature.video.viewmodel.resolveUgcSeasonEpisodeIndex(
         episodes, info.bvid, info.cid)
@@ -63,8 +66,16 @@ internal fun resolveSeasonWatchTarget(
     return null
 }
 
+internal fun ViewInfo.isSeasonEpisode(): Boolean =
+    ugc_season?.sections?.any { section -> section.episodes.any { it.bvid == bvid } } == true
+
 /** Non-external collection navigation finishes the current video's parts first. */
 internal fun resolveCollectionNextWatch(
-    info: com.android.purebilibili.data.model.response.ViewInfo,
+    info: ViewInfo,
     loopAtEnd: Boolean = false,
-): NextWatchSuggestion? = resolvePageWatchTarget(info) ?: resolveSeasonWatchTarget(info, loopAtEnd = loopAtEnd)
+    respectSeasonDisplayOrder: Boolean = true,
+): NextWatchSuggestion? = resolvePageWatchTarget(info) ?: resolveSeasonWatchTarget(
+    info,
+    loopAtEnd = loopAtEnd,
+    respectDisplayOrder = respectSeasonDisplayOrder,
+)

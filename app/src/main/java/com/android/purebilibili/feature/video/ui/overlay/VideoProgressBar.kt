@@ -275,6 +275,7 @@ fun VideoProgressBar(
                                         hoverPositionMs = -1L
                                     }
                                 }
+                                androidx.compose.ui.input.pointer.PointerEventType.Press,
                                 androidx.compose.ui.input.pointer.PointerEventType.Exit -> {
                                     hoverPositionMs = -1L
                                 }

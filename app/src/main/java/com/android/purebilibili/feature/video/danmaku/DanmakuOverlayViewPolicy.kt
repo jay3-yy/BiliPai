@@ -38,7 +38,8 @@ internal fun DanmakuRenderView.configureAsPassiveDanmakuOverlay() {
  * - 需 Android 11+（`Surface.setFrameRate`、硬件 Canvas 与 HWC `SurfaceControl.Transaction.setAlpha` 均可用，
  *   避免 Android 10 无 LTPO 帧率提示却额外占用独立全屏 Surface 显存与 HWC 图层）；
  * - 仅在主视频使用标准 `SurfaceView` 且未启用 Anime4K（其自身已占用 mediaOverlay Z 序）、
- *   未录制液态玻璃 `playerPageBackdrop`、未处于 PiP、非 Android 13 Texture 兼容白名单设备时启用。
+ *   未录制液态玻璃 `playerPageBackdrop`、未启用全屏氛围光、未处于 PiP、
+ *   非 Android 13 Texture 兼容白名单设备时启用。
  */
 internal fun shouldUseIndependentDanmakuSurface(
     useTextureVideoSurface: Boolean,
@@ -47,9 +48,12 @@ internal fun shouldUseIndependentDanmakuSurface(
     isInPipMode: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
     preferCompatibleTextureSurface: Boolean = prefersTextureVideoSurface(),
+    fullscreenAmbientGlowEnabled: Boolean = false,
 ): Boolean {
     if (sdkInt < Build.VERSION_CODES.R) return false
-    if (useTextureVideoSurface || anime4kActive || capturePlayerPage || isInPipMode) return false
+    if (useTextureVideoSurface || anime4kActive || capturePlayerPage || isInPipMode ||
+        fullscreenAmbientGlowEnabled
+    ) return false
     if (preferCompatibleTextureSurface) return false
     return true
 }

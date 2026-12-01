@@ -338,6 +338,20 @@ private fun LiveRoomScreen(
     }
     var reportTarget by remember(roomId, siteId) { mutableStateOf<LiveDanmakuItem?>(null) }
     var fullscreenRequested by rememberSaveable { mutableStateOf(startFullscreen) }
+    var manualFullscreenRequested by rememberSaveable { mutableStateOf(startFullscreen) }
+    var manualPortraitHoldActive by rememberSaveable { mutableStateOf(false) }
+    val autoRotateEnabled by remember(context) {
+        SettingsManager.getAutoRotateEnabled(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = remember(context) { SettingsManager.isAutoRotateEnabledSync(context) }
+    )
+    val landscapeHoldEnabled by remember(context) {
+        SettingsManager.getLandscapeHoldEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    val rotationSensitivity by remember(context) {
+        com.android.purebilibili.core.store.ContentDisplayPreferences.rotationSensitivity(context)
+    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.util.PlayerRotationSensitivity.STANDARD)
+    val systemAutoRotateEnabled by com.android.purebilibili.feature.video.screen.rememberSystemAutoRotateEnabled(context)
     var isPlaying by remember { mutableStateOf(true) }
     var selectedInteractionTab by rememberSaveable(roomId, siteId) { mutableIntStateOf(0) }
     val chatListState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -521,12 +535,22 @@ private fun LiveRoomScreen(
     fun toggleFullscreen() {
         val targetFullscreen = !fullscreenRequested
         if (!targetFullscreen) showLandscapeInteraction = false
+        manualFullscreenRequested = targetFullscreen
+        manualPortraitHoldActive = !targetFullscreen
+        val requestedOrientation = resolveLiveRequestedOrientationMode(
+            displayContext = displayContext,
+            isFullscreen = targetFullscreen,
+            isPortraitLive = isPortraitLive,
+        ).toActivityOrientation()
+        val effectiveOrientation = if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+            com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
+                activity?.requestedOrientation
+            ) ?: requestedOrientation
+        } else {
+            requestedOrientation
+        }
         activity?.applyPlayerRequestedOrientation(
-            requestedOrientation = resolveLiveRequestedOrientationMode(
-                displayContext = displayContext,
-                isFullscreen = targetFullscreen,
-                isPortraitLive = isPortraitLive,
-            ).toActivityOrientation(),
+            requestedOrientation = effectiveOrientation,
             displayContext = displayContext,
         )
         fullscreenRequested = targetFullscreen
@@ -1167,6 +1191,7 @@ private fun LiveRoomScreen(
                 nextRole = displayContext.foldableDisplayRole,
             )
         ) {
+            manualPortraitHoldActive = false
             activity?.applyPlayerRequestedOrientation(
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
                 displayContext = displayContext,
@@ -1176,11 +1201,52 @@ private fun LiveRoomScreen(
     }
     LaunchedEffect(activity, displayContext, liveRequestedOrientationMode, pipPresentation) {
         if (pipPresentation) return@LaunchedEffect
+        val targetOrientation = liveRequestedOrientationMode.toActivityOrientation()
+        val effectiveOrientation = if (targetOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+            com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
+                activity?.requestedOrientation
+            ) ?: targetOrientation
+        } else {
+            targetOrientation
+        }
         activity?.applyPlayerRequestedOrientation(
-            requestedOrientation = liveRequestedOrientationMode.toActivityOrientation(),
+            requestedOrientation = effectiveOrientation,
             displayContext = displayContext,
         )
     }
+
+    val isLiveActivityInMultiWindowMode = activity?.let {
+        com.android.purebilibili.feature.video.screen.isActivityInMultiWindowOrFloatingMode(
+            activity = it,
+            displayContext = displayContext,
+        )
+    } ?: displayContext.isInMultiWindowMode
+    val isLiveOrientationDriven =
+        com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
+            !displayContext.usesInWindowFullscreen
+    com.android.purebilibili.feature.video.screen.PhoneAutoRotateSensorEffect(
+        activity = activity,
+        displayContext = displayContext,
+        enabled = !pipPresentation && !isPortraitLive,
+        autoRotateEnabled = autoRotateEnabled,
+        systemAutoRotateEnabled = systemAutoRotateEnabled,
+        isOrientationDrivenFullscreen = isLiveOrientationDriven,
+        fullscreenMode = com.android.purebilibili.core.store.FullscreenMode.AUTO,
+        isFullscreenMode = isFullscreen,
+        manualFullscreenRequested = manualFullscreenRequested,
+        manualPortraitHoldActive = manualPortraitHoldActive,
+        isInMultiWindowMode = isLiveActivityInMultiWindowMode,
+        isInPictureInPictureMode = pipPresentation,
+        landscapeHoldEnabled = landscapeHoldEnabled,
+        rotationSensitivity = rotationSensitivity,
+        onReleaseManualPortraitHold = { manualPortraitHoldActive = false },
+        onClearManualFullscreenRequest = { manualFullscreenRequested = false },
+        onSensorEnterLandscape = { fullscreenRequested = true },
+        onSensorExitToPortrait = {
+            showLandscapeInteraction = false
+            fullscreenRequested = false
+        },
+    )
 
     // 布局结构
     val superChatOverlayEnabled = liveSuperChatEnabled && liveSuperChatFlashEnabled

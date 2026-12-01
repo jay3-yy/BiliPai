@@ -27,11 +27,12 @@ internal fun shouldUsePhonePlayerOrientation(
 ): Boolean {
     if (displayContext.usesInWindowFullscreen) return false
     return when (displayContext.foldableDisplayRole) {
-        AppFoldableDisplayRole.Inner,
         AppFoldableDisplayRole.UnknownFoldable -> false
         AppFoldableDisplayRole.Cover -> true
+        AppFoldableDisplayRole.Inner,
         AppFoldableDisplayRole.Standard -> {
-            // 方向策略按稳定设备宽度识别平板，不随系统栏、分屏或入场窗口尺寸波动。
+            // 方向策略按稳定设备短边识别大屏（平板与横折大内屏 >= 600dp）；
+            // 竖折小折叠（如 MIX Flip 系列）展开后的内屏短边仍小于 600dp，必须走手机横屏全屏。
             if (displayContext.smallestScreenWidthDp >= LARGE_SCREEN_SMALLEST_WIDTH_DP) return false
             val maxShortSideDp = if (
                 displayContext.maximumWindowWidthDp != null &&

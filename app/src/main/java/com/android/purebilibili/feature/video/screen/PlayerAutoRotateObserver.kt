@@ -1,0 +1,233 @@
+package com.android.purebilibili.feature.video.screen
+
+import android.app.Activity
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.OrientationEventListener
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import com.android.purebilibili.core.store.FullscreenMode
+import com.android.purebilibili.core.util.AppDisplayContext
+import com.android.purebilibili.core.util.PlayerRotationSensitivity
+import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
+
+@Composable
+internal fun rememberSystemAutoRotateEnabled(
+    context: Context = LocalContext.current,
+): State<Boolean> {
+    val rotationResolver = context.applicationContext.contentResolver
+    val state = remember(rotationResolver) {
+        mutableStateOf(
+            Settings.System.getInt(
+                rotationResolver,
+                Settings.System.ACCELEROMETER_ROTATION,
+                0,
+            ) != 0
+        )
+    }
+    DisposableEffect(rotationResolver) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                state.value = Settings.System.getInt(
+                    rotationResolver,
+                    Settings.System.ACCELEROMETER_ROTATION,
+                    0,
+                ) != 0
+            }
+        }
+        rotationResolver.registerContentObserver(
+            Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION),
+            false,
+            observer,
+        )
+        onDispose { rotationResolver.unregisterContentObserver(observer) }
+    }
+    return state
+}
+
+@Composable
+internal fun PhoneAutoRotateSensorEffect(
+    activity: Activity?,
+    displayContext: AppDisplayContext,
+    enabled: Boolean,
+    autoRotateEnabled: Boolean,
+    systemAutoRotateEnabled: Boolean,
+    isOrientationDrivenFullscreen: Boolean,
+    fullscreenMode: FullscreenMode = FullscreenMode.AUTO,
+    isFullscreenMode: Boolean,
+    manualFullscreenRequested: Boolean,
+    manualPortraitHoldActive: Boolean,
+    isInMultiWindowMode: Boolean,
+    isInPictureInPictureMode: Boolean,
+    isPortraitFullscreen: Boolean = false,
+    landscapeHoldEnabled: Boolean,
+    rotationSensitivity: PlayerRotationSensitivity,
+    onReleaseManualPortraitHold: () -> Unit,
+    onClearManualFullscreenRequest: () -> Unit,
+    onSensorEnterLandscape: (() -> Unit)? = null,
+    onSensorExitToPortrait: (() -> Unit)? = null,
+    lastLandscapeAppliedAtMsState: MutableState<Long?> = remember { mutableStateOf(null) },
+    lastPortraitAppliedAtMsState: MutableState<Long?> = remember { mutableStateOf(null) },
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    val windowInfo = LocalWindowInfo.current
+    val isWindowFocused = windowInfo.isWindowFocused
+
+    val shouldObserve = enabled &&
+        activity != null &&
+        lifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
+        isWindowFocused &&
+        isOrientationDrivenFullscreen &&
+        shouldObservePhoneAutoRotate(
+            autoRotateEnabled = autoRotateEnabled,
+            isCompactDevice = isOrientationDrivenFullscreen,
+            isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
+            fullscreenMode = fullscreenMode,
+            manualPortraitHoldActive = manualPortraitHoldActive,
+            isInMultiWindowMode = isInMultiWindowMode,
+            isInPictureInPictureMode = isInPictureInPictureMode,
+            isPortraitFullscreen = isPortraitFullscreen,
+            observeWhenAutoRotateDisabled = displayContext.isFoldableCoverWindow,
+            isFullscreenMode = isFullscreenMode,
+            manualFullscreenRequested = manualFullscreenRequested,
+            systemAutoRotateEnabled = systemAutoRotateEnabled,
+        )
+
+    LaunchedEffect(shouldObserve) {
+        if (!shouldObserve) {
+            lastLandscapeAppliedAtMsState.value = null
+            lastPortraitAppliedAtMsState.value = null
+        }
+    }
+
+    val latestEnabled = rememberUpdatedState(enabled)
+    val latestAutoRotateEnabled = rememberUpdatedState(autoRotateEnabled)
+    val latestManualFullscreenRequested = rememberUpdatedState(manualFullscreenRequested)
+    val latestManualPortraitHoldActive = rememberUpdatedState(manualPortraitHoldActive)
+    val latestLandscapeHoldEnabled = rememberUpdatedState(landscapeHoldEnabled)
+    val latestRotationSensitivity = rememberUpdatedState(rotationSensitivity)
+    val latestOrientationDriven = rememberUpdatedState(isOrientationDrivenFullscreen)
+    val latestDisplayContext = rememberUpdatedState(displayContext)
+    val latestOnReleaseManualPortraitHold = rememberUpdatedState(onReleaseManualPortraitHold)
+    val latestOnClearManualFullscreenRequest = rememberUpdatedState(onClearManualFullscreenRequest)
+    val latestOnSensorEnterLandscape = rememberUpdatedState(onSensorEnterLandscape)
+    val latestOnSensorExitToPortrait = rememberUpdatedState(onSensorExitToPortrait)
+
+    DisposableEffect(context, activity, shouldObserve) {
+        val hostActivity = activity
+        if (!shouldObserve || hostActivity == null) {
+            return@DisposableEffect onDispose {}
+        }
+
+        val orientationListener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (
+                    !latestEnabled.value ||
+                    !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+                    !windowInfo.isWindowFocused ||
+                    orientation == ORIENTATION_UNKNOWN
+                ) return
+
+                val thresholds = latestRotationSensitivity.value.thresholds
+                if (latestManualPortraitHoldActive.value) {
+                    if (
+                        shouldReleasePhoneManualPortraitHold(
+                            orientationDegrees = orientation,
+                            portraitSnapDegrees = thresholds.portraitSnap,
+                        )
+                    ) {
+                        latestOnReleaseManualPortraitHold.value()
+                    }
+                    return
+                }
+
+                val sensorAutoRotate = latestAutoRotateEnabled.value
+                val manualFullscreen = latestManualFullscreenRequested.value
+                if (!sensorAutoRotate && !manualFullscreen) return
+
+                val isCurrentlyLandscape =
+                    hostActivity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                val candidate = resolvePhoneAutoRotateRequestedOrientation(
+                    orientationDegrees = orientation,
+                    isCurrentlyLandscape = isCurrentlyLandscape,
+                    landscapeHoldEnabled = latestLandscapeHoldEnabled.value,
+                    useExactLandscapeSide = latestOrientationDriven.value,
+                    allowPortraitTransitions = shouldAllowPhoneSensorPortraitTransition(
+                        autoRotateEnabled = sensorAutoRotate,
+                        manualFullscreenRequested = manualFullscreen,
+                    ),
+                    portraitSnapDegrees = thresholds.portraitSnap,
+                    landscapeEnterMinDegrees = thresholds.landscapeEnterMin,
+                    landscapeEnterMaxDegrees = thresholds.landscapeEnterMax,
+                    landscapeKeepMinDegrees = thresholds.landscapeKeepMin,
+                    landscapeKeepMaxDegrees = thresholds.landscapeKeepMax,
+                )
+                val nowMs = SystemClock.elapsedRealtime()
+                val targetToApply = resolvePhoneAutoRotateTargetToApply(
+                    candidateOrientation = candidate,
+                    lastLandscapeAppliedAtMs = lastLandscapeAppliedAtMsState.value,
+                    nowMs = nowMs,
+                    lastPortraitAppliedAtMs = lastPortraitAppliedAtMsState.value,
+                ) ?: return
+
+                val applied = hostActivity.applyPlayerRequestedOrientation(
+                    requestedOrientation = targetToApply,
+                    displayContext = latestDisplayContext.value,
+                )
+                if (targetToApply == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+                    if (applied) {
+                        latestOnClearManualFullscreenRequest.value()
+                        latestOnSensorExitToPortrait.value?.invoke()
+                        lastPortraitAppliedAtMsState.value = nowMs
+                        lastLandscapeAppliedAtMsState.value = null
+                    }
+                } else if (isLandscapeRequestedOrientation(targetToApply)) {
+                    if (
+                        shouldReleaseManualFullscreenRequestAfterSensorTarget(
+                            manualFullscreenRequested = manualFullscreen,
+                            sensorTargetOrientation = targetToApply,
+                            autoRotateEnabled = sensorAutoRotate,
+                        )
+                    ) {
+                        latestOnClearManualFullscreenRequest.value()
+                    }
+                    if (applied) {
+                        if (sensorAutoRotate) {
+                            latestOnSensorEnterLandscape.value?.invoke()
+                        }
+                        lastLandscapeAppliedAtMsState.value = nowMs
+                        lastPortraitAppliedAtMsState.value = null
+                    }
+                }
+            }
+        }
+
+        if (orientationListener.canDetectOrientation()) {
+            orientationListener.enable()
+        }
+
+        onDispose {
+            orientationListener.disable()
+        }
+    }
+}

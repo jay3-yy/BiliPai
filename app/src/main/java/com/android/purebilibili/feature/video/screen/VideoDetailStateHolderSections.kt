@@ -2,11 +2,8 @@ package com.android.purebilibili.feature.video.screen
 
 import android.app.Activity
 import android.content.Context
-import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
-import android.os.SystemClock
-import android.view.OrientationEventListener
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -20,8 +17,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
@@ -41,7 +36,6 @@ import com.android.purebilibili.core.ui.resolveFilledButtonContainerColor
 import com.android.purebilibili.core.ui.resolveFilledButtonContentColor
 import com.android.purebilibili.core.util.AppDisplayContext
 import com.android.purebilibili.core.util.PlayerRotationSensitivity
-import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
 import com.android.purebilibili.data.model.VideoLoadError
 import com.android.purebilibili.data.model.response.BgmInfo
 import com.android.purebilibili.data.model.response.ViewPoint
@@ -62,6 +56,7 @@ import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
  * 拆出视频详情页自动旋转监听、错误态视图、横屏评论侧栏与平板布局分发，
  * 避免 VideoDetailScreenStateHolder 突破 ART 16,384 DEX 指令上限导致 AOT 退化。
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun VideoDetailPhoneAutoRotateEffects(
     context: Context,
@@ -90,163 +85,29 @@ internal fun VideoDetailPhoneAutoRotateEffects(
     lastLandscapeAppliedAtMsState: MutableState<Long?>,
     lastPortraitAppliedAtMsState: MutableState<Long?>,
 ) {
-    LaunchedEffect(
-        autoRotateEnabled,
-        systemAutoRotateEnabled,
-        isFullscreenMode,
-        orientationPolicyDevice,
-        isOrientationDrivenFullscreen,
-        fullscreenMode,
-        manualPortraitHoldActive,
-        isActivityInMultiWindowMode,
-        isPipMode,
-        isPortraitFullscreen,
-        displayContext,
-        isFullscreenPlayerLocked,
-        orientationRequestsAllowed,
-        userRequestedFullscreen,
-    ) {
-        if (!orientationRequestsAllowed || isFullscreenPlayerLocked) {
-            lastLandscapeAppliedAtMsState.value = null
-            lastPortraitAppliedAtMsState.value = null
-            return@LaunchedEffect
-        }
-        if (!shouldObservePhoneAutoRotate(
-                autoRotateEnabled = sensorAutoRotateEnabled,
-                isCompactDevice = orientationPolicyDevice,
-                isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
-                fullscreenMode = fullscreenMode,
-                manualPortraitHoldActive = manualPortraitHoldActive,
-                isInMultiWindowMode = isActivityInMultiWindowMode,
-                isInPictureInPictureMode = isPipMode,
-                isPortraitFullscreen = isPortraitFullscreen,
-                observeWhenAutoRotateDisabled = displayContext.isFoldableCoverWindow,
-                isFullscreenMode = isFullscreenMode,
-                manualFullscreenRequested = userRequestedFullscreen,
-                systemAutoRotateEnabled = systemAutoRotateEnabled,
-            )
-        ) {
-            lastLandscapeAppliedAtMsState.value = null
-            lastPortraitAppliedAtMsState.value = null
-        }
-    }
-
-    DisposableEffect(
-        activity,
-        autoRotateEnabled,
-        systemAutoRotateEnabled,
-        isFullscreenMode,
-        fullscreenMode,
-        useTabletLayout,
-        orientationPolicyDevice,
-        isOrientationDrivenFullscreen,
-        manualPortraitHoldActive,
-        isActivityInMultiWindowMode,
-        isPipMode,
-        isPortraitFullscreen,
-        displayContext,
-        isFullscreenPlayerLocked,
-        orientationRequestsAllowed,
-        userRequestedFullscreen,
-        landscapeHoldEnabled,
-        rotationSensitivity,
-    ) {
-        val hostActivity = activity
-        if (
-            !orientationRequestsAllowed || hostActivity == null ||
-            isFullscreenPlayerLocked ||
-            !shouldObservePhoneAutoRotate(
-                autoRotateEnabled = sensorAutoRotateEnabled,
-                isCompactDevice = orientationPolicyDevice,
-                isOrientationDrivenFullscreen = isOrientationDrivenFullscreen,
-                fullscreenMode = fullscreenMode,
-                manualPortraitHoldActive = manualPortraitHoldActive,
-                isInMultiWindowMode = isActivityInMultiWindowMode,
-                isInPictureInPictureMode = isPipMode,
-                isPortraitFullscreen = isPortraitFullscreen,
-                observeWhenAutoRotateDisabled = displayContext.isFoldableCoverWindow,
-                isFullscreenMode = isFullscreenMode,
-                manualFullscreenRequested = userRequestedFullscreen,
-                systemAutoRotateEnabled = systemAutoRotateEnabled,
-            ) ||
-            !isOrientationDrivenFullscreen
-        ) {
-            return@DisposableEffect onDispose {}
-        }
-
-        val orientationListener = object : OrientationEventListener(context) {
-            override fun onOrientationChanged(orientation: Int) {
-                if (!latestOrientationRequestsAllowed.value) return
-                if (manualPortraitHoldActive) {
-                    if (shouldReleasePhoneManualPortraitHold(orientation)) {
-                        onReleaseManualPortraitHold()
-                    }
-                    return
-                }
-                // 关闭自动切换时仅允许手动全屏跟随左右横屏；旧配置中的横屏状态
-                // 不能重新触发横屏请求，与上面的竖屏锁定策略保持一致。
-                if (!sensorAutoRotateEnabled && !userRequestedFullscreen) return
-                val isCurrentlyLandscape =
-                    hostActivity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-                val targetOrientation = resolvePhoneAutoRotateRequestedOrientation(
-                    orientationDegrees = orientation,
-                    isCurrentlyLandscape = isCurrentlyLandscape,
-                    landscapeHoldEnabled = landscapeHoldEnabled,
-                    portraitSnapDegrees = rotationSensitivity.thresholds.portraitSnap,
-                    landscapeEnterMinDegrees = rotationSensitivity.thresholds.landscapeEnterMin,
-                    landscapeEnterMaxDegrees = rotationSensitivity.thresholds.landscapeEnterMax,
-                    landscapeKeepMinDegrees = rotationSensitivity.thresholds.landscapeKeepMin,
-                    landscapeKeepMaxDegrees = rotationSensitivity.thresholds.landscapeKeepMax,
-                    useExactLandscapeSide = orientationPolicyDevice,
-                    // A manual fullscreen press can happen while the device is still upright.
-                    // Wait for one physical landscape observation before allowing the sensor
-                    // to treat portrait as an explicit rotate-back gesture.
-                    allowPortraitTransitions = shouldAllowPhoneSensorPortraitTransition(
-                        autoRotateEnabled = sensorAutoRotateEnabled,
-                        manualFullscreenRequested = userRequestedFullscreen,
-                    ),
-                )
-                val nowMs = SystemClock.elapsedRealtime()
-                val targetToApply = resolvePhoneAutoRotateTargetToApply(
-                    candidateOrientation = targetOrientation,
-                    lastLandscapeAppliedAtMs = lastLandscapeAppliedAtMsState.value,
-                    nowMs = nowMs,
-                    lastPortraitAppliedAtMs = lastPortraitAppliedAtMsState.value,
-                ) ?: return
-                hostActivity.applyPlayerRequestedOrientation(
-                    requestedOrientation = targetToApply,
-                    displayContext = displayContext,
-                )
-                if (targetToApply == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
-                    onClearUserRequestedFullscreen()
-                    lastPortraitAppliedAtMsState.value = nowMs
-                    lastLandscapeAppliedAtMsState.value = null
-                } else if (isLandscapeRequestedOrientation(targetToApply)) {
-                    if (shouldReleaseManualFullscreenRequestAfterSensorTarget(
-                            manualFullscreenRequested = userRequestedFullscreen,
-                            sensorTargetOrientation = targetToApply,
-                            autoRotateEnabled = sensorAutoRotateEnabled,
-                        )
-                    ) {
-                        onClearUserRequestedFullscreen()
-                    }
-                    lastLandscapeAppliedAtMsState.value = nowMs
-                    lastPortraitAppliedAtMsState.value = null
-                }
-            }
-        }
-
-        if (orientationListener.canDetectOrientation()) {
-            orientationListener.enable()
-        }
-
-        onDispose {
-            orientationListener.disable()
-            // Fullscreen/configuration changes can immediately register a new listener.
-            // Keep the settle guard across that handoff; the effect above clears it
-            // when orientation observation actually stops.
-        }
-    }
+    PhoneAutoRotateSensorEffect(
+        activity = activity,
+        displayContext = displayContext,
+        enabled = orientationRequestsAllowed &&
+            latestOrientationRequestsAllowed.value &&
+            !isFullscreenPlayerLocked,
+        autoRotateEnabled = sensorAutoRotateEnabled,
+        systemAutoRotateEnabled = systemAutoRotateEnabled,
+        isOrientationDrivenFullscreen = isOrientationDrivenFullscreen && orientationPolicyDevice,
+        fullscreenMode = fullscreenMode,
+        isFullscreenMode = isFullscreenMode,
+        manualFullscreenRequested = userRequestedFullscreen,
+        manualPortraitHoldActive = manualPortraitHoldActive,
+        isInMultiWindowMode = isActivityInMultiWindowMode,
+        isInPictureInPictureMode = isPipMode,
+        isPortraitFullscreen = isPortraitFullscreen,
+        landscapeHoldEnabled = landscapeHoldEnabled,
+        rotationSensitivity = rotationSensitivity,
+        onReleaseManualPortraitHold = onReleaseManualPortraitHold,
+        onClearManualFullscreenRequest = onClearUserRequestedFullscreen,
+        lastLandscapeAppliedAtMsState = lastLandscapeAppliedAtMsState,
+        lastPortraitAppliedAtMsState = lastPortraitAppliedAtMsState,
+    )
 }
 
 @Composable

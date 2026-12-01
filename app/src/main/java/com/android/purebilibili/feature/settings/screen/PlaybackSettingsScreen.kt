@@ -1010,6 +1010,117 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                         iconTint = AppContentColors.secondaryText()
                     )
                 }
+                val bluetoothMonoAudioEnabled by remember(context) {
+                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.monoAudioEnabled(context)
+                }.collectAsStateWithLifecycle(initialValue = false)
+                val bluetoothSafeGainEnabled by remember(context) {
+                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothSafeGainEnabled(context)
+                }.collectAsStateWithLifecycle(initialValue = true)
+                val bluetoothDisconnectRewindEnabled by remember(context) {
+                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothDisconnectRewindEnabled(context)
+                }.collectAsStateWithLifecycle(initialValue = true)
+                val bluetoothHeadphoneHiResPolicyEnabled by remember(context) {
+                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothHeadphoneHiResPolicyEnabled(context)
+                }.collectAsStateWithLifecycle(initialValue = false)
+                val bluetoothMediaButtonBehavior by remember(context) {
+                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothMediaButtonBehavior(context)
+                }.collectAsStateWithLifecycle(
+                    initialValue = com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK
+                )
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.bluetooth_mono_audio_enabled") {
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_MONO_AUDIO),
+                        title = playbackSettingTitle("playback.bluetooth_mono_audio_enabled"),
+                        subtitle = "只戴一只耳机时实时合并左右声道，避免分轨人声缺失",
+                        checked = bluetoothMonoAudioEnabled,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
+                                    .setMonoAudioEnabled(context, enabled)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.bluetooth_safe_gain_enabled") {
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_SAFE_GAIN),
+                        title = playbackSettingTitle("playback.bluetooth_safe_gain_enabled"),
+                        subtitle = "连接蓝牙或有线耳机时自动将高于 100% 的软件增益重置为 100%",
+                        checked = bluetoothSafeGainEnabled,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
+                                    .setBluetoothSafeGainEnabled(context, enabled)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.bluetooth_disconnect_rewind_enabled") {
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_DISCONNECT_REWIND),
+                        title = playbackSettingTitle("playback.bluetooth_disconnect_rewind_enabled"),
+                        subtitle = "蓝牙断连后 10 分钟内续播自动回退 2.5 秒并柔和淡入（含后台听视频）",
+                        checked = bluetoothDisconnectRewindEnabled,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
+                                    .setBluetoothDisconnectRewindEnabled(context, enabled)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.bluetooth_headphone_hires_policy_enabled") {
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_HEADPHONE_HIRES),
+                        title = playbackSettingTitle("playback.bluetooth_headphone_hires_policy_enabled"),
+                        subtitle = "普通视频和后台收听会随输出切换音质。耳机优先尝试 Hi-Res，外放优先常规音轨",
+                        checked = bluetoothHeadphoneHiResPolicyEnabled,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
+                                    .setBluetoothHeadphoneHiResPolicyEnabled(context, enabled)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.bluetooth_media_button_behavior") {
+                    SettingsSingleChoicePreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_MEDIA_BUTTON),
+                        title = playbackSettingTitle("playback.bluetooth_media_button_behavior"),
+                        subtitle = bluetoothMediaButtonBehavior.description,
+                        options = listOf(
+                            AppSegmentOption(
+                                com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK,
+                                "切曲",
+                            ),
+                            AppSegmentOption(
+                                com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.SMART_VIDEO_SEEK,
+                                "智能",
+                            ),
+                            AppSegmentOption(
+                                com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.SEEK_15S,
+                                "快进退15s",
+                            ),
+                        ),
+                        selectedValue = bluetoothMediaButtonBehavior,
+                        onSelectionChange = { behavior ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
+                                    .setBluetoothMediaButtonBehavior(context, behavior)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
                 AppPreferenceDivider()
                 SettingsItemAnchor("playback.startup_auto_play_enabled") {
                     AppSwitchPreference(
@@ -2590,6 +2701,7 @@ internal enum class PlaybackFullscreenGroup(private vararg val settingIds: Strin
         "playback.pause_on_player_collapse_enabled",
         "playback.portrait_swipe_to_fullscreen_enabled",
         "playback.direct_portrait_story_entry",
+        "playback.fullscreen_button_opens_portrait_feed",
         "playback.portrait_only_vertical_recommendations",
         "playback.launch_to_portrait_feed_on_startup",
         "playback.portrait_swipe_down_minimize_enabled",
@@ -2975,6 +3087,9 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
         .collectAsStateWithLifecycle(initialValue = false)
         val portraitSwipeToFullscreenEnabled = playerConfiguration.portraitSwipeToFullscreenEnabled
         val directPortraitStoryEntry = playerConfiguration.directPortraitStoryEntry
+        val fullscreenButtonOpensPortraitFeed by remember(context) {
+            SettingsManager.getFullscreenButtonOpensPortraitFeed(context)
+        }.collectAsStateWithLifecycle(initialValue = true)
         val portraitOnlyVerticalRecommendations by remember(context) { com.android.purebilibili.core.store.SettingsManager.getPortraitOnlyVerticalRecommendations(context) }
         .collectAsStateWithLifecycle(initialValue = false)
         val launchToPortraitFeedOnStartup = playerConfiguration.launchToPortraitFeedOnStartup
@@ -3079,6 +3194,22 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
                     }
                 },
                 iconTint = AppContentColors.secondaryText()
+            )
+        }
+
+        AppPreferenceDivider()
+        SettingsItemAnchor("playback.fullscreen_button_opens_portrait_feed") {
+            AppSwitchPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_PORTRAIT_FEED),
+                title = playbackSettingTitle("playback.fullscreen_button_opens_portrait_feed"),
+                subtitle = "手机全屏方向为自动时，关闭后只全屏播放当前竖屏视频",
+                checked = fullscreenButtonOpensPortraitFeed,
+                onCheckedChange = { enabled ->
+                    scope.launch {
+                        SettingsManager.setFullscreenButtonOpensPortraitFeed(context, enabled)
+                    }
+                },
+                iconTint = AppContentColors.secondaryText(),
             )
         }
 

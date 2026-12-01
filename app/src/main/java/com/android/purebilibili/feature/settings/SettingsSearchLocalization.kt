@@ -5,6 +5,7 @@ import com.android.purebilibili.R
 
 @StringRes
 internal fun settingsSearchResultTitleResource(settingId: String): Int? = when (settingId) {
+    "navigation.phone_dock_placement" -> R.string.navigation_dock_placement_title
     PROCESS_MEMORY_SETTING_ID -> R.string.process_memory_title
     AI_REPLY_FILTER_SETTING_ID -> R.string.ai_reply_filter_title
     SUB_REPLY_STYLE_SETTING_ID -> R.string.sub_reply_style_title
@@ -49,6 +50,7 @@ internal fun settingsSearchResultTitleResource(settingId: String): Int? = when (
 
 @StringRes
 internal fun settingsSearchResultSummaryResource(settingId: String): Int? = when (settingId) {
+    "navigation.phone_dock_placement" -> R.string.navigation_dock_placement_summary
     PROCESS_MEMORY_SETTING_ID -> R.string.process_memory_summary
     AI_REPLY_FILTER_SETTING_ID -> R.string.ai_reply_filter_description
     SUB_REPLY_STYLE_SETTING_ID -> R.string.sub_reply_style_summary

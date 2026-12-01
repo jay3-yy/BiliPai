@@ -58,6 +58,7 @@ import com.android.purebilibili.feature.anime4k.gl.Anime4KDisplayScaleMode
 import com.android.purebilibili.feature.anime4k.gl.Anime4KGLSurfaceView
 import com.android.purebilibili.feature.audio.player.SleepTimerFinishedEvent
 import com.android.purebilibili.feature.video.danmaku.CommandDanmakuItem
+import com.android.purebilibili.feature.video.ambient.LocalAmbientPresentation
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
 import com.android.purebilibili.feature.video.danmaku.VoteDanmakuKind
 import com.android.purebilibili.feature.video.danmaku.rememberPlayerDanmakuTargetFrameRateHz
@@ -625,11 +626,16 @@ internal fun VideoPlayerDanmakuLayerHost(
     onRelatedVideoClick: (String, Bundle?) -> Unit,
     showPlayerFeedback: (String) -> Unit,
 ) {
+    // 独立弹幕 SurfaceView 会挖空窗口中弹幕视口覆盖的区域。全屏自动比例下，
+    // 弹幕视口可覆盖黑边，因此氛围光开启时让弹幕留在窗口绘制层。
+    val fullscreenAmbientGlowEnabled = isFullscreen &&
+        LocalAmbientPresentation.current?.layoutEnabled == true
     val useIndependentSurface = shouldUseIndependentDanmakuSurface(
         useTextureVideoSurface = useTextureVideoSurface,
         anime4kActive = anime4kActive,
         capturePlayerPage = capturePlayerPage,
         isInPipMode = isInPipMode,
+        fullscreenAmbientGlowEnabled = fullscreenAmbientGlowEnabled,
     )
     val renderingPaused = !shouldShowDanmakuLayer || !danmakuRenderWorkActive
     val targetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
@@ -647,7 +653,7 @@ internal fun VideoPlayerDanmakuLayerHost(
         mutableStateOf<CommandDanmakuItem?>(null)
     }
 
-    // 玻璃、MD3 与 Miuix 共用可复用弹幕视图；全屏切换仅更新视口和字体。
+    // 玻璃、MD3 与 Miuix 共用弹幕视口和渲染层选择。
     val viewportAspectRatio = resolvePlayerViewportAspectRatio(
         isFullscreen = isFullscreen,
         selectedAspectRatio = currentAspectRatio,

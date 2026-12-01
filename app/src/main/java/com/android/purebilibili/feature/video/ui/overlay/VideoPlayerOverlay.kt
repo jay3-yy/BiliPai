@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -736,6 +737,7 @@ private fun VideoPlayerOverlayContent(
     var showRatioMenu by remember { mutableStateOf(false) }
     var showDanmakuSettings by remember { mutableStateOf(false) }
     var showVideoSettings by remember { mutableStateOf(false) }  //  新增
+    var openAudioDialogDirectly by remember { mutableStateOf(false) }
     var showPortraitMore by remember(bvid, cid, isFullscreen) { mutableStateOf(false) }
     var showPortraitMoreEditor by remember(bvid, cid, isFullscreen) { mutableStateOf(false) }
     var showPortraitAiSummarySheet by remember(bvid, cid) { mutableStateOf(false) }
@@ -913,8 +915,17 @@ private fun VideoPlayerOverlayContent(
         rememberPlayerMenuConfiguration(PlayerMenuStore.FULLSCREEN)
     } else null
     val bottomControlPlacements = fullscreenMenuConfiguration?.bottomControlPlacements.orEmpty()
-    val qualityInMore = bottomControlPlacements[FullscreenMoreMenuEntry.QUALITY.id] == PlayerBottomControlPlacement.MORE_MENU
-    val speedInMore = bottomControlPlacements[FullscreenMoreMenuEntry.SPEED.id] == PlayerBottomControlPlacement.MORE_MENU
+    val qualityOnlyInMore = bottomControlPlacements[FullscreenMoreMenuEntry.QUALITY.id] == PlayerBottomControlPlacement.MORE_MENU
+    val speedOnlyInMore = bottomControlPlacements[FullscreenMoreMenuEntry.SPEED.id] == PlayerBottomControlPlacement.MORE_MENU
+    var bottomActionOverflow by remember(customizeFullscreenMoreMenu) { mutableStateOf(emptySet<PlayerControlAnchor>()) }
+    val qualityInMore = qualityOnlyInMore || PlayerControlAnchor.QUALITY in bottomActionOverflow
+    val speedInMore = speedOnlyInMore || PlayerControlAnchor.SPEED in bottomActionOverflow
+    val bottomOverflowEntries = remember(bottomActionOverflow) {
+        buildSet {
+            if (PlayerControlAnchor.QUALITY in bottomActionOverflow) add(FullscreenMoreMenuEntry.QUALITY)
+            if (PlayerControlAnchor.SPEED in bottomActionOverflow) add(FullscreenMoreMenuEntry.SPEED)
+        }
+    }
     val openQualityMenu = { showQualityMenu = true }
     val openSpeedMenu = { showSpeedMenu = true }
     val topShortcutSelection = FullscreenTopShortcut.entries.firstOrNull {
@@ -1947,7 +1958,7 @@ private fun VideoPlayerOverlayContent(
                             seekPositionProvider = seekPositionProvider,
                             isSeekScrubbing = isSeekScrubbing,
                             onSpeedClick = openSpeedMenu,
-                            showFullscreenSpeedAction = !speedInMore,
+                            showFullscreenSpeedAction = !speedOnlyInMore,
                             onPortraitFullscreen = onPortraitFullscreen,
                             onRatioClick = { showRatioMenu = true },
                             onPreviousEpisodeClick = { navigateEpisode(forward = false) },
@@ -1971,7 +1982,11 @@ private fun VideoPlayerOverlayContent(
                             onAnime4kPresetChange = onAnime4kPresetChange,
                             currentQualityLabel = currentQualityLabel,
                             onQualityClick = openQualityMenu,
-                            showFullscreenQualityAction = !qualityInMore,
+                            showFullscreenQualityAction = !qualityOnlyInMore,
+                            onBottomActionOverflow = if (customizeFullscreenMoreMenu) ({ overflow ->
+                                // 原生侧面板可能临时压缩播放器，保留打开菜单前的可用入口。
+                                if (!showVideoSettings) bottomActionOverflow = overflow
+                            }) else null,
                             videoshotData = videoshotData,
                             viewPoints = viewPoints,
                             sponsorMarkers = sponsorMarkers,
@@ -2695,6 +2710,62 @@ private fun VideoPlayerOverlayContent(
             }
         }
 
+        var lastObservedAudioRouteBadge by remember { mutableStateOf(menuSession.audioOutputBadge) }
+        var routeSwitchBannerText by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(menuSession.audioOutputBadge) {
+            val currentBadge = menuSession.audioOutputBadge
+            if (currentBadge != null && lastObservedAudioRouteBadge != null && currentBadge != lastObservedAudioRouteBadge) {
+                val summary = buildList {
+                    add(currentBadge)
+                    if (menuSession.audioEffectPreset != com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset.OFF) {
+                        add(menuSession.audioEffectPreset.label)
+                    }
+                    com.android.purebilibili.core.player.audio.formatBluetoothAvSyncBadge(menuSession.audioSyncOffsetMs)?.let(::add)
+                }.joinToString(" · ")
+                lastObservedAudioRouteBadge = currentBadge
+                routeSwitchBannerText = summary
+                kotlinx.coroutines.delay(2800L)
+                if (routeSwitchBannerText == summary) {
+                    routeSwitchBannerText = null
+                }
+            }
+            lastObservedAudioRouteBadge = currentBadge
+        }
+
+        AnimatedVisibility(
+            visible = routeSwitchBannerText != null && !showVideoSettings,
+            enter = fadeIn(androidx.compose.animation.core.tween(180)) +
+                slideInVertically(androidx.compose.animation.core.tween(200)) { -it / 2 },
+            exit = fadeOut(androidx.compose.animation.core.tween(180)) +
+                slideOutVertically(androidx.compose.animation.core.tween(180)) { -it / 2 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (isFullscreen) 18.dp else 12.dp),
+        ) {
+            val bannerText = routeSwitchBannerText ?: return@AnimatedVisibility
+            com.android.purebilibili.core.ui.components.AppSurface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable {
+                        routeSwitchBannerText = null
+                        openAudioDialogDirectly = true
+                        showVideoSettings = true
+                    },
+            ) {
+                Text(
+                    text = bannerText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
+        }
+
         if (showVideoSettings) {
             CompositionLocalProvider(com.android.purebilibili.core.ui.components.LocalAppGlassMenuSource provides activeMoreSource) {
                 VideoSettingsPanel(
@@ -2704,6 +2775,7 @@ private fun VideoPlayerOverlayContent(
                     topShortcutOnBar = topShortcutSelection?.entry?.takeIf {
                         topShortcutFitOnMenuOpen && onTopShortcutClick != null
                     },
+                    bottomControlOverflowEntries = bottomOverflowEntries,
                     onOpenMovedQualityMenu = openQualityMenu.takeIf { qualityInMore },
                     onOpenMovedSpeedMenu = openSpeedMenu.takeIf { speedInMore },
                     playerDiagnosticsEnabled = insightMode != PlayerSettingsStore.PlayerInsightMode.OFF,
@@ -2869,6 +2941,21 @@ private fun VideoPlayerOverlayContent(
                     audioEffectPreset = menuSession.audioEffectPreset,
                     onAudioEffectPresetChange = menuSession.onAudioEffectPresetChange,
                     spatialAudioBadge = menuSession.spatialAudioBadge,
+                    audioOutputBadge = menuSession.audioOutputBadge,
+                    audioOutputIdentity = menuSession.audioOutputIdentity,
+                    monoAudioEnabled = menuSession.monoAudioEnabled,
+                    onMonoAudioEnabledChange = menuSession.onMonoAudioEnabledChange,
+                    bluetoothSafeGainEnabled = menuSession.bluetoothSafeGainEnabled,
+                    onBluetoothSafeGainEnabledChange = menuSession.onBluetoothSafeGainEnabledChange,
+                    bluetoothDisconnectRewindEnabled = menuSession.bluetoothDisconnectRewindEnabled,
+                    onBluetoothDisconnectRewindEnabledChange = menuSession.onBluetoothDisconnectRewindEnabledChange,
+                    bluetoothMediaButtonBehavior = menuSession.bluetoothMediaButtonBehavior,
+                    onBluetoothMediaButtonBehaviorChange = menuSession.onBluetoothMediaButtonBehaviorChange,
+                    audioSyncOffsetMs = menuSession.audioSyncOffsetMs,
+                    onAudioSyncOffsetMsChange = menuSession.onAudioSyncOffsetMsChange,
+                    bluetoothHeadphoneHiResPolicyEnabled = menuSession.bluetoothHeadphoneHiResPolicyEnabled,
+                    onBluetoothHeadphoneHiResPolicyEnabledChange = menuSession.onBluetoothHeadphoneHiResPolicyEnabledChange,
+                    initialOpenAudioDialog = openAudioDialogDirectly,
                     isBackgroundPlaybackEnabled = menuSession.isBackgroundPlaybackEnabled,
                     onBackgroundPlaybackChange = menuSession.onBackgroundPlaybackChange,
                     playbackOrderLabel = playbackCompletionBehavior.label,
@@ -2878,7 +2965,10 @@ private fun VideoPlayerOverlayContent(
                             scope.launch { SettingsManager.setPlaybackCompletionBehavior(context, behavior) }
                         }
                     },
-                    onDismiss = { showVideoSettings = false }
+                    onDismiss = {
+                        showVideoSettings = false
+                        openAudioDialogDirectly = false
+                    }
                 )
             }
         }

@@ -6,6 +6,7 @@ import com.android.purebilibili.core.store.PlaybackCompletionBehavior
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.data.model.response.Page
 import com.android.purebilibili.data.model.response.UgcEpisode
+import com.android.purebilibili.data.model.response.UgcEpisodeArc
 import com.android.purebilibili.data.model.response.UgcSeason
 import com.android.purebilibili.data.model.response.UgcSection
 import com.android.purebilibili.data.model.response.ViewInfo
@@ -89,6 +90,53 @@ class PlayInOrderNextPolicyTest {
                 hasNextPlaylistItem = false
             )
         )
+    }
+
+    @Test
+    fun `collection plays newer episodes in both modes and loops only in list loop mode`() = runTest(dispatcher) {
+        withViewModel { owner, setBehavior, setInfo ->
+            val old = UgcEpisode(bvid = "BV-A", cid = 10L, arc = UgcEpisodeArc(pubdate = 100L))
+            val current = UgcEpisode(bvid = "BV-B", cid = 20L, arc = UgcEpisodeArc(ctime = 200L))
+            val latest = UgcEpisode(bvid = "BV-C", cid = 30L, arc = UgcEpisodeArc(pubdate = 300L))
+            val season = UgcSeason(id = 89L, sections = listOf(
+                UgcSection(episodes = listOf(latest)),
+                UgcSection(episodes = listOf(current, old)),
+            ))
+            val currentInfo = ViewInfo(bvid = current.bvid, cid = current.cid, ugc_season = season)
+            val finalInfo = currentInfo.copy(bvid = latest.bvid, cid = latest.cid)
+            var requestedVideo: Pair<String, Long>? = null
+            every { owner.loadVideo(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+                requestedVideo = firstArg<String>() to arg<Long>(7)
+            }
+
+            PiliPlaybackOrder.setReversed(season.id, current.bvid, true)
+            try {
+                continuingBehaviors.forEach { behavior ->
+                    val loops = behavior == PlaybackCompletionBehavior.LOOP_PLAYLIST
+                    setBehavior(behavior)
+                    setInfo(currentInfo)
+                    assertEquals(latest.bvid, owner.resolveNextWatchSuggestion()?.bvid)
+                    assertTrue(owner.playNextInOrder(loopAtEnd = loops))
+                    assertEquals(latest.bvid to latest.cid, requestedVideo)
+
+                    // The recommendations include an older episode. Ending a collection must
+                    // stay in the collection, even if the global queue has a next item.
+                    PlaylistManager.setPlaylist(
+                        listOf(
+                            PlaylistItem(bvid = latest.bvid, cid = latest.cid, title = "C", cover = "", owner = ""),
+                            queue.first().copy(bvid = current.bvid, cid = current.cid),
+                        ),
+                    )
+                    setInfo(finalInfo)
+                    requestedVideo = null
+                    assertEquals(if (loops) old.bvid else null, owner.resolveNextWatchSuggestion()?.bvid)
+                    assertEquals(loops, owner.playNextInOrder(loopAtEnd = loops))
+                    assertEquals(if (loops) old.bvid to old.cid else null, requestedVideo)
+                }
+            } finally {
+                PiliPlaybackOrder.setReversed(season.id, current.bvid, false)
+            }
+        }
     }
 
     @Test

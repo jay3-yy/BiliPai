@@ -141,7 +141,7 @@ internal fun resolvePortraitCollectionPageIndex(
     }
     return pageItems.indexOfFirst { candidate ->
         val identity = resolvePortraitPagePlaybackIdentity(candidate) ?: return@indexOfFirst false
-        identity.bvid == normalizedBvid
+        identity.bvid == normalizedBvid && (targetCid <= 0L || identity.cid <= 0L)
     }
 }
 
