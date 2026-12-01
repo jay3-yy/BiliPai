@@ -98,6 +98,7 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
         val favoriteDetail = isFavoriteDetail
         val favoriteSort = _favoriteDetailSortOrder.value
         val oldestFirst = ordinaryFavorite && favoriteSort == FavoriteDetailSortOrder.OLDEST_FIRST
+        val shuffle = ordinaryFavorite && favoriteSort == FavoriteDetailSortOrder.RANDOM
         _uiState.update { it.copy(isLoading = showLoading || it.items.isEmpty(), error = null, loadMoreError = null) }
         var appliedPages = 0
         lateinit var session: ForwardPagingSession<CollectionDetailPageKey, CollectionDetailPageChunk>
@@ -105,7 +106,7 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
             config = PagingConfig(pageSize = 1, initialLoadSize = 1, prefetchDistance = 1, enablePlaceholders = false),
             sourceFactory = {
                 var resolvedOwnerMid = requestMid
-                collectionDetailPagingSource(ordinaryFavorite, oldestFirst) { number ->
+                collectionDetailPagingSource(ordinaryFavorite, oldestFirst, shuffle = shuffle) { number ->
                     when (requestType) {
                         "season" -> {
                             val response = spaceApi.getSeasonArchives(requestMid, requestId, number)
@@ -135,7 +136,8 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                                 resolvedOwnerMid = info.upper?.mid?.takeIf { it > 0L }
                                     ?: info.mid.takeIf { it > 0L } ?: resolvedOwnerMid
                             }
-                            if (ordinaryFavorite) check(data.medias?.isNotEmpty() == true || data.info?.media_count == 0) {
+                            // 随机模式按页抽样，个别页可能为空，交由分页源按随机页序列处理，不做空页报错。
+                            if (ordinaryFavorite && !shuffle) check(data.medias?.isNotEmpty() == true || data.info?.media_count == 0) {
                                 "收藏夹分页数据为空，请重试"
                             }
                             val items = data.medias.orEmpty().map {
