@@ -16,7 +16,7 @@ internal enum class BottomBarSelectionAction {
 }
 
 internal enum class AppSystemBackAction {
-    RETURN_TO_HOME_TAB,
+    RETURN_TO_ROOT_TAB,
     NAVIGATE_UP,
     FINISH_ACTIVITY
 }
@@ -97,16 +97,19 @@ internal fun shouldScrollToTopOnBottomBarReselect(item: BottomNavItem): Boolean 
     }
 }
 
+internal fun resolveBottomBarBackTargetPage(visibleItems: List<BottomNavItem>): Int =
+    visibleItems.indexOf(BottomNavItem.HOME).coerceAtLeast(0)
+
 internal fun resolveAppSystemBackAction(
     isAtMainHostRoot: Boolean,
     currentBottomItem: BottomNavItem,
-    homeItem: BottomNavItem = BottomNavItem.HOME
+    rootBottomItem: BottomNavItem,
 ): AppSystemBackAction {
     if (!isAtMainHostRoot) {
         return AppSystemBackAction.NAVIGATE_UP
     }
-    if (currentBottomItem != homeItem) {
-        return AppSystemBackAction.RETURN_TO_HOME_TAB
+    if (currentBottomItem != rootBottomItem) {
+        return AppSystemBackAction.RETURN_TO_ROOT_TAB
     }
     return AppSystemBackAction.FINISH_ACTIVITY
 }
@@ -114,7 +117,7 @@ internal fun resolveAppSystemBackAction(
 internal fun shouldInterceptSystemBackForAppAction(
     action: AppSystemBackAction
 ): Boolean {
-    return action == AppSystemBackAction.RETURN_TO_HOME_TAB
+    return action == AppSystemBackAction.RETURN_TO_ROOT_TAB
 }
 
 internal fun resolveBottomPagerPageForRoute(

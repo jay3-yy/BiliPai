@@ -75,6 +75,8 @@ import com.android.purebilibili.core.ui.AppSpacingTokens
 import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.database.entity.SearchHistory
+import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -303,6 +305,28 @@ fun SearchLandingContent(
     )
     val historyRows = remember(historyList, historyColumns) { historyList.chunked(historyColumns) }
     var historyExpanded by rememberSaveable { mutableStateOf(true) }
+    var showClearHistoryConfirmation by rememberSaveable { mutableStateOf(false) }
+
+    if (showClearHistoryConfirmation) {
+        AppAlertDialog(
+            onDismissRequest = { showClearHistoryConfirmation = false },
+            title = { AppText(stringResource(R.string.search_history_clear_title)) },
+            text = { AppText(stringResource(R.string.search_history_clear_message)) },
+            confirmButton = {
+                AppDialogAction(onClick = {
+                    showClearHistoryConfirmation = false
+                    onClearHistory()
+                }) {
+                    AppText(stringResource(R.string.common_clear))
+                }
+            },
+            dismissButton = {
+                AppDialogAction(onClick = { showClearHistoryConfirmation = false }) {
+                    AppText(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
 
     fun LazyListScope.historySection() {
         item(key = SearchLandingSection.HISTORY.name) {
@@ -314,7 +338,7 @@ fun SearchLandingContent(
                 globalPrivacyMode = globalPrivacyMode,
                 onToggleHistoryRecording = onToggleHistoryRecording,
                 onTransfer = historyTransfer,
-                onClear = onClearHistory,
+                onClear = { showClearHistoryConfirmation = true },
             )
         }
         if (historyRows.isNotEmpty()) {

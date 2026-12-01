@@ -2229,6 +2229,9 @@ fun FrostedBottomBar(
     isTopLevelDestination: Boolean = true,
     isSearchSelected: Boolean = false,
     animateNowPlayingPresence: Boolean = true,
+    phoneDockPlacement: com.android.purebilibili.core.store.navigation.PhoneDockPlacement =
+        com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Horizontal,
+    dockInteractive: Boolean = true,
 ) {
     val foldPosture = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.posture
     val forceBottomNavigation = foldPosture == com.android.purebilibili.core.util.AppFoldPosture.Tabletop
@@ -2271,9 +2274,52 @@ fun FrostedBottomBar(
         }
     }
     ProvideBottomBarSkinMotion(uiSkinDecoration) {
+        val renderVerticalDock: @Composable (SharedFloatingBottomBarIconStyle, Boolean) -> Unit =
+            { iconStyle, sharedLiquidGlassEnabled ->
+                VerticalPhoneDock(
+                    placement = phoneDockPlacement,
+                    currentItem = currentItem,
+                    onItemClick = resolvedItemClick,
+                    onSearchClick = onSearchClick,
+                    visibleItems = visibleItems,
+                    itemLabels = itemLabels,
+                    itemColorIndices = itemColorIndices,
+                    dynamicUnreadCount = dynamicUnreadCount,
+                    homeSettings = homeSettings,
+                    labelMode = labelMode,
+                    iconStyle = iconStyle,
+                    sharedLiquidGlassEnabled = sharedLiquidGlassEnabled,
+                    uiSkinDecoration = uiSkinDecoration,
+                    isSearchSelected = isSearchSelected,
+                    interactive = dockInteractive,
+                    isTopLevelDestination = isTopLevelDestination,
+                    nowPlayingContent = nowPlayingContent,
+                    animateNowPlayingPresence = animateNowPlayingPresence,
+                    collapseLinkedDock = collapseLinkedDock,
+                    linkedDockPhase = linkedDockPhase,
+                    onLinkedDockPhaseChange = onLinkedDockPhaseChange,
+                    indicatorPositionProvider = indicatorPositionProvider,
+                    isPagerScrollInProgressProvider = isPagerScrollInProgressProvider ?: { false },
+                    isPagerDraggingProvider = isPagerDraggingProvider,
+                    pagerTargetPositionProvider = pagerTargetPositionProvider,
+                    isPagerNavigatingProvider = isPagerNavigatingProvider,
+                    motionTier = motionTier,
+                    forceLowBlurBudget = forceLowBlurBudget,
+                    backdrop = miuixBackdrop,
+                    hazeState = hazeState,
+                    modifier = modifier,
+                )
+            }
         AppBottomNavigationHost(
             androidNativeLiquidGlassEnabled = homeSettings.bottomDockGlassEnabled,
             materialContent = { policy ->
+                if (phoneDockPlacement != com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Horizontal) {
+                    renderVerticalDock(
+                        SharedFloatingBottomBarIconStyle.MATERIAL,
+                        policy.liquidGlassEnabled,
+                    )
+                    return@AppBottomNavigationHost
+                }
                 MaterialBottomBar(
                     currentItem = currentItem,
                     nowPlayingContent = nowPlayingContent,
@@ -2312,6 +2358,13 @@ fun FrostedBottomBar(
                 )
             },
             platformContent = { policy ->
+                if (phoneDockPlacement != com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Horizontal) {
+                    renderVerticalDock(
+                        SharedFloatingBottomBarIconStyle.MIUIX,
+                        policy.liquidGlassEnabled,
+                    )
+                    return@AppBottomNavigationHost
+                }
                 MiuixBottomBar(
                     currentItem = currentItem,
                     nowPlayingContent = nowPlayingContent,
@@ -3826,6 +3879,54 @@ private fun RowScope.MiuixDockedBottomBarItem(
     }
 }
 
+internal data class FloatingBottomBarSelectionColors(
+    val selectedContent: Color,
+    val unselectedContent: Color,
+    val indicatorSurface: Color?,
+    val nativeMiuixNavigation: Boolean,
+    val themedMiuixSelection: Boolean,
+)
+
+@Composable
+internal fun rememberFloatingBottomBarSelectionColors(
+    glassEnabled: Boolean,
+    iconStyle: SharedFloatingBottomBarIconStyle,
+    hasSkinDecoration: Boolean = false,
+): FloatingBottomBarSelectionColors {
+    val nativeNavigationColors = com.android.purebilibili.core.ui.AppInteractionColors.nativeNavigation(
+        com.android.purebilibili.core.ui.AppNavigationColorRole.BAR,
+    )
+    val useNativeMiuixNavigation = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled() && !hasSkinDecoration
+    val themedMiuixSelection = LocalAppUiStyle.current == AppUiStyle.MIUIX &&
+        !glassEnabled && !hasSkinDecoration
+    val themedMd3Selection = LocalAppUiStyle.current == AppUiStyle.MATERIAL3 &&
+        !glassEnabled && !hasSkinDecoration
+    val nativeSelectionColors = AppInteractionColors.rememberMaterialNavigationSelection()
+    val baseSelectedColor = when {
+        useNativeMiuixNavigation -> nativeNavigationColors?.selectedContent
+            ?: top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceContainer
+        themedMd3Selection -> nativeSelectionColors.contentColor
+        else -> AppContentColors.selectionAccent(glassEnabled)
+    }
+    val baseUnselectedColor = if (!glassEnabled && !themedMiuixSelection && iconStyle == SharedFloatingBottomBarIconStyle.MATERIAL) {
+        AppContentColors.secondaryText()
+    } else {
+        AppContentColors.primaryText()
+    }
+    val indicatorSurface = when {
+        themedMiuixSelection -> AppInteractionColors.miuixNavigationBarIndicatorColor()
+        themedMd3Selection -> nativeSelectionColors.backgroundColor
+        else -> null
+    }
+    return FloatingBottomBarSelectionColors(
+        selectedContent = baseSelectedColor,
+        unselectedContent = baseUnselectedColor,
+        indicatorSurface = indicatorSurface,
+        nativeMiuixNavigation = useNativeMiuixNavigation,
+        themedMiuixSelection = themedMiuixSelection,
+    )
+}
+
 @Composable
 private fun BiliPaiFloatingBottomBar(
     currentItem: BottomNavItem,
@@ -4089,26 +4190,15 @@ private fun BiliPaiFloatingBottomBarChrome(
         else -> visibleItems.indexOf(currentItem).coerceAtLeast(0)
     }
     val isValidSelection = (isSearchSelected && hasInlineSearch) || (currentItem in visibleItems)
-    val nativeNavigationColors = com.android.purebilibili.core.ui.AppInteractionColors.nativeNavigation(
-        com.android.purebilibili.core.ui.AppNavigationColorRole.BAR,
+    val selection = rememberFloatingBottomBarSelectionColors(
+        glassEnabled = effectiveGlassEnabled,
+        iconStyle = iconStyle,
+        hasSkinDecoration = uiSkinDecoration != null,
     )
-    val useNativeMiuixNavigation = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled() && uiSkinDecoration == null
-    val themedMiuixSelection = LocalAppUiStyle.current == AppUiStyle.MIUIX &&
-        !effectiveGlassEnabled && uiSkinDecoration == null
-    val themedMd3Selection = LocalAppUiStyle.current == AppUiStyle.MATERIAL3 &&
-        !effectiveGlassEnabled && uiSkinDecoration == null
-    val nativeSelectionColors = AppInteractionColors.rememberMaterialNavigationSelection()
-    val baseSelectedColor = when {
-        useNativeMiuixNavigation -> nativeNavigationColors?.selectedContent
-            ?: top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceContainer
-        themedMd3Selection -> nativeSelectionColors.contentColor
-        else -> AppContentColors.selectionAccent(effectiveGlassEnabled)
-    }
-    val baseUnselectedColor = if (!effectiveGlassEnabled && !themedMiuixSelection && iconStyle == SharedFloatingBottomBarIconStyle.MATERIAL) {
-        AppContentColors.secondaryText()
-    } else {
-        AppContentColors.primaryText()
-    }
+    val useNativeMiuixNavigation = selection.nativeMiuixNavigation
+    val themedMiuixSelection = selection.themedMiuixSelection
+    val baseSelectedColor = selection.selectedContent
+    val baseUnselectedColor = selection.unselectedContent
     val sampledFloatingTailLum by com.android.purebilibili.core.plugin.skin.rememberSkinRegionLuminance(
         filePath = uiSkinDecoration?.bottomTrimImagePath,
         topFraction = 0.35f,
@@ -4229,9 +4319,7 @@ private fun BiliPaiFloatingBottomBarChrome(
         } else {
             OpticalContrastPalette.Highlight.copy(alpha = 0.34f)
         }
-        themedMiuixSelection -> AppInteractionColors.miuixNavigationBarIndicatorColor()
-        themedMd3Selection -> nativeSelectionColors.backgroundColor
-        else -> null
+        else -> selection.indicatorSurface
     }
     val floatingColors = FloatingBottomBarColors(
         containerColor = floatingContainerColor,
@@ -4855,6 +4943,37 @@ private fun ColumnScope.FloatingBottomBarTabVisual(
         )
     }
 }
+
+@Composable
+internal fun ColumnScope.SharedBottomBarTabVisual(
+    item: BottomNavItem?,
+    label: String,
+    selected: Boolean,
+    showIcon: Boolean,
+    showText: Boolean,
+    iconStyle: SharedFloatingBottomBarIconStyle,
+    skinIconPath: String?,
+    dynamicUnreadCount: Int,
+    labelScrimColor: Color,
+    labelScrimAlpha: Float,
+    hasSkinArtwork: Boolean,
+    reminderBadgeText: String?,
+    customIcon: ImageVector? = null,
+) = FloatingBottomBarTabVisual(
+    item = item,
+    label = label,
+    selected = selected,
+    showIcon = showIcon,
+    showText = showText,
+    iconStyle = iconStyle,
+    skinIconPath = skinIconPath,
+    dynamicUnreadCount = dynamicUnreadCount,
+    labelScrimColor = labelScrimColor,
+    labelScrimAlpha = labelScrimAlpha,
+    hasSkinArtwork = hasSkinArtwork,
+    reminderBadgeText = reminderBadgeText,
+    customIcon = customIcon,
+)
 
 @Composable
 internal fun BoxScope.BiliPaiMiuixBottomBarIndicatorLayer(
@@ -5765,7 +5884,7 @@ private fun BottomBarBlendedMaterialIcon(
 }
 
 @Composable
-private fun BottomBarReminderBadgeAnchor(
+internal fun BottomBarReminderBadgeAnchor(
     item: BottomNavItem?,
     unreadCount: Int = 0,
     modifier: Modifier = Modifier,

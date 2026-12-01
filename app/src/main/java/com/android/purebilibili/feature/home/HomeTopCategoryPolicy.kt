@@ -1,5 +1,16 @@
 package com.android.purebilibili.feature.home
 
+import com.android.purebilibili.core.util.WindowWidthSizeClass
+
+internal const val COMPACT_HOME_TOP_TAB_LIMIT = 5
+
+internal fun resolveHomeTopTabLimit(widthClass: WindowWidthSizeClass, availableTabCount: Int): Int =
+    if (widthClass == WindowWidthSizeClass.Compact) {
+        availableTabCount.coerceAtMost(COMPACT_HOME_TOP_TAB_LIMIT)
+    } else {
+        availableTabCount
+    }
+
 const val HOME_TOP_PARTITION_TAB_ID = "PARTITION"
 const val HOME_TOP_SUBSCRIPTION_TAB_ID = "SUBSCRIPTIONS"
 
@@ -103,6 +114,24 @@ fun resolveHomeTopTabEntries(
     }
 
     return ordered.toList().ifEmpty { DEFAULT_HOME_TOP_ENTRIES }
+}
+
+internal fun resolveHomeTopTabsForWindow(
+    customOrderIds: List<String>,
+    visibleIds: Set<String>,
+    subscriptionsEnabled: Boolean,
+    widthClass: WindowWidthSizeClass,
+): List<HomeTopTabEntry> {
+    val configuredEntries = resolveHomeTopTabEntries(customOrderIds, visibleIds)
+    val tabs = ensureSubscriptionHomeTab(
+        entries = configuredEntries,
+        feedsEnabled = subscriptionsEnabled,
+        visibleIds = visibleIds,
+    )
+    val configuredTabLimit = resolveHomeTopTabLimit(widthClass, configuredEntries.size)
+    // 保留旧版默认配置自动附加的订阅入口。手动启用的标签遵循窗口上限。
+    val automaticSubscriptionCount = (tabs.size - configuredEntries.size).coerceAtLeast(0)
+    return tabs.take(configuredTabLimit + automaticSubscriptionCount)
 }
 
 fun resolveHomeTopCategories(

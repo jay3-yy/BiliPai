@@ -16,7 +16,6 @@ class HomeTopTabSettingsMappingPolicyTest {
 
         val result = mapHomeTopTabSettingsFromPreferences(prefs)
 
-        assertEquals(5, SettingsManager.MAX_TOP_TABS)
         assertEquals(
             listOf("RECOMMEND", "FOLLOW", "POPULAR", "LIVE", "GAME"),
             result.orderIds
@@ -55,7 +54,7 @@ class HomeTopTabSettingsMappingPolicyTest {
     }
 
     @Test
-    fun overLimitVisibleTabs_areCappedToMaxKeepingUserOrder() {
+    fun wideWindowTabPreferencesPreserveAllEnabledIdsAndOrder() {
         val prefs = mutablePreferencesOf(
             stringPreferencesKey("top_tab_order") to
                 "RECOMMEND,FOLLOW,POPULAR,LIVE,ANIME,GAME,KNOWLEDGE,TECH,PARTITION",
@@ -65,10 +64,8 @@ class HomeTopTabSettingsMappingPolicyTest {
 
         val result = mapHomeTopTabSettingsFromPreferences(prefs)
 
-        // 保留用户顺序的前 MAX_TOP_TABS 个可见项
-        assertEquals(
-            setOf("RECOMMEND", "FOLLOW", "POPULAR", "LIVE", "ANIME"),
-            result.visibleIds
-        )
+        val expectedOrder = listOf("RECOMMEND", "FOLLOW", "POPULAR", "LIVE", "ANIME", "GAME", "KNOWLEDGE", "TECH", "PARTITION")
+        assertEquals(expectedOrder, result.orderIds)
+        assertEquals(expectedOrder.toSet(), result.visibleIds)
     }
 }

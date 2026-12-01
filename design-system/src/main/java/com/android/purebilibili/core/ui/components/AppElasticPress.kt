@@ -93,17 +93,6 @@ class AppElasticPressState internal constructor(
         )
     }
 
-    /** 供相邻玻璃的联合轮廓使用，与当前控件实际绘制的缩放和位移同源。 */
-    fun transformedBounds(bounds: androidx.compose.ui.geometry.Rect): androidx.compose.ui.geometry.Rect {
-        if (!motionEnabled) return bounds
-        val transform = transformFor(bounds.size)
-        val center = bounds.center + transform.translation
-        val halfWidth = bounds.width * transform.scaleX / 2f
-        val halfHeight = bounds.height * transform.scaleY / 2f
-        return androidx.compose.ui.geometry.Rect(center.x - halfWidth, center.y - halfHeight,
-            center.x + halfWidth, center.y + halfHeight)
-    }
-
     val layerBlock: GraphicsLayerScope.() -> Unit = {
         if (motionEnabled) {
             val transform = transformFor(size)

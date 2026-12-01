@@ -27,7 +27,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 
@@ -115,8 +114,11 @@ fun AppLazyColumn(
         }
         if (LocalAppUiStyle.current == AppUiStyle.MIUIX && userScrollEnabled && showScrollBar && LocalScrollBarAllowed.current) {
             Box(Modifier.matchParentSize()) {
-                VerticalScrollBar(
+                AppListScrollBar(
+                    state = state,
                     adapter = rememberScrollBarAdapter(state),
+                    itemCount = { state.layoutInfo.totalItemsCount },
+                    viewport = { state.layoutInfo.viewportSize },
                     modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                     trackPadding = contentPadding, reverseLayout = reverseLayout,
                 )
@@ -158,8 +160,11 @@ fun AppLazyVerticalGrid(
         }
         if (LocalAppUiStyle.current == AppUiStyle.MIUIX && userScrollEnabled && showScrollBar && LocalScrollBarAllowed.current) {
             Box(Modifier.matchParentSize()) {
-                VerticalScrollBar(
+                AppListScrollBar(
+                    state = state,
                     adapter = rememberScrollBarAdapter(state),
+                    itemCount = { state.layoutInfo.totalItemsCount },
+                    viewport = { state.layoutInfo.viewportSize },
                     modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                     trackPadding = contentPadding, reverseLayout = reverseLayout,
                 )

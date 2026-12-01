@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -79,14 +80,20 @@ class SettingsContainerMotionPolicyTest {
         }
     }
 
-    private fun containerScope(size: IntSize, depth: Float, phase: NavSettlePhase?): NavTransitionScope =
+    private fun containerScope(
+        size: IntSize,
+        depth: Float,
+        phase: NavSettlePhase?,
+        gestureActive: Boolean = true,
+        removing: Boolean = phase == NavSettlePhase.Commit,
+    ): NavTransitionScope =
         object : NavTransitionScope {
             override val relativeDepth = depth
-            override val role = if (phase == NavSettlePhase.Commit) NavRole.Outgoing else NavRole.Incoming
+            override val role = if (removing) NavRole.Outgoing else NavRole.Incoming
             // 取消不改变栈，保留最近一次 Push；手势元数据在松手收敛期间仍存在。
-            override val change = if (phase == NavSettlePhase.Commit) NavChange.Pop else NavChange.Push
-            override val isRemoving = phase == NavSettlePhase.Commit
-            override val gesture = NavGesture(-depth, NavSwipeEdge.Left, size.height / 2f)
+            override val change = if (removing) NavChange.Pop else NavChange.Push
+            override val isRemoving = removing
+            override val gesture = if (gestureActive) NavGesture(-depth, NavSwipeEdge.Left, size.height / 2f) else null
             override val settle: NavSettle? = phase?.let {
                 object : NavSettle {
                     override val phase = it
@@ -110,6 +117,50 @@ class SettingsContainerMotionPolicyTest {
         }
         val episode = BiliPaiNavKey.BangumiDetail(123L, epId = 456L)
         assertFalse(isSettingsContainerBoundary(true, listOf(owner, episode.copy(epId = 789L)), episode, owner))
+    }
+
+    @Test
+    fun interruptingSharedContainerEntryPreservesLayerAlphasAtTheSameDepth() {
+        val size = IntSize(400, 900)
+        val expanded = containerScope(size, depth = 0f, phase = null, gestureActive = false)
+        val bounds = SettingsSharedContainerBounds(
+            origin = SettingsSharedContainerOrigin(BiliPaiNavKey.Profile, Color.Black),
+            destinationZIndex = 1f,
+            sourceVisibility = null,
+            pageVisibility = null,
+            open = mutableFloatStateOf(0f),
+            navigationScope = mutableStateOf(expanded),
+            transition = null,
+            deterministicGeometry = true,
+        )
+        fun alphaAt(scope: NavTransitionScope, hasSourceOverlay: Boolean): DeterministicSharedContainerAlpha {
+            val fraction = 1f + scope.relativeDepth
+            return resolveDeterministicSharedContainerAlpha(
+                open = fraction,
+                returning = bounds.usesReturnCurve(scope, fraction),
+                hasSourceOverlay = hasSourceOverlay,
+            )
+        }
+
+        for ((depth, hasSourceOverlay) in listOf(-0.5f to true, -0.9f to false)) {
+            val opening = containerScope(size, depth, NavSettlePhase.Programmatic, gestureActive = false)
+            val returnPressed = containerScope(size, depth, phase = null, gestureActive = false, removing = true)
+            val preview = containerScope(size, depth, phase = null)
+            val committed = containerScope(size, depth, NavSettlePhase.Commit)
+            val cancelled = containerScope(size, depth, NavSettlePhase.Cancel)
+            val openingAlpha = alphaAt(opening, hasSourceOverlay)
+            for (interruption in listOf(returnPressed, preview, committed, cancelled)) {
+                assertEquals(openingAlpha, alphaAt(interruption, hasSourceOverlay))
+            }
+        }
+
+        val expandedAlpha = alphaAt(expanded, hasSourceOverlay = true)
+        assertEquals(1f, expandedAlpha.contentAlpha)
+        val preview = containerScope(size, depth = -0.5f, phase = null)
+        val cancelled = containerScope(size, depth = -0.5f, phase = NavSettlePhase.Cancel)
+        val returnAlpha = resolveDeterministicSharedContainerAlpha(open = 0.5f, returning = true)
+        assertEquals(returnAlpha, alphaAt(preview, hasSourceOverlay = true))
+        assertEquals(returnAlpha, alphaAt(cancelled, hasSourceOverlay = true))
     }
 
     @Test
@@ -347,17 +398,17 @@ class SettingsContainerMotionPolicyTest {
         assertEquals(0.5f, midOpen.contentAlpha, 0.001f)
         assertEquals(0.5f, midOpen.sourceOverlayAlpha, 0.001f)
 
-        val earlyReturn = resolveDeterministicSharedContainerAlpha(open = 0.8f, returning = true)
+        val earlyReturn = resolveDeterministicSharedContainerAlpha(open = 0.55f, returning = true)
         assertEquals(1f, earlyReturn.containerAlpha, 0.001f)
         assertEquals(1f, earlyReturn.contentAlpha, 0.001f)
         assertEquals(0f, earlyReturn.sourceOverlayAlpha, 0.001f)
         assertTrue(earlyReturn.sourceCardHidden)
 
-        val midReturn = resolveDeterministicSharedContainerAlpha(open = 0.6f, returning = true)
+        val midReturn = resolveDeterministicSharedContainerAlpha(open = 0.33f, returning = true)
         assertEquals(0.5f, midReturn.contentAlpha, 0.001f)
         assertEquals(0.5f, midReturn.sourceOverlayAlpha, 0.001f)
 
-        val lateReturn = resolveDeterministicSharedContainerAlpha(open = 0.2f, returning = true)
+        val lateReturn = resolveDeterministicSharedContainerAlpha(open = 0.12f, returning = true)
         assertEquals(1f, lateReturn.containerAlpha, 0.001f)
         assertEquals(0f, lateReturn.contentAlpha, 0.001f)
         assertEquals(1f, lateReturn.sourceOverlayAlpha, 0.001f)

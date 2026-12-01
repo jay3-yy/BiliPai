@@ -3,7 +3,6 @@ package com.android.purebilibili.feature.home.components
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.updateTransition
@@ -48,23 +47,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.feature.audio.screen.AUDIO_NOW_PLAYING_PRESENCE_ENTER_SLIDE_DP
 import com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingPresenceAlpha
-import com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingPresenceAnimationSpec
-import com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingPresenceEnterSpringSpec
 import com.android.purebilibili.feature.home.LocalHomeScrollOffset
 import com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress
-import kotlinx.coroutines.flow.collect
 import dev.chrisbanes.haze.HazeState
 import top.yukonga.miuix.kmp.blur.Backdrop
 import kotlin.math.roundToInt
-
-typealias LinkedDockNowPlayingSlot = @Composable (
-    Modifier,
-    () -> Float,
-    () -> Float,
-    () -> Float,
-    (() -> Unit)?,
-    Boolean,
-) -> Unit
 
 @Composable
 internal fun LinkedBottomDock(
@@ -105,11 +92,17 @@ internal fun LinkedBottomDock(
         val hasAudio = nowPlayingContent != null
         val effectiveSearchInsideDock = searchEnabled && searchInsideDock
         val searchMergeEnabled = searchEnabled && mergeOnScrollDownEnabled && !effectiveSearchInsideDock
-        var keepSlotComposed by remember { mutableStateOf(hasAudio) }
+        val reduceMotion = LocalSystemReduceMotion.current ||
+            !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
+        val playbackPresence = rememberLinkedDockPlaybackPresence(
+            content = nowPlayingContent,
+            animatePresence = animateNowPlayingPresence,
+            reduceMotion = reduceMotion,
+        )
         val useNavigationCompact = shouldUseScrollCompactNavigation(
             enabled = compactOnScrollEnabled,
             hasAudio = hasAudio,
-            retainingAudio = keepSlotComposed,
+            retainingAudio = playbackPresence.retainingSlot,
             searchMergeEnabled = searchMergeEnabled,
         )
         var compactNavigation by remember(currentItem, useNavigationCompact) { mutableStateOf(false) }
@@ -173,23 +166,17 @@ internal fun LinkedBottomDock(
         val latestUpdatePhase by rememberUpdatedState(updatePhase)
         val threshold = with(LocalDensity.current) { 24.dp.toPx() }
         LaunchedEffect(currentItem, hasAudio, searchEnabled, scroll, scrolling, threshold, isTopLevelDestination, mergeOnScrollDownEnabled, glassEnabled, useNavigationCompact) {
-            var previous = scroll.floatValue
-            var accumulated = 0f
-            snapshotFlow { scroll.floatValue to scrolling.value }.collect { (offset, active) ->
-                val delta = offset - previous
-                previous = offset
-                if (!active || !isTopLevelDestination || currentPhase == LinkedDockPhase.Search) {
-                    accumulated = 0f
-                } else if (useNavigationCompact) {
-                    // Without playback, only navigation compacts; playback retains its original phases.
-                    accumulated = accumulateDockScroll(accumulated, delta)
-                    resolveScrollCompactIntent(accumulated, threshold)?.let { compact ->
-                        compactNavigation = compact
-                        accumulated = 0f
-                    }
+            collectLinkedDockScroll(
+                offset = scroll,
+                scrolling = scrolling,
+                enabled = { isTopLevelDestination && currentPhase != LinkedDockPhase.Search },
+            ) { offset, delta, accumulated ->
+                if (useNavigationCompact) {
+                    val compact = resolveScrollCompactIntent(accumulated, threshold)
+                    if (compact != null) compactNavigation = compact
+                    compact != null
                 } else {
-                    accumulated = accumulateDockScroll(accumulated, delta)
-                    // 原生路径仍支持回到顶部立即展开；玻璃按完整反向阈值恢复。
+                    // 原生路径到顶部立即展开，玻璃按完整反向阈值恢复。
                     val target = if (!glassEnabled && offset <= 0f && delta < 0f) {
                         LinkedDockPhase.Expanded
                     } else resolveLinkedDockScrollPhase(
@@ -199,10 +186,8 @@ internal fun LinkedBottomDock(
                         searchEnabled = searchEnabled && !effectiveSearchInsideDock,
                         mergeOnScrollDownEnabled = mergeOnScrollDownEnabled,
                     )
-                    if (target != null) {
-                        latestUpdatePhase(target)
-                        accumulated = 0f
-                    }
+                    if (target != null) latestUpdatePhase(target)
+                    target != null
                 }
             }
         }
@@ -237,8 +222,6 @@ internal fun LinkedBottomDock(
             keyboardController?.hide()
             updatePhase(resolveLinkedDockPhaseOnSearchDismiss(hasAudio, phaseBeforeSearch, searchMergeEnabled))
         }
-        val reduceMotion = LocalSystemReduceMotion.current ||
-            !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
         val glassMorphMotion = glassEnabled && !hasUiSkinDecoration
         val dockMotionStyle = rememberGlassDockMotionStyle(
             enabled = glassMorphMotion,
@@ -302,75 +285,20 @@ internal fun LinkedBottomDock(
         val searchProgressProvider = remember(search) {
             { search.value.coerceIn(0f, 1f) }
         }
-        val zeroProgressProvider = remember { { 0f } }
         val identityIconScaleProvider = remember { { 1f } }
 
-        // Shared morph owns both directions. Keep the real slot at its endpoint while
-        // handoff alpha hides it; replaying an entrance spring causes a second landing.
-        val presence = remember { Animatable(if (hasAudio) 1f else 0f) }
-        val slotEntering = remember { mutableStateOf(false) }
+        val presence = playbackPresence.progress
+        val slotEntering = playbackPresence.entering
         val nowPlayingLayoutStable = transition.currentState == transition.targetState &&
             !transition.isRunning && !presence.isRunning && imeSettled
-        LaunchedEffect(hasAudio, animateNowPlayingPresence, reduceMotion) {
-            val target = if (hasAudio) 1f else 0f
-            when {
-                !animateNowPlayingPresence -> {
-                    slotEntering.value = false
-                    presence.snapTo(target)
-                    keepSlotComposed = hasAudio
-                }
-                presence.value == target -> {
-                    slotEntering.value = false
-                    keepSlotComposed = hasAudio
-                }
-                hasAudio -> {
-                    keepSlotComposed = true
-                    if (reduceMotion) {
-                        slotEntering.value = false
-                        presence.snapTo(1f)
-                    } else {
-                        slotEntering.value = true
-                        presence.animateTo(
-                            targetValue = 1f,
-                            animationSpec = resolveAudioNowPlayingPresenceEnterSpringSpec(),
-                        )
-                        slotEntering.value = false
-                    }
-                }
-                animateNowPlayingPresence -> {
-                    slotEntering.value = false
-                    presence.animateTo(
-                        targetValue = 0f,
-                        animationSpec = resolveAudioNowPlayingPresenceAnimationSpec(
-                            active = false,
-                            reduceMotion = reduceMotion,
-                        ),
-                    )
-                    keepSlotComposed = false
-                }
-                else -> {
-                    slotEntering.value = false
-                    presence.snapTo(0f)
-                    keepSlotComposed = false
-                }
-            }
-        }
         val presenceProgressProvider = remember(presence) {
             { presence.value.coerceIn(0f, 1f) }
         }
-        // 入场期间槽宽直接取目标值（上滑 + fade 已足够），宽度收放只在退出时生效。
-        val slotGeometryPresenceProvider = remember {
+        // 入场期间槽宽直接取目标值，退出时沿右缘收起。
+        val slotGeometryPresenceProvider = remember(slotEntering, presence) {
             { if (slotEntering.value) 1f else presence.value.coerceIn(0f, 1f) }
         }
-        // 保留最后一个有效播放条，退出动画完成后再释放；最新值在关闭时已是 null。
-        var retainedNowPlayingContent by remember { mutableStateOf(nowPlayingContent) }
-        SideEffect {
-            if (nowPlayingContent != null || !keepSlotComposed) {
-                retainedNowPlayingContent = nowPlayingContent
-            }
-        }
-        val nowPlayingSlot = nowPlayingContent
-            ?: retainedNowPlayingContent.takeIf { keepSlotComposed }
+        val nowPlayingSlot = playbackPresence.content
 
         val nativeMiuixNavigation = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled() && !hasUiSkinDecoration
         val shape = resolveSharedBottomBarCapsuleShape()
@@ -400,8 +328,6 @@ internal fun LinkedBottomDock(
             val controlHeight: Int
             val gap: Int
             val verticalGap: Int
-            val fusedDockCapable = glassEnabled && searchEnabled && !effectiveSearchInsideDock &&
-                backdrop != null && !hasUiSkinDecoration
             with(density) {
                 maximumWidth = constraints.maxWidth.coerceAtMost(600.dp.roundToPx())
                 button = resolveBiliPaiBottomBarSearchCircleSize().roundToPx()
@@ -411,7 +337,6 @@ internal fun LinkedBottomDock(
                     nativeMiuixNavigation = nativeMiuixNavigation,
                 ).roundToPx()
                 controlHeight = barHeight
-                // 静止态保持 8.dp 清晰分离，仅在搜索框与底栏相互靠近（点击展开/收起或弹性拖动）时动态触发吸附融合。
                 gap = 8.dp.roundToPx()
                 verticalGap = 4.dp.roundToPx()
             }
@@ -487,130 +412,15 @@ internal fun LinkedBottomDock(
             // endpoint skip placement so the hidden row neither draws nor intercepts touches.
             // Native toolbars retain their original composition and motion behavior.
             val collapsedAtRest = phase != LinkedDockPhase.Expanded && !transition.isRunning
-            val isNavCompacted = useNavigationCompact && compactNavigation
             val searchElasticState = rememberAppElasticPressState(
                 feedbackStrength = com.android.purebilibili.core.ui.components.APP_SEARCH_ELASTIC_FEEDBACK_STRENGTH,
             )
-            // 实时读取可打断弹簧进度与搜索圆钮弹性形变，仅在两胶囊实际靠近（边间距 < 阈值）时动态形成融合凹颈。
-            val fusionThresholdPx = with(density) { 6.5.dp.toPx() }
-            val maxFusionRadiusPx = with(density) { 14.dp.toPx() }
-            val liveDockGeometry = if (fusedDockCapable && !isNavCompacted) {
-                resolveLinkedDockGeometry(
-                    width = maximumWidth,
-                    button = button,
-                    barHeight = barHeight,
-                    gap = gap,
-                    hasAudio = hasAudio,
-                    searchEnabled = searchEnabled,
-                    mergeProgress = merge.value,
-                    searchProgress = search.value,
-                    verticalGap = verticalGap,
-                )
-            } else null
-            val liveSearchVisualWidth = if (liveDockGeometry != null) {
-                (compactControlSize() +
-                    (liveDockGeometry.searchWidth - compactControlSize()) *
-                    search.value.coerceIn(0f, 1f)).roundToInt().coerceAtMost(liveDockGeometry.searchWidth)
-            } else button
-            val liveSearchVisualHeight = if (liveDockGeometry != null) searchVisualHeight() else button
-            val liveSearchBaseX = if (liveDockGeometry != null) {
-                resolveLinkedDockSearchX(
-                    maximumWidth = maximumWidth,
-                    navigationWidth = navWidth,
-                    searchWidth = liveDockGeometry.searchWidth,
-                    button = button,
-                    gap = gap,
-                    mergeProgress = merge.value,
-                    searchProgress = search.value,
-                    searchInsideDock = effectiveSearchInsideDock,
-                ) + (liveDockGeometry.searchWidth - liveSearchVisualWidth) / 2
-            } else navigationX + navWidth + gap
-            val liveSearchBaseY = controlRowY + (controlHeight - liveSearchVisualHeight) / 2
-            val liveSearchRect = searchElasticState.transformedBounds(
-                androidx.compose.ui.geometry.Rect(
-                    left = liveSearchBaseX.toFloat(),
-                    top = liveSearchBaseY.toFloat(),
-                    right = (liveSearchBaseX + liveSearchVisualWidth).toFloat(),
-                    bottom = (liveSearchBaseY + liveSearchVisualHeight).toFloat(),
-                )
-            )
-            val navCollapseScale = 1f - 0.10f * EaseOutCubic.transform(merge.value.coerceIn(0f, 1f))
-            val leftHeightPx = barHeight * navCollapseScale
-            val leftWidthPx = (navWidth * navCollapseScale).coerceAtLeast(leftHeightPx)
-            val leftRadiusPx = leftHeightPx / 2f
-            val leftCenterYInDock = navRowY + barHeight / 2f
-            val leftRightCenterXInDock = navigationX + leftWidthPx - leftRadiusPx
-
-            // 搜索圆钮在垂直拖拽时保持正圆直径（不拉成长椭圆），并按真实二维圆心距计算边间距。
-            val searchIsCircle = search.value <= 0.01f
-            val rightDiameterPx = if (searchIsCircle) {
-                minOf(liveSearchRect.width, liveSearchRect.height).coerceAtLeast(1f)
-            } else {
-                liveSearchRect.height.coerceAtLeast(1f)
-            }
-            val rightWidthPx = if (searchIsCircle) rightDiameterPx else liveSearchRect.width.coerceAtLeast(rightDiameterPx)
-            val rightHeightPx = rightDiameterPx
-            val rightRadiusPx = rightHeightPx / 2f
-            val rightCenterYInDock = liveSearchRect.center.y
-            val rightLeftInDock = if (searchIsCircle) {
-                liveSearchRect.center.x - rightRadiusPx
-            } else {
-                liveSearchRect.left
-            }
-            val rightLeftCenterXInDock = rightLeftInDock + rightRadiusPx
-            val centerDistance2D = kotlin.math.hypot(
-                rightLeftCenterXInDock - leftRightCenterXInDock,
-                rightCenterYInDock - leftCenterYInDock,
-            )
-            val liveEdgeGapPx = centerDistance2D - leftRadiusPx - rightRadiusPx
-            val navVisibilityWeight = (1f - resolveLinkedDockGlassHandoffProgress(merge.value)).coerceIn(0f, 1f)
-            val liveFusionAmount = if (fusedDockCapable && !isNavCompacted && navWidth > 0 && rightWidthPx > 1f &&
-                navVisibilityWeight > 0.05f && liveEdgeGapPx < fusionThresholdPx && liveEdgeGapPx > -barHeight * 0.25f &&
-                rightLeftCenterXInDock > leftRightCenterXInDock + 1f
-            ) {
-                ((fusionThresholdPx - liveEdgeGapPx) / fusionThresholdPx).coerceIn(0f, 1f) * navVisibilityWeight
-            } else 0f
-            val fusedDockActive = liveFusionAmount > 0.02f
-
             Box(
                 modifier = Modifier.size(
                     with(density) { maximumWidth.toDp() },
                     with(density) { containerHeight.toDp() },
                 )
             ) {
-                if (fusedDockActive && backdrop != null) {
-                    val leftTopInDock = leftCenterYInDock - leftRadiusPx
-                    val leftBottomInDock = leftCenterYInDock + leftRadiusPx
-                    val rightTopInDock = rightCenterYInDock - rightRadiusPx
-                    val rightBottomInDock = rightCenterYInDock + rightRadiusPx
-                    val fusedTopInDock = minOf(leftTopInDock, rightTopInDock)
-                    val fusedBottomInDock = maxOf(leftBottomInDock, rightBottomInDock)
-                    val rightLeftLocal = (rightLeftInDock - navigationX).coerceAtLeast(0f)
-                    val fusedWidthPx = maxOf(leftWidthPx, rightLeftLocal + rightWidthPx).roundToInt().coerceAtLeast(1)
-                    val fusedHeightPx = (fusedBottomInDock - fusedTopInDock).roundToInt().coerceAtLeast(1)
-                    val fusionRadiusPx = (maxFusionRadiusPx * liveFusionAmount).coerceAtLeast(1f)
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(navigationX, fusedTopInDock.roundToInt()) }
-                            .size(
-                                with(density) { fusedWidthPx.toDp() },
-                                with(density) { fusedHeightPx.toDp() },
-                            )
-                            .biliPaiFusedDockShell(
-                                backdrop = backdrop,
-                                containerColor = containerColor,
-                                leftWidthPx = leftWidthPx,
-                                leftHeightPx = leftHeightPx,
-                                leftCenterYPx = leftCenterYInDock - fusedTopInDock,
-                                rightLeftPx = rightLeftLocal,
-                                rightWidthPx = rightWidthPx,
-                                rightHeightPx = rightHeightPx,
-                                rightCenterYPx = rightCenterYInDock - fusedTopInDock,
-                                fusionRadiusPx = fusionRadiusPx,
-                                liquidGlassTuning = liquidGlassTuning,
-                            )
-                    )
-                }
                 if (glassEnabled || !collapsedAtRest) {
                     Box(
                         modifier = Modifier
@@ -703,12 +513,10 @@ internal fun LinkedBottomDock(
                                 uiSkinDecoration = uiSkinDecoration,
                                 onExpand = { compactNavigation = false },
                                 content = {
-                                    CompositionLocalProvider(LocalLinkedDockFusedGlassActive provides fusedDockActive) {
-                                        navigationContent(allocatedNavigationWidth, inlineSearchAction)
-                                    }
+                                    navigationContent(allocatedNavigationWidth, inlineSearchAction)
                                 },
                             )
-                        } else CompositionLocalProvider(LocalLinkedDockFusedGlassActive provides fusedDockActive) {
+                        } else {
                             navigationContent(allocatedNavigationWidth, inlineSearchAction)
                         }
                     }
@@ -956,7 +764,6 @@ internal fun LinkedBottomDock(
                                 Modifier.fillMaxSize(),
                                 mergeProgressProvider,
                                 searchProgressProvider,
-                                zeroProgressProvider,
                                 if (shouldExpandPlaybackFromSearch(phase, hasAudio)) {
                                     {
                                         focusManager.clearFocus()
@@ -967,6 +774,7 @@ internal fun LinkedBottomDock(
                                     null
                                 },
                                 nowPlayingLayoutStable,
+                                true,
                             )
                         }
                     }
@@ -1050,34 +858,32 @@ internal fun LinkedBottomDock(
                                     transformInBackdrop = searchGlassMotion,
                                 )
                         ) {
-                            if (!fusedDockActive) {
-                                val skinSearchContainerColor = if (uiSkinDecoration != null) {
-                                    val skinTint = uiSkinDecoration.liquidGlassSurfaceTint ?: uiSkinDecoration.bottomTrimTint
-                                    androidx.compose.ui.graphics.lerp(
-                                        containerColor,
-                                        skinTint.copy(alpha = containerColor.alpha.coerceAtLeast(if (glassEnabled) 0.62f else 0.90f)),
-                                        if (glassEnabled) 0.28f else 0.45f,
-                                    )
-                                } else {
-                                    containerColor
-                                }
-                                Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .biliPaiFloatingDockShell(
-                                            backdrop = backdrop,
-                                            interactionLayerBlock = searchElasticState.layerBlock.takeIf { searchGlassMotion },
-                                            interactionState = searchElasticState.takeIf { searchGlassMotion },
-                                            containerColor = skinSearchContainerColor,
-                                            pressProgress = 0f,
-                                            shape = shape,
-                                            enabled = glassEnabled,
-                                            blurEnabled = blurEnabled,
-                                            hazeState = hazeState,
-                                            liquidGlassTuning = liquidGlassTuning,
-                                        )
+                            val skinSearchContainerColor = if (uiSkinDecoration != null) {
+                                val skinTint = uiSkinDecoration.liquidGlassSurfaceTint ?: uiSkinDecoration.bottomTrimTint
+                                androidx.compose.ui.graphics.lerp(
+                                    containerColor,
+                                    skinTint.copy(alpha = containerColor.alpha.coerceAtLeast(if (glassEnabled) 0.62f else 0.90f)),
+                                    if (glassEnabled) 0.28f else 0.45f,
                                 )
+                            } else {
+                                containerColor
                             }
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .biliPaiFloatingDockShell(
+                                        backdrop = backdrop,
+                                        interactionLayerBlock = searchElasticState.layerBlock.takeIf { searchGlassMotion },
+                                        interactionState = searchElasticState.takeIf { searchGlassMotion },
+                                        containerColor = skinSearchContainerColor,
+                                        pressProgress = 0f,
+                                        shape = shape,
+                                        enabled = glassEnabled,
+                                        blurEnabled = blurEnabled,
+                                        hazeState = hazeState,
+                                        liquidGlassTuning = liquidGlassTuning,
+                                    )
+                            )
                             Box(
                                 Modifier
                                     .fillMaxSize()

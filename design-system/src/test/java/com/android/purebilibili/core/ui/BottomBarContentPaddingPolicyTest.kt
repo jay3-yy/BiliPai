@@ -108,4 +108,22 @@ class BottomBarContentPaddingPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun `vertical phone dock keeps only navigation bars and extra padding`() {
+        assertEquals(
+            32.dp,
+            resolveBottomBarContentPadding(
+                navigationBarsBottom = 24.dp,
+                reserveBottomBar = true,
+                isBottomBarFloating = true,
+                bottomBarLabelMode = 0,
+                isTablet = false,
+                uiStyle = AppUiStyle.MIUIX,
+                hasUiSkinDecoration = true,
+                extraContentPadding = 8.dp,
+                isVerticalDock = true,
+            ),
+        )
+    }
 }

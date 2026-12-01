@@ -15,7 +15,6 @@ class LinkedBottomDockStructureTest {
         assertTrue(source.contains("mergeProgressProvider"))
         assertTrue(source.contains("searchProgressProvider"))
         assertTrue(source.contains("nowPlayingSlot.invoke("))
-        assertTrue(source.contains("keepSlotComposed"))
         assertTrue(source.contains("presenceProgressProvider"))
         assertTrue(source.contains("navigationContent()"))
         assertFalse(source.contains("if (merge.value < 0.999f)"))

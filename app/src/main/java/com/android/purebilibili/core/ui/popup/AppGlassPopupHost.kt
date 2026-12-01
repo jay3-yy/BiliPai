@@ -723,6 +723,17 @@ internal class AppGlassChoicePopupController(
         lastElasticTarget = null
     }
 
+    fun requestUserDismiss() {
+        val active = request ?: return
+        if (!morph.opening) return
+        val menu = latestMenu ?: active.menu
+        if (menu?.allowUserDismiss?.invoke() == false) {
+            morph.predictiveBack.reset()
+        } else {
+            requestDismiss()
+        }
+    }
+
     fun requestDismiss() {
         if (request == null || !morph.opening) return
         val frame = morph.frame(radius, density)
@@ -809,7 +820,7 @@ private fun AppGlassChoicePopupOverlay(
             state = morph.predictiveBack,
             gesturesEnabled = morph.opening,
             onGestureStarted = controller::cancelPress,
-            onBackCompleted = controller::requestDismiss,
+            onBackCompleted = controller::requestUserDismiss,
         )
     }
     val reduceMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current ||
@@ -850,7 +861,7 @@ private fun AppGlassChoicePopupOverlay(
             .focusGroup()
             .onPreviewKeyEvent {
                 if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) {
-                    controller.requestDismiss()
+                    controller.requestUserDismiss()
                     true
                 } else false
             }
@@ -859,7 +870,7 @@ private fun AppGlassChoicePopupOverlay(
             // 关闭动画期间立即放行底层页面手势，避免点选菜单项后列表短暂无法滑动。
             .then(
                 if (morph.opening) {
-                    Modifier.pointerInput(Unit) { detectTapGestures { controller.requestDismiss() } }
+                    Modifier.pointerInput(Unit) { detectTapGestures { controller.requestUserDismiss() } }
                 } else {
                     Modifier
                 }

@@ -116,6 +116,9 @@ import com.android.purebilibili.core.store.BottomBarLiquidGlassPreset
 import com.android.purebilibili.core.store.LiquidGlassStyle
 import com.android.purebilibili.core.store.LiquidGlassReadabilityMode
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.util.LocalWindowSizeClass
+import com.android.purebilibili.feature.home.COMPACT_HOME_TOP_TAB_LIMIT
+import com.android.purebilibili.feature.home.resolveHomeTopTabLimit
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -394,7 +397,7 @@ internal fun resolveTopTabVisibleSlots(
     categoryCount: Int,
     longestLabelLength: Int = 0
 ): Int {
-    val cappedCategoryCount = categoryCount.coerceAtMost(SettingsManager.MAX_TOP_TABS)
+    val cappedCategoryCount = categoryCount.coerceAtMost(COMPACT_HOME_TOP_TAB_LIMIT)
     if (cappedCategoryCount in 1..3) return cappedCategoryCount
     if (cappedCategoryCount <= 4) return 4
     return if (longestLabelLength >= 8) 4 else 5
@@ -407,10 +410,17 @@ internal fun resolveMd3TopTabLayoutVisibleSlots(
     labelMode: Int,
     showPartitionAction: Boolean,
     fontScale: Float = 1f,
-    containerWidthDp: Float = 0f
+    containerWidthDp: Float = 0f,
+    slotLimit: Int = COMPACT_HOME_TOP_TAB_LIMIT,
 ): Int {
+    val minWidth = resolveMd3TopTabMinItemWidthDp(labelMode)
+    if (slotLimit > COMPACT_HOME_TOP_TAB_LIMIT && containerWidthDp > 0f) {
+        val scaledMinWidth = resolveWideTopTabMinimumWidthDp(labelMode, fontScale)
+        val maxFit = (containerWidthDp / scaledMinWidth).toInt().coerceAtLeast(1)
+        return minOf(categoryCount, slotLimit, maxFit).coerceAtLeast(1)
+    }
     val hasSupportedLabelMode = normalizeTopTabLabelMode(labelMode) in 0..2
-    val cappedCategoryCount = categoryCount.coerceAtMost(SettingsManager.MAX_TOP_TABS)
+    val cappedCategoryCount = categoryCount.coerceAtMost(COMPACT_HOME_TOP_TAB_LIMIT)
     val baseSlots = if (!showPartitionAction && hasSupportedLabelMode && cappedCategoryCount >= 4) {
         if (fontScale > 1.15f) {
             cappedCategoryCount.coerceAtMost(4)
@@ -421,7 +431,6 @@ internal fun resolveMd3TopTabLayoutVisibleSlots(
         resolveMd3TopTabVisibleSlots()
     }
     if (containerWidthDp <= 0f) return baseSlots
-    val minWidth = resolveMd3TopTabMinItemWidthDp(labelMode)
     val maxFit = (containerWidthDp / minWidth).toInt().coerceAtLeast(1)
     return baseSlots.coerceAtMost(maxFit)
 }
@@ -429,18 +438,24 @@ internal fun resolveMd3TopTabLayoutVisibleSlots(
 internal fun resolveIosTopTabLayoutVisibleSlots(
     categoryCount: Int,
     labelMode: Int,
-    containerWidthDp: Float = 0f
+    containerWidthDp: Float = 0f,
+    fontScale: Float = 1f,
+    slotLimit: Int = COMPACT_HOME_TOP_TAB_LIMIT,
 ): Int = resolveMd3TopTabLayoutVisibleSlots(
     categoryCount = categoryCount,
     labelMode = labelMode,
     showPartitionAction = false,
-    containerWidthDp = containerWidthDp
+    containerWidthDp = containerWidthDp,
+    fontScale = if (slotLimit > COMPACT_HOME_TOP_TAB_LIMIT) fontScale else 1f,
+    slotLimit = slotLimit,
 )
 
 internal fun resolveIosTopTabItemWidthDp(
     containerWidthDp: Float,
     categoryCount: Int,
-    labelMode: Int
+    labelMode: Int,
+    fontScale: Float = 1f,
+    slotLimit: Int = COMPACT_HOME_TOP_TAB_LIMIT,
 ): Float {
     val usableWidth = (containerWidthDp - IOS_TOP_TAB_CONTENT_PADDING_DP * 2f)
         .coerceAtLeast(0f)
@@ -449,7 +464,9 @@ internal fun resolveIosTopTabItemWidthDp(
         visibleSlots = resolveIosTopTabLayoutVisibleSlots(
             categoryCount = categoryCount,
             labelMode = labelMode,
-            containerWidthDp = usableWidth
+            containerWidthDp = usableWidth,
+            fontScale = fontScale,
+            slotLimit = slotLimit,
         ),
         labelMode = labelMode
     )
@@ -468,6 +485,11 @@ internal fun resolveMd3TopTabMinItemWidthDp(labelMode: Int): Float {
         1 -> 48f // icon only
         else -> 64f // text only — two CJK characters with compact padding
     }
+}
+
+private fun resolveWideTopTabMinimumWidthDp(labelMode: Int, fontScale: Float): Float {
+    val minWidth = resolveMd3TopTabMinItemWidthDp(labelMode)
+    return if (shouldShowTopTabText(labelMode)) minWidth * fontScale.coerceAtLeast(1f) else minWidth
 }
 
 internal fun resolveMd3TopTabMaxItemWidthDp(labelMode: Int): Float {
@@ -1301,11 +1323,15 @@ private fun LightweightHomeTopTabs(
         )) || isMiuixOfficialTabs
         // 分栏 dock 最大宽度 = 顶部三控件合计宽度，与外壳共享同一上限。
         val effectiveMaxDockWidth = minOf(maxWidth.value, maxDockWidthDp)
+        val slotLimit = resolveHomeTopTabLimit(LocalWindowSizeClass.current.widthSizeClass, categories.size)
+        val hasAdditionalSlots = slotLimit > COMPACT_HOME_TOP_TAB_LIMIT
         val fillItemWidthDp = when (effectivePresentation) {
             AppTopTabPresentation.MOVING_CAPSULE -> resolveIosTopTabItemWidthDp(
                 containerWidthDp = effectiveMaxDockWidth,
                 categoryCount = categories.size,
-                labelMode = normalizedLabelMode
+                labelMode = normalizedLabelMode,
+                fontScale = density.fontScale,
+                slotLimit = slotLimit,
             )
             AppTopTabPresentation.MATERIAL_UNDERLINE,
             AppTopTabPresentation.TONAL_CAPSULE -> if (isMiuixOfficialTabs) {
@@ -1313,7 +1339,7 @@ private fun LightweightHomeTopTabs(
                     labelMode = normalizedLabelMode,
                     isFloatingStyle = isFloatingStyle
                 )
-            } else if (forceMaterialUnderline) {
+            } else if (forceMaterialUnderline && !hasAdditionalSlots) {
                 resolveFixedHomeTopTabItemWidthDp(
                     containerWidthDp = effectiveMaxDockWidth,
                     categoryCount = categories.size,
@@ -1326,7 +1352,8 @@ private fun LightweightHomeTopTabs(
                         labelMode = normalizedLabelMode,
                         showPartitionAction = showPartitionAction,
                         fontScale = density.fontScale,
-                        containerWidthDp = effectiveMaxDockWidth
+                        containerWidthDp = effectiveMaxDockWidth,
+                        slotLimit = slotLimit,
                     ),
                     labelMode = normalizedLabelMode
                 )
@@ -1339,7 +1366,13 @@ private fun LightweightHomeTopTabs(
             isFloatingStyle = isFloatingStyle,
             wrapContent = wrapDock,
             fillItemWidthDp = fillItemWidthDp
-        )
+        ).let { width ->
+            if (hasAdditionalSlots) {
+                width.coerceAtLeast(resolveWideTopTabMinimumWidthDp(normalizedLabelMode, density.fontScale))
+            } else {
+                width
+            }
+        }
         val itemWidth = itemWidthDp.dp
         // Prefer content-driven dock length; parent chrome also uses this policy so shell + tabs match.
         val dockEndInsetDp = resolveTopTabDockEndInsetDp(

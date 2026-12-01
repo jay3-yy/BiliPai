@@ -1,6 +1,10 @@
 // 文件路径: feature/settings/BottomBarSettingsScreen.kt
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.store.navigation.NavigationSettingsStore
+import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
+import com.android.purebilibili.core.store.navigation.SidebarPlacement
+
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
@@ -45,6 +49,8 @@ import com.android.purebilibili.core.store.HomeHeaderCollapseMode
 import com.android.purebilibili.core.store.HomeTopLayoutOrder
 import com.android.purebilibili.core.store.HomeTopRightAction
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.store.HomeTopTabSettings
+import com.android.purebilibili.feature.home.resolveHomeTopTabLimit
 import com.android.purebilibili.data.model.response.SearchType
 import com.android.purebilibili.feature.search.defaultSearchFilterTabOrder
 import com.android.purebilibili.feature.search.resolveSearchFilterTabs
@@ -59,6 +65,8 @@ import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import com.android.purebilibili.feature.settings.ui.settingsScrollContentPadding
 import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
+import com.android.purebilibili.core.util.resolveWindowWidthSizeClass
+import com.android.purebilibili.core.util.resolveDockPlacementForLayout
 import kotlinx.coroutines.launch
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.ui.animation.EntranceGroup
@@ -176,7 +184,8 @@ fun BottomBarSettingsContent(
     val context = LocalContext.current
     val iconFamily = rememberAppSemanticVisualPolicy().effectiveIconFamily
     val windowSizeClass = LocalWindowSizeClass.current
-    val displayContext = LocalAppWindowAdaptiveInfo.current.displayContext
+    val adaptiveInfo = LocalAppWindowAdaptiveInfo.current
+    val displayContext = adaptiveInfo.displayContext
     val isMiuix = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val standaloneHorizontalPadding = if (isMiuix) 16.dp else 0.dp
     val bottomInset = maxOf(
@@ -220,8 +229,12 @@ fun BottomBarSettingsContent(
     // 读取当前配置
     val order = navigationConfiguration.bottomBarOrder
     val visibleTabs = navigationConfiguration.bottomBarVisibleTabs
-    val topTabOrder by remember(context) { SettingsManager.getTopTabOrder(context) }.collectAsStateWithLifecycle(initialValue = defaultTopTabIds)
-    val topTabVisible by remember(context) { SettingsManager.getTopTabVisibleTabs(context) }.collectAsStateWithLifecycle(initialValue = defaultTopTabIds.toSet())
+    val topTabSettings by remember(context) { SettingsManager.getHomeTopTabSettings(context) }
+        .collectAsStateWithLifecycle(initialValue = HomeTopTabSettings())
+    val topTabLimit = resolveHomeTopTabLimit(
+        widthClass = resolveWindowWidthSizeClass(displayContext.currentWindowWidthDp.dp),
+        availableTabCount = allTopTabs.size,
+    )
     val searchFilterTabOrder by remember(context) { SettingsManager.getSearchFilterTabOrder(context) }
         .collectAsStateWithLifecycle(initialValue = defaultSearchFilterTabOrder.map { it.value })
     val hideTopTabs = homeConfiguration.hideTopTabs
@@ -243,18 +256,20 @@ fun BottomBarSettingsContent(
     val listScopedSearchEnabled = homeConfiguration.listScopedSearchEnabled
     val isLargeScreenCapable = windowSizeClass.isTabletDevice ||
         displayContext.isKnownFoldableDevice
+    val isVerticalDock = resolveDockPlacementForLayout(
+        windowSizeClass = windowSizeClass,
+        foldPosture = adaptiveInfo.posture,
+        requestedPlacement = navigationConfiguration.phoneDockPlacement,
+    ) != PhoneDockPlacement.Horizontal
     val tabletUseSidebar = navigationConfiguration.tabletUseSidebar
     val sidebarAccountSwitcherEnabled = navigationConfiguration.sidebarAccountSwitcherEnabled
 
     // 未编辑时接收首次加载；开始编辑后不让旧保存回传重置草稿。
-    val storedTopTabOrder = (topTabOrder + allTopTabs.map { it.id })
+    val storedTopTabOrder = (topTabSettings.orderIds + allTopTabs.map { it.id })
         .distinct()
         .filter { id -> allTopTabs.any { it.id == id } }
-    // 老配置可能超过上限：沿用原有顺序补全与可见项裁剪规则。
-    val storedTopTabVisible = storedTopTabOrder
-        .filter { it in topTabVisible }
-        .take(SettingsManager.MAX_TOP_TABS)
-        .toSet()
+    // 窄窗口只限制新启用的数量，已经启用的宽屏标签仍保留在配置里。
+    val storedTopTabVisible = storedTopTabOrder.filter { it in topTabSettings.visibleIds }.toSet()
     var localOrder by rememberSettingsEditState(order)
     var localVisibleTabs by rememberSettingsEditState(visibleTabs)
     var localTopTabOrder by rememberSettingsEditState(storedTopTabOrder)
@@ -360,12 +375,33 @@ fun BottomBarSettingsContent(
             item(key = "navigation_behavior") {
                 Box(modifier = Modifier.entrance()) {
                     AppPreferenceGroup {
+                        SettingsItemAnchor("navigation.phone_dock_placement") {
+                            SettingsSingleChoicePreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.NAVIGATION_DOCK_PLACEMENT),
+                                title = settingItemTitle("navigation.phone_dock_placement", context),
+                                subtitle = stringResource(R.string.navigation_dock_placement_summary),
+                                options = remember {
+                                    PhoneDockPlacement.entries.map { AppSegmentOption(it, it.label) }
+                                },
+                                selectedValue = navigationConfiguration.phoneDockPlacement,
+                                onSelectionChange = { placement ->
+                                    scope.launch { NavigationSettingsStore.setPhoneDockPlacement(context, placement) }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        AppPreferenceDivider()
                         SettingsItemAnchor("navigation.is_bottom_bar_floating") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FLOATING_BOTTOM_BAR),
                                 title = settingItemTitle("navigation.is_bottom_bar_floating"),
-                                subtitle = "开启后底栏与屏幕边缘留出间距；关闭后贴近底部显示",
-                                checked = isBottomBarFloating,
+                                subtitle = if (isVerticalDock) {
+                                    "已启用竖直 Dock，当前自动保持悬浮样式"
+                                } else {
+                                    "横向底栏开启后与屏幕边缘留出间距，关闭后贴近底部"
+                                },
+                                checked = isBottomBarFloating || isVerticalDock,
+                                enabled = !isVerticalDock,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setBottomBarFloating(context, enabled) }
                                 },
@@ -651,14 +687,18 @@ fun BottomBarSettingsContent(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                             AppText(
-                                text = "可调整顶部标签的显示/隐藏和顺序，第一位会直接显示在首页顶部。最多显示 ${SettingsManager.MAX_TOP_TABS} 个标签。",
+                                text = if (topTabLimit < allTopTabs.size) {
+                                    stringResource(R.string.home_top_tabs_compact_limit, topTabLimit)
+                                } else {
+                                    stringResource(R.string.home_top_tabs_wide_description)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText()
                             )
 
                             val visibleTopOrder = localTopTabOrder.filter { it in localTopTabVisible }
                             AppText(
-                                text = "已显示的标签",
+                                text = stringResource(R.string.home_top_tabs_enabled),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.secondaryText()
                             )
@@ -736,7 +776,7 @@ fun BottomBarSettingsContent(
                                 } else if (isVisibleTab) {
                                     localTopTabVisible.size > 2
                                 } else {
-                                    localTopTabVisible.size < SettingsManager.MAX_TOP_TABS
+                                    localTopTabVisible.size < topTabLimit
                                 }
                                 Row(
                                     modifier = Modifier
@@ -910,12 +950,15 @@ fun BottomBarSettingsContent(
                             AppSwitchPreference(
                                 icon = rememberSettingsVector(R.drawable.ph_sidebar_simple_24, R.drawable.ms_view_sidebar_24),
                                 title = settingItemTitle("navigation.tablet_use_sidebar"),
-                                subtitle = if (isLargeScreenCapable) {
+                                subtitle = if (isVerticalDock) {
+                                    stringResource(R.string.navigation_dock_placement_overrides_sidebar)
+                                } else if (isLargeScreenCapable) {
                                     "平板、大屏或展开后的折叠屏建议开启；仅在当前窗口足够宽时显示侧栏"
                                 } else {
                                     "在平板横屏或大屏布局中使用侧边栏代替底部导航"
                                 },
-                                checked = tabletUseSidebar,
+                                checked = tabletUseSidebar && !isVerticalDock,
+                                enabled = !isVerticalDock,
                                 onCheckedChange = { checked ->
                                     scope.launch {
                                         SettingsManager.setTabletUseSidebar(context, checked)
@@ -923,6 +966,26 @@ fun BottomBarSettingsContent(
                                 },
                                 iconTint = AppContentColors.secondaryText()
                             )
+                        }
+                        if (tabletUseSidebar && !isVerticalDock) {
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.tablet_sidebar_placement") {
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.NAVIGATION_DOCK_PLACEMENT),
+                                    title = settingItemTitle("navigation.tablet_sidebar_placement"),
+                                    subtitle = "选择大屏侧边导航栏位于屏幕左侧或右侧",
+                                    options = remember {
+                                        SidebarPlacement.entries.map { AppSegmentOption(it, it.label) }
+                                    },
+                                    selectedValue = navigationConfiguration.sidebarPlacement,
+                                    onSelectionChange = { placement ->
+                                        scope.launch {
+                                            NavigationSettingsStore.setSidebarPlacement(context, placement)
+                                        }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
                         }
                         SettingsItemAnchor("navigation.sidebar_account_switcher_enabled") {
                             AppSwitchPreference(

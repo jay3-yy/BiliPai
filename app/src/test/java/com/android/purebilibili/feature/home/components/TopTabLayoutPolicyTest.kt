@@ -1,6 +1,5 @@
 package com.android.purebilibili.feature.home.components
 
-import com.android.purebilibili.core.store.SettingsManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -318,7 +317,7 @@ class TopTabLayoutPolicyTest {
     }
 
     @Test
-    fun `md3 top tabs cap expanded custom tabs at five visible slots`() {
+    fun `md3 top tabs cap compact custom tabs at five visible slots`() {
         assertEquals(
             5,
             resolveMd3TopTabLayoutVisibleSlots(
@@ -334,6 +333,16 @@ class TopTabLayoutPolicyTest {
                 labelMode = 2,
                 showPartitionAction = false
             )
+        )
+    }
+
+    @Test
+    fun `wide tab layouts fit more than five slots and keep space for larger labels`() {
+        assertEquals(8, resolveMd3TopTabLayoutVisibleSlots(9, 2, false, containerWidthDp = 520f, slotLimit = 9))
+        assertEquals(6, resolveMd3TopTabLayoutVisibleSlots(9, 0, false, containerWidthDp = 520f, slotLimit = 9))
+        assertEquals(
+            6,
+            resolveIosTopTabLayoutVisibleSlots(9, 2, containerWidthDp = 520f, fontScale = 1.3f, slotLimit = 9),
         )
     }
 
@@ -486,7 +495,7 @@ class TopTabLayoutPolicyTest {
         val containerWidths = listOf(320f, 360f, 440f)
 
         listOf(0, 1, 2).forEach { labelMode ->
-            (1..SettingsManager.MAX_TOP_TABS).forEach { categoryCount ->
+            (1..8).forEach { categoryCount ->
                 containerWidths.forEach { containerWidth ->
                     val itemWidth = resolveTopTabWrapItemWidthDp(
                         labelMode = labelMode,

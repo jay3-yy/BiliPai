@@ -135,20 +135,47 @@ class AppTopLevelNavigationPolicyTest {
 
     @Test
     fun systemBackFromRetainedBottomTab_returnsToHomeBeforeFinishingActivity() {
+        val visibleItems = listOf(BottomNavItem.FAVORITE, BottomNavItem.HOME, BottomNavItem.HISTORY)
+        val rootBottomItem = visibleItems[resolveBottomBarBackTargetPage(visibleItems)]
+        assertEquals(BottomNavItem.HOME, rootBottomItem)
         assertEquals(
-            AppSystemBackAction.RETURN_TO_HOME_TAB,
+            AppSystemBackAction.RETURN_TO_ROOT_TAB,
             resolveAppSystemBackAction(
                 isAtMainHostRoot = true,
                 currentBottomItem = BottomNavItem.FAVORITE,
-                homeItem = BottomNavItem.HOME
+                rootBottomItem = rootBottomItem,
             )
         )
+    }
+
+    @Test
+    fun systemBackWhenHomeIsHidden_returnsToFirstConfiguredTabThenReleasesSystemBack() {
+        val visibleItems = resolveVisibleBottomBarItems(listOf("HISTORY", "DYNAMIC", "FAVORITE"))
+        val rootBottomItem = visibleItems[resolveBottomBarBackTargetPage(visibleItems)]
+        assertEquals(BottomNavItem.HISTORY, rootBottomItem)
+
         assertEquals(
-            AppSystemBackAction.RETURN_TO_HOME_TAB,
+            AppSystemBackAction.RETURN_TO_ROOT_TAB,
             resolveAppSystemBackAction(
                 isAtMainHostRoot = true,
+                currentBottomItem = BottomNavItem.FAVORITE,
+                rootBottomItem = rootBottomItem,
+            )
+        )
+        val backAtFirstTab = resolveAppSystemBackAction(
+            isAtMainHostRoot = true,
+            currentBottomItem = BottomNavItem.HISTORY,
+            rootBottomItem = rootBottomItem,
+        )
+        assertEquals(AppSystemBackAction.FINISH_ACTIVITY, backAtFirstTab)
+        assertFalse(shouldInterceptSystemBackForAppAction(backAtFirstTab))
+
+        assertEquals(
+            AppSystemBackAction.NAVIGATE_UP,
+            resolveAppSystemBackAction(
+                isAtMainHostRoot = false,
                 currentBottomItem = BottomNavItem.HISTORY,
-                homeItem = BottomNavItem.HOME
+                rootBottomItem = rootBottomItem,
             )
         )
     }
@@ -157,7 +184,7 @@ class AppTopLevelNavigationPolicyTest {
     fun appBackHandlerInterceptsOnlyAppOwnedBackActions() {
         assertTrue(
             shouldInterceptSystemBackForAppAction(
-                action = AppSystemBackAction.RETURN_TO_HOME_TAB
+                action = AppSystemBackAction.RETURN_TO_ROOT_TAB
             )
         )
         assertFalse(
@@ -197,7 +224,7 @@ class AppTopLevelNavigationPolicyTest {
             resolveAppSystemBackAction(
                 isAtMainHostRoot = false,
                 currentBottomItem = BottomNavItem.HOME,
-                homeItem = BottomNavItem.HOME
+                rootBottomItem = BottomNavItem.HOME
             )
         )
         assertEquals(
@@ -205,7 +232,7 @@ class AppTopLevelNavigationPolicyTest {
             resolveAppSystemBackAction(
                 isAtMainHostRoot = true,
                 currentBottomItem = BottomNavItem.HOME,
-                homeItem = BottomNavItem.HOME
+                rootBottomItem = BottomNavItem.HOME
             )
         )
     }

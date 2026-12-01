@@ -317,8 +317,6 @@ internal fun HomeScreen(
     val popularSubCategory by viewModel.popularSubCategory.collectAsStateWithLifecycle()
     val user by viewModel.user.collectAsStateWithLifecycle()
     val refreshNewItemsCount by viewModel.refreshNewItemsCount.collectAsStateWithLifecycle()
-    val hasPendingStartupRecommendations by viewModel.hasPendingStartupRecommendations
-        .collectAsStateWithLifecycle(initialValue = false)
     val refreshNewItemsKey by viewModel.refreshNewItemsKey.collectAsStateWithLifecycle()
     val recommendOldContentAnchorBvid by viewModel.recommendOldContentAnchorBvid.collectAsStateWithLifecycle()
     val recommendOldContentStartIndex by viewModel.recommendOldContentStartIndex.collectAsStateWithLifecycle()
@@ -380,7 +378,8 @@ internal fun HomeScreen(
     val latestHomeScrollCategory by rememberUpdatedState(currentCategory)
     val latestHomeScrollPopularSubCategory by rememberUpdatedState(popularSubCategory)
 
-    // 顶部标签顺序和可见项交给设置页控制；默认仍是六项。
+    val windowSizeClass = com.android.purebilibili.core.util.LocalWindowSizeClass.current
+    // 顶部标签顺序和可见项交给设置页控制，展示数量按当前窗口宽度决定。
     // [Refactor] Hoist PagerState to be available for both Content and Header
     // 确保 pagerState 在所有作用域均可见，以便传给 HomeHeader
     val subscriptionRevision by com.android.purebilibili.core.plugin.feed.SubscriptionFeedStore.revision
@@ -402,14 +401,12 @@ internal fun HomeScreen(
             isPluginPersistedEnabled = isSubscriptionPluginPersistedEnabled,
         )
     }
-    val topTabEntries = remember(homeTopTabSettings, subscriptionFeedsEnabled) {
-        ensureSubscriptionHomeTab(
-            entries = resolveHomeTopTabEntries(
-                customOrderIds = homeTopTabSettings.orderIds,
-                visibleIds = homeTopTabSettings.visibleIds
-            ),
-            feedsEnabled = subscriptionFeedsEnabled,
+    val topTabEntries = remember(homeTopTabSettings, subscriptionFeedsEnabled, windowSizeClass.widthSizeClass) {
+        resolveHomeTopTabsForWindow(
+            customOrderIds = homeTopTabSettings.orderIds,
             visibleIds = homeTopTabSettings.visibleIds,
+            subscriptionsEnabled = subscriptionFeedsEnabled,
+            widthClass = windowSizeClass.widthSizeClass,
         )
     }
     val resources = context.resources
@@ -977,7 +974,6 @@ internal fun HomeScreen(
 
     //  📐 [平板适配] 根据屏幕尺寸和展示模式动态设置网格列数
     // 故事卡片(1)和沉浸模式(2)需要单列全宽，网格(0)使用双列
-    val windowSizeClass = com.android.purebilibili.core.util.LocalWindowSizeClass.current
     val appWindowAdaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
     val deviceUiProfile = remember(windowSizeClass.widthSizeClass, appWindowAdaptiveInfo.posture) {
         resolveDeviceUiProfile(
@@ -1070,12 +1066,16 @@ internal fun HomeScreen(
 
     val tabletUseSidebar = appNavigationSettings.tabletUseSidebar
 
-    //  📐 [大屏适配] 平板导航模式：根据用户偏好决定
-    // 仅在 Expanded+ 且用户选择了侧边栏时使用侧边导航
+    val foldPosture = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.posture
     val useSideNavigation = com.android.purebilibili.core.util.shouldUseSidebarNavigationForLayout(
         windowSizeClass = windowSizeClass,
         tabletUseSidebar = tabletUseSidebar,
-        foldPosture = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.posture,
+        foldPosture = foldPosture,
+        dockPlacement = com.android.purebilibili.core.util.resolveDockPlacementForLayout(
+            windowSizeClass = windowSizeClass,
+            foldPosture = foldPosture,
+            requestedPlacement = appNavigationSettings.phoneDockPlacement,
+        ),
     )
     val canUseHomeDrawerContainer = com.android.purebilibili.core.util.shouldEnableHomeDrawer(
         useSideNavigation = useSideNavigation
@@ -2241,32 +2241,16 @@ internal fun HomeScreen(
                         }
                         val refreshPageScope = rememberCoroutineScope()
                         val activeRefreshGrid by rememberUpdatedState(pageGridState.takeIf { pageWork.runActiveWork })
-                        val refreshPage: (Boolean) -> Unit = { showNewCards ->
+                        val refreshPage: () -> Unit = {
                             recoverHomeInteractionGates()
                             viewModel.refresh(category, popularSubCategory) { newKeys ->
                                 if (refreshPageScope.isActive && activeRefreshGrid === pageGridState &&
-                                    (showNewCards || !pageGridState.canScrollBackward) &&
+                                    !pageGridState.canScrollBackward &&
                                     !pageGridState.isScrollInProgress
                                 ) {
                                     pageGridState.keepTopOnNextLayout()
                                 }
                                 refreshedCardKeys.tryEmit(newKeys)
-                            }
-                        }
-                        if (category == HomeCategory.RECOMMEND && hasPendingStartupRecommendations) {
-                            var prompted by rememberSaveable { mutableStateOf(false) }
-                            val canPrompt = pageWork.runActiveWork && homeVisualWorkActive &&
-                                !categoryState.isLoading && !isRefreshing
-                            val latestRefreshPage by rememberUpdatedState(refreshPage)
-                            LaunchedEffect(canPrompt) {
-                                if (!canPrompt || prompted) return@LaunchedEffect
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "有新推荐",
-                                    actionLabel = "查看",
-                                    duration = SnackbarDuration.Short,
-                                )
-                                prompted = true
-                                if (result == SnackbarResult.ActionPerformed) latestRefreshPage(true)
                             }
                         }
 
@@ -2276,7 +2260,7 @@ internal fun HomeScreen(
                         // 指示器 inset 跟随可见顶栏（含收起偏移与 tab 收起动画），内容间距保持不变。
                         HomeFeedPullToRefreshBox(
                             isRefreshing = isRefreshing && currentCategory == category,
-                            onRefresh = { refreshPage(false) },
+                            onRefresh = refreshPage,
                             state = pullRefreshState,
                             indicatorTopInset = embeddedPageTopPadding,
                             modifier = Modifier
@@ -2377,10 +2361,10 @@ internal fun HomeScreen(
                               // 骨架不再自建独立的 LazyVerticalStaggeredGrid：它与内容网格不是同一个
                               // LazyLayout 实例，切换时整屏重建、滚动锚点丢失。改为把骨架 item 交给内容
                               // 网格（同一个 gridState），由它在原地铺占位卡。
-                              val showInitialSkeleton = category != HomeCategory.POPULAR &&
-                                  categoryState.isLoading &&
-                                  categoryState.videos.isEmpty() &&
-                                  categoryState.liveRooms.isEmpty()
+                              val showInitialSkeleton = shouldShowHomeInitialSkeleton(
+                                  category = category,
+                                  categoryState = categoryState,
+                              )
                               // [性能优化] 脉冲 state 只包进 provider,值在骨架卡 draw 阶段读取,
                               // 骨架期间屏幕级组合作用域不再逐帧失效;非骨架期不启动无限动画。
                               val skeletonPulseState = if (showInitialSkeleton) {

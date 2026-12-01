@@ -5,6 +5,9 @@
     <string name="external_link_unavailable">Couldn’t open this link</string>
     <string name="history_activity_stats">Reading and Viewing Stats</string>
     <string name="app_name">BiliPai</string>
+    <string name="navigation_dock_placement_title">Navigation bar position</string>
+    <string name="navigation_dock_placement_summary">Place the navigation bar at the bottom, left, or right on phones and tablets</string>
+    <string name="navigation_dock_placement_overrides_sidebar">The floating navigation bar takes priority when the left or right position is active</string>
 
     <string name="common_back">Back</string>
     <string name="keyboard_shortcut_group_app">App shortcuts</string>
@@ -46,6 +49,10 @@
     <string name="common_retry">Retry</string>
     <string name="common_delete">Delete</string>
     <string name="common_clear">Clear</string>
+    <string name="vertical_dock_expand">Expand navigation</string>
+    <string name="vertical_dock_collapse">Collapse navigation</string>
+    <string name="search_history_clear_title">Clear search history?</string>
+    <string name="search_history_clear_message">This will delete your entire search history.</string>
     <string name="common_search">Search</string>
     <string name="common_save">Save</string>
     <string name="common_cancel">Cancel</string>
@@ -56,6 +63,9 @@
     <string name="animation_effects_title">Motion &amp; Feedback</string>
     <string name="icon_settings_title">App Icon</string>
     <string name="bottom_bar_management_title">Navigation</string>
+    <string name="home_top_tabs_enabled">Enabled tabs</string>
+    <string name="home_top_tabs_compact_limit">Choose and reorder your top tabs. Narrow windows show the first %1$d enabled tabs. The rest appear in wider windows.</string>
+    <string name="home_top_tabs_wide_description">Enable and reorder any available top tabs. Swipe horizontally to see the rest when they do not fit.</string>
     <string name="permission_management_title">Permissions</string>
     <string name="plugins_center_title">Plugins (Beta)</string>
     <string name="open_source_licenses_title">Open Source Licenses</string>

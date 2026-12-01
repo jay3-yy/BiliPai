@@ -11,3 +11,17 @@ internal fun resolveHomeSkeletonCoverShape(cornerRadius: Dp): Shape {
 internal fun resolveHomeSkeletonInfoShape(cornerRadius: Dp): Shape {
     return AppShapes.bottomRounded(cornerRadius)
 }
+
+/**
+ * Show the initial skeleton not only while `isLoading == true`, but also in the cold-start /
+ * tab-switch window before `activateHomeFeed` -> `fetchData` sets `isLoading = true`.
+ */
+internal fun shouldShowHomeInitialSkeleton(
+    category: HomeCategory,
+    categoryState: CategoryContent,
+): Boolean =
+    category != HomeCategory.POPULAR &&
+        category != HomeCategory.LIVE &&
+        categoryState.videos.isEmpty() &&
+        categoryState.liveRooms.isEmpty() &&
+        categoryState.error == null

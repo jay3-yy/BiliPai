@@ -1,0 +1,1274 @@
+package com.android.purebilibili.feature.home.components
+
+import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.LocalContentColor as M3LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.zIndex
+import com.android.purebilibili.R
+import com.android.purebilibili.core.plugin.skin.rememberSkinRegionLuminance
+import com.android.purebilibili.core.store.HomeSettings
+import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
+import com.android.purebilibili.core.ui.AppActionHaptics
+import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.AppHapticScene
+import com.android.purebilibili.core.ui.AppShapes
+import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
+import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
+import com.android.purebilibili.core.ui.LocalNavigationBackHandler
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
+import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
+import com.android.purebilibili.core.ui.adaptive.MotionTier
+import com.android.purebilibili.core.ui.animation.LiquidIndicatorMotion
+import com.android.purebilibili.core.ui.animation.liquidWobbleEdgeTranslationPx
+import com.android.purebilibili.core.ui.animation.liquidWobbleScaleX
+import com.android.purebilibili.core.ui.animation.liquidWobbleScaleY
+import com.android.purebilibili.core.ui.animation.rememberLiquidIndicatorWobble
+import com.android.purebilibili.core.ui.animation.resolveLiquidIndicatorRecoilStretch
+import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
+import com.android.purebilibili.core.ui.blur.currentUnifiedBlurIntensity
+import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
+import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppSurface
+import com.android.purebilibili.core.ui.motion.AppMotionEasing
+import com.android.purebilibili.core.ui.motion.AppMotionTokens
+import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
+import com.android.purebilibili.core.ui.rememberDecorativeAnimationGate
+import com.android.purebilibili.core.util.HapticType
+import com.android.purebilibili.core.util.rememberHapticFeedback
+import com.android.purebilibili.feature.audio.screen.AUDIO_NOW_PLAYING_PRESENCE_ENTER_SLIDE_DP
+import com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingBarHeightDp
+import com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingPresenceAlpha
+import com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress
+import com.android.purebilibili.feature.home.LocalHomeScrollOffset
+import com.android.purebilibili.feature.home.components.liquid.rememberCombinedBackdrop
+import com.android.purebilibili.feature.home.components.miuix.DampedDragAnimation
+import com.android.purebilibili.feature.home.components.miuix.DampedDragTrackingMode
+import dev.chrisbanes.haze.HazeState
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
+import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixLocalContentColor
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Search
+
+
+internal val VerticalPhoneDockEdgePadding = 8.dp
+
+internal fun resolveVerticalPhoneDockWidth(labelMode: Int): Dp =
+    if (shouldShowBottomBarText(normalizeBottomBarLabelMode(labelMode))) 64.dp else 56.dp
+
+internal data class VerticalPhoneDockSpace(val placement: PhoneDockPlacement, val width: Dp)
+
+internal val LocalVerticalPhoneDockSpace = staticCompositionLocalOf<VerticalPhoneDockSpace?> { null }
+
+@Composable
+internal fun verticalPhoneDockProtectedEdges(): WindowInsets =
+    WindowInsets.safeDrawing.union(WindowInsets.systemGestures)
+        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+
+@Composable
+internal fun VerticalPhoneDock(
+    placement: PhoneDockPlacement,
+    currentItem: BottomNavItem,
+    onItemClick: (BottomNavItem) -> Unit,
+    onSearchClick: () -> Unit,
+    visibleItems: List<BottomNavItem>,
+    itemLabels: Map<String, String>,
+    itemColorIndices: Map<String, Int>,
+    dynamicUnreadCount: Int,
+    homeSettings: HomeSettings,
+    labelMode: Int,
+    iconStyle: SharedFloatingBottomBarIconStyle,
+    sharedLiquidGlassEnabled: Boolean,
+    uiSkinDecoration: BottomBarUiSkinDecoration?,
+    isSearchSelected: Boolean,
+    interactive: Boolean,
+    isTopLevelDestination: Boolean,
+    nowPlayingContent: LinkedDockNowPlayingSlot?,
+    animateNowPlayingPresence: Boolean,
+    collapseLinkedDock: Boolean = false,
+    linkedDockPhase: LinkedDockPhase? = null,
+    onLinkedDockPhaseChange: ((LinkedDockPhase) -> Unit)? = null,
+    indicatorPositionProvider: (() -> Float)? = null,
+    isPagerScrollInProgressProvider: () -> Boolean = { false },
+    isPagerDraggingProvider: (() -> Boolean)? = null,
+    pagerTargetPositionProvider: (() -> Float)? = null,
+    isPagerNavigatingProvider: (() -> Boolean)? = null,
+    motionTier: MotionTier = MotionTier.Normal,
+    forceLowBlurBudget: Boolean = false,
+    backdrop: Backdrop?,
+    hazeState: HazeState?,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    val hasAudio = nowPlayingContent != null
+
+    LaunchedEffect(collapseLinkedDock) {
+        if (collapseLinkedDock) {
+            expanded = false
+        }
+    }
+    LaunchedEffect(hasAudio, expanded) {
+        if (hasAudio) {
+            onLinkedDockPhaseChange?.invoke(
+                if (expanded) LinkedDockPhase.Expanded else LinkedDockPhase.Playback
+            )
+        }
+    }
+
+    LocalNavigationBackHandler(enabled = interactive && isTopLevelDestination && expanded) {
+        expanded = false
+    }
+
+    val scroll = LocalHomeScrollOffset.current
+    val scrolling = LocalHomeFeedScrollInProgress.current
+    val scrollThreshold = with(LocalDensity.current) { 24.dp.toPx() }
+    LaunchedEffect(
+        interactive,
+        isTopLevelDestination,
+        hasAudio,
+        currentItem,
+        scroll,
+        scrolling,
+        scrollThreshold,
+        homeSettings.bottomBarScrollCompactEnabled,
+        homeSettings.linkedDockMergeOnScrollEnabled,
+    ) {
+        if (!interactive || !isTopLevelDestination) return@LaunchedEffect
+        collectLinkedDockScroll(offset = scroll, scrolling = scrolling, enabled = { true }) { _, _, accumulated ->
+            val nextExpanded = if (hasAudio) {
+                resolveLinkedDockScrollPhase(
+                    accumulatedPx = accumulated,
+                    thresholdPx = scrollThreshold,
+                    hasAudio = true,
+                    searchEnabled = false,
+                    mergeOnScrollDownEnabled = homeSettings.linkedDockMergeOnScrollEnabled,
+                )?.let { it == LinkedDockPhase.Expanded }
+            } else if (homeSettings.bottomBarScrollCompactEnabled) {
+                resolveScrollCompactIntent(accumulated, scrollThreshold)?.not()
+            } else {
+                null
+            }
+            if (nextExpanded != null) expanded = nextExpanded
+            nextExpanded != null
+        }
+    }
+
+    val normalizedLabelMode = normalizeBottomBarLabelMode(labelMode)
+    val showIcon = shouldShowBottomBarIcon(normalizedLabelMode)
+    val showText = shouldShowBottomBarText(normalizedLabelMode)
+    val dockWidth = resolveVerticalPhoneDockWidth(labelMode)
+    val compactAudioSize = resolveAudioNowPlayingBarHeightDp(1f, 1f).dp
+    val anchorSize = if (hasAudio) compactAudioSize else 52.dp
+    val compactAudioWidth = compactAudioSize
+    val openAudioGap = 12.dp
+
+    val onLeft = placement == PhoneDockPlacement.Left
+    val edgeAlignment = if (onLeft) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
+    val reducedMotion = LocalSystemReduceMotion.current
+    val visualWorkAllowed = LocalVisualWorkAllowed.current
+    val animate = visualWorkAllowed && !reducedMotion && LocalComponentMotionEnabled.current
+
+    val blurEnabled = hazeState != null
+    val glassEnabled = resolveAndroidNativeBottomBarGlassEnabled(
+        liquidGlassEnabled = sharedLiquidGlassEnabled,
+        blurEnabled = blurEnabled,
+    )
+    val allowBackdrop = visualWorkAllowed &&
+        LocalChromeBackdropRecordingAllowed.current &&
+        !isLowBlurBudgetForced() &&
+        !forceLowBlurBudget
+    val effectiveGlassEnabled = shouldRenderBottomBarLiquidGlassEffects(
+        glassEnabled = glassEnabled,
+        forceLowBlurBudget = forceLowBlurBudget,
+    ) && allowBackdrop
+    val glassBackdrop = backdrop.takeIf { effectiveGlassEnabled }
+    val blurActive = !effectiveGlassEnabled && allowBackdrop && blurEnabled
+
+    val isDarkTheme = resolveBottomBarDarkTheme(
+        if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+            AppSurfaceTokens.background()
+        } else {
+            AppSurfaceTokens.chromeBackground()
+        }
+    )
+    val liquidGlassTuning = remember(
+        homeSettings.liquidGlassProgress,
+        homeSettings.liquidGlassAdvancedSettings,
+        homeSettings.liquidGlassReadabilityMode,
+    ) {
+        resolveLiquidGlassTuning(
+            homeSettings.liquidGlassProgress,
+            homeSettings.liquidGlassAdvancedSettings,
+            homeSettings.liquidGlassReadabilityMode,
+        )
+    }
+    val tuning = resolveAndroidNativeBottomBarTuning(
+        blurEnabled = glassBackdrop != null || blurActive,
+        darkTheme = isDarkTheme,
+    )
+    val blurIntensity = currentUnifiedBlurIntensity()
+    val baseSurfaceColor = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+        AppSurfaceTokens.surfaceContainer()
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val rawContainerColor = resolveAndroidNativeFloatingBottomBarContainerColor(
+        surfaceColor = baseSurfaceColor,
+        tuning = tuning,
+        glassEnabled = glassBackdrop != null,
+        blurEnabled = blurActive,
+        blurIntensity = blurIntensity,
+        liquidGlassPreset = homeSettings.bottomBarLiquidGlassPreset,
+        liquidGlassTuning = liquidGlassTuning,
+        globalWallpaperVisible = LocalGlobalWallpaperBackdropVisible.current,
+    )
+    val biliPaiContainerColor = resolveBiliPaiBottomBarShellColor(
+        containerColor = rawContainerColor,
+        liquidGlassEnabled = glassBackdrop != null,
+        darkTheme = isDarkTheme,
+        liquidGlassTuning = liquidGlassTuning,
+    )
+    val floatingMode = when {
+        glassBackdrop != null -> FloatingBottomBarMode.LiquidGlass
+        blurActive && backdrop != null -> FloatingBottomBarMode.Blur
+        else -> FloatingBottomBarMode.None
+    }
+    val containerColor = resolveBiliPaiFloatingContainerColor(
+        defaultColor = biliPaiContainerColor,
+        usePlainMiuixFloatingBar = shouldUsePlainMiuixFloatingBar(
+            glassEnabled = glassBackdrop != null,
+            blurEnabled = blurActive,
+        ),
+        mode = floatingMode,
+        hasUiSkinDecoration = uiSkinDecoration != null,
+    )
+
+    val shellShape: Shape = if (
+        glassBackdrop != null ||
+        iconStyle == SharedFloatingBottomBarIconStyle.MIUIX ||
+        !expanded
+    ) {
+        CircleShape
+    } else {
+        AppShapes.container(ContainerLevel.Floating)
+    }
+
+    val selection = rememberFloatingBottomBarSelectionColors(
+        glassEnabled = glassBackdrop != null,
+        iconStyle = iconStyle,
+        hasSkinDecoration = uiSkinDecoration != null,
+    )
+    val sampledTailLum by rememberSkinRegionLuminance(
+        filePath = uiSkinDecoration?.bottomTrimImagePath,
+        topFraction = 0.35f,
+        bottomFraction = 1f,
+    )
+    val skinContentColors = resolveBottomBarSkinContentColors(
+        selectedColor = uiSkinDecoration?.bottomSelectedTint
+            ?.takeUnless { it == Color.Unspecified }
+            ?: selection.selectedContent,
+        unselectedColor = uiSkinDecoration?.bottomUnselectedTint
+            ?.takeUnless { it == Color.Unspecified }
+            ?: selection.unselectedContent,
+        skinTrimTint = resolveEffectiveSkinBackdropReferenceColor(
+            skinTrimTint = uiSkinDecoration?.bottomTrimTint,
+            sampledTailLuminance = sampledTailLum,
+        ),
+    )
+    val readableContentColor = AppContentColors.primaryText()
+    val selectedColor = skinContentColors.selectedColor
+    val unselectedColor = if (uiSkinDecoration != null) {
+        skinContentColors.unselectedColor
+    } else {
+        lerpColor(
+            skinContentColors.unselectedColor,
+            readableContentColor,
+            if (selection.themedMiuixSelection) 0f else liquidGlassTuning.contentReadabilityBoost,
+        ).copy(alpha = 1f)
+    }
+
+    val isMiuixMotion = iconStyle == SharedFloatingBottomBarIconStyle.MIUIX
+    val expandCollapseSpec = if (isMiuixMotion) {
+        AppMotionTokens.folmeDialogSpring<Float>()
+    } else {
+        AppMotionTokens.emphasizedSpec<Float>()
+    }
+    val shrinkCollapseSpec = if (isMiuixMotion) {
+        AppMotionTokens.folmeSpringSpec<Float>(damping = 0.96f, response = 0.28f)
+    } else {
+        AppMotionTokens.expressiveSpec<Float>()
+    }
+    val expandBoundsSpec = if (isMiuixMotion) {
+        AppMotionTokens.folmeDialogSpring<IntSize>()
+    } else {
+        AppMotionTokens.emphasizedSpec<IntSize>()
+    }
+    val shrinkBoundsSpec = if (isMiuixMotion) {
+        AppMotionTokens.folmeSpringSpec<IntSize>(damping = 0.96f, response = 0.28f)
+    } else {
+        AppMotionTokens.expressiveSpec<IntSize>()
+    }
+    val collapse = animateFloatAsState(
+        targetValue = if (expanded) 0f else 1f,
+        animationSpec = when {
+            !animate -> snap()
+            expanded -> expandCollapseSpec
+            else -> shrinkCollapseSpec
+        },
+        label = "vertical-dock-collapse",
+    )
+    val playbackPresence = rememberLinkedDockPlaybackPresence(
+        content = nowPlayingContent,
+        animatePresence = animateNowPlayingPresence && visualWorkAllowed,
+        reduceMotion = !animate,
+    )
+    val audioPresence = playbackPresence.progress
+    val audioContent = playbackPresence.content
+    val audioCollapseProgress = remember(collapse) {
+        { collapse.value.coerceIn(0f, 1f) }
+    }
+    val layoutStable by remember(collapse, expanded) {
+        derivedStateOf { collapse.value == if (expanded) 0f else 1f }
+    }
+    val closedAudioGap = 8.dp
+    val protectedEdges = verticalPhoneDockProtectedEdges()
+    val haptic = rememberHapticFeedback(AppHapticScene.NAVIGATION)
+    val expandLabel = stringResource(R.string.vertical_dock_expand)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(protectedEdges)
+            .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))
+            .padding(start = VerticalPhoneDockEdgePadding, top = 8.dp, end = VerticalPhoneDockEdgePadding, bottom = 52.dp),
+    ) {
+        val audioWidth = (maxWidth - dockWidth - openAudioGap).coerceIn(compactAudioWidth, 420.dp)
+        val entriesMaxHeight = maxHeight.coerceAtLeast(0.dp)
+        val direction = if (onLeft) 1 else -1
+
+        Box(
+            modifier = Modifier
+                .align(edgeAlignment)
+                .layout { measurable, constraints ->
+                    val currentWidthPx = lerp(dockWidth, anchorSize, collapse.value).roundToPx()
+                    val placeable = measurable.measure(
+                        constraints.copy(minWidth = currentWidthPx, maxWidth = currentWidthPx)
+                    )
+                    layout(currentWidthPx, placeable.height) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }
+        ) {
+            val background = Modifier.matchParentSize()
+            when {
+                glassBackdrop != null -> Box(
+                    background.biliPaiFloatingDockShell(
+                        backdrop = glassBackdrop,
+                        containerColor = containerColor,
+                        pressProgress = 0f,
+                        shape = shellShape,
+                        liquidGlassTuning = liquidGlassTuning,
+                        readabilitySurfaceColor = AppSurfaceTokens.background(),
+                    )
+                )
+                blurActive && hazeState != null -> Box(
+                    background.biliPaiFloatingDockShell(
+                        backdrop = null,
+                        containerColor = containerColor,
+                        pressProgress = 0f,
+                        shape = shellShape,
+                        enabled = false,
+                        blurEnabled = true,
+                        hazeState = hazeState,
+                        motionTier = motionTier,
+                        forceLowBlurBudget = forceLowBlurBudget,
+                    )
+                )
+                else -> AppSurface(
+                    modifier = background,
+                    shape = shellShape,
+                    color = containerColor,
+                    shadowElevation = 3.dp,
+                ) {}
+            }
+            if (uiSkinDecoration != null) {
+                BottomBarSkinDecorativeTrim(
+                    decoration = uiSkinDecoration,
+                    modifier = Modifier.matchParentSize(),
+                    clipShape = shellShape,
+                    isFloating = true,
+                    liquidGlassEnabled = glassBackdrop != null,
+                    blurEnabled = blurActive,
+                )
+            }
+
+            Box(contentAlignment = Alignment.BottomCenter) {
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = if (animate) {
+                        expandVertically(
+                            animationSpec = expandBoundsSpec,
+                            expandFrom = Alignment.Bottom,
+                        ) + fadeIn(
+                            animationSpec = tween(
+                                durationMillis = 160,
+                                delayMillis = 45,
+                                easing = AppMotionEasing.EmphasizedEnter,
+                            )
+                        )
+                    } else {
+                        EnterTransition.None
+                    },
+                    exit = if (animate) {
+                        shrinkVertically(
+                            animationSpec = shrinkBoundsSpec,
+                            shrinkTowards = Alignment.Bottom,
+                        ) + fadeOut(
+                            animationSpec = tween(
+                                durationMillis = 100,
+                                easing = AppMotionEasing.EmphasizedExit,
+                            )
+                        )
+                    } else {
+                        ExitTransition.None
+                    },
+                ) {
+                    VerticalDockEntries(
+                        items = visibleItems,
+                        currentItem = currentItem,
+                        itemLabels = itemLabels,
+                        itemColorIndices = itemColorIndices,
+                        dynamicUnreadCount = dynamicUnreadCount,
+                        dockWidth = dockWidth,
+                        showIcon = showIcon,
+                        showText = showText,
+                        iconStyle = iconStyle,
+                        iconCrossScaleEnabled = homeSettings.navigationIconCrossScaleEnabled,
+                        uiSkinDecoration = uiSkinDecoration,
+                        skinContentColors = skinContentColors,
+                        selectedColor = selectedColor,
+                        unselectedColor = unselectedColor,
+                        containerColor = containerColor,
+                        shellShape = shellShape,
+                        selectionIndicatorColor = selection.indicatorSurface ?: Color.Transparent,
+                        showSearch = homeSettings.isBottomBarSearchEnabled,
+                        isSearchSelected = isSearchSelected,
+                        interactive = interactive && expanded,
+                        darkTheme = isDarkTheme,
+                        glassEnabled = glassEnabled,
+                        glassBackdrop = glassBackdrop,
+                        liquidGlassTuning = liquidGlassTuning,
+                        animate = animate,
+                        maxHeight = entriesMaxHeight,
+                        haptic = haptic,
+                        indicatorPositionProvider = indicatorPositionProvider,
+                        isPagerScrollInProgressProvider = isPagerScrollInProgressProvider,
+                        isPagerDraggingProvider = isPagerDraggingProvider,
+                        pagerTargetPositionProvider = pagerTargetPositionProvider,
+                        isPagerNavigatingProvider = isPagerNavigatingProvider,
+                        onItemClick = {
+                            expanded = false
+                            onItemClick(it)
+                        },
+                        onItemDragSelect = onItemClick,
+                        onSearchClick = {
+                            expanded = false
+                            onSearchClick()
+                        },
+                    )
+                }
+                AnimatedVisibility(
+                    visible = !expanded,
+                    enter = if (animate) {
+                        fadeIn(
+                            animationSpec = tween(
+                                durationMillis = 150,
+                                delayMillis = 80,
+                                easing = AppMotionEasing.EmphasizedEnter,
+                            )
+                        )
+                    } else {
+                        EnterTransition.None
+                    },
+                    exit = if (animate) {
+                        fadeOut(
+                            animationSpec = tween(
+                                durationMillis = 90,
+                                easing = AppMotionEasing.EmphasizedExit,
+                            )
+                        )
+                    } else {
+                        ExitTransition.None
+                    },
+                ) {
+                    VerticalDockAnchorButton(
+                        modifier = Modifier.size(anchorSize),
+                        currentItem = currentItem,
+                        visibleItems = visibleItems,
+                        isSearchSelected = isSearchSelected,
+                        dynamicUnreadCount = dynamicUnreadCount,
+                        itemColorIndices = itemColorIndices,
+                        iconStyle = iconStyle,
+                        uiSkinDecoration = uiSkinDecoration,
+                        selectedColor = selectedColor,
+                        description = expandLabel,
+                        shape = CircleShape,
+                        enabled = interactive,
+                        onClick = {
+                            performMaterialBottomBarTap(haptic = haptic) {
+                                expanded = true
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        if (audioContent != null) {
+            val compactClickAction: (() -> Unit)? = if (!expanded) {
+                {
+                    haptic(HapticType.LIGHT)
+                    expanded = true
+                }
+            } else {
+                null
+            }
+            Box(
+                modifier = Modifier
+                    .align(edgeAlignment)
+                    .absoluteOffset {
+                        val currentDockWidth = lerp(dockWidth, anchorSize, collapse.value)
+                        val gap = lerp(openAudioGap, closedAudioGap, audioCollapseProgress())
+                        IntOffset(direction * (currentDockWidth + gap).roundToPx(), 0)
+                    }
+                    .graphicsLayer {
+                        alpha = resolveAudioNowPlayingPresenceAlpha(audioPresence.value)
+                        translationY = if (playbackPresence.entering.value) {
+                            (1f - audioPresence.value) *
+                                AUDIO_NOW_PLAYING_PRESENCE_ENTER_SLIDE_DP.dp.toPx()
+                        } else {
+                            0f
+                        }
+                    }
+                    .then(if (hasAudio) Modifier else Modifier.clearAndSetSemantics {})
+                    .height(anchorSize)
+                    .layout { measurable, constraints ->
+                        val progress = audioCollapseProgress()
+                        val width = lerp(audioWidth, compactAudioWidth, progress).roundToPx()
+                        val height = resolveAudioNowPlayingBarHeightDp(progress, progress).dp.roundToPx()
+                        val bar = measurable.measure(Constraints.fixed(width, height))
+                        layout(width, constraints.maxHeight) {
+                            bar.place(0, (constraints.maxHeight - height) / 2)
+                        }
+                    },
+            ) {
+                audioContent(
+                    Modifier.fillMaxSize(),
+                    audioCollapseProgress,
+                    audioCollapseProgress,
+                    compactClickAction,
+                    layoutStable && !audioPresence.isRunning,
+                    interactive && hasAudio,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerticalDockAnchorButton(
+    modifier: Modifier,
+    currentItem: BottomNavItem,
+    visibleItems: List<BottomNavItem>,
+    isSearchSelected: Boolean,
+    dynamicUnreadCount: Int,
+    itemColorIndices: Map<String, Int>,
+    iconStyle: SharedFloatingBottomBarIconStyle,
+    uiSkinDecoration: BottomBarUiSkinDecoration?,
+    selectedColor: Color,
+    description: String,
+    shape: Shape,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val anchorTint = if (isSearchSelected) {
+        selectedColor
+    } else {
+        resolveBottomBarSelectedContentColor(
+            currentItem,
+            resolveBottomBarItemColorBinding(currentItem, itemColorIndices),
+            selectedColor,
+        )
+    }
+    val skinIconPath = if (!isSearchSelected) {
+        uiSkinDecoration?.iconPathFor(
+            currentItem,
+            selected = true,
+            visibleItems = visibleItems,
+        )
+    } else {
+        null
+    }
+
+    AppSurface(
+        modifier = modifier
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            },
+        shape = shape,
+        enabled = enabled,
+        color = Color.Transparent,
+        onClick = onClick,
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            BottomBarReminderBadgeAnchor(
+                item = if (isSearchSelected) null else currentItem,
+                unreadCount = dynamicUnreadCount,
+                floatingCompact = true,
+            ) {
+                when {
+                    skinIconPath != null -> BottomBarSkinIcon(
+                        iconPath = skinIconPath,
+                        contentDescription = null,
+                        selected = true,
+                        size = resolveBottomBarCompactSkinHomeIconSize(),
+                    )
+                    isSearchSelected -> AppIcon(
+                        imageVector = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+                            MiuixIcons.Search
+                        } else {
+                            Icons.Outlined.Search
+                        },
+                        contentDescription = null,
+                        tint = anchorTint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    else -> AppIcon(
+                        imageVector = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+                            resolveHomeNavigationBarIcon(currentItem, selected = true)
+                        } else {
+                            resolveMaterialBottomBarIcon(currentItem, selected = true)
+                        },
+                        contentDescription = null,
+                        tint = anchorTint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerticalDockEntries(
+    items: List<BottomNavItem>,
+    currentItem: BottomNavItem,
+    itemLabels: Map<String, String>,
+    itemColorIndices: Map<String, Int>,
+    dynamicUnreadCount: Int,
+    dockWidth: Dp,
+    showIcon: Boolean,
+    showText: Boolean,
+    iconStyle: SharedFloatingBottomBarIconStyle,
+    iconCrossScaleEnabled: Boolean,
+    uiSkinDecoration: BottomBarUiSkinDecoration?,
+    skinContentColors: BottomBarSkinContentColors,
+    selectedColor: Color,
+    unselectedColor: Color,
+    containerColor: Color,
+    shellShape: Shape,
+    selectionIndicatorColor: Color,
+    showSearch: Boolean,
+    isSearchSelected: Boolean,
+    interactive: Boolean,
+    darkTheme: Boolean,
+    glassEnabled: Boolean,
+    glassBackdrop: Backdrop?,
+    liquidGlassTuning: LiquidGlassTuning,
+    animate: Boolean,
+    maxHeight: Dp,
+    haptic: (HapticType) -> Unit,
+    indicatorPositionProvider: (() -> Float)?,
+    isPagerScrollInProgressProvider: () -> Boolean,
+    isPagerDraggingProvider: (() -> Boolean)?,
+    pagerTargetPositionProvider: (() -> Float)?,
+    isPagerNavigatingProvider: (() -> Boolean)?,
+    onItemClick: (BottomNavItem) -> Unit,
+    onItemDragSelect: (BottomNavItem) -> Unit,
+    onSearchClick: () -> Unit,
+) {
+    val indicatorWidth = dockWidth - 8.dp
+    // 保留图标和文字的横向采样范围，沿切页方向拉长胶囊和等高槽位。
+    val indicatorHeight = indicatorWidth + 12.dp
+    val itemHeight = indicatorHeight + 4.dp
+    val topPadding = 4.dp
+    val bottomPadding = 4.dp
+    val indicatorCornerRadiusDp = resolveFloatingDockIndicatorCornerRadiusDp(
+        shellThicknessDp = dockWidth.value,
+        indicatorThicknessDp = indicatorWidth.value,
+        indicatorSlotExtentDp = indicatorHeight.value,
+    )
+    val indicatorShape: Shape = if (glassBackdrop != null) {
+        CircleShape
+    } else {
+        RoundedCornerShape(indicatorCornerRadiusDp.dp)
+    }
+    val hasSkinArtwork = !uiSkinDecoration?.bottomTrimImagePath.isNullOrBlank()
+    val isLiquidGlassMode = glassBackdrop != null
+    val searchIndex = if (showSearch) items.size else -1
+    val entryCount = items.size + if (showSearch) 1 else 0
+    val selectedIndex = if (isSearchSelected) searchIndex else items.indexOf(currentItem)
+    val scrollState = rememberScrollState()
+    val needsScroll = itemHeight * entryCount + topPadding + bottomPadding > maxHeight
+    val scrollModifier = if (needsScroll) {
+        Modifier.heightIn(max = maxHeight).verticalScroll(scrollState)
+    } else {
+        Modifier
+    }
+
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val systemGestures = WindowInsets.systemGestures
+    val leftEdgeInsetPx = resolveFloatingDockDragEdgeInsetPx(
+        systemInsetPx = systemGestures.getLeft(density, layoutDirection).toFloat(),
+        fallbackPx = with(density) { 16.dp.toPx() },
+    )
+    val rightEdgeInsetPx = resolveFloatingDockDragEdgeInsetPx(
+        systemInsetPx = systemGestures.getRight(density, layoutDirection).toFloat(),
+        fallbackPx = with(density) { 16.dp.toPx() },
+    )
+    val screenWidthPx = LocalWindowInfo.current.containerSize.width.toFloat()
+    var entriesWindowLeftPx by remember { mutableFloatStateOf(0f) }
+
+    val slotHeightPx = with(density) { itemHeight.roundToPx().toFloat() }
+    val topPaddingPx = with(density) { topPadding.roundToPx() }
+    val touchSlopSlots = LocalViewConfiguration.current.touchSlop / slotHeightPx
+    val latestSelectedIndex by rememberUpdatedState(selectedIndex)
+    val onDragSelect by rememberUpdatedState(onItemDragSelect)
+    val openSearch by rememberUpdatedState(onSearchClick)
+    val scope = rememberCoroutineScope()
+    val latestHaptic by rememberUpdatedState(haptic)
+    val hapticsEnabled by rememberUpdatedState(LocalAppThemeConfig.current.hapticFeedbackEnabled)
+    val gestureHaptics = remember { LiquidDockHapticPolicy() }
+    val lastIndex = (entryCount - 1).coerceAtLeast(0)
+    val indicator = remember(scope, items, searchIndex, slotHeightPx, touchSlopSlots, glassEnabled, animate) {
+        DampedDragAnimation(
+            animationScope = scope,
+            initialValue = latestSelectedIndex.coerceAtLeast(0).toFloat(),
+            valueRange = 0f..lastIndex.toFloat(),
+            visibilityThreshold = 0.001f,
+            initialScale = 1f,
+            pressedScale = if (glassEnabled) FloatingBottomBarPressedScale else 52f / 56f,
+            trackingMode = DampedDragTrackingMode.DIRECT,
+            useMiuixIndicatorMotion = glassEnabled && animate,
+            animateGestureFeedback = animate,
+            canDrag = { localPos ->
+                shouldAcceptFloatingDockDragAtWindowX(
+                    windowX = entriesWindowLeftPx + localPos.x,
+                    screenWidthPx = screenWidthPx,
+                    leftInsetPx = leftEdgeInsetPx,
+                    rightInsetPx = rightEdgeInsetPx,
+                )
+            },
+            onDragStarted = {
+                if (glassEnabled) gestureHaptics.start(targetValue, entryCount, touchSlopSlots)
+            },
+            onDrag = { _, amount ->
+                val next = dragBySlotExtent(amount.y, slotHeightPx)
+                if (glassEnabled && gestureHaptics.update(next, SystemClock.uptimeMillis()) && hapticsEnabled) {
+                    latestHaptic(HapticType.GESTURE_STEP)
+                }
+            },
+            onDragStopped = {
+                val target = settleSelection()
+                val hadFeedback = gestureHaptics.finish()
+                if (target != latestSelectedIndex) {
+                    val select = {
+                        if (target == searchIndex) openSearch() else onDragSelect(items[target])
+                    }
+                    if (glassEnabled && hadFeedback) AppActionHaptics.runWithoutAdditionalFeedback(select)
+                    else select()
+                }
+            },
+            onDragCancelled = {
+                gestureHaptics.finish()
+                if (latestSelectedIndex >= 0) {
+                    val selected = latestSelectedIndex.toFloat()
+                    if (animate) animateToValue(selected, animatePress = false) else snapTo(selected)
+                }
+            },
+        )
+    }
+
+    val visualSelectedIndex by remember(indicator, selectedIndex) {
+        derivedStateOf {
+            if (indicator.isDragging) indicator.value.roundToInt().coerceIn(0, lastIndex) else selectedIndex
+        }
+    }
+    val indicatorDrag = if (interactive && selectedIndex >= 0 && entryCount > 1) {
+        indicator.verticalModifier
+    } else {
+        Modifier
+    }
+
+    LaunchedEffect(indicator, indicatorPositionProvider, searchIndex, lastIndex) {
+        val provider = indicatorPositionProvider ?: return@LaunchedEffect
+        snapshotFlow {
+            val activeMotion = isPagerScrollInProgressProvider() ||
+                isPagerDraggingProvider?.invoke() == true ||
+                isPagerNavigatingProvider?.invoke() == true
+            Triple(provider(), activeMotion, isSearchSelected)
+        }.collect { (pagerPos, activeMotion, searchSelected) ->
+            if (!indicator.isDragging && activeMotion && !searchSelected && selectedIndex >= 0) {
+                indicator.snapTo(pagerPos.coerceIn(0f, lastIndex.toFloat()))
+            }
+        }
+    }
+
+    LaunchedEffect(indicator, selectedIndex, needsScroll, topPaddingPx) {
+        if (selectedIndex < 0) return@LaunchedEffect
+        val pagerMoving = isPagerScrollInProgressProvider() ||
+            isPagerDraggingProvider?.invoke() == true ||
+            isPagerNavigatingProvider?.invoke() == true
+        val targetPos = pagerTargetPositionProvider?.invoke()
+            ?.takeIf { pagerMoving && !isSearchSelected }
+            ?.coerceIn(0f, lastIndex.toFloat())
+            ?: selectedIndex.toFloat()
+        if (!indicator.isDragging && indicator.targetValue != targetPos) {
+            if (animate) indicator.animateToValue(targetPos, animatePress = false)
+            else indicator.snapTo(targetPos)
+        }
+        if (needsScroll) {
+            val viewportSize = snapshotFlow { scrollState.viewportSize }.first { it > 0 }
+            val top = topPaddingPx + (selectedIndex * slotHeightPx).roundToInt()
+            val bottom = top + slotHeightPx.roundToInt()
+            val viewportEnd = scrollState.value + viewportSize
+            when {
+                top < scrollState.value -> scrollState.scrollTo(top)
+                bottom > viewportEnd -> scrollState.scrollTo(bottom - viewportSize)
+            }
+        }
+    }
+
+    val tabsBackdropSource = if (isLiquidGlassMode) {
+        rememberChromeBackdropSource(drawContentToScreen = false)
+    } else {
+        null
+    }
+    val combinedBackdrop = if (glassBackdrop != null && tabsBackdropSource != null) {
+        rememberCombinedBackdrop(
+            glassBackdrop,
+            tabsBackdropSource.backdrop,
+            includeFirst = { false },
+        )
+    } else {
+        glassBackdrop
+    }
+
+    val gravityGate = rememberDecorativeAnimationGate()
+    val pillHighlight = if (isLiquidGlassMode) {
+        rememberBiliPaiGravityHighlight(
+            extraDegrees = 90f,
+            width = resolveDockPillHighlightWidthDp(
+                indicatorWidthDp = indicatorHeight.value,
+                indicatorHeightDp = indicatorWidth.value,
+            ).dp,
+            active = combinedBackdrop != null && indicator.pressProgress > 0.001f && gravityGate.active,
+        )
+    } else {
+        null
+    }
+    val wobble = rememberLiquidIndicatorWobble(
+        enabled = animate && isLiquidGlassMode,
+        geometryKey = lastIndex,
+        canSettle = { !indicator.isDragging && !isPagerScrollInProgressProvider() },
+        selectionKey = { selectedIndex.takeIf { it >= 0 } },
+        interactionActive = { indicator.isDragging },
+        selectionMotionActive = {
+            indicator.isDragging ||
+                isPagerScrollInProgressProvider() ||
+                isPagerDraggingProvider?.invoke() == true ||
+                isPagerNavigatingProvider?.invoke() == true
+        },
+    ) { indicator.value }
+    val wobbleCanSettle = !indicator.isDragging && !isPagerScrollInProgressProvider()
+
+    @Composable
+    fun EntriesColumn(isCaptureLayer: Boolean) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            items.forEachIndexed { index, item ->
+                val label = resolveBottomNavItemLabel(item, itemLabels)
+                val routeSelected = selectedIndex == index
+                val skinIconPath = uiSkinDecoration?.iconPathFor(
+                    item,
+                    selected = routeSelected,
+                    visibleItems = items,
+                )
+                val effectiveSelected = if (skinIconPath != null) {
+                    routeSelected
+                } else {
+                    isCaptureLayer || (!isLiquidGlassMode && visualSelectedIndex == index)
+                }
+                val itemSelectedTint = resolveBottomBarSelectedContentColor(
+                    item,
+                    resolveBottomBarItemColorBinding(item, itemColorIndices),
+                    selectedColor,
+                )
+                val reminderBadgeText = formatBottomBarDynamicReminderBadge(
+                    if (shouldShowBottomBarDynamicReminderBadge(item, dynamicUnreadCount)) {
+                        dynamicUnreadCount
+                    } else {
+                        0
+                    }
+                )
+                val slotAlpha: () -> Float = {
+                    if (isCaptureLayer || !isLiquidGlassMode || skinIconPath != null) {
+                        1f
+                    } else {
+                        val coverage = (1f - abs(index.toFloat() - indicator.value)).coerceIn(0f, 1f)
+                        resolveFloatingDockBaseContentAlpha(isLiquidGlass = true, coverage = coverage)
+                    }
+                }
+                val slotScale: () -> Float = {
+                    val coverage = (1f - abs(index.toFloat() - indicator.value)).coerceIn(0f, 1f)
+                    resolveNavigationIconCrossScale(
+                        enabled = iconCrossScaleEnabled && skinIconPath == null,
+                        coverage = coverage,
+                    )
+                }
+                VerticalDockSlot(
+                    modifier = Modifier
+                        .height(itemHeight)
+                        .then(if (!isCaptureLayer && routeSelected) indicatorDrag else Modifier),
+                    description = label,
+                    hasLabel = showText,
+                    shape = indicatorShape,
+                    enabled = interactive && !isCaptureLayer,
+                    selected = routeSelected,
+                    isCaptureLayer = isCaptureLayer,
+                    selectedColor = itemSelectedTint,
+                    contentColor = if (isCaptureLayer) itemSelectedTint else unselectedColor,
+                    slotAlpha = slotAlpha,
+                    selectionScale = slotScale,
+                    onClick = { onItemClick(item) },
+                ) {
+                    SharedBottomBarTabVisual(
+                        item = item,
+                        label = label,
+                        selected = effectiveSelected,
+                        showIcon = showIcon,
+                        showText = showText,
+                        iconStyle = iconStyle,
+                        skinIconPath = skinIconPath,
+                        dynamicUnreadCount = dynamicUnreadCount,
+                        labelScrimColor = skinContentColors.labelScrimColor,
+                        labelScrimAlpha = skinContentColors.labelScrimAlpha,
+                        hasSkinArtwork = hasSkinArtwork,
+                        reminderBadgeText = reminderBadgeText,
+                    )
+                }
+            }
+            if (showSearch) {
+                val routeSelected = selectedIndex == searchIndex
+                val searchLabel = stringResource(R.string.common_search)
+                val searchIcon = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+                    MiuixIcons.Search
+                } else {
+                    Icons.Outlined.Search
+                }
+                val slotAlpha: () -> Float = {
+                    if (isCaptureLayer || !isLiquidGlassMode) {
+                        1f
+                    } else {
+                        val coverage = (1f - abs(searchIndex.toFloat() - indicator.value)).coerceIn(0f, 1f)
+                        resolveFloatingDockBaseContentAlpha(isLiquidGlass = true, coverage = coverage)
+                    }
+                }
+                val slotScale: () -> Float = {
+                    val coverage = (1f - abs(searchIndex.toFloat() - indicator.value)).coerceIn(0f, 1f)
+                    resolveNavigationIconCrossScale(
+                        enabled = iconCrossScaleEnabled,
+                        coverage = coverage,
+                    )
+                }
+                VerticalDockSlot(
+                    modifier = Modifier
+                        .height(itemHeight)
+                        .then(if (!isCaptureLayer && routeSelected) indicatorDrag else Modifier),
+                    description = searchLabel,
+                    hasLabel = showText,
+                    shape = indicatorShape,
+                    enabled = interactive && !isCaptureLayer,
+                    selected = routeSelected,
+                    isCaptureLayer = isCaptureLayer,
+                    selectedColor = selectedColor,
+                    contentColor = if (isCaptureLayer) selectedColor else unselectedColor,
+                    slotAlpha = slotAlpha,
+                    selectionScale = slotScale,
+                    onClick = onSearchClick,
+                ) {
+                    SharedBottomBarTabVisual(
+                        item = null,
+                        label = searchLabel,
+                        selected = isCaptureLayer || (!isLiquidGlassMode && visualSelectedIndex == searchIndex),
+                        showIcon = showIcon,
+                        showText = showText,
+                        iconStyle = iconStyle,
+                        skinIconPath = null,
+                        dynamicUnreadCount = 0,
+                        labelScrimColor = skinContentColors.labelScrimColor,
+                        labelScrimAlpha = skinContentColors.labelScrimAlpha,
+                        hasSkinArtwork = hasSkinArtwork,
+                        reminderBadgeText = null,
+                        customIcon = searchIcon,
+                    )
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = scrollModifier
+            .onGloballyPositioned { entriesWindowLeftPx = it.positionInWindow().x }
+            .padding(top = topPadding, bottom = bottomPadding)
+            .graphicsLayer { clip = false }
+            .then(gravityGate.modifier),
+    ) {
+        if (selectedIndex >= 0) {
+            val recoilStretch: () -> Float = {
+                resolveLiquidIndicatorRecoilStretch(wobble.value, wobbleCanSettle)
+            }
+            val indicatorLayout = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = (itemHeight - indicatorHeight) / 2)
+                .graphicsLayer {
+                    val edgeTranslation = if (wobble.enabled) {
+                        liquidWobbleEdgeTranslationPx(
+                            stretch = recoilStretch(),
+                            position = indicator.value,
+                            lastIndex = lastIndex,
+                            extentPx = (entryCount * slotHeightPx),
+                            edgeInsetPx = 4.dp.toPx(),
+                            baseScale = indicator.scaleX,
+                        )
+                    } else {
+                        0f
+                    }
+                    translationY = indicator.value * slotHeightPx + edgeTranslation
+                }
+                .size(indicatorWidth, indicatorHeight)
+                .zIndex(2f)
+            Box(
+                when {
+                    combinedBackdrop != null -> indicatorLayout.floatingDockIndicatorOptics(
+                        backdrop = combinedBackdrop,
+                        shape = indicatorShape,
+                        width = indicatorWidth,
+                        height = indicatorHeight,
+                        shellExtent = dockWidth,
+                        tuning = liquidGlassTuning,
+                        darkTheme = darkTheme,
+                        progressProvider = { indicator.pressProgress },
+                        scaleXProvider = {
+                            liquidWobbleScaleY(
+                                resolveFloatingDockIndicatorLayerScaleY(indicator.scaleY, indicator.velocity),
+                                recoilStretch(),
+                            )
+                        },
+                        scaleYProvider = {
+                            liquidWobbleScaleX(
+                                LiquidIndicatorMotion.scaleX(indicator.scaleX, indicator.velocity),
+                                recoilStretch(),
+                            )
+                        },
+                        highlightProvider = { pillHighlight?.value },
+                        highlightAlphaProvider = { indicator.pressProgress },
+                        vertical = true,
+                        gapOnlyDispersion = false,
+                    )
+                    glassEnabled -> indicatorLayout.clip(indicatorShape).drawBehind {
+                        drawHomeIndicatorSurface(progress = 0f, darkTheme = darkTheme)
+                    }
+                    else -> indicatorLayout.background(selectionIndicatorColor, indicatorShape)
+                }
+            )
+        }
+
+        EntriesColumn(isCaptureLayer = false)
+
+        if (tabsBackdropSource != null && glassBackdrop != null && selectedIndex >= 0) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics {}
+                    .then(tabsBackdropSource.modifier),
+            ) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .biliPaiFloatingDockCaptureSurface(
+                            backdrop = glassBackdrop,
+                            containerColor = containerColor,
+                            shape = shellShape,
+                            liquidGlassTuning = liquidGlassTuning,
+                        )
+                )
+                EntriesColumn(isCaptureLayer = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerticalDockSlot(
+    modifier: Modifier,
+    description: String,
+    hasLabel: Boolean,
+    shape: Shape,
+    enabled: Boolean,
+    selected: Boolean,
+    isCaptureLayer: Boolean,
+    selectedColor: Color,
+    contentColor: Color,
+    slotAlpha: () -> Float,
+    selectionScale: () -> Float,
+    onClick: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val clickModifier = if (isCaptureLayer) {
+        Modifier
+    } else {
+        Modifier
+            .clip(shape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = null,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .then(clickModifier)
+            .semantics {
+                if (!isCaptureLayer) {
+                    role = Role.Tab
+                    this.selected = selected
+                    if (!hasLabel) contentDescription = description
+                }
+            }
+            .graphicsLayer {
+                alpha = slotAlpha()
+                clip = false
+            },
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val columnScope = this
+        CompositionLocalProvider(
+            MiuixLocalContentColor provides contentColor,
+            M3LocalContentColor provides contentColor,
+            LocalFloatingBottomBarContentColor provides contentColor,
+            LocalFloatingBottomBarSelectedContentColor provides selectedColor,
+            LocalFloatingBottomBarItemSelectionScale provides selectionScale,
+            LocalFloatingBottomBarActiveContent provides isCaptureLayer,
+        ) {
+            content(columnScope)
+        }
+    }
+}

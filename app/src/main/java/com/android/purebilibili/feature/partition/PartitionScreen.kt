@@ -17,6 +17,15 @@ import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.feature.home.components.LiquidDockHapticPolicy
 import com.android.purebilibili.core.util.animateScrollToTop
+import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
+import com.android.purebilibili.core.ui.components.AppDropdownMenu
+import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
+import com.android.purebilibili.core.ui.components.AppGlassMenuAnchor
+import com.android.purebilibili.core.ui.components.AppOutlinedButton
+import com.android.purebilibili.core.ui.rememberAppChevronDownIcon
+import com.android.purebilibili.feature.home.components.LocalVerticalPhoneDockSpace
+import com.android.purebilibili.feature.home.components.VerticalPhoneDockEdgePadding
+import com.android.purebilibili.feature.home.components.verticalPhoneDockProtectedEdges
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.theme.LocalAppUiStyle
@@ -42,6 +51,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material.icons.Icons
@@ -592,14 +602,23 @@ fun PartitionContent(
         }
     }
     val layoutDirection = LocalLayoutDirection.current
-    val sideRailOnRight = homeSettings.partitionSideRailOnRight
+    val density = LocalDensity.current
+    val dockSpace = LocalVerticalPhoneDockSpace.current
+    val dockEdges = verticalPhoneDockProtectedEdges()
+    val dockOnLeft = dockSpace?.placement == PhoneDockPlacement.Left
+    val dockInset = if (dockSpace != null) {
+        val safeEdge = if (dockOnLeft) dockEdges.getLeft(density, layoutDirection)
+            else dockEdges.getRight(density, layoutDirection)
+        dockSpace.width + VerticalPhoneDockEdgePadding + 8.dp + with(density) { safeEdge.toDp() }
+    } else 0.dp
+    val sideRailOnRight = resolvePartitionRailOnRight(homeSettings.partitionSideRailOnRight, dockSpace?.placement)
     val leftPadding = contentPadding.calculateLeftPadding(layoutDirection)
     val rightPadding = contentPadding.calculateRightPadding(layoutDirection)
     val railOuterPadding = if (sideRailOnRight) rightPadding else leftPadding
     val topPadding = contentPadding.calculateTopPadding()
     val bottomPadding = contentPadding.calculateBottomPadding()
     // 给标签保留文字缩放空间，侧栏和内容间距在所有材质下使用同一布局。
-    val sideRailWidth = 56.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.35f) + railOuterPadding
+    val sideRailWidth = 56.dp * density.fontScale.coerceIn(1f, 1.35f) + railOuterPadding
     var sideRailVideoPushTargetPx by remember { mutableFloatStateOf(0f) }
     val sideRailVideoPushPx = animateFloatAsState(
         targetValue = sideRailVideoPushTargetPx,
@@ -619,12 +638,23 @@ fun PartitionContent(
         }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .globalWallpaperAwareBackground()
+            .absolutePadding(
+                left = if (dockOnLeft) dockInset else 0.dp,
+                right = if (dockOnLeft) 0.dp else dockInset,
+            )
+            .then(if (dockSpace != null) Modifier.clipToBounds() else Modifier)
             .responsiveContentWidth(maxWidth = 1000.dp)
     ) {
+        val videoOuterPadding = if (sideRailOnRight) leftPadding else rightPadding
+        val videoContentWidth = maxWidth - sideRailWidth - 4.dp - videoOuterPadding
+        val showCompactSelector = shouldShowCompactPartitionSelector(dockSpace?.placement, videoContentWidth)
+        LaunchedEffect(showCompactSelector) {
+            if (showCompactSelector) sideRailVideoPushTargetPx = 0f
+        }
         Layout(
             modifier = Modifier
                 .fillMaxSize()
@@ -638,65 +668,67 @@ fun PartitionContent(
                     }
                 ),
             content = {
-                PartitionSideRail(
-                    partitions = partitionTabs,
-                    selectedId = state.selectedPartition.id,
-                    labelMode = homeSettings.topTabLabelMode,
-                    iconFamily = topChromeIconFamily,
-                    modifier = Modifier
-                        .width(sideRailWidth)
-                        // 侧栏按当前顶栏的可见高度测量，收起后释放顶部空间；
-                        // 在测量阶段读取滚动状态，玻璃、MD3、Miuix 共用视口规则。
-                        .layout { measurable, constraints ->
-                            val top = sideRailTopPaddingProvider().roundToPx()
-                                .coerceIn(0, constraints.maxHeight)
-                            val rail = measurable.measure(constraints.offset(vertical = -top))
-                            layout(rail.width, rail.height + top) {
-                                rail.placeRelative(0, top)
-                            }
-                        }
-                        // 右侧玻璃 dock 可独立于视频列表占位，左侧保留底部浮钮的空间。
-                        .then(
-                            if (liquidGlassIndicatorEnabled) {
-                                Modifier.padding(
-                                    start = 4.dp,
-                                    end = 4.dp,
-                                    bottom = if (sideRailOnRight) rightGlassRailBottomPadding else bottomPadding,
-                                )
-                            } else Modifier
-                        )
-                        .zIndex(if (liquidGlassIndicatorEnabled) 1f else 0f),
-                    contentPadding = if (liquidGlassIndicatorEnabled) {
-                        PaddingValues(
-                            horizontal = ((railOuterPadding + 4.dp) / 2 - 4.dp).coerceAtLeast(4.dp),
-                            // 竖向首末项与左右边沿共用 dock 的比例内缩，避免固定 8dp 多留一层空白。
-                            vertical = com.android.purebilibili.feature.home.components
-                                .resolveFloatingDockRestIndicatorVerticalInsetDp(
-                                    (sideRailWidth - 8.dp).value,
-                                ).dp,
-                        )
-                    } else PaddingValues(
-                        start = if (sideRailOnRight) 4.dp else railOuterPadding,
-                        top = 8.dp,
-                        bottom = bottomPadding,
-                        end = if (sideRailOnRight) railOuterPadding else 4.dp
-                    ),
-                    liquidGlassIndicatorEnabled = liquidGlassIndicatorEnabled,
-                    liquidGlassPreset = homeSettings.bottomBarLiquidGlassPreset,
-                    liquidGlassTuning = liquidGlassTuning,
-                    onVideoListPushChanged = { sideRailVideoPushTargetPx = it },
-                    onPartitionSelected = viewModel::selectPartition
-                )
+                if (showCompactSelector) {
+                    CompactPartitionSelector(
+                        selected = state.selectedPartition,
+                        onSelected = viewModel::selectPartition,
+                        modifier = Modifier
+                            .partitionNavigationTopInset(sideRailTopPaddingProvider)
+                            .absolutePadding(left = leftPadding, right = rightPadding),
+                    )
+                } else {
+                    PartitionSideRail(
+                        partitions = partitionTabs,
+                        selectedId = state.selectedPartition.id,
+                        labelMode = homeSettings.topTabLabelMode,
+                        iconFamily = topChromeIconFamily,
+                        modifier = Modifier
+                            .width(sideRailWidth)
+                            .partitionNavigationTopInset(sideRailTopPaddingProvider)
+                            // 右侧玻璃 dock 可独立于视频列表占位，左侧保留底部浮钮的空间。
+                            .then(
+                                if (liquidGlassIndicatorEnabled) {
+                                    Modifier.padding(
+                                        start = 4.dp,
+                                        end = 4.dp,
+                                        bottom = if (sideRailOnRight) rightGlassRailBottomPadding else bottomPadding,
+                                    )
+                                } else Modifier
+                            )
+                            .zIndex(if (liquidGlassIndicatorEnabled) 1f else 0f),
+                        contentPadding = if (liquidGlassIndicatorEnabled) {
+                            PaddingValues(
+                                horizontal = ((railOuterPadding + 4.dp) / 2 - 4.dp).coerceAtLeast(4.dp),
+                                // 竖向首末项与左右边沿共用 dock 的比例内缩，避免固定 8dp 多留一层空白。
+                                vertical = com.android.purebilibili.feature.home.components
+                                    .resolveFloatingDockRestIndicatorVerticalInsetDp(
+                                        (sideRailWidth - 8.dp).value,
+                                    ).dp,
+                            )
+                        } else PaddingValues(
+                            start = if (sideRailOnRight) 4.dp else railOuterPadding,
+                            top = 8.dp,
+                            bottom = bottomPadding,
+                            end = if (sideRailOnRight) railOuterPadding else 4.dp
+                        ),
+                        liquidGlassIndicatorEnabled = liquidGlassIndicatorEnabled,
+                        liquidGlassPreset = homeSettings.bottomBarLiquidGlassPreset,
+                        liquidGlassTuning = liquidGlassTuning,
+                        onVideoListPushChanged = { sideRailVideoPushTargetPx = it },
+                        onPartitionSelected = viewModel::selectPartition
+                    )
+                }
 
                 // Match list content top (status/insets + 8dp) so indicator sits above first row.
-                val partitionRefreshIndicatorTopInset = topPadding + 8.dp
+                val partitionRefreshIndicatorTopInset = if (showCompactSelector) 8.dp else topPadding + 8.dp
                 AdaptivePullToRefreshBox(
                     isRefreshing = state.isRefreshing,
                     onRefresh = viewModel::refresh,
                     indicatorTopInset = partitionRefreshIndicatorTopInset,
                     modifier = Modifier
                         .graphicsLayer {
-                            translationX = sideRailVideoPushPx.value * if (sideRailOnRight) -1f else 1f
+                            translationX = if (showCompactSelector) 0f
+                                else sideRailVideoPushPx.value * if (sideRailOnRight) -1f else 1f
                         }
                 ) {
                     PartitionVideoList(
@@ -704,9 +736,9 @@ fun PartitionContent(
                         listState = activeListState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues.Absolute(
-                            left = if (sideRailOnRight) leftPadding else 4.dp,
+                            left = if (showCompactSelector || sideRailOnRight) leftPadding else 4.dp,
                             top = partitionRefreshIndicatorTopInset,
-                            right = if (sideRailOnRight) 4.dp else rightPadding,
+                            right = if (showCompactSelector || !sideRailOnRight) rightPadding else 4.dp,
                             bottom = bottomPadding
                         ),
                         onVideoClick = { video ->
@@ -717,15 +749,67 @@ fun PartitionContent(
                 }
             },
         ) { measurables, constraints ->
-            // 两种位置只改变摆放，保持侧栏与列表的组合身份及滚动状态。
-            // 所有材质共用正常测量，不查询内部懒列表的固有尺寸。
-            val rail = measurables[0].measure(constraints.copy(minWidth = 0))
-            val list = measurables[1].measure(
-                Constraints.fixed(constraints.maxWidth - rail.width, constraints.maxHeight)
-            )
+            // 切换分区选择方式时，视频列表保留同一个布局槽位和滚动位置。
+            val selector = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
+            val listWidth = constraints.maxWidth - if (showCompactSelector) 0 else selector.width
+            val listHeight = constraints.maxHeight - if (showCompactSelector) selector.height else 0
+            val list = measurables[1].measure(Constraints.fixed(listWidth, listHeight))
             layout(constraints.maxWidth, constraints.maxHeight) {
-                rail.place(if (sideRailOnRight) list.width else 0, 0)
-                list.place(if (sideRailOnRight) 0 else rail.width, 0)
+                if (showCompactSelector) {
+                    selector.placeRelative(0, 0)
+                    list.place(0, selector.height)
+                } else {
+                    selector.place(if (sideRailOnRight) list.width else 0, 0)
+                    list.place(if (sideRailOnRight) 0 else selector.width, 0)
+                }
+            }
+        }
+    }
+}
+
+internal fun resolvePartitionRailOnRight(preferRight: Boolean, dockPlacement: PhoneDockPlacement?): Boolean =
+    when (dockPlacement) {
+        PhoneDockPlacement.Left -> true
+        PhoneDockPlacement.Right -> false
+        else -> preferRight
+    }
+
+internal fun shouldShowCompactPartitionSelector(dockPlacement: PhoneDockPlacement?, videoContentWidth: Dp): Boolean =
+    (dockPlacement == PhoneDockPlacement.Left || dockPlacement == PhoneDockPlacement.Right) &&
+        videoContentWidth < 260.dp
+
+private fun Modifier.partitionNavigationTopInset(topPadding: () -> Dp): Modifier =
+    layout { measurable, constraints ->
+        val top = topPadding().roundToPx().coerceIn(0, constraints.maxHeight)
+        val content = measurable.measure(constraints.offset(vertical = -top))
+        layout(content.width, content.height + top) {
+            content.placeRelative(0, top)
+        }
+    }
+
+@Composable
+private fun CompactPartitionSelector(
+    selected: PartitionCategory,
+    onSelected: (PartitionCategory) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    AppGlassMenuAnchor(modifier = modifier, onOpen = { expanded = true }) {
+        AppOutlinedButton(onClick = { expanded = true }) {
+            AppText(selected.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(4.dp))
+            AppIcon(rememberAppChevronDownIcon(), contentDescription = null, modifier = Modifier.size(16.dp))
+        }
+        AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            partitionTabs.forEach { partition ->
+                AppDropdownMenuItem(
+                    text = { AppText(partition.name) },
+                    selected = partition.id == selected.id,
+                    onClick = {
+                        expanded = false
+                        onSelected(partition)
+                    },
+                )
             }
         }
     }

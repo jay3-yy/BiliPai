@@ -1,13 +1,17 @@
 package com.android.purebilibili.core.util
 
+import androidx.compose.ui.unit.dp
+import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
+
 /**
  * 统一平板导航模式判定，避免不同页面断点不一致导致底栏/侧栏显示冲突。
- * 折叠屏 Book/Tabletop 姿态下强制禁用侧栏，防止铰链遮挡导航。
+ * 用户选定的竖栏优先。桌面姿态的横向铰链会禁用侧栏。
  */
 internal fun shouldUseSidebarNavigationForLayout(
     windowSizeClass: WindowSizeClass,
     tabletUseSidebar: Boolean,
-    foldPosture: AppFoldPosture = AppFoldPosture.None
+    foldPosture: AppFoldPosture = AppFoldPosture.None,
+    dockPlacement: PhoneDockPlacement = PhoneDockPlacement.Horizontal,
 ): Boolean {
     // Tabletop posture (horizontal hinge across the vertical rail) disables the side rail.
     // Book posture has a vertical hinge in the screen center; the side rail stays safely
@@ -15,7 +19,8 @@ internal fun shouldUseSidebarNavigationForLayout(
     if (foldPosture == AppFoldPosture.Tabletop) {
         return false
     }
-    return tabletUseSidebar && windowSizeClass.shouldUseSideNavigation
+    return dockPlacement == PhoneDockPlacement.Horizontal &&
+        tabletUseSidebar && windowSizeClass.shouldUseSideNavigation
 }
 
 /**
@@ -36,4 +41,16 @@ internal fun shouldUseExpandedNavigationRailForLayout(
         return false
     }
     return windowSizeClass.shouldUseExpandedNavigationRail
+}
+
+/** 竖栏沿窗口外缘放置。窄窗、低窗和横向铰链姿态回到底部布局。 */
+internal fun resolveDockPlacementForLayout(
+    windowSizeClass: WindowSizeClass,
+    foldPosture: AppFoldPosture = AppFoldPosture.None,
+    requestedPlacement: PhoneDockPlacement,
+): PhoneDockPlacement {
+    val canUseVerticalDock = windowSizeClass.widthDp >= 240.dp &&
+        windowSizeClass.heightSizeClass != WindowHeightSizeClass.Compact &&
+        foldPosture != AppFoldPosture.Tabletop
+    return if (canUseVerticalDock) requestedPlacement else PhoneDockPlacement.Horizontal
 }

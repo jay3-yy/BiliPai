@@ -1,5 +1,3 @@
-// Used exclusively by FloatingBottomBar so home dock interactions match that component, not the
-// design-system DampedDragAnimationState used by top tabs / segmented controls.
 package com.android.purebilibili.feature.home.components.miuix
 
 import com.android.purebilibili.core.ui.animation.LiquidIndicatorMotion
@@ -28,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 enum class DampedDragTrackingMode {
     SPRING,
@@ -58,6 +57,8 @@ class DampedDragAnimation(
     val onDragStarted: DampedDragAnimation.(position: Offset) -> Unit,
     val onDragStopped: DampedDragAnimation.() -> Unit,
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
+    val onDragCancelled: DampedDragAnimation.() -> Unit = onDragStopped,
+    private val animateGestureFeedback: Boolean = true,
 ) {
 
     private val valueAnimationSpec =
@@ -114,65 +115,74 @@ class DampedDragAnimation(
 
     var pressedScale: Float = pressedScale
 
-    val modifier: Modifier = Modifier.pointerInput(Unit) {
+    private fun createDragModifier(verticalAxisOnly: Boolean): Modifier = Modifier.pointerInput(Unit) {
         var gestureAccepted = false
         var dragStarted = false
         var downPosition = Offset.Zero
-        inspectDragGestures(
-            onDragStart = { down ->
-                // Decide ownership from the initial down and keep it for the whole gesture.
-                // A predictive-back swipe may enter the dock after starting in the system edge
-                // band; it must never be adopted halfway through by the liquid indicator.
-                downPosition = down.position
-                dragStarted = false
-                gestureAccepted = canDrag(down.position)
-                if (gestureAccepted) {
-                    beginDrag(down.position)
-                }
-            },
-            onDragEnd = {
-                if (gestureAccepted && isDragging) {
-                    // Settle first so pager-follow observers cannot snap to the stale page
-                    // between isDragging flipping false and the drag target being recorded.
-                    onDragStopped()
-                    isDragging = false
-                    release()
-                }
-                gestureAccepted = false
-                dragStarted = false
-            },
-            onDragCancel = {
-                if (gestureAccepted && isDragging) {
-                    onDragStopped()
-                    isDragging = false
-                    release()
-                }
-                gestureAccepted = false
-                dragStarted = false
-            }
-        ) { change, dragAmount ->
-            if (!gestureAccepted || !isDragging) return@inspectDragGestures
-            // Require movement past system touchSlop before consuming pointer deltas so slight
-            // finger jitter during a tap (especially on tablets) does not cancel sibling clickable.
-            if (!dragStarted) {
-                val totalDelta = change.position - downPosition
-                if (totalDelta.getDistance() <= viewConfiguration.touchSlop) {
+        try {
+            inspectDragGestures(
+                onDragStart = { down ->
+                    // Decide ownership from the initial down and keep it for the whole gesture.
+                    // A predictive-back swipe may enter the dock after starting in the system edge
+                    // band; it must never be adopted halfway through by the liquid indicator.
+                    downPosition = down.position
+                    dragStarted = false
+                    gestureAccepted = canDrag(down.position)
+                    if (gestureAccepted) {
+                        beginDrag(down.position)
+                    }
+                },
+                onDragEnd = {
+                    if (gestureAccepted && isDragging) {
+                        finishDrag()
+                    }
+                    gestureAccepted = false
+                    dragStarted = false
+                },
+                onDragCancel = {
+                    if (gestureAccepted && isDragging) {
+                        finishDrag(cancelled = true)
+                    }
+                    gestureAccepted = false
+                    dragStarted = false
+                },
+            ) { change, dragAmount ->
+                if (!gestureAccepted || !isDragging) return@inspectDragGestures
+                // Require movement past system touchSlop before consuming pointer deltas so slight
+                // finger jitter during a tap (especially on tablets) does not cancel sibling clickable.
+                if (!dragStarted) {
+                    val totalDelta = change.position - downPosition
+                    val distance = if (verticalAxisOnly) abs(totalDelta.y) else totalDelta.getDistance()
+                    if (distance <= viewConfiguration.touchSlop) {
+                        return@inspectDragGestures
+                    }
+                    if (verticalAxisOnly && abs(totalDelta.x) > abs(totalDelta.y)) {
+                        finishDrag(cancelled = true)
+                        gestureAccepted = false
+                        return@inspectDragGestures
+                    }
+                    dragStarted = true
+                    change.consume()
+                    onDrag(size, if (verticalAxisOnly) Offset(0f, totalDelta.y) else totalDelta)
                     return@inspectDragGestures
                 }
-                dragStarted = true
-                change.consume()
-                onDrag(size, totalDelta)
-                return@inspectDragGestures
+                // Once the indicator owns this pointer, keep following it even if the moving
+                // hit box translates out from under the finger. Dropping deltas here is what
+                // made a second drag lose real-time tracking after search resized the dock.
+                val delta = if (verticalAxisOnly) Offset(0f, dragAmount.y) else dragAmount
+                if (delta != Offset.Zero) {
+                    change.consume()
+                }
+                onDrag(size, delta)
             }
-            // Once the indicator owns this pointer, keep following it even if the moving
-            // hit box translates out from under the finger. Dropping deltas here is what
-            // made a second drag lose real-time tracking after search resized the dock.
-            if (dragAmount != Offset.Zero) {
-                change.consume()
-            }
-            onDrag(size, dragAmount)
+        } finally {
+            if (isDragging) finishDrag(cancelled = true)
         }
     }
+
+    val modifier: Modifier = createDragModifier(verticalAxisOnly = false)
+
+    val verticalModifier: Modifier = createDragModifier(verticalAxisOnly = true)
 
     val longPressModifier: Modifier = Modifier.pointerInput(Unit) {
         var gestureAccepted = false
@@ -185,17 +195,13 @@ class DampedDragAnimation(
             },
             onDragEnd = {
                 if (gestureAccepted && isDragging) {
-                    onDragStopped()
-                    isDragging = false
-                    release()
+                    finishDrag()
                 }
                 gestureAccepted = false
             },
             onDragCancel = {
                 if (gestureAccepted && isDragging) {
-                    onDragStopped()
-                    isDragging = false
-                    release()
+                    finishDrag(cancelled = true)
                 }
                 gestureAccepted = false
             },
@@ -212,7 +218,14 @@ class DampedDragAnimation(
         // 重新抓取从眼前位置接手，停止旧目标的位移；普通拖动与长按拖动共用。
         snapTo(value)
         onDragStarted(position)
-        press()
+        if (animateGestureFeedback) press()
+    }
+
+    private fun finishDrag(cancelled: Boolean = false) {
+        // Publish the landing slot before pager-follow can resume.
+        if (cancelled) onDragCancelled() else onDragStopped()
+        isDragging = false
+        if (animateGestureFeedback) release()
     }
 
     /** 隐藏或失活时终止手势，不提交选中回调，也不等待离屏弹簧收尾。 */
@@ -339,6 +352,22 @@ class DampedDragAnimation(
                 valueAnimation.animateTo(targetValue, valueAnimationSpec) { updateVelocity() }
             }
         }
+    }
+
+    internal fun dragBySlotExtent(deltaPx: Float, slotExtentPx: Float): Float {
+        val next = (targetValue + deltaPx / slotExtentPx).coerceIn(valueRange)
+        updateValue(next)
+        return next
+    }
+
+    internal fun settleSelection(): Int {
+        val slot = targetValue.coerceIn(valueRange).roundToInt()
+        when {
+            !animateGestureFeedback -> snapTo(slot.toFloat())
+            useMiuixIndicatorMotion -> updateValue(slot.toFloat())
+            else -> animateToValue(slot.toFloat(), animatePress = false)
+        }
+        return slot
     }
 
     fun animateToValue(

@@ -34,6 +34,7 @@ import com.android.purebilibili.core.store.AccountSessionSnapshot
 import com.android.purebilibili.core.store.AccountSessionStore
 import com.android.purebilibili.core.store.HomeSettings
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.core.ui.blur.FloatingChromeBackdropDemand
@@ -188,6 +189,7 @@ internal fun AppNavigationBottomBarDock(
     bottomBarBackdrop: Backdrop?,
     liquidGlassRenderConfig: LiquidGlassRenderConfig,
     isBottomBarFloating: Boolean,
+    phoneDockPlacement: PhoneDockPlacement,
     isBookPosture: Boolean,
     currentBottomNavItem: BottomNavItem,
     onNavItemClick: (BottomNavItem) -> Unit,
@@ -217,6 +219,8 @@ internal fun AppNavigationBottomBarDock(
     onNavigateToVideoRoute: (String, String, Boolean) -> Unit,
     onPushTarget: (BiliPaiNavKey) -> Unit,
 ) {
+    val usesFloatingDock = isBottomBarFloating || phoneDockPlacement != PhoneDockPlacement.Horizontal
+    val alignHorizontalDockForBook = isBookPosture && phoneDockPlacement == PhoneDockPlacement.Horizontal
     val bottomBarModifier = Modifier
         .then(bottomBarAlignment)
         .zIndex(1f)
@@ -276,8 +280,8 @@ internal fun AppNavigationBottomBarDock(
                 ) {
                     val dockAudioContent: LinkedDockNowPlayingSlot? =
                         if (showAudioNowPlayingInDock && audioNowPlayingItem != null && audioNowPlayingCover != null) {
-                            { audioModifier, dockMergeProgress, iconOnlyProgress, surfaceMergeProgress,
-                                compactClick, layoutStable ->
+                            { audioModifier, dockMergeProgress, iconOnlyProgress,
+                                compactClick, layoutStable, hostInteractive ->
                                 val playbackManager = miniPlayerManager ?: MiniPlayerManager.getInstance(context)
                                 AudioNowPlayingBar(
                                     state = AudioNowPlayingBarState(
@@ -292,8 +296,10 @@ internal fun AppNavigationBottomBarDock(
                                     onCompactClick = compactClick,
                                     isLayoutStable = layoutStable && bottomBarVisibilityState.isIdle &&
                                         !driveBottomBarByProgress,
+                                    hostInteractive = hostInteractive,
                                     pauseArtworkRotation = pauseNowPlayingArtworkRotation,
-                                    showDeleteButton = showDeleteButton,
+                                    showDeleteButton = showDeleteButton &&
+                                        phoneDockPlacement == PhoneDockPlacement.Horizontal,
                                     sourceRoute = nowPlayingSourceRoute,
                                     handoff = audioNowPlayingHandoff,
                                     onExpand = { hasRecordedSource ->
@@ -346,9 +352,8 @@ internal fun AppNavigationBottomBarDock(
                                     liquidGlassTuning = liquidGlassRenderConfig.tuning,
                                     liftAboveBottomBar = false,
                                     consumeNavigationBarsPadding = false,
-                                    dockHosted = isBottomBarFloating,
+                                    dockHosted = usesFloatingDock,
                                     dockMergeProgress = dockMergeProgress,
-                                    surfaceMergeProgress = surfaceMergeProgress,
                                     iconOnlyProgress = iconOnlyProgress,
                                     modifier = audioModifier,
                                 )
@@ -356,8 +361,8 @@ internal fun AppNavigationBottomBarDock(
                         } else {
                             null
                         }
-                    if (!isBottomBarFloating) {
-                        dockAudioContent?.invoke(Modifier, { 0f }, { 0f }, { 0f }, null, true)
+                    if (!usesFloatingDock) {
+                        dockAudioContent?.invoke(Modifier, { 0f }, { 0f }, null, true, true)
                     }
                     val toggleSidebarAction: (() -> Unit)? = if (canToggleSidebar) {
                         {
@@ -368,18 +373,18 @@ internal fun AppNavigationBottomBarDock(
                     } else {
                         null
                     }
-                    if (isBottomBarFloating) {
+                    if (usesFloatingDock) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(
-                                    if (isBookPosture) {
+                                    if (alignHorizontalDockForBook) {
                                         Modifier.padding(start = 24.dp)
                                     } else {
                                         Modifier
                                     }
                                 ),
-                            contentAlignment = if (isBookPosture) Alignment.CenterStart else Alignment.Center,
+                            contentAlignment = if (alignHorizontalDockForBook) Alignment.CenterStart else Alignment.Center,
                         ) {
                             FrostedBottomBar(
                                 nowPlayingContent = dockAudioContent,
@@ -396,6 +401,8 @@ internal fun AppNavigationBottomBarDock(
                                 searchLaunchKey = bottomBarSearchLaunchKey,
                                 hazeState = if (isBottomBarBlurEnabled) mainHazeState else null,
                                 isFloating = true,
+                                phoneDockPlacement = phoneDockPlacement,
+                                dockInteractive = finalBottomBarVisible && !driveBottomBarByProgress,
                                 labelMode = bottomBarLabelMode,
                                 visibleItems = visibleBottomBarItems,
                                 itemColorIndices = bottomBarItemColors,

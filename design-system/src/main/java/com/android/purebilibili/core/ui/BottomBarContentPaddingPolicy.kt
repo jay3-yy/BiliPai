@@ -55,6 +55,7 @@ fun resolveBottomBarContentPadding(
     uiStyle: AppUiStyle,
     hasUiSkinDecoration: Boolean,
     extraContentPadding: Dp = AppSpacingTokens.Small,
+    isVerticalDock: Boolean = false,
 ): Dp {
     val spec = resolveBottomBarContentPaddingSpec(
         bottomBarLabelMode = bottomBarLabelMode,
@@ -68,6 +69,7 @@ fun resolveBottomBarContentPadding(
         isBottomBarFloating = isBottomBarFloating,
         spec = spec,
         extraContentPadding = extraContentPadding,
+        isVerticalDock = isVerticalDock,
     )
 }
 
@@ -78,6 +80,7 @@ fun rememberAppBottomBarContentPadding(
     isBottomBarFloating: Boolean,
     hasUiSkinDecoration: Boolean,
     extraContentPadding: Dp = AppSpacingTokens.Small,
+    isVerticalDock: Boolean = false,
 ): Dp {
     val uiStyle = LocalAppUiStyle.current
     val spec = resolveBottomBarContentPaddingSpec(
@@ -90,6 +93,7 @@ fun rememberAppBottomBarContentPadding(
         isBottomBarFloating = isBottomBarFloating,
         spec = spec,
         extraContentPadding = extraContentPadding,
+        isVerticalDock = isVerticalDock,
     )
 }
 
@@ -99,10 +103,11 @@ private fun calculateBottomBarContentPadding(
     isBottomBarFloating: Boolean,
     spec: BottomBarContentPaddingSpec,
     extraContentPadding: Dp,
+    isVerticalDock: Boolean,
 ): Dp {
     val safeNavigationBarsBottom = navigationBarsBottom.coerceAtLeast(0.dp)
     val safeExtraContentPadding = extraContentPadding.coerceAtLeast(0.dp)
-    if (!reserveBottomBar) {
+    if (!reserveBottomBar || isVerticalDock) {
         return safeNavigationBarsBottom + safeExtraContentPadding
     }
 

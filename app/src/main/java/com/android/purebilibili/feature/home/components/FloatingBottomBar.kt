@@ -252,8 +252,7 @@ fun PlainMiuixFloatingBottomBar(
                     offsetJobHolder.job?.cancel()
                 },
                 onDragStopped = {
-                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, maxIndex)
-                    animateToValue(targetIndex.toFloat(), animatePress = false)
+                    val targetIndex = settleSelection()
                     if (targetIndex != selectedIndexLatest.value.coerceIn(0, maxIndex)) {
                         onSelectedLatest.value(targetIndex)
                     }
@@ -265,7 +264,7 @@ fun PlainMiuixFloatingBottomBar(
                 onDrag = { _, dragAmount ->
                     if (itemWidthPx > 0f) {
                         val direction = if (isLtr) 1f else -1f
-                        updateValue(targetValue + dragAmount.x / itemWidthPx * direction)
+                        dragBySlotExtent(dragAmount.x * direction, itemWidthPx)
                         offsetJobHolder.job?.cancel()
                         offsetJobHolder.job = animationScope.launch(start = CoroutineStart.UNDISPATCHED) {
                             offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
@@ -907,11 +906,9 @@ fun FloatingBottomBar(
             },
             onDragStopped = {
                 interactiveHighlight?.release()
-                val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, maxTabIndex)
                 // The pointer gesture already owns press/release. Only settle the value here so
                 // release is not launched twice and the indicator cannot visibly rebound twice.
-                if (isLiquidGlassMode) updateValue(targetIndex.toFloat())
-                else animateToValue(targetIndex.toFloat(), animatePress = false)
+                val targetIndex = settleSelection()
                 val selected = selectedIndexLatest.value().coerceIn(0, maxTabIndex)
                 pagerFollowGate.ownedTargetIndex = resolveIndicatorOwnedTargetOnDragStop(
                     targetIndex = targetIndex,
@@ -937,10 +934,8 @@ fun FloatingBottomBar(
                     light.updatePosition(light.currentPosition + dragAmount)
                 }
                 if (tabWidthPx > 0f) {
-                    val nextPosition =
-                        (targetValue + dragAmount.x / tabWidthPx * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, maxTabIndex.toFloat())
-                    updateValue(nextPosition)
+                    val direction = if (isLtr) 1f else -1f
+                    val nextPosition = dragBySlotExtent(dragAmount.x * direction, tabWidthPx)
                     if (isLiquidGlassMode && gestureHaptics.update(nextPosition, SystemClock.uptimeMillis()) && hapticsEnabled) {
                         latestHaptic(HapticType.GESTURE_STEP)
                     }
@@ -1420,9 +1415,8 @@ fun FloatingBottomBar(
             derivedStateOf { indicatorOpticalProgressProvider() > 0.001f }
         }.value
     } else false
-    val hasVisibleShell = drawShell || LocalLinkedDockFusedGlassActive.current
     // 静止态指示器完全位于可见外壳内且无折射，复用可见外壳材质即可，避免每帧重复跑全壳模糊与折射。
-    val captureShellBackdrop = !hasVisibleShell || indicatorOpticalActive
+    val captureShellBackdrop = !drawShell || indicatorOpticalActive
     val baseHighlight = if (isLiquidGlassMode) rememberBiliPaiGravityHighlight(
         extraDegrees = -45f,
         active = enabled && drawShell && parentGlass == null && materialBackdrop != null && gravityGate.active,
@@ -1472,8 +1466,7 @@ fun FloatingBottomBar(
             LocalFloatingBottomBarBaseContentAlpha provides baseContentAlphaProvider,
             LocalFloatingBottomBarContentVerticalPadding provides verticalPadding,
         ) {
-            val effectiveDrawShell = drawShell && !LocalLinkedDockFusedGlassActive.current
-            val shellModifier = if (effectiveDrawShell) {
+            val shellModifier = if (drawShell) {
                 Modifier
                     .dropShadow(
                         shape = pillShape,
@@ -1576,7 +1569,7 @@ fun FloatingBottomBar(
                 Modifier
             }
             // 背景与文字分层；玻璃材质只裁剪背景，前景徽标可越过外壳上沿。
-            if (effectiveDrawShell) {
+            if (drawShell) {
                 Box(
                     Modifier
                         .matchParentSize()

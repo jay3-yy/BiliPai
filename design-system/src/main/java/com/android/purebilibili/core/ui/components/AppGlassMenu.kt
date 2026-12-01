@@ -69,6 +69,7 @@ class AppGlassMenuRequest(
     val showScrollbar: Boolean = false,
     val fitWholeItems: Boolean = false,
     val useAvailableHeight: Boolean = false,
+    val allowUserDismiss: () -> Boolean = { true },
 )
 
 class AppGlassMenuScope(
@@ -122,6 +123,7 @@ fun AppGlassMenu(
     showScrollbar: Boolean = false,
     fitWholeItems: Boolean = false,
     useAvailableHeight: Boolean = false,
+    allowUserDismiss: () -> Boolean = { true },
     content: @Composable () -> Unit,
 ): Boolean {
     val presenter = LocalAppGlassMenuPresenter.current
@@ -150,6 +152,7 @@ fun AppGlassMenu(
     val latestExpanded by rememberUpdatedState(expanded)
     val scope = rememberCoroutineScope()
     val latestDismiss by rememberUpdatedState(onDismissRequest)
+    val latestAllowUserDismiss by rememberUpdatedState(allowUserDismiss)
     val latestContent by rememberUpdatedState(content)
     val popupConfig by rememberUpdatedState(com.android.purebilibili.core.ui.LocalAppThemeConfig.current)
     val locals = currentCompositionLocalContext
@@ -190,6 +193,7 @@ fun AppGlassMenu(
                 showScrollbar = showScrollbar,
                 fitWholeItems = fitWholeItems,
                 useAvailableHeight = useAvailableHeight,
+                allowUserDismiss = { latestAllowUserDismiss() },
                 content = { scope ->
                     CompositionLocalProvider(contentLocals) {
                         CompositionLocalProvider(

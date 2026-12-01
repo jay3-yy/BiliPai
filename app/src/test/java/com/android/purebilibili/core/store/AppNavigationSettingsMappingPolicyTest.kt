@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -113,6 +114,11 @@ class AppNavigationSettingsMappingPolicyTest {
         )
         assertEquals(emptyMap(), result.bottomBarItemColors)
         assertEquals(emptyMap(), result.bottomBarItemLabels)
+        assertEquals(PhoneDockPlacement.Horizontal, result.phoneDockPlacement)
+        assertEquals(
+            com.android.purebilibili.core.store.navigation.SidebarPlacement.Left,
+            result.sidebarPlacement
+        )
         assertFalse(result.tabletUseSidebar)
         assertTrue(result.sidebarAccountSwitcherEnabled)
         assertTrue(result.predictiveBackEnabled)
@@ -120,6 +126,37 @@ class AppNavigationSettingsMappingPolicyTest {
         assertEquals("always_right", result.predictiveBackExitDirection)
         assertTrue(result.miuixTransitionBlurEnabled)
         assertEquals(100, result.miuixPredictiveBackMaxProgressPercent)
+    }
+
+    @Test
+    fun phoneDockPlacement_preservesHandednessAndFallsBackForUnknownValues() {
+        val placement = stringPreferencesKey("phone_dock_placement")
+        val prefs = mutablePreferencesOf(placement to "left")
+        assertEquals(PhoneDockPlacement.Left, mapAppNavigationSettingsFromPreferences(prefs).phoneDockPlacement)
+        prefs[placement] = "right"
+        assertEquals(PhoneDockPlacement.Right, mapAppNavigationSettingsFromPreferences(prefs).phoneDockPlacement)
+        prefs[placement] = "unknown"
+        assertEquals(PhoneDockPlacement.Horizontal, mapAppNavigationSettingsFromPreferences(prefs).phoneDockPlacement)
+    }
+
+    @Test
+    fun sidebarPlacement_preservesSideAndFallsBackToLeft() {
+        val placement = stringPreferencesKey("tablet_sidebar_placement")
+        val prefs = mutablePreferencesOf(placement to "right")
+        assertEquals(
+            com.android.purebilibili.core.store.navigation.SidebarPlacement.Right,
+            mapAppNavigationSettingsFromPreferences(prefs).sidebarPlacement
+        )
+        prefs[placement] = "left"
+        assertEquals(
+            com.android.purebilibili.core.store.navigation.SidebarPlacement.Left,
+            mapAppNavigationSettingsFromPreferences(prefs).sidebarPlacement
+        )
+        prefs[placement] = "unknown"
+        assertEquals(
+            com.android.purebilibili.core.store.navigation.SidebarPlacement.Left,
+            mapAppNavigationSettingsFromPreferences(prefs).sidebarPlacement
+        )
     }
 
     @Test

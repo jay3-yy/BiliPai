@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -16,15 +18,20 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import top.yukonga.miuix.kmp.basic.ScrollBarAdapter
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import kotlin.math.abs
 
@@ -59,10 +66,48 @@ fun AppLazyVerticalStaggeredGrid(
             )
         }
         if (LocalAppUiStyle.current == AppUiStyle.MIUIX && userScrollEnabled && LocalScrollBarAllowed.current) {
-            val adapter = remember(state) { StaggeredGridScrollBarAdapter(state) }
+            val density = LocalDensity.current
+            val direction = LocalLayoutDirection.current
+            val horizontalPadding = with(density) {
+                contentPadding.calculateStartPadding(direction).roundToPx() +
+                    contentPadding.calculateEndPadding(direction).roundToPx()
+            }
+            val columnSpacing = with(density) { horizontalArrangement.spacing.roundToPx() }
+            val estimate = remember(state, columns, density, horizontalPadding, columnSpacing, verticalItemSpacing) {
+                mutableStateOf<StaggeredGridScrollEstimate?>(null)
+            }
+            LaunchedEffect(estimate) {
+                snapshotFlow {
+                    val layout = state.layoutInfo
+                    layout.viewportSize.takeIf { layout.visibleItemsInfo.isNotEmpty() }
+                }.collect { viewport ->
+                    if (viewport == null) {
+                        estimate.value = null
+                    } else {
+                        val width = (viewport.width - horizontalPadding).coerceAtLeast(0)
+                        val lanes = with(columns) { density.calculateCrossAxisCellSizes(width, columnSpacing).size }
+                        val layout = state.layoutInfo
+                        val items = layout.visibleItemsInfo
+                        // A spanning header or footer must not determine the typical card height.
+                        val cards = if (lanes > 1) items.filter { it.size.width < width } else items
+                        val sample = cards.ifEmpty { items }
+                        val mean = sample.sumOf { it.size.height.toDouble() } / sample.size
+                        estimate.value = StaggeredGridScrollEstimate(
+                            viewport,
+                            ((mean + layout.mainAxisItemSpacing) / lanes).coerceAtLeast(1.0),
+                        )
+                    }
+                }
+            }
+            val adapter = remember(state, estimate, reverseLayout) {
+                StaggeredGridScrollBarAdapter(state, reverseLayout) { estimate.value?.itemAdvance ?: 1.0 }
+            }
             Box(Modifier.matchParentSize()) {
-                VerticalScrollBar(
+                AppListScrollBar(
+                    state = state,
                     adapter = adapter,
+                    itemCount = { state.layoutInfo.totalItemsCount },
+                    viewport = { estimate.value?.viewport ?: IntSize.Zero },
                     modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                     trackPadding = contentPadding, reverseLayout = reverseLayout,
                 )
@@ -71,51 +116,50 @@ fun AppLazyVerticalStaggeredGrid(
     }
 }
 
+private data class StaggeredGridScrollEstimate(val viewport: IntSize, val itemAdvance: Double)
+
 /**
- * Miuix has no staggered-grid adapter. Estimate the thumb from rendered lanes, and seek only
- * within loaded items. Short drags scroll by pixels; long drags jump by index. Unequal card
- * heights mean the thumb is approximate, as with other lazy lists' estimated content sizes.
- * Layout information is read by the scrollbar, never by the screen's composition.
+ * Estimate distance once per viewport so cards entering the viewport cannot change the seek scale.
+ * Short drags scroll by pixels and long drags can seek within the loaded items.
  */
 @OptIn(ExperimentalScrollBarApi::class)
-private class StaggeredGridScrollBarAdapter(private val state: LazyStaggeredGridState) : ScrollBarAdapter {
-    private val laneCount: Int
-        get() = state.layoutInfo.visibleItemsInfo.map { it.offset.x }.distinct().size.coerceAtLeast(1)
-    private val itemAdvance: Double
-        get() {
-            val layout = state.layoutInfo
-            val items = layout.visibleItemsInfo
-            val height = if (items.isEmpty()) 1.0 else items.sumOf { it.size.height.toDouble() } / items.size
-            return ((height + layout.mainAxisItemSpacing) / laneCount).coerceAtLeast(1.0)
-        }
+private class StaggeredGridScrollBarAdapter(
+    private val state: LazyStaggeredGridState,
+    private val reverseLayout: Boolean,
+    private val itemAdvance: () -> Double,
+) : ScrollBarAdapter {
     override val viewportSize: Double get() = state.layoutInfo.viewportSize.height.toDouble()
     override val contentSize: Double
         get() {
             if (!state.canScrollBackward && !state.canScrollForward) return viewportSize
             val layout = state.layoutInfo
-            return (layout.totalItemsCount * itemAdvance + layout.beforeContentPadding + layout.afterContentPadding)
+            return (layout.totalItemsCount * itemAdvance() + layout.beforeContentPadding + layout.afterContentPadding)
                 .coerceAtLeast(viewportSize + 1.0)
         }
-    override val scrollOffset: Double
+    private val maxScroll: Double get() = (contentSize - viewportSize).coerceAtLeast(0.0)
+
+    private val logicalOffset: Double
         get() {
-            val maxOffset = (contentSize - viewportSize).coerceAtLeast(0.0)
             if (!state.canScrollBackward) return 0.0
-            if (!state.canScrollForward) return maxOffset
-            return (state.firstVisibleItemIndex * itemAdvance + state.firstVisibleItemScrollOffset.toDouble())
-                .coerceIn(0.0, maxOffset)
+            if (!state.canScrollForward) return maxScroll
+            return (state.firstVisibleItemIndex * itemAdvance() + state.firstVisibleItemScrollOffset.toDouble())
+                .coerceIn(0.0, maxScroll)
         }
+
+    override val scrollOffset: Double get() = if (reverseLayout) maxScroll - logicalOffset else logicalOffset
+
     override suspend fun scrollTo(scrollOffset: Double) {
         val count = state.layoutInfo.totalItemsCount
         if (count == 0) return
-        val maxOffset = (contentSize - viewportSize).coerceAtLeast(0.0)
-        val target = scrollOffset.coerceIn(0.0, maxOffset)
-        val delta = target - this.scrollOffset
+        val maxOffset = maxScroll
+        val target = (if (reverseLayout) maxOffset - scrollOffset else scrollOffset).coerceIn(0.0, maxOffset)
+        val delta = target - logicalOffset
         when {
             target == 0.0 -> state.scrollToItem(0)
             target == maxOffset -> state.scrollToItem(count - 1)
             abs(delta) <= viewportSize -> state.scrollBy(delta.toFloat())
             else -> {
-                val advance = itemAdvance
+                val advance = itemAdvance().coerceAtLeast(1.0)
                 val index = (target / advance).toInt().coerceIn(0, count - 1)
                 val offset = (target - index * advance).toInt().coerceAtLeast(0)
                 state.scrollToItem(index, offset)

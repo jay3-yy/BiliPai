@@ -135,9 +135,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingMemoryRecovery = MutableStateFlow<HomeFeedMemorySnapshot?>(null)
     internal val pendingMemoryRecovery = _pendingMemoryRecovery.asStateFlow()
     private val pendingStartupRecommendations = MutableStateFlow<HomeFeedVideoResponse?>(null)
-    internal val hasPendingStartupRecommendations = pendingStartupRecommendations
-        .map { it != null }
-        .distinctUntilChanged()
     val currentCategory = homeStateFlow { it.currentCategory }
     val displayedTabIndex = homeStateFlow { it.displayedTabIndex }
     val displayedTabEntry = homeStateFlow { it.displayedTabEntry }

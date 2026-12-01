@@ -1,5 +1,8 @@
 <resources>
     <string name="app_name">BiliPai</string>
+    <string name="navigation_dock_placement_title">導覽列位置</string>
+    <string name="navigation_dock_placement_summary">將導覽列放在底部、左側或右側，適用於手機和平板</string>
+    <string name="navigation_dock_placement_overrides_sidebar">左側或右側直欄啟用時，優先顯示浮動導覽列</string>
     <string name="video_link_part_unavailable">無法開啟連結指定的分 P</string>
     <string name="external_link_unavailable">無法開啟此連結</string>
 
@@ -43,6 +46,10 @@
     <string name="common_retry">重試</string>
     <string name="common_delete">刪除</string>
     <string name="common_clear">清空</string>
+    <string name="vertical_dock_expand">展開導覽列</string>
+    <string name="vertical_dock_collapse">收起導覽列</string>
+    <string name="search_history_clear_title">清空搜尋記錄？</string>
+    <string name="search_history_clear_message">將刪除所有搜尋記錄。</string>
     <string name="common_search">搜尋</string>
     <string name="common_save">保存</string>
     <string name="common_cancel">取消</string>
@@ -58,6 +65,9 @@
     <string name="animation_glass_share_text">BiliPai 液態玻璃設定，可在「%1$s &gt; %2$s」中匯入。</string>
     <string name="icon_settings_title">應用圖示</string>
     <string name="bottom_bar_management_title">導航設定</string>
+    <string name="home_top_tabs_enabled">已啟用的標籤</string>
+    <string name="home_top_tabs_compact_limit">可調整頂部標籤的顯示與順序。窄視窗顯示前 %1$d 個已啟用的標籤，其餘標籤會在寬視窗顯示。</string>
+    <string name="home_top_tabs_wide_description">可啟用所有可用標籤並調整順序。視窗放不下時，可左右滑動瀏覽。</string>
     <string name="permission_management_title">權限管理</string>
     <string name="plugins_center_title">外掛中心 (Beta)</string>
     <string name="open_source_licenses_title">開源授權</string>

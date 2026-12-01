@@ -98,14 +98,14 @@ internal fun resolveBiliPaiBackGestureDecision(
         toKey = previousKey,
         activeMainHostRoute = activeMainHostRoute,
     )
-    val isAppAction = systemBackAction == AppSystemBackAction.RETURN_TO_HOME_TAB
+    val isAppAction = shouldInterceptSystemBackForAppAction(systemBackAction)
     return BiliPaiBackGestureDecision(
         routeTransition = if (isAppAction) {
             BiliPaiNavRouteTransition.FALLBACK
         } else {
             routeTransition
         },
-        interceptSystemBack = shouldInterceptSystemBackForAppAction(systemBackAction)
+        interceptSystemBack = isAppAction
     )
 }
 

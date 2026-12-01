@@ -30,7 +30,7 @@ enum class AppRichHapticPattern {
     TRIPLE_CHARGE_HIGH,
     /** 一键三连完成瞬间的复合反馈 */
     TRIPLE_COMPLETE,
-    /** 液态玻璃底栏近距吸附或设备接力卡片甩出的阻尼反馈 */
+    /** 设备接力卡片甩出的阻尼反馈 */
     GLASS_SNAP,
     /** 长按倍速锁定双脉冲 */
     SPEED_LOCK,

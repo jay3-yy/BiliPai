@@ -6,6 +6,9 @@
     <string name="history_activity_stats">阅读与观看统计</string>
     <string name="mini_player_notification_channel">小窗播放</string>
     <string name="app_name">BiliPai</string>
+    <string name="navigation_dock_placement_title">导航栏位置</string>
+    <string name="navigation_dock_placement_summary">将导航栏放在底部、左侧或右侧，适用于手机和平板</string>
+    <string name="navigation_dock_placement_overrides_sidebar">左侧或右侧竖栏启用时，优先显示悬浮导航栏</string>
 
     <string name="common_back">返回</string>
     <string name="common_more">更多</string>
@@ -48,6 +51,8 @@
     <string name="common_retry">重试</string>
     <string name="common_delete">删除</string>
     <string name="common_clear">清空</string>
+    <string name="search_history_clear_title">清空搜索历史？</string>
+    <string name="search_history_clear_message">将删除全部搜索记录。</string>
     <string name="common_search">搜索</string>
     <string name="common_save">保存</string>
     <string name="common_cancel">取消</string>
@@ -58,6 +63,9 @@
     <string name="animation_effects_title">动效与反馈</string>
     <string name="icon_settings_title">应用图标</string>
     <string name="bottom_bar_management_title">导航设置</string>
+    <string name="home_top_tabs_enabled">已启用的标签</string>
+    <string name="home_top_tabs_compact_limit">可调整顶部标签的显示和顺序。窄窗口显示前 %1$d 个已启用的标签，其余标签会在宽窗口显示。</string>
+    <string name="home_top_tabs_wide_description">可启用所有可用标签并调整顺序。窗口放不下时，可左右滑动浏览。</string>
     <string name="permission_management_title">权限管理</string>
     <string name="plugins_center_title">插件中心 (Beta)</string>
     <string name="open_source_licenses_title">开源许可证</string>
@@ -107,6 +115,8 @@
     <string name="dynamic_detail_title">动态详情</string>
     <string name="dynamic_detail_load_failed">动态详情加载失败</string>
     <string name="bottom_nav_home">推荐</string>
+    <string name="vertical_dock_expand">展开导航栏</string>
+    <string name="vertical_dock_collapse">收起导航栏</string>
     <string name="bottom_nav_dynamic">动态</string>
     <string name="bottom_nav_story">刷视频</string>
     <string name="bottom_nav_history">历史</string>
