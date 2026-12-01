@@ -57,7 +57,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -376,6 +375,7 @@ internal fun UpdateHighlightsHost(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .heightIn(max = maxScrollHeight)
                     .graphicsLayer {
                         compositingStrategy = CompositingStrategy.Offscreen
@@ -546,7 +546,10 @@ private fun UpdateHighlightListRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(rowShape)
-            .then(if (clickable) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (clickable) Modifier.clickable(onClickLabel = feature.actionLabel, onClick = onClick)
+                else Modifier
+            )
             .padding(horizontal = 4.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -569,16 +572,12 @@ private fun UpdateHighlightListRow(
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = primaryTextColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             AppText(
                 text = feature.description,
                 style = MaterialTheme.typography.bodySmall,
                 lineHeight = 18.sp,
                 color = secondaryTextColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             statusHint?.let { hint ->
                 AppText(
@@ -592,7 +591,7 @@ private fun UpdateHighlightListRow(
         if (clickable) {
             AppIcon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = feature.actionLabel,
+                contentDescription = null,
                 tint = secondaryTextColor.copy(alpha = 0.55f),
                 modifier = Modifier
                     .padding(top = 2.dp)

@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · [English](README_EN.md)
 
-<img src="https://img.shields.io/badge/Source-0.11.0%20%28631%29-007AFF?style=flat-square" alt="Source 0.11.0 (631)" />
+<img src="https://img.shields.io/badge/Source-0.11.1%20%28632%29-007AFF?style=flat-square" alt="Source 0.11.1 (632)" />
 <img src="https://img.shields.io/badge/Android-8.0%2B-34C759?style=flat-square" alt="Android 8.0+" />
 <img src="https://img.shields.io/badge/License-GPLv3-FF3B30?style=flat-square" alt="GPLv3" />
 
@@ -134,6 +134,6 @@ Miuix 依赖从 GitHub Packages 获取，需在本机 `~/.gradle/gradle.properti
 
 <div align="center">
 
-<sub>源码版本 0.11.0（631） · 更新于 2026-12-01 · Made by [YangY](https://x.com/YangY_0x00)</sub>
+<sub>源码版本 0.11.1（632） · 更新于 2026-12-02 · Made by [YangY](https://x.com/YangY_0x00)</sub>
 
 </div>
