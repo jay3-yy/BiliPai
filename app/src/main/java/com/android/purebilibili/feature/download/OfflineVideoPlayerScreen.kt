@@ -23,7 +23,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.android.purebilibili.core.ui.LocalNavigationBackHandler
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.background
@@ -31,9 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -50,14 +47,13 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -83,13 +79,18 @@ import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppLiquidAwareSearchField
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.AppSpacingTokens
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.rememberVisualWorkActive
 import com.android.purebilibili.core.theme.resolveAdaptivePrimaryAccentColors
 import com.android.purebilibili.core.store.DanmakuSettings
+import com.android.purebilibili.core.store.DEFAULT_PLAYBACK_SPEED_OPTIONS
 import com.android.purebilibili.core.store.FullscreenMode
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.resolveDanmakuSettingsScope
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.PinyinUtils
+import com.android.purebilibili.data.model.response.ViewPoint
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.danmaku.configureAsPassiveDanmakuOverlay
 import com.android.purebilibili.feature.video.danmaku.rememberDanmakuManager
@@ -98,21 +99,31 @@ import com.android.purebilibili.feature.video.danmaku.shouldUseIndependentDanmak
 import com.android.purebilibili.feature.video.ui.components.TwoFingerSpeedFeedbackOverlay
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import com.android.purebilibili.feature.video.ui.components.cancelPlayerViewViewportRefresh
+import com.android.purebilibili.feature.video.ui.components.createVideoPlayerView
+import com.android.purebilibili.feature.video.ui.components.rememberCompatibleVideoTextureSurface
 import com.android.purebilibili.feature.video.ui.components.resolveVideoViewportLayout
 import com.android.purebilibili.feature.video.ui.components.schedulePlayerViewViewportRefresh
 import com.android.purebilibili.feature.video.ui.components.toVideoAspectRatio
 import com.android.purebilibili.feature.video.ui.gesture.GestureLevelOverlayContent
 import com.android.purebilibili.feature.video.ui.gesture.SwipeToFullscreenHint
-import com.android.purebilibili.feature.video.ui.gesture.TwoFingerSpeedGestureMode
 import com.android.purebilibili.feature.video.ui.gesture.rememberGestureLevelOverlayStyle
 import com.android.purebilibili.core.util.AppFoldPosture
 import com.android.purebilibili.core.util.tabletopUpperViewportLayout
 import com.android.purebilibili.feature.video.ui.gesture.detectEdgeSafeDragGestures
 import com.android.purebilibili.feature.video.ui.gesture.detectPlayerTapGestures
-import com.android.purebilibili.feature.video.ui.gesture.resolveLockedTwoFingerSpeedAxis
-import com.android.purebilibili.feature.video.ui.gesture.resolveTwoFingerGesturePlaybackSpeed
 import com.android.purebilibili.feature.video.ui.gesture.resolveTwoFingerSpeedGestureMode
 import com.android.purebilibili.feature.video.ui.overlay.FullscreenDoubleTapAction
+import com.android.purebilibili.feature.video.ui.overlay.FullscreenLockButton
+import com.android.purebilibili.feature.video.ui.overlay.JumpAheadCandidate
+import com.android.purebilibili.feature.video.ui.overlay.PlayerControlsBackdropHost
+import com.android.purebilibili.feature.video.ui.overlay.LocalPlayerControlGlassEnabled
+import com.android.purebilibili.feature.video.ui.overlay.LocalVideoProgressScrubbingConfig
+import com.android.purebilibili.feature.video.ui.overlay.VideoProgressBar
+import com.android.purebilibili.feature.video.ui.overlay.VideoProgressScrubbingConfig
+import com.android.purebilibili.feature.video.ui.overlay.resolveDoubleTapJumpAheadCandidate
+import com.android.purebilibili.feature.video.ui.overlay.resolveVideoProgressBarLayoutPolicy
+import com.android.purebilibili.feature.video.ui.overlay.glass.VideoProgressBar as GlassVideoProgressBar
+import com.android.purebilibili.feature.video.ui.overlay.resolveFullscreenLockButtonVisualState
 import com.android.purebilibili.feature.video.ui.overlay.nextFullscreenSeekFeedbackEvent
 import com.android.purebilibili.feature.video.ui.overlay.resolveFullscreenDoubleTapAction
 import com.android.purebilibili.feature.video.ui.section.FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP
@@ -120,8 +131,20 @@ import com.android.purebilibili.feature.video.ui.section.FULLSCREEN_PLAYER_EDGE_
 import com.android.purebilibili.feature.video.ui.section.INLINE_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP
 import com.android.purebilibili.feature.video.ui.section.INLINE_PLAYER_TOP_GESTURE_EXCLUSION_DP
 import com.android.purebilibili.feature.video.ui.section.PlayerFeedbackSnackbarHost
+import com.android.purebilibili.feature.video.ui.section.BindLongPressSlideSpeedEffects
+import com.android.purebilibili.feature.video.ui.section.LONG_PRESS_CONTINUOUS_SPEED_DEADZONE_DP
+import com.android.purebilibili.feature.video.ui.section.LONG_PRESS_CONTINUOUS_SPEED_STEP_DP
+import com.android.purebilibili.feature.video.ui.section.LONG_PRESS_SLIDE_SPEED_STEP_DP
+import com.android.purebilibili.feature.video.ui.section.LongPressSlideSpeedSessionState
+import com.android.purebilibili.feature.video.ui.section.VideoPlayerJumpAheadChip
 import com.android.purebilibili.feature.video.ui.section.PlayerLongPressSpeedHint
 import com.android.purebilibili.feature.video.ui.section.PlayerSeekFeedback
+import com.android.purebilibili.feature.video.ui.section.PlayerOrientationHint
+import com.android.purebilibili.feature.video.ui.section.PlayerRestorePictureButton
+import com.android.purebilibili.feature.video.ui.section.VideoPlayerMultiTouchCallbacks
+import com.android.purebilibili.feature.video.ui.section.formatPinchZoomRestoreLabel
+import com.android.purebilibili.feature.video.ui.section.shouldEnableLongPressSpeedGesture
+import com.android.purebilibili.feature.video.ui.section.videoPlayerMultiTouchGestures
 import com.android.purebilibili.feature.video.ui.section.PlayerSpeedLockZones
 import com.android.purebilibili.feature.video.ui.section.SwipeToFullscreenDragThresholdDp
 import com.android.purebilibili.feature.video.ui.section.formatLongPressSpeedLabel
@@ -175,6 +198,7 @@ import com.android.purebilibili.feature.video.ui.overlay.SubtitleControlCallback
 import com.android.purebilibili.feature.video.ui.overlay.SubtitleControlUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -244,6 +268,7 @@ fun OfflineVideoPlayerScreen(
         )
     val offlineSnackbarHostState = remember { SnackbarHostState() }
     val feedbackScope = rememberCoroutineScope()
+    var speedPreferenceWrite by remember { mutableStateOf<Job?>(null) }
     val showOfflineFeedback: (String) -> Unit = { feedbackMessage ->
         if (feedbackMessage.isNotBlank()) {
             feedbackScope.launch {
@@ -264,7 +289,7 @@ fun OfflineVideoPlayerScreen(
         horizontalEnabled = playerInteractionSettings.twoFingerHorizontalSpeedEnabled,
     )
     val playbackSpeedOptions by remember(context) { SettingsManager.getPlaybackSpeedOptions(context) }
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+        .collectAsStateWithLifecycle(initialValue = DEFAULT_PLAYBACK_SPEED_OPTIONS)
     val fullscreenMode: FullscreenMode? by remember(context) { SettingsManager.getFullscreenMode(context) }
         .collectAsStateWithLifecycle(initialValue = null)
     val completionBehavior by remember(context) { SettingsManager.getPlaybackCompletionBehavior(context) }
@@ -291,12 +316,51 @@ fun OfflineVideoPlayerScreen(
     var isFullscreen by remember(currentTaskId) {
         mutableStateOf(fullscreenForNextEpisode == true)
     }
+    var manualFullscreenRequested by remember(currentTaskId) {
+        mutableStateOf(fullscreenForNextEpisode == true)
+    }
+    var manualPortraitHoldActive by remember(currentTaskId) {
+        mutableStateOf(false)
+    }
+    val autoRotateEnabled by remember(context) {
+        SettingsManager.getAutoRotateEnabled(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = remember(context) { SettingsManager.isAutoRotateEnabledSync(context) }
+    )
+    val landscapeHoldEnabled by remember(context) {
+        SettingsManager.getLandscapeHoldEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    val rotationSensitivity by remember(context) {
+        com.android.purebilibili.core.store.ContentDisplayPreferences.rotationSensitivity(context)
+    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.util.PlayerRotationSensitivity.STANDARD)
+    val systemAutoRotateEnabled by com.android.purebilibili.feature.video.screen.rememberSystemAutoRotateEnabled(context)
+    var isScreenLocked by remember(currentTaskId) { mutableStateOf(false) }
+    val playerOverlaySettings by remember(context) { SettingsManager.getPlayerOverlaySettings(context) }
+        .collectAsStateWithLifecycle(initialValue = SettingsManager.PlayerOverlaySettings())
     val viewportAspectRatio = if (isFullscreen) {
         playerInteractionSettings.fixedFullscreenAspectRatio.toVideoAspectRatio()
     } else {
         VideoAspectRatio.FIT
     }
-    var twoFingerSpeedGestureActive by remember(currentTaskId) { mutableStateOf(false) }
+    var isMultiTouchActive by remember(currentTaskId) { mutableStateOf(false) }
+    var pendingTwoFingerSpeed by remember(currentTaskId) { mutableStateOf<Float?>(null) }
+    var zoomScale by remember(currentTaskId) { mutableFloatStateOf(1f) }
+    var zoomPanX by remember(currentTaskId) { mutableFloatStateOf(0f) }
+    var zoomPanY by remember(currentTaskId) { mutableFloatStateOf(0f) }
+    var zoomSettleJob by remember { mutableStateOf<Job?>(null) }
+    var zoomSnapHintGeneration by remember(currentTaskId) { mutableLongStateOf(0L) }
+    var showZoomSnapHint by remember(currentTaskId) { mutableStateOf(false) }
+    val visualWorkActive = rememberVisualWorkActive()
+    val zoomMotionActive by rememberUpdatedState(visualWorkActive && !LocalSystemReduceMotion.current)
+    val zoomRestoreLabel by remember(currentTaskId) {
+        derivedStateOf {
+            if (!isMultiTouchActive && zoomSettleJob == null && zoomScale > 1.05f) {
+                formatPinchZoomRestoreLabel(zoomScale, playerInteractionSettings.pinchZoomSnapAndBadgeEnabled)
+            } else {
+                null
+            }
+        }
+    }
     var twoFingerSpeedFeedbackVisible by remember(currentTaskId, twoFingerSpeedMode) { mutableStateOf(false) }
     var twoFingerSpeedFeedback by remember(currentTaskId) { mutableFloatStateOf(1f) }
     // 手势状态
@@ -320,6 +384,9 @@ fun OfflineVideoPlayerScreen(
     var seekFeedbackGeneration by remember(currentTaskId) { mutableLongStateOf(0L) }
     var seekFeedbackText by remember(currentTaskId) { mutableStateOf<String?>(null) }
     var seekFeedbackVisible by remember(currentTaskId) { mutableStateOf(false) }
+    var jumpAheadCandidate by remember(currentTaskId) { mutableStateOf<JumpAheadCandidate?>(null) }
+    var jumpAheadGeneration by remember(currentTaskId) { mutableLongStateOf(0L) }
+    val doubleTapJumpAheadEnabled by rememberUpdatedState(playerInteractionSettings.doubleTapJumpAheadEnabled)
 
     // 长按倍速状态
     var isLongPressing by remember(currentTaskId) { mutableStateOf(false) }
@@ -401,6 +468,16 @@ fun OfflineVideoPlayerScreen(
         }.value
     }
     val canOpenEpisodeSheet = episodeQueue.size > 1 || allOfflinePlayableEpisodes.size > 1
+    val needsViewPoints = !task.isAudioOnly && task.viewPoints == null
+    LaunchedEffect(task.id, needsViewPoints) {
+        if (needsViewPoints && withContext(Dispatchers.IO) { NetworkUtils.isNetworkAvailable(context) }) {
+            DownloadManager.cacheOfflineViewPoints(task)
+        }
+    }
+    val currentViewPoints by rememberUpdatedState(task.viewPoints.orEmpty())
+    val twoFingerChapterSkipEnabled by rememberUpdatedState(playerInteractionSettings.twoFingerChapterSkipEnabled)
+    val pinchZoomSnapAndBadgeEnabled by rememberUpdatedState(playerInteractionSettings.pinchZoomSnapAndBadgeEnabled)
+    val currentIsVerticalVideo by rememberUpdatedState(isVerticalVideo)
     val currentEpisodeIndex = remember(episodeQueue, task.id) {
         episodeQueue.indexOfFirst { it.id == task.id }
     }
@@ -416,6 +493,8 @@ fun OfflineVideoPlayerScreen(
             .experimentalSetDynamicSchedulingEnabled(true)
             .build().withAppVideoDecoderDiagnostics(context)
     }
+    val useTextureSurface = rememberCompatibleVideoTextureSurface(player, task.quality)
+    val zoomScope = rememberCoroutineScope()
     var playerView by remember(player) { mutableStateOf<PlayerView?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var foregroundRecoveryGeneration by remember(player) { mutableIntStateOf(0) }
@@ -523,7 +602,7 @@ fun OfflineVideoPlayerScreen(
     var showSpeedSheet by remember(currentTaskId) { mutableStateOf(false) }
     var isRefreshingSubtitle by remember(currentTaskId) { mutableStateOf(false) }
     var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
-    var observedPlaybackSpeed by remember(currentTaskId) {
+    var observedPlaybackSpeed by remember(player) {
         mutableFloatStateOf(player.playbackParameters.speed)
     }
 
@@ -583,10 +662,10 @@ fun OfflineVideoPlayerScreen(
             seekFeedbackVisible = false
         }
     }
-    LaunchedEffect(currentTaskId, twoFingerSpeedFeedbackVisible, twoFingerSpeedGestureActive, isFullscreen, playbackFailure) {
+    LaunchedEffect(currentTaskId, twoFingerSpeedFeedbackVisible, isMultiTouchActive, isFullscreen, playbackFailure) {
         if (!isFullscreen || playbackFailure != null) {
             twoFingerSpeedFeedbackVisible = false
-        } else if (twoFingerSpeedFeedbackVisible && !twoFingerSpeedGestureActive) {
+        } else if (twoFingerSpeedFeedbackVisible && !isMultiTouchActive) {
             delay(900L)
             twoFingerSpeedFeedbackVisible = false
         }
@@ -614,8 +693,15 @@ fun OfflineVideoPlayerScreen(
             OfflineRequestedOrientationMode.KeepCurrent -> null
         }
         if (requestedOrientation != null) {
+            val effectiveOrientation = if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+                com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
+                    act.requestedOrientation
+                ) ?: requestedOrientation
+            } else {
+                requestedOrientation
+            }
             act.applyPlayerRequestedOrientation(
-                requestedOrientation = requestedOrientation,
+                requestedOrientation = effectiveOrientation,
                 displayContext = displayContext,
             )
         }
@@ -634,10 +720,15 @@ fun OfflineVideoPlayerScreen(
     // 全屏切换函数
     fun toggleFullscreen() {
         hasAutoEnteredFullscreen = true
-        isFullscreen = !isFullscreen
+        isScreenLocked = false
+        val nextFullscreen = !isFullscreen
+        manualFullscreenRequested = nextFullscreen
+        manualPortraitHoldActive = !nextFullscreen
+        isFullscreen = nextFullscreen
     }
 
     fun seekToPosition(targetPositionMs: Long) {
+        jumpAheadCandidate = null
         val duration = player.duration.coerceAtLeast(0L)
         val safeTarget = if (duration > 0L) targetPositionMs.coerceIn(0L, duration) else targetPositionMs.coerceAtLeast(0L)
         val shouldResume = shouldResumePlaybackAfterOfflineSeek(
@@ -666,10 +757,140 @@ fun OfflineVideoPlayerScreen(
         showControls = true
     }
 
+    var effectiveLongPressSpeed by remember(player) { mutableFloatStateOf(longPressSpeed) }
+    val longPressSlideMode = playerInteractionSettings.longPressSpeedSlideMode
+    val gestureHaptic = LocalHapticFeedback.current
+    val longPressSlideSession = remember(player) {
+        LongPressSlideSpeedSessionState(longPressSpeed, observedPlaybackSpeed)
+    }
+    BindLongPressSlideSpeedEffects(
+        session = longPressSlideSession,
+        isLongPressing = isLongPressing,
+        longPressSpeedLocked = longPressSpeedLocked,
+        slideMode = longPressSlideMode,
+        effectiveLongPressSpeed = effectiveLongPressSpeed,
+        observedPlaybackSpeed = observedPlaybackSpeed,
+        onApplySpeed = { speed -> player.playbackParameters = originalPlaybackParameters.withSpeed(speed) },
+    )
+
     fun finishLongPressSpeedGesture() {
         if (!isLongPressing) return
         if (!longPressSpeedLocked) player.playbackParameters = originalPlaybackParameters
         isLongPressing = false
+        longPressSlideSession.onLongPressEnd()
+    }
+
+    fun rememberExplicitPlaybackSpeed(speed: Float) {
+        val previousWrite = speedPreferenceWrite
+        speedPreferenceWrite = playbackPersistenceScope.launch(Dispatchers.Main.immediate) {
+            previousWrite?.join()
+            SettingsManager.setLastPlaybackSpeed(context.applicationContext, speed)
+        }
+    }
+
+    fun applyExplicitPlaybackSpeed(speed: Float) {
+        longPressSpeedLocked = false
+        isLongPressing = false
+        longPressSlideSession.onLongPressEnd()
+        originalPlaybackParameters = player.playbackParameters.withSpeed(speed)
+        player.setPlaybackSpeed(speed)
+    }
+
+    fun cancelZoomSettle() {
+        zoomSettleJob?.cancel()
+        zoomSettleJob = null
+    }
+
+    fun restorePicture() {
+        cancelZoomSettle()
+        zoomScale = 1f
+        zoomPanX = 0f
+        zoomPanY = 0f
+        showZoomSnapHint = false
+    }
+
+    LaunchedEffect(player, isFullscreen, viewportAspectRatio, playbackFailure) { restorePicture() }
+    LaunchedEffect(zoomMotionActive) {
+        if (!zoomMotionActive && zoomSettleJob?.isActive == true) restorePicture()
+    }
+    LaunchedEffect(currentTaskId, zoomSnapHintGeneration) {
+        if (zoomSnapHintGeneration > 0L) {
+            delay(800L)
+            showZoomSnapHint = false
+        }
+    }
+
+    val multiTouchCallbacks = remember(player) {
+        VideoPlayerMultiTouchCallbacks(
+            getScale = { zoomScale },
+            setScale = { zoomScale = it },
+            getPanX = { zoomPanX },
+            setPanX = { zoomPanX = it },
+            getPanY = { zoomPanY },
+            setPanY = { zoomPanY = it },
+            setMultiTouchActive = { active ->
+                if (active) {
+                    isGestureVisible = false
+                    gestureMode = VideoGestureMode.None
+                } else {
+                    pendingTwoFingerSpeed?.let(::rememberExplicitPlaybackSpeed)
+                    pendingTwoFingerSpeed = null
+                }
+                isMultiTouchActive = active
+            },
+            isLongPressing = { isLongPressing },
+            onFinishLongPress = ::finishLongPressSpeedGesture,
+            isVerticalVideo = { currentIsVerticalVideo },
+            getCurrentAudioQuality = { 0 },
+            onHideControlsAndGesture = { showControls = false },
+            onApplyPlaybackSpeed = { speed ->
+                applyExplicitPlaybackSpeed(speed)
+                pendingTwoFingerSpeed = speed
+            },
+            onShowTwoFingerSpeedFeedback = { speed ->
+                twoFingerSpeedFeedback = speed
+                twoFingerSpeedFeedbackVisible = true
+            },
+            isTwoFingerChapterSkipEnabled = { twoFingerChapterSkipEnabled && currentViewPoints.isNotEmpty() },
+            getViewPoints = { currentViewPoints },
+            onChapterSeek = { positionMs, feedbackText ->
+                playerSeekHaptic(com.android.purebilibili.core.util.HapticType.LIGHT)
+                seekToPosition(positionMs)
+                seekFeedbackText = feedbackText
+                seekFeedbackVisible = true
+                seekFeedbackGeneration++
+            },
+            isPinchZoomSnapAndBadgeEnabled = { pinchZoomSnapAndBadgeEnabled },
+            onZoomSnappedToFill = {
+                playerSeekHaptic(com.android.purebilibili.core.util.HapticType.LIGHT)
+                showZoomSnapHint = true
+                zoomSnapHintGeneration++
+            },
+            onCancelZoomSettle = ::cancelZoomSettle,
+            onAnimateZoomRelease = { scale, panX, panY ->
+                cancelZoomSettle()
+                if (zoomMotionActive) {
+                    val startScale = zoomScale
+                    val startPanX = zoomPanX
+                    val startPanY = zoomPanY
+                    zoomSettleJob = zoomScope.launch {
+                        Animatable(0f).animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                        ) {
+                            zoomScale = startScale + (scale - startScale) * value
+                            zoomPanX = startPanX + (panX - startPanX) * value
+                            zoomPanY = startPanY + (panY - startPanY) * value
+                        }
+                        zoomSettleJob = null
+                    }
+                } else {
+                    zoomScale = scale
+                    zoomPanX = panX
+                    zoomPanY = panY
+                }
+            },
+        )
     }
 
     val speedLockEnabled = playerInteractionSettings.longPressSpeedLockEnabled
@@ -714,7 +935,14 @@ fun OfflineVideoPlayerScreen(
     })
 
     // 返回键处理
-    LocalNavigationBackHandler(enabled = isFullscreen) { toggleFullscreen() }
+    LocalNavigationBackHandler(enabled = isFullscreen) {
+        if (isScreenLocked) {
+            showControls = true
+            showOfflineFeedback("请先解锁屏幕")
+        } else {
+            toggleFullscreen()
+        }
+    }
 
     var previousOfflineDisplayRole by remember {
         mutableStateOf(displayContext.foldableDisplayRole)
@@ -726,6 +954,7 @@ fun OfflineVideoPlayerScreen(
                 nextRole = displayContext.foldableDisplayRole,
             )
         ) {
+            manualPortraitHoldActive = false
             activity?.applyPlayerRequestedOrientation(
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
                 displayContext = displayContext,
@@ -736,6 +965,42 @@ fun OfflineVideoPlayerScreen(
     LaunchedEffect(activity, displayContext, isFullscreen, fullscreenMode, isVerticalVideo) {
         fullscreenMode?.let { applyWindowMode(isFullscreen, it) }
     }
+    val offlineFullscreenMode = fullscreenMode ?: FullscreenMode.AUTO
+    val isOfflineActivityInMultiWindowMode = activity?.let {
+        com.android.purebilibili.feature.video.screen.isActivityInMultiWindowOrFloatingMode(
+            activity = it,
+            displayContext = displayContext,
+        )
+    } ?: displayContext.isInMultiWindowMode
+    val isOfflineOrientationDriven =
+        com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
+            !displayContext.usesInWindowFullscreen &&
+            offlineFullscreenMode != FullscreenMode.NONE &&
+            offlineFullscreenMode != FullscreenMode.VERTICAL &&
+            !(offlineFullscreenMode == FullscreenMode.AUTO && isVerticalVideo)
+    com.android.purebilibili.feature.video.screen.PhoneAutoRotateSensorEffect(
+        activity = activity,
+        displayContext = displayContext,
+        enabled = fullscreenMode != null && !isScreenLocked,
+        autoRotateEnabled = autoRotateEnabled,
+        systemAutoRotateEnabled = systemAutoRotateEnabled,
+        isOrientationDrivenFullscreen = isOfflineOrientationDriven,
+        fullscreenMode = offlineFullscreenMode,
+        isFullscreenMode = isFullscreen,
+        manualFullscreenRequested = manualFullscreenRequested,
+        manualPortraitHoldActive = manualPortraitHoldActive,
+        isInMultiWindowMode = isOfflineActivityInMultiWindowMode,
+        isInPictureInPictureMode = false,
+        landscapeHoldEnabled = landscapeHoldEnabled,
+        rotationSensitivity = rotationSensitivity,
+        onReleaseManualPortraitHold = { manualPortraitHoldActive = false },
+        onClearManualFullscreenRequest = { manualFullscreenRequested = false },
+        onSensorEnterLandscape = {
+            hasAutoEnteredFullscreen = true
+            isFullscreen = true
+        },
+        onSensorExitToPortrait = { isFullscreen = false },
+    )
     DisposableEffect(activity) {
         onDispose {
             activity?.applyPlayerRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
@@ -758,6 +1023,7 @@ fun OfflineVideoPlayerScreen(
 
             override fun onPlayerError(error: PlaybackException) {
                 playbackFailure = resolveOfflinePlaybackFailure(error.errorCode)
+                isScreenLocked = false
                 isPlaying = false
                 showControls = true
                 isGestureVisible = false
@@ -766,6 +1032,7 @@ fun OfflineVideoPlayerScreen(
                     player.playbackParameters = originalPlaybackParameters
                     isLongPressing = false
                     longPressSpeedLocked = false
+                    longPressSlideSession.onLongPressEnd()
                 }
                 player.pause()
             }
@@ -795,6 +1062,10 @@ fun OfflineVideoPlayerScreen(
             retryVersion > 0 -> lastKnownPlaybackPosition
             restartEpisodeFromBeginning -> 0L
             else -> task.lastPlaybackPositionMs.coerceAtLeast(0L)
+        }
+        if (retryVersion == 0) {
+            speedPreferenceWrite?.join()
+            player.setPlaybackSpeed(SettingsManager.getPreferredPlaybackSpeed(context).first())
         }
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)), restoredPosition)
         player.playWhenReady = shouldStart
@@ -894,88 +1165,16 @@ fun OfflineVideoPlayerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .basicPlayerKeyboardShortcuts(
-                    player = player,
+                    player = player.takeUnless { isScreenLocked },
                     onToggleFullscreen = { toggleFullscreen() },
                     onToggleDanmaku = { danmakuEnabled = !danmakuEnabled },
                 )
                 .background(Color.Black)
-                .pointerInput(player, playbackFailure, isFullscreen, twoFingerSpeedMode, playbackSpeedOptions) {
-                    if (playbackFailure != null || !isFullscreen || task.isAudioOnly ||
-                        twoFingerSpeedMode == TwoFingerSpeedGestureMode.Off || playbackSpeedOptions.isEmpty()
-                    ) {
-                        return@pointerInput
-                    }
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        var ownsGesture = false
-                        var speedGestureCancelled = false
-                        var startSpeed: Float? = null
-                        var totalPanX = 0f
-                        var totalPanY = 0f
-                        try {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val pressed = event.changes.count { it.pressed }
-                                if (pressed >= 2 && !ownsGesture) {
-                                    ownsGesture = true
-                                    finishLongPressSpeedGesture()
-                                    isGestureVisible = false
-                                    gestureMode = VideoGestureMode.None
-                                }
-                                // 双指接管后，剩余手指抬起前也不能触发单指手势。
-                                if (ownsGesture) event.changes.forEach { it.consume() }
-                                if (pressed == 0) break
-                                if (pressed == 1) {
-                                    if (ownsGesture) {
-                                        speedGestureCancelled = true
-                                        twoFingerSpeedGestureActive = false
-                                    }
-                                    continue
-                                }
-
-                                if (abs(event.calculateZoom() - 1f) > 0.005f) speedGestureCancelled = true
-                                if (speedGestureCancelled) continue
-                                val pan = event.calculatePan()
-                                totalPanX += pan.x
-                                totalPanY += pan.y
-                                if (startSpeed == null) {
-                                    val axis = resolveLockedTwoFingerSpeedAxis(
-                                        mode = twoFingerSpeedMode,
-                                        totalDragX = totalPanX,
-                                        totalDragY = totalPanY,
-                                        thresholdPx = viewConfiguration.touchSlop * 1.5f,
-                                    )
-                                    if (axis == null) continue
-                                    startSpeed = player.playbackParameters.speed
-                                    twoFingerSpeedGestureActive = true
-                                    showControls = false
-                                }
-                                val speed = resolveTwoFingerGesturePlaybackSpeed(
-                                    startSpeed = startSpeed,
-                                    mode = twoFingerSpeedMode,
-                                    totalDragX = totalPanX,
-                                    totalDragY = totalPanY,
-                                    containerWidthPx = size.width.toFloat(),
-                                    containerHeightPx = size.height.toFloat(),
-                                    supportedSpeeds = playbackSpeedOptions,
-                                )
-                                if (abs(player.playbackParameters.speed - speed) > 0.001f) {
-                                    longPressSpeedLocked = false
-                                    player.setPlaybackSpeed(speed)
-                                }
-                                twoFingerSpeedFeedback = speed
-                                twoFingerSpeedFeedbackVisible = true
-                            }
-                        } finally {
-                            twoFingerSpeedGestureActive = false
-                        }
-                    }
-                }
                 // 🎛️ 拖拽手势：亮度/音量/进度
-                .pointerInput(player, playbackFailure, isFullscreen, playerInteractionSettings) {
+                .pointerInput(player, playbackFailure, isFullscreen, isScreenLocked, playerInteractionSettings) {
                     isGestureVisible = false
                     gestureMode = VideoGestureMode.None
-                    if (playbackFailure != null) return@pointerInput
+                    if (playbackFailure != null || isScreenLocked) return@pointerInput
                     var dragStartX = 0f
                     val fullscreenSwipeThresholdPx = SwipeToFullscreenDragThresholdDp.toPx()
                     fullscreenSwipeProgress = 0f
@@ -992,7 +1191,7 @@ fun OfflineVideoPlayerScreen(
                                 fullscreenEdgeExclusionPx = FULLSCREEN_PLAYER_EDGE_GESTURE_EXCLUSION_DP.dp.toPx(),
                                 fullscreenBottomExclusionPx = FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP.dp.toPx(),
                             )
-                            shouldIgnoreVideoPlayerDragStart(
+                            zoomScale > 1.01f || isMultiTouchActive || shouldIgnoreVideoPlayerDragStart(
                                 offsetY = downOffset.y,
                                 containerHeightPx = size.height.toFloat(),
                                 topGestureExclusionPx = gestureExclusions.topPx,
@@ -1149,25 +1348,37 @@ fun OfflineVideoPlayerScreen(
                         }
                     )
                 }
-                .pointerInput(player, playbackFailure, longPressSpeed, speedLockEnabled, speedLockSensitivity) {
-                    if (playbackFailure != null) return@pointerInput
+                .pointerInput(
+                    player, playbackFailure, isScreenLocked, longPressSpeed, speedLockEnabled, speedLockSensitivity,
+                    longPressSlideMode, gestureHaptic,
+                ) {
+                    if (playbackFailure != null || isScreenLocked) return@pointerInput
                     val lockZonePx = speedLockSensitivity.lockZoneHeightDp.dp.toPx()
                     val minDragPx = speedLockSensitivity.minDragDistanceDp.dp.toPx()
                     var startX = 0f
                     var startY = 0f
+                    var accumulatedDragX = 0f
                     var accumulatedDragY = 0f
                     var startedAt = 0L
                     try {
                         detectDragGesturesAfterLongPress(
                             onDragStart = { offset ->
+                                if (!shouldEnableLongPressSpeedGesture(false, zoomScale, isMultiTouchActive)) {
+                                    return@detectDragGesturesAfterLongPress
+                                }
                                 startX = offset.x
                                 startY = offset.y
+                                accumulatedDragX = 0f
                                 accumulatedDragY = 0f
                                 startedAt = SystemClock.elapsedRealtime()
                                 if (!longPressSpeedLocked) {
                                     originalPlaybackParameters = player.playbackParameters
+                                    effectiveLongPressSpeed = longPressSpeed
+                                    player.setPlaybackSpeed(effectiveLongPressSpeed)
                                 }
-                                player.setPlaybackSpeed(longPressSpeed)
+                                longPressSlideSession.onLongPressStart(effectiveLongPressSpeed, startedAt)
+                                isGestureVisible = false
+                                gestureMode = VideoGestureMode.None
                                 longPressSpeedHintDismissed = false
                                 isLongPressing = true
                                 playerGestureHaptic(com.android.purebilibili.core.util.HapticType.MEDIUM)
@@ -1175,8 +1386,25 @@ fun OfflineVideoPlayerScreen(
                             onDragEnd = ::finishLongPressSpeedGesture,
                             onDragCancel = ::finishLongPressSpeedGesture,
                             onDrag = { change, dragAmount ->
+                                if (!isLongPressing || isMultiTouchActive) return@detectDragGesturesAfterLongPress
+                                accumulatedDragX += dragAmount.x
+                                accumulatedDragY += dragAmount.y
+                                if (!longPressSpeedLocked && abs(accumulatedDragX) > abs(accumulatedDragY)) {
+                                    longPressSlideSession.handleHorizontalSlide(
+                                        mode = longPressSlideMode,
+                                        baseSpeed = longPressSpeed,
+                                        currentSpeed = effectiveLongPressSpeed,
+                                        accumulatedDragXPx = accumulatedDragX,
+                                        deadzonePx = LONG_PRESS_CONTINUOUS_SPEED_DEADZONE_DP.dp.toPx(),
+                                        continuousStepPx = LONG_PRESS_CONTINUOUS_SPEED_STEP_DP.dp.toPx(),
+                                        presetStepPx = LONG_PRESS_SLIDE_SPEED_STEP_DP.dp.toPx(),
+                                        nowMs = SystemClock.elapsedRealtime(),
+                                        haptic = gestureHaptic,
+                                        onSpeedChanged = { effectiveLongPressSpeed = it },
+                                        applySpeed = { player.setPlaybackSpeed(it) },
+                                    )
+                                }
                                 if (speedLockEnabled) {
-                                    accumulatedDragY += dragAmount.y
                                     if (shouldUnlockLockedLongPressSpeedFromRightDownDrag(
                                             longPressSpeedLocked = longPressSpeedLocked,
                                             isLongPressing = isLongPressing,
@@ -1205,9 +1433,12 @@ fun OfflineVideoPlayerScreen(
                                         )
                                     ) {
                                         longPressSpeedLocked = true
+                                        longPressSlideSession.flushPendingSpeedIfNeeded(effectiveLongPressSpeed) {
+                                            player.setPlaybackSpeed(it)
+                                        }
                                         playerGestureHaptic(com.android.purebilibili.core.util.HapticType.MEDIUM)
                                         if (currentLongPressSpeedLockFeedbackEnabled) {
-                                            showOfflineFeedback("已锁定 ${formatLongPressSpeedLabel(longPressSpeed)}")
+                                            showOfflineFeedback("已锁定 ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}")
                                         }
                                     }
                                 }
@@ -1222,6 +1453,7 @@ fun OfflineVideoPlayerScreen(
                 .pointerInput(
                     player,
                     playbackFailure,
+                    isScreenLocked,
                     playerInteractionSettings.doubleTapSeekEnabled,
                     playerInteractionSettings.seekForwardSeconds,
                     playerInteractionSettings.seekBackwardSeconds,
@@ -1231,6 +1463,11 @@ fun OfflineVideoPlayerScreen(
                         doubleTapSlopPx = android.view.ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat(),
                         onTap = { showControls = !showControls },
                         onDoubleTap = { offset ->
+                            if (isScreenLocked) return@detectPlayerTapGestures
+                            if (zoomScale > 1.01f) {
+                                restorePicture()
+                                return@detectPlayerTapGestures
+                            }
                             val action = resolveFullscreenDoubleTapAction(
                                 relativeX = offset.x / size.width,
                                 doubleTapSeekEnabled = playerInteractionSettings.doubleTapSeekEnabled,
@@ -1248,13 +1485,23 @@ fun OfflineVideoPlayerScreen(
                                 }
                             }
                             playerSeekHaptic(com.android.purebilibili.core.util.HapticType.LIGHT)
-                            seekToPosition(
-                                resolveRelativeSeekTargetPosition(
-                                    currentPositionMs = player.currentPosition,
-                                    deltaMs = deltaSeconds * 1000L,
-                                    durationMs = player.duration,
-                                )
+                            val targetPosition = resolveRelativeSeekTargetPosition(
+                                currentPositionMs = player.currentPosition,
+                                deltaMs = deltaSeconds * 1000L,
+                                durationMs = player.duration,
                             )
+                            seekToPosition(targetPosition)
+                            if (deltaSeconds > 0 && doubleTapJumpAheadEnabled) {
+                                resolveDoubleTapJumpAheadCandidate(
+                                    currentPositionMs = targetPosition,
+                                    durationMs = player.duration,
+                                    viewPoints = currentViewPoints,
+                                    pbpRidgeSamples = emptyList(),
+                                )?.let { candidate ->
+                                    jumpAheadCandidate = candidate
+                                    jumpAheadGeneration++
+                                }
+                            }
                             val feedback = nextFullscreenSeekFeedbackEvent(seekFeedbackGeneration, deltaSeconds)
                             seekFeedbackGeneration = feedback.generation
                             seekFeedbackText = feedback.text
@@ -1262,6 +1509,50 @@ fun OfflineVideoPlayerScreen(
                         },
                     )
                 }
+                .pointerInput(
+                    player, isFullscreen, isScreenLocked, playbackFailure, canOpenEpisodeSheet,
+                    playerInteractionSettings.fullscreenSwipeUpMoreEnabled,
+                ) {
+                    if (!isFullscreen || isScreenLocked || playbackFailure != null || !canOpenEpisodeSheet ||
+                        !playerInteractionSettings.fullscreenSwipeUpMoreEnabled
+                    ) return@pointerInput
+                    val halfWidthPx = 160.dp.toPx()
+                    val zoneHeightPx = FULLSCREEN_PLAYER_BOTTOM_GESTURE_EXCLUSION_DP.dp.toPx()
+                    val triggerDistancePx = 20.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (showControls || showEpisodeSheet || zoomScale > 1.01f ||
+                            down.position.y < size.height - zoneHeightPx ||
+                            abs(down.position.x - size.width / 2f) > halfWidthPx
+                        ) return@awaitEachGesture
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.changes.size != 1) break
+                            val change = event.changes.single()
+                            if (!change.pressed || change.isConsumed) break
+                            val drag = change.position - down.position
+                            if (drag.y < -triggerDistancePx && abs(drag.y) > abs(drag.x)) {
+                                change.consume()
+                                playerSeekHaptic(com.android.purebilibili.core.util.HapticType.LIGHT)
+                                showEpisodeSheet = true
+                                break
+                            }
+                        }
+                    }
+                }
+                .then(
+                    if (!task.isAudioOnly && playbackFailure == null) Modifier.videoPlayerMultiTouchGestures(
+                        currentPlaybackIdentity = task.id,
+                        player = player,
+                        isFullscreen = isFullscreen,
+                        isInPipMode = false,
+                        isScreenLocked = isScreenLocked,
+                        twoFingerSpeedMode = twoFingerSpeedMode,
+                        playbackSpeedOptions = playbackSpeedOptions,
+                        isPortraitFullscreen = false,
+                        callbacks = multiTouchCallbacks,
+                    ) else Modifier
+                )
         ) {
             // 画面比例只约束视频视口；悬停态（Tabletop）收进上半屏，控制条留于下半屏。
             BoxWithConstraints(
@@ -1300,33 +1591,41 @@ fun OfflineVideoPlayerScreen(
                     }
                 }
                 val sharedSurfaceVisible = com.android.purebilibili.navigation3.LocalNavigationSharedSurfaceVisible.current
-                AndroidView(
-                    factory = { ctx ->
-                        PlayerView(ctx).apply {
-                            setEnableComposeSurfaceSyncWorkaround(true)
-                            this.player = player
-                            useController = false
-                            this.resizeMode = resizeMode
-                            keepScreenOn = true
-                            visibility = if (sharedSurfaceVisible) android.view.View.VISIBLE else android.view.View.INVISIBLE
-                            playerView = this
-                        }
-                    },
-                    update = { view ->
-                        view.player = player
-                        view.resizeMode = resizeMode
-                        view.keepScreenOn = playbackFailure == null && isPlaying
-                        view.visibility = if (sharedSurfaceVisible) android.view.View.VISIBLE else android.view.View.INVISIBLE
-                    },
-                    onRelease = { view ->
-                        cancelPlayerViewViewportRefresh(view)
-                        view.player = null
-                        if (playerView === view) playerView = null
-                    },
-                    modifier = with(density) {
-                        Modifier.requiredSize(viewport.width.toDp(), viewport.height.toDp())
-                    },
-                )
+                key(useTextureSurface) {
+                    AndroidView(
+                        factory = { ctx ->
+                            createVideoPlayerView(ctx, useTextureSurface).apply {
+                                setEnableComposeSurfaceSyncWorkaround(true)
+                                this.player = player
+                                useController = false
+                                this.resizeMode = resizeMode
+                                keepScreenOn = true
+                                visibility = if (sharedSurfaceVisible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                                playerView = this
+                            }
+                        },
+                        update = { view ->
+                            view.player = player
+                            view.resizeMode = resizeMode
+                            view.keepScreenOn = playbackFailure == null && isPlaying
+                            view.visibility = if (sharedSurfaceVisible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                        },
+                        onRelease = { view ->
+                            cancelPlayerViewViewportRefresh(view)
+                            view.player = null
+                            if (playerView === view) playerView = null
+                        },
+                        modifier = with(density) {
+                            Modifier.requiredSize(viewport.width.toDp(), viewport.height.toDp())
+                                .graphicsLayer {
+                                    scaleX = zoomScale
+                                    scaleY = zoomScale
+                                    translationX = zoomPanX
+                                    translationY = zoomPanY
+                                }
+                        },
+                    )
+                }
                 // 封面常驻就绪，避免返回隐藏 PlayerView 首帧才异步挂载封面造成闪黑。
                 if (task.cover.isNotBlank()) {
                     AsyncImage(
@@ -1338,6 +1637,10 @@ fun OfflineVideoPlayerScreen(
                                 .requiredSize(viewport.width.toDp(), viewport.height.toDp())
                                 .graphicsLayer {
                                     alpha = if (!sharedSurfaceVisible) 1f else 0f
+                                    scaleX = zoomScale
+                                    scaleY = zoomScale
+                                    translationX = zoomPanX
+                                    translationY = zoomPanY
                                 }
                         },
                     )
@@ -1347,7 +1650,7 @@ fun OfflineVideoPlayerScreen(
             if (danmakuAvailable) {
                 val sharedDanmakuVisible = com.android.purebilibili.navigation3.LocalNavigationSharedSurfaceVisible.current
                 val useIndependentDanmakuSurface = shouldUseIndependentDanmakuSurface(
-                    useTextureVideoSurface = false,
+                    useTextureVideoSurface = useTextureSurface,
                     anime4kActive = false,
                     capturePlayerPage = false,
                     isInPipMode = false,
@@ -1498,10 +1801,28 @@ fun OfflineVideoPlayerScreen(
                 modifier = Modifier.align(Alignment.Center),
             )
 
+            VideoPlayerJumpAheadChip(
+                candidate = jumpAheadCandidate,
+                generation = jumpAheadGeneration,
+                enabled = doubleTapJumpAheadEnabled && playbackFailure == null,
+                isFullscreen = isFullscreen,
+                isInPipMode = false,
+                isScreenLocked = isScreenLocked,
+                onJumpAhead = ::seekToPosition,
+                onClearCandidate = { jumpAheadCandidate = null },
+            )
+
             TwoFingerSpeedFeedbackOverlay(
-                visible = isFullscreen && playbackFailure == null && twoFingerSpeedFeedbackVisible,
+                visible = isFullscreen && !isScreenLocked && playbackFailure == null && twoFingerSpeedFeedbackVisible,
                 speed = twoFingerSpeedFeedback,
                 mode = twoFingerSpeedMode,
+            )
+
+            PlayerOrientationHint(
+                visible = showZoomSnapHint,
+                orientationHintText = "已缩放至铺满画面",
+                gestureMotionSpec = gestureMotionSpec,
+                modifier = Modifier.align(Alignment.Center).padding(bottom = 196.dp),
             )
 
             SwipeToFullscreenHint(
@@ -1518,10 +1839,12 @@ fun OfflineVideoPlayerScreen(
             )
 
             PlayerLongPressSpeedHint(
-                visible = isLongPressing && !playerInteractionSettings.longPressSpeedHintHidden &&
+                visible = isLongPressing && !isScreenLocked && !playerInteractionSettings.longPressSpeedHintHidden &&
                     !longPressSpeedHintDismissed,
                 longPressSpeedLocked = longPressSpeedLocked,
-                effectiveLongPressSpeed = longPressSpeed,
+                effectiveLongPressSpeed = effectiveLongPressSpeed,
+                slideMode = longPressSlideMode,
+                isSlidingSpeed = longPressSlideSession.isSlidingSpeed,
                 longPressSpeedHintScale = playerInteractionSettings.longPressSpeedHintScale,
                 longPressSpeedHintAlpha = playerInteractionSettings.longPressSpeedHintAlpha,
                 longPressSpeedHintCloseEnabled = playerInteractionSettings.longPressSpeedHintCloseEnabled,
@@ -1532,12 +1855,11 @@ fun OfflineVideoPlayerScreen(
                     .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp),
             )
 
-            // 6. 顶部渐变遮罩
             NextWatchOverlay(
                 player = player,
                 mediaKey = "offline:${task.id}",
-                eligible = !showControls && playbackFailure == null && !task.isAudioOnly &&
-                    gestureMode == VideoGestureMode.None && !isLongPressing && !twoFingerSpeedGestureActive &&
+                eligible = !showControls && !isScreenLocked && playbackFailure == null && !task.isAudioOnly &&
+                    gestureMode == VideoGestureMode.None && !isLongPressing && !isMultiTouchActive &&
                     resolvePlaybackCompletionRepeatMode(completionBehavior) != Player.REPEAT_MODE_ONE,
                 resolve = {
                     episodeQueue.getOrNull(currentEpisodeIndex + 1)?.let { next ->
@@ -1557,8 +1879,9 @@ fun OfflineVideoPlayerScreen(
                 },
             )
 
+            // 6. 顶部渐变遮罩
             AnimatedVisibility(
-                visible = showControls,
+                visible = showControls && !isScreenLocked,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.TopCenter)
@@ -1577,7 +1900,7 @@ fun OfflineVideoPlayerScreen(
 
             // 7. 底部渐变遮罩
             AnimatedVisibility(
-                visible = showControls,
+                visible = showControls && !isScreenLocked,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -1596,7 +1919,7 @@ fun OfflineVideoPlayerScreen(
 
             // 8. 顶部控制栏
             AnimatedVisibility(
-                visible = showControls,
+                visible = showControls && !isScreenLocked,
                 enter = fadeIn() + slideInVertically { -it },
                 exit = fadeOut() + slideOutVertically { -it },
                 modifier = Modifier.align(Alignment.TopStart)
@@ -1661,9 +1984,41 @@ fun OfflineVideoPlayerScreen(
                 }
             }
 
+            AnimatedVisibility(
+                visible = isFullscreen && showControls && playbackFailure == null &&
+                    (playerOverlaySettings.showFullscreenLockButton || isScreenLocked),
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.CenterStart)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                    .padding(start = 4.dp),
+            ) {
+                PlayerControlsBackdropHost(enabled = LocalAppThemeConfig.current.playerGlassEnabled) {
+                    FullscreenLockButton(
+                        visualState = resolveFullscreenLockButtonVisualState(isScreenLocked),
+                        onClick = {
+                            isScreenLocked = !isScreenLocked
+                            playerGestureHaptic(com.android.purebilibili.core.util.HapticType.LIGHT)
+                            showOfflineFeedback(if (isScreenLocked) "屏幕已锁定" else "屏幕已解锁")
+                        },
+                        cornerRadiusDp = 8,
+                        iconSizeDp = 15,
+                    )
+                }
+            }
+
+            PlayerRestorePictureButton(
+                visible = zoomRestoreLabel != null && playbackFailure == null && !isScreenLocked,
+                label = zoomRestoreLabel ?: "还原画面",
+                uiLayoutPolicy = uiLayoutPolicy,
+                onRestore = ::restorePicture,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = uiLayoutPolicy.restoreButtonBottomOffsetDp.dp),
+            )
+
             // 9. 底部控制栏
             AnimatedVisibility(
-                visible = showControls,
+                visible = showControls && !isScreenLocked,
                 enter = fadeIn() + slideInVertically { it },
                 exit = fadeOut() + slideOutVertically { it },
                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -1677,10 +2032,13 @@ fun OfflineVideoPlayerScreen(
                 ) {
                     // 进度条
                     OfflineProgressBar(
-                        currentPosition = progressState.current,
-                        duration = progressState.duration,
-                        bufferedPosition = progressState.buffered,
-                        onSeek = { seekToPosition(it) }
+                        progress = progressState,
+                        viewPoints = task.viewPoints.orEmpty(),
+                        scrubbingConfig = VideoProgressScrubbingConfig(
+                            fineScrubbingEnabled = playerOverlaySettings.progressFineScrubbingEnabled,
+                            snapAndOriginCancelEnabled = playerOverlaySettings.progressSnapAndOriginCancelEnabled,
+                        ),
+                        onSeek = ::seekToPosition,
                     )
 
                     Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
@@ -1910,7 +2268,7 @@ fun OfflineVideoPlayerScreen(
 
             // 10. 中央播放按钮（暂停时显示）
             AnimatedVisibility(
-                visible = showControls && !isPlaying && playbackFailure == null,
+                visible = showControls && !isScreenLocked && !isPlaying && playbackFailure == null,
                 modifier = Modifier.align(Alignment.Center),
                 enter = scaleIn() + fadeIn(),
                 exit = scaleOut() + fadeOut()
@@ -2047,19 +2405,12 @@ fun OfflineVideoPlayerScreen(
     }
 
     if (showSpeedSheet) {
-        val options = remember(playbackSpeedOptions) {
-            playbackSpeedOptions.ifEmpty { listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f) }
-        }
         OfflineSpeedPickerSheet(
-            options = options,
+            options = playbackSpeedOptions,
             currentSpeed = observedPlaybackSpeed,
             onSelectSpeed = { speed ->
-                if (longPressSpeedLocked) {
-                    longPressSpeedLocked = false
-                }
-                originalPlaybackParameters = player.playbackParameters.withSpeed(speed)
-                player.setPlaybackSpeed(speed)
-                observedPlaybackSpeed = speed
+                applyExplicitPlaybackSpeed(speed)
+                rememberExplicitPlaybackSpeed(speed)
                 showSpeedSheet = false
             },
             onDismiss = { showSpeedSheet = false },
@@ -2525,112 +2876,55 @@ private data class ProgressInfo(
     val buffered: Long
 )
 
-/**
- * 简化版进度条
- */
 @Composable
 private fun OfflineProgressBar(
-    currentPosition: Long,
-    duration: Long,
-    bufferedPosition: Long,
-    onSeek: (Long) -> Unit
+    progress: ProgressInfo,
+    viewPoints: List<ViewPoint>,
+    scrubbingConfig: VideoProgressScrubbingConfig,
+    onSeek: (Long) -> Unit,
 ) {
-    val progress = if (duration > 0) currentPosition.toFloat() / duration else 0f
-    val bufferedProgress = if (duration > 0) bufferedPosition.toFloat() / duration else 0f
-    var tempProgress by remember { mutableFloatStateOf(progress) }
-    var isDragging by remember { mutableStateOf(false) }
-
-    LaunchedEffect(progress) {
-        if (!isDragging) {
-            tempProgress = progress
-        }
+    val widthDp = LocalConfiguration.current.screenWidthDp
+    val layoutPolicy = remember(widthDp) { resolveVideoProgressBarLayoutPolicy(widthDp) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    val currentPosition by rememberUpdatedState(progress.current)
+    val displayPositionProvider = remember { { currentPosition } }
+    val commitSeek: (Long) -> Unit = { position ->
+        isScrubbing = false
+        onSeek(position)
     }
-
-    val displayProgress = if (isDragging) tempProgress else progress
-    val primaryColor = AppContentColors.accent()
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .pointerInput(duration) {
-                detectTapGestures { offset ->
-                    val targetPosition = resolveOfflineSeekPositionFromTouch(
-                        touchX = offset.x,
-                        containerWidthPx = size.width.toFloat(),
-                        durationMs = duration
-                    )
-                    tempProgress = if (duration > 0L) {
-                        targetPosition.toFloat() / duration.toFloat()
-                    } else {
-                        0f
-                    }
-                    onSeek(targetPosition)
-                }
-            }
-            .pointerInput(duration) {
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        isDragging = true
-                        tempProgress = resolveOfflineSeekProgressFromTouch(
-                            touchX = offset.x,
-                            containerWidthPx = size.width.toFloat()
-                        )
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        tempProgress = resolveOfflineSeekProgressFromTouch(
-                            touchX = change.position.x,
-                            containerWidthPx = size.width.toFloat()
-                        )
-                    },
-                    onDragEnd = {
-                        val targetPosition = (tempProgress.coerceIn(0f, 1f) * duration.coerceAtLeast(0L)).toLong()
-                        isDragging = false
-                        onSeek(targetPosition)
-                    },
-                    onDragCancel = {
-                        isDragging = false
-                        tempProgress = progress
-                    }
-                )
-            },
-        contentAlignment = Alignment.CenterStart
+    val playerGlassEnabled = LocalAppThemeConfig.current.playerGlassEnabled
+    CompositionLocalProvider(
+        LocalVideoProgressScrubbingConfig provides scrubbingConfig,
+        LocalPlayerControlGlassEnabled provides playerGlassEnabled,
     ) {
-        // 背景轨道
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .background(Color.White.copy(alpha = 0.3f), AppShapes.container(ContainerLevel.Micro))
-        )
-
-        // 缓冲进度
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(bufferedProgress.coerceIn(0f, 1f))
-                .height(3.dp)
-                .background(Color.White.copy(alpha = 0.5f), AppShapes.container(ContainerLevel.Micro))
-        )
-
-        // 当前进度
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(displayProgress.coerceIn(0f, 1f))
-                .height(3.dp)
-                .background(primaryColor, AppShapes.container(ContainerLevel.Micro))
-        )
-
-        // 滑块（圆点）
-        Box(modifier = Modifier.fillMaxWidth(displayProgress.coerceIn(0f, 1f))) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .size(if (isDragging) 16.dp else 12.dp)
-                    .offset { IntOffset(x = (if (isDragging) 8.dp else 6.dp).roundToPx(), y = 0) }
-                    .background(primaryColor, CircleShape)
+        if (playerGlassEnabled) {
+            GlassVideoProgressBar(
+                currentPosition = progress.current,
+                displayPositionMs = progress.current,
+                displayPositionProvider = displayPositionProvider,
+                duration = progress.duration,
+                bufferedPosition = progress.buffered,
+                isSeekScrubbing = isScrubbing,
+                layoutPolicy = layoutPolicy,
+                viewPoints = viewPoints,
+                onSeek = commitSeek,
+                onSeekDragStart = { isScrubbing = true },
+                onSeekDragCancel = { isScrubbing = false },
+            )
+        } else {
+            VideoProgressBar(
+                currentPosition = progress.current,
+                displayPositionMs = progress.current,
+                displayPositionProvider = displayPositionProvider,
+                duration = progress.duration,
+                bufferedPosition = progress.buffered,
+                isSeekScrubbing = isScrubbing,
+                layoutPolicy = layoutPolicy,
+                viewPoints = viewPoints,
+                onSeek = commitSeek,
+                onSeekDragStart = { isScrubbing = true },
+                onSeekDragCancel = { isScrubbing = false },
             )
         }
     }
 }
-

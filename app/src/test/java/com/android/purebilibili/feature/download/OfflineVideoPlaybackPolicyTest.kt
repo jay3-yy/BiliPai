@@ -134,12 +134,4 @@ class OfflineVideoPlaybackPolicyTest {
             )
         )
     }
-
-    @Test
-    fun resolveOfflineSeekPositionFromTouchClampsIntoDuration() {
-        assertEquals(0L, resolveOfflineSeekPositionFromTouch(-20f, 200f, 120_000L))
-        assertEquals(60_000L, resolveOfflineSeekPositionFromTouch(100f, 200f, 120_000L))
-        assertEquals(120_000L, resolveOfflineSeekPositionFromTouch(260f, 200f, 120_000L))
-        assertEquals(0L, resolveOfflineSeekPositionFromTouch(100f, 0f, 120_000L))
-    }
 }

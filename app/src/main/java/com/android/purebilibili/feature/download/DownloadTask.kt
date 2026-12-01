@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.download
 
 import androidx.compose.runtime.Immutable
+import com.android.purebilibili.data.model.response.ViewPoint
 import kotlinx.serialization.Serializable
 
 /**
@@ -113,6 +114,7 @@ data class DownloadTask(
     val automaticRetries: Int = 0,
     val retryNotBeforeMs: Long = 0L,
     val queuePriority: Long = 0L,
+    val viewPoints: List<ViewPoint>? = null, // null 表示尚未获取章节
 ) {
     val id: String get() = if (isAudioOnly) "${bvid}_${cid}_audio" else "${bvid}_${cid}_$quality"
     

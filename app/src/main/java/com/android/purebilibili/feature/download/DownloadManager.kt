@@ -7,6 +7,7 @@ import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.util.isBilibiliMediaHost
 import com.android.purebilibili.feature.plugin.PlaybackCdnPreference
 import com.android.purebilibili.feature.plugin.rewriteBilivideoHost
+import com.android.purebilibili.data.repository.SubtitleContentRepository
 import com.android.purebilibili.feature.video.subtitle.SubtitleDocumentFormat
 import com.android.purebilibili.feature.video.subtitle.encodeSubtitleDocument
 import kotlinx.coroutines.flow.first
@@ -819,6 +820,18 @@ object DownloadManager {
         }
     }
 
+    internal suspend fun cacheOfflineViewPoints(task: DownloadTask) {
+        if (task.viewPoints != null || task.isAudioOnly || task.bvid.isBlank() || task.cid <= 0L) return
+        val viewPoints = SubtitleContentRepository.playerInfo(task.bvid, task.cid).getOrNull()?.viewPoints ?: return
+        updateTask(task.id) { current ->
+            if (current.createdAt == task.createdAt && current.isComplete && current.viewPoints == null) {
+                current.copy(viewPoints = viewPoints)
+            } else {
+                current
+            }
+        }
+    }
+
     suspend fun updatePlaybackPosition(taskId: String, positionMs: Long) {
         initializationReady.await()
         val now = System.currentTimeMillis()
@@ -927,6 +940,12 @@ object DownloadManager {
             com.android.purebilibili.core.util.Logger.w("DownloadManager", "⚠️ Danmaku download failed, video download continues", e)
         }
 
+        if (task.viewPoints == null && !task.isAudioOnly && task.bvid.isNotBlank() && task.cid > 0L) {
+            SubtitleContentRepository.playerInfo(task.bvid, task.cid).getOrNull()?.let { info ->
+                updateWorkerTask(task.id, workToken) { it.copy(viewPoints = info.viewPoints) }
+            }
+        }
+
         if (task.localSubtitleManifestPath?.let { File(it).isFile } != true) {
             try {
                 if (task.options.includeSubtitle && !task.isAudioOnly) {
@@ -981,10 +1000,7 @@ object DownloadManager {
         currentCoroutineContext().ensureActive()
         updateWorkerTask(task.id, workToken) { it.copy(status = DownloadStatus.MERGING, progress = 0.95f) }
         ensureTaskCanRun(task.id, workToken)
-        if (outputFile.exists()) {
-            outputFile.delete()
-        }
-        mergeVideoAudio(videoFile.takeUnless { task.isAudioOnly }, audioFile, outputFile)
+        mergeDownloadTracks(videoFile.takeUnless { task.isAudioOnly }, audioFile, outputFile)
 
         currentCoroutineContext().ensureActive()
         ensureTaskCanRun(task.id, workToken)
@@ -1249,144 +1265,6 @@ object DownloadManager {
         } catch (error: Exception) {
             if (switchedCdn) telemetry.record(DownloadStage.CDN_FALLBACK, DownloadOutcome.FAILED, error)
             throw error
-        }
-    }
-    
-    /**
-     * 使用 Android MediaMuxer 合并音视频
-     * 将分离的视频流和音频流合并为完整的 MP4 文件
-     */
-    @android.annotation.SuppressLint("WrongConstant")
-    private suspend fun mergeVideoAudio(video: File?, audio: File, output: File) = withContext(Dispatchers.IO) {
-        // 提取器/Muxer 提升到 try 外，异常路径也能释放，避免泄漏 native 资源
-        var muxer: android.media.MediaMuxer? = null
-        val videoExtractor = android.media.MediaExtractor()
-        val audioExtractor = android.media.MediaExtractor()
-        try {
-            com.android.purebilibili.core.util.Logger.d("DownloadManager", " Starting MediaMuxer merge...")
-
-            // 创建 MediaMuxer
-            muxer = android.media.MediaMuxer(
-                output.absolutePath,
-                android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
-            )
-
-            // 提取视频轨道 (仅当 video 不为空时)
-            var videoTrackMaxInputSize = -1
-            if (video != null) {
-                videoExtractor.setDataSource(video.absolutePath)
-            }
-            var videoTrackIndex = -1
-            var videoMuxerTrackIndex = -1
-            
-            for (i in 0 until videoExtractor.trackCount) {
-                val format = videoExtractor.getTrackFormat(i)
-                val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
-                if (mime.startsWith("video/")) {
-                    videoExtractor.selectTrack(i)
-                    videoMuxerTrackIndex = muxer!!.addTrack(format)
-                    videoTrackIndex = i
-                    if (format.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                        videoTrackMaxInputSize = format.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)
-                    }
-                    break
-                }
-            }
-            
-            // 如果仅音频且 video 为空，跳过视频轨检查
-            if (video != null && videoTrackIndex == -1) {
-                 // Video file exists but no track found?
-            }
-            
-            // 提取音频轨道
-            audioExtractor.setDataSource(audio.absolutePath)
-            var audioTrackIndex = -1
-            var audioMuxerTrackIndex = -1
-            var audioTrackMaxInputSize = -1
-            
-            for (i in 0 until audioExtractor.trackCount) {
-                val format = audioExtractor.getTrackFormat(i)
-                val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
-                if (mime.startsWith("audio/")) {
-                    audioExtractor.selectTrack(i)
-                    audioMuxerTrackIndex = muxer!!.addTrack(format)
-                    audioTrackIndex = i
-                    if (format.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)) {
-                        audioTrackMaxInputSize = format.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)
-                    }
-                    break
-                }
-            }
-            
-            if ((video != null && videoTrackIndex == -1) || audioTrackIndex == -1) {
-                com.android.purebilibili.core.util.Logger.e("DownloadManager", " Failed to find video or audio track")
-                throw IllegalStateException(
-                    "音视频轨道解析失败（videoTrack=$videoTrackIndex, audioTrack=$audioTrackIndex）"
-                )
-            }
-            
-            // 开始合并
-            muxer!!.start()
-            
-            val buffer = java.nio.ByteBuffer.allocate(
-                resolveMuxerSampleBufferSize(
-                    maxInputSizes = listOf(videoTrackMaxInputSize, audioTrackMaxInputSize)
-                )
-            )
-            val bufferInfo = android.media.MediaCodec.BufferInfo()
-            
-            // 写入视频数据 (如果有)
-            if (video != null && videoTrackIndex != -1 && videoMuxerTrackIndex != -1) {
-                while (true) {
-                    ensureActive()
-                    buffer.clear()
-                    val sampleSize = videoExtractor.readSampleData(buffer, 0)
-                    if (sampleSize < 0) break
-                    
-                    bufferInfo.offset = 0
-                    bufferInfo.size = sampleSize
-                    bufferInfo.presentationTimeUs = videoExtractor.sampleTime
-                    bufferInfo.flags = videoExtractor.sampleFlags
-                    
-                    muxer!!.writeSampleData(videoMuxerTrackIndex, buffer, bufferInfo)
-                    videoExtractor.advance()
-                }
-            }
-            
-            // 写入音频数据
-            while (true) {
-                ensureActive()
-                buffer.clear()
-                val sampleSize = audioExtractor.readSampleData(buffer, 0)
-                if (sampleSize < 0) break
-                
-                bufferInfo.offset = 0
-                bufferInfo.size = sampleSize
-                bufferInfo.presentationTimeUs = audioExtractor.sampleTime
-                bufferInfo.flags = audioExtractor.sampleFlags
-                
-                muxer!!.writeSampleData(audioMuxerTrackIndex, buffer, bufferInfo)
-                audioExtractor.advance()
-            }
-            
-            // 清理
-            videoExtractor.release()
-            audioExtractor.release()
-            muxer!!.stop()
-            muxer!!.release()
-            
-            com.android.purebilibili.core.util.Logger.d("DownloadManager", " MediaMuxer merge completed: ${output.name}")
-            
-        } catch (e: Exception) {
-            com.android.purebilibili.core.util.Logger.e("DownloadManager", " MediaMuxer merge failed", e)
-            runCatching { muxer?.release() }
-            videoExtractor.release()
-            audioExtractor.release()
-            // 删除半成品并向上抛出：任务转入可重试的失败态，
-            // 避免静默产出无音轨文件或（纯音频任务）空文件被标记为已完成
-            output.delete()
-            if (e is CancellationException) throw e
-            throw IllegalStateException("音视频合成失败: ${e.message}", e)
         }
     }
     

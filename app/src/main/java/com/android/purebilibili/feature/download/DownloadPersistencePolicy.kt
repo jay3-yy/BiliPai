@@ -41,5 +41,6 @@ internal fun shouldPersistDownloadTaskUpdate(
         previous.localDanmakuSegmentPaths != updated.localDanmakuSegmentPaths ||
         previous.localDanmakuMetadataPath != updated.localDanmakuMetadataPath ||
         previous.localSubtitlePaths != updated.localSubtitlePaths ||
-        previous.localSubtitleManifestPath != updated.localSubtitleManifestPath
+        previous.localSubtitleManifestPath != updated.localSubtitleManifestPath ||
+        previous.viewPoints != updated.viewPoints
 }

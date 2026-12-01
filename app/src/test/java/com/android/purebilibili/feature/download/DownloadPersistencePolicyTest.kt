@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.data.model.response.ViewPoint
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -133,6 +134,22 @@ class DownloadPersistencePolicyTest {
                 baseTask.copy(queuePriority = 42L)
             )
         )
+    }
+
+    @Test
+    fun completedDownloadsPersistChaptersAndDistinguishMissingFromEmptyMetadata() {
+        val oldTask = Json.decodeFromString<DownloadTask>(
+            Json.encodeToString(baseTask.copy(status = DownloadStatus.COMPLETED)),
+        )
+        assertNull(oldTask.viewPoints)
+
+        val downloadedChapters = listOf(ViewPoint(content = "第二章", from = 30, to = 60))
+        for (chapters in listOf(downloadedChapters, emptyList())) {
+            val updatedTask = oldTask.copy(viewPoints = chapters)
+            assertTrue(shouldPersistDownloadTaskUpdate(oldTask, updatedTask))
+            val restoredTask = Json.decodeFromString<DownloadTask>(Json.encodeToString(updatedTask))
+            assertEquals(chapters, normalizeRestoredDownloadTask(restoredTask).viewPoints)
+        }
     }
 
     private val baseTask = DownloadTask(
