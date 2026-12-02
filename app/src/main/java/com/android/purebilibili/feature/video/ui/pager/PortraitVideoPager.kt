@@ -2411,6 +2411,7 @@ fun PortraitVideoPager(
             eligible = isPortraitPlaybackAllowed && !isInPipMode && !isLoading && !pagerState.isScrollInProgress &&
                 !portraitCommentOverlayActive && !portraitUpPreviewActive &&
                 playbackCompletionBehavior != com.android.purebilibili.core.store.PlaybackCompletionBehavior.REPEAT_ONE,
+            fallbackFromCountdown = true,
             resolve = resolve@{
                 currentSeasonPlaybackInfo()?.let {
                     return@resolve resolvePortraitSeasonTarget(it)
