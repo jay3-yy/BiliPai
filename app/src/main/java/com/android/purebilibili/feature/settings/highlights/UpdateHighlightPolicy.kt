@@ -624,8 +624,35 @@ internal val updateHighlightCatalog = listOf(
         id = "liquid_switch_edge_tap_634",
         introducedVersionCode = 634,
         title = "修复液态玻璃开关点按",
-        description = "点按开关边缘时，手指轻微滑出控件也能切换设置。",
+        description = "恢复 v0.11.1 的触摸处理，解决设置开关需要多次点按的问题。",
         icon = UpdateHighlightIcon.TOGGLE_SWITCH,
+    ),
+    UpdateHighlight(
+        id = "foldable_hinge_unfold_fix_635",
+        introducedVersionCode = 635,
+        title = "折叠屏铰链动效修复与诊断增强",
+        description = "修复部分折叠屏铰链磨砂失效、仅顶栏遮蔽与半折全展封面闪现问题；动效预览卡片新增实时硬件状态与一键复制诊断快照。",
+        action = UpdateHighlightAction.OPEN_APPEARANCE_SETTINGS,
+        actionLabel = "外观与动效",
+        icon = UpdateHighlightIcon.FOLDABLE_HINGE,
+    ),
+    UpdateHighlight(
+        id = "foldable_large_screen_parity_635",
+        introducedVersionCode = 635,
+        title = "番剧、直播与消息中心折叠屏适配",
+        description = "补齐视频影院侧栏、番剧大屏与消息中心双栏视差，优化短视频流与直播间跨姿态连续播放，并为消息子页、热搜与赛事页补齐大屏宽度收敛。",
+        action = UpdateHighlightAction.OPEN_SETTINGS,
+        actionLabel = "查看设置",
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "player_backdrop_resume_635",
+        introducedVersionCode = 635,
+        title = "播放背景采样与液态玻璃控件优化",
+        description = "优化视频播放页背景采样与续播提示，改进液态玻璃控件点按响应，并同步优化 UP 主空间投稿与点赞列表加载。",
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = "播放设置",
+        icon = UpdateHighlightIcon.PLAY_CIRCLE,
     ),
 )
 
@@ -662,16 +689,17 @@ internal fun latestReleaseHighlights(versionCode: Int, catalog: List<UpdateHighl
     return available.filter { it.introducedVersionCode == latest }.take(MAX_RELEASE_HIGHLIGHTS)
 }
 
-/** Resolves only the latest release's pending highlights so each version update cleanly replaces older previews. */
+/** An unseen highlight opens the latest release's full list of eligible highlights. */
 internal fun resolveAutomaticReleaseHighlights(
     versionCode: Int,
     pendingIds: Set<String>,
     settings: AppThemeSettings,
     catalog: List<UpdateHighlight> = updateHighlightCatalog,
-): List<UpdateHighlight> = latestReleaseHighlights(versionCode, catalog).filter {
-    it.id in pendingIds &&
-        canPreviewUpdateHighlight(it, settings) &&
-        !isUpdateHighlightAlreadyEnabled(it, settings)
+): List<UpdateHighlight> {
+    val highlights = latestReleaseHighlights(versionCode, catalog).filter {
+        canPreviewUpdateHighlight(it, settings) && !isUpdateHighlightAlreadyEnabled(it, settings)
+    }
+    return if (highlights.any { it.id in pendingIds }) highlights else emptyList()
 }
 
 /** 去掉 `-debug` / `-dev` / `-smooth` 等构建变体后缀，返回面向用户的纯净展示版本号。 */

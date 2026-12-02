@@ -107,6 +107,49 @@ class UpdateHighlightPolicyTest {
     }
 
     @Test
+    fun build634ShowsFullReleaseWhenEarlierHighlightsWereAlreadyRead() {
+        val carriedOverIds = listOf(
+            "foldable_hinge_frost_633",
+            "gesture_back_blur_633",
+            "tablet_video_companion_633",
+            "listen_video_audio_polish_633",
+            "card_up_space_shortcut_633",
+        )
+        val fixId = "liquid_switch_edge_tap_634"
+        val upgraded = prepareUpdateHighlights(
+            history = UpdateHighlightHistory(lastVersionCode = 633, handledIds = carriedOverIds.toSet()),
+            currentVersionCode = 634,
+            isExistingInstall = true,
+        )
+        assertEquals(setOf(fixId), upgraded.pendingIds)
+
+        val settings = AppThemeSettings(uiStyle = AppUiStyle.MIUIX)
+        val visible = resolveAutomaticReleaseHighlights(634, upgraded.pendingIds, settings)
+        assertEquals(carriedOverIds + fixId, visible.map { it.id })
+        assertTrue(resolveAutomaticReleaseHighlights(634, emptySet(), settings).isEmpty())
+    }
+
+    @Test
+    fun build635ShowsRelease0113HighlightsAfterUpgradeFrom634() {
+        val expected635Ids = listOf(
+            "foldable_hinge_unfold_fix_635",
+            "foldable_large_screen_parity_635",
+            "player_backdrop_resume_635",
+        )
+        val upgraded = prepareUpdateHighlights(
+            history = UpdateHighlightHistory(lastVersionCode = 634),
+            currentVersionCode = 635,
+            isExistingInstall = true,
+        )
+        assertEquals(expected635Ids.toSet(), upgraded.pendingIds)
+
+        val settings = AppThemeSettings(uiStyle = AppUiStyle.MIUIX)
+        val visible = resolveAutomaticReleaseHighlights(635, upgraded.pendingIds, settings)
+        assertEquals(expected635Ids, visible.map { it.id })
+        assertTrue(resolveAutomaticReleaseHighlights(635, emptySet(), settings).isEmpty())
+    }
+
+    @Test
     fun automaticHighlightsRecognizeNavigation3MainHostHomeTabAndRejectOtherDestinations() {
         assertTrue(
             isHomeRouteForAutomaticHighlights(
