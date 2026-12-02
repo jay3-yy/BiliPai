@@ -654,6 +654,34 @@ internal val updateHighlightCatalog = listOf(
         actionLabel = "播放设置",
         icon = UpdateHighlightIcon.PLAY_CIRCLE,
     ),
+    UpdateHighlight(
+        id = "foldable_diagnostics_636",
+        introducedVersionCode = 636,
+        title = "折叠屏动效诊断",
+        description = "在「帮助与关于 → 问题排查」查看铰链传感器、切屏和磨砂状态。设备未识别或动效关闭时也可以打开，并复制完整报告。",
+        icon = UpdateHighlightIcon.FOLDABLE_HINGE,
+    ),
+    UpdateHighlight(
+        id = "foldable_hinge_continuity_636",
+        introducedVersionCode = 636,
+        title = "折叠屏开合动效更连贯",
+        description = "改善内屏启动后首次合盖及内外屏切换的磨砂触发。自动单侧模式在一次开合中保持同侧，减少左右跳变。",
+        icon = UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE,
+    ),
+    UpdateHighlight(
+        id = "tabletop_player_continuity_636",
+        introducedVersionCode = 636,
+        title = "半折播放控件与画面衔接",
+        description = "普通视频、番剧和离线播放器的控件适配桌立姿态。视频详情从半折回到展开时保持播放画面，避免首页封面闪现。",
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
+    UpdateHighlight(
+        id = "settings_motion_and_switches_636",
+        introducedVersionCode = 636,
+        title = "设置返回平滑落位",
+        description = "设置子页返回后直接收稳到原条目，移除额外回弹。液态玻璃开关也改善了点按与拖动响应。",
+        icon = UpdateHighlightIcon.TOGGLE_SWITCH,
+    ),
 )
 
 internal data class UpdateHighlightHistory(
