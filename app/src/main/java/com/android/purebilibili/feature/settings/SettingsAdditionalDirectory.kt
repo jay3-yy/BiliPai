@@ -278,6 +278,16 @@ internal val additionalSettingsDirectory = listOf(
     PlaybackSettingItem("diagnostics.crash_tracking_enabled", "记录崩溃信息", SettingsRootCategory.PRIVACY_PERMISSION, "privacy_options", { context -> com.android.purebilibili.core.store.SettingsManager.getCrashTrackingEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.PRIVACY_PERMISSION, openCategory = true),
     PlaybackSettingItem("diagnostics.analytics_enabled", "使用情况统计", SettingsRootCategory.PRIVACY_PERMISSION, "privacy_options", { context -> com.android.purebilibili.core.store.SettingsManager.getAnalyticsEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.PRIVACY_PERMISSION, openCategory = true),
     PlaybackSettingItem("diagnostics.enhanced_diagnostic_logging_enabled", "详细运行日志", SettingsRootCategory.PLAYER_DIAGNOSTICS, "diagnostics_options", { context -> com.android.purebilibili.core.store.SettingsManager.getEnhancedDiagnosticLoggingEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.DIAGNOSTICS, openCategory = true),
+    PlaybackSettingItem(
+        settingId = "diagnostics.foldable_unfold_diagnostics",
+        title = "折叠屏动效诊断",
+        page = SettingsRootCategory.PLAYER_DIAGNOSTICS,
+        sectionKey = "diagnostics_options",
+        observeValue = null,
+        aliases = listOf("折叠屏诊断", "铰链诊断", "折叠屏动效排查", "Duo诊断", "小米折叠屏", "传感器诊断", "折痕诊断"),
+        target = SettingsSearchTarget.DIAGNOSTICS,
+        openCategory = true,
+    ),
     PlaybackSettingItem("help.auto_check_update_enabled", "自动检查更新", SettingsRootCategory.SYSTEM_ABOUT, "help_options", { context -> com.android.purebilibili.core.store.SettingsManager.getAutoCheckAppUpdate(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ABOUT_SUPPORT, openCategory = true),
     PlaybackSettingItem(
         settingId = "help.github_mirror_enabled",

@@ -1,6 +1,7 @@
 package com.android.purebilibili.core.util
 
 import android.content.res.Configuration
+import android.hardware.Sensor
 import android.view.Surface
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -169,6 +170,35 @@ class FoldableDisplayPolicyTest {
             resolveLargeScreenOrFoldableConfiguration(
                 smallestScreenWidthDp = 700,
                 hasHingeAngleSensor = false,
+            )
+        )
+    }
+
+    @Test
+    fun `vendor hinge sensor filter accepts OEM posture-angle and zero-range on-change sensors while excluding unrelated sensors`() {
+        assertTrue(
+            isVendorFoldableHingeSensor(
+                type = Sensor.TYPE_DEVICE_PRIVATE_BASE + 12,
+                name = "Xiaomi Posture Angle",
+                stringType = "xiaomi.sensor.posture_angle",
+                maximumRange = 0f,
+                reportingMode = Sensor.REPORTING_MODE_ON_CHANGE,
+            )
+        )
+        assertFalse(
+            isVendorFoldableHingeSensor(
+                type = Sensor.TYPE_DEVICE_PRIVATE_BASE + 13,
+                name = "Ambient Light Angle",
+                stringType = "vendor.sensor.light",
+                maximumRange = 180f,
+                reportingMode = Sensor.REPORTING_MODE_ON_CHANGE,
+            )
+        )
+        assertTrue(
+            isSuspiciousFoldableDiagnosticSensor(
+                type = Sensor.TYPE_DEVICE_PRIVATE_BASE + 14,
+                name = "Mi Hall Detector",
+                stringType = "xiaomi.sensor.hall",
             )
         )
     }

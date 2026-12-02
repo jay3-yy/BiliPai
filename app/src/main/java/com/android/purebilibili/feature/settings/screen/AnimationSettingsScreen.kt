@@ -2,7 +2,9 @@
 package com.android.purebilibili.feature.settings
 
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.feature.settings.screen.FoldableUnfoldDiagnosticsSheet
 import com.android.purebilibili.feature.settings.screen.FoldableUnfoldLivePreviewCard
+import com.android.purebilibili.feature.settings.screen.rememberFoldableDiagnosticsEntrySubtitle
 import android.content.Intent
 import androidx.compose.ui.platform.LocalConfiguration
 import com.android.purebilibili.core.ui.findHostActivity
@@ -86,6 +88,7 @@ private fun localizedAnimationSettingTitle(settingId: String): String {
             "animation.foldable_unfold_effect_enabled" -> R.string.animation_title_foldable_unfold
             "animation.foldable_unfold_effect_intensity" -> R.string.animation_title_foldable_unfold_intensity
             "animation.foldable_unfold_effect_mode" -> R.string.animation_title_foldable_unfold_mode
+            "animation.foldable_unfold_diagnostics" -> R.string.animation_title_foldable_unfold_diagnostics
             "animation.global_drag_feedback_enabled" -> R.string.animation_title_drag_feedback
             "animation.haptic_feedback_enabled" -> R.string.animation_title_haptic
             "animation.global_text_tap_copy_enabled" -> R.string.animation_title_tap_copy
@@ -243,6 +246,7 @@ fun AnimationSettingsContent(
         .collectAsStateWithLifecycle(
             initialValue = com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode.AUTO
         )
+    var showFoldableDiagnosticsSheet by remember { mutableStateOf(false) }
     val globalDragFeedbackEnabled by remember(context) { SettingsManager.getGlobalDragFeedbackEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = themeConfiguration.globalDragFeedbackEnabled)
     val externalDragShareEnabled by remember(context) { SettingsManager.getExternalDragShareEnabled(context) }
@@ -1103,6 +1107,17 @@ fun AnimationSettingsContent(
                                 FoldableUnfoldLivePreviewCard(
                                     intensity = foldableUnfoldEffectIntensity,
                                     foldMode = foldableUnfoldEffectMode,
+                                    onOpenDiagnostics = { showFoldableDiagnosticsSheet = true },
+                                )
+                            }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("animation.foldable_unfold_diagnostics") {
+                                AppPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.FOLDABLE_UNFOLD_DIAGNOSTICS),
+                                    title = localizedAnimationSettingTitle("animation.foldable_unfold_diagnostics"),
+                                    subtitle = rememberFoldableDiagnosticsEntrySubtitle(),
+                                    onClick = { showFoldableDiagnosticsSheet = true },
+                                    iconTint = AppContentColors.secondaryText(),
                                 )
                             }
                         }
@@ -1299,6 +1314,12 @@ fun AnimationSettingsContent(
                     AppText(stringResource(R.string.common_cancel))
                 }
             },
+        )
+    }
+
+    if (showFoldableDiagnosticsSheet) {
+        FoldableUnfoldDiagnosticsSheet(
+            onDismiss = { showFoldableDiagnosticsSheet = false },
         )
     }
 }

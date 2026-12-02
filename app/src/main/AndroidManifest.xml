@@ -87,6 +87,10 @@
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="31">
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- 已内置折叠屏与平板自适应多栏布局，声明禁止系统强行覆盖平行视窗，避免外内屏切屏误入兼容多窗口并丢失折痕信息。 -->
+        <property
+            android:name="android.window.PROPERTY_ACTIVITY_EMBEDDING_ALLOW_SYSTEM_OVERRIDE"
+            android:value="false" />
         <!-- 播放使用随应用分发的 Cronet，关闭可能改用系统网络引擎的实验配置。 -->
         <service
             android:name="android.net.http.MetaDataHolder"
@@ -165,7 +169,7 @@
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:theme="@style/Theme.PureBiliBili"
-            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|mnc|colorMode|density|smallestScreenSize|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|mcc|mnc|colorMode|density|smallestScreenSize|uiMode|fontScale|layoutDirection"
             android:windowSoftInputMode="adjustResize"
             android:supportsPictureInPicture="true">
             <!-- 🔗 Deep Link: Video (/video/) -->
@@ -1245,7 +1249,7 @@
             android:name=".feature.video.VideoActivity"
             android:exported="true"
             android:resizeableActivity="true"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|uiMode|density"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|mcc|mnc|uiMode|density|fontScale|layoutDirection"
             android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.PureBiliBili.Main" />
@@ -1254,7 +1258,7 @@
             android:name=".navigation.NavigationCardActivity"
             android:exported="false"
             android:resizeableActivity="true"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|uiMode|density"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|mcc|mnc|uiMode|density|fontScale|layoutDirection"
             android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.PureBiliBili.Main" />

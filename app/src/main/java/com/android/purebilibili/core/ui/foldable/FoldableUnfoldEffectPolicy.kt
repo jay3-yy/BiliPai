@@ -43,6 +43,9 @@ internal const val FOLDABLE_UNFOLD_MAX_LEAD_DEGREES = 6f
 internal const val FOLDABLE_UNFOLD_FAST_FLICK_DPS = 260f
 internal const val FOLDABLE_UNFOLD_DETENT_COOLDOWN_MS = 450L
 internal const val FOLDABLE_UNFOLD_ROLE_PULSE_HOLD_MS = 220L
+internal const val FOLDABLE_UNFOLD_SHORT_STOP_HANDOFF_MS = 2_000L
+internal const val FOLDABLE_UNFOLD_HANDOFF_MIN_DELTA_DEGREES = 20f
+internal const val FOLDABLE_UNFOLD_MAX_VALID_RAW_ANGLE_DEGREES = 200f
 internal const val FOLDABLE_UNFOLD_BACKDROP_PAUSE_TILT_DEGREES = 2.5f
 private const val FOLDABLE_UNFOLD_SWAP_MIN_WEIGHT = 0.15f
 private const val FOLDABLE_BOOK_INNER_SHORT_SIDE_DP = 580
@@ -159,8 +162,7 @@ internal fun isFoldableUnfoldEffectSupported(
 /**
  * 识别当前折叠屏属于横折大折叠（Book）还是竖折小折叠（Flip）：
  * - 有 FoldingFeature 时：短边 >= 580dp 为 Book；长宽比 >= 1.65 且折痕切分长边（竖屏横折/横屏竖折）为 Flip；
- * - 无 FoldingFeature 时：最大窗口短边 >= 580dp 为 Book；当前外屏长边 < 580dp（方屏/小窗外屏）为 Flip；
- * - 其余回退已持久化的 [learnedFormFactor]。
+ * - 无 FoldingFeature 时：最大窗口短边 >= 580dp 为 Book，已有 [learnedFormFactor] 优先于小外屏尺寸推断。
  */
 internal fun resolveFoldableFormFactor(
     currentWidthDp: Int,
@@ -197,11 +199,11 @@ internal fun resolveFoldableFormFactor(
     if (maxShortSide != null && maxShortSide >= FOLDABLE_BOOK_INNER_SHORT_SIDE_DP) {
         return FoldableFormFactor.BOOK
     }
-    if (hasHingeAngleSensor && longSide < FOLDABLE_FLIP_COVER_MAX_LONG_SIDE_DP) {
-        return FoldableFormFactor.FLIP
-    }
     if (learnedFormFactor != FoldableFormFactor.UNKNOWN) {
         return learnedFormFactor
+    }
+    if (hasHingeAngleSensor && longSide < FOLDABLE_FLIP_COVER_MAX_LONG_SIDE_DP) {
+        return FoldableFormFactor.FLIP
     }
     return FoldableFormFactor.BOOK
 }
@@ -444,23 +446,25 @@ internal data class FoldableHingeCandidateDescriptor(
     val isStandard: Boolean,
     val looksCoarse: Boolean,
     val resolutionDegrees: Float,
-    val eventCount: Int,
+    val lastSampleAtMs: Long?,
 )
 
 /**
- * 在已上报事件的铰链传感器候选中选择最优源：
+ * 在近期仍有有效采样的铰链传感器候选中选择最优源：
  * 1. 优先非粗粒度（连续角度）传感器；
  * 2. 同等粒度下优先 Android 标准 [android.hardware.Sensor.TYPE_HINGE_ANGLE]，防止厂商私有传感器凭名义分辨率劫持；
  * 3. 同等条件下优先更细的分辨率。
  */
 internal fun selectPreferredHingeCandidateIndex(
     candidates: List<FoldableHingeCandidateDescriptor>,
+    nowMs: Long,
 ): Int? {
     var bestIndex: Int? = null
     var best: FoldableHingeCandidateDescriptor? = null
     for (index in candidates.indices) {
         val candidate = candidates[index]
-        if (candidate.eventCount <= 0) continue
+        val lastSampleAtMs = candidate.lastSampleAtMs ?: continue
+        if (nowMs - lastSampleAtMs > FOLDABLE_UNFOLD_IDLE_CLEAR_DELAY_MS) continue
         val currentBest = best
         if (currentBest == null || isBetterHingeCandidate(candidate, currentBest)) {
             best = candidate
@@ -483,16 +487,25 @@ private fun isBetterHingeCandidate(
     return candidate.resolutionDegrees < currentBest.resolutionDegrees
 }
 
+internal fun isNearCoarseHingeStop(angleDegrees: Float): Boolean {
+    if (!angleDegrees.isFinite()) return false
+    val rounded = angleDegrees.roundToInt()
+    return FOLDABLE_UNFOLD_COARSE_STOPS.any { stop -> abs(rounded - stop) <= 2 }
+}
+
 internal fun isCoarseHingeAngleSensor(
     resolutionDegrees: Float,
     observedEventCount: Int = 0,
     distinctRoundedAngles: Set<Int> = emptySet(),
+    hasObservedFineAngle: Boolean = false,
 ): Boolean {
     if (!resolutionDegrees.isFinite() ||
-        resolutionDegrees <= 0f ||
         resolutionDegrees >= FOLDABLE_UNFOLD_COARSE_RESOLUTION_THRESHOLD
     ) {
         return true
+    }
+    if (resolutionDegrees <= 0f) {
+        return !hasObservedFineAngle
     }
     return observedEventCount >= FOLDABLE_UNFOLD_COARSE_MIN_OBSERVED_EVENTS &&
         distinctRoundedAngles.isNotEmpty() &&
@@ -500,6 +513,41 @@ internal fun isCoarseHingeAngleSensor(
         distinctRoundedAngles.all { angle ->
             FOLDABLE_UNFOLD_COARSE_STOPS.any { stop -> abs(angle - stop) <= 2 }
         }
+}
+
+/**
+ * 判断一次铰链移动是否属于可信的连续细粒度步进。
+ * 在观测满 6 次前，若样本直接大幅跳变（>= 35°）并落在 0°/90°/180° 粗挡位，
+ * 不应被误记为连续细粒度移动，以免抹掉切屏/姿态兜底脉冲。
+ */
+internal fun isLikelyFineHingeStep(
+    isCoarseSensor: Boolean,
+    previousAngleDegrees: Float?,
+    nextAngleDegrees: Float,
+    hasObservedFineAngle: Boolean,
+): Boolean {
+    if (isCoarseSensor) return false
+    if (hasObservedFineAngle) return true
+    if (previousAngleDegrees != null &&
+        previousAngleDegrees.isFinite() &&
+        abs(nextAngleDegrees - previousAngleDegrees) >= 35f &&
+        isNearCoarseHingeStop(nextAngleDegrees)
+    ) {
+        return false
+    }
+    return !isNearCoarseHingeStop(nextAngleDegrees) ||
+        (previousAngleDegrees != null && abs(nextAngleDegrees - previousAngleDegrees) < 35f)
+}
+
+internal fun shouldTriggerShortStopResumePulse(
+    stoppedDurationMs: Long,
+    angleBeforeStop: Float?,
+    firstAngleAfterResume: Float,
+): Boolean {
+    if (stoppedDurationMs !in 0L..FOLDABLE_UNFOLD_SHORT_STOP_HANDOFF_MS) return false
+    val before = angleBeforeStop?.takeIf { it.isFinite() } ?: return false
+    if (!firstAngleAfterResume.isFinite()) return false
+    return abs(firstAngleAfterResume - before) >= FOLDABLE_UNFOLD_HANDOFF_MIN_DELTA_DEGREES
 }
 
 internal fun resolveFoldableUnfoldIdleClearDelayMs(
@@ -591,6 +639,7 @@ internal data class FoldableHingeSampleDecision(
     val nextAtRestPose: Boolean,
     val nextActivelyUnfolding: Boolean,
     val triggerFlatDetent: Boolean,
+    val crossedOppositeRestPose: Boolean = false,
 )
 
 internal fun isFoldableHingeAtRestPose(angleDegrees: Float): Boolean {
@@ -654,6 +703,22 @@ internal fun evaluateFoldableHingeSample(
     }
 
     if (input.wasAtRestPose) {
+        val crossedOppositeRestPose =
+            (anchor <= FOLDABLE_UNFOLD_COVER_SHUT_DEGREES && clamped >= FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES) ||
+                (anchor >= FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES && clamped <= FOLDABLE_UNFOLD_COVER_SHUT_DEGREES)
+        if (crossedOppositeRestPose) {
+            return FoldableHingeSampleDecision(
+                isBaselineEstablishment = false,
+                moved = true,
+                nextSignificantAngle = clamped,
+                nextStalled = false,
+                nextAtRestPose = true,
+                nextActivelyUnfolding = clamped > anchor,
+                triggerFlatDetent = clamped >= FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES &&
+                    (input.nowMs - input.lastDetentAtMs) >= FOLDABLE_UNFOLD_DETENT_COOLDOWN_MS,
+                crossedOppositeRestPose = true,
+            )
+        }
         val leftRestBand = clamped > (FOLDABLE_UNFOLD_COVER_SHUT_DEGREES + FOLDABLE_UNFOLD_REST_LEAVE_DEGREES) &&
             clamped < (FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES - FOLDABLE_UNFOLD_REST_LEAVE_DEGREES)
         if (!leftRestBand) {
@@ -757,6 +822,19 @@ internal fun resolveGyroMovingPaneSideHint(
         absGyro > halfRate * 1.15f -> 1
         else -> 0
     }
+}
+
+internal fun resolveFoldableMovingSideForMotion(
+    currentSide: Int,
+    tiltDegrees: Float,
+    gyroAxisRadPerSec: Float?,
+    hingeVelocityDps: Float,
+): Int {
+    // 起雾后保留该次动作的选边，直到动画收尾。
+    if (currentSide != 0 || tiltDegrees >= FOLDABLE_UNFOLD_TILT_EPSILON || gyroAxisRadPerSec == null) {
+        return currentSide
+    }
+    return resolveGyroMovingPaneSideHint(gyroAxisRadPerSec, hingeVelocityDps)
 }
 
 internal data class FoldableShaderGeometry(
@@ -984,31 +1062,61 @@ internal fun resolveFoldableUnfoldTargetTiltDegrees(
     return maxOf(sensorTilt, clampedFallback)
 }
 
-/**
- * 外屏刚切换到内屏（或内屏切回外屏）的一瞬间，是否应直接落到目标满雾角，
- * 避免新点亮的屏幕先清晰闪一帧再起雾。
- */
-internal fun shouldSnapFoldableUnfoldTiltOnRoleChange(
-    previousRole: AppFoldableDisplayRole?,
-    nextRole: AppFoldableDisplayRole,
-): Boolean {
-    if (previousRole == null || previousRole == nextRole) return false
-    return (previousRole == AppFoldableDisplayRole.Cover && nextRole == AppFoldableDisplayRole.Inner) ||
-        (previousRole == AppFoldableDisplayRole.Inner && nextRole == AppFoldableDisplayRole.Cover)
+/** 保留已确认的内外屏角色，补足 WindowManager 在外屏不报告折痕时的切换信息。 */
+internal class FoldableUnfoldDisplayRoleHistory {
+    private var confirmedRole: AppFoldableDisplayRole? = null
+    private var observedCompactStandard: Boolean = false
+    private var observedWideInner: Boolean = false
+
+    fun resolveRole(
+        role: AppFoldableDisplayRole,
+        shortSideDp: Int,
+        isInMultiWindowMode: Boolean,
+    ): AppFoldableDisplayRole {
+        return if (role == AppFoldableDisplayRole.Standard && observedWideInner && !isInMultiWindowMode &&
+            shortSideDp in 1 until FOLDABLE_BOOK_INNER_SHORT_SIDE_DP
+        ) {
+            AppFoldableDisplayRole.Cover
+        } else {
+            role
+        }
+    }
+
+    fun update(role: AppFoldableDisplayRole, shortSideDp: Int? = null): Boolean {
+        if (role == AppFoldableDisplayRole.Standard) {
+            if (confirmedRole == null &&
+                shortSideDp != null &&
+                shortSideDp in 1 until FOLDABLE_BOOK_INNER_SHORT_SIDE_DP
+            ) {
+                observedCompactStandard = true
+            }
+            return false
+        }
+        if (role != AppFoldableDisplayRole.Cover && role != AppFoldableDisplayRole.Inner) return false
+        if (role == AppFoldableDisplayRole.Inner &&
+            shortSideDp != null && shortSideDp >= FOLDABLE_BOOK_INNER_SHORT_SIDE_DP
+        ) {
+            observedWideInner = true
+        }
+        val previous = confirmedRole
+        val promotedFromCompactStandard = previous == null &&
+            role == AppFoldableDisplayRole.Inner &&
+            observedCompactStandard &&
+            (shortSideDp == null || shortSideDp >= FOLDABLE_BOOK_INNER_SHORT_SIDE_DP)
+        confirmedRole = role
+        observedCompactStandard = false
+        return promotedFromCompactStandard || (previous != null && previous != role)
+    }
 }
 
-internal fun shouldTriggerFoldableUnfoldRolePulse(
-    previousRole: AppFoldableDisplayRole?,
-    nextRole: AppFoldableDisplayRole,
-    hasRecentFineSensorMovement: Boolean,
-): Boolean {
-    return shouldSnapFoldableUnfoldTiltOnRoleChange(previousRole, nextRole) &&
-        !hasRecentFineSensorMovement
-}
+internal fun canUseFineAngleForFoldableScreenSwitch(
+    hingeAngleDegrees: Float?,
+    hasRecentFineMovement: Boolean,
+): Boolean = hasRecentFineMovement && hingeAngleDegrees != null &&
+    hingeAngleDegrees.isFinite() && !isFoldableHingeAtRestPose(hingeAngleDegrees)
 
 /**
- * 零反射姿态兜底：在粗粒度传感器（0/90/180）下，通过 Jetpack WindowManager 的
- * Book/Tabletop ↔ Flat 跃迁触发平滑解雾或起雾。
+ * 姿态兜底：半折进入展平时解除磨砂，进入半折时由窗口姿态补足缺失的连续角度。
  */
 internal fun shouldClearTiltOnPostureChange(
     previousPosture: AppFoldPosture?,
@@ -1025,7 +1133,7 @@ internal fun shouldPulseTiltOnPostureHalfOpened(
     hasRecentFineMovement: Boolean = !isCoarseSensor,
 ): Boolean {
     return (isCoarseSensor || !hasRecentFineMovement) &&
-        previousPosture == AppFoldPosture.Flat &&
+        (previousPosture == AppFoldPosture.Flat || previousPosture == AppFoldPosture.None) &&
         (nextPosture == AppFoldPosture.Book || nextPosture == AppFoldPosture.Tabletop)
 }
 
@@ -1077,6 +1185,218 @@ internal fun observeDistinctHingeAngle(
     }
 }
 
+internal enum class FoldableDiagnosticSeverity {
+    OK,
+    WARNING,
+    ERROR,
+}
+
+internal enum class FoldableDiagnosticIssueCode {
+    ANDROID_VERSION_UNSUPPORTED,
+    NOT_DETECTED_AS_FOLDABLE,
+    USER_SWITCH_DISABLED,
+    ENTRANCE_ANIMATION_DISABLED,
+    SYSTEM_REDUCE_MOTION,
+    MULTI_WINDOW_BLOCKED,
+    PIP_MODE_BLOCKED,
+    NO_HARDWARE_ACCELERATION,
+    SHADER_COMPILE_FAILED,
+    NO_HINGE_SENSOR_FOUND,
+    SENSOR_REGISTRATION_FAILED,
+    SENSOR_SILENT_PERMISSION_OR_HAL,
+    SENSOR_SAMPLES_REJECTED,
+    SENSOR_EVENTS_NOT_MOVING,
+    LIFECYCLE_STOPPED_DURING_SWITCH,
+    RENDER_BLOCKED_BY_LOW_BLUR_BUDGET,
+    RENDER_BLOCKED_BY_SURFACE_VIEW,
+    COARSE_SENSOR_FALLBACK_ACTIVE,
+    HEALTHY_ACTIVE,
+}
+
+internal data class FoldableDiagnosticFinding(
+    val code: FoldableDiagnosticIssueCode,
+    val severity: FoldableDiagnosticSeverity,
+    val detail: String = "",
+)
+
+internal data class FoldableDiagnosticSnapshot(
+    val sdkInt: Int,
+    val supported: Boolean,
+    val hasFeatureHingeAngle: Boolean,
+    val userEnabled: Boolean,
+    val uiEntranceAnimationEnabled: Boolean,
+    val reduceMotion: Boolean,
+    val isInMultiWindowMode: Boolean,
+    val isInPipMode: Boolean,
+    val isHardwareAccelerated: Boolean,
+    val shadersReady: Boolean,
+    val shaderError: String?,
+    val candidateCount: Int,
+    val suspiciousUnmatchedSensorCount: Int = 0,
+    val sensorRegistered: Boolean,
+    val sensorRegistrationError: String? = null,
+    val isCoarseSensor: Boolean,
+    val totalRawHingeEvents: Long = 0L,
+    val movedHingeEvents: Long = 0L,
+    val rejectedHingeEvents: Long = 0L,
+    val lastRejectedRawAngle: Float? = null,
+    val gyroRegistered: Boolean = false,
+    val gyroEventCount: Long = 0L,
+    val roleTransitionCount: Int = 0,
+    val postureTransitionCount: Int = 0,
+    val fallbackPulseCount: Int = 0,
+    val lifecycleStopCount: Int = 0,
+    val maxObservedTiltDegrees: Float = 0f,
+    val appliedRenderFrames: Long = 0L,
+    val renderBlockedByLowBlurCount: Long = 0L,
+    val renderBlockedBySurfaceViewCount: Long = 0L,
+    val hasObservedHingeInteraction: Boolean = false,
+)
+
+/**
+ * 折叠屏动效根因自动诊断器：
+ * 按「系统支持 -> 门控开关 -> GPU 着色器 -> 传感器发现/注册/回调 -> 生命周期与渲染拦截」逐层定位根因。
+ */
+internal fun diagnoseFoldableUnfoldIssues(
+    snapshot: FoldableDiagnosticSnapshot,
+): List<FoldableDiagnosticFinding> {
+    val findings = mutableListOf<FoldableDiagnosticFinding>()
+    if (snapshot.sdkInt < Build.VERSION_CODES.TIRAMISU) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.ANDROID_VERSION_UNSUPPORTED,
+            severity = FoldableDiagnosticSeverity.ERROR,
+            detail = "API ${snapshot.sdkInt} < 33",
+        )
+        return findings
+    }
+    if (!snapshot.supported) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.NOT_DETECTED_AS_FOLDABLE,
+            severity = FoldableDiagnosticSeverity.ERROR,
+            detail = "featureHinge=${snapshot.hasFeatureHingeAngle}, candidates=${snapshot.candidateCount}, unmatched=${snapshot.suspiciousUnmatchedSensorCount}",
+        )
+    }
+    if (!snapshot.userEnabled) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.USER_SWITCH_DISABLED,
+            severity = FoldableDiagnosticSeverity.WARNING,
+        )
+    }
+    if (!snapshot.uiEntranceAnimationEnabled) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.ENTRANCE_ANIMATION_DISABLED,
+            severity = FoldableDiagnosticSeverity.WARNING,
+        )
+    }
+    if (snapshot.reduceMotion) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.SYSTEM_REDUCE_MOTION,
+            severity = FoldableDiagnosticSeverity.WARNING,
+        )
+    }
+    if (snapshot.isInMultiWindowMode) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.MULTI_WINDOW_BLOCKED,
+            severity = FoldableDiagnosticSeverity.ERROR,
+        )
+    }
+    if (snapshot.isInPipMode) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.PIP_MODE_BLOCKED,
+            severity = FoldableDiagnosticSeverity.WARNING,
+        )
+    }
+    if (!snapshot.isHardwareAccelerated) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.NO_HARDWARE_ACCELERATION,
+            severity = FoldableDiagnosticSeverity.ERROR,
+        )
+    }
+    if (!snapshot.shaderError.isNullOrBlank() || (snapshot.supported && snapshot.userEnabled && !snapshot.shadersReady)) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.SHADER_COMPILE_FAILED,
+            severity = FoldableDiagnosticSeverity.ERROR,
+            detail = snapshot.shaderError.orEmpty(),
+        )
+    }
+    if (snapshot.candidateCount == 0) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.NO_HINGE_SENSOR_FOUND,
+            severity = FoldableDiagnosticSeverity.ERROR,
+            detail = "unmatched=${snapshot.suspiciousUnmatchedSensorCount}",
+        )
+    } else if (!snapshot.sensorRegistered && snapshot.supported && snapshot.userEnabled && !snapshot.isInMultiWindowMode) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.SENSOR_REGISTRATION_FAILED,
+            severity = FoldableDiagnosticSeverity.ERROR,
+            detail = snapshot.sensorRegistrationError.orEmpty(),
+        )
+    } else if (snapshot.sensorRegistered && snapshot.totalRawHingeEvents == 0L) {
+        val gyroAlsoSilent = snapshot.gyroRegistered && snapshot.gyroEventCount == 0L
+        if (snapshot.hasObservedHingeInteraction || gyroAlsoSilent) {
+            findings += FoldableDiagnosticFinding(
+                code = FoldableDiagnosticIssueCode.SENSOR_SILENT_PERMISSION_OR_HAL,
+                severity = FoldableDiagnosticSeverity.ERROR,
+                detail = "hingeEv=0, gyroReg=${snapshot.gyroRegistered}, gyroEv=${snapshot.gyroEventCount}",
+            )
+        }
+    }
+    if (snapshot.rejectedHingeEvents > 0L) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.SENSOR_SAMPLES_REJECTED,
+            severity = FoldableDiagnosticSeverity.WARNING,
+            detail = "rejected=${snapshot.rejectedHingeEvents}, lastRaw=${snapshot.lastRejectedRawAngle ?: "na"}",
+        )
+    }
+    if (snapshot.totalRawHingeEvents > 0L &&
+        snapshot.movedHingeEvents == 0L &&
+        snapshot.fallbackPulseCount == 0 &&
+        snapshot.hasObservedHingeInteraction
+    ) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.SENSOR_EVENTS_NOT_MOVING,
+            severity = FoldableDiagnosticSeverity.WARNING,
+            detail = "raw=${snapshot.totalRawHingeEvents}, moved=0",
+        )
+    }
+    if (snapshot.lifecycleStopCount > 0 && snapshot.appliedRenderFrames == 0L) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.LIFECYCLE_STOPPED_DURING_SWITCH,
+            severity = FoldableDiagnosticSeverity.WARNING,
+            detail = "stops=${snapshot.lifecycleStopCount}",
+        )
+    }
+    if (snapshot.maxObservedTiltDegrees > 0.5f && snapshot.appliedRenderFrames == 0L) {
+        if (snapshot.renderBlockedByLowBlurCount > 0L) {
+            findings += FoldableDiagnosticFinding(
+                code = FoldableDiagnosticIssueCode.RENDER_BLOCKED_BY_LOW_BLUR_BUDGET,
+                severity = FoldableDiagnosticSeverity.WARNING,
+                detail = "blocked=${snapshot.renderBlockedByLowBlurCount}",
+            )
+        }
+        if (snapshot.renderBlockedBySurfaceViewCount > 0L) {
+            findings += FoldableDiagnosticFinding(
+                code = FoldableDiagnosticIssueCode.RENDER_BLOCKED_BY_SURFACE_VIEW,
+                severity = FoldableDiagnosticSeverity.WARNING,
+                detail = "blocked=${snapshot.renderBlockedBySurfaceViewCount}",
+            )
+        }
+    }
+    if (snapshot.isCoarseSensor && snapshot.candidateCount > 0) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.COARSE_SENSOR_FALLBACK_ACTIVE,
+            severity = FoldableDiagnosticSeverity.WARNING,
+        )
+    }
+    if (findings.none { it.severity == FoldableDiagnosticSeverity.ERROR || it.severity == FoldableDiagnosticSeverity.WARNING }) {
+        findings += FoldableDiagnosticFinding(
+            code = FoldableDiagnosticIssueCode.HEALTHY_ACTIVE,
+            severity = FoldableDiagnosticSeverity.OK,
+        )
+    }
+    return findings
+}
+
 internal fun formatFoldableHingeDiagnosticsReport(
     manufacturer: String,
     model: String,
@@ -1104,9 +1424,19 @@ internal fun formatFoldableHingeDiagnosticsReport(
     maxAppliedTiltDegrees: Float = 0f,
     lastAppliedGeometry: String? = null,
     shaderError: String? = null,
+    hasFeatureHingeAngle: Boolean? = null,
+    findings: List<FoldableDiagnosticFinding> = emptyList(),
+    suspiciousSensorSummaries: List<String> = emptyList(),
+    gyroSummary: String? = null,
+    eventSummary: String? = null,
+    lifecycleSummary: String? = null,
+    renderBlockSummary: String? = null,
 ): String = buildString {
     appendLine("BiliPai Foldable Hinge Diagnostics")
     appendLine("Device: $manufacturer $model (Android $androidRelease, API $sdkInt)")
+    if (hasFeatureHingeAngle != null) {
+        appendLine("Features: FEATURE_SENSOR_HINGE_ANGLE=$hasFeatureHingeAngle")
+    }
     appendLine(
         "Display: role=$displayRole, form=$formFactor, posture=$posture, " +
             "rotation=${displayRotation ?: "unknown"}, window=${windowWidthDp}x${windowHeightDp}dp"
@@ -1115,17 +1445,40 @@ internal fun formatFoldableHingeDiagnosticsReport(
     if (gateSummary.isNotBlank()) {
         appendLine("Gates: $gateSummary")
     }
+    if (findings.isNotEmpty()) {
+        appendLine(
+            "Diagnosis: " + findings.joinToString("; ") { finding ->
+                if (finding.detail.isBlank()) "${finding.severity}:${finding.code}"
+                else "${finding.severity}:${finding.code}(${finding.detail})"
+            }
+        )
+    }
     appendLine(
         "Sensor: active=${activeSensorName ?: "none"} " +
             "(reg=$sensorRegistered, standard=$isStandardSensor, coarse=$isCoarseSensor, " +
             "angle=${latestAngleDegrees?.let { "${it}°" } ?: "--"}, " +
             "maxTilt=${"%.1f".format(maxObservedTiltDegrees)}°)"
     )
+    if (!gyroSummary.isNullOrBlank()) {
+        appendLine("Gyro: $gyroSummary")
+    }
+    if (!eventSummary.isNullOrBlank()) {
+        appendLine("Events: $eventSummary")
+    }
+    if (!lifecycleSummary.isNullOrBlank()) {
+        appendLine("Lifecycle: $lifecycleSummary")
+    }
     appendLine("Candidates (${candidateSummaries.size}): ${if (candidateSummaries.isEmpty()) "none" else candidateSummaries.joinToString("; ")}")
+    if (suspiciousSensorSummaries.isNotEmpty()) {
+        appendLine("OtherFoldSensors (${suspiciousSensorSummaries.size}): ${suspiciousSensorSummaries.joinToString("; ")}")
+    }
     appendLine(
         "Render: appliedFrames=$appliedRenderFrames, maxAppliedTilt=${"%.1f".format(maxAppliedTiltDegrees)}°, " +
             "lastGeo=${lastAppliedGeometry ?: "none"}"
     )
+    if (!renderBlockSummary.isNullOrBlank()) {
+        appendLine("RenderBlocks: $renderBlockSummary")
+    }
     append("Shader: ready=$shadersReady, hwAccel=$isHardwareAccelerated")
     if (!shaderError.isNullOrBlank()) {
         append(", error=$shaderError")

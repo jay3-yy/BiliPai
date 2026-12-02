@@ -1,7 +1,5 @@
 package com.android.purebilibili.core.ui.foldable
 
-import android.content.Context
-import android.content.pm.PackageManager
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.hardware.Sensor
@@ -16,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -26,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -48,6 +48,8 @@ import com.android.purebilibili.core.util.AppFoldableDisplayRole
 import com.android.purebilibili.core.util.AppHingeOrientation
 import com.android.purebilibili.core.util.AppWindowAdaptiveInfo
 import com.android.purebilibili.core.util.Logger
+import com.android.purebilibili.core.util.findFoldableHingeAngleSensors
+import com.android.purebilibili.core.util.hasFoldableHingeAngleSensor
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -236,37 +238,27 @@ half4 main(float2 fragCoord) {
 }
 """
 
-internal fun hasDeviceHingeAngleSensor(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-        context.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
-    ) {
-        return true
-    }
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-    val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        ?: return false
-    return sensorManager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE) != null
-}
-
-internal fun isFoldableUnfoldEffectSupportedOnDevice(
-    context: Context,
-    isKnownFoldableDevice: Boolean = false,
-): Boolean = isFoldableUnfoldEffectSupported(
-    sdkInt = Build.VERSION.SDK_INT,
-    hasHingeAngleSensor = hasDeviceHingeAngleSensor(context),
-    isKnownFoldableDevice = isKnownFoldableDevice,
-)
-
 @Composable
 internal fun rememberFoldableUnfoldEffectSupported(
     adaptiveInfo: AppWindowAdaptiveInfo,
 ): Boolean {
     val context = LocalContext.current
-    val hasSensor = remember(context) { hasDeviceHingeAngleSensor(context) }
+    val hasSensor = remember(context) { context.hasFoldableHingeAngleSensor() }
+    val learnedProfile by remember(context) {
+        SettingsManager.getFoldableLearnedHingeProfile(context)
+    }.collectAsStateWithLifecycle(initialValue = FoldableLearnedHingeProfile())
+    var observedFoldingFeature by remember(context) { mutableStateOf(false) }
+    val hasFoldingFeature = adaptiveInfo.posture != AppFoldPosture.None
+    if (hasFoldingFeature && !observedFoldingFeature) {
+        SideEffect { observedFoldingFeature = true }
+    }
+    val hasLearnedFoldableEvidence = learnedProfile.foldSplitsLong != null ||
+        learnedProfile.formFactor != FoldableFormFactor.UNKNOWN
     return isFoldableUnfoldEffectSupported(
         sdkInt = Build.VERSION.SDK_INT,
         hasHingeAngleSensor = hasSensor,
-        isKnownFoldableDevice = adaptiveInfo.displayContext.isKnownFoldableDevice,
+        isKnownFoldableDevice = adaptiveInfo.displayContext.isKnownFoldableDevice ||
+            hasFoldingFeature || observedFoldingFeature || hasLearnedFoldableEvidence,
     )
 }
 
@@ -275,7 +267,7 @@ internal fun rememberDetectedFoldableFormFactor(
     adaptiveInfo: AppWindowAdaptiveInfo,
 ): FoldableFormFactor {
     val context = LocalContext.current
-    val hasSensor = remember(context) { hasDeviceHingeAngleSensor(context) }
+    val hasSensor = remember(context) { context.hasFoldableHingeAngleSensor() }
     val learnedProfile by remember(context) {
         SettingsManager.getFoldableLearnedHingeProfile(context)
     }.collectAsStateWithLifecycle(initialValue = FoldableLearnedHingeProfile())
@@ -301,24 +293,70 @@ internal data class FoldableHingeDiagnostics(
     val candidateSummaries: List<String> = emptyList(),
 )
 
+internal data class FoldableHostGateSnapshot(
+    val userEnabled: Boolean = true,
+    val supported: Boolean = false,
+    val reduceMotion: Boolean = false,
+    val entranceEnabled: Boolean = true,
+    val isPipMode: Boolean = false,
+    val isMultiWindow: Boolean = false,
+    val hasActiveSurfaceView: Boolean = false,
+    val forceLowBlurBudget: Boolean = false,
+    val shadersReady: Boolean = false,
+    val isHardwareAccelerated: Boolean = true,
+) {
+    fun formatSummary(): String =
+        "user=$userEnabled,supported=$supported,reduceMotion=$reduceMotion,entrance=$entranceEnabled," +
+            "pip=$isPipMode,multiWin=$isMultiWindow,surfaceView=$hasActiveSurfaceView,lowBlur=$forceLowBlurBudget"
+}
+
 /**
  * 纯普通内存遥测容器（不触发任何 Compose Snapshot 订阅或重组），
- * 仅在用户点击「复制诊断」时读取，零运行时性能开销。
+ * 仅在打开折叠屏诊断面板或复制报告时读取，零运行时性能开销。
  */
 internal class FoldableHingeDiagnosticTelemetry {
     @Volatile var shaderError: String? = null
     @Volatile var sensorRegistered: Boolean = false
+    @Volatile var sensorRegistrationError: String? = null
+    @Volatile var gyroRegistered: Boolean = false
+    @Volatile var gyroEventCount: Long = 0L
+    @Volatile var totalRawHingeEvents: Long = 0L
+    @Volatile var movedHingeEvents: Long = 0L
+    @Volatile var baselineHingeEvents: Long = 0L
+    @Volatile var rejectedHingeEvents: Long = 0L
+    @Volatile var lastRejectedRawAngle: Float? = null
+    @Volatile var candidateDroppedEvents: Long = 0L
+    @Volatile var roleTransitionCount: Int = 0
+    @Volatile var postureTransitionCount: Int = 0
+    @Volatile var fallbackPulseCount: Int = 0
+    @Volatile var lifecycleStartCount: Int = 0
+    @Volatile var lifecycleStopCount: Int = 0
     @Volatile var maxObservedTiltDegrees: Float = 0f
     @Volatile var appliedRenderFrames: Long = 0L
     @Volatile var maxAppliedTiltDegrees: Float = 0f
     @Volatile var lastAppliedGeometry: String? = null
+    @Volatile var renderBlockedByLowBlurCount: Long = 0L
+    @Volatile var renderBlockedBySurfaceViewCount: Long = 0L
+    @Volatile var renderBlockedByMultiWinCount: Long = 0L
+    @Volatile var renderBlockedByPipCount: Long = 0L
+    @Volatile var renderBlockedByHwAccelCount: Long = 0L
     @Volatile var candidateSnapshotProvider: () -> List<String> = { emptyList() }
-    @Volatile var gateSummaryProvider: () -> String = { "" }
+    @Volatile var candidateCountProvider: () -> Int = { 0 }
+    @Volatile var gateSnapshotProvider: () -> FoldableHostGateSnapshot = { FoldableHostGateSnapshot() }
+    @Volatile var gateSummaryProvider: () -> String = { gateSnapshotProvider().formatSummary() }
 
     fun recordTilt(tiltDegrees: Float) {
         if (tiltDegrees.isFinite() && tiltDegrees > maxObservedTiltDegrees) {
             maxObservedTiltDegrees = tiltDegrees
         }
+    }
+
+    fun recordRenderBlocked(gates: FoldableHostGateSnapshot) {
+        if (!gates.isHardwareAccelerated) renderBlockedByHwAccelCount += 1L
+        if (gates.isPipMode) renderBlockedByPipCount += 1L
+        if (gates.isMultiWindow) renderBlockedByMultiWinCount += 1L
+        if (gates.hasActiveSurfaceView) renderBlockedBySurfaceViewCount += 1L
+        if (gates.forceLowBlurBudget) renderBlockedByLowBlurCount += 1L
     }
 
     fun recordRenderEffectApplied(
@@ -336,6 +374,19 @@ internal class FoldableHingeDiagnosticTelemetry {
             "hinge=${hingePosPx.roundToInt()}px,side=${"%.0f".format(paneSide)}," +
                 "horiz=$isHorizontal,maxR=${maxBlurRadiusPx.roundToInt()}px"
     }
+
+    fun formatEventSummary(): String =
+        "raw=$totalRawHingeEvents,moved=$movedHingeEvents,baseline=$baselineHingeEvents," +
+            "rejected=$rejectedHingeEvents${lastRejectedRawAngle?.let { "(last=${"%.1f".format(it)})" }.orEmpty()}," +
+            "dropped=$candidateDroppedEvents,fallbackPulses=$fallbackPulseCount"
+
+    fun formatLifecycleSummary(): String =
+        "starts=$lifecycleStartCount,stops=$lifecycleStopCount," +
+            "roleSwaps=$roleTransitionCount,postureChanges=$postureTransitionCount"
+
+    fun formatRenderBlockSummary(): String =
+        "lowBlur=$renderBlockedByLowBlurCount,surfaceView=$renderBlockedBySurfaceViewCount," +
+            "multiWin=$renderBlockedByMultiWinCount,pip=$renderBlockedByPipCount,hwAccel=$renderBlockedByHwAccelCount"
 }
 
 @Stable
@@ -345,14 +396,19 @@ internal class FoldableHingeMotionState(
     val gyroMovingSideHintState: State<Int>,
     val learnedFoldSplitsLongState: State<Boolean?>,
     val formFactorState: State<FoldableFormFactor>,
+    val displayRoleState: State<AppFoldableDisplayRole>,
     val rootFrostedEffectActiveProvider: () -> Boolean,
     val shouldPauseBackdropState: State<Boolean>,
     val diagnosticsState: State<FoldableHingeDiagnostics>,
     val telemetry: FoldableHingeDiagnosticTelemetry,
+    val triggerDiagnosticTestPulse: () -> Unit = {},
 )
 
 internal val LocalFoldableHingeMotion =
     staticCompositionLocalOf<FoldableHingeMotionState?> { null }
+
+internal val LocalFoldableHingeDiagnosticsTelemetry =
+    staticCompositionLocalOf<FoldableHingeDiagnosticTelemetry?> { null }
 
 /**
  * 折叠瞬态期间协同暂停底层 Chrome Backdrop 重录制，避免全屏 AGSL 磨砂与底层双层实时模糊叠跑抢占 GPU 帧预算；
@@ -422,17 +478,25 @@ internal fun FoldableUnfoldEffectHost(
     val latestSupported = rememberUpdatedState(supported)
     val latestReduceMotion = rememberUpdatedState(reduceMotion)
     val latestEntranceEnabled = rememberUpdatedState(entranceEnabled)
-    telemetry.gateSummaryProvider = {
-        "user=${latestUserEnabled.value},supported=${latestSupported.value}," +
-            "reduceMotion=${latestReduceMotion.value},entrance=${latestEntranceEnabled.value}," +
-            "pip=${latestPipMode.value},multiWin=${latestMultiWindow.value}," +
-            "surfaceView=${surfaceViewRegistry.hasActiveSurfaceView}," +
-            "lowBlur=${runtimeVisualGuardState.value.forceLowBlurBudget}"
-    }
     val compiledShaders = if (shaderMounted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         rememberFoldableUnfoldShaders(onError = { error -> telemetry.shaderError = error })
     } else {
         null
+    }
+    val latestShadersReady = rememberUpdatedState(compiledShaders != null)
+    telemetry.gateSnapshotProvider = {
+        FoldableHostGateSnapshot(
+            userEnabled = latestUserEnabled.value,
+            supported = latestSupported.value,
+            reduceMotion = latestReduceMotion.value,
+            entranceEnabled = latestEntranceEnabled.value,
+            isPipMode = latestPipMode.value,
+            isMultiWindow = latestMultiWindow.value,
+            hasActiveSurfaceView = surfaceViewRegistry.hasActiveSurfaceView,
+            forceLowBlurBudget = runtimeVisualGuardState.value.forceLowBlurBudget,
+            shadersReady = latestShadersReady.value,
+            isHardwareAccelerated = hostView.isHardwareAccelerated,
+        )
     }
     val rootRenderActiveProvider: () -> Boolean = remember(
         hostView,
@@ -472,6 +536,7 @@ internal fun FoldableUnfoldEffectHost(
 
     CompositionLocalProvider(
         LocalFoldableHingeMotion provides motionState,
+        LocalFoldableHingeDiagnosticsTelemetry provides telemetry,
         LocalFoldableSurfaceViewRegistry provides surfaceViewRegistry,
     ) {
         ProvideFoldableBackdropRecordingGate(motionState = motionState) {
@@ -524,10 +589,12 @@ internal fun rememberFoldableHingeMotionState(
             gyroMovingSideHintState = engineResult.gyroMovingSideHintState,
             learnedFoldSplitsLongState = engineResult.learnedFoldSplitsLongState,
             formFactorState = engineResult.formFactorState,
+            displayRoleState = engineResult.displayRoleState,
             rootFrostedEffectActiveProvider = { latestRootActiveProvider.value() },
             shouldPauseBackdropState = shouldPauseBackdropState,
             diagnosticsState = engineResult.diagnosticsState,
             telemetry = telemetry,
+            triggerDiagnosticTestPulse = engineResult.triggerDiagnosticTestPulse,
         )
     }
 }
@@ -559,6 +626,7 @@ internal fun Modifier.foldableUnfoldFrostedEffect(
         gyroMovingSideHintState = resolvedMotion.gyroMovingSideHintState,
         learnedFoldSplitsLongState = resolvedMotion.learnedFoldSplitsLongState,
         formFactorState = resolvedMotion.formFactorState,
+        displayRoleState = resolvedMotion.displayRoleState,
         renderActiveProvider = renderActiveProvider,
         adaptiveInfo = adaptiveInfo,
         intensity = intensity,
@@ -589,6 +657,7 @@ internal fun Modifier.foldablePaneFallbackFrostedEffect(
         gyroMovingSideHintState = motionState.gyroMovingSideHintState,
         learnedFoldSplitsLongState = motionState.learnedFoldSplitsLongState,
         formFactorState = motionState.formFactorState,
+        displayRoleState = motionState.displayRoleState,
         renderActiveProvider = { !motionState.rootFrostedEffectActiveProvider() },
         adaptiveInfo = adaptiveInfo,
         intensity = intensity,
@@ -784,18 +853,81 @@ internal fun Modifier.foldableHingeDockParallax(
 
 private class HingeCandidateStats(val sensor: Sensor) {
     var events = 0
+    var lastSampleAtMs: Long? = null
+    var lastRawAngle: Float? = null
     var registeredOk: Boolean? = null
+    var registeredDelayLabel: String? = null
+    var registrationError: String? = null
     val distinctRounded = LinkedHashSet<Int>()
+    val rawResolution: Float
+        get() = sensor.resolution
     val resolution: Float
         get() = sensor.resolution.takeIf { it.isFinite() && it > 0f } ?: 1f
     val isStandard: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && sensor.type == Sensor.TYPE_HINGE_ANGLE
+    val hasObservedFineAngle: Boolean
+        get() = distinctRounded.any { angle -> !isNearCoarseHingeStop(angle.toFloat()) }
     val looksCoarse: Boolean
         get() = isCoarseHingeAngleSensor(
-            resolutionDegrees = resolution,
+            resolutionDegrees = rawResolution,
             observedEventCount = events,
             distinctRoundedAngles = distinctRounded,
+            hasObservedFineAngle = hasObservedFineAngle,
         )
+
+    fun formatSummary(): String {
+        val mode = when (sensor.reportingMode) {
+            Sensor.REPORTING_MODE_CONTINUOUS -> "cont"
+            Sensor.REPORTING_MODE_ON_CHANGE -> "onChange"
+            Sensor.REPORTING_MODE_ONE_SHOT -> "oneShot"
+            Sensor.REPORTING_MODE_SPECIAL_TRIGGER -> "special"
+            else -> "${sensor.reportingMode}"
+        }
+        val errPart = registrationError?.let { ",err=$it" }.orEmpty()
+        val delayPart = registeredDelayLabel?.let { ",delay=$it" }.orEmpty()
+        val rawPart = lastRawAngle?.let { ",last=${"%.1f".format(it)}" }.orEmpty()
+        return "${sensor.name}(type=${sensor.type},std=$isStandard,res=$rawResolution,range=${sensor.maximumRange}," +
+            "mode=$mode,wake=${sensor.isWakeUpSensor},reg=${registeredOk ?: "na"}$delayPart$errPart,ev=$events$rawPart)"
+    }
+}
+
+internal data class HingeSensorRegistrationOutcome(
+    val registered: Boolean,
+    val delayLabel: String? = null,
+    val error: String? = null,
+)
+
+internal fun registerHingeSensorWithFallback(
+    sensorManager: SensorManager,
+    listener: SensorEventListener,
+    sensor: Sensor,
+): HingeSensorRegistrationOutcome {
+    val attempts = listOf(
+        FOLDABLE_UNFOLD_SENSOR_SAMPLING_US to "8ms",
+        SensorManager.SENSOR_DELAY_GAME to "GAME",
+        SensorManager.SENSOR_DELAY_UI to "UI",
+        SensorManager.SENSOR_DELAY_NORMAL to "NORMAL",
+    )
+    var lastError: String? = null
+    for ((delay, label) in attempts) {
+        val ok = try {
+            sensorManager.registerListener(listener, sensor, delay)
+        } catch (error: SecurityException) {
+            lastError = "SecurityException($label): ${error.message.orEmpty().take(80)}"
+            false
+        } catch (error: RuntimeException) {
+            lastError = "${error.javaClass.simpleName}($label): ${error.message.orEmpty().take(80)}"
+            false
+        }
+        if (ok) {
+            return HingeSensorRegistrationOutcome(registered = true, delayLabel = label, error = null)
+        }
+    }
+    return HingeSensorRegistrationOutcome(
+        registered = false,
+        delayLabel = null,
+        error = lastError ?: "registerListener=false",
+    )
 }
 
 private class HingeMotionSignal {
@@ -811,22 +943,42 @@ private class HingeMotionSignal {
     @Volatile var wasActivelyUnfolding: Boolean = false
     @Volatile var lastDetentAtMs: Long = 0L
     @Volatile var isCoarseSensor: Boolean = false
-    @Volatile var latestGyroAxisRadPerSec: Float = 0f
+    @Volatile var latestGyroAxisRadPerSec: Float? = null
     @Volatile var learnedProfile: FoldableLearnedHingeProfile = FoldableLearnedHingeProfile()
+    var learnedProfileLoaded = false
     @Volatile var fallbackPulseTiltDegrees: Float = 0f
     @Volatile var fallbackPulseHoldUntilMs: Long = 0L
+    @Volatile var lastAngleBeforeStopDegrees: Float? = null
+    @Volatile var lastStoppedAtMs: Long = 0L
 
-    fun resetSessionForBackground() {
+    fun hasRecentFineMovement(nowMs: Long): Boolean =
+        !isCoarseSensor && lastFineMovementAtMs > 0L &&
+            nowMs - lastFineMovementAtMs <= FOLDABLE_UNFOLD_FINE_RECENT_WINDOW_MS
+
+    fun resetAngleTracking() {
         latestAngleDegrees = null
         lastSignificantAngleDegrees = null
         velocityDegreesPerSecond = 0f
         lastEventAtMs = 0L
         lastMovementAtMs = 0L
+        lastFineMovementAtMs = 0L
         stalled = false
         stallAngleDegrees = null
         wasAtRestPose = true
         wasActivelyUnfolding = false
-        latestGyroAxisRadPerSec = 0f
+    }
+
+    fun recordStopBeforeBackground(nowMs: Long) {
+        val current = latestAngleDegrees
+        if (current != null && current.isFinite()) {
+            lastAngleBeforeStopDegrees = current
+            lastStoppedAtMs = nowMs
+        }
+    }
+
+    fun resetSessionForBackground() {
+        resetAngleTracking()
+        latestGyroAxisRadPerSec = null
         fallbackPulseTiltDegrees = 0f
         fallbackPulseHoldUntilMs = 0L
     }
@@ -837,35 +989,10 @@ private class FoldableUnfoldTiltEngineResult(
     val gyroMovingSideHintState: State<Int>,
     val learnedFoldSplitsLongState: State<Boolean?>,
     val formFactorState: State<FoldableFormFactor>,
+    val displayRoleState: State<AppFoldableDisplayRole>,
     val diagnosticsState: State<FoldableHingeDiagnostics>,
+    val triggerDiagnosticTestPulse: () -> Unit,
 )
-
-private fun discoverHingeAngleCandidates(sensorManager: SensorManager): List<HingeCandidateStats> {
-    val all = runCatching { sensorManager.getSensorList(Sensor.TYPE_ALL) }.getOrNull().orEmpty()
-    val standard = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val preferredDefaults = listOfNotNull(
-            sensorManager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE, false),
-            sensorManager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE, true),
-        )
-        (preferredDefaults + all.filter { it.type == Sensor.TYPE_HINGE_ANGLE })
-            .distinctBy { "${it.type}|${it.name}|${it.isWakeUpSensor}" }
-            .sortedBy { it.isWakeUpSensor }
-    } else {
-        emptyList()
-    }
-    val vendor = all.filter { sensor ->
-        if (sensor.type < Sensor.TYPE_DEVICE_PRIVATE_BASE) return@filter false
-        val nameText = "${sensor.name} ${sensor.stringType}".lowercase()
-        if (!nameText.contains("hinge") && !nameText.contains("fold")) return@filter false
-        val range = sensor.maximumRange
-        if (!range.isFinite() || range !in 150f..360f) return@filter false
-        sensor.reportingMode == Sensor.REPORTING_MODE_CONTINUOUS ||
-            sensor.reportingMode == Sensor.REPORTING_MODE_ON_CHANGE
-    }
-    return (standard + vendor)
-        .distinctBy { "${it.type}|${it.name}|${it.isWakeUpSensor}" }
-        .map(::HingeCandidateStats)
-}
 
 @Composable
 private fun rememberFoldableUnfoldTiltEngine(
@@ -880,11 +1007,11 @@ private fun rememberFoldableUnfoldTiltEngine(
     val hostView = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val persistScope = rememberCoroutineScope()
-    val hasSensor = remember(context) { hasDeviceHingeAngleSensor(context) }
+    val hasSensor = remember(context) { context.hasFoldableHingeAngleSensor() }
     val tiltState = remember { mutableFloatStateOf(0f) }
     val gyroMovingSideHintState = remember { mutableIntStateOf(0) }
     val learnedFoldSplitsLongState = remember { mutableStateOf<Boolean?>(null) }
-    val formFactorState = remember { mutableStateOf(FoldableFormFactor.BOOK) }
+    var learnedFormFactor by remember { mutableStateOf(FoldableFormFactor.UNKNOWN) }
     val diagnosticsState = remember {
         mutableStateOf(FoldableHingeDiagnostics(shadersReady = shadersReady))
     }
@@ -895,7 +1022,7 @@ private fun rememberFoldableUnfoldTiltEngine(
     }
     val signal = remember { HingeMotionSignal() }
     val wakeChannel = remember { Channel<Unit>(capacity = Channel.CONFLATED) }
-    val previousRoleRef = remember { arrayOf<AppFoldableDisplayRole?>(null) }
+    val displayRoleHistory = remember { FoldableUnfoldDisplayRoleHistory() }
     val previousPostureRef = remember { arrayOf<AppFoldPosture?>(null) }
 
     val resolvedFormFactor = resolveFoldableFormFactor(
@@ -905,16 +1032,22 @@ private fun rememberFoldableUnfoldTiltEngine(
         maximumHeightDp = adaptiveInfo.displayContext.maximumWindowHeightDp,
         hingeOrientation = adaptiveInfo.foldingFeature.hingeOrientation,
         hasHingeAngleSensor = hasSensor,
-        learnedFormFactor = signal.learnedProfile.formFactor,
+        learnedFormFactor = learnedFormFactor,
     )
-    formFactorState.value = resolvedFormFactor
 
-    val effectiveDisplayRole = resolveEffectiveFoldableDisplayRole(
-        rawRole = adaptiveInfo.displayContext.foldableDisplayRole,
+    val displayContext = adaptiveInfo.displayContext
+    val shortSideDp = minOf(displayContext.currentWindowWidthDp, displayContext.currentWindowHeightDp)
+    val reportedDisplayRole = resolveEffectiveFoldableDisplayRole(
+        rawRole = displayContext.foldableDisplayRole,
         formFactor = resolvedFormFactor,
         currentWidthDp = adaptiveInfo.displayContext.currentWindowWidthDp,
         currentHeightDp = adaptiveInfo.displayContext.currentWindowHeightDp,
         hasCurrentFoldingFeature = adaptiveInfo.posture != AppFoldPosture.None,
+    )
+    val effectiveDisplayRole = displayRoleHistory.resolveRole(
+        role = reportedDisplayRole,
+        shortSideDp = shortSideDp,
+        isInMultiWindowMode = displayContext.isInMultiWindowMode,
     )
 
     val currentDisplayRole = rememberUpdatedState(effectiveDisplayRole)
@@ -929,11 +1062,20 @@ private fun rememberFoldableUnfoldTiltEngine(
     LaunchedEffect(context, enabled) {
         if (!enabled) return@LaunchedEffect
         val stored = SettingsManager.getFoldableLearnedHingeProfile(context).first()
-        signal.learnedProfile = stored
-        learnedFoldSplitsLongState.value = stored.foldSplitsLong
-        if (stored.formFactor != FoldableFormFactor.UNKNOWN) {
-            formFactorState.value = stored.formFactor
+        val observedFoldSplitsLong = learnedFoldSplitsLongState.value
+        val profile = if (observedFoldSplitsLong == null) {
+            learnedFoldSplitsLongState.value = stored.foldSplitsLong
+            if (stored.foldSplitsLong != null) learnedFormFactor = stored.formFactor
+            stored
+        } else {
+            stored.copy(
+                foldSplitsLong = observedFoldSplitsLong,
+                formFactor = learnedFormFactor,
+            )
         }
+        signal.learnedProfile = profile
+        signal.learnedProfileLoaded = true
+        if (profile != stored) SettingsManager.saveFoldableLearnedHingeProfile(context, profile)
     }
 
     // 持久化观测到的折痕方向与 Book / Flip 形态，确保外屏冷启动即命中真实几何锚点。
@@ -946,34 +1088,32 @@ private fun rememberFoldableUnfoldTiltEngine(
     ) {
         if (!enabled) return@LaunchedEffect
         val orientation = adaptiveInfo.foldingFeature.hingeOrientation
-        var updated = signal.learnedProfile
-        if (orientation != AppHingeOrientation.None) {
-            val isWide = adaptiveInfo.windowSizeClass.widthDp >= adaptiveInfo.windowSizeClass.heightDp
-            val splitsLong = (orientation == AppHingeOrientation.Vertical) == isWide
-            if (updated.foldSplitsLong != splitsLong) {
-                updated = updated.copy(foldSplitsLong = splitsLong)
-                learnedFoldSplitsLongState.value = splitsLong
-            }
-        }
-        if (resolvedFormFactor != FoldableFormFactor.UNKNOWN && updated.formFactor != resolvedFormFactor) {
-            updated = updated.copy(formFactor = resolvedFormFactor)
-        }
-        if (updated != signal.learnedProfile) {
+        if (orientation == AppHingeOrientation.None) return@LaunchedEffect
+        val isWide = adaptiveInfo.windowSizeClass.widthDp >= adaptiveInfo.windowSizeClass.heightDp
+        val splitsLong = (orientation == AppHingeOrientation.Vertical) == isWide
+        learnedFoldSplitsLongState.value = splitsLong
+        learnedFormFactor = resolvedFormFactor
+        val updated = signal.learnedProfile.copy(foldSplitsLong = splitsLong, formFactor = resolvedFormFactor)
+        if (signal.learnedProfileLoaded && updated != signal.learnedProfile) {
             signal.learnedProfile = updated
             SettingsManager.saveFoldableLearnedHingeProfile(context, updated)
         }
     }
 
-    // 零反射姿态兜底：Book/Tabletop <-> Flat 辅助粗传感器（0/90/180）平滑起雾与展平解雾。
-    LaunchedEffect(enabled, adaptiveInfo.posture) {
+    // 缺少连续角度时，由内外屏的窗口姿态变化驱动磨砂。
+    LaunchedEffect(enabled, adaptiveInfo.posture, effectiveDisplayRole) {
+        if (!enabled) return@LaunchedEffect
         val previousPosture = previousPostureRef[0]
         val nextPosture = adaptiveInfo.posture
+        // 内屏窗口更新期间折痕信息可能暂时为空，避免恢复原姿态时再次起雾。
+        if (nextPosture == AppFoldPosture.None && previousPosture != null &&
+            effectiveDisplayRole != AppFoldableDisplayRole.Cover
+        ) return@LaunchedEffect
         previousPostureRef[0] = nextPosture
-        if (!enabled) return@LaunchedEffect
+        if (previousPosture != null && previousPosture != nextPosture) {
+            telemetry.postureTransitionCount += 1
+        }
         val nowMs = SystemClock.uptimeMillis()
-        val hasRecentFineMovement = !signal.isCoarseSensor &&
-            signal.lastFineMovementAtMs > 0L &&
-            nowMs - signal.lastFineMovementAtMs <= FOLDABLE_UNFOLD_FINE_RECENT_WINDOW_MS
         if (shouldClearTiltOnPostureChange(previousPosture, nextPosture)) {
             signal.fallbackPulseTiltDegrees = 0f
             signal.fallbackPulseHoldUntilMs = 0L
@@ -985,7 +1125,7 @@ private fun rememberFoldableUnfoldTiltEngine(
                 previousPosture = previousPosture,
                 nextPosture = nextPosture,
                 isCoarseSensor = signal.isCoarseSensor,
-                hasRecentFineMovement = hasRecentFineMovement,
+                hasRecentFineMovement = signal.hasRecentFineMovement(nowMs),
             )
         ) {
             val profile = resolveFoldableUnfoldShaderProfile(currentIntensity.value)
@@ -994,69 +1134,74 @@ private fun rememberFoldableUnfoldTiltEngine(
             signal.lastMovementAtMs = nowMs
             signal.stalled = false
             signal.wasAtRestPose = false
+            telemetry.fallbackPulseCount += 1
             wakeChannel.trySend(Unit)
         }
     }
 
-    LaunchedEffect(enabled, effectiveDisplayRole) {
+    LaunchedEffect(
+        enabled,
+        effectiveDisplayRole,
+        shortSideDp,
+        displayContext.isInMultiWindowMode,
+    ) {
+        if (!enabled || displayContext.isInMultiWindowMode) return@LaunchedEffect
         val displayRole = effectiveDisplayRole
-        val previousRole = previousRoleRef[0]
-        previousRoleRef[0] = displayRole
-        if (!enabled) return@LaunchedEffect
+        if (!displayRoleHistory.update(displayRole, shortSideDp = shortSideDp)) return@LaunchedEffect
+        telemetry.roleTransitionCount += 1
         val nowMs = SystemClock.uptimeMillis()
-        if (shouldSnapFoldableUnfoldTiltOnRoleChange(previousRole, displayRole)) {
-            val latestAngle = signal.latestAngleDegrees
-            val hasRecentFineMovement =
-                !signal.isCoarseSensor &&
-                    signal.lastFineMovementAtMs > 0L &&
-                    nowMs - signal.lastFineMovementAtMs <= FOLDABLE_UNFOLD_FINE_RECENT_WINDOW_MS
-            val updatedProfile = resolveLearnedSwapHingeProfile(
-                current = signal.learnedProfile,
-                angleAtPanelSwapDegrees = latestAngle,
-                allowLearning = hasRecentFineMovement,
-            )
-            if (updatedProfile != signal.learnedProfile) {
-                signal.learnedProfile = updatedProfile
-                persistScope.launch {
-                    SettingsManager.saveFoldableLearnedHingeProfile(context, updatedProfile)
-                }
+        val latestAngle = signal.latestAngleDegrees
+        val hasUsableFineAngle = canUseFineAngleForFoldableScreenSwitch(
+            hingeAngleDegrees = latestAngle,
+            hasRecentFineMovement = signal.hasRecentFineMovement(nowMs),
+        )
+        val updatedProfile = resolveLearnedSwapHingeProfile(
+            current = signal.learnedProfile,
+            angleAtPanelSwapDegrees = latestAngle,
+            allowLearning = hasUsableFineAngle && signal.learnedProfileLoaded,
+        )
+        if (updatedProfile != signal.learnedProfile) {
+            signal.learnedProfile = updatedProfile
+            persistScope.launch {
+                SettingsManager.saveFoldableLearnedHingeProfile(context, updatedProfile)
             }
-            val profile = resolveFoldableUnfoldShaderProfile(currentIntensity.value)
-            if (!hasRecentFineMovement) {
-                signal.fallbackPulseTiltDegrees = profile.fallbackPulseTiltDegrees
-                signal.fallbackPulseHoldUntilMs = nowMs + FOLDABLE_UNFOLD_ROLE_PULSE_HOLD_MS
-            }
-            signal.stalled = false
-            signal.wasAtRestPose = false
-            signal.lastMovementAtMs = nowMs
-            val effectiveSwap = resolveEffectiveSwapHingeDegrees(
-                profile = signal.learnedProfile,
-                formFactor = currentFormFactor.value,
-            )
-            val takeoverTilt = resolveFoldableUnfoldTargetTiltDegrees(
-                hingeAngleDegrees = latestAngle,
-                displayRole = displayRole,
-                isHingeMoving = true,
-                intensity = currentIntensity.value,
-                swapHingeDegrees = effectiveSwap,
-                fallbackPulseTiltDegrees = signal.fallbackPulseTiltDegrees,
-                isSinglePaneMoving = currentFoldMode.value != FoldableUnfoldFoldMode.SYMMETRIC &&
-                    (currentFoldMode.value != FoldableUnfoldFoldMode.AUTO || gyroMovingSideHintState.intValue != 0),
-                formFactor = currentFormFactor.value,
-                foldPosture = currentFoldPosture.value,
-                angularSpeedDps = abs(signal.velocityDegreesPerSecond),
-            )
-            if (takeoverTilt > tiltState.floatValue) {
-                tiltState.floatValue = takeoverTilt
-            }
-            if (SettingsManager.isHapticFeedbackEnabledSync(context) &&
-                nowMs - signal.lastDetentAtMs >= FOLDABLE_UNFOLD_DETENT_COOLDOWN_MS
-            ) {
-                signal.lastDetentAtMs = nowMs
-                hostView.performHapticFeedback(resolveFoldableDetentHapticConstant())
-            }
-            wakeChannel.trySend(Unit)
         }
+        val profile = resolveFoldableUnfoldShaderProfile(currentIntensity.value)
+        if (!hasUsableFineAngle) {
+            signal.fallbackPulseTiltDegrees = profile.fallbackPulseTiltDegrees
+            signal.fallbackPulseHoldUntilMs = nowMs + FOLDABLE_UNFOLD_ROLE_PULSE_HOLD_MS
+            telemetry.fallbackPulseCount += 1
+        }
+        signal.stalled = false
+        signal.wasAtRestPose = false
+        signal.lastMovementAtMs = nowMs
+        val effectiveSwap = resolveEffectiveSwapHingeDegrees(
+            profile = signal.learnedProfile,
+            formFactor = currentFormFactor.value,
+        )
+        val takeoverTilt = resolveFoldableUnfoldTargetTiltDegrees(
+            hingeAngleDegrees = latestAngle,
+            displayRole = displayRole,
+            isHingeMoving = true,
+            intensity = currentIntensity.value,
+            swapHingeDegrees = effectiveSwap,
+            fallbackPulseTiltDegrees = signal.fallbackPulseTiltDegrees,
+            isSinglePaneMoving = currentFoldMode.value != FoldableUnfoldFoldMode.SYMMETRIC &&
+                (currentFoldMode.value != FoldableUnfoldFoldMode.AUTO || gyroMovingSideHintState.intValue != 0),
+            formFactor = currentFormFactor.value,
+            foldPosture = currentFoldPosture.value,
+            angularSpeedDps = abs(signal.velocityDegreesPerSecond),
+        )
+        if (takeoverTilt > tiltState.floatValue) {
+            tiltState.floatValue = takeoverTilt
+        }
+        if (SettingsManager.isHapticFeedbackEnabledSync(context) &&
+            nowMs - signal.lastDetentAtMs >= FOLDABLE_UNFOLD_DETENT_COOLDOWN_MS
+        ) {
+            signal.lastDetentAtMs = nowMs
+            hostView.performHapticFeedback(resolveFoldableDetentHapticConstant())
+        }
+        wakeChannel.trySend(Unit)
     }
 
     DisposableEffect(enabled, context, lifecycleOwner, foldMode) {
@@ -1065,8 +1210,8 @@ private fun rememberFoldableUnfoldTiltEngine(
             gyroMovingSideHintState.intValue = 0
             return@DisposableEffect onDispose {}
         }
-        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val candidates = sensorManager?.let(::discoverHingeAngleCandidates).orEmpty()
+        val sensorManager = context.getSystemService(SensorManager::class.java)
+        val candidates = sensorManager?.findFoldableHingeAngleSensors().orEmpty().map(::HingeCandidateStats)
         val gyroSensor = if (foldMode == FoldableUnfoldFoldMode.AUTO) {
             sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         } else {
@@ -1074,12 +1219,9 @@ private fun rememberFoldableUnfoldTiltEngine(
         }
         var activeCandidate: HingeCandidateStats? = null
         signal.isCoarseSensor = candidates.firstOrNull()?.looksCoarse ?: true
+        telemetry.candidateCountProvider = { candidates.size }
         telemetry.candidateSnapshotProvider = {
-            candidates.map { candidate ->
-                "${candidate.sensor.name}(type=${candidate.sensor.type},std=${candidate.isStandard}," +
-                    "res=${candidate.resolution},wake=${candidate.sensor.isWakeUpSensor}," +
-                    "reg=${candidate.registeredOk ?: "na"},ev=${candidate.events})"
-            }
+            candidates.map(HingeCandidateStats::formatSummary)
         }
         val initialCandidate = candidates.firstOrNull()
         val candidateSummaries = telemetry.candidateSnapshotProvider()
@@ -1092,24 +1234,29 @@ private fun rememberFoldableUnfoldTiltEngine(
         )
         var registered = false
 
-        fun selectActiveCandidate(): HingeCandidateStats? {
+        fun selectActiveCandidate(nowMs: Long): HingeCandidateStats? {
             val preferredIndex = selectPreferredHingeCandidateIndex(
                 candidates.map { candidate ->
                     FoldableHingeCandidateDescriptor(
                         isStandard = candidate.isStandard,
                         looksCoarse = candidate.looksCoarse,
                         resolutionDegrees = candidate.resolution,
-                        eventCount = candidate.events,
+                        lastSampleAtMs = candidate.lastSampleAtMs,
                     )
-                }
+                },
+                nowMs = nowMs,
             ) ?: return null
             val preferred = candidates[preferredIndex]
             if (activeCandidate !== preferred) {
+                if (activeCandidate != null) {
+                    // 新角度源用自己的首个样本建立基线，避免把源间偏差当成铰链运动。
+                    signal.resetAngleTracking()
+                }
                 activeCandidate = preferred
                 Logger.d(
                     FOLDABLE_UNFOLD_LOG_TAG,
                     "active hinge sensor=${preferred.sensor.name} type=${preferred.sensor.type} " +
-                        "standard=${preferred.isStandard} res=${preferred.resolution} coarse=${preferred.looksCoarse}"
+                        "standard=${preferred.isStandard} res=${preferred.rawResolution} coarse=${preferred.looksCoarse}"
                 )
             }
             return preferred
@@ -1118,6 +1265,7 @@ private fun rememberFoldableUnfoldTiltEngine(
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+                    telemetry.gyroEventCount += 1L
                     val values = event.values
                     if (values.size >= 2) {
                         val isHorizontalAxis = currentHingeOrientation.value == AppHingeOrientation.Horizontal ||
@@ -1137,15 +1285,25 @@ private fun rememberFoldableUnfoldTiltEngine(
                 }
 
                 val angle = event.values.firstOrNull() ?: return
-                if (!angle.isFinite() || angle < -5f || angle > 185f) return
+                if (!angle.isFinite() || angle < -5f || angle > FOLDABLE_UNFOLD_MAX_VALID_RAW_ANGLE_DEGREES) {
+                    telemetry.rejectedHingeEvents += 1L
+                    telemetry.lastRejectedRawAngle = angle
+                    return
+                }
                 val stats = candidates.firstOrNull { it.sensor == event.sensor } ?: return
+                val nowMs = SystemClock.uptimeMillis()
+                stats.lastSampleAtMs = nowMs
+                stats.lastRawAngle = angle
                 stats.events++
+                telemetry.totalRawHingeEvents += 1L
                 observeDistinctHingeAngle(stats.distinctRounded, angle)
-                if (selectActiveCandidate() !== stats) return
+                if (selectActiveCandidate(nowMs) !== stats) {
+                    telemetry.candidateDroppedEvents += 1L
+                    return
+                }
 
                 val isCoarse = stats.looksCoarse
                 signal.isCoarseSensor = isCoarse
-                val nowMs = SystemClock.uptimeMillis()
                 val clampedAngle = angle.coerceIn(0f, 180f)
                 val roundedAngle = clampedAngle.roundToInt()
                 val currentDiagnostics = diagnosticsState.value
@@ -1202,30 +1360,65 @@ private fun rememberFoldableUnfoldTiltEngine(
                 signal.wasAtRestPose = decision.nextAtRestPose
                 signal.wasActivelyUnfolding = decision.nextActivelyUnfolding
 
+                if (decision.isBaselineEstablishment) {
+                    telemetry.baselineHingeEvents += 1L
+                    // 折叠切屏引发短时 ON_STOP -> ON_START 时，若恢复后首帧角度相对停顿前已大幅变化，
+                    // 补发一次过渡脉冲，避免首帧基线吞掉完整开合过程。
+                    val stopDeltaMs = if (signal.lastStoppedAtMs > 0L) nowMs - signal.lastStoppedAtMs else -1L
+                    if (shouldTriggerShortStopResumePulse(
+                            stoppedDurationMs = stopDeltaMs,
+                            angleBeforeStop = signal.lastAngleBeforeStopDegrees,
+                            firstAngleAfterResume = clampedAngle,
+                        )
+                    ) {
+                        val profile = resolveFoldableUnfoldShaderProfile(currentIntensity.value)
+                        signal.fallbackPulseTiltDegrees = profile.fallbackPulseTiltDegrees
+                        signal.fallbackPulseHoldUntilMs = nowMs + FOLDABLE_UNFOLD_ROLE_PULSE_HOLD_MS
+                        signal.lastMovementAtMs = nowMs
+                        signal.lastAngleBeforeStopDegrees = null
+                        signal.lastStoppedAtMs = 0L
+                        telemetry.fallbackPulseCount += 1
+                        wakeChannel.trySend(Unit)
+                    } else {
+                        signal.lastAngleBeforeStopDegrees = null
+                        signal.lastStoppedAtMs = 0L
+                    }
+                }
+
                 if (decision.triggerFlatDetent && SettingsManager.isHapticFeedbackEnabledSync(context)) {
                     signal.lastDetentAtMs = nowMs
                     hostView.performHapticFeedback(resolveFoldableDetentHapticConstant())
                 }
 
-                if (currentFoldMode.value == FoldableUnfoldFoldMode.AUTO && !isCoarse && decision.moved) {
-                    val hint = resolveGyroMovingPaneSideHint(
+                if (currentFoldMode.value == FoldableUnfoldFoldMode.AUTO && !isCoarse &&
+                    decision.moved && !decision.nextAtRestPose
+                ) {
+                    gyroMovingSideHintState.intValue = resolveFoldableMovingSideForMotion(
+                        currentSide = gyroMovingSideHintState.intValue,
+                        tiltDegrees = tiltState.floatValue,
                         gyroAxisRadPerSec = signal.latestGyroAxisRadPerSec,
                         hingeVelocityDps = signal.velocityDegreesPerSecond,
                     )
-                    if (hint != 0 && hint != gyroMovingSideHintState.intValue) {
-                        gyroMovingSideHintState.intValue = hint
-                    }
-                } else if (decision.nextAtRestPose && gyroMovingSideHintState.intValue != 0) {
-                    gyroMovingSideHintState.intValue = 0
                 }
 
                 if (decision.moved) {
+                    telemetry.movedHingeEvents += 1L
                     signal.lastMovementAtMs = nowMs
-                    if (!isCoarse) {
+                    if (decision.crossedOppositeRestPose) {
+                        // 二值/粗挡位传感器从 0° 直接跳变到 180°（或反之），补发过渡脉冲确保磨砂可见。
+                        val profile = resolveFoldableUnfoldShaderProfile(currentIntensity.value)
+                        signal.fallbackPulseTiltDegrees = profile.fallbackPulseTiltDegrees
+                        signal.fallbackPulseHoldUntilMs = nowMs + FOLDABLE_UNFOLD_ROLE_PULSE_HOLD_MS
+                        telemetry.fallbackPulseCount += 1
+                    } else if (!decision.nextAtRestPose &&
+                        isLikelyFineHingeStep(
+                            isCoarseSensor = isCoarse,
+                            previousAngleDegrees = previousRaw,
+                            nextAngleDegrees = clampedAngle,
+                            hasObservedFineAngle = stats.hasObservedFineAngle,
+                        )
+                    ) {
                         signal.lastFineMovementAtMs = nowMs
-                        signal.fallbackPulseTiltDegrees = 0f
-                        signal.fallbackPulseHoldUntilMs = 0L
-                    } else if (decision.nextAtRestPose) {
                         signal.fallbackPulseTiltDegrees = 0f
                         signal.fallbackPulseHoldUntilMs = 0L
                     }
@@ -1237,40 +1430,54 @@ private fun rememberFoldableUnfoldTiltEngine(
         }
 
         fun updateRegistration(started: Boolean) {
+            if (!started) {
+                telemetry.lifecycleStopCount += 1
+                signal.recordStopBeforeBackground(SystemClock.uptimeMillis())
+                if (registered) sensorManager?.unregisterListener(listener)
+                registered = false
+                telemetry.sensorRegistered = false
+                telemetry.gyroRegistered = false
+                candidates.forEach { it.lastSampleAtMs = null }
+                activeCandidate = null
+                signal.resetSessionForBackground()
+                gyroMovingSideHintState.intValue = 0
+                tiltState.floatValue = 0f
+                return
+            }
+            telemetry.lifecycleStartCount += 1
             if (sensorManager == null || candidates.isEmpty()) return
-            if (started && !registered) {
+            if (!registered) {
                 var anyRegistered = false
+                var firstError: String? = null
                 for (candidate in candidates) {
-                    val ok = try {
-                        sensorManager.registerListener(
-                            listener,
-                            candidate.sensor,
-                            FOLDABLE_UNFOLD_SENSOR_SAMPLING_US,
-                        )
-                    } catch (_: SecurityException) {
-                        false
+                    val outcome = registerHingeSensorWithFallback(
+                        sensorManager = sensorManager,
+                        listener = listener,
+                        sensor = candidate.sensor,
+                    )
+                    candidate.registeredOk = outcome.registered
+                    candidate.registeredDelayLabel = outcome.delayLabel
+                    candidate.registrationError = outcome.error
+                    if (outcome.registered) {
+                        anyRegistered = true
+                    } else if (firstError == null && outcome.error != null) {
+                        firstError = outcome.error
                     }
-                    candidate.registeredOk = ok
-                    if (ok) anyRegistered = true
                 }
+                var gyroOk = false
                 if (anyRegistered && gyroSensor != null) {
-                    runCatching {
+                    gyroOk = runCatching {
                         sensorManager.registerListener(
                             listener,
                             gyroSensor,
                             SensorManager.SENSOR_DELAY_GAME,
                         )
-                    }
+                    }.getOrDefault(false)
                 }
                 registered = anyRegistered
                 telemetry.sensorRegistered = registered
-            } else if (!started && registered) {
-                sensorManager.unregisterListener(listener)
-                registered = false
-                telemetry.sensorRegistered = false
-                signal.resetSessionForBackground()
-                gyroMovingSideHintState.intValue = 0
-                tiltState.floatValue = 0f
+                telemetry.sensorRegistrationError = if (anyRegistered) null else firstError
+                telemetry.gyroRegistered = gyroOk
             }
         }
 
@@ -1404,13 +1611,37 @@ private fun rememberFoldableUnfoldTiltEngine(
         }
     }
 
-    return remember(tiltState, gyroMovingSideHintState, learnedFoldSplitsLongState, formFactorState, diagnosticsState) {
+    val triggerDiagnosticTestPulse: () -> Unit = remember(signal, wakeChannel, currentIntensity, telemetry) {
+        {
+            val nowMs = SystemClock.uptimeMillis()
+            val profile = resolveFoldableUnfoldShaderProfile(currentIntensity.value)
+            signal.fallbackPulseTiltDegrees = profile.fallbackPulseTiltDegrees
+            signal.fallbackPulseHoldUntilMs = nowMs + 420L
+            signal.lastMovementAtMs = nowMs
+            signal.stalled = false
+            signal.wasAtRestPose = false
+            telemetry.fallbackPulseCount += 1
+            wakeChannel.trySend(Unit)
+        }
+    }
+
+    return remember(
+        tiltState,
+        gyroMovingSideHintState,
+        learnedFoldSplitsLongState,
+        currentFormFactor,
+        currentDisplayRole,
+        diagnosticsState,
+        triggerDiagnosticTestPulse,
+    ) {
         FoldableUnfoldTiltEngineResult(
             tiltState = tiltState,
             gyroMovingSideHintState = gyroMovingSideHintState,
             learnedFoldSplitsLongState = learnedFoldSplitsLongState,
-            formFactorState = formFactorState,
+            formFactorState = currentFormFactor,
+            displayRoleState = currentDisplayRole,
             diagnosticsState = diagnosticsState,
+            triggerDiagnosticTestPulse = triggerDiagnosticTestPulse,
         )
     }
 }
@@ -1438,6 +1669,7 @@ private fun Modifier.applyFoldableUnfoldRuntimeShader(
     gyroMovingSideHintState: State<Int>,
     learnedFoldSplitsLongState: State<Boolean?>,
     formFactorState: State<FoldableFormFactor>,
+    displayRoleState: State<AppFoldableDisplayRole>,
     renderActiveProvider: () -> Boolean,
     adaptiveInfo: AppWindowAdaptiveInfo,
     intensity: FoldableUnfoldFrostIntensity,
@@ -1465,15 +1697,16 @@ private fun Modifier.applyFoldableUnfoldRuntimeShader(
     val latestLiquidGlass = rememberUpdatedState(liquidGlassEnabled)
 
     return this.graphicsLayer {
-        if (!latestRenderActiveProvider.value()) {
-            renderEffect = null
-            clip = false
-            return@graphicsLayer
-        }
         val tilt = tiltState.value
         val w = size.width
         val h = size.height
         if (tilt < FOLDABLE_UNFOLD_TILT_EPSILON || w <= 1f || h <= 1f) {
+            renderEffect = null
+            clip = false
+            return@graphicsLayer
+        }
+        if (!latestRenderActiveProvider.value()) {
+            telemetry?.recordRenderBlocked(telemetry.gateSnapshotProvider())
             renderEffect = null
             clip = false
             return@graphicsLayer
@@ -1485,13 +1718,7 @@ private fun Modifier.applyFoldableUnfoldRuntimeShader(
         val effectiveRole = if (localPaneCenteredHinge) {
             AppFoldableDisplayRole.Inner
         } else {
-            resolveEffectiveFoldableDisplayRole(
-                rawRole = info.displayContext.foldableDisplayRole,
-                formFactor = activeFormFactor,
-                currentWidthDp = info.displayContext.currentWindowWidthDp,
-                currentHeightDp = info.displayContext.currentWindowHeightDp,
-                hasCurrentFoldingFeature = info.posture != AppFoldPosture.None,
-            )
+            displayRoleState.value
         }
         val rawHingeCenter = if (localPaneCenteredHinge) {
             null

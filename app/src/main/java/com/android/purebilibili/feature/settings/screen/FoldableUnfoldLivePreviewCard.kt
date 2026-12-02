@@ -72,6 +72,7 @@ internal fun FoldableUnfoldLivePreviewCard(
     intensity: FoldableUnfoldFrostIntensity,
     foldMode: FoldableUnfoldFoldMode,
     modifier: Modifier = Modifier,
+    onOpenDiagnostics: (() -> Unit)? = null,
 ) {
     val isDarkTheme = LocalContentImageDarkTheme.current
     val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
@@ -239,20 +240,22 @@ internal fun FoldableUnfoldLivePreviewCard(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        FoldableUnfoldDiagnosticsSummary()
+        FoldableUnfoldDiagnosticsSummary(onOpenDiagnostics = onOpenDiagnostics)
     }
 }
 
 @Composable
-private fun FoldableUnfoldDiagnosticsSummary() {
-    val motionState = LocalFoldableHingeMotion.current ?: return
-    val diagnostics = motionState.diagnosticsState.value
+private fun FoldableUnfoldDiagnosticsSummary(
+    onOpenDiagnostics: (() -> Unit)? = null,
+) {
+    val motionState = LocalFoldableHingeMotion.current
+    val diagnostics = motionState?.diagnosticsState?.value
     val adaptiveInfo = LocalAppWindowAdaptiveInfo.current
     val context = LocalContext.current
     val hostView = LocalView.current
     val copiedToastText = stringResource(R.string.animation_foldable_unfold_diag_copied)
     val sensorLabel = when {
-        diagnostics.activeSensorName == null ->
+        diagnostics?.activeSensorName == null ->
             stringResource(R.string.animation_foldable_unfold_diag_sensor_missing)
         diagnostics.isStandardSensor && !diagnostics.isCoarseSensor ->
             stringResource(R.string.animation_foldable_unfold_diag_sensor_standard_fine)
@@ -263,10 +266,10 @@ private fun FoldableUnfoldDiagnosticsSummary() {
         else ->
             stringResource(R.string.animation_foldable_unfold_diag_sensor_vendor_coarse)
     }
-    val angleLabel = diagnostics.latestAngleDegrees?.let { angle ->
+    val angleLabel = diagnostics?.latestAngleDegrees?.let { angle ->
         stringResource(R.string.animation_foldable_unfold_diag_angle_value, angle)
     } ?: stringResource(R.string.animation_foldable_unfold_diag_angle_pending)
-    val shaderLabel = if (diagnostics.shadersReady) {
+    val shaderLabel = if (diagnostics?.shadersReady == true) {
         stringResource(R.string.animation_foldable_unfold_diag_shader_ready)
     } else {
         stringResource(R.string.animation_foldable_unfold_diag_shader_unavailable)
@@ -292,6 +295,11 @@ private fun FoldableUnfoldDiagnosticsSummary() {
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .clickable {
+                    if (onOpenDiagnostics != null) {
+                        onOpenDiagnostics()
+                        return@clickable
+                    }
+                    if (motionState == null || diagnostics == null) return@clickable
                     val display = adaptiveInfo.displayContext
                     val boundsText = adaptiveInfo.foldingFeature.hingeBounds?.let { rect ->
                         "[${rect.left},${rect.top}-${rect.right},${rect.bottom}]"
@@ -326,6 +334,9 @@ private fun FoldableUnfoldDiagnosticsSummary() {
                         maxAppliedTiltDegrees = telemetry.maxAppliedTiltDegrees,
                         lastAppliedGeometry = telemetry.lastAppliedGeometry,
                         shaderError = telemetry.shaderError,
+                        eventSummary = telemetry.formatEventSummary(),
+                        lifecycleSummary = telemetry.formatLifecycleSummary(),
+                        renderBlockSummary = telemetry.formatRenderBlockSummary(),
                     )
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     if (clipboard != null) {
@@ -336,7 +347,11 @@ private fun FoldableUnfoldDiagnosticsSummary() {
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Text(
-                text = stringResource(R.string.animation_foldable_unfold_diag_copy),
+                text = if (onOpenDiagnostics != null) {
+                    stringResource(R.string.animation_foldable_unfold_diag_open_action)
+                } else {
+                    stringResource(R.string.animation_foldable_unfold_diag_copy)
+                },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

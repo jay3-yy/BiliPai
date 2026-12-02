@@ -841,6 +841,7 @@ private fun SettingsAboutCategoryContent(
         }
     }
     val diagnostics: @Composable () -> Unit = {
+        var showFoldableDiagnosticsSheet by remember { mutableStateOf(false) }
         SettingsRootCategoryEntranceSection {
             SettingsDetailGroup(title = "问题排查") {
                 DiagnosticsSection(
@@ -871,7 +872,28 @@ private fun SettingsAboutCategoryContent(
                         ),
                     ),
                 )
+                if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                } else {
+                    SettingsAdaptiveDivider()
+                }
+                SettingsCardGroup {
+                    SettingsItemAnchor("diagnostics.foldable_unfold_diagnostics") {
+                        SettingClickableItem(
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.FOLDABLE_UNFOLD_DIAGNOSTICS),
+                            title = stringResource(R.string.animation_title_foldable_unfold_diagnostics),
+                            subtitle = com.android.purebilibili.feature.settings.screen.rememberFoldableDiagnosticsEntrySubtitle(),
+                            onClick = { showFoldableDiagnosticsSheet = true },
+                            iconTint = rememberSettingsSiblingIconTints(1, paletteOffset = 6)[0],
+                        )
+                    }
+                }
             }
+        }
+        if (showFoldableDiagnosticsSheet) {
+            com.android.purebilibili.feature.settings.screen.FoldableUnfoldDiagnosticsSheet(
+                onDismiss = { showFoldableDiagnosticsSheet = false },
+            )
         }
     }
     val help: @Composable () -> Unit = {

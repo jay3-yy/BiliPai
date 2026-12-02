@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.os.Build
 import android.view.Surface
 import androidx.window.layout.WindowMetricsCalculator
@@ -231,14 +233,103 @@ internal fun Activity.resolveAppDisplayContext(
     )
 }
 
-internal fun Context.hasFoldableHingeAngleSensor(): Boolean = runCatching {
+internal fun Context.hasFoldableHingeAngleSensor(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+    if (declaresFoldableHingeAngleSensor()) return true
+    val sensorManager = getSystemService(SensorManager::class.java) ?: return false
+    return sensorManager.findFoldableHingeAngleSensors().isNotEmpty()
+}
+
+internal fun Context.declaresFoldableHingeAngleSensor(): Boolean = runCatching {
     packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
 }.getOrDefault(false)
+
+internal fun isVendorFoldableHingeSensor(
+    type: Int,
+    name: String,
+    stringType: String,
+    maximumRange: Float,
+    reportingMode: Int,
+): Boolean {
+    if (type < Sensor.TYPE_DEVICE_PRIVATE_BASE) return false
+    val combined = "$name $stringType".lowercase()
+    val matchesKeyword = combined.contains("hinge") ||
+        combined.contains("fold") ||
+        (combined.contains("angle") && (
+            combined.contains("hall") ||
+                combined.contains("posture") ||
+                combined.contains("screen") ||
+                combined.contains("lid") ||
+                combined.contains("flip") ||
+                combined.contains("dual") ||
+                combined.contains("duo")
+            ))
+    if (!matchesKeyword) return false
+    val rangeOk = maximumRange.isFinite() && (maximumRange in 150f..360f || maximumRange == 0f)
+    return rangeOk && (
+        reportingMode == Sensor.REPORTING_MODE_CONTINUOUS ||
+            reportingMode == Sensor.REPORTING_MODE_ON_CHANGE
+        )
+}
+
+internal fun isSuspiciousFoldableDiagnosticSensor(
+    type: Int,
+    name: String,
+    stringType: String,
+): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && type == Sensor.TYPE_HINGE_ANGLE) {
+        return true
+    }
+    val combined = "$name $stringType".lowercase()
+    return combined.contains("hinge") ||
+        combined.contains("fold") ||
+        combined.contains("posture") ||
+        combined.contains("hall") ||
+        combined.contains("flip") ||
+        combined.contains("lid") ||
+        combined.contains("duo") ||
+        (combined.contains("angle") && type >= Sensor.TYPE_DEVICE_PRIVATE_BASE)
+}
+
+internal fun SensorManager.findFoldableHingeAngleSensors(): List<Sensor> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+    val allSensors = runCatching { getSensorList(Sensor.TYPE_ALL) }.getOrNull().orEmpty()
+    val standardSensors = listOfNotNull(
+        getDefaultSensor(Sensor.TYPE_HINGE_ANGLE, false),
+        getDefaultSensor(Sensor.TYPE_HINGE_ANGLE, true),
+    ) + allSensors.filter { it.type == Sensor.TYPE_HINGE_ANGLE }
+    val vendorSensors = allSensors.filter { sensor ->
+        isVendorFoldableHingeSensor(
+            type = sensor.type,
+            name = sensor.name.orEmpty(),
+            stringType = sensor.stringType.orEmpty(),
+            maximumRange = sensor.maximumRange,
+            reportingMode = sensor.reportingMode,
+        )
+    }
+    return (standardSensors.sortedBy { it.isWakeUpSensor } + vendorSensors)
+        .distinctBy { Triple(it.type, it.name, it.isWakeUpSensor) }
+}
+
+internal fun SensorManager.findSuspiciousUnmatchedFoldableSensors(
+    matched: List<Sensor>,
+): List<Sensor> {
+    val matchedKeys = matched.mapTo(HashSet()) { Triple(it.type, it.name, it.isWakeUpSensor) }
+    val allSensors = runCatching { getSensorList(Sensor.TYPE_ALL) }.getOrNull().orEmpty()
+    return allSensors.filter { sensor ->
+        Triple(sensor.type, sensor.name, sensor.isWakeUpSensor) !in matchedKeys &&
+            isSuspiciousFoldableDiagnosticSensor(
+                type = sensor.type,
+                name = sensor.name.orEmpty(),
+                stringType = sensor.stringType.orEmpty(),
+            )
+    }.distinctBy { Triple(it.type, it.name, it.isWakeUpSensor) }
+}
 
 internal fun Context.isLargeScreenOrFoldableConfiguration(): Boolean {
     return resolveLargeScreenOrFoldableConfiguration(
         smallestScreenWidthDp = resources.configuration.smallestScreenWidthDp,
-        hasHingeAngleSensor = hasFoldableHingeAngleSensor(),
+        hasHingeAngleSensor = declaresFoldableHingeAngleSensor(),
     )
 }
 

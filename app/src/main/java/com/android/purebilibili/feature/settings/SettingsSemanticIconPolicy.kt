@@ -250,6 +250,7 @@ internal enum class SettingsIconRole(
     FOLDABLE_UNFOLD_EFFECT(R.drawable.ic_settings_foldable_unfold_24),
     FOLDABLE_UNFOLD_INTENSITY(R.drawable.ic_settings_foldable_unfold_intensity_24),
     FOLDABLE_UNFOLD_MODE(R.drawable.ic_settings_foldable_unfold_mode_24),
+    FOLDABLE_UNFOLD_DIAGNOSTICS(R.drawable.ms_troubleshoot_24, R.drawable.ph_detective_24),
     FULLSCREEN_SWIPE_BACK(R.drawable.ms_swipe_right_24, R.drawable.ph_hand_swipe_right_24),
     FOLLOW_BUTTON(R.drawable.ms_person_add_24, R.drawable.ph_user_plus_24),
     PRIVACY_HISTORY(R.drawable.ms_history_toggle_off_24),
