@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.push.fcm
 
+import android.util.Log
 import com.android.purebilibili.core.push.PushConfigStore
 import com.android.purebilibili.core.push.PushCrypto
 import com.android.purebilibili.core.push.PushIngressRouter
@@ -17,17 +18,18 @@ class BiliPaiFirebaseMessagingService : FirebaseMessagingService() {
         val trimmed = token.trim()
         if (trimmed.isEmpty()) return
         val appContext = applicationContext
-        runBlocking(Dispatchers.IO) {
+        val saved = runBlocking(Dispatchers.IO) {
             withTimeoutOrNull(SERVICE_TIMEOUT_MS) {
                 PushConfigStore.setFcmToken(appContext, trimmed)
             }
         }
+        if (saved == null) Log.w(TAG, "Timed out saving the FCM token")
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         val rawBytes = extractRawPayloadBytes(message.data) ?: return
         val appContext = applicationContext
-        runBlocking(Dispatchers.IO) {
+        val outcome = runBlocking(Dispatchers.IO) {
             withTimeoutOrNull(SERVICE_TIMEOUT_MS) {
                 PushIngressRouter.handleIncoming(
                     context = appContext,
@@ -36,9 +38,11 @@ class BiliPaiFirebaseMessagingService : FirebaseMessagingService() {
                 )
             }
         }
+        if (outcome == null) Log.w(TAG, "Timed out processing an FCM message")
     }
 
     companion object {
+        private const val TAG = "BiliPaiFcmService"
         private const val SERVICE_TIMEOUT_MS = 15_000L
 
         internal fun extractRawPayloadBytes(data: Map<String, String>): ByteArray? {

@@ -40,7 +40,8 @@ object PushIngressRouter {
             return recordRejected(appContext, source, "duplicate:${parsed.payload.id}")
         }
 
-        val posted = BiliPaiNotificationDispatcher.dispatch(appContext, parsed.payload)
+        val isFcm = source == PushIngressSource.FCM
+        val posted = BiliPaiNotificationDispatcher.dispatch(appContext, parsed.payload, fetchImages = !isFcm)
         if (!posted) {
             return recordRejected(appContext, source, "notification_permission_or_channel_off")
         }
@@ -52,6 +53,7 @@ object PushIngressRouter {
         }.joinToString(" · ")
         val summary = "${parsed.payload.title} ($flags)"
         PushConfigStore.appendLog(appContext, source, accepted = true, summary = summary)
+        if (isFcm) enqueuePushNotificationImages(appContext, parsed.payload)
         return PushIngressOutcome(accepted = true, detail = summary)
     }
 
