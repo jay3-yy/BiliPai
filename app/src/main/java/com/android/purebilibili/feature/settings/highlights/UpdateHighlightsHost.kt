@@ -83,6 +83,8 @@ import com.android.purebilibili.core.ui.components.appVerticalScroll as vertical
 import com.android.purebilibili.feature.settings.DarkThemeStyle
 import com.android.purebilibili.feature.settings.DonateDialog
 import com.android.purebilibili.feature.settings.DonationDialogOrigin
+import com.android.purebilibili.feature.settings.SettingsIconRole
+import com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import kotlinx.coroutines.Dispatchers
@@ -601,6 +603,7 @@ private fun UpdateHighlightListRow(
     }
 }
 
+@Composable
 private fun resolveUpdateHighlightIcon(feature: UpdateHighlight): ImageVector = when (feature.icon) {
     UpdateHighlightIcon.SPEED -> Icons.Outlined.Speed
     UpdateHighlightIcon.CONTENT_CUT -> Icons.Outlined.EditNote
@@ -618,7 +621,12 @@ private fun resolveUpdateHighlightIcon(feature: UpdateHighlight): ImageVector = 
     UpdateHighlightIcon.PLAY_CIRCLE -> Icons.Outlined.PlayCircle
     UpdateHighlightIcon.HOME -> Icons.Outlined.Home
     UpdateHighlightIcon.TUNE -> Icons.Outlined.Tune
-    UpdateHighlightIcon.AUTO_AWESOME -> Icons.Outlined.AutoAwesome
+    UpdateHighlightIcon.FOLDABLE_HINGE -> rememberSettingsSemanticIcon(SettingsIconRole.FOLDABLE_UNFOLD_EFFECT)
+    UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE -> rememberSettingsSemanticIcon(SettingsIconRole.PREDICTIVE_BACK_GESTURE)
+    UpdateHighlightIcon.VIDEO_COMPANION -> rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_COMPANION)
+    UpdateHighlightIcon.PLAYBACK_QUEUE -> rememberSettingsSemanticIcon(SettingsIconRole.AUTO_PLAY_NEXT)
+    UpdateHighlightIcon.CREATOR_PROFILE -> rememberSettingsSemanticIcon(SettingsIconRole.HOME_UP_AVATAR)
+    UpdateHighlightIcon.TOGGLE_SWITCH -> rememberSettingsSemanticIcon(SettingsIconRole.SWITCH_THUMB_MODE)
     null -> when (feature.action) {
         UpdateHighlightAction.OPEN_DONATE -> Icons.Outlined.FavoriteBorder
         UpdateHighlightAction.OPEN_PLUGINS_SETTINGS -> Icons.Outlined.Speed

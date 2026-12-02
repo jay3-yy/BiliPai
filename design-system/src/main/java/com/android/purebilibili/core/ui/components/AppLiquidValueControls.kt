@@ -277,7 +277,11 @@ private fun Modifier.liquidValueGesture(
                     val event = awaitPointerEvent(PointerEventPass.Main)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
-                    if (!dragging && change.isOutOfBounds(size, extendedTouchPadding)) break
+                    val offset = change.position - down.position
+                    // A tap near the edge can drift beyond the control before crossing touch slop.
+                    if (!dragging && maxOf(abs(offset.x), abs(offset.y)) > slop &&
+                        change.isOutOfBounds(size, extendedTouchPadding)
+                    ) break
                     if (!change.pressed) {
                         complete = true
                         change.consume()
@@ -285,7 +289,6 @@ private fun Modifier.liquidValueGesture(
                         latestFinish(dragging, tapFraction, size.width.toFloat())
                         break
                     }
-                    val offset = change.position - down.position
                     val delta = if (dragging) change.position.x - change.previousPosition.x else {
                         if (abs(offset.y) > slop && abs(offset.y) > abs(offset.x)) break
                         if (abs(offset.x) <= slop) {
