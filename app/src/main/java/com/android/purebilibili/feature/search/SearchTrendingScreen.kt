@@ -32,6 +32,7 @@ import com.android.purebilibili.core.ui.skeleton.TrendingListSkeleton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.ImmersiveAppScaffold as AppScaffold
+import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.core.ui.AppTopBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -125,7 +126,7 @@ fun SearchTrendingScreen(
                     .fillMaxSize()
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().responsiveContentWidth(),
                     contentPadding = PaddingValues(top = paddingValues.calculateTopPadding(), bottom = paddingValues.calculateBottomPadding() + 24.dp)
                 ) {
                     item(key = "trending_header", contentType = "trending_header") {

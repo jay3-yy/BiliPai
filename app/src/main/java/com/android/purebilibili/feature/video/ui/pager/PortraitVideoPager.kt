@@ -2454,14 +2454,21 @@ fun PortraitVideoPager(
         )
     }
     }
-    // 折叠屏 Book/Tabletop 存在铰链时将 9:16 短视频收进首个安全屏，避免画面从正中被折痕切开。
+    val latestPortraitPagerContent = rememberUpdatedState(portraitPagerContent)
+    val movablePortraitPagerContent = remember {
+        androidx.compose.runtime.movableContentOf {
+            latestPortraitPagerContent.value()
+        }
+    }
+    // 折叠屏 Book/Tabletop 存在铰链时将 9:16 短视频收进首个安全屏，避免画面从正中被折痕切开；
+    // 通过 movableContentOf 保持 Pager 与播放器实例连续，避免半折↔全展销毁重建导致封面闪现。
     if (pagerAdaptiveInfo.shouldAvoidHinge && !isInPipMode) {
         com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout(
             modifier = Modifier.fillMaxSize().background(Color.Black),
-            primaryContent = portraitPagerContent,
+            primaryContent = movablePortraitPagerContent,
         )
     } else {
-        portraitPagerContent()
+        movablePortraitPagerContent()
     }
 
 }

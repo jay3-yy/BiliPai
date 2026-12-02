@@ -26,16 +26,18 @@ internal fun AppHingeSafeContent(
     val savedContent: @Composable BoxWithConstraintsScope.() -> Unit = {
         savedState.SaveableStateProvider("content") { content() }
     }
-    if (!adaptiveInfo.shouldAvoidHinge) {
-        BoxWithConstraints(modifier = modifier, content = savedContent)
-        return
+    val hinges = if (adaptiveInfo.shouldAvoidHinge) {
+        adaptiveInfo.foldingFeature.layoutHinges()
+    } else {
+        emptyList()
     }
-    val hinges = adaptiveInfo.foldingFeature.layoutHinges()
     // 非遮挡铰链一律允许内容整体跨越：折叠机半开时 Jetpack 会把 FOLD 上报为
     // isSeparating=true（视为两个逻辑屏），若按 separating 避让，Tabletop/半折
     // 姿态下信息流会被整体钳进单侧 pane，另一侧整块留白。国内折叠机全是软折痕
     // （FOLD、无物理缝隙），跨折痕滚动可接受；仅 HINGE 类遮挡铰链仍走分窗避让。
-    if (hinges.all { hinge -> !hinge.isOccluding }) {
+    // 合并未避让与软折痕两条路径为单一 BoxWithConstraints 调用点，避免半折↔全展
+    // 时 Compose 因调用点切换销毁整棵列表树、导致视频封面闪现重绘。
+    if (hinges.none { hinge -> hinge.isOccluding }) {
         BoxWithConstraints(modifier = modifier, content = savedContent)
         return
     }

@@ -33,6 +33,7 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.foldable.foldableHingePaneParallax
 import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.core.util.WindowHeightSizeClass
 import com.android.purebilibili.navigation3.BiliPaiNavKey
@@ -76,9 +77,12 @@ internal fun MessageCenterScreen(
         onDispose { latestConversationVisibilityChanged(false) }
     }
     val windowDirective = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+    val adaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
+    val hingeOrientation = adaptiveInfo.foldingFeature.hingeOrientation
     val compactHeight = LocalWindowSizeClass.current.heightSizeClass == WindowHeightSizeClass.Compact
+    val isTabletop = adaptiveInfo.posture == com.android.purebilibili.core.util.AppFoldPosture.Tabletop
     val directive = windowDirective.copy(
-        maxHorizontalPartitions = if (compactHeight) 1 else windowDirective.maxHorizontalPartitions,
+        maxHorizontalPartitions = if (compactHeight || isTabletop) 1 else windowDirective.maxHorizontalPartitions,
         maxVerticalPartitions = 1,
     )
     val listDetailStrategy = rememberListDetailSceneStrategy<NavKey>(
@@ -110,7 +114,16 @@ internal fun MessageCenterScreen(
                 entry<MessageInbox>(
                     metadata = ListDetailSceneStrategy.listPane(
                         detailPlaceholder = {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .foldableHingePaneParallax(
+                                        side = com.android.purebilibili.core.ui.foldable.FoldableHingePaneSide.End,
+                                        isDualPane = !singlePane,
+                                        hingeOrientation = hingeOrientation,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 AppText(
                                     text = stringResource(R.string.message_select_conversation),
                                     tapToCopyEnabled = false,
@@ -119,7 +132,16 @@ internal fun MessageCenterScreen(
                         },
                     ),
                 ) {
-                    BoxWithConstraints(Modifier.fillMaxSize().focusGroup()) {
+                    BoxWithConstraints(
+                        Modifier
+                            .fillMaxSize()
+                            .foldableHingePaneParallax(
+                                side = com.android.purebilibili.core.ui.foldable.FoldableHingePaneSide.Start,
+                                isDualPane = !singlePane,
+                                hingeOrientation = hingeOrientation,
+                            )
+                            .focusGroup()
+                    ) {
                         InboxScreen(
                             onBack = onBack,
                             onTopItemClick = onTopItemClick,
@@ -149,7 +171,16 @@ internal fun MessageCenterScreen(
                 entry<MessageConversation>(metadata = ListDetailSceneStrategy.detailPane()) { conversation ->
                     val layout = LocalListDetailSceneScope.current?.scaffoldTransitionScope
                         ?.scaffoldStateTransition?.targetState
-                    Box(Modifier.fillMaxSize().focusGroup()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .foldableHingePaneParallax(
+                                side = com.android.purebilibili.core.ui.foldable.FoldableHingePaneSide.End,
+                                isDualPane = !singlePane,
+                                hingeOrientation = hingeOrientation,
+                            )
+                            .focusGroup()
+                    ) {
                         ChatScreen(
                             talkerId = conversation.talkerId,
                             sessionType = conversation.sessionType,

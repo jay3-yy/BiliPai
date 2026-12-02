@@ -49,6 +49,12 @@ internal fun LiveRoomLayout(
     }
     val adaptiveInfo = LocalAppWindowAdaptiveInfo.current
     val tabletopFullscreen = isFullscreen && adaptiveInfo.posture == AppFoldPosture.Tabletop
+    val latestPlayer = androidx.compose.runtime.rememberUpdatedState(player)
+    val movablePlayer = androidx.compose.runtime.remember {
+        androidx.compose.runtime.movableContentOf {
+            latestPlayer.value()
+        }
+    }
     Box(modifier.background(Color.Black)) {
         if (!isFullscreen) LiveRoomBackground(
             backgroundUrl,
@@ -61,7 +67,7 @@ internal fun LiveRoomLayout(
                 primaryContent = {
                     Column(Modifier.fillMaxSize().focusGroup()) {
                         if (!isFullscreen) roomHeader()
-                        Box(Modifier.weight(1f).fillMaxWidth()) { player() }
+                        Box(Modifier.weight(1f).fillMaxWidth()) { movablePlayer() }
                     }
                 },
                 secondaryContent = if (!isFullscreen) ({
@@ -89,7 +95,7 @@ internal fun LiveRoomLayout(
                 modifier = Modifier.fillMaxSize(),
                 content = {
                     Box { if (!isFullscreen) roomHeader() }
-                    Box(Modifier.clipToBounds().focusGroup()) { player() }
+                    Box(Modifier.clipToBounds().focusGroup()) { movablePlayer() }
                     Box(Modifier.focusGroup()) { if (showInteraction) interaction(vertical, !vertical) }
                     Box { if (vertical && !isFullscreen) inputFooter() }
                     Box { superChat?.invoke() }

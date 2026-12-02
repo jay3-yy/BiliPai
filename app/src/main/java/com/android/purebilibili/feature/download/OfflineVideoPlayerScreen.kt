@@ -2385,6 +2385,12 @@ fun OfflineVideoPlayerScreen(
             )
         }
     }
+    val latestOfflinePlayerSurface = androidx.compose.runtime.rememberUpdatedState(offlinePlayerSurface)
+    val movableOfflinePlayerSurface = remember {
+        androidx.compose.runtime.movableContentOf {
+            latestOfflinePlayerSurface.value()
+        }
+    }
     // 无二级内容的播放器仅避让物理遮挡铰链；软折痕跨整窗，避免半开下半屏留黑。
     val offlineOccludingHingePresent = appWindowAdaptiveInfo.foldingFeature
         .layoutHinges()
@@ -2392,10 +2398,10 @@ fun OfflineVideoPlayerScreen(
     if (offlineOccludingHingePresent) {
         com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout(
             modifier = Modifier.fillMaxSize().background(Color.Black),
-            primaryContent = offlinePlayerSurface,
+            primaryContent = movableOfflinePlayerSurface,
         )
     } else {
-        offlinePlayerSurface()
+        movableOfflinePlayerSurface()
     }
 
     if (showSubtitleSheet && !task.isAudioOnly) {

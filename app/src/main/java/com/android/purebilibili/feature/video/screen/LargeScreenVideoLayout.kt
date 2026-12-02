@@ -632,10 +632,23 @@ internal fun LargeScreenVideoLayout(
                         color = splitDividerColor,
                         thickness = 0.5.dp,
                     )
+                    val theaterFoldableAdaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
+                    val theaterHingeOrientation = theaterFoldableAdaptiveInfo.foldingFeature.hingeOrientation
+                    val theaterDarkTheme = com.android.purebilibili.core.ui.components.LocalContentImageDarkTheme.current
+                    val theaterLiquidGlass = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
                     Box(
                         modifier = Modifier
                             .width(metrics.sidePaneWidthDp.dp)
                             .fillMaxHeight()
+                            .foldableHingePaneParallax(
+                                side = FoldableHingePaneSide.End,
+                                hingeOrientation = theaterHingeOrientation,
+                            )
+                            .foldablePaneFallbackFrostedEffect(
+                                adaptiveInfo = theaterFoldableAdaptiveInfo,
+                                isDarkTheme = theaterDarkTheme,
+                                liquidGlassEnabled = theaterLiquidGlass,
+                            )
                             .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
                         side(true)

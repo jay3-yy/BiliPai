@@ -35,6 +35,7 @@ import com.android.purebilibili.core.ui.AdaptivePullToRefreshBox
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppTopBar
 import com.android.purebilibili.core.ui.ImmersiveAppScaffold
+import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppCard
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
@@ -149,7 +150,7 @@ fun MatchInfoScreen(
                     MatchContestCard(
                         contest = contest,
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .responsiveContentWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         onLiveClick = onLiveClick,
                         onPlaybackClick = { playback ->

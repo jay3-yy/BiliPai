@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppTopBar
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.components.*
+import com.android.purebilibili.core.util.responsiveContentWidth
 import coil3.compose.AsyncImage
 
 @Composable
@@ -37,7 +38,7 @@ internal fun ChatSettingsScreen(
     val webThemeQuery = if (com.android.purebilibili.core.ui.AppSurfaceTokens.surface().luminance() < 0.5f) "native.theme=2&night=1" else "native.theme=1&night=0"
     val enabled = !state.isSessionControlUpdating && !state.isSessionControlLoading
     MessageAppScaffold(topBar = { AppTopBar(title = "聊天设置", navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), "返回") } }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().responsiveContentWidth().padding(padding).verticalScroll(rememberScrollState())) {
             MessageSettingRow(state.userInfo?.name ?: userName, "UID: $talkerId", onClick = { onOpenLink("bilibili://space/$talkerId") }) {
                 AsyncImage(
                     model = state.userInfo?.face,

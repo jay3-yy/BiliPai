@@ -10,7 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.components.AppVerticalDivider
+import com.android.purebilibili.core.ui.components.LocalContentImageDarkTheme
+import com.android.purebilibili.core.ui.foldable.FoldableHingePaneSide
+import com.android.purebilibili.core.ui.foldable.foldableHingePaneParallax
+import com.android.purebilibili.core.ui.foldable.foldablePaneFallbackFrostedEffect
+import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -38,6 +44,10 @@ internal fun BangumiLargeScreenLayout(
             )
         }
         val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        val foldableAdaptiveInfo = LocalAppWindowAdaptiveInfo.current
+        val foldableHingeOrientation = foldableAdaptiveInfo.foldingFeature.hingeOrientation
+        val foldableDarkTheme = LocalContentImageDarkTheme.current
+        val foldableLiquidGlass = LocalAppThemeConfig.current.liquidGlassEnabled
         when (metrics.mode) {
             LargeScreenVideoLayoutMode.Landscape, LargeScreenVideoLayoutMode.Split -> {
                 Row(Modifier.fillMaxSize()) {
@@ -70,6 +80,15 @@ internal fun BangumiLargeScreenLayout(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .foldableHingePaneParallax(
+                                side = FoldableHingePaneSide.End,
+                                hingeOrientation = foldableHingeOrientation,
+                            )
+                            .foldablePaneFallbackFrostedEffect(
+                                adaptiveInfo = foldableAdaptiveInfo,
+                                isDarkTheme = foldableDarkTheme,
+                                liquidGlassEnabled = foldableLiquidGlass,
+                            )
                             .videoDetailTransitionChrome(transitionChromeAlphaProvider),
                     ) {
                         supportingContent(
@@ -96,11 +115,37 @@ internal fun BangumiLargeScreenLayout(
                             .weight(1f)
                             .videoDetailTransitionChrome(transitionChromeAlphaProvider),
                     ) {
-                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .foldableHingePaneParallax(
+                                    side = FoldableHingePaneSide.Start,
+                                    hingeOrientation = foldableHingeOrientation,
+                                )
+                                .foldablePaneFallbackFrostedEffect(
+                                    adaptiveInfo = foldableAdaptiveInfo,
+                                    isDarkTheme = foldableDarkTheme,
+                                    liquidGlassEnabled = foldableLiquidGlass,
+                                ),
+                        ) {
                             supportingContent(BangumiPlayerContentMode.Introduction)
                         }
                         AppVerticalDivider(color = dividerColor)
-                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .foldableHingePaneParallax(
+                                    side = FoldableHingePaneSide.End,
+                                    hingeOrientation = foldableHingeOrientation,
+                                )
+                                .foldablePaneFallbackFrostedEffect(
+                                    adaptiveInfo = foldableAdaptiveInfo,
+                                    isDarkTheme = foldableDarkTheme,
+                                    liquidGlassEnabled = foldableLiquidGlass,
+                                ),
+                        ) {
                             supportingContent(BangumiPlayerContentMode.Comments)
                         }
                     }
