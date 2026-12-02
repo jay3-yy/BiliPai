@@ -696,12 +696,12 @@ internal fun AdaptiveSwitchPreferenceContent(
     subtitleColor: Color = AppContentColors.secondaryText(),
     titleTrailingContent: (@Composable () -> Unit)? = null,
 ) {
-    val intent = if (useAppLiquidValueControls()) remember { LiquidSwitchIntent() } else null
+    val intent = remember { LiquidSwitchIntent() }
     androidx.compose.runtime.CompositionLocalProvider(LocalLiquidSwitchIntent provides intent) {
         AdaptiveSwitchPreferenceBody(
             icon = icon, title = title, subtitle = subtitle, checked = checked,
             onCheckedChange = { next ->
-                intent?.requested = next
+                intent.requested = next
                 onCheckedChange(next)
             },
             enabled = enabled, iconTint = iconTint, textColor = textColor,
@@ -743,15 +743,11 @@ private fun AdaptiveSwitchPreferenceBody(
         iconStyle,
     )
     val listItemStyle = rememberResolvedAppListItemStyle()
-    val liquidIntent = LocalLiquidSwitchIntent.current
     val rowCheckedChange = appValueChangeWithFeedback<Boolean>(
         scene = com.android.purebilibili.core.ui.AppHapticScene.CONTROLS,
         feedbackType = { if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff },
         onValueChange = onCheckedChange,
     )
-    val toggleFromRow: (Boolean) -> Unit = { next ->
-        rowCheckedChange(liquidIntent?.requested?.let { !it } ?: next)
-    }
     if (listItemStyle == AppListItemStyle.NATIVE && uiStyle == AppUiStyle.MATERIAL3) {
         // MD3 原生:ListItem + M3 Switch
         // 与 AppSingleChoicePreference 的禁用态保持一致：整行 alpha 0.6。
@@ -818,7 +814,7 @@ private fun AdaptiveSwitchPreferenceBody(
                 .fillMaxWidth()
                 .alpha(if (enabled) 1f else 0.6f)
                 .heightIn(min = rowSpec.minTouchTargetHeightDp.dp)
-                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = toggleFromRow),
+                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = rowCheckedChange),
         )
         return
     }
@@ -831,7 +827,7 @@ private fun AdaptiveSwitchPreferenceBody(
             .fillMaxWidth()
             .heightIn(min = rowSpec.minTouchTargetHeightDp.dp)
             .alpha(if (enabled) 1f else 0.6f)
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = toggleFromRow)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = rowCheckedChange)
             .padding(
                 horizontal = rowSpec.insideHorizontalPaddingDp.dp,
                 vertical = rowSpec.insideVerticalPaddingDp.dp

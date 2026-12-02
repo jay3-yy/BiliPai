@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +28,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.key.KeyEvent
@@ -46,6 +46,8 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
 import com.android.purebilibili.core.ui.adaptive.CustomShortcutOverrides
+import com.android.purebilibili.feature.video.playback.policy.VideoHdrPresentationState
+import com.android.purebilibili.feature.video.playback.policy.createDanmakuBrightnessRenderEffect
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.util.IdUtils
@@ -590,12 +592,10 @@ internal fun VideoPlayerDanmakuLayerHost(
     currentAspectRatio: VideoAspectRatio,
     videoSizeState: Pair<Int, Int>,
     playerContentModifier: Modifier,
-    capturePlayerPage: Boolean,
-    playerPageBackdrop: PlayerPageBackdrop,
+    pageBackdropCapture: PlayerPageBackdropCapture?,
     shouldShowDanmakuLayer: Boolean,
     danmakuRenderWorkActive: Boolean,
-    danmakuBrightnessFactor: Float,
-    hdrDanmakuComposeRenderEffect: RenderEffect?,
+    hdrPresentation: State<VideoHdrPresentationState>,
     danmakuHotBarEnabled: Boolean,
     danmakuFontScale: Float,
     danmakuLineHeight: Float,
@@ -626,6 +626,10 @@ internal fun VideoPlayerDanmakuLayerHost(
     onRelatedVideoClick: (String, Bundle?) -> Unit,
     showPlayerFeedback: (String) -> Unit,
 ) {
+    val danmakuBrightnessFactor = hdrPresentation.value.danmakuBrightnessFactor
+    val hdrDanmakuComposeRenderEffect = remember(danmakuBrightnessFactor) {
+        createDanmakuBrightnessRenderEffect(danmakuBrightnessFactor)
+    }
     // 独立弹幕 SurfaceView 会挖空窗口中弹幕视口覆盖的区域。全屏自动比例下，
     // 弹幕视口可覆盖黑边，因此氛围光开启时让弹幕留在窗口绘制层。
     val fullscreenAmbientGlowEnabled = isFullscreen &&
@@ -633,7 +637,7 @@ internal fun VideoPlayerDanmakuLayerHost(
     val useIndependentSurface = shouldUseIndependentDanmakuSurface(
         useTextureVideoSurface = useTextureVideoSurface,
         anime4kActive = anime4kActive,
-        capturePlayerPage = capturePlayerPage,
+        capturePlayerPage = pageBackdropCapture?.activePage != null,
         isInPipMode = isInPipMode,
         fullscreenAmbientGlowEnabled = fullscreenAmbientGlowEnabled,
     )
@@ -660,7 +664,7 @@ internal fun VideoPlayerDanmakuLayerHost(
     )
     BoxWithConstraints(
         modifier = playerContentModifier
-            .then(if (capturePlayerPage) playerPageBackdrop.danmaku.modifier else Modifier)
+            .then(pageBackdropCapture?.danmakuModifier ?: Modifier)
             .graphicsLayer { alpha = if (shouldShowDanmakuLayer) 1f else 0f }
             .clipToBounds(),
         contentAlignment = Alignment.Center,

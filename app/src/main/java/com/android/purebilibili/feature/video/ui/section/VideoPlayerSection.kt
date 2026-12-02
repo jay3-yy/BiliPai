@@ -290,7 +290,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 private fun VideoPlayerOverlayHost(
     panelViewport: PlayerPanelViewportState?,
     levelGestureActive: Boolean,
-    pageBackdrop: Backdrop?,
+    pageBackdropProvider: () -> Backdrop?,
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -298,7 +298,7 @@ private fun VideoPlayerOverlayHost(
         // 返回预览会重组控件，逐项提供其环境值，避免走多值数组的更新路径。
         CompositionLocalProvider(LocalPlayerPanelViewport provides panelViewport) {
             CompositionLocalProvider(LocalPlayerLevelGestureActive provides levelGestureActive) {
-                CompositionLocalProvider(LocalPlayerPageBackdrop provides pageBackdrop, content = content)
+                CompositionLocalProvider(LocalPlayerPageBackdrop provides pageBackdropProvider(), content = content)
             }
         }
     }
@@ -320,7 +320,7 @@ private fun BoxScope.VideoSubtitleOverlayHost(
     isAudioOnly: Boolean,
     suppressSubtitleOverlay: Boolean,
     isFullscreen: Boolean,
-    controlsVisible: Boolean,
+    controlsVisibleProvider: () -> Boolean,
     endDrawerReservedWidthProvider: () -> Dp,
     playerViewportSizeState: State<IntSize>,
     bottomControlsHeightPx: Int,
@@ -417,7 +417,7 @@ private fun BoxScope.VideoSubtitleOverlayHost(
                     ?: with(density) { configuration.screenHeightDp.dp.roundToPx() }
                 val subtitleBottomOffsetPx = resolveSubtitleBottomOffsetPx(
                     isFullscreen = isFullscreen,
-                    controlsVisible = controlsVisible,
+                    controlsVisible = controlsVisibleProvider(),
                     positionLocked = positionLocked,
                     navigationInsetPx = navigationBottomInsetPx,
                     bottomControlsHeightPx = bottomControlsHeightPx,
@@ -552,7 +552,7 @@ private fun BoxScope.VideoPlayerUpNextAndDrawerOverlays(
     isPortraitFullscreen: Boolean,
     isInPipMode: Boolean,
     isScreenLocked: Boolean,
-    showControls: Boolean,
+    controlsVisible: State<Boolean>,
     fullscreenSwipeUpMoreEnabled: Boolean,
     showFullscreenRelatedDrawer: Boolean,
     onShowFullscreenRelatedDrawerChange: (Boolean) -> Unit,
@@ -567,6 +567,7 @@ private fun BoxScope.VideoPlayerUpNextAndDrawerOverlays(
     queuedPlaylist: List<com.android.purebilibili.feature.video.player.PlaylistItem>,
     onRelatedVideoClick: (String, android.os.Bundle?) -> Unit,
 ) {
+    val showControls by controlsVisible
     var fullscreenDrawerHintVisible by remember(bvid) { mutableStateOf(false) }
     LaunchedEffect(
         isFullscreen,
@@ -1556,12 +1557,13 @@ private fun VideoPlayerSectionContent(
     }
 
     // 控制器显示状态
-    var showControls by remember(currentPlaybackIdentity, playerState.player) {
+    val showControlsState = remember(currentPlaybackIdentity, playerState.player) {
         // 竖屏播放器退出后会重新挂载详情控件。暂停续接时首屏直接给出可拖动的真实进度。
         val reattachingPausedPlayback = uiState is VideoPlaybackUiState.Success &&
             !isFullscreen && !isPortraitFullscreen && hasPlayedCurrentMedia && !observedPlayWhenReady
         mutableStateOf(INITIAL_PLAYER_CONTROLS_VISIBLE || reattachingPausedPlayback)
     }
+    var showControls by showControlsState
     var hasAutoHiddenControlsForCurrentVideo by remember(currentPlaybackIdentity) {
         mutableStateOf(INITIAL_PLAYER_CHROME_AUTO_HIDE_HANDLED)
     }
@@ -1597,10 +1599,13 @@ private fun VideoPlayerSectionContent(
             showFullscreenRelatedDrawer = false
         }
     }
-    LaunchedEffect(isScreenLocked, showControls) {
-        if (isScreenLocked && showControls) {
-            delay(2_000L)
-            showControls = false
+    LaunchedEffect(isScreenLocked, showControlsState) {
+        if (!isScreenLocked) return@LaunchedEffect
+        snapshotFlow { showControls }.collectLatest { visible ->
+            if (visible) {
+                delay(2_000L)
+                showControls = false
+            }
         }
     }
     DisposableEffect(isFullscreen, isScreenLocked) {
@@ -1818,17 +1823,19 @@ private fun VideoPlayerSectionContent(
     // 记录手势起点 X（用于锁定分区，避免拖动过程横向漂移导致误判）
     var dragStartX by remember { mutableFloatStateOf(-1f) }
 
-    val latestShowControls = rememberUpdatedState(showControls)
     val latestSuppressTransientOverlays = rememberUpdatedState(suppressTransientOverlaysForTransition)
     val latestGestureVisible = rememberUpdatedState(isGestureVisible)
-    LaunchedEffect(playerState.player, bvid, currentSeekSessionCid, lifecycleOwner, playerVisualWorkActive) {
+    LaunchedEffect(
+        playerState.player, bvid, currentSeekSessionCid, lifecycleOwner,
+        playerVisualWorkActive, showControlsState,
+    ) {
         if (!playerVisualWorkActive) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
                 val session = sharedSeekSession
                 val pending = session.pendingSeekPositionMs != null
                 val needed = !latestSuppressTransientOverlays.value && shouldPollVideoPlayerProgress(
-                    controlsVisible = latestShowControls.value,
+                    controlsVisible = showControls,
                     gestureVisible = latestGestureVisible.value,
                     isSliderMoving = session.isSliderMoving,
                     hasPendingSeek = pending,
@@ -2440,53 +2447,19 @@ private fun VideoPlayerSectionContent(
     LaunchedEffect(pageGlassSupported) {
         if (pageGlassSupported) hasUsedPageGlassTexture = true
     }
-    // Keep page recording through chrome/paused-center exits without a polling job.
-    val pageGlassRequested = playerVisualWorkActive && !suppressTransientOverlaysForTransition && (
-        showControls || !observedIsPlaying ||
-            (isGestureVisible && (gestureMode == VideoGestureMode.Brightness || gestureMode == VideoGestureMode.Volume))
-        )
-    val pageGlassVisibility = animateFloatAsState(
-        targetValue = if (pageGlassSupported && pageGlassRequested) 1f else 0f,
-        animationSpec = if (!playerVisualWorkActive || !pageGlassSupported ||
-            suppressTransientOverlaysForTransition
-        ) snap() else continuityTween<Float>(
-            com.android.purebilibili.feature.video.ui.overlay.PLAYER_GLASS_VISIBILITY_DURATION_MS,
-        ),
-        label = "playerPageCaptureVisibility",
-    )
-    val pageGlassCaptureVisible by remember(pageGlassVisibility) {
-        derivedStateOf { pageGlassVisibility.value > 0f }
-    }
-    val capturePlayerPage = shouldCapturePlayerPageBackdrop(
+    val pageBackdropCapture = remember { PlayerPageBackdropCapture() }
+    PlayerPageBackdropCaptureEffect(
+        capture = pageBackdropCapture,
         glassSupported = pageGlassSupported,
-        controlsRequestCapture = pageGlassRequested,
-        controlsExitVisible = pageGlassCaptureVisible,
         visualWorkActive = playerVisualWorkActive,
         miniMode = MiniPlayerManager.getInstance(context).isMiniMode,
         overlaysSuppressed = suppressTransientOverlaysForTransition,
+        requestCapture = {
+            showControls || !observedIsPlaying ||
+                (isGestureVisible && (gestureMode == VideoGestureMode.Brightness || gestureMode == VideoGestureMode.Volume))
+        },
+        hasTextureView = { playerViewRef?.videoSurfaceView is TextureView },
     )
-    val playerPageBackdrop = rememberPlayerPageBackdrop(
-        recordingEnabled = capturePlayerPage &&
-            com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current,
-    )
-    val pageChromeBackdrop = playerPageBackdrop.backdrop.takeIf {
-        capturePlayerPage && playerPageBackdrop.video.isReady &&
-            playerViewRef?.videoSurfaceView is TextureView
-    }
-    val stageBackdropOutlet = LocalStagePageBackdropOutlet.current
-    if (stageBackdropOutlet != null) {
-        DisposableEffect(stageBackdropOutlet) {
-            onDispose {
-                stageBackdropOutlet.backdrop = null
-                stageBackdropOutlet.visible = false
-            }
-        }
-        // 出口不依赖 Success 控制层是否挂载；隐藏或播放器移走时也能撤销旧采样。
-        SideEffect {
-            stageBackdropOutlet.backdrop = pageChromeBackdrop
-            stageBackdropOutlet.visible = pageGlassRequested
-        }
-    }
     // 应用共享元素
     val livePlayerSharedElementEnabled = shouldEnableLivePlayerSharedElement(
             transitionEnabled = transitionEnabled,
@@ -3373,7 +3346,7 @@ private fun VideoPlayerSectionContent(
                 bvid,
                 isFullscreen,
                 fullscreenSwipeUpMoreEnabled,
-                showControls,
+                showControlsState,
                 isScreenLocked,
                 isInPipMode,
                 showFullscreenRelatedDrawer,
@@ -3383,7 +3356,6 @@ private fun VideoPlayerSectionContent(
                 if (
                     !isFullscreen ||
                     !fullscreenSwipeUpMoreEnabled ||
-                    showControls ||
                     isScreenLocked ||
                     isInPipMode ||
                     showFullscreenRelatedDrawer ||
@@ -3396,6 +3368,7 @@ private fun VideoPlayerSectionContent(
                 val triggerDistancePx = 20.dp.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (showControls) return@awaitEachGesture
                     val inBottomCenterZone =
                         down.position.y >= size.height - zoneHeightPx &&
                         kotlin.math.abs(down.position.x - size.width / 2f) <= halfWidthPx
@@ -3406,7 +3379,7 @@ private fun VideoPlayerSectionContent(
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
+                        if (!change.pressed || showControls) break
                         val delta = change.position - lastPosition
                         lastPosition = change.position
                         dragX += delta.x
@@ -4183,7 +4156,7 @@ private fun VideoPlayerSectionContent(
             BoxWithConstraints(
                 modifier = playerContentModifier
                     .clipToBounds()
-                    .then(if (capturePlayerPage) playerPageBackdrop.video.modifier else Modifier)
+                    .then(if (pageGlassSupported) pageBackdropCapture.videoModifier else Modifier)
                     // Fade the entire video plane, including its black backing. Fading only
                     // PlayerView leaves this backing opaque over the source-cover underlay.
                     // Shared by glass, MD3 and Miuix; their viewport geometry stays unchanged.
@@ -4604,32 +4577,6 @@ private fun VideoPlayerSectionContent(
         resolveManualStartPlayButtonLayoutSpec()
     }
 
-
-    LaunchedEffect(
-        showControls,
-        hasAutoHiddenControlsForCurrentVideo,
-        isFirstFrameRendered,
-        forceCoverDuringReturnAnimation,
-        playerState.player.isPlaying,
-        seekSliderMoving,
-        suppressTransientOverlaysForTransition,
-    ) {
-        if (suppressTransientOverlaysForTransition) return@LaunchedEffect
-        if (
-            shouldAutoHidePlayerChromeOnPlaybackStart(
-                showControls = showControls,
-                hasAutoHiddenForCurrentVideo = hasAutoHiddenControlsForCurrentVideo,
-                isPlaying = playerState.player.isPlaying,
-                isFirstFrameRendered = isFirstFrameRendered,
-                forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
-                isSeekScrubbing = seekSliderMoving
-            )
-        ) {
-            showControls = false
-            hasAutoHiddenControlsForCurrentVideo = true
-        }
-    }
-
     val videoSharedPlaybackIntent = remember(
         keepCoverForManualStart,
         autoPlayOnOpenEnabled,
@@ -4774,7 +4721,7 @@ private fun VideoPlayerSectionContent(
 
         Box(
             modifier = playerContentModifier
-                .then(if (capturePlayerPage) playerPageBackdrop.cover.modifier else Modifier),
+                .then(if (pageGlassSupported) pageBackdropCapture.coverModifier else Modifier),
         ) {
             val coverContainerModifier = if (fillPlayerViewportForManualStartCover ||
                 (!isVerticalVideo && !isFullscreen && !forceCoverDuringReturnAnimation)
@@ -4925,32 +4872,61 @@ private fun VideoPlayerSectionContent(
         }
     }
 
-    PlaybackResumeFeedback(
-        mediaKey = (uiState as? VideoPlaybackUiState.Success)?.info?.let { "${it.bvid}:${it.cid}" },
-        ready = !keepCoverForManualStart && !showCover &&
-            coverVisibility.isIdle && !coverVisibility.currentState &&
-            !suppressTransientOverlaysForTransition && !forceCoverDuringReturnAnimation &&
-            !isInPipMode && !isPortraitFullscreen,
-        fullscreen = isFullscreen,
-        controlsVisible = showControls && !isScreenLocked,
-    )
+        // 回归约束：不要把控制栏、字幕、弹幕和推荐层包进同一个 composable lambda，
+        // 也不要提成捕获这些局部变量的本地函数。D8/R8 可能将捕获值展开为调用参数，
+        // 即使源码中的 lambda 没有显式参数。本页曾生成需要 267/268 个参数寄存器的调用，
+        // 超过 DEX invoke-range 的 255 个上限，导致 ART 校验失败（进入详情页即 VerifyError）。
+        // 新增覆盖层用独立的 composable 接收所需状态或 provider，在各自作用域读取，
+        // 让控制栏显隐和玻璃采样切换继续与播放 Surface、首帧封面状态隔离。
+        LaunchedEffect(
+            showControlsState,
+            hasAutoHiddenControlsForCurrentVideo,
+            isFirstFrameRendered,
+            forceCoverDuringReturnAnimation,
+            observedIsPlaying,
+            seekSliderMoving,
+            suppressTransientOverlaysForTransition,
+        ) {
+            if (suppressTransientOverlaysForTransition || hasAutoHiddenControlsForCurrentVideo) return@LaunchedEffect
+            snapshotFlow {
+                shouldAutoHidePlayerChromeOnPlaybackStart(
+                    showControls = showControls,
+                    hasAutoHiddenForCurrentVideo = hasAutoHiddenControlsForCurrentVideo,
+                    isPlaying = playerState.player.isPlaying,
+                    isFirstFrameRendered = isFirstFrameRendered,
+                    forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
+                    isSeekScrubbing = seekSliderMoving,
+                )
+            }.first { it }
+            showControls = false
+            hasAutoHiddenControlsForCurrentVideo = true
+        }
 
-    // 2. DanmakuView (使用 ByteDance DanmakuRenderEngine - 覆盖在 PlayerView 上方)
-    // 不能复用 playerVisualWorkActive：它含窗口焦点，小窗/分屏失焦会让弹幕整层消失。
-    val danmakuRenderWorkActive = rememberDanmakuRenderWorkActive(isInPipMode) && playerInViewport
-    val shouldShowDanmakuLayer = danmakuHostActive && !suppressTransientOverlaysForTransition &&
-        !forceCoverDuringReturnAnimation && shouldShowDanmakuLayers(
-        isInPipMode = isInPipMode,
-        danmakuEnabled = danmakuEnabled,
-        isPortraitFullscreen = isPortraitFullscreen,
-        pipNoDanmakuEnabled = pipNoDanmakuEnabled,
-        hostLifecycleStarted = hostLifecycleStarted
-    )
-    val (hdrPresentation, hdrDanmakuComposeRenderEffect) = rememberVideoHdrPresentationEffect(
-        requiresHdrSurface = requiresHdrSurface,
-        showControls = showControls,
-        shouldShowDanmakuLayer = shouldShowDanmakuLayer,
-    )
+        PlaybackResumeFeedback(
+            mediaKey = (uiState as? VideoPlaybackUiState.Success)?.info?.let { "${it.bvid}:${it.cid}" },
+            ready = !keepCoverForManualStart && !showCover &&
+                coverVisibility.isIdle && !coverVisibility.currentState &&
+                !suppressTransientOverlaysForTransition && !forceCoverDuringReturnAnimation &&
+                !isInPipMode && !isPortraitFullscreen,
+            fullscreen = isFullscreen,
+            controlsVisibleProvider = { showControls && !isScreenLocked },
+        )
+
+        // 不能复用 playerVisualWorkActive：它含窗口焦点，小窗/分屏失焦会让弹幕整层消失。
+        val danmakuRenderWorkActive = rememberDanmakuRenderWorkActive(isInPipMode) && playerInViewport
+        val shouldShowDanmakuLayer = danmakuHostActive && !suppressTransientOverlaysForTransition &&
+            !forceCoverDuringReturnAnimation && shouldShowDanmakuLayers(
+                isInPipMode = isInPipMode,
+                danmakuEnabled = danmakuEnabled,
+                isPortraitFullscreen = isPortraitFullscreen,
+                pipNoDanmakuEnabled = pipNoDanmakuEnabled,
+                hostLifecycleStarted = hostLifecycleStarted,
+            )
+        val hdrPresentation = rememberVideoHdrPresentationEffect(
+            requiresHdrSurface = requiresHdrSurface,
+            controlsVisible = showControlsState,
+            shouldShowDanmakuLayer = shouldShowDanmakuLayer,
+        )
         val advancedDanmakuList by danmakuManager.advancedDanmakuFlow.collectAsStateWithLifecycle()
         val basDanmakuList by danmakuManager.basDanmakuFlow.collectAsStateWithLifecycle()
         val commandDanmakuList by danmakuManager.commandDanmakuFlow.collectAsStateWithLifecycle()
@@ -4983,12 +4959,10 @@ private fun VideoPlayerSectionContent(
                 currentAspectRatio = currentAspectRatio,
                 videoSizeState = videoSizeState,
                 playerContentModifier = playerContentModifier,
-                capturePlayerPage = capturePlayerPage,
-                playerPageBackdrop = playerPageBackdrop,
+                pageBackdropCapture = pageBackdropCapture.takeIf { pageGlassSupported },
                 shouldShowDanmakuLayer = shouldShowDanmakuLayer,
                 danmakuRenderWorkActive = danmakuRenderWorkActive,
-                danmakuBrightnessFactor = hdrPresentation.danmakuBrightnessFactor,
-                hdrDanmakuComposeRenderEffect = hdrDanmakuComposeRenderEffect,
+                hdrPresentation = hdrPresentation,
                 danmakuHotBarEnabled = danmakuHotBarEnabled,
                 danmakuFontScale = danmakuFontScale,
                 danmakuLineHeight = danmakuLineHeight,
@@ -5198,7 +5172,7 @@ private fun VideoPlayerSectionContent(
         Box(
             modifier = tabletopMediaModifier
                 .matchParentSize()
-                .then(if (capturePlayerPage) playerPageBackdrop.subtitles.modifier else Modifier),
+                .then(if (pageGlassSupported) pageBackdropCapture.subtitlesModifier else Modifier),
         ) {
             VideoSubtitleOverlayHost(
                 player = playerState.player,
@@ -5215,7 +5189,7 @@ private fun VideoPlayerSectionContent(
                 isAudioOnly = isAudioOnly,
                 suppressSubtitleOverlay = suppressSubtitleOverlay,
                 isFullscreen = isFullscreen,
-                controlsVisible = showControls && !tabletopPlayback,
+                controlsVisibleProvider = { showControls && !tabletopPlayback },
                 endDrawerReservedWidthProvider = endDrawerReservedWidthProvider,
                 playerViewportSizeState = measuredPlayerViewportSize,
                 bottomControlsHeightPx = if (tabletopPlayback) 0 else measuredBottomControlsHeightPx,
@@ -5249,15 +5223,16 @@ private fun VideoPlayerSectionContent(
                 modifier = Modifier.align(Alignment.Center),
             )
             // 主题原生的音量/亮度反馈：悬停态锚定在上半屏媒体区，避免居中胶囊压在折痕上。
-            GestureLevelOverlayHost(
-                visible = shouldShowLevelIndicator,
-                compact = !isFullscreen || uiLayoutPolicy.compactWindowHeight || tabletopPlayback,
-                mode = gestureMode,
-                percent = gesturePercent,
-                glassBackdrop = playerPageBackdrop.backdrop.takeIf {
-                    capturePlayerPage && playerPageBackdrop.video.isReady
-                },
-            )
+            val renderLevelIndicator: @Composable () -> Unit = {
+                GestureLevelOverlayHost(
+                    visible = shouldShowLevelIndicator,
+                    compact = !isFullscreen || uiLayoutPolicy.compactWindowHeight || tabletopPlayback,
+                    mode = gestureMode,
+                    percent = gesturePercent,
+                    glassBackdrop = pageBackdropCapture.readyBackdrop,
+                )
+            }
+            renderLevelIndicator()
         }
 
         // 「上次看到第 N P」提示：点击跳转，左滑移除；画中画/封面态/锁定时不展示。
@@ -5276,16 +5251,19 @@ private fun VideoPlayerSectionContent(
             )
         }
 
-        NextWatchOverlay(
-            player = playerState.player,
-            mediaKey = "$bvid:${(uiState as? VideoPlaybackUiState.Success)?.info?.cid}",
-            eligible = uiState is VideoPlaybackUiState.Success && danmakuHostActive && !isInPipMode && !isAudioOnly && !isScreenLocked &&
-                !state.forceCoverOnly && !state.liveBackPreview && !suppressTransientOverlaysForTransition &&
-                !showControls && !isGestureVisible && !landscapeCommentPanelVisible && !danmakuComposerVisible,
-            resolve = actions.resolveNextWatch,
-            play = actions.playNextWatch,
-            fallbackFromCountdown = false,
-        )
+        val renderNextWatch: @Composable () -> Unit = {
+            NextWatchOverlay(
+                player = playerState.player,
+                mediaKey = "$bvid:${(uiState as? VideoPlaybackUiState.Success)?.info?.cid}",
+                eligible = uiState is VideoPlaybackUiState.Success && danmakuHostActive && !isInPipMode && !isAudioOnly && !isScreenLocked &&
+                    !state.forceCoverOnly && !state.liveBackPreview && !suppressTransientOverlaysForTransition &&
+                    !showControls && !isGestureVisible && !landscapeCommentPanelVisible && !danmakuComposerVisible,
+                resolve = actions.resolveNextWatch,
+                play = actions.playNextWatch,
+                fallbackFromCountdown = false,
+            )
+        }
+        renderNextWatch()
 
         // 上滑/下滑进入全屏的拖动跟随反馈；手势结束(mode 复位)即隐藏。
         val swipeToFullscreenHintFractionState = remember {
@@ -5400,7 +5378,7 @@ private fun VideoPlayerSectionContent(
             isPortraitFullscreen = isPortraitFullscreen,
             isInPipMode = isInPipMode,
             isScreenLocked = isScreenLocked,
-            showControls = showControls,
+            controlsVisible = showControlsState,
             fullscreenSwipeUpMoreEnabled = fullscreenSwipeUpMoreEnabled,
             showFullscreenRelatedDrawer = showFullscreenRelatedDrawer,
             onShowFullscreenRelatedDrawerChange = { showFullscreenRelatedDrawer = it },
@@ -5546,10 +5524,7 @@ private fun VideoPlayerSectionContent(
                 requestedQuality = uiState.requestedQuality,
                 isQualitySwitching = uiState.isQualitySwitching
             )
-            // Keep overlay preparation out of the large parent method. A local function
-            // lifts every captured value into a synthetic method parameter, which can
-            // overflow DEX invocation registers and cause VerifyError on Android.
-            // A composable lambda stores captures on its closure instead.
+            // 此闭包只渲染控制栏。新增覆盖层放在闭包外，避免扩大捕获范围并触发上面的 DEX 寄存器问题。
             val renderVideoPlayerOverlay: @Composable () -> Unit = {
                 // Read diagnostics in this restart scope so updates do not invalidate the
                 // surface, cover, subtitles, and gesture setup in the parent player.
@@ -6027,7 +6002,9 @@ private fun VideoPlayerSectionContent(
                 VideoPlayerOverlayHost(
                     panelViewport = panelViewport.takeIf { panelAvoidanceEnabled },
                     levelGestureActive = shouldShowLevelIndicator,
-                    pageBackdrop = pageChromeBackdrop,
+                    pageBackdropProvider = {
+                        pageBackdropCapture.readyBackdrop.takeIf { playerViewRef?.videoSurfaceView is TextureView }
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
@@ -6068,9 +6045,7 @@ private fun VideoPlayerSectionContent(
                 onReportDanmaku = actions.onReportDanmaku,
                 onDismissDanmakuPoolSheet = { showDanmakuPoolSheet = false },
             )
-    }
-
-
+        }
 
     // [新增] 返回时的触感反馈
     val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
@@ -6103,29 +6078,25 @@ private fun VideoPlayerSectionContent(
 @Composable
 private fun rememberVideoHdrPresentationEffect(
     requiresHdrSurface: Boolean,
-    showControls: Boolean,
+    controlsVisible: State<Boolean>,
     shouldShowDanmakuLayer: Boolean,
-): Pair<
-    com.android.purebilibili.feature.video.playback.policy.VideoHdrPresentationState,
-    androidx.compose.ui.graphics.RenderEffect?,
-    > {
-    val hdrPresentation = remember(requiresHdrSurface, showControls, shouldShowDanmakuLayer) {
-        com.android.purebilibili.feature.video.playback.policy.resolveVideoHdrPresentationState(
-            isHdrContent = requiresHdrSurface,
-            controlsVisible = showControls,
-            danmakuVisible = shouldShowDanmakuLayer,
-        )
-    }
-    val hdrDanmakuComposeRenderEffect = remember(hdrPresentation.danmakuBrightnessFactor) {
-        com.android.purebilibili.feature.video.playback.policy.createDanmakuBrightnessRenderEffect(
-            hdrPresentation.danmakuBrightnessFactor
-        )
+): State<com.android.purebilibili.feature.video.playback.policy.VideoHdrPresentationState> {
+    val hdrPresentation = remember(requiresHdrSurface, controlsVisible, shouldShowDanmakuLayer) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            com.android.purebilibili.feature.video.playback.policy.resolveVideoHdrPresentationState(
+                isHdrContent = requiresHdrSurface,
+                controlsVisible = requiresHdrSurface && controlsVisible.value,
+                danmakuVisible = shouldShowDanmakuLayer,
+            )
+        }
     }
     val hdrHostActivity = LocalActivity.current
-    LaunchedEffect(hdrHostActivity, hdrPresentation.desiredHdrHeadroom) {
-        val window = hdrHostActivity?.window
-        if (window != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            window.desiredHdrHeadroom = hdrPresentation.desiredHdrHeadroom
+    LaunchedEffect(hdrHostActivity, hdrPresentation) {
+        val window = hdrHostActivity?.window ?: return@LaunchedEffect
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            snapshotFlow { hdrPresentation.value.desiredHdrHeadroom }.collect { headroom ->
+                window.desiredHdrHeadroom = headroom
+            }
         }
     }
     DisposableEffect(hdrHostActivity) {
@@ -6136,7 +6107,7 @@ private fun rememberVideoHdrPresentationEffect(
             }
         }
     }
-    return hdrPresentation to hdrDanmakuComposeRenderEffect
+    return hdrPresentation
 }
 
 @Composable

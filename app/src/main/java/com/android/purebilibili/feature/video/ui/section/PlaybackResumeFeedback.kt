@@ -28,7 +28,7 @@ internal fun BoxScope.PlaybackResumeFeedback(
     mediaKey: String?,
     ready: Boolean,
     fullscreen: Boolean,
-    controlsVisible: Boolean,
+    controlsVisibleProvider: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val state = LocalPlaybackResumeFeedback.current ?: return
@@ -60,7 +60,7 @@ internal fun BoxScope.PlaybackResumeFeedback(
                     end = 16.dp,
                     top = 8.dp,
                     // 控制栏隐藏时靠近画面底边；显示时才预留控制栏空间。
-                    bottom = if (!controlsVisible) 12.dp else if (fullscreen) 112.dp else 64.dp,
+                    bottom = if (!controlsVisibleProvider()) 12.dp else if (fullscreen) 112.dp else 64.dp,
                 )
                 .widthIn(max = 320.dp)
                 .zIndex(20f),

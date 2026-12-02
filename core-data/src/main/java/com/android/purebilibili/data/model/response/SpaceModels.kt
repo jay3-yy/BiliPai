@@ -298,7 +298,7 @@ data class SpaceAggregateArchiveItem(
     val length: String = "",
     val duration: Int = 0,
     val play: Int = 0,
-    val danmaku: Int = 0,
+    val danmaku: Int? = null,
     val reply: Int = 0,
     val ctime: Long = 0,
     val tname: String = "",
@@ -462,7 +462,9 @@ data class SpaceVideoItem(
     @SerialName("is_lesson_video")
     @Serializable(with = FlexibleBooleanSerializer::class)
     val isLessonVideo: Boolean = false,
-    val badges: List<SpaceAggregateBadge> = emptyList()
+    val badges: List<SpaceAggregateBadge> = emptyList(),
+    @SerialName("video_review")
+    val danmaku: Int? = null
 ) {
     val statusLabels: List<String>
         get() = resolveVideoStatusLabels(

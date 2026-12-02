@@ -83,7 +83,7 @@ object LikedVideosRepository {
                     owner = com.android.purebilibili.data.model.response.Owner(name = item.author),
                     stat = com.android.purebilibili.data.model.response.Stat(
                         view = item.play,
-                        danmaku = item.danmaku,
+                        danmaku = item.danmaku ?: 0,
                         reply = item.reply,
                     ),
                     duration = item.duration,

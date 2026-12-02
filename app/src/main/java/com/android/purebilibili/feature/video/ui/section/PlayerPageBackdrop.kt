@@ -1,15 +1,25 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import com.android.purebilibili.core.ui.blur.ChromeBackdropSource
+import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
 import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
+import com.android.purebilibili.core.ui.motion.continuityTween
 import com.android.purebilibili.feature.home.components.liquid.rememberCombinedBackdrop
+import com.android.purebilibili.feature.video.ui.overlay.PLAYER_GLASS_VISIBILITY_DURATION_MS
 import top.yukonga.miuix.kmp.blur.Backdrop
 
 /**
@@ -28,7 +38,7 @@ internal class PlayerPageBackdrop(
 
 @Composable
 internal fun rememberPlayerPageBackdrop(
-    recordingEnabled: Boolean = com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current,
+    recordingEnabled: Boolean = LocalChromeBackdropRecordingAllowed.current,
 ): PlayerPageBackdrop {
     val video = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
     val cover = rememberChromeBackdropSource(recordingEnabled = recordingEnabled)
@@ -42,11 +52,76 @@ internal fun rememberPlayerPageBackdrop(
     }
 }
 
+@Stable
+internal class PlayerPageBackdropCapture {
+    var activePage by mutableStateOf<PlayerPageBackdrop?>(null)
+
+    // Resolve the recording modifier in its own scope. Showing chrome must not
+    // invalidate the composition that owns the PlayerView and its first-frame state.
+    val videoModifier = Modifier.composed { activePage?.video?.modifier ?: Modifier }
+    val coverModifier = Modifier.composed { activePage?.cover?.modifier ?: Modifier }
+    val danmakuModifier = Modifier.composed { activePage?.danmaku?.modifier ?: Modifier }
+    val subtitlesModifier = Modifier.composed { activePage?.subtitles?.modifier ?: Modifier }
+
+    val readyBackdrop: Backdrop?
+        get() = activePage?.takeIf { it.video.isReady }?.backdrop
+}
+
+@Composable
+internal fun PlayerPageBackdropCaptureEffect(
+    capture: PlayerPageBackdropCapture,
+    glassSupported: Boolean,
+    visualWorkActive: Boolean,
+    miniMode: Boolean,
+    overlaysSuppressed: Boolean,
+    requestCapture: () -> Boolean,
+    hasTextureView: () -> Boolean,
+) {
+    val requested = visualWorkActive && !overlaysSuppressed && requestCapture()
+    val visibility = animateFloatAsState(
+        targetValue = if (glassSupported && requested) 1f else 0f,
+        animationSpec = if (!visualWorkActive || !glassSupported || overlaysSuppressed) {
+            snap()
+        } else {
+            continuityTween(PLAYER_GLASS_VISIBILITY_DURATION_MS)
+        },
+        label = "playerPageCaptureVisibility",
+    )
+    val exitVisible by remember(visibility) { derivedStateOf { visibility.value > 0f } }
+    val capturing = shouldCapturePlayerPageBackdrop(
+        glassSupported = glassSupported,
+        controlsRequestCapture = requested,
+        controlsExitVisible = exitVisible,
+        visualWorkActive = visualWorkActive,
+        miniMode = miniMode,
+        overlaysSuppressed = overlaysSuppressed,
+    )
+    val page = rememberPlayerPageBackdrop(
+        recordingEnabled = capturing && LocalChromeBackdropRecordingAllowed.current,
+    )
+    SideEffect { capture.activePage = page.takeIf { capturing } }
+
+    val outlet = LocalStagePageBackdropOutlet.current
+    if (outlet != null) {
+        val backdrop = page.backdrop.takeIf { capturing && page.video.isReady && hasTextureView() }
+        DisposableEffect(outlet) {
+            onDispose {
+                outlet.backdrop = null
+                outlet.visible = false
+            }
+        }
+        SideEffect {
+            outlet.backdrop = backdrop
+            outlet.visible = requested
+        }
+    }
+}
+
 /**
  * 大屏竖屏舞台互动 dock 的播放页 backdrop 出口：VideoPlayerSection 在控制条
  * 显隐变化时写入（见 LocalStagePageBackdropOutlet），舞台层据此消费真实折射。
  * [visible] 跟随控制条显隐请求，dock 与控制条同起同落；[backdrop] 是当前
- * 采样窗口内的活体捕获，采样停止后即为 null。
+ * 采样窗口内的实时画面，采样停止后即为 null。
  */
 @Stable
 internal class PlayerPageBackdropOutlet {

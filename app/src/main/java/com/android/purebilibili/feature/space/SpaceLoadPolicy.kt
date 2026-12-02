@@ -892,6 +892,7 @@ private fun mapSpaceAggregateVideoItem(item: SpaceAggregateArchiveItem): SpaceVi
         pic = item.cover,
         play = item.play,
         comment = item.reply,
+        danmaku = item.danmaku,
         length = resolveSpaceAggregateVideoLength(item),
         created = item.ctime,
         author = item.author,

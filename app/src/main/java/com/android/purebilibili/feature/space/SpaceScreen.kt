@@ -5145,7 +5145,7 @@ private fun SpaceAggregateMediaCard(
                         ownerName = item.author,
                         ownerFaceUrl = "",
                         viewText = FormatUtils.formatStat(item.play.toLong()),
-                        danmakuText = FormatUtils.formatStat(item.danmaku.toLong()),
+                        danmakuText = FormatUtils.formatStat((item.danmaku ?: 0).toLong()),
                         durationText = durationText,
                         infoPresentation = com.android.purebilibili.core.ui.transition
                             .resolveVideoCardSourceInfoPresentation(
