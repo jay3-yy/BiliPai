@@ -145,8 +145,8 @@ android {
         targetSdk = 37
         // 版本名按发行计划确定；versionCode 每次发布单调 +1
         // 规范：docs/wiki/VERSIONING.md · 更新日志：CHANGELOG.md
-        versionCode = 632
-        versionName = "0.11.1"
+        versionCode = 633
+        versionName = "0.11.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -432,7 +432,7 @@ composeCompiler {
 dependencies {
     // System callback declarations are compile-time types, never APK implementations.
     compileOnly(project(":system-animation-stubs"))
-    implementation("gsai.sdk:sharedview-kit:1.0.0.5")
+    implementation("gsai.sdk:sharedview-kit:1.0.0.6@aar")
     lintChecks(project(":ci-lint"))
     implementation(project(":brand-motion"))
     val material3Version = "1.5.0-alpha29"
