@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,15 +67,18 @@ import top.yukonga.miuix.kmp.material.EdgeStrokes
 import top.yukonga.miuix.kmp.material.drawEdgeStroke
 import androidx.compose.ui.res.colorResource
 import com.android.purebilibili.designsystem.R
+import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.MediaContrastPalette
+import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import kotlin.math.roundToInt
 
-/** A row can record explicit intent without treating persisted state restoration as input. */
-internal class LiquidSwitchIntent {
-    var requested: Boolean? = null
+internal class LiquidSwitchActivation {
+    var activate: (() -> Unit)? = null
 }
-internal val LocalLiquidSwitchIntent = compositionLocalOf<LiquidSwitchIntent?> { null }
+
+internal val LocalLiquidSwitchActivation = compositionLocalOf<LiquidSwitchActivation?> { null }
+private const val LiquidSwitchPreviewMillis = 500L
 
 private class LiquidValueMotion(private val scope: CoroutineScope, initial: Float, private val motionEnabled: Boolean) {
     private val value = Animatable(initial)
@@ -90,12 +94,10 @@ private class LiquidValueMotion(private val scope: CoroutineScope, initial: Floa
     private var valueJob: Job? = null
     private var pressJob: Job? = null
     private var releaseJob: Job? = null
-    private var selectionPulseJob: Job? = null
     private var lastFrameNanos = 0L
     private var lastFrameValue = initial
 
     fun beginGesture() {
-        selectionPulseJob?.cancel()
         val current = position
         valueJob?.cancel()
         velocity.freeze()
@@ -176,7 +178,6 @@ private class LiquidValueMotion(private val scope: CoroutineScope, initial: Floa
     fun synchronize(next: Float) {
         if (pointerValue != null || abs(target - next) < 0.001f) return
         target = next.coerceIn(0f, 1f)
-        selectionPulseJob?.cancel()
         valueJob?.cancel()
         releaseJob?.cancel()
         pressJob?.cancel()
@@ -186,19 +187,6 @@ private class LiquidValueMotion(private val scope: CoroutineScope, initial: Floa
             press.snapTo(0f)
             scaleX.snapTo(1f)
             scaleY.snapTo(1f)
-        }
-    }
-
-    /** Preference rows can toggle checked without sending pointer events to the thumb. */
-    fun animateSelection(next: Float) {
-        if (pointerValue != null || abs(target - next) < 0.001f) return
-        selectionPulseJob?.cancel()
-        update(next)
-        if (!motionEnabled) return
-        pressed(true)
-        selectionPulseJob = scope.launch {
-            valueJob?.join()
-            pressed(false)
         }
     }
 
@@ -415,8 +403,7 @@ internal fun AppLiquidSwitch(
         val inset = (geometry.switchInset.value * thisDensity).coerceAtMost((trackWidthPx - thumb) / 2f)
         return (trackWidthPx - thumb - inset * 2f).coerceAtLeast(0f)
     }
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val hapticsEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.hapticFeedbackEnabled
+    val haptic = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
     val scope = rememberCoroutineScope()
     val motionEnabled = LocalComponentMotionEnabled.current
     val motion = remember(scope, motionEnabled) { LiquidValueMotion(scope, if (checked) 1f else 0f, motionEnabled) }
@@ -450,22 +437,46 @@ internal fun AppLiquidSwitch(
     val switchBackdrop = remember(track, background, motion) {
         LiquidValueBackdrop(track, background, { motion.press.value }, compressTrack = true)
     }
-    val rowIntent = LocalLiquidSwitchIntent.current
-    LaunchedEffect(checked, motion, rowIntent) {
-        val next = if (checked) 1f else 0f
-        if (rowIntent != null && rowIntent.requested == checked) {
-            rowIntent.requested = null
-            motion.animateSelection(next)
-        } else {
-            motion.synchronize(next)
-        }
+    val rowActivation = LocalLiquidSwitchActivation.current
+    LaunchedEffect(checked, motion) {
+        motion.synchronize(if (checked) 1f else 0f)
     }
+    var previewJob by remember(motion) { mutableStateOf<Job?>(null) }
     fun select(next: Boolean) {
-        if (hapticsEnabled && next != latestChecked) haptic.performHapticFeedback(if (next) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
+        if (next != latestChecked) {
+            haptic.performHapticFeedback(if (next) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+        }
         motion.finishGesture(if (next) 1f else 0f)
         latestChange?.invoke(next)
+        if (rowActivation != null) {
+            previewJob?.cancel()
+            if (next != latestChecked) {
+                previewJob = scope.launch {
+                    // 需要授权的设置可能不接受切换请求，短暂反馈结束后以调用方状态为准。
+                    withTimeoutOrNull(LiquidSwitchPreviewMillis) {
+                        snapshotFlow { latestChecked }.first { it == next }
+                    }
+                    motion.synchronize(if (latestChecked) 1f else 0f)
+                }
+            }
+        }
     }
-    fun activate() { motion.pressed(true); select(!latestChecked); motion.pressed(false) }
+    fun activate() {
+        motion.beginGesture()
+        motion.pressed(true)
+        select(!latestChecked)
+        motion.pressed(false)
+    }
+    if (rowActivation != null && interactive) {
+        val latestActivate by rememberUpdatedState(::activate)
+        DisposableEffect(rowActivation, motion) {
+            rowActivation.activate = { latestActivate() }
+            onDispose {
+                rowActivation.activate = null
+                previewJob?.cancel()
+            }
+        }
+    }
     Box(modifier
         .sizeIn(minWidth = geometry.switchTrack.width, minHeight = geometry.controlHeight)
         .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
