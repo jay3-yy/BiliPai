@@ -65,9 +65,11 @@ fun rememberChromeBackdropSource(
     rasterizeContent: Boolean = false,
     backdropBackground: Color = Color.Unspecified,
 ): ChromeBackdropSource {
+    val effectiveRecordingEnabled = recordingEnabled &&
+        (!drawContentToScreen || !LocalFoldableChromeBackdropPaused.current)
     val contentLayer = rememberGraphicsLayer()
     SideEffect {
-        contentLayer.compositingStrategy = if (rasterizeContent && recordingEnabled) {
+        contentLayer.compositingStrategy = if (rasterizeContent && effectiveRecordingEnabled) {
             CompositingStrategy.Offscreen
         } else {
             CompositingStrategy.Auto
@@ -77,11 +79,11 @@ fun rememberChromeBackdropSource(
     // to consumers or rebuilding its modifier chain. Child-layer invalidations still
     // record fresh content; this is not a frozen backdrop cache.
     val recordingBackgroundState = rememberUpdatedState(recordingBackground)
-    val recordingEnabledState = rememberUpdatedState(recordingEnabled)
+    val recordingEnabledState = rememberUpdatedState(effectiveRecordingEnabled)
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val recorded = remember(contentLayer) { mutableStateOf(false) }
-    val firstRecording = remember(contentLayer, recordingEnabled) { CompletableDeferred<Unit>() }
+    val firstRecording = remember(contentLayer, effectiveRecordingEnabled) { CompletableDeferred<Unit>() }
     LaunchedEffect(firstRecording) {
         recorded.value = false
         firstRecording.await()
@@ -96,8 +98,8 @@ fun rememberChromeBackdropSource(
         // Publish once, after the source has actually recorded; never guess using a delay.
         firstRecording.complete(Unit)
     })
-    LaunchedEffect(recordingEnabled, contentLayer, backdrop, density, layoutDirection) {
-        if (!recordingEnabled) {
+    LaunchedEffect(effectiveRecordingEnabled, contentLayer, backdrop, density, layoutDirection) {
+        if (!effectiveRecordingEnabled) {
             // Retained pages leave composition alive but stop publishing. Keep the stable
             // backdrop identity while releasing its full-viewport render targets.
             contentLayer.record(density, layoutDirection, EmptyBackdropLayerSize) {}

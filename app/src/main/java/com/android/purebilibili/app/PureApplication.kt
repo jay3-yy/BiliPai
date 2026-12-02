@@ -93,6 +93,15 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
     companion object {
         lateinit var instance: PureApplication
             private set
+
+        private val STARTUP_PREWARM_PREFS_NAMES = arrayOf(
+            "data_saver",
+            "player_settings_cache",
+            "auto_play_cache",
+            "privacy_mode",
+            "mini_player",
+            "feed_api",
+        )
     }
 
     //  保存 ImageLoader 引用以便在 onTrimMemory 中使用
@@ -324,10 +333,13 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                     }
                 }
             }
-        // 预热启动任务(wbi_key_restore)要在主线程同步读的 SP 文件:
-        // IO 线程提前触发磁盘加载,主线程执行恢复时通常已命中内存缓存。
+        // 预热启动、首屏与播放器路径会在主线程同步读取的 SP 文件：
+        // 在 IO 线程提前触发 XML 异步加载，主线程实际读取时直接命中内存缓存。
         AppScope.ioScope.launch {
             com.android.purebilibili.core.network.WbiKeyManager.prewarmStorage(this@PureApplication)
+            for (prefsName in STARTUP_PREWARM_PREFS_NAMES) {
+                getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+            }
         }
         // 系统退出 Trace 的读取与脱敏可能很慢，不能阻塞 Application.onCreate。
         AppScope.ioScope.launch {
@@ -769,6 +781,8 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         com.android.purebilibili.feature.video.viewmodel.sharedVideoCommentCache.clear()
         com.android.purebilibili.feature.video.ui.components.clearReplyPreviewCache()
         com.android.purebilibili.feature.dynamic.components.DynamicEmoteCatalog.clear()
+        com.android.purebilibili.data.repository.DynamicRepository.clearDetailSeeds()
+        com.android.purebilibili.data.repository.SponsorBlockRepository.clearCache()
         com.android.purebilibili.feature.audio.screen.trimMusicArtworkPaletteCacheForBackground()
         com.android.purebilibili.core.plugin.js.ExternalMediaLaunchStore.trimToSize(4)
     }

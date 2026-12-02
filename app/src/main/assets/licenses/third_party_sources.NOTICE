@@ -280,8 +280,10 @@ License retained in artwork/third-party/piliplus/LICENSE.
 Video-card motion behavioral references:
 Official API and demonstration: https://gitee.com/itgsa_sharedviewkit/SharedViewDemo
 Motion parameter observations: device ROM OS4.0.0.16.XPCCNXM, HyperViewScale.
-Official supported-device integration: gsai.sdk:sharedview-kit:1.0.0.5,
-published at http://nexus.itgsa.com:5566/repository/sharedViewKit/.
+Official supported-device integration: gsai.sdk:sharedview-kit:1.0.0.6.
+ITGSA distributes the SDK separately from the Demo's MIT-licensed source.
+Artifact: https://gitee.com/itgsa_sharedviewkit/SharedViewDemo/blob/8a353abbd49ca922ae70253236efab81c68f1c3c/app/libs/sharedview-kit-1.0.0.6.aar
+SHA-256: 3aa639d89ea1d4a5f299f02ca5ea7e1491c36e358677e3988a81563a94a47b24
 The application fallback motion controller is authored locally using Compose animation APIs;
 no decompiled ROM implementation is bundled in the application.
 Rounded-window protocol adapter: locally authored calls to the ROM-provided
@@ -342,3 +344,8 @@ Source: https://chromium.googlesource.com/chromium/src/+/refs/tags/155.0.8059.16
 Google Maven artifact: org.chromium.net:cronet-bundled:500.1.0
 The library's distributed license text, including its bundled dependencies,
 is reproduced in cronet-bundled.LICENSE.
+
+Foldable hinge-driven frosted unfold interaction reference:
+marcoazeem/duo-open (MIT).
+https://github.com/marcoazeem/duo-open
+The in-app Compose RuntimeShader, AGSL frosted refraction shader, hinge angle tracking, and resting auto-clear behavior in BiliPai are implemented independently locally without copying upstream shader source.

@@ -1,18 +1,29 @@
 package com.android.purebilibili.core.ui
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.animateBounds
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.layout.LookaheadScope
 import com.android.purebilibili.core.ui.components.AppAdaptiveSplitLayout
+import com.android.purebilibili.core.ui.foldable.FoldableHingePaneSide
+import com.android.purebilibili.core.ui.foldable.foldableHingePaneParallax
+import com.android.purebilibili.core.ui.motion.softLandingSpring
 import com.android.purebilibili.core.util.AppFoldPosture
+import com.android.purebilibili.core.util.AppHingeOrientation
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import com.android.purebilibili.core.util.LocalWindowSizeClass
 
@@ -124,6 +135,7 @@ fun resolveAppAdaptiveSceneLayout(
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppSplitLayout(
     primaryContent: @Composable () -> Unit,
@@ -137,74 +149,182 @@ fun AppSplitLayout(
     val windowSizeClass = LocalWindowSizeClass.current
     val adaptiveInfo = LocalAppWindowAdaptiveInfo.current
     val hingeAlignable = adaptiveInfo.shouldAvoidHinge
+    val hingeOrientation = adaptiveInfo.foldingFeature.hingeOrientation
+    val sceneLayout = resolveAppAdaptiveSceneLayout(adaptiveInfo)
+    val useSplitLayout = windowSizeClass.shouldUseSplitLayout
+    val hasTertiaryContent = tertiaryContent != null
+    val isThreePaneLayout = !hingeAlignable &&
+        secondaryPaneVisible &&
+        hasTertiaryContent &&
+        useSplitLayout &&
+        sceneLayout == AppAdaptiveSceneLayout.ThreePane
+    val isTwoPaneLayout = secondaryPaneVisible && (
+        hingeAlignable ||
+            (useSplitLayout && sceneLayout != AppAdaptiveSceneLayout.SinglePane && !isThreePaneLayout)
+        )
+    val animatePaneBounds = !LocalSystemReduceMotion.current &&
+        LocalAppThemeConfig.current.uiEntranceAnimationEnabled
+    val isHorizontalHinge = hingeOrientation == AppHingeOrientation.Horizontal
+    val allowPaneParallax = animatePaneBounds &&
+        (!isHorizontalHinge || hingeAlignable)
+    val primaryParallaxSide = if (isHorizontalHinge) FoldableHingePaneSide.Top else FoldableHingePaneSide.Start
+    val trailingParallaxSide = if (isHorizontalHinge) FoldableHingePaneSide.Bottom else FoldableHingePaneSide.End
     LaunchedEffect(state, tertiaryContent != null) {
         state.ensureAvailable(tertiaryAvailable = tertiaryContent != null)
     }
     val paneStateHolder = rememberSaveableStateHolder()
-    val savedPrimaryContent: @Composable () -> Unit = {
-        paneStateHolder.SaveableStateProvider(AppSplitPane.Primary.name, primaryContent)
-    }
-    val savedSecondaryContent: @Composable () -> Unit = {
-        paneStateHolder.SaveableStateProvider(AppSplitPane.Secondary.name, secondaryContent)
-    }
-    val savedTertiaryContent: (@Composable () -> Unit)? = tertiaryContent?.let { content ->
-        {
-            paneStateHolder.SaveableStateProvider(AppSplitPane.Tertiary.name, content)
-        }
-    }
-    if (hingeAlignable) {
-        com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout(
-            primaryContent = savedPrimaryContent,
-            secondaryContent = if (secondaryPaneVisible) savedSecondaryContent else null,
-            tertiaryContent = if (secondaryPaneVisible) savedTertiaryContent else null,
-            modifier = modifier.fillMaxSize(),
-        )
-        return
-    }
-    if (!secondaryPaneVisible) {
-        androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
-            savedPrimaryContent()
-        }
-        return
-    }
-    val sceneLayout = resolveAppAdaptiveSceneLayout(adaptiveInfo)
-    val useSplitLayout = windowSizeClass.shouldUseSplitLayout
-    if (!useSplitLayout || sceneLayout == AppAdaptiveSceneLayout.SinglePane) {
-        androidx.compose.foundation.layout.Box(modifier = modifier.fillMaxSize()) {
-            when (state.currentPane) {
-                AppSplitPane.Primary -> savedPrimaryContent()
-                AppSplitPane.Secondary -> savedSecondaryContent()
-                AppSplitPane.Tertiary -> savedTertiaryContent?.invoke() ?: savedSecondaryContent()
+    val latestPrimaryContent by rememberUpdatedState(primaryContent)
+    val latestSecondaryContent by rememberUpdatedState(secondaryContent)
+    val latestTertiaryContent by rememberUpdatedState(tertiaryContent)
+    val latestAnimatePaneBounds by rememberUpdatedState(animatePaneBounds)
+    val latestAllowPaneParallax by rememberUpdatedState(allowPaneParallax)
+    val latestHingeOrientation by rememberUpdatedState(hingeOrientation)
+    val latestPrimarySide by rememberUpdatedState(primaryParallaxSide)
+    val latestTrailingSide by rememberUpdatedState(trailingParallaxSide)
+    val latestPrimaryParallaxActive by rememberUpdatedState(isTwoPaneLayout || isThreePaneLayout)
+    val latestSecondaryParallaxActive by rememberUpdatedState(isTwoPaneLayout)
+    val latestTertiaryParallaxActive by rememberUpdatedState(isThreePaneLayout)
+
+    LookaheadScope {
+        val movablePrimaryPane = remember(paneStateHolder, this) {
+            movableContentOf {
+                val boundsModifier = if (latestAnimatePaneBounds) {
+                    Modifier.animateBounds(
+                        lookaheadScope = this@LookaheadScope,
+                        boundsTransform = { _, _ -> softLandingSpring() },
+                    )
+                } else {
+                    Modifier
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(boundsModifier)
+                        .foldableHingePaneParallax(
+                            side = latestPrimarySide,
+                            enabled = latestAllowPaneParallax,
+                            isDualPane = latestPrimaryParallaxActive,
+                            hingeOrientation = latestHingeOrientation,
+                        )
+                ) {
+                    paneStateHolder.SaveableStateProvider(AppSplitPane.Primary.name) {
+                        latestPrimaryContent()
+                    }
+                }
             }
         }
-        return
-    }
-    if (
-        savedTertiaryContent != null &&
-        sceneLayout == AppAdaptiveSceneLayout.ThreePane
-    ) {
+        val movableSecondaryPane = remember(paneStateHolder, this) {
+            movableContentOf {
+                val boundsModifier = if (latestAnimatePaneBounds) {
+                    Modifier.animateBounds(
+                        lookaheadScope = this@LookaheadScope,
+                        boundsTransform = { _, _ -> softLandingSpring() },
+                    )
+                } else {
+                    Modifier
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(boundsModifier)
+                        .foldableHingePaneParallax(
+                            side = latestTrailingSide,
+                            enabled = latestAllowPaneParallax,
+                            isDualPane = latestSecondaryParallaxActive,
+                            hingeOrientation = latestHingeOrientation,
+                        )
+                ) {
+                    paneStateHolder.SaveableStateProvider(AppSplitPane.Secondary.name) {
+                        latestSecondaryContent()
+                    }
+                }
+            }
+        }
+        val movableTertiaryPane = remember(paneStateHolder, this) {
+            movableContentOf {
+                val boundsModifier = if (latestAnimatePaneBounds) {
+                    Modifier.animateBounds(
+                        lookaheadScope = this@LookaheadScope,
+                        boundsTransform = { _, _ -> softLandingSpring() },
+                    )
+                } else {
+                    Modifier
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(boundsModifier)
+                        .foldableHingePaneParallax(
+                            side = latestTrailingSide,
+                            enabled = latestAllowPaneParallax,
+                            isDualPane = latestTertiaryParallaxActive,
+                            hingeOrientation = latestHingeOrientation,
+                        )
+                ) {
+                    paneStateHolder.SaveableStateProvider(AppSplitPane.Tertiary.name) {
+                        latestTertiaryContent?.invoke()
+                    }
+                }
+            }
+        }
+        val savedTertiaryContent: (@Composable () -> Unit)? = if (hasTertiaryContent) {
+            { movableTertiaryPane() }
+        } else {
+            null
+        }
+        if (hingeAlignable) {
+            com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout(
+                primaryContent = movablePrimaryPane,
+                secondaryContent = if (secondaryPaneVisible) movableSecondaryPane else null,
+                tertiaryContent = if (secondaryPaneVisible) savedTertiaryContent else null,
+                modifier = modifier.fillMaxSize(),
+                applyPaneParallax = false,
+            )
+            return@LookaheadScope
+        }
+        if (!secondaryPaneVisible) {
+            Box(modifier = modifier.fillMaxSize()) {
+                movablePrimaryPane()
+            }
+            return@LookaheadScope
+        }
+        if (!useSplitLayout || sceneLayout == AppAdaptiveSceneLayout.SinglePane) {
+            Box(modifier = modifier.fillMaxSize()) {
+                when (state.currentPane) {
+                    AppSplitPane.Primary -> movablePrimaryPane()
+                    AppSplitPane.Secondary -> movableSecondaryPane()
+                    AppSplitPane.Tertiary -> savedTertiaryContent?.invoke() ?: movableSecondaryPane()
+                }
+            }
+            return@LookaheadScope
+        }
+        if (
+            savedTertiaryContent != null &&
+            sceneLayout == AppAdaptiveSceneLayout.ThreePane
+        ) {
+            AppAdaptiveSplitLayout(
+                useSplitLayout = true,
+                primaryContent = movablePrimaryPane,
+                secondaryContent = {
+                    AppAdaptiveSplitLayout(
+                        useSplitLayout = true,
+                        primaryContent = movableSecondaryPane,
+                        secondaryContent = savedTertiaryContent,
+                        primaryRatio = 0.5f,
+                        modifier = Modifier,
+                    )
+                },
+                primaryRatio = primaryRatio.coerceAtMost(0.4f),
+                modifier = modifier,
+            )
+            return@LookaheadScope
+        }
         AppAdaptiveSplitLayout(
             useSplitLayout = true,
-            primaryContent = savedPrimaryContent,
-            secondaryContent = {
-                AppAdaptiveSplitLayout(
-                    useSplitLayout = true,
-                    primaryContent = savedSecondaryContent,
-                    secondaryContent = savedTertiaryContent,
-                    primaryRatio = 0.5f,
-                    modifier = Modifier,
-                )
-            },
-            primaryRatio = primaryRatio.coerceAtMost(0.4f),
+            primaryContent = movablePrimaryPane,
+            secondaryContent = movableSecondaryPane,
+            primaryRatio = primaryRatio,
             modifier = modifier,
         )
-        return
     }
-    AppAdaptiveSplitLayout(
-        useSplitLayout = true,
-        primaryContent = savedPrimaryContent,
-        secondaryContent = savedSecondaryContent,
-        primaryRatio = primaryRatio,
-        modifier = modifier,
-    )
 }

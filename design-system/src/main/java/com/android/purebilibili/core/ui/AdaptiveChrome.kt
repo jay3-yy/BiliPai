@@ -4,6 +4,7 @@ import com.android.purebilibili.core.ui.wallpaper.LocalGlobalWallpaperBackdropSo
 import com.android.purebilibili.core.ui.wallpaper.sharedGlobalWallpaperBackground
 import com.android.purebilibili.core.ui.blur.ChromeBackdropSource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -349,11 +350,21 @@ fun AdaptiveTopAppBar(
             },
             actions = {
                 AppChromeOverflowSlot {
+                    val hasGlassActionSurface = LocalAppThemeConfig.current.liquidGlassEnabled &&
+                        com.android.purebilibili.core.ui.components.LocalAppTopBarIconDecorator.current != null
                     CompositionLocalProvider(
                         com.android.purebilibili.core.ui.components.LocalAppTopBarIconDecorationEnabled provides true,
                         com.android.purebilibili.core.ui.components.LocalAppActionContentColor provides LocalContentColor.current,
                         top.yukonga.miuix.kmp.theme.LocalContentColor provides LocalContentColor.current,
-                    ) { Row(verticalAlignment = Alignment.CenterVertically, content = actions) }
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(
+                                if (hasGlassActionSurface) 8.dp else 0.dp
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            content = actions,
+                        )
+                    }
                 }
             },
             colors = colors,

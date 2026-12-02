@@ -149,6 +149,7 @@ import com.android.purebilibili.core.ui.components.AppCardShape
 import com.android.purebilibili.core.ui.components.LocalAppSingleChoicePresentation
 import com.android.purebilibili.core.ui.blur.BlurIntensity
 import com.android.purebilibili.core.ui.blur.ProvideUnifiedBlurIntensity
+import com.android.purebilibili.core.ui.foldable.FoldableUnfoldEffectHost
 import com.android.purebilibili.core.ui.performance.ProvideRuntimeVisualGuard
 import com.android.purebilibili.core.util.BilibiliUrlParser
 import com.android.purebilibili.core.util.LocalWindowSizeClass
@@ -971,6 +972,7 @@ class MainActivity : AppCompatActivity() {
     //  是否在视频页面 (用于决定是否进入 PiP)
     var isInVideoDetail by mutableStateOf(false)
     var isInAudioModeRoute by mutableStateOf(false)
+    var isInSurfaceViewPlaybackRoute by mutableStateOf(false)
     
     //  小窗管理器
     private lateinit var miniPlayerManager: MiniPlayerManager
@@ -1750,6 +1752,12 @@ class MainActivity : AppCompatActivity() {
                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                         }
                     }
+                    FoldableUnfoldEffectHost(
+                        adaptiveInfo = appWindowAdaptiveInfo,
+                        isPipMode = isPipRenderingActive,
+                        isDarkTheme = useDarkTheme,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                    ) { foldableRootEffectModifier ->
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1913,6 +1921,7 @@ class MainActivity : AppCompatActivity() {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .then(foldableRootEffectModifier)
                                         .dragAndDropTarget(
                                             shouldStartDragAndDrop = { event ->
                                                 event.mimeTypes().any { it.startsWith("text/") }
@@ -1992,6 +2001,9 @@ class MainActivity : AppCompatActivity() {
                                     isInAudioModeRoute = false
                                     refreshAndroid17HandoffAvailability()
                                     Logger.d(TAG, "🎧 退出听视频页")
+                                },
+                                onSurfaceViewPlaybackRouteChanged = { active ->
+                                    isInSurfaceViewPlaybackRoute = active
                                 },
                                 onPrivacyAuthenticationRequired = this@MainActivity::authenticatePrivacyAccess,
                                 mainHazeState = mainHazeState, //  传递全局 Haze 状态
@@ -2697,6 +2709,7 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
 
+                    }
                     }
                 }
                 }

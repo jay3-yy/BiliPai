@@ -55,7 +55,7 @@ fun rememberAppScaffoldHazeHandle(userEnabled: Boolean): AdaptiveScaffoldHazeHan
 @Composable
 fun Modifier.hazeSourceCompat(state: HazeState): Modifier {
     if (!shouldAllowRenderEffectBackedHazeEffect(Build.VERSION.SDK_INT)) return this
-    if (!LocalChromeBackdropRecordingAllowed.current) return this
+    if (!LocalChromeBackdropRecordingAllowed.current || LocalFoldableChromeBackdropPaused.current) return this
     return hazeSource(state)
 }
 

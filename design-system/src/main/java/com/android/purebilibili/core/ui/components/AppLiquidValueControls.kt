@@ -18,8 +18,6 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
@@ -43,6 +41,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.*
@@ -52,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpSize
 import com.android.purebilibili.core.theme.calculateContrastRatio
 import com.android.purebilibili.core.theme.opaqueCompositeOver
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -72,7 +70,7 @@ import kotlin.math.roundToInt
 
 /** A row can record explicit intent without treating persisted state restoration as input. */
 internal class LiquidSwitchIntent {
-    var requested: Boolean? = null
+    var requested by mutableStateOf<Boolean?>(null)
 }
 internal val LocalLiquidSwitchIntent = compositionLocalOf<LiquidSwitchIntent?> { null }
 
@@ -202,6 +200,10 @@ private class LiquidValueMotion(private val scope: CoroutineScope, initial: Floa
         }
     }
 
+    suspend fun awaitSelection(next: Float) {
+        snapshotFlow { pointerValue == null && value.value == next }.first { it }
+    }
+
     private fun animatePress(active: Boolean) {
         pressJob?.cancel()
         pressJob = scope.launch {
@@ -259,49 +261,51 @@ private fun Modifier.liquidValueGesture(
     val latestFinish by rememberUpdatedState(onFinish)
     val latestCancel by rememberUpdatedState(onCancel)
     return pointerInput(motion, interactionSource, absoluteDrag) {
-    awaitEachGesture {
-        // Slop detection also reads Main. Starting in Initial would re-read this
-        // consumed down in Main and immediately cancel instead of seeing movement.
-        val down = awaitFirstDown(false, PointerEventPass.Main)
-        // Main visits the child before enclosing clickables. Own the press here;
-        // horizontal slop still arbitrates against vertical scrolling.
-        down.consume()
-        var complete = false
-        val pressInteraction = PressInteraction.Press(down.position)
-        interactionSource?.tryEmit(pressInteraction)
-        motion.beginGesture()
-        motion.pressed(true)
-        try {
-            val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-                if (currentEvent.changes.count { it.pressed } > 1) throw CancellationException("Multiple pointers")
-                change.consume()
-                latestDrag.update(if (absoluteDrag) change.position.x else over, size.width.toFloat())
-            }
-            if (drag != null) {
-                complete = horizontalDrag(drag.id) { change ->
-                    if (currentEvent.changes.count { it.pressed } > 1) throw CancellationException("Multiple pointers")
-                    latestDrag.update(
-                        if (absoluteDrag) change.position.x else change.position.x - change.previousPosition.x,
-                        size.width.toFloat(),
-                    )
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Main)
+            // Main visits the switch before the preference row; dispatch the tap only once.
+            down.consume()
+            var complete = false
+            var dragging = false
+            val slop = viewConfiguration.touchSlop
+            val pressInteraction = PressInteraction.Press(down.position)
+            interactionSource?.tryEmit(pressInteraction)
+            motion.beginGesture()
+            motion.pressed(true)
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed || event.changes.any { it.id != down.id && it.pressed }) break
+                    if (!dragging && change.isOutOfBounds(size, extendedTouchPadding)) break
+                    if (!change.pressed) {
+                        complete = true
+                        change.consume()
+                        val tapFraction = if (dragging) null else change.position.x / size.width.coerceAtLeast(1)
+                        latestFinish(dragging, tapFraction, size.width.toFloat())
+                        break
+                    }
+                    val offset = change.position - down.position
+                    val delta = if (dragging) change.position.x - change.previousPosition.x else {
+                        if (abs(offset.y) > slop && abs(offset.y) > abs(offset.x)) break
+                        if (abs(offset.x) <= slop) {
+                            awaitPointerEvent(PointerEventPass.Final)
+                            if (change.isConsumed) break
+                            continue
+                        }
+                        offset.x - kotlin.math.sign(offset.x) * slop
+                    }
+                    dragging = true
                     change.consume()
+                    latestDrag.update(if (absoluteDrag) change.position.x else delta, size.width.toFloat())
                 }
-                if (complete) latestFinish(true, null, size.width.toFloat())
-            } else {
-                val end = currentEvent.changes.firstOrNull { it.id == down.id }
-                if (end != null && !end.pressed && !end.isConsumed) {
-                    complete = true
-                    end.consume()
-                    latestFinish(false, end.position.x / size.width.coerceAtLeast(1), size.width.toFloat())
-                }
+            } finally {
+                interactionSource?.tryEmit(if (complete) PressInteraction.Release(pressInteraction) else PressInteraction.Cancel(pressInteraction))
+                if (!complete) latestCancel()
+                motion.pressed(false)
             }
-        } finally {
-            interactionSource?.tryEmit(if (complete) PressInteraction.Release(pressInteraction) else PressInteraction.Cancel(pressInteraction))
-            if (!complete) latestCancel()
-            motion.pressed(false)
         }
     }
-}
 }
 
 /** Fill the lens's complete sampling area before compositing its sibling track. */
@@ -450,22 +454,33 @@ internal fun AppLiquidSwitch(
     val switchBackdrop = remember(track, background, motion) {
         LiquidValueBackdrop(track, background, { motion.press.value }, compressTrack = true)
     }
-    val rowIntent = LocalLiquidSwitchIntent.current
-    LaunchedEffect(checked, motion, rowIntent) {
-        val next = if (checked) 1f else 0f
-        if (rowIntent != null && rowIntent.requested == checked) {
-            rowIntent.requested = null
-            motion.animateSelection(next)
-        } else {
-            motion.synchronize(next)
+    val localIntent = remember { LiquidSwitchIntent() }
+    val intent = LocalLiquidSwitchIntent.current ?: localIntent
+    val requested = intent.requested
+    LaunchedEffect(checked, requested, motion, intent, interactive) {
+        val committed = if (checked) 1f else 0f
+        if (requested == null || !interactive) {
+            intent.requested = null
+            motion.synchronize(committed)
+            return@LaunchedEffect
+        }
+        val target = if (requested) 1f else 0f
+        motion.animateSelection(target)
+        motion.awaitSelection(target)
+        // A confirmation or a rejected change leaves the caller's checked value authoritative.
+        if (intent.requested == requested) {
+            intent.requested = null
+            if (latestChecked != requested) motion.update(if (latestChecked) 1f else 0f)
         }
     }
+    fun currentSelection(): Boolean = intent.requested ?: latestChecked
     fun select(next: Boolean) {
-        if (hapticsEnabled && next != latestChecked) haptic.performHapticFeedback(if (next) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
+        if (hapticsEnabled && next != currentSelection()) haptic.performHapticFeedback(if (next) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
+        intent.requested = next
         motion.finishGesture(if (next) 1f else 0f)
         latestChange?.invoke(next)
     }
-    fun activate() { motion.pressed(true); select(!latestChecked); motion.pressed(false) }
+    fun activate() { motion.pressed(true); select(!currentSelection()); motion.pressed(false) }
     Box(modifier
         .sizeIn(minWidth = geometry.switchTrack.width, minHeight = geometry.controlHeight)
         .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
@@ -488,8 +503,8 @@ internal fun AppLiquidSwitch(
                 val travel = switchTravel()
                 if (travel > 0f) motion.trackPointer(motion.target + delta / travel * if (latestLtr) 1f else -1f)
             },
-            onFinish = { dragged, _, _ -> select(if (dragged) motion.target >= 0.5f else !latestChecked) },
-            onCancel = { motion.finishGesture(if (latestChecked) 1f else 0f) },
+            onFinish = { dragged, _, _ -> select(if (dragged) motion.target >= 0.5f else !currentSelection()) },
+            onCancel = { motion.finishGesture(if (currentSelection()) 1f else 0f) },
             interactionSource = interactionSource,
         ) else Modifier), contentAlignment = Alignment.CenterStart) {
         Box(Modifier.align(Alignment.CenterStart).size(geometry.switchTrack)

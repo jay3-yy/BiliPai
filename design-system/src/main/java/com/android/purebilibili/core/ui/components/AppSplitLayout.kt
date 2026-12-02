@@ -1,5 +1,7 @@
 package com.android.purebilibili.core.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,8 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
+import com.android.purebilibili.core.ui.motion.softLandingSpring
 
 enum class AppSplitAxis {
     Horizontal,
@@ -31,6 +37,14 @@ fun AppAdaptiveSplitLayout(
     modifier: Modifier = Modifier,
 ) {
     val safePrimaryRatio = primaryRatio.coerceIn(0.05f, 0.95f)
+    val animateRatio = !LocalSystemReduceMotion.current &&
+        LocalAppThemeConfig.current.uiEntranceAnimationEnabled
+    val animatedPrimaryRatio by animateFloatAsState(
+        targetValue = safePrimaryRatio,
+        animationSpec = if (animateRatio) softLandingSpring() else snap(),
+        label = "app_split_primary_ratio",
+    )
+    val effectivePrimaryRatio = animatedPrimaryRatio.coerceIn(0.05f, 0.95f)
     if (!useSplitLayout) {
         Box(modifier = modifier.fillMaxSize()) { primaryContent() }
         return
@@ -41,7 +55,7 @@ fun AppAdaptiveSplitLayout(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(safePrimaryRatio),
+                    .weight(effectivePrimaryRatio),
             ) {
                 primaryContent()
             }
@@ -54,7 +68,7 @@ fun AppAdaptiveSplitLayout(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f - safePrimaryRatio),
+                    .weight(1f - effectivePrimaryRatio),
             ) {
                 secondaryContent()
             }
@@ -66,7 +80,7 @@ fun AppAdaptiveSplitLayout(
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .weight(safePrimaryRatio),
+                .weight(effectivePrimaryRatio),
         ) {
             primaryContent()
         }
@@ -79,7 +93,7 @@ fun AppAdaptiveSplitLayout(
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .weight(1f - safePrimaryRatio),
+                .weight(1f - effectivePrimaryRatio),
         ) {
             secondaryContent()
         }

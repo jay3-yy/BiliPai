@@ -95,7 +95,6 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -783,6 +782,7 @@ data class HomeSettings(
     val showHomePublishTime: Boolean = true, // 首页视频卡片发布时间（默认显示，可关闭）
     val showFullVideoCardContent: Boolean = false, // 视频卡片标题完整展示(默认关闭,设置后全局生效)
     val videoCardLongPressActionEnabled: Boolean = false, // 长按视频卡片快捷操作与预览（默认关闭）
+    val videoCardOpenUpSpace: Boolean = true,
     val homeCardDynamicTintEnabled: Boolean = false, // 卡片动态取色
     val homeCardFixedBlurEnabled: Boolean = false,
     val homeCardFrostedGlassEnabled: Boolean = false, // 卡片毛玻璃
@@ -1881,6 +1881,20 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_EXTERNAL_DRAG_SHARE_ENABLED = booleanPreferencesKey("external_drag_share_enabled")
     private val KEY_UI_ENTRANCE_ANIMATION_ENABLED =
         booleanPreferencesKey("ui_entrance_animation_enabled")
+    private val KEY_FOLDABLE_UNFOLD_EFFECT_ENABLED =
+        booleanPreferencesKey("foldable_unfold_effect_enabled")
+    private val KEY_FOLDABLE_UNFOLD_EFFECT_INTENSITY =
+        stringPreferencesKey("foldable_unfold_effect_intensity")
+    private val KEY_FOLDABLE_UNFOLD_EFFECT_MODE =
+        stringPreferencesKey("foldable_unfold_effect_mode")
+    private val KEY_FOLDABLE_LEARNED_SWAP_DEGREES =
+        floatPreferencesKey("foldable_learned_swap_degrees")
+    private val KEY_FOLDABLE_LEARNED_SWAP_SAMPLES =
+        intPreferencesKey("foldable_learned_swap_samples")
+    private val KEY_FOLDABLE_SPLITS_LONG =
+        booleanPreferencesKey("foldable_splits_long")
+    private val KEY_FOLDABLE_FORM_FACTOR =
+        stringPreferencesKey("foldable_form_factor")
     // [New] 运行时视觉降级守卫开关
     private val KEY_SMART_VISUAL_GUARD_ENABLED = booleanPreferencesKey("smart_visual_guard_enabled")
     // 新 key：旧 key 的 false 是「已下线」的产物，不应被迁移成「用户主动关闭」。
@@ -1915,6 +1929,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("full_video_card_content_visible")
     private val KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED =
         booleanPreferencesKey("video_card_long_press_action_enabled")
+    private val KEY_VIDEO_CARD_OPEN_UP_SPACE = booleanPreferencesKey("video_card_open_up_space")
     private val KEY_HOME_CARD_DYNAMIC_TINT_ENABLED =
         booleanPreferencesKey("home_card_dynamic_tint_enabled")
     private val KEY_HOME_CARD_FIXED_BLUR_ENABLED =
@@ -2182,6 +2197,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             showHomePublishTime = preferences[KEY_HOME_PUBLISH_TIME_VISIBLE] ?: true,
             showFullVideoCardContent = preferences[KEY_FULL_VIDEO_CARD_CONTENT_VISIBLE] ?: false,
             videoCardLongPressActionEnabled = preferences[KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED] ?: false,
+            videoCardOpenUpSpace = preferences[KEY_VIDEO_CARD_OPEN_UP_SPACE] ?: true,
             homeCardDynamicTintEnabled = preferences[KEY_HOME_CARD_DYNAMIC_TINT_ENABLED] ?: false,
             homeCardFixedBlurEnabled = preferences[KEY_HOME_CARD_FIXED_BLUR_ENABLED] ?: false,
             homeCardFrostedGlassEnabled = resolveHomeCardFrostedGlassEnabled(
@@ -2201,8 +2217,15 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         )
     }
 
+    @Volatile
+    private var lastHomeSettings: HomeSettings? = null
+
+    /** 供新进入的详情/评论宿主在首帧复用主进程已观测到的首页视觉配置，避免首帧闪回关闭液态玻璃状态。 */
+    fun getInitialHomeSettings(): HomeSettings =
+        lastHomeSettings ?: HomeSettings(androidNativeLiquidGlassEnabled = lastAppThemeConfig.liquidGlassEnabled)
+
     fun getHomeSettings(context: Context): Flow<HomeSettings> {
-        return HomeSettingsStore.observe(context)
+        return HomeSettingsStore.observe(context).onEach { lastHomeSettings = it }
     }
 
     internal fun mapHomeTopTabSettingsFromPreferences(preferences: Preferences): HomeTopTabSettings {
@@ -2448,9 +2471,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getResilientVideoBuffer(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { it[KEY_RESILIENT_VIDEO_BUFFER] ?: false }
+        .distinctUntilChanged()
         .onEach { enabled ->
-            context.getSharedPreferences("auto_play_cache", Context.MODE_PRIVATE)
-                .edit().putBoolean(CACHE_KEY_RESILIENT_VIDEO_BUFFER, enabled).apply()
+            val prefs = context.getSharedPreferences("auto_play_cache", Context.MODE_PRIVATE)
+            if (prefs.getBoolean(CACHE_KEY_RESILIENT_VIDEO_BUFFER, !enabled) != enabled) {
+                prefs.edit().putBoolean(CACHE_KEY_RESILIENT_VIDEO_BUFFER, enabled).apply()
+            }
         }
 
     suspend fun setResilientVideoBuffer(context: Context, enabled: Boolean) {
@@ -2603,6 +2629,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_EXTERNAL_PLAYLIST_AUTO_CONTINUE =
         booleanPreferencesKey("external_playlist_auto_continue")
     private const val CACHE_KEY_EXTERNAL_PLAYLIST_AUTO_CONTINUE = "external_playlist_auto_continue"
+    private val KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS =
+        booleanPreferencesKey("space_collection_continue_to_uploads")
+    private const val CACHE_KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS =
+        "space_collection_continue_to_uploads"
     private const val CACHE_KEY_PLAYBACK_COMPLETION_BEHAVIOR = "playback_completion_behavior"
 
     @Volatile
@@ -2656,6 +2686,24 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             .getBoolean(CACHE_KEY_EXTERNAL_PLAYLIST_AUTO_CONTINUE, true)
     }
 
+    fun getSpaceCollectionContinueToUploads(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS] ?: false }
+
+    suspend fun setSpaceCollectionContinueToUploads(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS] = value
+        }
+        context.getSharedPreferences("auto_play_cache", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(CACHE_KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS, value)
+            .apply()
+    }
+
+    fun getSpaceCollectionContinueToUploadsSync(context: Context): Boolean {
+        return context.getSharedPreferences("auto_play_cache", Context.MODE_PRIVATE)
+            .getBoolean(CACHE_KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS, false)
+    }
+
     fun getPlaybackCompletionBehavior(context: Context): Flow<PlaybackCompletionBehavior> =
         context.settingsDataStore.data
             .map { preferences ->
@@ -2663,12 +2711,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     ?: PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC.value
                 PlaybackCompletionBehavior.fromValue(value)
             }
+            .distinctUntilChanged()
             .onEach { behavior ->
                 // Flow（UI）与 Sync（播完回调）对齐：缓存 + 回写 SP，修复「界面顺序播放、实际单循」.
                 rememberPlaybackCompletionBehavior(behavior)
                 healPlaybackCompletionSharedPreferences(context, behavior)
             }
-            .distinctUntilChanged()
 
     suspend fun setPlaybackCompletionBehavior(
         context: Context,
@@ -4203,6 +4251,85 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.edit { preferences -> preferences[KEY_UI_ENTRANCE_ANIMATION_ENABLED] = value }
     }
 
+    fun getFoldableUnfoldEffectEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_FOLDABLE_UNFOLD_EFFECT_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setFoldableUnfoldEffectEnabled(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_FOLDABLE_UNFOLD_EFFECT_ENABLED] = value
+        }
+    }
+
+    fun getFoldableUnfoldEffectIntensity(context: Context): Flow<com.android.purebilibili.core.ui.foldable.FoldableUnfoldFrostIntensity> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                com.android.purebilibili.core.ui.foldable.FoldableUnfoldFrostIntensity.fromStorageValue(
+                    preferences[KEY_FOLDABLE_UNFOLD_EFFECT_INTENSITY]
+                )
+            }
+            .distinctUntilChanged()
+
+    suspend fun setFoldableUnfoldEffectIntensity(
+        context: Context,
+        value: com.android.purebilibili.core.ui.foldable.FoldableUnfoldFrostIntensity,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_FOLDABLE_UNFOLD_EFFECT_INTENSITY] = value.storageValue
+        }
+    }
+
+    fun getFoldableUnfoldEffectMode(context: Context): Flow<com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode.fromStorageValue(
+                    preferences[KEY_FOLDABLE_UNFOLD_EFFECT_MODE]
+                )
+            }
+            .distinctUntilChanged()
+
+    suspend fun setFoldableUnfoldEffectMode(
+        context: Context,
+        value: com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_FOLDABLE_UNFOLD_EFFECT_MODE] = value.storageValue
+        }
+    }
+
+    internal fun getFoldableLearnedHingeProfile(
+        context: Context,
+    ): Flow<com.android.purebilibili.core.ui.foldable.FoldableLearnedHingeProfile> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                com.android.purebilibili.core.ui.foldable.FoldableLearnedHingeProfile(
+                    swapHingeDegrees = preferences[KEY_FOLDABLE_LEARNED_SWAP_DEGREES]
+                        ?: com.android.purebilibili.core.ui.foldable.FOLDABLE_UNFOLD_DEFAULT_SWAP_DEGREES,
+                    swapSamples = preferences[KEY_FOLDABLE_LEARNED_SWAP_SAMPLES] ?: 0,
+                    foldSplitsLong = preferences[KEY_FOLDABLE_SPLITS_LONG],
+                    formFactor = com.android.purebilibili.core.ui.foldable.FoldableFormFactor.fromStorageValue(
+                        preferences[KEY_FOLDABLE_FORM_FACTOR]
+                    ),
+                )
+            }
+            .distinctUntilChanged()
+
+    internal suspend fun saveFoldableLearnedHingeProfile(
+        context: Context,
+        profile: com.android.purebilibili.core.ui.foldable.FoldableLearnedHingeProfile,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_FOLDABLE_LEARNED_SWAP_DEGREES] = profile.swapHingeDegrees
+            preferences[KEY_FOLDABLE_LEARNED_SWAP_SAMPLES] = profile.swapSamples
+            profile.foldSplitsLong?.let { splitsLong ->
+                preferences[KEY_FOLDABLE_SPLITS_LONG] = splitsLong
+            }
+            if (profile.formFactor != com.android.purebilibili.core.ui.foldable.FoldableFormFactor.UNKNOWN) {
+                preferences[KEY_FOLDABLE_FORM_FACTOR] = profile.formFactor.storageValue
+            }
+        }
+    }
+
     fun getSmartVisualGuardEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { false }
         .distinctUntilChanged()
@@ -4454,6 +4581,16 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getVideoCardLongPressActionEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED] ?: false }
+
+    fun getVideoCardOpenUpSpace(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_VIDEO_CARD_OPEN_UP_SPACE] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setVideoCardOpenUpSpace(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_VIDEO_CARD_OPEN_UP_SPACE] = value
+        }
+    }
 
     suspend fun setVideoCardLongPressActionEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5021,9 +5158,11 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDynamicDetailImageLayout(context: Context): Flow<DynamicDetailImageLayout> =
         context.settingsDataStore.data.map { prefs ->
             DynamicDetailImageLayout.fromValue(prefs[KEY_DYNAMIC_DETAIL_IMAGE_LAYOUT] ?: 0)
-        }.onEach { layout ->
-            cacheDynamicDetailImageLayout(context, layout)
         }
+            .distinctUntilChanged()
+            .onEach { layout ->
+                cacheDynamicDetailImageLayout(context, layout)
+            }
 
     suspend fun setDynamicDetailImageLayout(context: Context, layout: DynamicDetailImageLayout) {
         cacheDynamicDetailImageLayout(context, layout)
@@ -8106,11 +8245,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             .map(::mapPlaybackPreferencesSettings)
             .distinctUntilChanged()
             .onEach { settings ->
-                // 保留独立开关读取路径的缓存同步行为，供播放服务同步查询。
-                context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
-                    .edit()
-                    .putBoolean("audio_now_playing_bar_enabled", settings.audioNowPlayingBarEnabled)
-                    .apply()
+                // 保留独立开关读取路径的缓存同步行为，供播放服务同步查询；仅在值变化时落盘。
+                val prefs = context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
+                val enabled = settings.audioNowPlayingBarEnabled
+                if (prefs.getBoolean("audio_now_playing_bar_enabled", !enabled) != enabled) {
+                    prefs.edit()
+                        .putBoolean("audio_now_playing_bar_enabled", enabled)
+                        .apply()
+                }
             }
 
     fun getMiniPlayerMode(context: Context): Flow<MiniPlayerMode> = context.settingsDataStore.data
@@ -8341,11 +8483,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getAudioNowPlayingBarEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_AUDIO_NOW_PLAYING_BAR_ENABLED] ?: true }
+        .distinctUntilChanged()
         .onEach { value ->
-            context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean("audio_now_playing_bar_enabled", value)
-                .apply()
+            val prefs = context.getSharedPreferences("mini_player", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("audio_now_playing_bar_enabled", !value) != value) {
+                prefs.edit()
+                    .putBoolean("audio_now_playing_bar_enabled", value)
+                    .apply()
+            }
         }
 
     suspend fun setAudioNowPlayingBarEnabled(context: Context, value: Boolean) {
@@ -9852,8 +9997,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         return orderedVisible + missingVisible
     }
 
+    @Volatile
+    private var lastAppNavigationSettings: AppNavigationSettings? = null
+
+    fun getInitialAppNavigationSettings(): AppNavigationSettings =
+        lastAppNavigationSettings ?: AppNavigationSettings()
+
     fun getAppNavigationSettings(context: Context): Flow<AppNavigationSettings> {
-        return NavigationSettingsStore.observe(context)
+        return NavigationSettingsStore.observe(context).onEach { lastAppNavigationSettings = it }
     }
 
     suspend fun setTabletUseSidebar(context: Context, useSidebar: Boolean) {
@@ -10270,6 +10421,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             BooleanShareablePreferenceDefinition(KEY_CARD_ANIMATION_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(SkeletonSettingsStore.breathingKey, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_UI_ENTRANCE_ANIMATION_ENABLED, SettingsShareSection.APPEARANCE),
+            BooleanShareablePreferenceDefinition(KEY_FOLDABLE_UNFOLD_EFFECT_ENABLED, SettingsShareSection.APPEARANCE),
+            StringShareablePreferenceDefinition(KEY_FOLDABLE_UNFOLD_EFFECT_INTENSITY, SettingsShareSection.APPEARANCE),
+            StringShareablePreferenceDefinition(KEY_FOLDABLE_UNFOLD_EFFECT_MODE, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_GLOBAL_DRAG_FEEDBACK_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_EXTERNAL_DRAG_SHARE_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(
@@ -10326,6 +10480,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             BooleanShareablePreferenceDefinition(KEY_HOME_PUBLISH_TIME_VISIBLE, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_FULL_VIDEO_CARD_CONTENT_VISIBLE, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED, SettingsShareSection.APPEARANCE),
+            BooleanShareablePreferenceDefinition(KEY_VIDEO_CARD_OPEN_UP_SPACE, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_HOME_VIDEO_DURATION_BADGES_VISIBLE, SettingsShareSection.APPEARANCE),
             IntShareablePreferenceDefinition(KEY_HOME_DURATION_STYLE, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_SHOW_PROFILE_EDIT_BUTTON, SettingsShareSection.APPEARANCE),

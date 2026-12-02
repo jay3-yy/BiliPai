@@ -10,6 +10,12 @@ import androidx.compose.runtime.remember
 /** 背景录制跟随实际曝光；不同于动画/后台工作门控，横滑中露出的两页仍需采样。 */
 val LocalChromeBackdropRecordingAllowed = compositionLocalOf { true }
 
+/**
+ * 折叠瞬态暂停全屏背景采样：仅抑制全屏背景模糊重录（`drawContentToScreen = true` 与 Haze），
+ * 不清空胶囊指示器等隐藏前景文字/图标捕获（`drawContentToScreen = false`），避免折叠期间选中项文字消失。
+ */
+val LocalFoldableChromeBackdropPaused = compositionLocalOf { false }
+
 internal fun pagerBackdropIntersectsViewport(
     pageOffset: Int,
     pageSize: Int,

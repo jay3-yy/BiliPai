@@ -461,4 +461,40 @@ class AdaptiveListComponentPolicyTest {
         assertTrue(text.substring(collapsedPathStart).contains("expanded = expanded || query.isNotBlank()"))
         assertTrue(text.contains("forceExpandedInput"))
     }
+
+    @Test
+    fun `trailing preference value max width scales down proportionally on narrow rows`() {
+        assertEquals(
+            126,
+            resolveAdaptivePreferenceValueMaxWidthPx(
+                availableWidthPx = 300,
+                defaultMaxWidthPx = 200,
+                shortValueWidthPx = 48,
+            ),
+        )
+        assertEquals(
+            200,
+            resolveAdaptivePreferenceValueMaxWidthPx(
+                availableWidthPx = 900,
+                defaultMaxWidthPx = 200,
+                shortValueWidthPx = 48,
+            ),
+        )
+        assertEquals(
+            48,
+            resolveAdaptivePreferenceValueMaxWidthPx(
+                availableWidthPx = 64,
+                defaultMaxWidthPx = 200,
+                shortValueWidthPx = 48,
+            ),
+        )
+        assertEquals(
+            32,
+            resolveAdaptivePreferenceValueMaxWidthPx(
+                availableWidthPx = 32,
+                defaultMaxWidthPx = 200,
+                shortValueWidthPx = 48,
+            ),
+        )
+    }
 }

@@ -70,6 +70,7 @@ class AppGlassMenuRequest(
     val fitWholeItems: Boolean = false,
     val useAvailableHeight: Boolean = false,
     val allowUserDismiss: () -> Boolean = { true },
+    val longPressDragSelection: Boolean = false,
 )
 
 class AppGlassMenuScope(
@@ -124,6 +125,7 @@ fun AppGlassMenu(
     fitWholeItems: Boolean = false,
     useAvailableHeight: Boolean = false,
     allowUserDismiss: () -> Boolean = { true },
+    longPressDragSelection: Boolean = false,
     content: @Composable () -> Unit,
 ): Boolean {
     val presenter = LocalAppGlassMenuPresenter.current
@@ -194,6 +196,7 @@ fun AppGlassMenu(
                 fitWholeItems = fitWholeItems,
                 useAvailableHeight = useAvailableHeight,
                 allowUserDismiss = { latestAllowUserDismiss() },
+                longPressDragSelection = longPressDragSelection,
                 content = { scope ->
                     CompositionLocalProvider(contentLocals) {
                         CompositionLocalProvider(

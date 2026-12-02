@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.popup
 
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.WindowInsets
@@ -1175,6 +1176,7 @@ private fun AppGlassChoicePopupCard(
         }
     }
     val touchSlop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
+    val longPressDragSelection = request.menu?.longPressDragSelection == true
     val dragEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.globalDragFeedbackEnabled
     SideEffect { controller.configure(densityScale, cornerRadiusPx, touchSlop, dragEnabled) }
     val scrollDrag = remember(request, controller, touchSlop) {
@@ -1331,7 +1333,7 @@ private fun AppGlassChoicePopupCard(
             )
             .then(
                 if (morph.opening) {
-                    Modifier.pointerInput(controller, interactivePanel, scrollDrag) {
+                    Modifier.pointerInput(controller, interactivePanel, scrollDrag, longPressDragSelection) {
                 if (interactivePanel) {
                     // 子列表与控件优先消费事件；仅通过嵌套滚动接收真正未消费的纵向位移。
                     awaitEachGesture {
@@ -1374,6 +1376,9 @@ private fun AppGlassChoicePopupCard(
                         )) return@awaitEachGesture
                     var released = false
                     val scrollable = scrollState.maxValue > 0
+                    var waitingForHold = scrollable && longPressDragSelection
+                    var selecting = !scrollable
+                    val holdDeadline = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
                     if (scrollable) {
                         scrollDrag.begin(
                             position = morph.card.topLeft + down.position,
@@ -1384,11 +1389,26 @@ private fun AppGlassChoicePopupCard(
                     }
                     try {
                         while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val event = if (waitingForHold) {
+                                val remaining = holdDeadline - SystemClock.uptimeMillis()
+                                if (remaining > 0L) withTimeoutOrNull(remaining) {
+                                    awaitPointerEvent(PointerEventPass.Initial)
+                                } else null
+                            } else awaitPointerEvent(PointerEventPass.Initial)
+                            if (event == null) {
+                                waitingForHold = false
+                                // 长列表未开始滚动时，静止长按可接管本轮手势的后续位移。
+                                if (scrollDrag.canSelect) {
+                                    scrollDrag.end(cancelled = true)
+                                    selecting = true
+                                }
+                                continue
+                            }
                             val change = event.changes.firstOrNull { it.id == down.id }
                             if (change == null) break
                             if (event.changes.any { it.id != down.id && it.pressed }) {
                                 event.changes.forEach { it.consume() }
+                                waitingForHold = false
                                 scrollDrag.end(cancelled = true)
                                 controller.cancelPress()
                                 continue
@@ -1400,17 +1420,15 @@ private fun AppGlassChoicePopupCard(
                                 controller.releasePress(position)
                                 break
                             }
-                            // 无需滚动的短菜单由宿主接管滑选，避免子条目接走移动后取消跨项反馈。
-                            if (scrollState.maxValue <= 0) change.consume()
-                            // 长菜单仍由列表优先滚动，滚动后本轮松手不提交选项。
+                            if (waitingForHold && (change.position - down.position).getDistance() > touchSlop) {
+                                waitingForHold = false
+                            }
+                            if (selecting) change.consume()
                             val finalEvent = awaitPointerEvent(PointerEventPass.Final)
                             val finalChange = finalEvent.changes.firstOrNull { it.id == down.id }
                             if (finalChange == null) break
-                            if (scrollable) {
-                                scrollDrag.move(morph.card.topLeft + finalChange.position)
-                            } else {
-                                controller.movePress(position)
-                            }
+                            if (selecting) controller.movePress(position)
+                            else scrollDrag.move(morph.card.topLeft + finalChange.position)
                         }
                     } finally {
                         scrollDrag.end(cancelled = !released)

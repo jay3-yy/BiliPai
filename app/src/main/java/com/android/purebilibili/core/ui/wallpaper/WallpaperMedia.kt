@@ -24,6 +24,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
+import com.android.purebilibili.core.player.withDynamicScheduling
+import com.android.purebilibili.feature.video.state.withCompactPreviewLoadControl
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil3.asDrawable
@@ -82,11 +84,17 @@ internal fun WallpaperMedia(
             Box(mediaModifier)
         } else if (resolvedVideo == true) {
             val player = remember(context, uri) {
-                ExoPlayer.Builder(context).build().apply {
-                    volume = 0f
-                    repeatMode = Player.REPEAT_MODE_ONE
-                    setMediaItem(MediaItem.fromUri(Uri.parse(uri)))
-                }
+                ExoPlayer.Builder(context)
+                    .withCompactPreviewLoadControl()
+                    .withDynamicScheduling()
+                    .build().apply {
+                        volume = 0f
+                        repeatMode = Player.REPEAT_MODE_ONE
+                        trackSelectionParameters = trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
+                            .build()
+                        setMediaItem(MediaItem.fromUri(Uri.parse(uri)))
+                    }
             }
             DisposableEffect(player) {
                 val listener = object : Player.Listener {

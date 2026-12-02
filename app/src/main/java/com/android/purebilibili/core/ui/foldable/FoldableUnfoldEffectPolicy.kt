@@ -1,0 +1,998 @@
+package com.android.purebilibili.core.ui.foldable
+
+import android.os.Build
+import android.view.Surface
+import com.android.purebilibili.core.util.AppFoldPosture
+import com.android.purebilibili.core.util.AppFoldableDisplayRole
+import com.android.purebilibili.core.util.AppHingeOrientation
+import com.android.purebilibili.navigation3.BiliPaiNavKey
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+internal const val FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES = 172f
+internal const val FOLDABLE_UNFOLD_COVER_SHUT_DEGREES = 6f
+internal const val FOLDABLE_UNFOLD_DEFAULT_SWAP_DEGREES = 32f
+internal const val FOLDABLE_UNFOLD_FLIP_DEFAULT_SWAP_DEGREES = 52f
+internal const val FOLDABLE_UNFOLD_MIN_SWAP_DEGREES = 15f
+internal const val FOLDABLE_UNFOLD_MAX_SWAP_DEGREES = 110f
+internal const val FOLDABLE_UNFOLD_TILT_EPSILON = 0.05f
+internal const val FOLDABLE_UNFOLD_IDLE_CLEAR_DELAY_MS = 650L
+internal const val FOLDABLE_UNFOLD_HOVER_IDLE_CLEAR_DELAY_MS = 320L
+internal const val FOLDABLE_UNFOLD_COARSE_IDLE_CLEAR_DELAY_MS = 2_200L
+internal const val FOLDABLE_UNFOLD_NEAR_FLAT_IDLE_CLEAR_DELAY_MS = 180L
+internal const val FOLDABLE_UNFOLD_NEAR_FLAT_ANGLE_DEGREES = 158f
+internal const val FOLDABLE_UNFOLD_HOVER_ZONE_MIN_DEGREES = 75f
+internal const val FOLDABLE_UNFOLD_HOVER_ZONE_MAX_DEGREES = 135f
+internal const val FOLDABLE_UNFOLD_HOVER_CENTER_DEGREES = 102f
+internal const val FOLDABLE_UNFOLD_HOVER_SLOW_SPEED_DPS = 48f
+internal const val FOLDABLE_UNFOLD_MOVEMENT_THRESHOLD_DEGREES = 0.45f
+internal const val FOLDABLE_UNFOLD_STALL_RESUME_DEGREES = 6f
+internal const val FOLDABLE_UNFOLD_REST_LEAVE_DEGREES = 3.5f
+internal const val FOLDABLE_UNFOLD_COARSE_RESOLUTION_THRESHOLD = 20f
+internal const val FOLDABLE_UNFOLD_COARSE_MIN_OBSERVED_EVENTS = 6
+internal const val FOLDABLE_UNFOLD_REFERENCE_PX_PER_MM = 6.0f
+internal const val FOLDABLE_UNFOLD_VELOCITY_LEAD_S = 0.025f
+internal const val FOLDABLE_UNFOLD_LEAD_FADE_START_S = 0.05f
+internal const val FOLDABLE_UNFOLD_LEAD_FADE_END_S = 0.15f
+internal const val FOLDABLE_UNFOLD_MAX_LEAD_DEGREES = 6f
+internal const val FOLDABLE_UNFOLD_FAST_FLICK_DPS = 260f
+internal const val FOLDABLE_UNFOLD_DETENT_COOLDOWN_MS = 450L
+internal const val FOLDABLE_UNFOLD_BACKDROP_PAUSE_TILT_DEGREES = 0.6f
+private const val FOLDABLE_UNFOLD_SWAP_MIN_WEIGHT = 0.15f
+private const val FOLDABLE_BOOK_INNER_SHORT_SIDE_DP = 580
+private const val FOLDABLE_FLIP_COVER_MAX_LONG_SIDE_DP = 580
+private const val FOLDABLE_FLIP_INNER_MIN_ASPECT = 1.65f
+private val FOLDABLE_UNFOLD_COARSE_STOPS = intArrayOf(0, 90, 180)
+
+enum class FoldableUnfoldFrostIntensity(val storageValue: String) {
+    GENTLE("gentle"),
+    STANDARD("standard"),
+    RICH("rich");
+
+    companion object {
+        fun fromStorageValue(raw: String?): FoldableUnfoldFrostIntensity =
+            entries.firstOrNull { it.storageValue.equals(raw, ignoreCase = true) } ?: STANDARD
+    }
+}
+
+enum class FoldableUnfoldFoldMode(val storageValue: String) {
+    AUTO("auto"),
+    SYMMETRIC("symmetric"),
+    SINGLE_LEFT("single_left"),
+    SINGLE_RIGHT("single_right");
+
+    companion object {
+        fun fromStorageValue(raw: String?): FoldableUnfoldFoldMode =
+            entries.firstOrNull { it.storageValue.equals(raw, ignoreCase = true) } ?: AUTO
+    }
+}
+
+enum class FoldableFormFactor(val storageValue: String) {
+    UNKNOWN("unknown"),
+    BOOK("book"),
+    FLIP("flip");
+
+    companion object {
+        fun fromStorageValue(raw: String?): FoldableFormFactor =
+            entries.firstOrNull { it.storageValue.equals(raw, ignoreCase = true) } ?: UNKNOWN
+    }
+}
+
+internal data class FoldableLearnedHingeProfile(
+    val swapHingeDegrees: Float = FOLDABLE_UNFOLD_DEFAULT_SWAP_DEGREES,
+    val swapSamples: Int = 0,
+    val foldSplitsLong: Boolean? = null,
+    val formFactor: FoldableFormFactor = FoldableFormFactor.UNKNOWN,
+)
+
+internal data class FoldableUnfoldShaderProfile(
+    val blurSpread: Float,
+    val maxBlurRadiusDp: Float,
+    val attenuationFactor: Float,
+    val maxInnerTiltDegrees: Float,
+    val maxCoverTiltDegrees: Float,
+    val fallbackPulseTiltDegrees: Float,
+    val minLightKeep: Float,
+    val creaseHighlightStrength: Float,
+)
+
+internal fun resolveFoldableUnfoldShaderProfile(
+    intensity: FoldableUnfoldFrostIntensity,
+): FoldableUnfoldShaderProfile = when (intensity) {
+    FoldableUnfoldFrostIntensity.GENTLE -> FoldableUnfoldShaderProfile(
+        blurSpread = 0.09f,
+        maxBlurRadiusDp = 16f,
+        attenuationFactor = 0.0032f,
+        maxInnerTiltDegrees = 22f,
+        maxCoverTiltDegrees = 14f,
+        fallbackPulseTiltDegrees = 14f,
+        minLightKeep = 0.78f,
+        creaseHighlightStrength = 0.09f,
+    )
+    FoldableUnfoldFrostIntensity.STANDARD -> FoldableUnfoldShaderProfile(
+        blurSpread = 0.14f,
+        maxBlurRadiusDp = 24f,
+        attenuationFactor = 0.0048f,
+        maxInnerTiltDegrees = 30f,
+        maxCoverTiltDegrees = 20f,
+        fallbackPulseTiltDegrees = 20f,
+        minLightKeep = 0.68f,
+        creaseHighlightStrength = 0.14f,
+    )
+    FoldableUnfoldFrostIntensity.RICH -> FoldableUnfoldShaderProfile(
+        blurSpread = 0.21f,
+        maxBlurRadiusDp = 32f,
+        attenuationFactor = 0.0068f,
+        maxInnerTiltDegrees = 38f,
+        maxCoverTiltDegrees = 26f,
+        fallbackPulseTiltDegrees = 26f,
+        minLightKeep = 0.58f,
+        creaseHighlightStrength = 0.20f,
+    )
+}
+
+internal fun isSurfaceViewPlaybackNavKey(key: BiliPaiNavKey?): Boolean = when (key) {
+    is BiliPaiNavKey.VideoDetail,
+    is BiliPaiNavKey.BangumiPlayer,
+    is BiliPaiNavKey.Live,
+    is BiliPaiNavKey.OfflineVideoPlayer,
+    is BiliPaiNavKey.ExternalMedia,
+    is BiliPaiNavKey.Story -> true
+    else -> false
+}
+
+internal fun isFoldableUnfoldEffectSupported(
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    hasHingeAngleSensor: Boolean,
+    isKnownFoldableDevice: Boolean,
+): Boolean {
+    if (sdkInt < Build.VERSION_CODES.TIRAMISU) return false
+    return hasHingeAngleSensor || isKnownFoldableDevice
+}
+
+/**
+ * 识别当前折叠屏属于横折大折叠（Book）还是竖折小折叠（Flip）：
+ * - 有 FoldingFeature 时：短边 >= 580dp 为 Book；长宽比 >= 1.65 且折痕切分长边（竖屏横折/横屏竖折）为 Flip；
+ * - 无 FoldingFeature 时：最大窗口短边 >= 580dp 为 Book；当前外屏长边 < 580dp（方屏/小窗外屏）为 Flip；
+ * - 其余回退已持久化的 [learnedFormFactor]。
+ */
+internal fun resolveFoldableFormFactor(
+    currentWidthDp: Int,
+    currentHeightDp: Int,
+    maximumWidthDp: Int?,
+    maximumHeightDp: Int?,
+    hingeOrientation: AppHingeOrientation,
+    hasHingeAngleSensor: Boolean,
+    learnedFormFactor: FoldableFormFactor = FoldableFormFactor.UNKNOWN,
+): FoldableFormFactor {
+    val shortSide = min(currentWidthDp, currentHeightDp).coerceAtLeast(1)
+    val longSide = max(currentWidthDp, currentHeightDp).coerceAtLeast(1)
+    val aspect = longSide.toFloat() / shortSide.toFloat()
+    val maxShortSide = if (maximumWidthDp != null && maximumHeightDp != null) {
+        min(maximumWidthDp, maximumHeightDp)
+    } else {
+        null
+    }
+
+    if (hingeOrientation != AppHingeOrientation.None) {
+        if (shortSide >= FOLDABLE_BOOK_INNER_SHORT_SIDE_DP) {
+            return FoldableFormFactor.BOOK
+        }
+        val splitsLongSide = if (currentHeightDp >= currentWidthDp) {
+            hingeOrientation == AppHingeOrientation.Horizontal
+        } else {
+            hingeOrientation == AppHingeOrientation.Vertical
+        }
+        if (aspect >= FOLDABLE_FLIP_INNER_MIN_ASPECT && splitsLongSide) {
+            return FoldableFormFactor.FLIP
+        }
+    }
+
+    if (maxShortSide != null && maxShortSide >= FOLDABLE_BOOK_INNER_SHORT_SIDE_DP) {
+        return FoldableFormFactor.BOOK
+    }
+    if (hasHingeAngleSensor && longSide < FOLDABLE_FLIP_COVER_MAX_LONG_SIDE_DP) {
+        return FoldableFormFactor.FLIP
+    }
+    if (learnedFormFactor != FoldableFormFactor.UNKNOWN) {
+        return learnedFormFactor
+    }
+    return FoldableFormFactor.BOOK
+}
+
+/**
+ * 修正小折叠（Flip）内/外屏角色：
+ * Flip 展平内屏是 21:9 细长直板比例（短边 < 600dp），无 FoldingFeature 瞬态下不能被误判为外屏；
+ * 其真正外屏的特征是长边也小于 580dp 的小方屏。
+ */
+internal fun resolveEffectiveFoldableDisplayRole(
+    rawRole: AppFoldableDisplayRole,
+    formFactor: FoldableFormFactor,
+    currentWidthDp: Int,
+    currentHeightDp: Int,
+    hasCurrentFoldingFeature: Boolean,
+): AppFoldableDisplayRole {
+    if (formFactor != FoldableFormFactor.FLIP) return rawRole
+    if (hasCurrentFoldingFeature) return AppFoldableDisplayRole.Inner
+    val longSide = max(currentWidthDp, currentHeightDp)
+    return if (longSide < FOLDABLE_FLIP_COVER_MAX_LONG_SIDE_DP) {
+        AppFoldableDisplayRole.Cover
+    } else {
+        AppFoldableDisplayRole.Inner
+    }
+}
+
+internal fun resolveEffectiveSwapHingeDegrees(
+    profile: FoldableLearnedHingeProfile,
+    formFactor: FoldableFormFactor,
+): Float {
+    if (profile.swapSamples > 0 &&
+        profile.swapHingeDegrees in FOLDABLE_UNFOLD_MIN_SWAP_DEGREES..FOLDABLE_UNFOLD_MAX_SWAP_DEGREES
+    ) {
+        return profile.swapHingeDegrees
+    }
+    return if (formFactor == FoldableFormFactor.FLIP) {
+        FOLDABLE_UNFOLD_FLIP_DEFAULT_SWAP_DEGREES
+    } else {
+        FOLDABLE_UNFOLD_DEFAULT_SWAP_DEGREES
+    }
+}
+
+internal fun isInFoldableHoverZone(
+    hingeAngleDegrees: Float?,
+    formFactor: FoldableFormFactor,
+    foldPosture: AppFoldPosture,
+): Boolean {
+    if (hingeAngleDegrees == null || !hingeAngleDegrees.isFinite()) return false
+    if (hingeAngleDegrees !in FOLDABLE_UNFOLD_HOVER_ZONE_MIN_DEGREES..FOLDABLE_UNFOLD_HOVER_ZONE_MAX_DEGREES) {
+        return false
+    }
+    return formFactor == FoldableFormFactor.FLIP || foldPosture == AppFoldPosture.Tabletop
+}
+
+internal fun shouldEnableFoldableUnfoldEffect(
+    enabledByUser: Boolean,
+    supported: Boolean,
+    reduceMotion: Boolean,
+    uiEntranceAnimationEnabled: Boolean,
+    isInPipMode: Boolean,
+    isInMultiWindowMode: Boolean,
+    isSurfaceViewRouteActive: Boolean,
+    forceLowBlurBudget: Boolean = false,
+): Boolean {
+    return shouldTrackFoldableHingeMotion(
+        enabledByUser = enabledByUser,
+        supported = supported,
+        reduceMotion = reduceMotion,
+        uiEntranceAnimationEnabled = uiEntranceAnimationEnabled,
+        isInPipMode = isInPipMode,
+        isInMultiWindowMode = isInMultiWindowMode,
+    ) &&
+        !isSurfaceViewRouteActive &&
+        !forceLowBlurBudget
+}
+
+/**
+ * 根部 RuntimeShader Modifier 是否应保持挂载。
+ * 与动态路由/热降级守卫分离，避免进出视频页或视觉降级切换时反复拆卸 graphicsLayer 与重编译 AGSL。
+ */
+internal fun shouldMountFoldableUnfoldShaderLayer(
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    enabledByUser: Boolean,
+    supported: Boolean,
+    reduceMotion: Boolean,
+    uiEntranceAnimationEnabled: Boolean,
+): Boolean {
+    return sdkInt >= Build.VERSION_CODES.TIRAMISU &&
+        enabledByUser &&
+        supported &&
+        !reduceMotion &&
+        uiEntranceAnimationEnabled
+}
+
+internal fun shouldTrackFoldableHingeMotion(
+    enabledByUser: Boolean,
+    supported: Boolean,
+    reduceMotion: Boolean,
+    uiEntranceAnimationEnabled: Boolean,
+    isInPipMode: Boolean,
+    isInMultiWindowMode: Boolean,
+): Boolean {
+    return enabledByUser &&
+        supported &&
+        !reduceMotion &&
+        uiEntranceAnimationEnabled &&
+        !isInPipMode &&
+        !isInMultiWindowMode
+}
+
+internal fun shouldPauseChromeBackdropDuringFold(
+    tiltDegrees: Float,
+    rootFrostedEffectActive: Boolean,
+): Boolean {
+    return rootFrostedEffectActive &&
+        tiltDegrees.isFinite() &&
+        tiltDegrees >= FOLDABLE_UNFOLD_BACKDROP_PAUSE_TILT_DEGREES
+}
+
+internal enum class FoldableHingePaneSide {
+    Start,
+    End,
+    Top,
+    Bottom,
+}
+
+internal data class FoldableHingePaneTransform(
+    val scale: Float,
+    val translationXDp: Float,
+    val rotationYDegrees: Float,
+    val translationYDp: Float = 0f,
+    val rotationXDegrees: Float = 0f,
+)
+
+internal data class FoldableHingeDockTransform(
+    val scale: Float,
+    val translationYDp: Float,
+    val alpha: Float,
+)
+
+internal fun resolveFoldableHingeNormalizedProgress(
+    tiltDegrees: Float,
+    intensity: FoldableUnfoldFrostIntensity,
+): Float {
+    if (!tiltDegrees.isFinite() || tiltDegrees < FOLDABLE_UNFOLD_TILT_EPSILON) return 0f
+    val maxTilt = resolveFoldableUnfoldShaderProfile(intensity).maxInnerTiltDegrees.coerceAtLeast(1f)
+    return (tiltDegrees / maxTilt).coerceIn(0f, 1f)
+}
+
+internal fun shouldApplyFoldableHingePaneParallax(
+    enabled: Boolean,
+    isDualPane: Boolean,
+    hingeOrientation: AppHingeOrientation,
+    side: FoldableHingePaneSide = FoldableHingePaneSide.Start,
+): Boolean {
+    if (!enabled || !isDualPane) return false
+    return when (side) {
+        FoldableHingePaneSide.Start,
+        FoldableHingePaneSide.End -> hingeOrientation != AppHingeOrientation.Horizontal
+        FoldableHingePaneSide.Top,
+        FoldableHingePaneSide.Bottom -> hingeOrientation == AppHingeOrientation.Horizontal
+    }
+}
+
+internal fun resolveFoldableHingePaneTransform(
+    progress: Float,
+    side: FoldableHingePaneSide,
+    rootFrostedEffectActive: Boolean = false,
+): FoldableHingePaneTransform {
+    val p = progress.coerceIn(0f, 1f)
+    if (p <= 0.001f) {
+        return FoldableHingePaneTransform(
+            scale = 1f,
+            translationXDp = 0f,
+            rotationYDegrees = 0f,
+            translationYDp = 0f,
+            rotationXDegrees = 0f,
+        )
+    }
+    return when (side) {
+        FoldableHingePaneSide.Start,
+        FoldableHingePaneSide.End -> {
+            val sign = if (side == FoldableHingePaneSide.Start) 1f else -1f
+            // 根级 AGSL 磨砂开启时避免向内缩小露出屏幕边缘底色（防止被 AGSL clamp 拉伸成边条），仅保留克制折角景深；
+            // 根级 AGSL 让位（如 HDR SurfaceView 视频页）时启用完整 3D 书页视差。
+            if (rootFrostedEffectActive) {
+                FoldableHingePaneTransform(
+                    scale = 1f,
+                    translationXDp = 0f,
+                    rotationYDegrees = sign * 2.2f * p,
+                )
+            } else {
+                FoldableHingePaneTransform(
+                    scale = 1f - 0.028f * p,
+                    translationXDp = sign * 8f * p,
+                    rotationYDegrees = sign * 6.5f * p,
+                )
+            }
+        }
+        FoldableHingePaneSide.Top,
+        FoldableHingePaneSide.Bottom -> {
+            // 水平折痕（Flip / Tabletop 桌立）：上屏绕下边缘微向后仰，下屏绕上边缘微向前倾。
+            val sign = if (side == FoldableHingePaneSide.Top) 1f else -1f
+            if (rootFrostedEffectActive) {
+                FoldableHingePaneTransform(
+                    scale = 1f,
+                    translationXDp = 0f,
+                    rotationYDegrees = 0f,
+                    translationYDp = 0f,
+                    rotationXDegrees = -sign * 2.2f * p,
+                )
+            } else {
+                FoldableHingePaneTransform(
+                    scale = 1f - 0.024f * p,
+                    translationXDp = 0f,
+                    rotationYDegrees = 0f,
+                    translationYDp = sign * 7f * p,
+                    rotationXDegrees = -sign * 6.0f * p,
+                )
+            }
+        }
+    }
+}
+
+internal fun resolveFoldableHingeDockTransform(
+    progress: Float,
+): FoldableHingeDockTransform {
+    val p = progress.coerceIn(0f, 1f)
+    if (p <= 0.001f) {
+        return FoldableHingeDockTransform(scale = 1f, translationYDp = 0f, alpha = 1f)
+    }
+    return FoldableHingeDockTransform(
+        scale = 1f - 0.05f * p,
+        translationYDp = 12f * p,
+        alpha = 1f - 0.14f * p,
+    )
+}
+
+internal fun isCoarseHingeAngleSensor(
+    resolutionDegrees: Float,
+    observedEventCount: Int = 0,
+    distinctRoundedAngles: Set<Int> = emptySet(),
+): Boolean {
+    if (!resolutionDegrees.isFinite() ||
+        resolutionDegrees <= 0f ||
+        resolutionDegrees >= FOLDABLE_UNFOLD_COARSE_RESOLUTION_THRESHOLD
+    ) {
+        return true
+    }
+    return observedEventCount >= FOLDABLE_UNFOLD_COARSE_MIN_OBSERVED_EVENTS &&
+        distinctRoundedAngles.isNotEmpty() &&
+        distinctRoundedAngles.size <= 3 &&
+        distinctRoundedAngles.all { angle ->
+            FOLDABLE_UNFOLD_COARSE_STOPS.any { stop -> abs(angle - stop) <= 2 }
+        }
+}
+
+internal fun resolveFoldableUnfoldIdleClearDelayMs(
+    hingeAngleDegrees: Float?,
+    isCoarseSensor: Boolean = false,
+    formFactor: FoldableFormFactor = FoldableFormFactor.BOOK,
+    foldPosture: AppFoldPosture = AppFoldPosture.None,
+): Long {
+    if (isCoarseSensor) {
+        if (hingeAngleDegrees != null &&
+            hingeAngleDegrees.isFinite() &&
+            (hingeAngleDegrees >= FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES ||
+                hingeAngleDegrees <= FOLDABLE_UNFOLD_COVER_SHUT_DEGREES)
+        ) {
+            return FOLDABLE_UNFOLD_NEAR_FLAT_IDLE_CLEAR_DELAY_MS
+        }
+        return FOLDABLE_UNFOLD_COARSE_IDLE_CLEAR_DELAY_MS
+    }
+    if (hingeAngleDegrees == null || !hingeAngleDegrees.isFinite()) {
+        return FOLDABLE_UNFOLD_IDLE_CLEAR_DELAY_MS
+    }
+    if (hingeAngleDegrees >= FOLDABLE_UNFOLD_NEAR_FLAT_ANGLE_DEGREES) {
+        return FOLDABLE_UNFOLD_NEAR_FLAT_IDLE_CLEAR_DELAY_MS
+    }
+    // Flip 竖折与 Tabletop 桌立在 75°–135° 半折悬停区间加快散雾落稳，放上桌面立刻清晰可用。
+    if (isInFoldableHoverZone(hingeAngleDegrees, formFactor, foldPosture)) {
+        return FOLDABLE_UNFOLD_HOVER_IDLE_CLEAR_DELAY_MS
+    }
+    return FOLDABLE_UNFOLD_IDLE_CLEAR_DELAY_MS
+}
+
+/**
+ * 依据发生外屏 ↔ 内屏切换时的实时连续铰链角自学习设备切换角（Book 约 20°–85°，Flip 约 45°–65°）。
+ * 粗粒度阶跃传感器（0/90/180）禁止参与学习，避免将切换角污染为 90°。
+ */
+internal fun resolveLearnedSwapHingeProfile(
+    current: FoldableLearnedHingeProfile,
+    angleAtPanelSwapDegrees: Float?,
+    allowLearning: Boolean = true,
+): FoldableLearnedHingeProfile {
+    if (!allowLearning) return current
+    val observed = angleAtPanelSwapDegrees?.takeIf { it.isFinite() } ?: return current
+    if (observed !in FOLDABLE_UNFOLD_MIN_SWAP_DEGREES..FOLDABLE_UNFOLD_MAX_SWAP_DEGREES) {
+        return current
+    }
+    val nextSamples = current.swapSamples + 1
+    val nextSwap = if (current.swapSamples <= 0) {
+        observed
+    } else {
+        val weight = (1f / nextSamples).coerceAtLeast(FOLDABLE_UNFOLD_SWAP_MIN_WEIGHT)
+        current.swapHingeDegrees + (observed - current.swapHingeDegrees) * weight
+    }
+    return current.copy(
+        swapHingeDegrees = nextSwap,
+        swapSamples = nextSamples,
+    )
+}
+
+internal fun resolveLearnedSwapHingeDegrees(
+    currentLearnedSwapDegrees: Float,
+    angleAtPanelSwapDegrees: Float?,
+    allowLearning: Boolean = true,
+): Float {
+    if (!allowLearning) return currentLearnedSwapDegrees
+    val observed = angleAtPanelSwapDegrees?.takeIf { it.isFinite() } ?: return currentLearnedSwapDegrees
+    if (observed !in FOLDABLE_UNFOLD_MIN_SWAP_DEGREES..FOLDABLE_UNFOLD_MAX_SWAP_DEGREES) {
+        return currentLearnedSwapDegrees
+    }
+    return currentLearnedSwapDegrees * 0.4f + observed * 0.6f
+}
+
+internal data class FoldableHingeSampleInput(
+    val previousRawAngle: Float?,
+    val lastSignificantAngle: Float?,
+    val nextAngle: Float,
+    val stalled: Boolean,
+    val stallAngle: Float?,
+    val wasAtRestPose: Boolean,
+    val wasActivelyUnfolding: Boolean,
+    val nowMs: Long,
+    val lastDetentAtMs: Long,
+)
+
+internal data class FoldableHingeSampleDecision(
+    val isBaselineEstablishment: Boolean,
+    val moved: Boolean,
+    val nextSignificantAngle: Float,
+    val nextStalled: Boolean,
+    val nextAtRestPose: Boolean,
+    val nextActivelyUnfolding: Boolean,
+    val triggerFlatDetent: Boolean,
+)
+
+internal fun isFoldableHingeAtRestPose(angleDegrees: Float): Boolean {
+    return angleDegrees >= FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES ||
+        angleDegrees <= FOLDABLE_UNFOLD_COVER_SHUT_DEGREES
+}
+
+/**
+ * 铰链采样状态机决策：
+ * - 首帧建立基线不闪糊；
+ * - 静止自动散雾后要求跨过 [FOLDABLE_UNFOLD_STALL_RESUME_DEGREES] (6°) 滞回才重唤醒，防悬停点屏抖动；
+ * - 离开全展平/全合盖态要求跨过 [FOLDABLE_UNFOLD_REST_LEAVE_DEGREES] (3.5°) 滞回；
+ * - 按 lastSignificantAngle 累计差值，保证慢速平滑展开也能持续触发。
+ */
+internal fun evaluateFoldableHingeSample(
+    input: FoldableHingeSampleInput,
+): FoldableHingeSampleDecision {
+    val clamped = input.nextAngle.coerceIn(0f, 180f)
+    val atRestNow = isFoldableHingeAtRestPose(clamped)
+
+    if (input.previousRawAngle == null || !input.previousRawAngle.isFinite()) {
+        return FoldableHingeSampleDecision(
+            isBaselineEstablishment = true,
+            moved = false,
+            nextSignificantAngle = clamped,
+            nextStalled = false,
+            nextAtRestPose = atRestNow,
+            nextActivelyUnfolding = false,
+            triggerFlatDetent = false,
+        )
+    }
+
+    val anchor = input.lastSignificantAngle?.takeIf { it.isFinite() } ?: input.previousRawAngle
+    val deltaFromAnchor = clamped - anchor
+
+    if (input.stalled) {
+        val stallAnchor = input.stallAngle?.takeIf { it.isFinite() } ?: anchor
+        val deltaFromStall = abs(clamped - stallAnchor)
+        val woke = deltaFromStall >= FOLDABLE_UNFOLD_STALL_RESUME_DEGREES || atRestNow
+        if (!woke) {
+            return FoldableHingeSampleDecision(
+                isBaselineEstablishment = false,
+                moved = false,
+                nextSignificantAngle = anchor,
+                nextStalled = true,
+                nextAtRestPose = false,
+                nextActivelyUnfolding = false,
+                triggerFlatDetent = false,
+            )
+        }
+        val movedAfterWake = !atRestNow
+        return FoldableHingeSampleDecision(
+            isBaselineEstablishment = false,
+            moved = movedAfterWake,
+            nextSignificantAngle = clamped,
+            nextStalled = false,
+            nextAtRestPose = atRestNow,
+            nextActivelyUnfolding = movedAfterWake && clamped > stallAnchor,
+            triggerFlatDetent = false,
+        )
+    }
+
+    if (input.wasAtRestPose) {
+        val leftRestBand = clamped > (FOLDABLE_UNFOLD_COVER_SHUT_DEGREES + FOLDABLE_UNFOLD_REST_LEAVE_DEGREES) &&
+            clamped < (FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES - FOLDABLE_UNFOLD_REST_LEAVE_DEGREES)
+        if (!leftRestBand) {
+            return FoldableHingeSampleDecision(
+                isBaselineEstablishment = false,
+                moved = false,
+                nextSignificantAngle = if (atRestNow) clamped else anchor,
+                nextStalled = false,
+                nextAtRestPose = true,
+                nextActivelyUnfolding = false,
+                triggerFlatDetent = false,
+            )
+        }
+        return FoldableHingeSampleDecision(
+            isBaselineEstablishment = false,
+            moved = true,
+            nextSignificantAngle = clamped,
+            nextStalled = false,
+            nextAtRestPose = false,
+            nextActivelyUnfolding = deltaFromAnchor > 0f,
+            triggerFlatDetent = false,
+        )
+    }
+
+    val moved = abs(deltaFromAnchor) >= FOLDABLE_UNFOLD_MOVEMENT_THRESHOLD_DEGREES || atRestNow
+    val crossedFlat = input.wasActivelyUnfolding &&
+        input.previousRawAngle < FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES &&
+        clamped >= FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES &&
+        (input.nowMs - input.lastDetentAtMs) >= FOLDABLE_UNFOLD_DETENT_COOLDOWN_MS
+
+    val nextUnfolding = when {
+        atRestNow -> false
+        moved && deltaFromAnchor > 0.25f -> true
+        moved && deltaFromAnchor < -0.25f -> false
+        else -> input.wasActivelyUnfolding
+    }
+
+    return FoldableHingeSampleDecision(
+        isBaselineEstablishment = false,
+        moved = moved,
+        nextSignificantAngle = if (moved) clamped else anchor,
+        nextStalled = false,
+        nextAtRestPose = atRestNow,
+        nextActivelyUnfolding = nextUnfolding,
+        triggerFlatDetent = crossedFlat,
+    )
+}
+
+/**
+ * 根据陀螺仪绕折痕轴角速度与铰链角速度方向，推断当前是哪半屏在主动翻动：
+ * - 返回 0 表示两侧运动接近或信号不足（回退对称双折）；
+ * - 返回 -1 表示左/上半屏翻动，右/下半屏保持清晰；
+ * - 返回 +1 表示右/下半屏翻动，左/上半屏保持清晰。
+ */
+internal fun resolveGyroMovingPaneSideHint(
+    gyroAxisRadPerSec: Float,
+    hingeVelocityDps: Float,
+): Int {
+    if (!gyroAxisRadPerSec.isFinite() || !hingeVelocityDps.isFinite()) return 0
+    if (abs(hingeVelocityDps) < 18f) return 0
+    val hingeRadPerSec = Math.toRadians(hingeVelocityDps.toDouble()).toFloat()
+    val halfRate = abs(hingeRadPerSec) * 0.5f
+    if (halfRate < 0.15f) return 0
+    val absGyro = abs(gyroAxisRadPerSec)
+    return when {
+        absGyro < halfRate * 0.45f -> -1
+        absGyro > halfRate * 1.15f -> 1
+        else -> 0
+    }
+}
+
+internal data class FoldableShaderGeometry(
+    val isHorizontalHinge: Boolean,
+    val hingePosPx: Float,
+    val eyePosPx: Float,
+    val paneSide: Float,
+)
+
+/**
+ * 解析 Book 与 Flip 形态在内屏、外屏及 0°/90°/180°/270° 旋转下的真实折痕锚点与起雾方向：
+ * - Book 外屏自然转轴在左侧（ROTATION_0: 左边垂直轴；90°: 底边水平轴；180°: 右边垂直轴；270°: 顶边水平轴）；
+ * - Flip 外屏自然转轴在顶侧（ROTATION_0: 顶边水平轴；90°: 左边垂直轴；180°: 底边水平轴；270°: 右边垂直轴）；
+ * - Flip 内屏无 FoldingFeature 时默认折痕切分长边（竖屏水平折痕 / 横屏垂直折痕）。
+ */
+internal fun resolveFoldableShaderGeometry(
+    widthPx: Float,
+    heightPx: Float,
+    displayRole: AppFoldableDisplayRole,
+    hingeOrientation: AppHingeOrientation,
+    hingeCenterAxisPx: Float?,
+    displayRotation: Int?,
+    learnedFoldSplitsLong: Boolean?,
+    foldMode: FoldableUnfoldFoldMode,
+    gyroMovingSideHint: Int = 0,
+    formFactor: FoldableFormFactor = FoldableFormFactor.BOOK,
+): FoldableShaderGeometry {
+    if (displayRole == AppFoldableDisplayRole.Cover) {
+        if (formFactor == FoldableFormFactor.FLIP) {
+            return when (displayRotation) {
+                Surface.ROTATION_90 -> FoldableShaderGeometry(
+                    isHorizontalHinge = false,
+                    hingePosPx = 0f,
+                    eyePosPx = widthPx * 0.5f,
+                    paneSide = 1f,
+                )
+                Surface.ROTATION_180 -> FoldableShaderGeometry(
+                    isHorizontalHinge = true,
+                    hingePosPx = heightPx,
+                    eyePosPx = heightPx * 0.5f,
+                    paneSide = -1f,
+                )
+                Surface.ROTATION_270 -> FoldableShaderGeometry(
+                    isHorizontalHinge = false,
+                    hingePosPx = widthPx,
+                    eyePosPx = widthPx * 0.5f,
+                    paneSide = -1f,
+                )
+                else -> FoldableShaderGeometry(
+                    isHorizontalHinge = true,
+                    hingePosPx = 0f,
+                    eyePosPx = heightPx * 0.5f,
+                    paneSide = 1f,
+                )
+            }
+        }
+        return when (displayRotation) {
+            Surface.ROTATION_90 -> FoldableShaderGeometry(
+                isHorizontalHinge = true,
+                hingePosPx = heightPx,
+                eyePosPx = heightPx * 0.5f,
+                paneSide = -1f,
+            )
+            Surface.ROTATION_180 -> FoldableShaderGeometry(
+                isHorizontalHinge = false,
+                hingePosPx = widthPx,
+                eyePosPx = widthPx * 0.5f,
+                paneSide = -1f,
+            )
+            Surface.ROTATION_270 -> FoldableShaderGeometry(
+                isHorizontalHinge = true,
+                hingePosPx = 0f,
+                eyePosPx = heightPx * 0.5f,
+                paneSide = 1f,
+            )
+            else -> FoldableShaderGeometry(
+                isHorizontalHinge = false,
+                hingePosPx = 0f,
+                eyePosPx = widthPx * 0.5f,
+                paneSide = 1f,
+            )
+        }
+    }
+
+    val isHorizontalHinge = when (hingeOrientation) {
+        AppHingeOrientation.Horizontal -> true
+        AppHingeOrientation.Vertical -> false
+        AppHingeOrientation.None -> {
+            if (formFactor == FoldableFormFactor.FLIP) {
+                heightPx >= widthPx
+            } else if (learnedFoldSplitsLong != null) {
+                val splitsX = if (learnedFoldSplitsLong) widthPx >= heightPx else widthPx < heightPx
+                !splitsX
+            } else {
+                false
+            }
+        }
+    }
+    val axisLength = if (isHorizontalHinge) heightPx else widthPx
+
+    val hingePos = hingeCenterAxisPx
+        ?.takeIf { it > 1f && it < axisLength - 1f }
+        ?: (axisLength * 0.5f)
+    val paneSide = when (foldMode) {
+        FoldableUnfoldFoldMode.SYMMETRIC -> 0f
+        FoldableUnfoldFoldMode.SINGLE_LEFT -> -1f
+        FoldableUnfoldFoldMode.SINGLE_RIGHT -> 1f
+        FoldableUnfoldFoldMode.AUTO -> gyroMovingSideHint.coerceIn(-1, 1).toFloat()
+    }
+    return FoldableShaderGeometry(
+        isHorizontalHinge = isHorizontalHinge,
+        hingePosPx = hingePos,
+        eyePosPx = hingePos,
+        paneSide = paneSide,
+    )
+}
+
+/**
+ * 在两帧传感器采样间隙按当前铰链角速度做短时前瞻外推，抹平 1° 步进与 HAL 延迟；
+ * 停止上报后在 50–150ms 内平滑衰减前瞻量归零，避免过冲。
+ */
+internal fun estimateFoldableHingeAngle(
+    lastAngleDegrees: Float?,
+    velocityDegreesPerSecond: Float,
+    ageSeconds: Float,
+): Float? {
+    val base = lastAngleDegrees?.takeIf { it.isFinite() } ?: return null
+    if (!velocityDegreesPerSecond.isFinite() || abs(velocityDegreesPerSecond) < 1f) {
+        return base.coerceIn(0f, 180f)
+    }
+    val safeAge = ageSeconds.coerceAtLeast(0f)
+    val fade = when {
+        safeAge <= FOLDABLE_UNFOLD_LEAD_FADE_START_S -> 1f
+        safeAge >= FOLDABLE_UNFOLD_LEAD_FADE_END_S -> 0f
+        else -> 1f - (safeAge - FOLDABLE_UNFOLD_LEAD_FADE_START_S) /
+            (FOLDABLE_UNFOLD_LEAD_FADE_END_S - FOLDABLE_UNFOLD_LEAD_FADE_START_S)
+    }
+    val lead = (velocityDegreesPerSecond * FOLDABLE_UNFOLD_VELOCITY_LEAD_S * fade)
+        .coerceIn(-FOLDABLE_UNFOLD_MAX_LEAD_DEGREES, FOLDABLE_UNFOLD_MAX_LEAD_DEGREES)
+    return (base + lead).coerceIn(0f, 180f)
+}
+
+/**
+ * 按真实物理像素密度（px/mm）归一化每像素衰减率，避免高 DPI 内屏边缘过暗。
+ */
+internal fun resolveNormalizedAttenuationFactor(
+    baseAttenuationFactor: Float,
+    pxPerMm: Float,
+): Float {
+    val safePxPerMm = pxPerMm.takeIf { it.isFinite() && it > 1f } ?: FOLDABLE_UNFOLD_REFERENCE_PX_PER_MM
+    return baseAttenuationFactor * (FOLDABLE_UNFOLD_REFERENCE_PX_PER_MM / safePxPerMm)
+}
+
+/**
+ * 将实时物理铰链角映射为屏幕光学倾斜角（度）：
+ * - Book 内屏：切屏角到 172° 走 1.18 次幂聚焦曲线；
+ * - Flip 内屏 / Tabletop 悬停：支持 75°–135° 半折悬停柔性包络——快速连续展开保持完整饱满磨砂，
+ *   减速落入悬停桌面态（角速度 < 48°/s 或已进入 Tabletop）时平滑减轻中心雾感并提前清透；
+ * - 外屏起手：从合盖死区到切屏角 smoothstep 渐进起雾。
+ */
+internal fun resolveFoldableUnfoldTargetTiltDegrees(
+    hingeAngleDegrees: Float?,
+    displayRole: AppFoldableDisplayRole,
+    isHingeMoving: Boolean,
+    intensity: FoldableUnfoldFrostIntensity = FoldableUnfoldFrostIntensity.STANDARD,
+    swapHingeDegrees: Float = FOLDABLE_UNFOLD_DEFAULT_SWAP_DEGREES,
+    fallbackPulseTiltDegrees: Float = 0f,
+    isSinglePaneMoving: Boolean = false,
+    formFactor: FoldableFormFactor = FoldableFormFactor.BOOK,
+    foldPosture: AppFoldPosture = AppFoldPosture.None,
+    angularSpeedDps: Float = 0f,
+): Float {
+    val profile = resolveFoldableUnfoldShaderProfile(intensity)
+    val maxInnerTilt = if (isSinglePaneMoving) {
+        (profile.maxInnerTiltDegrees * 1.18f).coerceAtMost(42f)
+    } else {
+        profile.maxInnerTiltDegrees
+    }
+    val clampedFallback = fallbackPulseTiltDegrees.coerceIn(0f, maxInnerTilt)
+    if (hingeAngleDegrees == null || !hingeAngleDegrees.isFinite()) {
+        return clampedFallback
+    }
+    if (!isHingeMoving) {
+        return clampedFallback
+    }
+    val angle = hingeAngleDegrees.coerceIn(0f, 180f)
+    if (angle >= FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES || angle <= FOLDABLE_UNFOLD_COVER_SHUT_DEGREES) {
+        return clampedFallback
+    }
+    val effectiveSwap = swapHingeDegrees.coerceIn(
+        FOLDABLE_UNFOLD_MIN_SWAP_DEGREES,
+        FOLDABLE_UNFOLD_MAX_SWAP_DEGREES,
+    )
+    val sensorTilt = when (displayRole) {
+        AppFoldableDisplayRole.Cover -> {
+            val linear = ((angle - FOLDABLE_UNFOLD_COVER_SHUT_DEGREES) /
+                (effectiveSwap - FOLDABLE_UNFOLD_COVER_SHUT_DEGREES))
+                .coerceIn(0f, 1f)
+            val smooth = linear * linear * (3f - 2f * linear)
+            smooth * profile.maxCoverTiltDegrees
+        }
+        AppFoldableDisplayRole.Inner,
+        AppFoldableDisplayRole.UnknownFoldable,
+        AppFoldableDisplayRole.Standard -> {
+            val foldFraction = ((FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES - angle) /
+                (FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES - effectiveSwap))
+                .coerceIn(0f, 1f)
+            val exponent = if (formFactor == FoldableFormFactor.FLIP) 1.26 else 1.18
+            val baseTilt = foldFraction.toDouble().pow(exponent).toFloat() * maxInnerTilt
+            val hoverAttenuation = if (isInFoldableHoverZone(angle, formFactor, foldPosture)) {
+                val slowBlend = if (foldPosture == AppFoldPosture.Tabletop) {
+                    1f
+                } else {
+                    (1f - (abs(angularSpeedDps) / FOLDABLE_UNFOLD_HOVER_SLOW_SPEED_DPS)).coerceIn(0f, 1f)
+                }
+                val distFromCenter = (angle - FOLDABLE_UNFOLD_HOVER_CENTER_DEGREES) / 26f
+                val hoverBell = exp(-(distFromCenter * distFromCenter))
+                1f - 0.34f * hoverBell * slowBlend
+            } else {
+                1f
+            }
+            baseTilt * hoverAttenuation
+        }
+    }
+    return maxOf(sensorTilt, clampedFallback)
+}
+
+/**
+ * 外屏刚切换到内屏（或内屏切回外屏）的一瞬间，是否应直接落到目标满雾角，
+ * 避免新点亮的屏幕先清晰闪一帧再起雾。
+ */
+internal fun shouldSnapFoldableUnfoldTiltOnRoleChange(
+    previousRole: AppFoldableDisplayRole?,
+    nextRole: AppFoldableDisplayRole,
+): Boolean {
+    if (previousRole == null || previousRole == nextRole) return false
+    return (previousRole == AppFoldableDisplayRole.Cover && nextRole == AppFoldableDisplayRole.Inner) ||
+        (previousRole == AppFoldableDisplayRole.Inner && nextRole == AppFoldableDisplayRole.Cover)
+}
+
+internal fun shouldTriggerFoldableUnfoldRolePulse(
+    previousRole: AppFoldableDisplayRole?,
+    nextRole: AppFoldableDisplayRole,
+    hasRecentFineSensorMovement: Boolean,
+): Boolean {
+    return shouldSnapFoldableUnfoldTiltOnRoleChange(previousRole, nextRole) &&
+        !hasRecentFineSensorMovement
+}
+
+/**
+ * 零反射姿态兜底：在粗粒度传感器（0/90/180）下，通过 Jetpack WindowManager 的
+ * Book/Tabletop ↔ Flat 跃迁触发平滑解雾或起雾。
+ */
+internal fun shouldClearTiltOnPostureChange(
+    previousPosture: AppFoldPosture?,
+    nextPosture: AppFoldPosture,
+): Boolean {
+    return (previousPosture == AppFoldPosture.Book || previousPosture == AppFoldPosture.Tabletop) &&
+        nextPosture == AppFoldPosture.Flat
+}
+
+internal fun shouldPulseTiltOnPostureHalfOpened(
+    previousPosture: AppFoldPosture?,
+    nextPosture: AppFoldPosture,
+    isCoarseSensor: Boolean,
+): Boolean {
+    return isCoarseSensor &&
+        previousPosture == AppFoldPosture.Flat &&
+        (nextPosture == AppFoldPosture.Book || nextPosture == AppFoldPosture.Tabletop)
+}
+
+internal fun hasSignificantHingeMovement(
+    previousAngleDegrees: Float?,
+    nextAngleDegrees: Float,
+): Boolean {
+    if (previousAngleDegrees == null || !previousAngleDegrees.isFinite()) return false
+    return abs(nextAngleDegrees - previousAngleDegrees) >= FOLDABLE_UNFOLD_MOVEMENT_THRESHOLD_DEGREES
+}
+
+internal fun stepFoldableUnfoldTilt(
+    currentTiltDegrees: Float,
+    targetTiltDegrees: Float,
+    dtSeconds: Float,
+    isSettlingToRest: Boolean = false,
+    angularSpeedDps: Float = 0f,
+    isSettlingInHoverZone: Boolean = false,
+): Float {
+    val safeDt = dtSeconds.coerceIn(0f, 0.05f)
+    if (safeDt <= 0f) return currentTiltDegrees
+    // 五段式物理手感：跟手起雾极快(32)，快甩展平干脆收尾(38)，普通展平爽脆(20)，
+    // Flip/桌立半折悬停收雾利落柔和(12.5)，一般半折静止散雾柔和(7.5)。
+    val responseRate = when {
+        targetTiltDegrees > currentTiltDegrees -> 32f
+        isSettlingToRest && isSettlingInHoverZone -> 12.5f
+        isSettlingToRest -> 7.5f
+        abs(angularSpeedDps) >= FOLDABLE_UNFOLD_FAST_FLICK_DPS -> 38f
+        else -> 20f
+    }
+    val alpha = (1f - exp(-responseRate * safeDt)).coerceIn(0f, 1f)
+    val next = currentTiltDegrees + (targetTiltDegrees - currentTiltDegrees) * alpha
+    return if (abs(next - targetTiltDegrees) < FOLDABLE_UNFOLD_TILT_EPSILON &&
+        targetTiltDegrees < FOLDABLE_UNFOLD_TILT_EPSILON
+    ) {
+        0f
+    } else {
+        next
+    }
+}
+
+internal fun observeDistinctHingeAngle(
+    distinct: MutableSet<Int>,
+    angleDegrees: Float,
+    maxTracked: Int = 8,
+) {
+    if (distinct.size < maxTracked && angleDegrees.isFinite()) {
+        distinct.add(angleDegrees.roundToInt())
+    }
+}
