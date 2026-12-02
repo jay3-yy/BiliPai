@@ -75,7 +75,6 @@ import com.android.purebilibili.core.ui.transition.resolveNavigationBlurBlendFra
 import com.android.purebilibili.feature.settings.LocalSettingsContainerSharedScope
 import com.android.purebilibili.feature.settings.SettingsSharedContainerOrigin
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.nav.runtime.NavChange
 import top.yukonga.miuix.kmp.nav.transition.NavMotion
 import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
@@ -125,6 +124,7 @@ internal class SettingsSharedContainerTransition(
             ),
         )
     } else {
+        // 导航弹簧完成整段返回，原条目在共享边界收稳后直接接管绘制。
         val settle = NavSettleSpec.Spring(stiffness = 500f, visibilityThreshold = 0.0005f)
         NavMotion(
             programmatic = settle,
@@ -800,13 +800,6 @@ internal fun settingsSharedContainerDestination(
                     state.seekTo(if (state.currentState) 1f - fraction else fraction, !state.currentState)
             }
         }
-    }
-    LaunchedEffect(bounds) {
-        // 预测手势预览不移除页面。只在返回已提交且两端确实参加过共享布局时通知来源。
-        snapshotFlow {
-            latestScope.value.isRemoving && bounds.sourcePlaced && bounds.destinationPlaced
-        }.first { it }
-        if (!origin.returnLandingHandledByOwner) origin.returnLanding.request()
     }
     return Modifier
         .onGloballyPositioned {

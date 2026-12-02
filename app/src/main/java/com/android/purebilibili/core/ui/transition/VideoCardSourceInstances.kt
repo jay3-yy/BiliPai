@@ -4,7 +4,6 @@ import android.graphics.Rect as AndroidRect
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -265,9 +264,6 @@ internal fun Modifier.videoCardSourceAnchor(
     val fallback = sharedSource ?: com.android.purebilibili.navigation3.rememberNavigationSharedContainerSource(bvid)
     val source = remember(bvid, view, shape, density, direction, fallback, returnHandledByOwner) {
         VideoCardSourceInstance(bvid, view, shape, density, direction, fallback, returnHandledByOwner)
-    }
-    if (fallback != null) {
-        SideEffect { fallback.origin.returnLandingHandledByOwner = returnHandledByOwner }
     }
     DisposableEffect(source) {
         VideoCardSourceInstances.attach(source)

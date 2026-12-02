@@ -33,7 +33,6 @@ internal class SettingsSharedContainerOrigin(
     var topRadius by mutableStateOf(0.dp)
     var bottomRadius by mutableStateOf(0.dp)
     var sharedBounds by mutableStateOf<SettingsSharedContainerBounds?>(null)
-    var returnLandingHandledByOwner = false
     val returnLanding = NavigationReturnLanding()
     var radiusUpdater: ((LayoutCoordinates) -> Unit)? = null
     var capturedRectInHost: Rect? = null
