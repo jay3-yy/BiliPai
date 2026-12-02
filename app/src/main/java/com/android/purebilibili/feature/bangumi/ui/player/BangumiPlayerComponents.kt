@@ -938,7 +938,19 @@ fun BangumiPlayerView(
                 BangumiSubtitleOverlay(exoPlayer, features.subtitle, showControls, isFullscreen, playerViewRef?.height ?: 0)
             }
         }
+        val bangumiDensity = LocalDensity.current
+        val bangumiTabletopOverlayHeightDp = if (bangumiTabletopFullscreen) {
+            com.android.purebilibili.core.util.resolvePlayerTabletopLayoutPolicy(
+                foldPosture = bangumiAdaptiveInfo.posture,
+                hingeOrientation = bangumiAdaptiveInfo.foldingFeature.hingeOrientation,
+                hingeTopPx = bangumiAdaptiveInfo.foldingFeature.hingeBounds?.top,
+                windowWidthPx = constraints.maxWidth,
+                windowHeightPx = constraints.maxHeight,
+                density = bangumiDensity.density,
+            ).videoHostHeightDp?.dp
+        } else null
         CompositionLocalProvider(
+            com.android.purebilibili.core.util.LocalTabletopVideoHostHeightDp provides bangumiTabletopOverlayHeightDp,
             com.android.purebilibili.feature.video.ui.overlay.LocalPlayerLevelGestureActive provides
                 (gestureMode == BangumiGestureMode.Brightness || gestureMode == BangumiGestureMode.Volume),
             com.android.purebilibili.feature.video.ui.overlay.LocalPlayerPageBackdrop provides

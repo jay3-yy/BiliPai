@@ -211,9 +211,115 @@ fun TopControlBar(
         piliHeaderLikeGesture(triplePress, isLiked && isCoined && isFavorited, requireNotNull(likeClick), onLikeLongClick)
     } else null
 
-    PlayerControlTouchBounds(height = policy.buttonHeightDp.dp) {
+    val tabletopUpperHeight = com.android.purebilibili.core.util.LocalTabletopVideoHostHeightDp.current
+    val relocateSecondaryToTabletopLower = isFullscreen && !simplifiedPortrait && tabletopUpperHeight != null
+    val showCommentBtn = onCommentClick != null &&
+        showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.COMMENT)
+    val showRelatedBtn = onRelatedVideosClick != null &&
+        showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.RELATED)
+    val showAiSummaryBtn = onAiSummaryClick != null &&
+        showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.AI_SUMMARY)
+    val showLikeBtn = policy.showEngagement && onLikeClick != null &&
+        showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.LIKE)
+    val showDislikeBtn = policy.showEngagement && policy.showDislike && allowDislikeAction && onDislikeClick != null &&
+        showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.DISLIKE)
+    val showCoinBtn = policy.showEngagement && onCoinClick != null &&
+        showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.COIN)
+    val showFavoriteBtn = policy.showEngagement && onFavoriteClick != null &&
+        showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.FAVORITE)
+    val showShareBtn = policy.showEngagement && onShareClick != null &&
+        showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.SHARE)
+    // 侧栏入口属于浏览功能，不随点赞、投币等互动快捷键一起隐藏。
+    val hasSecondaryActionRow = !simplifiedPortrait &&
+        (showCommentBtn || showRelatedBtn || showAiSummaryBtn || showLikeBtn || showDislikeBtn || showCoinBtn || showFavoriteBtn || showShareBtn)
+
+    val secondaryActionRow: @Composable (Boolean) -> Unit = { centered ->
+        Row(
+            modifier = Modifier
+                .then(if (centered) Modifier else Modifier.fillMaxWidth())
+                // 两排玻璃轮廓留出独立呼吸空间；原生控件保持原有间距。
+                .then(if (!centered && glass) Modifier.padding(top = 6.dp) else Modifier)
+                .horizontalScroll(rememberScrollState())
+                // 角标伸出按钮的部分也必须位于滚动视口内；两种材质共用此边界。
+                // 弹性按压会向四周撑开玻璃外壳，滚动视口需同时预留起点与底部空间。
+                .padding(
+                    start = PlayerActionCountStartOverflow,
+                    top = PlayerActionCountTopOverflow,
+                    end = PlayerActionCountEndOverflow,
+                    bottom = PlayerActionCountBottomOverflow,
+                ),
+            horizontalArrangement = when {
+                centered && glass -> Arrangement.spacedBy(buttonSpacing, Alignment.CenterHorizontally)
+                centered -> Arrangement.Center
+                glass -> Arrangement.spacedBy(buttonSpacing, Alignment.End)
+                else -> Arrangement.End
+            },
+        ) {
+            if (showCommentBtn) {
+                HeaderIcon(Icons.Outlined.Forum, "评论", requireNotNull(onCommentClick),
+                    active = commentsVisible, iconSize = 18,
+                    count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.COMMENT, commentCount))
+            }
+            if (showRelatedBtn) {
+                HeaderIcon(Icons.Outlined.VideoLibrary, "相关推荐", requireNotNull(onRelatedVideosClick),
+                    active = relatedVideosVisible, iconSize = 18)
+            }
+            if (showAiSummaryBtn) {
+                HeaderButton("AI 总结", requireNotNull(onAiSummaryClick), active = aiSummaryVisible) {
+                    com.android.purebilibili.core.ui.ClientAiSummaryIcon(
+                        modifier = Modifier.size(18.dp),
+                        description = null,
+                    )
+                }
+            }
+            if (showLikeBtn) {
+                Box(Modifier.likeBurstAnchor()) {
+                    HeaderIcon(
+                        if (likeStatusKnown && isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                        if (likeStatusKnown) "点赞" else "点赞状态尚未确认",
+                        requireNotNull(likeClick), active = likeStatusKnown && isLiked, iconSize = 18,
+                        gestureModifier = likeGesture, progress = triplePress.progress,
+                        count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.LIKE, likeCount),
+                    )
+                }
+            }
+            if (showDislikeBtn) {
+                HeaderIcon(
+                    if (isDisliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                    "点踩", requireNotNull(onDislikeClick), active = isDisliked, iconSize = 18,
+                )
+            }
+            if (showCoinBtn) {
+                HeaderIcon(
+                    AppIcons.BiliCoin, "投币", { haptic(HapticType.LIGHT); requireNotNull(onCoinClick)() }, active = isCoined,
+                    progress = triplePress.progress, iconSize = 18,
+                    count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.COIN, coinCount),
+                )
+            }
+            if (showFavoriteBtn) {
+                HeaderIcon(
+                    if (isFavorited) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    "收藏", { haptic(HapticType.LIGHT); requireNotNull(onFavoriteClick)() }, active = isFavorited, iconSize = 18,
+                    onLongClick = onFavoriteLongClick, progress = triplePress.progress,
+                    modifier = Modifier.favoriteFolderMenuSource(),
+                    count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.FAVORITE, favoriteCount),
+                )
+            }
+            if (showShareBtn) {
+                val shareAction = requireNotNull(onShareClick)
+                HeaderIcon(
+                    Icons.Outlined.Share, "分享", shareAction, iconSize = 18,
+                    modifier = shareMenuSource?.let { Modifier.appGlassMenuSource(it, onOpen = shareAction) } ?: Modifier,
+                    count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.SHARE, shareCount),
+                )
+            }
+        }
+    }
+
+    val topBarContent: @Composable (Modifier) -> Unit = { columnModifier ->
         Column(
-            modifier = modifier.fillMaxWidth()
+            modifier = columnModifier
+                .fillMaxWidth()
                 .windowInsetsPadding(playerControlHorizontalInsets(isFullscreen, isPortrait))
                 .playerControlTopSafeArea(isFullscreen, isPortrait, statusBarVisible)
                 // 竖屏全屏顶栏贴近挖孔，避免控件下压遮挡视频画面。
@@ -420,100 +526,32 @@ fun TopControlBar(
                     }
                 },
             )
-            val showCommentBtn = onCommentClick != null &&
-                showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.COMMENT)
-            val showRelatedBtn = onRelatedVideosClick != null &&
-                showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.RELATED)
-            val showAiSummaryBtn = onAiSummaryClick != null &&
-                showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.AI_SUMMARY)
-            val showLikeBtn = policy.showEngagement && onLikeClick != null &&
-                showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.LIKE)
-            val showDislikeBtn = policy.showEngagement && policy.showDislike && allowDislikeAction && onDislikeClick != null &&
-                showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.DISLIKE)
-            val showCoinBtn = policy.showEngagement && onCoinClick != null &&
-                showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.COIN)
-            val showFavoriteBtn = policy.showEngagement && onFavoriteClick != null &&
-                showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.FAVORITE)
-            val showShareBtn = policy.showEngagement && onShareClick != null &&
-                showTopItem(com.android.purebilibili.core.store.FullscreenTopBarItem.SHARE)
-            // 侧栏入口属于浏览功能，不随点赞、投币等互动快捷键一起隐藏。
-            if (!simplifiedPortrait && (showCommentBtn || showRelatedBtn || showAiSummaryBtn || showLikeBtn || showDislikeBtn || showCoinBtn || showFavoriteBtn || showShareBtn)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // 两排玻璃轮廓留出独立呼吸空间；原生控件保持原有间距。
-                        .then(if (glass) Modifier.padding(top = 6.dp) else Modifier)
-                        .horizontalScroll(rememberScrollState())
-                        // 角标伸出按钮的部分也必须位于滚动视口内；两种材质共用此边界。
-                        // 弹性按压会向四周撑开玻璃外壳，滚动视口需同时预留起点与底部空间。
-                        .padding(
-                            start = PlayerActionCountStartOverflow,
-                            top = PlayerActionCountTopOverflow,
-                            end = PlayerActionCountEndOverflow,
-                            bottom = PlayerActionCountBottomOverflow,
-                        ),
-                    horizontalArrangement = if (glass) Arrangement.spacedBy(buttonSpacing, Alignment.End) else Arrangement.End,
-                ) {
-                    if (showCommentBtn) {
-                        HeaderIcon(Icons.Outlined.Forum, "评论", requireNotNull(onCommentClick),
-                            active = commentsVisible, iconSize = 18,
-                            count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.COMMENT, commentCount))
-                    }
-                    if (showRelatedBtn) {
-                        HeaderIcon(Icons.Outlined.VideoLibrary, "相关推荐", requireNotNull(onRelatedVideosClick),
-                            active = relatedVideosVisible, iconSize = 18)
-                    }
-                    if (showAiSummaryBtn) {
-                        HeaderButton("AI 总结", requireNotNull(onAiSummaryClick), active = aiSummaryVisible) {
-                            com.android.purebilibili.core.ui.ClientAiSummaryIcon(
-                                modifier = Modifier.size(18.dp),
-                                description = null,
-                            )
-                        }
-                    }
-                    if (showLikeBtn) {
-                        Box(Modifier.likeBurstAnchor()) {
-                            HeaderIcon(
-                                if (likeStatusKnown && isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-                                if (likeStatusKnown) "点赞" else "点赞状态尚未确认",
-                                requireNotNull(likeClick), active = likeStatusKnown && isLiked, iconSize = 18,
-                                gestureModifier = likeGesture, progress = triplePress.progress,
-                                count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.LIKE, likeCount),
-                            )
-                        }
-                    }
-                    if (showDislikeBtn) {
-                        HeaderIcon(
-                            if (isDisliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                            "点踩", requireNotNull(onDislikeClick), active = isDisliked, iconSize = 18,
-                        )
-                    }
-                    if (showCoinBtn) {
-                        HeaderIcon(
-                            AppIcons.BiliCoin, "投币", { haptic(HapticType.LIGHT); requireNotNull(onCoinClick)() }, active = isCoined,
-                            progress = triplePress.progress, iconSize = 18,
-                            count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.COIN, coinCount),
-                        )
-                    }
-                    if (showFavoriteBtn) {
-                        HeaderIcon(
-                            if (isFavorited) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            "收藏", { haptic(HapticType.LIGHT); requireNotNull(onFavoriteClick)() }, active = isFavorited, iconSize = 18,
-                            onLongClick = onFavoriteLongClick, progress = triplePress.progress,
-                            modifier = Modifier.favoriteFolderMenuSource(),
-                            count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.FAVORITE, favoriteCount),
-                        )
-                    }
-                    if (showShareBtn) {
-                        val shareAction = requireNotNull(onShareClick)
-                        HeaderIcon(
-                            Icons.Outlined.Share, "分享", shareAction, iconSize = 18,
-                            modifier = shareMenuSource?.let { Modifier.appGlassMenuSource(it, onOpen = shareAction) } ?: Modifier,
-                            count = visibleCount(com.android.purebilibili.core.store.FullscreenActionCount.SHARE, shareCount),
-                        )
+            if (hasSecondaryActionRow && !relocateSecondaryToTabletopLower) {
+                secondaryActionRow(false)
+            }
+        }
+    }
+
+    PlayerControlTouchBounds(height = policy.buttonHeightDp.dp) {
+        if (relocateSecondaryToTabletopLower && tabletopUpperHeight != null) {
+            Box(modifier = modifier.fillMaxSize()) {
+                topBarContent(Modifier.align(Alignment.TopCenter))
+                if (hasSecondaryActionRow) {
+                    // 悬停全屏将次级互动快捷栏下沉到下半屏顶部，避免压住上半屏视频画面。
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(top = tabletopUpperHeight + 12.dp)
+                            .windowInsetsPadding(playerControlHorizontalInsets(isFullscreen, isPortrait)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        secondaryActionRow(true)
                     }
                 }
             }
+        } else {
+            topBarContent(modifier)
         }
     }
 }

@@ -567,13 +567,26 @@ internal fun VideoDetailScreenStateHolder(
         )
     }
     val videoTransitionAdaptiveInfo = LocalVideoTransitionAdaptiveInfo.current
+    var hasEnteredFoldedPosture by remember(bvid) {
+        mutableStateOf(!shouldUseVideoDetailSharedElementMorph(videoTransitionAdaptiveInfo.foldPosture))
+    }
+    SideEffect {
+        if (!shouldUseVideoDetailSharedElementMorph(videoTransitionAdaptiveInfo.foldPosture) &&
+            !hasEnteredFoldedPosture
+        ) {
+            hasEnteredFoldedPosture = true
+        }
+    }
     val allowLivePlayerSharedElement = remember(
         transitionEnabled,
         liveSurfaceCardTransitionEnabled,
         videoTransitionAdaptiveInfo.foldPosture,
+        hasEnteredFoldedPosture,
     ) {
-        shouldUseVideoDetailSharedElementMorph(videoTransitionAdaptiveInfo.foldPosture) &&
-            resolveAllowLivePlayerSharedElementForMorph(
+        shouldAttachVideoDetailSharedElementAfterPosture(
+            foldPosture = videoTransitionAdaptiveInfo.foldPosture,
+            hasEnteredFoldedPosture = hasEnteredFoldedPosture,
+        ) && resolveAllowLivePlayerSharedElementForMorph(
             cardTransitionEnabled = transitionEnabled,
             liveSurfaceCardTransitionEnabled = liveSurfaceCardTransitionEnabled,
         )

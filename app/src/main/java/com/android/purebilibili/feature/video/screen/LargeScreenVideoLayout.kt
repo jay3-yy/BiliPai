@@ -141,6 +141,7 @@ internal fun LargeScreenVideoLayout(
     videoNoteEnabled: Boolean = true,
     videoNoteDefaultCollapsed: Boolean = true,
     playerContent: (@Composable (Modifier) -> Unit)? = null,
+    allowCoverSharedBounds: Boolean = true,
     externalQueueTitle: String = "播放列表",
     externalQueueContent: (@Composable () -> Unit)? = null,
     transitionChromeAlphaProvider: () -> Float = { 1f },
@@ -250,6 +251,7 @@ internal fun LargeScreenVideoLayout(
             LargeScreenPlayerHost(
                 modifier = modifier,
                 playerContent = playerContent,
+                allowCoverSharedBounds = allowCoverSharedBounds,
                 playerState = playerState,
                 uiState = uiState,
                 commentStateHandle = commentStateHandle,
@@ -809,6 +811,7 @@ private fun LargeScreenPlayerHost(
     commentStateHandle: androidx.compose.runtime.State<com.android.purebilibili.feature.video.viewmodel.CommentUiState>,
     modifier: Modifier,
     playerContent: (@Composable (Modifier) -> Unit)? = null,
+    allowCoverSharedBounds: Boolean = true,
     playerState: VideoPlayerState,
     uiState: VideoPlaybackUiState,
     engagementState: VideoEngagementUiState,
@@ -865,6 +868,7 @@ private fun LargeScreenPlayerHost(
         )
     }
     val playerContainerModifier = if (
+        allowCoverSharedBounds &&
         transitionEnabled &&
         sharedTransitionScope != null &&
         animatedVisibilityScope != null &&

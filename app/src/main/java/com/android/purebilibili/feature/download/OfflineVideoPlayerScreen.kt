@@ -2034,26 +2034,46 @@ fun OfflineVideoPlayerScreen(
                 }
             }
 
-            AnimatedVisibility(
-                visible = isFullscreen && showControls && playbackFailure == null &&
-                    (playerOverlaySettings.showFullscreenLockButton || isScreenLocked),
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.align(Alignment.CenterStart)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
-                    .padding(start = 4.dp),
+            val offlineDensity = LocalDensity.current
+            val offlineConfig = LocalConfiguration.current
+            val offlineTabletopUpperHeightDp = if (appWindowAdaptiveInfo.posture == AppFoldPosture.Tabletop) {
+                com.android.purebilibili.core.util.resolvePlayerTabletopLayoutPolicy(
+                    foldPosture = appWindowAdaptiveInfo.posture,
+                    hingeOrientation = appWindowAdaptiveInfo.foldingFeature.hingeOrientation,
+                    hingeTopPx = appWindowAdaptiveInfo.foldingFeature.hingeBounds?.top,
+                    windowWidthPx = with(offlineDensity) { offlineConfig.screenWidthDp.dp.roundToPx() },
+                    windowHeightPx = with(offlineDensity) { offlineConfig.screenHeightDp.dp.roundToPx() },
+                    density = offlineDensity.density,
+                ).videoHostHeightDp?.dp
+            } else null
+            Box(
+                modifier = if (offlineTabletopUpperHeightDp != null) {
+                    Modifier.fillMaxSize().padding(top = offlineTabletopUpperHeightDp, bottom = 72.dp)
+                } else {
+                    Modifier.fillMaxSize()
+                },
             ) {
-                PlayerControlsBackdropHost(enabled = LocalAppThemeConfig.current.playerGlassEnabled) {
-                    FullscreenLockButton(
-                        visualState = resolveFullscreenLockButtonVisualState(isScreenLocked),
-                        onClick = {
-                            isScreenLocked = !isScreenLocked
-                            playerGestureHaptic(com.android.purebilibili.core.util.HapticType.LIGHT)
-                            showOfflineFeedback(if (isScreenLocked) "屏幕已锁定" else "屏幕已解锁")
-                        },
-                        cornerRadiusDp = 8,
-                        iconSizeDp = 15,
-                    )
+                AnimatedVisibility(
+                    visible = isFullscreen && showControls && playbackFailure == null &&
+                        (playerOverlaySettings.showFullscreenLockButton || isScreenLocked),
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.CenterStart)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                        .padding(start = 4.dp),
+                ) {
+                    PlayerControlsBackdropHost(enabled = LocalAppThemeConfig.current.playerGlassEnabled) {
+                        FullscreenLockButton(
+                            visualState = resolveFullscreenLockButtonVisualState(isScreenLocked),
+                            onClick = {
+                                isScreenLocked = !isScreenLocked
+                                playerGestureHaptic(com.android.purebilibili.core.util.HapticType.LIGHT)
+                                showOfflineFeedback(if (isScreenLocked) "屏幕已锁定" else "屏幕已解锁")
+                            },
+                            cornerRadiusDp = 8,
+                            iconSizeDp = 15,
+                        )
+                    }
                 }
             }
 

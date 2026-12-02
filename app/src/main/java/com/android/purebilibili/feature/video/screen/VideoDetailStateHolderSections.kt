@@ -24,8 +24,10 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
@@ -292,6 +294,15 @@ internal fun VideoDetailTabletLayoutHost(
         !isInPipMode &&
         !forceCoverOnlyOnReturn &&
         primaryContentReady
+    // 一旦经历过半折铰链避让态（TabletVideoLayout 卸载了 sharedBounds），展开切回
+    // LargeScreenVideoLayout 时不再重挂 sharedBounds，防止与首页卡片重匹配闪现封面。
+    var hasEnteredHingePartition by remember(bvid) { mutableStateOf(shouldAvoidHinge) }
+    androidx.compose.runtime.SideEffect {
+        if (shouldAvoidHinge && !hasEnteredHingePartition) {
+            hasEnteredHingePartition = true
+        }
+    }
+    val allowLargeScreenCoverSharedBounds = !hasEnteredHingePartition && !shouldAvoidHinge
     val latestPlayerContent by rememberUpdatedState(playerContent)
     val latestAnimateBounds by rememberUpdatedState(animatePosturePlayerBounds)
 
@@ -434,6 +445,7 @@ internal fun VideoDetailTabletLayoutHost(
             externalQueueTitle = externalQueueTitle,
             externalQueueContent = externalQueueContent,
             playerContent = animatedPlayerSlot,
+            allowCoverSharedBounds = allowLargeScreenCoverSharedBounds,
             transitionChromeAlphaProvider = transitionChromeAlphaProvider,
             wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
         )

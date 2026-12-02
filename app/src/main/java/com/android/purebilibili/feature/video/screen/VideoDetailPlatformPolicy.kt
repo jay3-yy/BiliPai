@@ -32,6 +32,16 @@ internal fun shouldUseVideoDetailSharedElementMorph(
 ): Boolean = foldPosture != AdaptiveFoldPosture.Book &&
     foldPosture != AdaptiveFoldPosture.Tabletop
 
+/**
+ * 半折（Book/Tabletop）态下禁用共享元素；一旦当前视频会话经历过半折态，
+ * 展开回全平（Flat）后不得重新挂载 sharedElement/sharedBounds，
+ * 避免与后台首页卡片重新匹配并闪现封面一帧。
+ */
+internal fun shouldAttachVideoDetailSharedElementAfterPosture(
+    foldPosture: AdaptiveFoldPosture,
+    hasEnteredFoldedPosture: Boolean,
+): Boolean = !hasEnteredFoldedPosture && shouldUseVideoDetailSharedElementMorph(foldPosture)
+
 internal fun shouldPreserveFullscreenPlaybackPosition(
     playbackState: Int,
     playWhenReady: Boolean,
