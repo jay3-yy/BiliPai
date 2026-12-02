@@ -174,8 +174,8 @@ fun TvVideoGrid(
         LazyVerticalGrid(columns = GridCells.Fixed(columns), state = gridState,
             contentPadding = PaddingValues(TvUiTokens.gridPadding), horizontalArrangement = Arrangement.spacedBy(TvUiTokens.cardGap),
             verticalArrangement = Arrangement.spacedBy(TvUiTokens.cardGap), modifier = Modifier.fillMaxSize().testTag("tv-grid")) {
-            if (header != null) item(key = "catalog-header", span = { GridItemSpan(maxLineSpan) }) { header() }
-            itemsIndexed(state.items, key = { _, item -> item.tvId() }) { index, item ->
+            if (header != null) item(key = "catalog-header", contentType = "tv_catalog_header", span = { GridItemSpan(maxLineSpan) }) { header() }
+            itemsIndexed(state.items, key = { _, item -> item.tvId() }, contentType = { _, _ -> "tv_video" }) { index, item ->
                 val requester = requesters.getValue(item.tvId())
                 val cardSupportingContent: (@Composable () -> Unit)? = if (supportingContent != null) {
                     { supportingContent(item) }

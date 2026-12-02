@@ -20,9 +20,17 @@ internal fun resolveOfflineRequestedOrientationMode(
     isPhonePlayerOrientation: Boolean = true,
     fullscreenMode: FullscreenMode = FullscreenMode.AUTO,
     isVerticalVideo: Boolean = false,
+    isInMultiWindowMode: Boolean = false,
 ): OfflineRequestedOrientationMode = when {
-    usesInWindowFullscreen || !isPhonePlayerOrientation ->
-        OfflineRequestedOrientationMode.Unspecified
+    usesInWindowFullscreen -> OfflineRequestedOrientationMode.Unspecified
+    !isPhonePlayerOrientation -> when {
+        isInMultiWindowMode || !isFullscreen -> OfflineRequestedOrientationMode.Unspecified
+        else -> when (resolvePhoneFullscreenEnterOrientation(fullscreenMode, isVerticalVideo = false)) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT -> OfflineRequestedOrientationMode.Portrait
+            null -> OfflineRequestedOrientationMode.KeepCurrent
+            else -> OfflineRequestedOrientationMode.SensorLandscape
+        }
+    }
     !isFullscreen -> OfflineRequestedOrientationMode.Portrait
     else -> when (resolvePhoneFullscreenEnterOrientation(fullscreenMode, isVerticalVideo)) {
         ActivityInfo.SCREEN_ORIENTATION_PORTRAIT -> OfflineRequestedOrientationMode.Portrait
@@ -36,12 +44,14 @@ internal fun resolveOfflineRequestedOrientationMode(
     displayContext: AppDisplayContext,
     fullscreenMode: FullscreenMode,
     isVerticalVideo: Boolean,
+    isInMultiWindowMode: Boolean = displayContext.isInMultiWindowMode,
 ): OfflineRequestedOrientationMode = resolveOfflineRequestedOrientationMode(
     isFullscreen = isFullscreen,
     usesInWindowFullscreen = displayContext.usesInWindowFullscreen,
     isPhonePlayerOrientation = shouldUsePhonePlayerOrientation(displayContext),
     fullscreenMode = fullscreenMode,
     isVerticalVideo = isVerticalVideo,
+    isInMultiWindowMode = isInMultiWindowMode,
 )
 
 internal fun shouldResumePlaybackAfterOfflineSeek(

@@ -96,7 +96,7 @@ internal fun TvFollowingList(catalog: TvCatalogState, requester: FocusRequester,
     val scroll = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = entry)
     LaunchedEffect(requester, interactive) { if (interactive) requester.requestFocus() }
     LazyColumn(modifier, state = scroll, verticalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(8.dp)) {
-        itemsIndexed(catalog.users, key = { _, user -> user.mid }) { index, user ->
+        itemsIndexed(catalog.users, key = { _, user -> user.mid }, contentType = { _, _ -> "tv_creator" }) { index, user ->
             TvAppButton({ onOpen(user) }, Modifier.fillMaxWidth()
                 .then(if (index == entry) Modifier.focusRequester(requester) else Modifier)
                 .focusProperties { left = navigationFocus }

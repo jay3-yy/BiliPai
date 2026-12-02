@@ -53,12 +53,11 @@ import kotlin.math.roundToInt
  */
 private const val FRAME_INTERVAL_MS = 32L
 
-/** Per-worker scratch storage for the tiny CPU renderer. The renderer runs on Dispatchers.Default,
- * so thread-local buffers avoid reallocating two pixel arrays and three Matrix/Paint helpers on
- * every 24 fps frame without sharing mutable Android graphics objects across workers. */
+/** Reuse the pixel buffers and transform matrix between renders on the same worker. */
 private class AppleFlowBlurScratch {
     var pixels = IntArray(0)
     var temp = IntArray(0)
+    val matrix = Matrix()
 
     fun ensure(size: Int) {
         if (pixels.size < size) pixels = IntArray(size)
@@ -155,8 +154,10 @@ internal fun AppleCoverFlowBackground(
         if (cover == null || w <= 0 || h <= 0) {
             return@LaunchedEffect
         }
+        var lastFrameTimeMs: Long? = null
         suspend fun renderCurrentPhaseFrame() {
             val frameTimeMs = (scaledAppleFlowTimeMs(phaseClock[0], speed) / FRAME_INTERVAL_MS) * FRAME_INTERVAL_MS
+            if (frameTimeMs == lastFrameTimeMs) return
             val next = withContext(Dispatchers.Default) {
                 createAppleFlowFrameBitmap(
                     cover, w, h, frameTimeMs, densityDpi, normalizedBlur, washPrimary, washSecondary
@@ -168,6 +169,7 @@ internal fun AppleCoverFlowBackground(
                 renderedSource = cover
             }
             frameBitmap = next
+            lastFrameTimeMs = frameTimeMs
         }
 
         renderCurrentPhaseFrame()
@@ -291,7 +293,8 @@ internal fun createAppleFlowFrameBitmap(
     val centerY = h / 2f
 
     val paint = appleFlowPaint.get()!!
-    val matrix = Matrix()
+    val scratch = appleFlowBlurScratch.get()!!
+    val matrix = scratch.matrix
 
     val rot = (timeMs % 70_000L) / 70_000f * 360f
     drawFlowLayer(
@@ -314,20 +317,19 @@ internal fun createAppleFlowFrameBitmap(
     canvas.drawColor(washSecondaryArgb)
 
     val blurRadius = (((blur.coerceIn(30f, 100f) - 30f) / 70f) * 17f + 8f).roundToInt().coerceIn(8, 25)
-    val blurred = blurBitmapFast(frame, blurRadius)
+    blurBitmapInPlace(frame, blurRadius, scratch)
 
     // Center-crop the 1.3x overscan.
-    val cropW = (blurred.width / 1.3f).roundToInt().coerceIn(1, blurred.width)
-    val cropH = (blurred.height / 1.3f).roundToInt().coerceIn(1, blurred.height)
+    val cropW = (w / 1.3f).roundToInt().coerceIn(1, w)
+    val cropH = (h / 1.3f).roundToInt().coerceIn(1, h)
     val result = Bitmap.createBitmap(
-        blurred,
-        ((blurred.width - cropW) / 2).coerceAtLeast(0),
-        ((blurred.height - cropH) / 2).coerceAtLeast(0),
+        frame,
+        (w - cropW) / 2,
+        (h - cropH) / 2,
         cropW,
         cropH
     )
-    if (result !== blurred) blurred.recycle()
-    if (frame !== blurred && frame !== result) frame.recycle()
+    if (result !== frame) frame.recycle()
     return result
 }
 
@@ -363,14 +365,12 @@ private fun drawFlowLayer(
 }
 
 /** Pure-CPU two-pass box blur over a small pixel array; cheap because the input frame is tiny. */
-private fun blurBitmapFast(bitmap: Bitmap, radius: Int): Bitmap {
-    if (radius <= 0) return bitmap
-    val r = radius.coerceIn(1, 25)
+private fun blurBitmapInPlace(bitmap: Bitmap, radius: Int, scratch: AppleFlowBlurScratch) {
+    val r = radius
     val width = bitmap.width
     val height = bitmap.height
-    if (width <= 1 || height <= 1) return bitmap
+    if (width <= 1 || height <= 1) return
 
-    val scratch = appleFlowBlurScratch.get()!!
     val pixelCount = width * height
     scratch.ensure(pixelCount)
     val pixels = scratch.pixels
@@ -425,9 +425,7 @@ private fun blurBitmapFast(bitmap: Bitmap, radius: Int): Bitmap {
         }
     }
 
-    val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    result.setPixels(pixels, 0, width, 0, 0, width, height)
-    return result
+    bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
 }
 
 private fun blendColors(a: Color, b: Color, t: Float): Color {

@@ -70,7 +70,7 @@ private fun MusicDetailContent(
     val homeSettings by androidx.compose.runtime.remember(context) {
         SettingsManager.getHomeSettings(context)
     }.collectAsStateWithLifecycle(
-        initialValue = HomeSettings(),
+        initialValue = SettingsManager.getInitialHomeSettings(),
         context = kotlin.coroutines.EmptyCoroutineContext
     )
     val title = state.songInfo?.title ?: state.musicTitle ?: "未知歌曲"

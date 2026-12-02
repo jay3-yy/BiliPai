@@ -112,6 +112,13 @@ object SponsorBlockRepository {
     private const val SEGMENT_CACHE_LIMIT = 64
     private const val SEGMENT_CACHE_TTL_MS = 5 * 60 * 1000L
     private const val EMPTY_SEGMENT_CACHE_TTL_MS = 30 * 1000L
+
+    fun clearCache() {
+        synchronized(segmentCache) {
+            segmentCacheGeneration++
+            segmentCache.clear()
+        }
+    }
     
     private val client = buildSponsorBlockHttpClient(NetworkModule.okHttpClient)
     

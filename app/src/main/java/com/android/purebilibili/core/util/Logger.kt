@@ -684,152 +684,245 @@ object LogCollector {
      * - 其他敏感参数
      */
     internal fun sanitizeMessage(message: String): String {
+        if (message.isEmpty()) return message
+
+        var hasEquals = false
+        var hasColon = false
+        var hasQuote = false
+        var hasAt = false
+        var hasDot = false
+        var hasSlash = false
+        var hasDash = false
+        var hasDigit = false
+        var hexColonRun = 0
+        var maxHexColonRun = 0
+        for (i in 0 until message.length) {
+            val c = message[i]
+            when (c) {
+                '=' -> hasEquals = true
+                ':' -> hasColon = true
+                '"' -> hasQuote = true
+                '@' -> hasAt = true
+                '.' -> hasDot = true
+                '/' -> hasSlash = true
+                '-' -> hasDash = true
+            }
+            val isDigit = c in '0'..'9'
+            if (isDigit) hasDigit = true
+            if (isDigit || c in 'a'..'f' || c in 'A'..'F' || c == ':') {
+                hexColonRun++
+                if (hexColonRun > maxHexColonRun) maxHexColonRun = hexColonRun
+            } else {
+                hexColonRun = 0
+            }
+        }
+
+        val hasKeySep = hasEquals || hasColon
+        val hasJsonKv = hasQuote && hasColon
         var sanitized = message
-        
-        // ========== Cookie 脱敏 ==========
-        sanitized = sanitized.replace(LogRedactionPatterns.sessionCookie, "SESSDATA=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.csrfCookie, "bili_jct=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.userCookie, "DedeUserID=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.userCookieChecksum, "DedeUserID__ckMd5=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.sidCookie, "sid=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.buvid3Cookie, "buvid3=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.buvid4Cookie, "buvid4=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.nutCookie, "b_nut=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.uuidCookie, "_uuid=***")
-        
-        // ========== Token / Key 脱敏 ==========
-        sanitized = sanitized.replace(LogRedactionPatterns.accessToken, "access_token=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.refreshToken, "refresh_token=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.accessKey, "access_key=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.appKey, "appkey=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.signature, "sign=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.csrf, "csrf=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonToken, "\"token\":\"***\"")
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonCsrf, "\"csrf\":\"***\"")
-        sanitized = sanitized.replace(
-            LogRedactionPatterns.authorization,
-            "Authorization: ***"
-        )
-        sanitized = sanitized.replace(LogRedactionPatterns.bearer, "Bearer ***")
-        sanitized = sanitized.replace(
-            LogRedactionPatterns.cookieHeader,
-            "$1: ***"
-        )
-        sanitized = sanitized.replace(
-            LogRedactionPatterns.password,
-            "$1=***"
-        )
-        
+
+        // ========== Cookie & Token/Key 脱敏 ==========
+        if (hasEquals) {
+            sanitized = sanitized.replace(LogRedactionPatterns.sessionCookie, "SESSDATA=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.csrfCookie, "bili_jct=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.userCookie, "DedeUserID=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.userCookieChecksum, "DedeUserID__ckMd5=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.sidCookie, "sid=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.buvid3Cookie, "buvid3=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.buvid4Cookie, "buvid4=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.nutCookie, "b_nut=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.uuidCookie, "_uuid=***")
+
+            sanitized = sanitized.replace(LogRedactionPatterns.accessToken, "access_token=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.refreshToken, "refresh_token=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.accessKey, "access_key=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.appKey, "appkey=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.signature, "sign=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.csrf, "csrf=***")
+        }
+        if (hasJsonKv) {
+            sanitized = sanitized.replace(LogRedactionPatterns.jsonToken, "\"token\":\"***\"")
+            sanitized = sanitized.replace(LogRedactionPatterns.jsonCsrf, "\"csrf\":\"***\"")
+        }
+        if (hasKeySep) {
+            sanitized = sanitized.replace(
+                LogRedactionPatterns.authorization,
+                "Authorization: ***"
+            )
+        }
+        if (sanitized.length >= 8 && sanitized.contains("Bearer")) {
+            sanitized = sanitized.replace(LogRedactionPatterns.bearer, "Bearer ***")
+        }
+        if (hasKeySep) {
+            sanitized = sanitized.replace(
+                LogRedactionPatterns.cookieHeader,
+                "$1: ***"
+            )
+            sanitized = sanitized.replace(
+                LogRedactionPatterns.password,
+                "$1=***"
+            )
+        }
+
         // ========== 用户 ID 脱敏 ==========
-        // Bilibili mid/uid (通常为 6-11 位数字，在特定上下文中)
-        sanitized = sanitized.replace(LogRedactionPatterns.userMid, "mid=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonMid, "\"mid\":***")
-        sanitized = sanitized.replace(LogRedactionPatterns.userUid, "uid=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonUid, "\"uid\":***")
-        sanitized = sanitized.replace(LogRedactionPatterns.visitorMid, "vmid=***")
-        
-        // ========== 手机号脱敏 (11位中国手机号) ==========
-        sanitized = sanitized.replace(LogRedactionPatterns.phone, "1**********")
-        
+        if (hasDigit) {
+            if (hasKeySep) {
+                sanitized = sanitized.replace(LogRedactionPatterns.userMid, "mid=***")
+            }
+            if (hasJsonKv) {
+                sanitized = sanitized.replace(LogRedactionPatterns.jsonMid, "\"mid\":***")
+            }
+            if (hasKeySep) {
+                sanitized = sanitized.replace(LogRedactionPatterns.userUid, "uid=***")
+            }
+            if (hasJsonKv) {
+                sanitized = sanitized.replace(LogRedactionPatterns.jsonUid, "\"uid\":***")
+            }
+            if (hasKeySep) {
+                sanitized = sanitized.replace(LogRedactionPatterns.visitorMid, "vmid=***")
+            }
+            // ========== 手机号脱敏 (11位中国手机号) ==========
+            if (sanitized.length >= 11 && sanitized.indexOf('1') >= 0) {
+                sanitized = sanitized.replace(LogRedactionPatterns.phone, "1**********")
+            }
+        }
+
         // ========== 邮箱脱敏 ==========
-        sanitized = sanitized.replace(LogRedactionPatterns.email) {
-            val email = it.value
-            val atIndex = email.indexOf('@')
-            if (atIndex > 2) {
-                email.substring(0, 2) + "***" + email.substring(atIndex)
-            } else {
-                "***" + email.substring(atIndex)
+        if (hasAt && hasDot) {
+            sanitized = sanitized.replace(LogRedactionPatterns.email) {
+                val email = it.value
+                val atIndex = email.indexOf('@')
+                if (atIndex > 2) {
+                    email.substring(0, 2) + "***" + email.substring(atIndex)
+                } else {
+                    "***" + email.substring(atIndex)
+                }
             }
         }
-        
+
         // ========== IP 地址脱敏 ==========
-        // IPv4
-        sanitized = sanitized.replace(LogRedactionPatterns.ipv4) {
-            val parts = it.value.split(".")
-            if (parts.size == 4 && parts.all { p -> p.toIntOrNull() in 0..255 }) {
-                "${parts[0]}.***.***.*"
-            } else {
-                it.value
+        if (hasDot && hasDigit) {
+            sanitized = sanitized.replace(LogRedactionPatterns.ipv4) {
+                val parts = it.value.split(".")
+                if (parts.size == 4 && parts.all { p -> p.toIntOrNull() in 0..255 }) {
+                    "${parts[0]}.***.***.*"
+                } else {
+                    it.value
+                }
             }
         }
-        // IPv6 (简化处理)
-        sanitized = sanitized.replace(LogRedactionPatterns.ipv6, "***:***:***")
-        
+        if (maxHexColonRun >= 15) {
+            sanitized = sanitized.replace(LogRedactionPatterns.ipv6, "***:***:***")
+        }
+
         // ========== MAC 地址脱敏 ==========
-        sanitized = sanitized.replace(LogRedactionPatterns.mac, "**:**:**:**:**:**")
-        
+        if ((hasColon || hasDash) && sanitized.length >= 17) {
+            sanitized = sanitized.replace(LogRedactionPatterns.mac, "**:**:**:**:**:**")
+        }
+
         // ========== 文件路径脱敏 (隐藏用户名) ==========
-        // Android 路径
-        sanitized = sanitized.replace(LogRedactionPatterns.androidDataPath, "/data/user/0/***/")
-        sanitized = sanitized.replace(LogRedactionPatterns.androidStoragePath, "/storage/emulated/0/")
-        // 通用 home 目录
-        sanitized = sanitized.replace(LogRedactionPatterns.linuxHomePath, "/home/***/")
-        sanitized = sanitized.replace(LogRedactionPatterns.macHomePath, "/Users/***/")
-        
+        if (hasSlash) {
+            sanitized = sanitized.replace(LogRedactionPatterns.androidDataPath, "/data/user/0/***/")
+            sanitized = sanitized.replace(LogRedactionPatterns.androidStoragePath, "/storage/emulated/0/")
+            sanitized = sanitized.replace(LogRedactionPatterns.linuxHomePath, "/home/***/")
+            sanitized = sanitized.replace(LogRedactionPatterns.macHomePath, "/Users/***/")
+        }
+
         // ========== 设备标识脱敏 ==========
-        sanitized = sanitized.replace(LogRedactionPatterns.deviceId, "device_id=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonDeviceId, "\"device_id\":\"***\"")
-        sanitized = sanitized.replace(LogRedactionPatterns.androidId, "android_id=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.imei, "imei=***")
-        
+        if (hasEquals) {
+            sanitized = sanitized.replace(LogRedactionPatterns.deviceId, "device_id=***")
+        }
+        if (hasJsonKv) {
+            sanitized = sanitized.replace(LogRedactionPatterns.jsonDeviceId, "\"device_id\":\"***\"")
+        }
+        if (hasEquals) {
+            sanitized = sanitized.replace(LogRedactionPatterns.androidId, "android_id=***")
+            sanitized = sanitized.replace(LogRedactionPatterns.imei, "imei=***")
+        }
+
         // ========== 敏感 JSON 字段脱敏 ==========
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonFace, "\"face\":\"***\"")
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonPhone, "\"tel\":\"***\"")
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonName) {
-            // 保留名字首字符
-            val name = it.value
-            val start = name.indexOf(":\"") + 2
-            val end = name.lastIndexOf("\"")
-            if (end > start + 1) {
-                "\"name\":\"${name[start]}***\""
-            } else {
-                it.value
+        if (hasJsonKv) {
+            sanitized = sanitized.replace(LogRedactionPatterns.jsonFace, "\"face\":\"***\"")
+            sanitized = sanitized.replace(LogRedactionPatterns.jsonPhone, "\"tel\":\"***\"")
+            sanitized = sanitized.replace(LogRedactionPatterns.jsonName) {
+                // 保留名字首字符
+                val name = it.value
+                val start = name.indexOf(":\"") + 2
+                val end = name.lastIndexOf("\"")
+                if (end > start + 1) {
+                    "\"name\":\"${name[start]}***\""
+                } else {
+                    it.value
+                }
             }
         }
-        
+
         // ========== 🎬 视频内容脱敏（保护用户观看记录隐私） ==========
-        // 视频 BVID
-        sanitized = sanitized.replace(LogRedactionPatterns.bvid, "BV***")
-        // 视频 AID/AV 号
-        sanitized = sanitized.replace(LogRedactionPatterns.avid, "av***")
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonAid, "\"aid\":***")
-        // CID
-        sanitized = sanitized.replace(LogRedactionPatterns.cid, "cid=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonCid, "\"cid\":***")
-        // 直播房间号
-        sanitized = sanitized.replace(LogRedactionPatterns.roomId, "room_id=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.camelRoomId, "roomId=***")
-        // Season ID (番剧)
-        sanitized = sanitized.replace(LogRedactionPatterns.seasonId, "season_id=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.episodeId, "ep_id=***")
-        
+        if (sanitized.length >= 12 && sanitized.contains("BV")) {
+            sanitized = sanitized.replace(LogRedactionPatterns.bvid, "BV***")
+        }
+        if (hasDigit) {
+            if (sanitized.length >= 6 && sanitized.contains("av", ignoreCase = true)) {
+                sanitized = sanitized.replace(LogRedactionPatterns.avid, "av***")
+            }
+            if (hasJsonKv) {
+                sanitized = sanitized.replace(LogRedactionPatterns.jsonAid, "\"aid\":***")
+            }
+            if (hasKeySep) {
+                sanitized = sanitized.replace(LogRedactionPatterns.cid, "cid=***")
+            }
+            if (hasJsonKv) {
+                sanitized = sanitized.replace(LogRedactionPatterns.jsonCid, "\"cid\":***")
+            }
+            if (hasKeySep) {
+                sanitized = sanitized.replace(LogRedactionPatterns.roomId, "room_id=***")
+                sanitized = sanitized.replace(LogRedactionPatterns.camelRoomId, "roomId=***")
+                sanitized = sanitized.replace(LogRedactionPatterns.seasonId, "season_id=***")
+                sanitized = sanitized.replace(LogRedactionPatterns.episodeId, "ep_id=***")
+            }
+        }
+
         // ========== 🔍 搜索关键词脱敏 ==========
-        sanitized = sanitized.replace(LogRedactionPatterns.keyword, "keyword=***")
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonKeyword, "\"keyword\":\"***\"")
-        sanitized = sanitized.replace(LogRedactionPatterns.searchText, "Search: ***")
+        if (hasEquals) {
+            sanitized = sanitized.replace(LogRedactionPatterns.keyword, "keyword=***")
+        }
+        if (hasJsonKv) {
+            sanitized = sanitized.replace(LogRedactionPatterns.jsonKeyword, "\"keyword\":\"***\"")
+        }
+        if (hasColon) {
+            sanitized = sanitized.replace(LogRedactionPatterns.searchText, "Search: ***")
+        }
 
         // 私信、评论草稿等用户输入内容不进入诊断日志。
-        sanitized = sanitized.replace(
-            LogRedactionPatterns.inputText,
-            "$1=***"
-        )
-        sanitized = sanitized.replace(
-            LogRedactionPatterns.jsonInputText,
-            "\"$1\":\"***\""
-        )
-        
+        if (hasKeySep) {
+            sanitized = sanitized.replace(
+                LogRedactionPatterns.inputText,
+                "$1=***"
+            )
+        }
+        if (hasJsonKv) {
+            sanitized = sanitized.replace(
+                LogRedactionPatterns.jsonInputText,
+                "\"$1\":\"***\""
+            )
+        }
+
         // ========== 📝 视频标题脱敏（仅保留前两个字符） ==========
-        sanitized = sanitized.replace(LogRedactionPatterns.videoTitle) {
-            val title = it.value.substringAfter("=")
-            "video_title=${title.take(2)}***"
+        if (hasEquals) {
+            sanitized = sanitized.replace(LogRedactionPatterns.videoTitle) {
+                val title = it.value.substringAfter("=")
+                "video_title=${title.take(2)}***"
+            }
         }
-        sanitized = sanitized.replace(LogRedactionPatterns.jsonTitle) {
-            val content = it.value
-            val titleStart = content.indexOf(":\"") + 2
-            val title = content.substring(titleStart, content.length - 1)
-            "\"title\":\"${title.take(2)}***\""
+        if (hasJsonKv) {
+            sanitized = sanitized.replace(LogRedactionPatterns.jsonTitle) {
+                val content = it.value
+                val titleStart = content.indexOf(":\"") + 2
+                val title = content.substring(titleStart, content.length - 1)
+                "\"title\":\"${title.take(2)}***\""
+            }
         }
-        
+
         return sanitized
     }
     

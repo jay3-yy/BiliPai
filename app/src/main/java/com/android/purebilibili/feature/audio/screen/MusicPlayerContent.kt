@@ -27,6 +27,9 @@ import coil3.request.allowHardware
 import android.os.Build
 import androidx.media3.common.Player
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateBounds
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
@@ -35,6 +38,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
@@ -101,6 +105,10 @@ import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
+import com.android.purebilibili.core.ui.motion.softLandingSpring
+import com.android.purebilibili.core.ui.foldable.FoldableHingePaneSide
+import com.android.purebilibili.core.ui.foldable.foldableHingePaneParallax
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.android.purebilibili.core.theme.LocalAppUiStyle
@@ -407,7 +415,11 @@ internal val MusicArtworkScrimColors = listOf(
 private val LocalMusicPlaybackPositionState =
     staticCompositionLocalOf<androidx.compose.runtime.State<Long>?> { null }
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalSharedTransitionApi::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
 @Composable
 internal fun MusicPlayerContent(
     sourceState: MusicPlayerUiState,
@@ -663,7 +675,7 @@ internal fun MusicPlayerContent(
     val musicBackdrop = musicBackdropSource.backdrop
     val homeSettings by remember(context) {
         SettingsManager.getHomeSettings(context)
-    }.collectAsStateWithLifecycle(initialValue = HomeSettings())
+    }.collectAsStateWithLifecycle(initialValue = SettingsManager.getInitialHomeSettings())
     val settingsScope = rememberCoroutineScope()
     val storedLyricsUiStyle by remember(context) { SettingsManager.getMusicLyricsUiStyle(context) }
         .collectAsStateWithLifecycle<SettingsManager.MusicLyricsUiStyle?>(initialValue = null)
@@ -873,7 +885,28 @@ internal fun MusicPlayerContent(
                 )
             }
         }
-        when (layout) {
+        val layoutEnterFloatSpec = AppMotionTokens.emphasizedSpec<Float>()
+        val layoutExitFloatSpec = AppMotionTokens.standardSpec<Float>()
+        AnimatedContent(
+            targetState = layout,
+            transitionSpec = {
+                if (!shouldAnimateMusicPlayerLayoutTransition(initialState, targetState, effectiveReduceMotion)) {
+                    EnterTransition.None togetherWith ExitTransition.None using SizeTransform(clip = false)
+                } else {
+                    val isExpanding = targetState == MusicPlayerLayout.EXPANDED_SPLIT ||
+                        targetState == MusicPlayerLayout.TABLETOP
+                    val enterScale = if (isExpanding) 0.96f else 1.03f
+                    (fadeIn(animationSpec = layoutEnterFloatSpec) +
+                        scaleIn(initialScale = enterScale, animationSpec = layoutEnterFloatSpec))
+                        .togetherWith(fadeOut(animationSpec = layoutExitFloatSpec))
+                        .using(SizeTransform(clip = false))
+                }
+            },
+            contentKey = { it },
+            label = "music_player_foldable_layout",
+            modifier = Modifier.fillMaxSize(),
+        ) { targetLayout ->
+        when (targetLayout) {
             MusicPlayerLayout.PIP_ARTWORK -> MusicArtwork(
                 coverUrl = state.coverUrl,
                 bitmap = artworkBitmap,
@@ -1008,7 +1041,7 @@ internal fun MusicPlayerContent(
                                 artworkSizeDp = resolveMusicArtworkSizeDp(
                                     availableWidthDp,
                                     availableHeightDp,
-                                    layout
+                                    targetLayout
                                 ),
                                 chromeSpec = chromeSpec,
                                 glassEnabled = glassEnabled,
@@ -1090,7 +1123,7 @@ internal fun MusicPlayerContent(
                                 artworkSizeDp = resolveMusicArtworkSizeDp(
                                     availableWidthDp,
                                     availableHeightDp,
-                                    layout
+                                    targetLayout
                                 ),
                                 chromeSpec = chromeSpec,
                                 glassEnabled = glassEnabled,
@@ -1374,39 +1407,47 @@ internal fun MusicPlayerContent(
             )
 
             MusicPlayerLayout.EXPANDED_SPLIT -> {
-                    val hasVerticalHinge =
-                        adaptiveInfo.foldingFeature.hasObstructingHinge &&
-                            adaptiveInfo.foldingFeature.hingeOrientation == AppHingeOrientation.Vertical &&
-                            hingeStartDp != null &&
-                            hingeEndDp != null
-                    val primaryPaneWeight = if (hasVerticalHinge) {
-                        (hingeStartDp!! - MUSIC_PLAYER_HINGE_CLEARANCE_DP)
-                            .coerceAtLeast(1)
-                            .toFloat()
+                    val splitMetrics = resolveMusicExpandedSplitMetrics(
+                        availableWidthDp = availableWidthDp,
+                        posture = adaptiveInfo.posture,
+                        hingeOrientation = adaptiveInfo.foldingFeature.hingeOrientation,
+                        hingeStartDp = hingeStartDp,
+                        hingeEndDp = hingeEndDp,
+                        hasObstructingHinge = adaptiveInfo.foldingFeature.hasObstructingHinge,
+                    )
+                    val primaryPaneWeight by animateFloatAsState(
+                        targetValue = splitMetrics.primaryPaneWeight,
+                        animationSpec = if (effectiveReduceMotion) snap() else softLandingSpring(),
+                        label = "music_split_primary_weight",
+                    )
+                    val secondaryPaneWeight by animateFloatAsState(
+                        targetValue = splitMetrics.secondaryPaneWeight,
+                        animationSpec = if (effectiveReduceMotion) snap() else softLandingSpring(),
+                        label = "music_split_secondary_weight",
+                    )
+                    val horizontalPadding by animateDpAsState(
+                        targetValue = splitMetrics.horizontalPaddingDp.dp,
+                        animationSpec = if (effectiveReduceMotion) snap() else softLandingSpring(),
+                        label = "music_split_horizontal_padding",
+                    )
+                    val gutter by animateDpAsState(
+                        targetValue = splitMetrics.gutterDp.dp,
+                        animationSpec = if (effectiveReduceMotion) snap() else softLandingSpring(),
+                        label = "music_split_gutter",
+                    )
+                    val maximumContentWidth by animateDpAsState(
+                        targetValue = splitMetrics.maxContentWidthDp.dp,
+                        animationSpec = if (effectiveReduceMotion) snap() else softLandingSpring(),
+                        label = "music_split_max_width",
+                    )
+                    LookaheadScope {
+                    val paneBoundsModifier: Modifier = if (effectiveReduceMotion) {
+                        Modifier
                     } else {
-                        1f
-                    }
-                    val secondaryPaneWeight = if (hasVerticalHinge) {
-                        (availableWidthDp - hingeEndDp!! - MUSIC_PLAYER_HINGE_CLEARANCE_DP)
-                            .coerceAtLeast(1)
-                            .toFloat()
-                    } else {
-                        1.15f
-                    }
-                    val horizontalPadding = if (hasVerticalHinge) {
-                        0.dp
-                    } else {
-                        resolveLargeScreenHorizontalPaddingDp(availableWidthDp).dp
-                    }
-                    val gutter = if (hasVerticalHinge) {
-                        (hingeEndDp!! - hingeStartDp!! + MUSIC_PLAYER_HINGE_CLEARANCE_DP * 2).dp
-                    } else {
-                        resolveLargeScreenGutterDp(availableWidthDp).dp
-                    }
-                    val maximumContentWidth = if (hasVerticalHinge) {
-                        availableWidthDp.dp
-                    } else {
-                        LARGE_SCREEN_MAX_CONTENT_WIDTH_DP.dp
+                        Modifier.animateBounds(
+                            lookaheadScope = this@LookaheadScope,
+                            boundsTransform = { _, _ -> softLandingSpring() },
+                        )
                     }
                     Box(
                         modifier = Modifier
@@ -1415,12 +1456,22 @@ internal fun MusicPlayerContent(
                             .navigationBarsPadding(),
                         contentAlignment = Alignment.Center
                     ) {
+                        val safeHorizontalPadding = horizontalPadding.coerceAtLeast(0.dp)
+                        val safeGutter = gutter.coerceAtLeast(0.dp)
+                        val safeMaxContentWidth = maximumContentWidth.coerceAtLeast(1.dp)
+                        val safePrimaryWeight = primaryPaneWeight.coerceAtLeast(0.1f)
+                        val safeSecondaryWeight = secondaryPaneWeight.coerceAtLeast(0.1f)
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .widthIn(max = maximumContentWidth)
-                                .padding(top = 12.dp, start = horizontalPadding, end = horizontalPadding, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(gutter)
+                                .widthIn(max = safeMaxContentWidth)
+                                .padding(
+                                    top = 12.dp,
+                                    start = safeHorizontalPadding,
+                                    end = safeHorizontalPadding,
+                                    bottom = 12.dp,
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(safeGutter)
                         ) {
                             PlayerPage(
                                 liquidGlassTuning = liquidGlassTuning,
@@ -1429,7 +1480,7 @@ internal fun MusicPlayerContent(
                                 artworkSizeDp = resolveMusicArtworkSizeDp(
                                     availableWidthDp,
                                     availableHeightDp,
-                                    layout
+                                    targetLayout
                                 ),
                                 chromeSpec = chromeSpec,
                                 glassEnabled = glassEnabled,
@@ -1473,9 +1524,26 @@ internal fun MusicPlayerContent(
                                 isHeadphoneAudioOutput = audioOutputDevice.isHeadphoneLike,
                                 onAudioOutputBadgeClick = { showAudioBluetoothDialog = true },
                                 onSpeedClick = onSpeedClick,
-                                modifier = Modifier.weight(primaryPaneWeight)
+                                modifier = Modifier
+                                    .weight(safePrimaryWeight)
+                                    .then(paneBoundsModifier)
+                                    .foldableHingePaneParallax(
+                                        side = FoldableHingePaneSide.Start,
+                                        enabled = !effectiveReduceMotion,
+                                        hingeOrientation = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.foldingFeature.hingeOrientation,
+                                    )
                             )
-                            Box(modifier = Modifier.weight(secondaryPaneWeight).fillMaxHeight()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(safeSecondaryWeight)
+                                    .fillMaxHeight()
+                                    .then(paneBoundsModifier)
+                                    .foldableHingePaneParallax(
+                                        side = FoldableHingePaneSide.End,
+                                        enabled = !effectiveReduceMotion,
+                                        hingeOrientation = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.foldingFeature.hingeOrientation,
+                                    )
+                            ) {
                                 Crossfade(
                                     targetState = expandedRightPaneTab,
                                     label = "expanded_right_pane"
@@ -1502,7 +1570,7 @@ internal fun MusicPlayerContent(
                                                 controlsVisible = lyricsControlsVisible,
                                                 onControlsVisibleChange = { lyricsControlsVisible = it },
                                                 showBottomControls = false,
-                                                playerLayout = layout,
+                                                playerLayout = targetLayout,
                                                 lyricsUiStyle = lyricsUiStyle,
                                                 showTranslations = lyricsShowTranslations,
                                                 onToggleTranslations = { toggleLyricsTranslations() },
@@ -1536,7 +1604,9 @@ internal fun MusicPlayerContent(
                             }
                         }
                     }
+                    }
             }
+        }
         }
         }
 
@@ -2570,11 +2640,13 @@ private fun ImmersiveBottomQueueShelf(
                                             )
                                         }
                                     }
-                                    MusicQueueActionButton(
-                                        item = queue[index], queue = queue, currentIndex = currentIndex,
-                                        onMove = onQueueMove, onPlayNext = onQueuePlayNext, onRemove = onQueueRemove,
-                                        glassEnabled = glassEnabled, showMoveActions = true,
-                                    )
+                                    if (!queue[index].isSubItem) {
+                                        MusicQueueActionButton(
+                                            item = queue[index], queue = queue, currentIndex = currentIndex,
+                                            onMove = onQueueMove, onPlayNext = onQueuePlayNext, onRemove = onQueueRemove,
+                                            glassEnabled = glassEnabled, showMoveActions = true,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2616,27 +2688,56 @@ private fun ImmersiveBottomQueueShelf(
                                 .appActionClickable {
                                     onQueueItemSelected(index)
                                 }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(
+                                    start = if (item.isSubItem) 34.dp else 16.dp,
+                                    end = 16.dp,
+                                    top = if (item.isSubItem) 8.dp else 10.dp,
+                                    bottom = if (item.isSubItem) 8.dp else 10.dp,
+                                ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AsyncImage(
                                 model = sizedCoverUrl,
                                 contentDescription = null,
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(if (item.isSubItem) 38.dp else 48.dp)
                                     .clip(RoundedCornerShape(8.dp)),
                                 contentScale = ContentScale.Crop
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                AppText(
-                                    text = item.title,
-                                    color = if (index == currentIndex) MusicAccentColor else MusicContentColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Normal,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    item.badgeText?.let { badge ->
+                                        AppSurface(
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = if (index == currentIndex) {
+                                                MusicAccentColor.copy(alpha = 0.22f)
+                                            } else {
+                                                MusicContentColor.copy(alpha = 0.12f)
+                                            },
+                                        ) {
+                                            AppText(
+                                                text = badge,
+                                                color = if (index == currentIndex) MusicAccentColor else MusicContentColor.copy(alpha = 0.85f),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                    }
+                                    AppText(
+                                        text = item.title,
+                                        color = if (index == currentIndex) MusicAccentColor else MusicContentColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Normal,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                }
                                 Spacer(Modifier.height(2.dp))
                                 AppText(
                                     text = item.artist,
@@ -2653,7 +2754,7 @@ private fun ImmersiveBottomQueueShelf(
                                     tint = MusicAccentColor,
                                     modifier = Modifier.size(20.dp)
                                 )
-                            } else if (onQueuePlayNext != null && onQueueRemove != null) {
+                            } else if (!item.isSubItem && onQueuePlayNext != null && onQueueRemove != null) {
                                 MusicQueueActionButton(
                                     item = item, queue = queue, currentIndex = currentIndex,
                                     onMove = onQueueMove, onPlayNext = onQueuePlayNext, onRemove = onQueueRemove,
@@ -5616,6 +5717,7 @@ private fun MusicDockPagePill(
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun TabletopPlayerLayout(
     coverStyle: MusicCoverStyle,
@@ -5668,12 +5770,45 @@ private fun TabletopPlayerLayout(
             hingeStartDp = hingeStartDp?.minus(topChromeOffsetDp),
             hingeEndDp = hingeEndDp?.minus(topChromeOffsetDp),
         )
+        val upperHeight by animateDpAsState(
+            targetValue = paneSizes.upperHeightDp.dp,
+            animationSpec = if (reduceMotion) snap() else softLandingSpring(),
+            label = "music_tabletop_upper_height",
+        )
+        val hingeGap by animateDpAsState(
+            targetValue = paneSizes.hingeGapDp.dp,
+            animationSpec = if (reduceMotion) snap() else softLandingSpring(),
+            label = "music_tabletop_hinge_gap",
+        )
+        val lowerHeight by animateDpAsState(
+            targetValue = paneSizes.lowerHeightDp.dp,
+            animationSpec = if (reduceMotion) snap() else softLandingSpring(),
+            label = "music_tabletop_lower_height",
+        )
+        LookaheadScope {
+        val tabletopPaneBoundsModifier: Modifier = if (reduceMotion) {
+            Modifier
+        } else {
+            Modifier.animateBounds(
+                lookaheadScope = this@LookaheadScope,
+                boundsTransform = { _, _ -> softLandingSpring() },
+            )
+        }
+        val safeUpperHeight = upperHeight.coerceAtLeast(0.dp)
+        val safeHingeGap = hingeGap.coerceAtLeast(0.dp)
+        val safeLowerHeight = lowerHeight.coerceAtLeast(0.dp)
         Column(modifier = Modifier.fillMaxSize()) {
         // 上半部分（观赏区）：左侧封面 + 右侧滚动歌词
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(paneSizes.upperHeightDp.dp)
+                .height(safeUpperHeight)
+                .then(tabletopPaneBoundsModifier)
+                .foldableHingePaneParallax(
+                    side = FoldableHingePaneSide.Top,
+                    enabled = !reduceMotion,
+                    hingeOrientation = com.android.purebilibili.core.util.AppHingeOrientation.Horizontal,
+                )
                 .padding(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -5690,6 +5825,11 @@ private fun TabletopPlayerLayout(
                     (paneSizes.upperHeightDp - 24).coerceAtLeast(0),
                     340
                 ).coerceAtLeast(0)
+                val animatedArtworkWidth by animateDpAsState(
+                    targetValue = artworkSize.dp,
+                    animationSpec = if (reduceMotion) snap() else softLandingSpring(),
+                    label = "music_tabletop_artwork_width",
+                )
 
                 MusicArtwork(
                     coverUrl = state.coverUrl,
@@ -5702,7 +5842,7 @@ private fun TabletopPlayerLayout(
                     shape = CircleShape,
                     isDarkEnvironment = isDarkEnvironment,
                     onClick = onToggleCoverStyle,
-                    modifier = Modifier.width(artworkSize.dp)
+                    modifier = Modifier.width(animatedArtworkWidth.coerceAtLeast(0.dp))
                 )
             }
 
@@ -5741,15 +5881,21 @@ private fun TabletopPlayerLayout(
             }
         }
 
-        if (paneSizes.hingeGapDp > 0) {
-            Spacer(Modifier.height(paneSizes.hingeGapDp.dp))
+        if (safeHingeGap > 0.dp) {
+            Spacer(Modifier.height(safeHingeGap))
         }
 
         // 下半部分：同宽进度与控制区，下方展开唱片架。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(paneSizes.lowerHeightDp.dp),
+                .height(safeLowerHeight)
+                .then(tabletopPaneBoundsModifier)
+                .foldableHingePaneParallax(
+                    side = FoldableHingePaneSide.Bottom,
+                    enabled = !reduceMotion,
+                    hingeOrientation = com.android.purebilibili.core.util.AppHingeOrientation.Horizontal,
+                ),
             contentAlignment = Alignment.Center
         ) {
             val cardSizeDp = minOf(
@@ -5794,6 +5940,7 @@ private fun TabletopPlayerLayout(
                     .fillMaxSize()
                     .padding(bottom = 6.dp)
             )
+        }
         }
         }
     }
@@ -5960,27 +6107,56 @@ private fun ExpandedQueuePane(
                                     if (isPlayingItem) MusicAccentColor.copy(alpha = 0.16f) else Color.Transparent
                                 )
                                 .appActionClickable { onItemClick(index) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(
+                                    start = if (item.isSubItem) 32.dp else 14.dp,
+                                    end = 14.dp,
+                                    top = if (item.isSubItem) 8.dp else 10.dp,
+                                    bottom = if (item.isSubItem) 8.dp else 10.dp,
+                                ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AsyncImage(
                                 model = sizedCoverUrl,
                                 contentDescription = null,
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(if (item.isSubItem) 36.dp else 44.dp)
                                     .clip(RoundedCornerShape(8.dp)),
                                 contentScale = ContentScale.Crop
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                AppText(
-                                    text = item.title,
-                                    color = if (isPlayingItem) MusicAccentColor else MusicContentColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (isPlayingItem) FontWeight.Bold else FontWeight.Normal,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    item.badgeText?.let { badge ->
+                                        AppSurface(
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = if (isPlayingItem) {
+                                                MusicAccentColor.copy(alpha = 0.22f)
+                                            } else {
+                                                MusicContentColor.copy(alpha = 0.12f)
+                                            },
+                                        ) {
+                                            AppText(
+                                                text = badge,
+                                                color = if (isPlayingItem) MusicAccentColor else MusicContentColor.copy(alpha = 0.85f),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                    }
+                                    AppText(
+                                        text = item.title,
+                                        color = if (isPlayingItem) MusicAccentColor else MusicContentColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (isPlayingItem) FontWeight.Bold else FontWeight.Normal,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                }
                                 Spacer(Modifier.height(2.dp))
                                 AppText(
                                     text = item.artist.ifBlank { "未知艺术家" },

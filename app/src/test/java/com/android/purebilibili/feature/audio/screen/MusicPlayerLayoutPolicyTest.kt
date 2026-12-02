@@ -218,4 +218,76 @@ class MusicPlayerLayoutPolicyTest {
         assertEquals(24, resolveLargeScreenHorizontalPaddingDp(widthDp = 700))
         assertEquals(1200, LARGE_SCREEN_MAX_CONTENT_WIDTH_DP)
     }
+
+    @Test
+    fun `book posture aligns expanded split panes around non-obstructing vertical hinge`() {
+        val metrics = resolveMusicExpandedSplitMetrics(
+            availableWidthDp = 840,
+            posture = AppFoldPosture.Book,
+            hingeOrientation = AppHingeOrientation.Vertical,
+            hingeStartDp = 420,
+            hingeEndDp = 420,
+            hasObstructingHinge = false,
+        )
+        assertEquals(true, metrics.alignsToVerticalHinge)
+        assertEquals(404f, metrics.primaryPaneWeight)
+        assertEquals(404f, metrics.secondaryPaneWeight)
+        assertEquals(0, metrics.horizontalPaddingDp)
+        assertEquals(32, metrics.gutterDp)
+        assertEquals(840, metrics.maxContentWidthDp)
+    }
+
+    @Test
+    fun `flat unfolded layout uses balanced split weights instead of hinge alignment`() {
+        val metrics = resolveMusicExpandedSplitMetrics(
+            availableWidthDp = 840,
+            posture = AppFoldPosture.Flat,
+            hingeOrientation = AppHingeOrientation.Vertical,
+            hingeStartDp = 420,
+            hingeEndDp = 420,
+            hasObstructingHinge = false,
+        )
+        assertEquals(false, metrics.alignsToVerticalHinge)
+        assertEquals(1f, metrics.primaryPaneWeight)
+        assertEquals(1.15f, metrics.secondaryPaneWeight)
+        assertEquals(48, metrics.horizontalPaddingDp)
+        assertEquals(48, metrics.gutterDp)
+        assertEquals(1200, metrics.maxContentWidthDp)
+    }
+
+    @Test
+    fun `layout transition animation runs for fold posture changes but skips pip and reduce motion`() {
+        assertEquals(
+            true,
+            shouldAnimateMusicPlayerLayoutTransition(
+                from = MusicPlayerLayout.COMPACT_PAGER,
+                to = MusicPlayerLayout.EXPANDED_SPLIT,
+                reduceMotion = false,
+            )
+        )
+        assertEquals(
+            true,
+            shouldAnimateMusicPlayerLayoutTransition(
+                from = MusicPlayerLayout.EXPANDED_SPLIT,
+                to = MusicPlayerLayout.TABLETOP,
+                reduceMotion = false,
+            )
+        )
+        assertEquals(
+            false,
+            shouldAnimateMusicPlayerLayoutTransition(
+                from = MusicPlayerLayout.COMPACT_PAGER,
+                to = MusicPlayerLayout.EXPANDED_SPLIT,
+                reduceMotion = true,
+            )
+        )
+        assertEquals(
+            false,
+            shouldAnimateMusicPlayerLayoutTransition(
+                from = MusicPlayerLayout.EXPANDED_SPLIT,
+                to = MusicPlayerLayout.PIP_ARTWORK,
+                reduceMotion = false,
+            )
+        )
+    }
 }

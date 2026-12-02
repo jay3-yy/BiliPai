@@ -78,6 +78,12 @@ object DynamicRepository {
             detailSeeds[id]
         }
     }
+
+    fun clearDetailSeeds() {
+        synchronized(detailSeedsLock) {
+            detailSeeds.clear()
+        }
+    }
     
     /**
      * 获取动态列表
@@ -746,7 +752,15 @@ internal class DynamicFeedPaginationRegistry {
 }
 
 internal class DynamicUserPaginationRegistry {
-    private val stateByUser = mutableMapOf<Long, DynamicPaginationState>()
+    private val stateByUser = object : LinkedHashMap<Long, DynamicPaginationState>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, DynamicPaginationState>?): Boolean {
+            return size > MAX_TRACKED_USERS
+        }
+    }
+
+    private companion object {
+        const val MAX_TRACKED_USERS = 64
+    }
 
     fun reset(hostMid: Long) {
         stateByUser[hostMid] = DynamicPaginationState()

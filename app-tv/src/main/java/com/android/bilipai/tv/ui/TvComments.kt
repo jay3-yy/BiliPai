@@ -168,7 +168,7 @@ private fun TvCommentList(comments: TvCommentsState, model: TvAppViewModel, subC
     }
     LazyColumn(state = listState, modifier = modifier.testTag("tv-comments"),
         verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium)) {
-        itemsIndexed(comments.items, key = { _, reply -> reply.rpid }) { index, reply ->
+        itemsIndexed(comments.items, key = { _, reply -> reply.rpid }, contentType = { _, _ -> "tv_comment" }) { index, reply ->
             TvCommentRow(
                 reply = reply,
                 initialFocus = comments.focusedRpid == null && index == 0,
@@ -430,8 +430,8 @@ private fun TvSubRepliesDialog(
                 else -> {
                     LazyColumn(state = listState, modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
-                        item(key = "root") { TvCommentBody(sub.root) }
-                        itemsIndexed(sub.items, key = { _, reply -> reply.rpid }) { _, reply ->
+                        item(key = "root", contentType = "tv_reply_root") { TvCommentBody(sub.root) }
+                        itemsIndexed(sub.items, key = { _, reply -> reply.rpid }, contentType = { _, _ -> "tv_reply" }) { _, reply ->
                             TvCommentBody(reply, compact = true)
                         }
                         if (sub.error != null) {

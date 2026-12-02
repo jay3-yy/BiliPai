@@ -539,8 +539,16 @@ class BackgroundAudioService : MediaLibraryService() {
                                     ), it
                                 )
                             }?.takeIf { entries -> entries.size in 1..128 && entries.none { it.isBangumi || it.bvid.isBlank() } &&
-                                entries.distinctBy { it.bvid }.size == entries.size }
-                            val newIndex = queue?.indexOfFirst { it.bvid == current.current?.bvid }
+                                entries.distinctBy { it.bvid to it.cid }.size == entries.size }
+                            val currentEntry = current.current
+                            val newIndex = queue?.let { entries ->
+                                currentEntry?.let { entry ->
+                                    entries.indexOfFirst {
+                                        it.bvid == entry.bvid && entry.cid > 0L && it.cid == entry.cid
+                                    }.takeIf { it >= 0 }
+                                        ?: entries.indexOfFirst { it.bvid == entry.bvid }
+                                }
+                            }
                             val savedMode = args.getString("saved_mode")?.let { value ->
                                 com.android.purebilibili.feature.video.player.PlayMode.entries.firstOrNull { it.name == value }
                             } ?: current.savedPlayMode
@@ -721,7 +729,13 @@ class BackgroundAudioService : MediaLibraryService() {
         val manualOutputDeviceId: Int? = null,
     )
 
-    private data class AudioCatalog(val cid: Long, val dash: Dash, val dolbySupported: Boolean, val dolbySoftware: Boolean) {
+    private data class AudioCatalog(
+        val cid: Long,
+        val dash: Dash,
+        val dolbySupported: Boolean,
+        val dolbySoftware: Boolean,
+        val info: com.android.purebilibili.data.model.response.ViewInfo? = null,
+    ) {
         fun select(quality: Int, speed: Float): SelectedAudio? {
             val candidate = resolveAudioStreamSelection(
                 dash = dash,
@@ -762,6 +776,7 @@ class BackgroundAudioService : MediaLibraryService() {
                 dash = dash,
                 dolbySupported = MediaUtils.isDolbyAtmosAudioSupported(),
                 dolbySoftware = MediaUtils.isDolbySoftwareAudioDecoderRequired(),
+                info = loaded.info,
             )
         }
         TokenManager.refreshServiceSession(this)
@@ -788,6 +803,31 @@ class BackgroundAudioService : MediaLibraryService() {
         val requested = manualSource?.requestedQuality ?: audioQualityForRoute(request, route)
         val standard = if (preferStandardAudio) catalog.select(AUDIO_QUALITY_AUTO, request.speed) else null
         val audio = standard ?: catalog.select(requested, request.speed) ?: error("Audio stream unavailable")
+        val activeSnapshot = snapshot
+        if (activeSnapshot != null &&
+            activeSnapshot === request &&
+            index >= activeSnapshot.index &&
+            activeSnapshot.queue.getOrNull(index) == entry &&
+            (catalog.info?.pages?.size ?: 0) > 1
+        ) {
+            val (expandedQueue, expandedIndex) = expandCurrentVideoPagesForBackgroundTransfer(
+                queue = activeSnapshot.queue,
+                index = index,
+                info = catalog.info,
+                currentBvid = entry.bvid,
+                currentCid = catalog.cid,
+            )
+            if (expandedQueue.size != activeSnapshot.queue.size) {
+                snapshot = activeSnapshot.copy(queue = expandedQueue)
+                val expandedEntry = expandedQueue.getOrNull(expandedIndex) ?: entry.copy(cid = catalog.cid)
+                return mediaItem(
+                    expandedIndex,
+                    expandedEntry,
+                    audio.url,
+                    AudioSource(requested, audio.quality, catalog, manualSource?.manualOutputDeviceId),
+                )
+            }
+        }
         return mediaItem(
             index, entry.copy(cid = catalog.cid), audio.url,
             AudioSource(requested, audio.quality, catalog, manualSource?.manualOutputDeviceId),
@@ -861,6 +901,7 @@ class BackgroundAudioService : MediaLibraryService() {
         val needsNext = next != null && next != request.index && player.nextMediaItemIndex == C.INDEX_UNSET
         if (!needsNext && previous == null) return
         val ticket = generation
+        val sourceMediaId = player.currentMediaItem?.mediaId
         nextLoad = scope.launch {
             try {
                 if (previous != null) {
@@ -876,7 +917,15 @@ class BackgroundAudioService : MediaLibraryService() {
                 }
                 if (next != null && next != request.index && player.nextMediaItemIndex == C.INDEX_UNSET) {
                     val media = resolve(next)
-                    if (ticket == generation && committed) player.addMediaItem(media)
+                    if (ticket != generation || !committed) return@launch
+                    val shouldContinue = player.playbackState == Player.STATE_ENDED &&
+                        player.playWhenReady && player.currentMediaItem?.mediaId == sourceMediaId &&
+                        !expireSleepCountdown()
+                    player.addMediaItem(media)
+                    // 播完后才入队时，主动离开结束态，保持用户当前的播放意图。
+                    if (shouldContinue && player.playWhenReady && player.currentMediaItem?.mediaId == sourceMediaId) {
+                        player.seekToNextMediaItem()
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -962,10 +1011,14 @@ class BackgroundAudioService : MediaLibraryService() {
             val current = snapshot ?: return
             val extras = media.mediaMetadata.extras ?: return
             val bvid = extras.getString("bvid") ?: return
+            val cid = extras.getLong("cid")
             val index = extras.getInt("queue_index", -1)
-                .takeIf { current.queue.getOrNull(it)?.bvid == bvid } ?: return
+                .takeIf { idx ->
+                    val queued = current.queue.getOrNull(idx)
+                    queued != null && queued.bvid == bvid &&
+                        (queued.cid <= 0L || cid <= 0L || queued.cid == cid)
+                } ?: return
             if (index !in current.queue.indices) return
-            val cid = media.mediaMetadata.extras?.getLong("cid") ?: 0L
             val timer = current.sleepTimer
             val changedSleepTarget = timer is PlaybackSleepTimer.AfterCurrent &&
                 (timer.bvid != bvid || (timer.cid > 0L && timer.cid != cid))

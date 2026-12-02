@@ -2,8 +2,10 @@
 package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.core.coroutines.AppScope
+import com.android.purebilibili.core.network.AccountCookieSession
 import com.android.purebilibili.core.network.AppSignUtils
 import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.*
 import kotlinx.coroutines.CancellationException
@@ -531,6 +533,11 @@ object LiveRepository {
         maxEntries = 32,
         maxAgeMs = ROOM_INIT_TTL_MS,
         canCache = { it != null },
+    )
+    private val redPocketRequests = OnDemandRequestCache<Pair<Long, AccountSessionIdentity>, Result<LiveRedPocketInfo?>>(
+        maxEntries = 1,
+        maxAgeMs = 0L,
+        scope = AppScope.ioScope,
     )
 
     internal suspend fun resolveRealRoomId(roomId: Long): Long =
@@ -1240,15 +1247,21 @@ object LiveRepository {
         }
     }
 
-    suspend fun getLiveRedPocketInfo(roomId: Long, roomIdResolved: Boolean = false): Result<LiveRedPocketInfo?> = withContext(Dispatchers.IO) {
-        try {
-            val realRoomId = if (roomIdResolved) roomId else resolveRealRoomId(roomId)
-            Result.success(parseLiveRedPocketInfo(api.getLiveLotteryInfo(realRoomId).string()))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            Result.failure(e)
+    suspend fun getLiveRedPocketInfo(
+        resolvedRoomId: Long,
+        account: AccountSessionIdentity,
+    ): Result<LiveRedPocketInfo?> =
+        redPocketRequests.getOrLoad(resolvedRoomId to account) {
+            val session = AccountCookieSession.main()
+            if (TokenManager.accountIdentity.value != account) throw CancellationException("Live account changed")
+            try {
+                Result.success(parseLiveRedPocketInfo(api.getLiveLotteryInfo(resolvedRoomId, session).string()))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
         }
-    }
 
     suspend fun getLiveVoteSnapshot(roomId: Long, roomIdResolved: Boolean = false): Result<LiveVoteSnapshot> = withContext(Dispatchers.IO) {
         try {

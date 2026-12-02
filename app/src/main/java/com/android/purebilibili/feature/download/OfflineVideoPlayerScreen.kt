@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.download
 
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
 import com.android.purebilibili.core.player.withAppVideoDecoderPreference
+import com.android.purebilibili.feature.video.state.withLocalFileLoadControl
 
 import com.android.purebilibili.feature.video.player.basicPlayerKeyboardShortcuts
 import com.android.purebilibili.core.ui.AppContentColors
@@ -61,6 +62,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -245,6 +247,7 @@ fun OfflineVideoPlayerScreen(
 
     val tasks by DownloadManager.tasks.collectAsStateWithLifecycle()
     var currentTaskId by remember(taskId) { mutableStateOf(taskId) }
+    var verifiedEpisodeFile by remember(taskId) { mutableStateOf<File?>(null) }
     val danmakuManager = rememberDanmakuManager("offline:$currentTaskId")
     val configuration = LocalConfiguration.current
     val danmakuSettingsScope = remember(configuration.orientation) {
@@ -299,7 +302,7 @@ fun OfflineVideoPlayerScreen(
         windowHeightDp = configuration.screenHeightDp,
     )
     val gestureMotionSpec = remember { resolveVideoGestureMotionSpec() }
-    val task = tasks[currentTaskId]
+    val task = tasks[currentTaskId] ?: verifiedEpisodeFile?.let { DownloadManager.tasks.value[currentTaskId] }
 
     // === 状态管理 ===
     var showControls by remember { mutableStateOf(true) }
@@ -311,7 +314,6 @@ fun OfflineVideoPlayerScreen(
         task?.isVerticalVideo == true
     }
     var fullscreenForNextEpisode by remember(taskId) { mutableStateOf<Boolean?>(null) }
-    var restartEpisodeFromBeginning by remember(taskId) { mutableStateOf(false) }
 
     var isFullscreen by remember(currentTaskId) {
         mutableStateOf(fullscreenForNextEpisode == true)
@@ -423,7 +425,7 @@ fun OfflineVideoPlayerScreen(
     }
 
     val file = remember(task.filePath) { File(task.filePath) }
-    val fileExists = key(file) {
+    val fileExists = if (verifiedEpisodeFile == file) true else key(file) {
         produceState<Boolean?>(null, file) {
             value = withContext(Dispatchers.IO) { file.isFile }
         }.value
@@ -432,7 +434,7 @@ fun OfflineVideoPlayerScreen(
         Box(Modifier.fillMaxSize().background(Color.Black))
         return
     }
-    if (!fileExists) {
+    if (!shouldRegisterOfflinePlaybackSession(fileExists, task.filePath)) {
         Box(
             modifier = Modifier.fillMaxSize().background(Color.Black),
             contentAlignment = Alignment.Center
@@ -483,14 +485,18 @@ fun OfflineVideoPlayerScreen(
     }
 
     // 创建播放器
-    val player = remember(context, task.id, file.absolutePath) {
+    val player = remember(context, taskId) {
         ExoPlayer.Builder(context)
+            .withLocalFileLoadControl()
             .setRenderersFactory(
                 com.android.purebilibili.core.player.HiResCompatibleRenderersFactory(context)
                     .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                     .withAppVideoDecoderPreference(context)
             )
             .experimentalSetDynamicSchedulingEnabled(true)
+            .setWakeMode(
+                if (SettingsManager.getStopPlaybackOnExitSync(context)) C.WAKE_MODE_NONE else C.WAKE_MODE_LOCAL,
+            )
             .build().withAppVideoDecoderDiagnostics(context)
     }
     val useTextureSurface = rememberCompatibleVideoTextureSurface(player, task.quality)
@@ -537,20 +543,17 @@ fun OfflineVideoPlayerScreen(
     }
 
     var playbackFailure by remember(player) { mutableStateOf<OfflinePlaybackFailure?>(null) }
-    var retryVersion by remember(player) { mutableIntStateOf(0) }
+    val episodeSwitchScope = rememberCoroutineScope()
+    var episodeSwitchJob by remember(player) { mutableStateOf<Job?>(null) }
     var lastKnownPlaybackPosition by remember(player) {
         mutableLongStateOf(task.lastPlaybackPositionMs.coerceAtLeast(0L))
     }
-    val offlineSessionRegistered = shouldRegisterOfflinePlaybackSession(fileExists, task.filePath)
     val coverModel = key(task.id) {
         produceState<Any>(task.cover, task.cover, task.localCoverPath) {
             value = withContext(Dispatchers.IO) {
                 task.localCoverPath?.let(::File)?.takeIf(File::isFile) ?: task.cover
             }
         }.value
-    }
-    val offlineMiniPlayerPayload = remember(task) {
-        resolveOfflineMiniPlayerPayload(task)
     }
     val localDanmakuSource by produceState(
         initialValue = LocalDanmakuSource(),
@@ -606,7 +609,8 @@ fun OfflineVideoPlayerScreen(
         mutableFloatStateOf(player.playbackParameters.speed)
     }
 
-    fun persistCurrentPlaybackPosition(activeTask: DownloadTask, activePlayer: ExoPlayer) {
+    fun persistCurrentPlaybackPosition(activePlayer: ExoPlayer) {
+        val activeTaskId = activePlayer.currentMediaItem?.mediaId ?: return
         // Read ExoPlayer state on its application thread before dispatching persistence.
         val positionMs = resolveOfflinePersistedPlaybackPosition(
             currentPositionMs = if (
@@ -620,7 +624,7 @@ fun OfflineVideoPlayerScreen(
         )
         playbackPersistenceScope.launch {
             DownloadManager.updatePlaybackPosition(
-                taskId = activeTask.id,
+                taskId = activeTaskId,
                 positionMs = positionMs
             )
         }
@@ -674,6 +678,13 @@ fun OfflineVideoPlayerScreen(
     // 获取 Activity
     fun getActivity(): Activity? = activity
 
+    val isOfflineActivityInMultiWindowMode = activity?.let {
+        com.android.purebilibili.feature.video.screen.isActivityInMultiWindowOrFloatingMode(
+            activity = it,
+            displayContext = displayContext,
+        )
+    } ?: displayContext.isInMultiWindowMode
+
     fun applyWindowMode(fullscreen: Boolean, mode: FullscreenMode) {
         val act = getActivity() ?: return
         val requestedOrientation = when (
@@ -682,6 +693,7 @@ fun OfflineVideoPlayerScreen(
                 displayContext = displayContext,
                 fullscreenMode = mode,
                 isVerticalVideo = isVerticalVideo,
+                isInMultiWindowMode = isOfflineActivityInMultiWindowMode,
             )
         ) {
             OfflineRequestedOrientationMode.Unspecified ->
@@ -743,18 +755,67 @@ fun OfflineVideoPlayerScreen(
         }
     }
 
-    fun switchEpisode(targetTaskId: String, fromBeginning: Boolean = false) {
-        if (targetTaskId == task.id) {
+    fun prepareEpisode(episode: DownloadTask, episodeFile: File, positionMs: Long, play: Boolean) {
+        playbackFailure = null
+        lastKnownPlaybackPosition = positionMs
+        player.setMediaItem(
+            MediaItem.Builder().setMediaId(episode.id).setUri(Uri.fromFile(episodeFile)).build(),
+            positionMs,
+        )
+        val payload = resolveOfflineMiniPlayerPayload(episode)
+        miniPlayerManager.updateOfflinePlaybackItem(
+            target = player,
+            bvid = payload.bvid,
+            title = payload.title,
+            cover = payload.coverUrl,
+            owner = payload.owner,
+            cid = payload.cid,
+        )
+        player.playWhenReady = play
+        player.prepare()
+    }
+
+    fun commitEpisodeSwitch(target: DownloadTask, targetFile: File, fromBeginning: Boolean) {
+        if (target.id == currentTaskId) {
             if (fromBeginning) {
                 seekToPosition(0L)
                 player.play()
             }
             return
         }
+        persistCurrentPlaybackPosition(player)
+        if (isLongPressing || longPressSpeedLocked) player.playbackParameters = originalPlaybackParameters
         fullscreenForNextEpisode = isFullscreen
-        restartEpisodeFromBeginning = fromBeginning
-        currentTaskId = targetTaskId
+        verifiedEpisodeFile = targetFile
+        currentTaskId = target.id
         showControls = true
+        prepareEpisode(
+            episode = target,
+            episodeFile = targetFile,
+            positionMs = if (fromBeginning) 0L else target.lastPlaybackPositionMs.coerceAtLeast(0L),
+            play = true,
+        )
+    }
+
+    fun switchEpisode(targetTaskId: String) {
+        episodeSwitchJob?.cancel()
+        if (targetTaskId == currentTaskId) {
+            miniPlayerManager.finishOfflinePlaybackIfEnded(player)
+            return
+        }
+        episodeSwitchJob = episodeSwitchScope.launch {
+            val target = DownloadManager.tasks.value[targetTaskId]
+            val targetFile = withContext(Dispatchers.IO) {
+                target?.filePath?.let(::File)?.takeIf(File::isFile)
+            }
+            episodeSwitchJob = null
+            if (target == null || targetFile == null) {
+                showOfflineFeedback("视频文件已被删除")
+                miniPlayerManager.finishOfflinePlaybackIfEnded(player)
+                return@launch
+            }
+            commitEpisodeSwitch(target, targetFile, fromBeginning = false)
+        }
     }
 
     var effectiveLongPressSpeed by remember(player) { mutableFloatStateOf(longPressSpeed) }
@@ -904,25 +965,39 @@ fun OfflineVideoPlayerScreen(
 
     val onPlaybackEnded: () -> Unit by rememberUpdatedState(newValue = {
         isPlaying = false
-        val target = resolveOfflineEpisodeAfterPlayback(
-            queue = episodeQueue,
-            currentIndex = currentEpisodeIndex,
-            behavior = completionBehavior,
-            autoPlayEnabled = SettingsManager.getAutoPlaySync(context),
-        )
-        if (shouldAutoExitFullscreenOnPlaybackEnded(
-                mode = playerInteractionSettings.autoExitFullscreenMode,
-                isFullscreen = isFullscreen,
-                playbackState = Player.STATE_ENDED,
-                willContinueToNextItem = target != null,
-            )
-        ) {
-            toggleFullscreen()
-        }
-        if (target != null) {
-            switchEpisode(target.id, fromBeginning = true)
-        } else {
-            showControls = true
+        val endedItem = player.currentMediaItem
+        if (endedItem != null && episodeSwitchJob?.isActive != true) {
+            val autoPlay = SettingsManager.getAutoPlaySync(context)
+            val behavior = completionBehavior
+            episodeSwitchJob = episodeSwitchScope.launch {
+                val nextEpisode = withContext(Dispatchers.IO) {
+                    val latestTasks = DownloadManager.tasks.value
+                    val endedTask = latestTasks[endedItem.mediaId] ?: return@withContext null
+                    val queue = resolveOfflineEpisodeQueue(latestTasks.values, endedTask)
+                    val target = resolveOfflineEpisodeAfterPlayback(
+                        queue, queue.indexOfFirst { it.id == endedTask.id }, behavior, autoPlay,
+                    ) ?: return@withContext null
+                    target.filePath?.let(::File)?.takeIf(File::isFile)?.let { target to it }
+                }
+                episodeSwitchJob = null
+                if (player.currentMediaItem?.mediaId != endedItem.mediaId ||
+                    player.playbackState != Player.STATE_ENDED
+                ) return@launch
+                val canContinue = nextEpisode != null && player.playWhenReady
+                if (shouldAutoExitFullscreenOnPlaybackEnded(
+                        mode = playerInteractionSettings.autoExitFullscreenMode,
+                        isFullscreen = isFullscreen,
+                        playbackState = Player.STATE_ENDED,
+                        willContinueToNextItem = canContinue,
+                    )
+                ) toggleFullscreen()
+                if (nextEpisode != null && canContinue) {
+                    commitEpisodeSwitch(nextEpisode.first, nextEpisode.second, fromBeginning = true)
+                } else {
+                    showControls = true
+                    miniPlayerManager.finishOfflinePlaybackIfEnded(player)
+                }
+            }
         }
     })
     val onPlaybackStarted: () -> Unit by rememberUpdatedState(newValue = {
@@ -962,16 +1037,17 @@ fun OfflineVideoPlayerScreen(
         }
         previousOfflineDisplayRole = displayContext.foldableDisplayRole
     }
-    LaunchedEffect(activity, displayContext, isFullscreen, fullscreenMode, isVerticalVideo) {
+    LaunchedEffect(
+        activity,
+        displayContext,
+        isFullscreen,
+        fullscreenMode,
+        isVerticalVideo,
+        isOfflineActivityInMultiWindowMode,
+    ) {
         fullscreenMode?.let { applyWindowMode(isFullscreen, it) }
     }
     val offlineFullscreenMode = fullscreenMode ?: FullscreenMode.AUTO
-    val isOfflineActivityInMultiWindowMode = activity?.let {
-        com.android.purebilibili.feature.video.screen.isActivityInMultiWindowOrFloatingMode(
-            activity = it,
-            displayContext = displayContext,
-        )
-    } ?: displayContext.isInMultiWindowMode
     val isOfflineOrientationDriven =
         com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
             !displayContext.usesInWindowFullscreen &&
@@ -1012,11 +1088,12 @@ fun OfflineVideoPlayerScreen(
     }
 
     DisposableEffect(player) {
-        var hasStartedPlayback = false
+        miniPlayerManager.retainPlayerForPage(player)
+        var startedTaskId: String? = null
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
-                    hasStartedPlayback = true
+                    startedTaskId = player.currentMediaItem?.mediaId
                     onPlaybackStarted()
                 }
             }
@@ -1039,7 +1116,10 @@ fun OfflineVideoPlayerScreen(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) playbackFailure = null
-                if (playbackState == Player.STATE_ENDED && hasStartedPlayback) onPlaybackEnded()
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                playerVideoSize = videoSize
             }
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
@@ -1047,7 +1127,26 @@ fun OfflineVideoPlayerScreen(
             }
         }
         player.addListener(listener)
-        onDispose { player.removeListener(listener) }
+        miniPlayerManager.setOfflinePlaybackEndHandler(player) {
+            if (startedTaskId == null || startedTaskId != player.currentMediaItem?.mediaId) {
+                false
+            } else {
+                startedTaskId = null
+                onPlaybackEnded()
+                true
+            }
+        }
+        onDispose {
+            miniPlayerManager.setOfflinePlaybackEndHandler(player, null)
+            player.removeListener(listener)
+            episodeSwitchJob?.cancel()
+            persistCurrentPlaybackPosition(player)
+            if (miniPlayerManager.isPlayerManaged(player)) {
+                miniPlayerManager.dismiss()
+            }
+            miniPlayerManager.releasePlayerFromPage(player)
+            player.release()
+        }
     }
 
     SideEffect {
@@ -1055,35 +1154,19 @@ fun OfflineVideoPlayerScreen(
         if (player.repeatMode != repeatMode) player.repeatMode = repeatMode
     }
 
-    LaunchedEffect(player, retryVersion) {
-        val shouldStart = retryVersion > 0 || fullscreenForNextEpisode != null ||
-            SettingsManager.getClickToPlay(context).first()
-        val restoredPosition = when {
-            retryVersion > 0 -> lastKnownPlaybackPosition
-            restartEpisodeFromBeginning -> 0L
-            else -> task.lastPlaybackPositionMs.coerceAtLeast(0L)
-        }
-        if (retryVersion == 0) {
-            speedPreferenceWrite?.join()
-            player.setPlaybackSpeed(SettingsManager.getPreferredPlaybackSpeed(context).first())
-        }
-        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)), restoredPosition)
-        player.playWhenReady = shouldStart
-        player.prepare()
+    LaunchedEffect(player) {
+        val shouldStart = SettingsManager.getClickToPlay(context).first()
+        speedPreferenceWrite?.join()
+        val speed = SettingsManager.getPreferredPlaybackSpeed(context).first()
+        if (player.currentMediaItem != null) return@LaunchedEffect
+        player.setPlaybackSpeed(speed)
+        prepareEpisode(task, file, task.lastPlaybackPositionMs.coerceAtLeast(0L), shouldStart)
     }
 
-    DisposableEffect(player, task.id) {
+    DisposableEffect(player, danmakuManager) {
         danmakuManager.attachPlayer(player)
         onDispose {
-            persistCurrentPlaybackPosition(task, player)
             danmakuManager.detachPlayer(player)
-            if (miniPlayerManager.isPlayerManaged(player)) {
-                miniPlayerManager.dismiss()
-            } else {
-                miniPlayerManager.clearExternalPlayerIfMatches(player)
-            }
-            isLongPressing = false
-            player.release()
         }
     }
 
@@ -1103,44 +1186,6 @@ fun OfflineVideoPlayerScreen(
         danmakuManager.isEnabled = showDanmakuLayer
     }
 
-    DisposableEffect(player, offlineSessionRegistered, offlineMiniPlayerPayload) {
-        if (offlineSessionRegistered) {
-            miniPlayerManager.setVideoInfo(
-                bvid = offlineMiniPlayerPayload.bvid,
-                title = offlineMiniPlayerPayload.title,
-                cover = offlineMiniPlayerPayload.coverUrl,
-                owner = offlineMiniPlayerPayload.owner,
-                cid = offlineMiniPlayerPayload.cid,
-                externalPlayer = player
-            )
-            miniPlayerManager.updateMediaMetadata(
-                title = offlineMiniPlayerPayload.title,
-                artist = offlineMiniPlayerPayload.owner,
-                coverUrl = offlineMiniPlayerPayload.coverUrl
-            )
-        }
-
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!offlineSessionRegistered) return
-                miniPlayerManager.updateMediaMetadata(
-                    title = offlineMiniPlayerPayload.title,
-                    artist = offlineMiniPlayerPayload.owner,
-                    coverUrl = offlineMiniPlayerPayload.coverUrl
-                )
-            }
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                playerVideoSize = videoSize
-            }
-        }
-        player.addListener(listener)
-
-        onDispose {
-            player.removeListener(listener)
-        }
-    }
-
     LaunchedEffect(player, task.id) {
         var lastPersistedPosition = task.lastPlaybackPositionMs
         while (isActive) {
@@ -1149,6 +1194,7 @@ fun OfflineVideoPlayerScreen(
                 durationMs = player.duration
             )
             if (
+                player.currentMediaItem?.mediaId == task.id &&
                 player.playerError == null && player.playbackState == Player.STATE_READY &&
                 abs(resolvedPosition - lastPersistedPosition) >= 2_000L
             ) {
@@ -1591,6 +1637,9 @@ fun OfflineVideoPlayerScreen(
                     }
                 }
                 val sharedSurfaceVisible = com.android.purebilibili.navigation3.LocalNavigationSharedSurfaceVisible.current
+                com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(
+                    active = !useTextureSurface,
+                )
                 key(useTextureSurface) {
                     AndroidView(
                         factory = { ctx ->
@@ -2317,7 +2366,7 @@ fun OfflineVideoPlayerScreen(
                             AppButton(onClick = {
                                 playbackFailure = null
                                 showControls = true
-                                retryVersion++
+                                prepareEpisode(task, file, lastKnownPlaybackPosition, play = true)
                             }) { AppText("重新播放") }
                         }
                         AppTextButton(onClick = onBack) { AppText("返回", color = Color.White) }

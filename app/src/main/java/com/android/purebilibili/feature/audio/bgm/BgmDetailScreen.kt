@@ -417,13 +417,20 @@ private fun BgmVideos(detail: BgmDetailData, videos: List<BgmRecommendVideo>, on
                 ((contentWidth + spacing) / (160.dp.roundToPx() + spacing)).coerceAtLeast(1)
             }
             val alignRows = columns > 1 && !LocalFullVideoCardContentVisible.current
+            val videoKeys = remember(videos) {
+                com.android.purebilibili.feature.list.resolveCommonListRenderKeys(videos.map { "${it.bvid}:${it.cid}" })
+            }
+            val alignedRows = remember(alignRows, videos.size, columns) {
+                if (alignRows) {
+                    com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, columns)
+                } else emptyList()
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val videoKeys = videos.map { "${it.bvid}:${it.cid}" }
                 val renderVideo: @Composable (Int, Modifier) -> Unit = { index, cardModifier ->
                     val video = videos[index]
                     Column(modifier = cardModifier) {
@@ -432,15 +439,17 @@ private fun BgmVideos(detail: BgmDetailData, videos: List<BgmRecommendVideo>, on
                             owner = Owner(mid = video.mid, name = video.upNickName), stat = Stat(view = video.play, danmaku = video.danmu), duration = video.duration),
                             index = index, animationEnabled = false, glassEnabled = false, blurEnabled = false,
                             onClick = { _, _ -> onVideoClick(video.bvid, video.cid, video.cover) })
-                        val labels = (video.labelList.map { it.name } + video.label).filter { it.isNotBlank() }
-                        if (labels.isNotEmpty()) AppText(labels.joinToString(" · "), style = MaterialTheme.typography.labelSmall)
+                        val labels = remember(video.labelList, video.label) {
+                            (video.labelList.map { it.name } + video.label).filter { it.isNotBlank() }.joinToString(" · ")
+                        }
+                        if (labels.isNotEmpty()) AppText(labels, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 if (!alignRows) {
-                    itemsIndexed(videos, key = { index, _ -> videoKeys[index] }) { index, _ -> renderVideo(index, Modifier) }
+                    itemsIndexed(videos, key = { index, _ -> videoKeys[index] }, contentType = { _, _ -> "bgm_video" }) { index, _ -> renderVideo(index, Modifier) }
                 } else {
-                    com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, columns).forEach { row ->
-                        item(key = "bgm_video_row_${videoKeys[row.first]}", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    alignedRows.forEach { row ->
+                        item(key = "bgm_video_row_${videoKeys[row.first]}", contentType = "bgm_video_row", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                             com.android.purebilibili.feature.home.HomeAlignedVideoRow(
                                 indices = row,
                                 itemKeys = videoKeys,

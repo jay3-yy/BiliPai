@@ -57,12 +57,14 @@ dependencyResolutionManagement {
         // 专用依赖只查询对应仓库，避免在公共仓库和其他私服逐个探测。
         exclusiveContent {
             forRepository {
-                maven {
-                    url = uri("http://nexus.itgsa.com:5566/repository/sharedViewKit/")
-                    isAllowInsecureProtocol = true
+                ivy {
+                    name = "SharedViewKit"
+                    url = uri("https://gitee.com/itgsa_sharedviewkit/SharedViewDemo/raw/8a353abbd49ca922ae70253236efab81c68f1c3c/app/libs/")
+                    patternLayout { artifact("[module]-[revision].[ext]") }
+                    metadataSources { artifact() }
                 }
             }
-            filter { includeGroup("gsai.sdk") }
+            filter { includeModule("gsai.sdk", "sharedview-kit") }
         }
         // GitHub Packages (compose-miuix-ui/miuix) hosts -SNAPSHOT builds;
         // release / RC versions resolve from mavenCentral().

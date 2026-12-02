@@ -86,8 +86,42 @@ internal fun canTransferBackgroundAudio(
 ): Boolean = listening && !hasPageOwner && !liveOrPip && !hasSeparatePlaybackAccount &&
     snapshot.queue.isNotEmpty() && snapshot.queue.size <= 128 && snapshot.current != null &&
     snapshot.queue.none { it.isBangumi || it.bvid.isBlank() } &&
-    snapshot.queue.distinctBy { it.bvid }.size == snapshot.queue.size && snapshot.audioUrl.startsWith("https://") &&
+    snapshot.queue.distinctBy { it.bvid to it.cid }.size == snapshot.queue.size && snapshot.audioUrl.startsWith("https://") &&
     snapshot.speed.isFinite() && snapshot.speed in 0.25f..4f
+
+internal fun expandCurrentVideoPagesForBackgroundTransfer(
+    queue: List<PlaylistItem>,
+    index: Int,
+    info: com.android.purebilibili.data.model.response.ViewInfo?,
+    currentBvid: String?,
+    currentCid: Long,
+): Pair<List<PlaylistItem>, Int> {
+    if (index !in queue.indices) return queue to index
+    val updated = queue.toMutableList()
+    updated[index] = updated[index].copy(cid = currentCid)
+    if (info == null || currentBvid.isNullOrBlank() || info.bvid != currentBvid || info.pages.size <= 1) {
+        return updated to index
+    }
+    // 外部队列（如收藏夹/稍后再看）通常只存单条 bvid；交接后台时把当前视频分 P 展开，避免播完当前 P 直接跳过其余分 P。
+    if (updated.count { it.bvid == currentBvid } != 1) return updated to index
+    if (updated.size + info.pages.size - 1 > 128) return updated to index
+    val baseItem = updated[index]
+    val pageItems = info.pages.mapIndexed { pageIdx, page ->
+        PlaylistItem(
+            bvid = currentBvid,
+            cid = page.cid,
+            title = page.part.ifBlank { if (pageIdx == 0) info.title else "P${pageIdx + 1}" },
+            cover = baseItem.cover.ifBlank { info.pic },
+            owner = baseItem.owner.ifBlank { info.owner.name },
+            ownerFace = baseItem.ownerFace.ifBlank { info.owner.face },
+            duration = page.duration,
+        )
+    }
+    updated.removeAt(index)
+    updated.addAll(index, pageItems)
+    val pageOffset = info.pages.indexOfFirst { it.cid == currentCid }.coerceAtLeast(0)
+    return updated to (index + pageOffset)
+}
 
 internal fun nextBackgroundAudioIndex(size: Int, index: Int, mode: PlayMode, shuffle: Boolean): Int? {
     if (index !in 0 until size) return null

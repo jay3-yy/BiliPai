@@ -62,7 +62,9 @@ internal data class MusicQueueItemUi(
     val stableId: String,
     val title: String,
     val artist: String,
-    val coverUrl: String
+    val coverUrl: String,
+    val isSubItem: Boolean = false,
+    val badgeText: String? = null,
 )
 
 @Immutable

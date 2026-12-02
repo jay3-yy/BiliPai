@@ -27,7 +27,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -444,32 +444,37 @@ internal fun AppleMusicLyricsView(
                     if (arcPerspectiveEnabled) {
                         Modifier
                             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                            .drawWithContent {
-                                drawContent()
+                            .drawWithCache {
                                 val topFadePx = minOf(84.dp.toPx(), size.height * 0.24f)
                                 val bottomFadePx = minOf(72.dp.toPx(), size.height * 0.20f)
-                                if (topFadePx > 0f) {
-                                    drawRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(Color.Transparent, Color.Black),
-                                            startY = 0f,
-                                            endY = topFadePx,
-                                        ),
-                                        size = Size(size.width, topFadePx),
-                                        blendMode = BlendMode.DstIn,
-                                    )
-                                }
-                                if (bottomFadePx > 0f) {
-                                    drawRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(Color.Black, Color.Transparent),
-                                            startY = size.height - bottomFadePx,
-                                            endY = size.height,
-                                        ),
-                                        topLeft = Offset(0f, size.height - bottomFadePx),
-                                        size = Size(size.width, bottomFadePx),
-                                        blendMode = BlendMode.DstIn,
-                                    )
+                                val bottomFadeStart = size.height - bottomFadePx
+                                val topBrush = Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, Color.Black),
+                                    startY = 0f,
+                                    endY = topFadePx,
+                                )
+                                val bottomBrush = Brush.verticalGradient(
+                                    colors = listOf(Color.Black, Color.Transparent),
+                                    startY = bottomFadeStart,
+                                    endY = size.height,
+                                )
+                                onDrawWithContent {
+                                    drawContent()
+                                    if (topFadePx > 0f) {
+                                        drawRect(
+                                            brush = topBrush,
+                                            size = Size(size.width, topFadePx),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                    if (bottomFadePx > 0f) {
+                                        drawRect(
+                                            brush = bottomBrush,
+                                            topLeft = Offset(0f, bottomFadeStart),
+                                            size = Size(size.width, bottomFadePx),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
                                 }
                             }
                     } else {
@@ -479,7 +484,7 @@ internal fun AppleMusicLyricsView(
         ) {
             lyrics.forEachIndexed { index, line ->
                 interludes.firstOrNull { it.nextLineIndex == index }?.let { interlude ->
-                    item(key = "interlude-${interlude.startMs}-${interlude.endMs}") {
+                    item(key = "interlude-${interlude.startMs}-${interlude.endMs}", contentType = "interlude") {
                         AppleMusicInterlude(
                             interlude = interlude,
                             positionMs = smoothPositionMs,
@@ -493,7 +498,7 @@ internal fun AppleMusicLyricsView(
                     }
                 }
                 val itemKey = "${line.timeMs}-$index"
-                item(key = itemKey) {
+                item(key = itemKey, contentType = "lyric_line") {
                     val duetActive = line.isDuetLine() && line.isActiveAt(smoothPositionMs)
                     val lineIsActive = activeInterlude == null && (index == activeIndex || duetActive)
                     val presentation = linePresentation?.invoke(index, line)

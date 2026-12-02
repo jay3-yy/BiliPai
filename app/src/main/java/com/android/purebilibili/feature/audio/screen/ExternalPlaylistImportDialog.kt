@@ -905,7 +905,7 @@ private fun FavoriteFolderPickerDialog(
                     folders.isEmpty() -> item(key = "favorite_empty") {
                         Text("当前账号没有可用的收藏夹", color = AppContentColors.secondaryText())
                     }
-                    else -> itemsIndexed(folders, key = { _, folder -> folder.id }) { _, folder ->
+                    else -> itemsIndexed(folders, key = { _, folder -> folder.id }, contentType = { _, _ -> "import_folder" }) { _, folder ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

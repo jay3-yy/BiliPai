@@ -142,6 +142,66 @@ private fun hasUsableTabletopPanes(
 
 internal const val MUSIC_PLAYER_HINGE_CLEARANCE_DP = 16
 
+internal data class MusicExpandedSplitMetrics(
+    val primaryPaneWeight: Float,
+    val secondaryPaneWeight: Float,
+    val horizontalPaddingDp: Int,
+    val gutterDp: Int,
+    val maxContentWidthDp: Int,
+    val alignsToVerticalHinge: Boolean,
+)
+
+internal fun resolveMusicExpandedSplitMetrics(
+    availableWidthDp: Int,
+    posture: AppFoldPosture,
+    hingeOrientation: AppHingeOrientation,
+    hingeStartDp: Int?,
+    hingeEndDp: Int?,
+    hasObstructingHinge: Boolean,
+): MusicExpandedSplitMetrics {
+    val shouldAlignToVerticalHinge =
+        (hasObstructingHinge || posture == AppFoldPosture.Book) &&
+            hingeOrientation == AppHingeOrientation.Vertical &&
+            hingeStartDp != null &&
+            hingeEndDp != null &&
+            hasUsableSplitPanes(availableWidthDp, hingeStartDp, hingeEndDp)
+    if (shouldAlignToVerticalHinge) {
+        val leftSpan = (hingeStartDp!! - MUSIC_PLAYER_HINGE_CLEARANCE_DP)
+            .coerceAtLeast(1)
+            .toFloat()
+        val rightSpan = (availableWidthDp - hingeEndDp!! - MUSIC_PLAYER_HINGE_CLEARANCE_DP)
+            .coerceAtLeast(1)
+            .toFloat()
+        val hingeGap = (hingeEndDp - hingeStartDp + MUSIC_PLAYER_HINGE_CLEARANCE_DP * 2)
+            .coerceAtLeast(MUSIC_PLAYER_HINGE_CLEARANCE_DP * 2)
+        return MusicExpandedSplitMetrics(
+            primaryPaneWeight = leftSpan,
+            secondaryPaneWeight = rightSpan,
+            horizontalPaddingDp = 0,
+            gutterDp = hingeGap,
+            maxContentWidthDp = availableWidthDp.coerceAtLeast(1),
+            alignsToVerticalHinge = true,
+        )
+    }
+    return MusicExpandedSplitMetrics(
+        primaryPaneWeight = 1f,
+        secondaryPaneWeight = 1.15f,
+        horizontalPaddingDp = resolveLargeScreenHorizontalPaddingDp(availableWidthDp),
+        gutterDp = resolveLargeScreenGutterDp(availableWidthDp),
+        maxContentWidthDp = LARGE_SCREEN_MAX_CONTENT_WIDTH_DP,
+        alignsToVerticalHinge = false,
+    )
+}
+
+internal fun shouldAnimateMusicPlayerLayoutTransition(
+    from: MusicPlayerLayout,
+    to: MusicPlayerLayout,
+    reduceMotion: Boolean,
+): Boolean {
+    if (reduceMotion || from == to) return false
+    return from != MusicPlayerLayout.PIP_ARTWORK && to != MusicPlayerLayout.PIP_ARTWORK
+}
+
 internal data class MusicTabletopPaneSizes(
     val upperHeightDp: Int,
     val hingeGapDp: Int,

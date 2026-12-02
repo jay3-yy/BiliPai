@@ -67,9 +67,9 @@ class OfflineVideoPlaybackPolicyTest {
     }
 
     @Test
-    fun tabletOrUnfoldedInner_entersAndExitsOfflineFullscreenWithoutRotation() {
+    fun tabletOrUnfoldedInner_requestsLandscapeEnterAndUnspecifiedExitOutsideMultiWindow() {
         assertEquals(
-            OfflineRequestedOrientationMode.Unspecified,
+            OfflineRequestedOrientationMode.SensorLandscape,
             resolveOfflineRequestedOrientationMode(
                 isFullscreen = true,
                 usesInWindowFullscreen = false,
@@ -82,6 +82,15 @@ class OfflineVideoPlaybackPolicyTest {
                 isFullscreen = false,
                 usesInWindowFullscreen = false,
                 isPhonePlayerOrientation = false,
+            )
+        )
+        assertEquals(
+            OfflineRequestedOrientationMode.Unspecified,
+            resolveOfflineRequestedOrientationMode(
+                isFullscreen = true,
+                usesInWindowFullscreen = false,
+                isPhonePlayerOrientation = false,
+                isInMultiWindowMode = true,
             )
         )
     }

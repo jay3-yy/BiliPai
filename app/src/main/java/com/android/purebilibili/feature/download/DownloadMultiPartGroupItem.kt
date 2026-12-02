@@ -231,18 +231,26 @@ internal fun DownloadMultiPartGroupItem(
                 plainHorizontal = true,
                 horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
                 coverContent = {
-                    val localCoverFile = primary.localCoverPath?.let { java.io.File(it) }
-                    val coverSource = if (localCoverFile?.exists() == true) {
-                        localCoverFile
-                    } else {
-                        val coverUrl = primary.cover.let { url ->
-                            if (url.startsWith("http://")) url.replace("http://", "https://") else url
+                    val coverContext = LocalContext.current
+                    val coverSource = remember(coverContext, primary.localCoverPath, primary.cover) {
+                        val localCoverFile = primary.localCoverPath?.let { java.io.File(it) }
+                        if (localCoverFile?.exists() == true) {
+                            coil3.request.ImageRequest.Builder(coverContext)
+                                .data(localCoverFile)
+                                .size(480, 300)
+                                .crossfade(true)
+                                .build()
+                        } else {
+                            val coverUrl = primary.cover.let { url ->
+                                if (url.startsWith("http://")) url.replace("http://", "https://") else url
+                            }
+                            coil3.request.ImageRequest.Builder(coverContext)
+                                .data(coverUrl)
+                                .size(480, 300)
+                                .httpHeaders(NetworkHeaders.Builder().set("Referer", "https://www.bilibili.com").build())
+                                .crossfade(true)
+                                .build()
                         }
-                        coil3.request.ImageRequest.Builder(LocalContext.current)
-                            .data(coverUrl)
-                            .httpHeaders(NetworkHeaders.Builder().set("Referer", "https://www.bilibili.com").build())
-                            .crossfade(true)
-                            .build()
                     }
                     AsyncImage(
                         model = coverSource,

@@ -946,7 +946,8 @@ interface BilibiliApi {
 
     @GET("https://api.live.bilibili.com/xlive/lottery-interface/v1/lottery/getLotteryInfoWeb")
     suspend fun getLiveLotteryInfo(
-        @Query("roomid") roomId: Long
+        @Query("roomid") roomId: Long,
+        @retrofit2.http.Tag accountSession: AccountCookieSession,
     ): ResponseBody
 
     @GET("https://api.live.bilibili.com/xlive/app-room/v1/dm/interaction/votePanel")
