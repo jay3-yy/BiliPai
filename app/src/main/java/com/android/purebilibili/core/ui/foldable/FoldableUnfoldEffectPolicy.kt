@@ -1,6 +1,7 @@
 package com.android.purebilibili.core.ui.foldable
 
 import android.os.Build
+import android.view.HapticFeedbackConstants
 import android.view.Surface
 import com.android.purebilibili.core.util.AppFoldPosture
 import com.android.purebilibili.core.util.AppFoldableDisplayRole
@@ -41,7 +42,8 @@ internal const val FOLDABLE_UNFOLD_LEAD_FADE_END_S = 0.15f
 internal const val FOLDABLE_UNFOLD_MAX_LEAD_DEGREES = 6f
 internal const val FOLDABLE_UNFOLD_FAST_FLICK_DPS = 260f
 internal const val FOLDABLE_UNFOLD_DETENT_COOLDOWN_MS = 450L
-internal const val FOLDABLE_UNFOLD_BACKDROP_PAUSE_TILT_DEGREES = 0.6f
+internal const val FOLDABLE_UNFOLD_ROLE_PULSE_HOLD_MS = 220L
+internal const val FOLDABLE_UNFOLD_BACKDROP_PAUSE_TILT_DEGREES = 2.5f
 private const val FOLDABLE_UNFOLD_SWAP_MIN_WEIGHT = 0.15f
 private const val FOLDABLE_BOOK_INNER_SHORT_SIDE_DP = 580
 private const val FOLDABLE_FLIP_COVER_MAX_LONG_SIDE_DP = 580
@@ -438,6 +440,49 @@ internal fun resolveFoldableHingeDockTransform(
     )
 }
 
+internal data class FoldableHingeCandidateDescriptor(
+    val isStandard: Boolean,
+    val looksCoarse: Boolean,
+    val resolutionDegrees: Float,
+    val eventCount: Int,
+)
+
+/**
+ * 在已上报事件的铰链传感器候选中选择最优源：
+ * 1. 优先非粗粒度（连续角度）传感器；
+ * 2. 同等粒度下优先 Android 标准 [android.hardware.Sensor.TYPE_HINGE_ANGLE]，防止厂商私有传感器凭名义分辨率劫持；
+ * 3. 同等条件下优先更细的分辨率。
+ */
+internal fun selectPreferredHingeCandidateIndex(
+    candidates: List<FoldableHingeCandidateDescriptor>,
+): Int? {
+    var bestIndex: Int? = null
+    var best: FoldableHingeCandidateDescriptor? = null
+    for (index in candidates.indices) {
+        val candidate = candidates[index]
+        if (candidate.eventCount <= 0) continue
+        val currentBest = best
+        if (currentBest == null || isBetterHingeCandidate(candidate, currentBest)) {
+            best = candidate
+            bestIndex = index
+        }
+    }
+    return bestIndex
+}
+
+private fun isBetterHingeCandidate(
+    candidate: FoldableHingeCandidateDescriptor,
+    currentBest: FoldableHingeCandidateDescriptor,
+): Boolean {
+    if (candidate.looksCoarse != currentBest.looksCoarse) {
+        return !candidate.looksCoarse
+    }
+    if (candidate.isStandard != currentBest.isStandard) {
+        return candidate.isStandard
+    }
+    return candidate.resolutionDegrees < currentBest.resolutionDegrees
+}
+
 internal fun isCoarseHingeAngleSensor(
     resolutionDegrees: Float,
     observedEventCount: Int = 0,
@@ -655,6 +700,40 @@ internal fun evaluateFoldableHingeSample(
         nextActivelyUnfolding = nextUnfolding,
         triggerFlatDetent = crossedFlat,
     )
+}
+
+/**
+ * 将设备自然坐标系的陀螺仪角速度 (gx, gy) 按屏幕旋转角映射到当前显示坐标系下的折痕轴角速度。
+ */
+internal fun resolveGyroHingeAxisRate(
+    gyroX: Float,
+    gyroY: Float,
+    isHorizontalHinge: Boolean,
+    displayRotation: Int?,
+): Float {
+    val screenAxisX = when (displayRotation) {
+        Surface.ROTATION_90 -> -gyroY
+        Surface.ROTATION_180 -> -gyroX
+        Surface.ROTATION_270 -> gyroY
+        else -> gyroX
+    }
+    val screenAxisY = when (displayRotation) {
+        Surface.ROTATION_90 -> gyroX
+        Surface.ROTATION_180 -> -gyroY
+        Surface.ROTATION_270 -> -gyroX
+        else -> gyroY
+    }
+    return if (isHorizontalHinge) screenAxisX else screenAxisY
+}
+
+internal fun resolveFoldableDetentHapticConstant(
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): Int {
+    return if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        HapticFeedbackConstants.SEGMENT_TICK
+    } else {
+        HapticFeedbackConstants.CLOCK_TICK
+    }
 }
 
 /**
@@ -943,8 +1022,9 @@ internal fun shouldPulseTiltOnPostureHalfOpened(
     previousPosture: AppFoldPosture?,
     nextPosture: AppFoldPosture,
     isCoarseSensor: Boolean,
+    hasRecentFineMovement: Boolean = !isCoarseSensor,
 ): Boolean {
-    return isCoarseSensor &&
+    return (isCoarseSensor || !hasRecentFineMovement) &&
         previousPosture == AppFoldPosture.Flat &&
         (nextPosture == AppFoldPosture.Book || nextPosture == AppFoldPosture.Tabletop)
 }
@@ -994,5 +1074,60 @@ internal fun observeDistinctHingeAngle(
 ) {
     if (distinct.size < maxTracked && angleDegrees.isFinite()) {
         distinct.add(angleDegrees.roundToInt())
+    }
+}
+
+internal fun formatFoldableHingeDiagnosticsReport(
+    manufacturer: String,
+    model: String,
+    androidRelease: String,
+    sdkInt: Int,
+    displayRole: AppFoldableDisplayRole,
+    formFactor: FoldableFormFactor,
+    posture: AppFoldPosture,
+    displayRotation: Int?,
+    windowWidthDp: Int,
+    windowHeightDp: Int,
+    hingeOrientation: AppHingeOrientation,
+    hingeBoundsText: String?,
+    activeSensorName: String?,
+    isStandardSensor: Boolean,
+    isCoarseSensor: Boolean,
+    latestAngleDegrees: Int?,
+    shadersReady: Boolean,
+    isHardwareAccelerated: Boolean,
+    candidateSummaries: List<String>,
+    gateSummary: String = "",
+    sensorRegistered: Boolean = false,
+    maxObservedTiltDegrees: Float = 0f,
+    appliedRenderFrames: Long = 0L,
+    maxAppliedTiltDegrees: Float = 0f,
+    lastAppliedGeometry: String? = null,
+    shaderError: String? = null,
+): String = buildString {
+    appendLine("BiliPai Foldable Hinge Diagnostics")
+    appendLine("Device: $manufacturer $model (Android $androidRelease, API $sdkInt)")
+    appendLine(
+        "Display: role=$displayRole, form=$formFactor, posture=$posture, " +
+            "rotation=${displayRotation ?: "unknown"}, window=${windowWidthDp}x${windowHeightDp}dp"
+    )
+    appendLine("Hinge: orientation=$hingeOrientation, bounds=${hingeBoundsText ?: "none"}")
+    if (gateSummary.isNotBlank()) {
+        appendLine("Gates: $gateSummary")
+    }
+    appendLine(
+        "Sensor: active=${activeSensorName ?: "none"} " +
+            "(reg=$sensorRegistered, standard=$isStandardSensor, coarse=$isCoarseSensor, " +
+            "angle=${latestAngleDegrees?.let { "${it}°" } ?: "--"}, " +
+            "maxTilt=${"%.1f".format(maxObservedTiltDegrees)}°)"
+    )
+    appendLine("Candidates (${candidateSummaries.size}): ${if (candidateSummaries.isEmpty()) "none" else candidateSummaries.joinToString("; ")}")
+    appendLine(
+        "Render: appliedFrames=$appliedRenderFrames, maxAppliedTilt=${"%.1f".format(maxAppliedTiltDegrees)}°, " +
+            "lastGeo=${lastAppliedGeometry ?: "none"}"
+    )
+    append("Shader: ready=$shadersReady, hwAccel=$isHardwareAccelerated")
+    if (!shaderError.isNullOrBlank()) {
+        append(", error=$shaderError")
     }
 }

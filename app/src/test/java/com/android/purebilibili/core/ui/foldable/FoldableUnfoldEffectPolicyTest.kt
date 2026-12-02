@@ -1,6 +1,7 @@
 package com.android.purebilibili.core.ui.foldable
 
 import android.os.Build
+import android.view.HapticFeedbackConstants
 import android.view.Surface
 import com.android.purebilibili.core.util.AppFoldPosture
 import com.android.purebilibili.core.util.AppFoldableDisplayRole
@@ -724,5 +725,119 @@ class FoldableUnfoldEffectPolicyTest {
         assertEquals(-top.translationYDp, bottom.translationYDp)
         assertEquals(0f, top.rotationYDegrees)
         assertTrue(top.scale < 1f && top.rotationXDegrees < 0f && bottom.rotationXDegrees > 0f)
+    }
+
+    @Test
+    fun `hinge candidate selection prevents vendor private sensor from hijacking standard hinge angle`() {
+        val standardIndex = selectPreferredHingeCandidateIndex(
+            listOf(
+                FoldableHingeCandidateDescriptor(
+                    isStandard = true,
+                    looksCoarse = false,
+                    resolutionDegrees = 1f,
+                    eventCount = 3,
+                ),
+                FoldableHingeCandidateDescriptor(
+                    isStandard = false,
+                    looksCoarse = false,
+                    resolutionDegrees = 0.01f,
+                    eventCount = 2,
+                ),
+            )
+        )
+        assertEquals(0, standardIndex)
+
+        val nonCoarseVendorIndex = selectPreferredHingeCandidateIndex(
+            listOf(
+                FoldableHingeCandidateDescriptor(
+                    isStandard = true,
+                    looksCoarse = true,
+                    resolutionDegrees = 1f,
+                    eventCount = 8,
+                ),
+                FoldableHingeCandidateDescriptor(
+                    isStandard = false,
+                    looksCoarse = false,
+                    resolutionDegrees = 1f,
+                    eventCount = 8,
+                ),
+            )
+        )
+        assertEquals(1, nonCoarseVendorIndex)
+    }
+
+    @Test
+    fun `half-opened posture pulses when no recent fine movement and backdrop pause ignores imperceptible tilt`() {
+        assertTrue(
+            shouldPulseTiltOnPostureHalfOpened(
+                previousPosture = AppFoldPosture.Flat,
+                nextPosture = AppFoldPosture.Book,
+                isCoarseSensor = false,
+                hasRecentFineMovement = false,
+            )
+        )
+        assertFalse(
+            shouldPulseTiltOnPostureHalfOpened(
+                previousPosture = AppFoldPosture.Flat,
+                nextPosture = AppFoldPosture.Book,
+                isCoarseSensor = false,
+                hasRecentFineMovement = true,
+            )
+        )
+        assertFalse(shouldPauseChromeBackdropDuringFold(tiltDegrees = 1.2f, rootFrostedEffectActive = true))
+        assertTrue(shouldPauseChromeBackdropDuringFold(tiltDegrees = 3.0f, rootFrostedEffectActive = true))
+    }
+
+    @Test
+    fun `gyroscope hinge axis rate remaps across display rotations and detent haptic upgrades on API 34`() {
+        assertEquals(2f, resolveGyroHingeAxisRate(gyroX = 1f, gyroY = 2f, isHorizontalHinge = false, displayRotation = Surface.ROTATION_0))
+        assertEquals(1f, resolveGyroHingeAxisRate(gyroX = 1f, gyroY = 2f, isHorizontalHinge = false, displayRotation = Surface.ROTATION_90))
+        assertEquals(-2f, resolveGyroHingeAxisRate(gyroX = 1f, gyroY = 2f, isHorizontalHinge = false, displayRotation = Surface.ROTATION_180))
+        assertEquals(-1f, resolveGyroHingeAxisRate(gyroX = 1f, gyroY = 2f, isHorizontalHinge = false, displayRotation = Surface.ROTATION_270))
+        assertEquals(-2f, resolveGyroHingeAxisRate(gyroX = 1f, gyroY = 2f, isHorizontalHinge = true, displayRotation = Surface.ROTATION_90))
+        assertEquals(2f, resolveGyroHingeAxisRate(gyroX = 1f, gyroY = 2f, isHorizontalHinge = true, displayRotation = Surface.ROTATION_270))
+
+        assertEquals(HapticFeedbackConstants.CLOCK_TICK, resolveFoldableDetentHapticConstant(Build.VERSION_CODES.TIRAMISU))
+        assertEquals(HapticFeedbackConstants.SEGMENT_TICK, resolveFoldableDetentHapticConstant(Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+    }
+
+    @Test
+    fun `diagnostics report formats device, sensor candidates, hinge bounds, and shader readiness`() {
+        val report = formatFoldableHingeDiagnosticsReport(
+            manufacturer = "Xiaomi",
+            model = "26018FOLD",
+            androidRelease = "17",
+            sdkInt = 37,
+            displayRole = AppFoldableDisplayRole.Inner,
+            formFactor = FoldableFormFactor.BOOK,
+            posture = AppFoldPosture.Book,
+            displayRotation = Surface.ROTATION_0,
+            windowWidthDp = 840,
+            windowHeightDp = 920,
+            hingeOrientation = AppHingeOrientation.Vertical,
+            hingeBoundsText = "[1080,0-1080,2400]",
+            activeSensorName = "Hinge Angle",
+            isStandardSensor = true,
+            isCoarseSensor = false,
+            latestAngleDegrees = 112,
+            shadersReady = true,
+            isHardwareAccelerated = true,
+            candidateSummaries = listOf("Hinge Angle(type=36,std=true,res=1.0,wake=false,reg=true,ev=12)"),
+            gateSummary = "user=true,supported=true,reduceMotion=false,entrance=true",
+            sensorRegistered = true,
+            maxObservedTiltDegrees = 18.4f,
+            appliedRenderFrames = 42L,
+            maxAppliedTiltDegrees = 18.2f,
+            lastAppliedGeometry = "hinge=1080px,side=0,horiz=false,maxR=72px",
+            shaderError = null,
+        )
+        assertTrue(report.contains("Xiaomi 26018FOLD"))
+        assertTrue(report.contains("role=Inner, form=BOOK, posture=Book"))
+        assertTrue(report.contains("bounds=[1080,0-1080,2400]"))
+        assertTrue(report.contains("Gates: user=true,supported=true,reduceMotion=false,entrance=true"))
+        assertTrue(report.contains("active=Hinge Angle (reg=true, standard=true, coarse=false, angle=112°, maxTilt=18.4°)"))
+        assertTrue(report.contains("Candidates (1): Hinge Angle(type=36,std=true,res=1.0,wake=false,reg=true,ev=12)"))
+        assertTrue(report.contains("Render: appliedFrames=42, maxAppliedTilt=18.2°, lastGeo=hinge=1080px,side=0,horiz=false,maxR=72px"))
+        assertTrue(report.contains("Shader: ready=true, hwAccel=true"))
     }
 }

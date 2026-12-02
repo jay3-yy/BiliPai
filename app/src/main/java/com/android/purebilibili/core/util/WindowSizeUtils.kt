@@ -6,6 +6,7 @@ import android.os.Build
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.view.InputDevice
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -251,8 +252,40 @@ fun rememberAppWindowAdaptiveInfo(
         windowPosture.toAppFoldingFeatureInfo(mediaPosture)
     }
     val activity = remember(context) { context.findHostActivity() }
+    val displayRotation by produceState(
+        initialValue = activity.resolveCurrentDisplayRotation(),
+        key1 = activity,
+    ) {
+        val hostActivity = activity ?: return@produceState
+        val displayManager = hostActivity.getSystemService(DisplayManager::class.java)
+            ?: return@produceState
+        fun refresh() {
+            value = hostActivity.resolveCurrentDisplayRotation()
+        }
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+
+            override fun onDisplayRemoved(displayId: Int) = Unit
+
+            override fun onDisplayChanged(displayId: Int) {
+                val activeDisplayId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    hostActivity.display?.displayId
+                } else {
+                    @Suppress("DEPRECATION")
+                    hostActivity.windowManager.defaultDisplay?.displayId
+                }
+                if (activeDisplayId == null || activeDisplayId == displayId) {
+                    refresh()
+                }
+            }
+        }
+        refresh()
+        displayManager.registerDisplayListener(listener, null)
+        awaitDispose { displayManager.unregisterDisplayListener(listener) }
+    }
     val displayContext = remember(
         activity,
+        displayRotation,
         configuration.screenWidthDp,
         configuration.screenHeightDp,
         configuration.smallestScreenWidthDp,
@@ -327,6 +360,15 @@ private tailrec fun Context.findHostActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findHostActivity()
     else -> null
+}
+
+@Suppress("DEPRECATION")
+private fun Activity?.resolveCurrentDisplayRotation(): Int? {
+    val host = this ?: return null
+    return runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) host.display?.rotation
+        else host.windowManager.defaultDisplay?.rotation
+    }.getOrNull()
 }
 
 @OptIn(ExperimentalMediaQueryApi::class)

@@ -1,5 +1,10 @@
 package com.android.purebilibili.feature.settings.screen
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -33,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,7 +54,9 @@ import com.android.purebilibili.core.ui.foldable.FOLDABLE_UNFOLD_HOVER_ZONE_MIN_
 import com.android.purebilibili.core.ui.foldable.FoldableFormFactor
 import com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode
 import com.android.purebilibili.core.ui.foldable.FoldableUnfoldFrostIntensity
+import com.android.purebilibili.core.ui.foldable.LocalFoldableHingeMotion
 import com.android.purebilibili.core.ui.foldable.foldableUnfoldPreviewEffect
+import com.android.purebilibili.core.ui.foldable.formatFoldableHingeDiagnosticsReport
 import com.android.purebilibili.core.ui.foldable.rememberDetectedFoldableFormFactor
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import kotlinx.coroutines.launch
@@ -229,6 +238,110 @@ internal fun FoldableUnfoldLivePreviewCard(
             valueRange = 32f..180f,
             modifier = Modifier.fillMaxWidth(),
         )
+
+        FoldableUnfoldDiagnosticsSummary()
+    }
+}
+
+@Composable
+private fun FoldableUnfoldDiagnosticsSummary() {
+    val motionState = LocalFoldableHingeMotion.current ?: return
+    val diagnostics = motionState.diagnosticsState.value
+    val adaptiveInfo = LocalAppWindowAdaptiveInfo.current
+    val context = LocalContext.current
+    val hostView = LocalView.current
+    val copiedToastText = stringResource(R.string.animation_foldable_unfold_diag_copied)
+    val sensorLabel = when {
+        diagnostics.activeSensorName == null ->
+            stringResource(R.string.animation_foldable_unfold_diag_sensor_missing)
+        diagnostics.isStandardSensor && !diagnostics.isCoarseSensor ->
+            stringResource(R.string.animation_foldable_unfold_diag_sensor_standard_fine)
+        diagnostics.isStandardSensor ->
+            stringResource(R.string.animation_foldable_unfold_diag_sensor_standard_coarse)
+        !diagnostics.isCoarseSensor ->
+            stringResource(R.string.animation_foldable_unfold_diag_sensor_vendor_fine)
+        else ->
+            stringResource(R.string.animation_foldable_unfold_diag_sensor_vendor_coarse)
+    }
+    val angleLabel = diagnostics.latestAngleDegrees?.let { angle ->
+        stringResource(R.string.animation_foldable_unfold_diag_angle_value, angle)
+    } ?: stringResource(R.string.animation_foldable_unfold_diag_angle_pending)
+    val shaderLabel = if (diagnostics.shadersReady) {
+        stringResource(R.string.animation_foldable_unfold_diag_shader_ready)
+    } else {
+        stringResource(R.string.animation_foldable_unfold_diag_shader_unavailable)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(
+                R.string.animation_foldable_unfold_diag_summary,
+                sensorLabel,
+                angleLabel,
+                shaderLabel,
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable {
+                    val display = adaptiveInfo.displayContext
+                    val boundsText = adaptiveInfo.foldingFeature.hingeBounds?.let { rect ->
+                        "[${rect.left},${rect.top}-${rect.right},${rect.bottom}]"
+                    }
+                    val telemetry = motionState.telemetry
+                    val liveCandidates = telemetry.candidateSnapshotProvider()
+                        .ifEmpty { diagnostics.candidateSummaries }
+                    val report = formatFoldableHingeDiagnosticsReport(
+                        manufacturer = Build.MANUFACTURER,
+                        model = Build.MODEL,
+                        androidRelease = Build.VERSION.RELEASE,
+                        sdkInt = Build.VERSION.SDK_INT,
+                        displayRole = display.foldableDisplayRole,
+                        formFactor = motionState.formFactorState.value,
+                        posture = adaptiveInfo.posture,
+                        displayRotation = display.displayRotation,
+                        windowWidthDp = display.currentWindowWidthDp,
+                        windowHeightDp = display.currentWindowHeightDp,
+                        hingeOrientation = adaptiveInfo.foldingFeature.hingeOrientation,
+                        hingeBoundsText = boundsText,
+                        activeSensorName = diagnostics.activeSensorName,
+                        isStandardSensor = diagnostics.isStandardSensor,
+                        isCoarseSensor = diagnostics.isCoarseSensor,
+                        latestAngleDegrees = diagnostics.latestAngleDegrees,
+                        shadersReady = diagnostics.shadersReady,
+                        isHardwareAccelerated = hostView.isHardwareAccelerated,
+                        candidateSummaries = liveCandidates,
+                        gateSummary = telemetry.gateSummaryProvider(),
+                        sensorRegistered = telemetry.sensorRegistered,
+                        maxObservedTiltDegrees = telemetry.maxObservedTiltDegrees,
+                        appliedRenderFrames = telemetry.appliedRenderFrames,
+                        maxAppliedTiltDegrees = telemetry.maxAppliedTiltDegrees,
+                        lastAppliedGeometry = telemetry.lastAppliedGeometry,
+                        shaderError = telemetry.shaderError,
+                    )
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("FoldableHingeDiagnostics", report))
+                        Toast.makeText(context, copiedToastText, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.animation_foldable_unfold_diag_copy),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
