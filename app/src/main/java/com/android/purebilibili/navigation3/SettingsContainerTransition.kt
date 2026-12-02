@@ -50,6 +50,8 @@ internal class SettingsContainerTransition(
     private val isLightBackground: () -> Boolean = { pageColor().luminance() > 0.5f },
     private val videoCardMotionEnabled: Boolean = false,
     private val useSharedSnapshotBlur: Boolean = false,
+    private val springResponseScale: Float = 1f,
+    private val windowCornerRadiiProvider: () -> WindowCornerRadii = { WindowCornerRadii() },
 ) : NavTransition {
     // 按页面 scope 持有，避免同一转场同时处理来源页与目标页时共享可变 Path。
     private class DrawingResources {
@@ -78,22 +80,29 @@ internal class SettingsContainerTransition(
     override val handlesOwnClipping = true
     override val preparesEnterFrame = !videoCardMotionEnabled
     override val retainsSpringOvershoot = !videoCardMotionEnabled
+    private val scaledCommitStiffness = resolveScaledContainerSpringStiffness(500f, springResponseScale)
+    private val scaledCancelStiffness = resolveScaledContainerSpringStiffness(700f, springResponseScale)
     private val enterMotion = NavMotion(
         programmatic = NavSettleSpec.Tween(durationMillis, LinearEasing),
-        commit = NavSettleSpec.Spring(dampingRatio = 0.82f, stiffness = 500f, clampOvershoot = false),
-        cancel = NavSettleSpec.Spring(dampingRatio = 1f, stiffness = 700f),
+        commit = NavSettleSpec.Spring(dampingRatio = 0.82f, stiffness = scaledCommitStiffness, clampOvershoot = false),
+        cancel = NavSettleSpec.Spring(dampingRatio = 1f, stiffness = scaledCancelStiffness),
     )
     private val returnMotion = NavMotion(
         programmatic = containerReturnSpringSpec(
-            500f * (300f / durationMillis.coerceAtLeast(1)).let { it * it },
+            resolveScaledContainerSpringStiffness(
+                500f * (300f / durationMillis.coerceAtLeast(1)).let { it * it },
+                springResponseScale,
+            ),
         ).let { NavSettleSpec.Spring(it.dampingRatio, it.stiffness, clampOvershoot = false, visibilityThreshold = 0.0001f) },
-        commit = containerReturnSpringSpec().let {
+        commit = containerReturnSpringSpec(scaledCommitStiffness).let {
             NavSettleSpec.Spring(it.dampingRatio, it.stiffness, clampOvershoot = false, visibilityThreshold = 0.0001f)
         },
-        cancel = NavSettleSpec.Spring(dampingRatio = 1f, stiffness = 700f),
+        cancel = NavSettleSpec.Spring(dampingRatio = 1f, stiffness = scaledCancelStiffness),
     )
 
-    private val videoMotionSpec = com.android.purebilibili.core.ui.transition.resolveVideoHeroMotionSpec(durationMillis)
+    private val videoMotionSpec = com.android.purebilibili.core.ui.transition
+        .resolveVideoHeroMotionSpec(durationMillis)
+        .copy(springResponseScale = springResponseScale)
     private val videoEnterMotion = com.android.purebilibili.navigation3.predictiveback.resolveVideoHeroNavMotion(
         videoMotionSpec, returning = false,
     )
@@ -187,11 +196,25 @@ internal class SettingsContainerTransition(
                 val contentAlpha = avatarFrame?.contentAlpha ?: frame.contentAlpha
                 val sourceAlpha = avatarFrame?.sourceAlpha ?: (1f - frame.contentAlpha)
                 val sourceScale = avatarFrame?.sourceScale ?: (frame.bounds.width / source.bounds.width)
-                val top = CornerRadius(source.topRadius * frame.cornerFraction)
-                val bottom = CornerRadius(source.bottomRadius * frame.cornerFraction)
+                val corners = resolveSettingsContainerCornerRadii(
+                    sourceTopRadius = source.topRadius,
+                    sourceBottomRadius = source.bottomRadius,
+                    destinationCorners = windowCornerRadiiProvider(),
+                    cornerFraction = frame.cornerFraction,
+                    boundsWidth = frame.bounds.width,
+                    boundsHeight = frame.bounds.height,
+                )
                 val path = drawing.clipPath.apply {
                     rewind()
-                    addRoundRect(RoundRect(frame.bounds, top, top, bottom, bottom))
+                    addRoundRect(
+                        RoundRect(
+                            rect = frame.bounds,
+                            topLeft = CornerRadius(corners.topLeft),
+                            topRight = CornerRadius(corners.topRight),
+                            bottomRight = CornerRadius(corners.bottomRight),
+                            bottomLeft = CornerRadius(corners.bottomLeft),
+                        ),
+                    )
                 }
                 clipPath(path) {
                     drawRect(lerp(source.color, pageColor(), contentAlpha), frame.bounds.topLeft, frame.bounds.size)

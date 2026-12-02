@@ -56,6 +56,7 @@ internal data class VideoHeroMotionSpec(
     val returnDurationMillis: Int,
     val cancelDurationMillis: Int,
     val reducedMotion: Boolean = false,
+    val springResponseScale: Float = 1f,
 ) {
     val enterSpatialSpec: Easing get() = VIDEO_CARD_SPATIAL_EASING
     // The driver itself must NOT overshoot: Miuix unloads an entry at relativeDepth <= -1.
@@ -87,18 +88,64 @@ internal fun resolveVideoHeroMotionSpec(
     targetBounds: Rect? = null,
     density: Float = 1f,
     reducedMotion: Boolean = false,
+    adaptiveInfo: VideoTransitionAdaptiveInfo = VideoTransitionAdaptiveInfo(),
 ): VideoHeroMotionSpec {
-    if (baseDurationMillis <= 0) return VideoHeroMotionSpec(0, 0, 0, reducedMotion)
+    val responseScale = resolveVideoCardMorphResponseScale(
+        adaptiveInfo = adaptiveInfo,
+        sourceBounds = sourceBounds,
+        targetBounds = targetBounds,
+        density = density,
+    )
+    if (baseDurationMillis <= 0) return VideoHeroMotionSpec(0, 0, 0, reducedMotion, responseScale)
     if (reducedMotion) {
         val duration = VideoCardTransitionVisualTimeline.REDUCED_MOTION_DURATION_MILLIS
-        return VideoHeroMotionSpec(duration, duration, duration, true)
+        return VideoHeroMotionSpec(duration, duration, duration, true, 1f)
     }
     val enter = (baseDurationMillis * resolveVideoSharedTransitionGeometryRatio(
         sourceBounds, targetBounds, density,
     )).roundToInt()
     val returning = (enter * VideoHeroMotionTokens.RETURN_RATIO).roundToInt()
         .coerceAtLeast(VideoHeroMotionTokens.RETURN_MIN_MS)
-    return VideoHeroMotionSpec(enter, returning, returning)
+    return VideoHeroMotionSpec(enter, returning, returning, reducedMotion = false, springResponseScale = responseScale)
+}
+
+internal fun resolveVideoCardMorphResponseScale(
+    adaptiveInfo: VideoTransitionAdaptiveInfo = VideoTransitionAdaptiveInfo(),
+    sourceBounds: Rect? = null,
+    targetBounds: Rect? = null,
+    density: Float = 1f,
+): Float {
+    val widthBase = when (adaptiveInfo.widthSizeClass) {
+        com.android.purebilibili.core.util.WindowWidthSizeClass.Compact -> 1.0f
+        com.android.purebilibili.core.util.WindowWidthSizeClass.Medium -> 1.06f
+        com.android.purebilibili.core.util.WindowWidthSizeClass.Expanded -> 1.10f
+        com.android.purebilibili.core.util.WindowWidthSizeClass.Large -> 1.14f
+        com.android.purebilibili.core.util.WindowWidthSizeClass.ExtraLarge -> 1.18f
+    }
+    val deviceProfile = resolveDeviceUiProfileSpec(
+        widthClass = adaptiveInfo.widthSizeClass.toAdaptiveWidthClass(),
+        foldPosture = adaptiveInfo.foldPosture,
+    )
+    if (deviceProfile.motionTier == MotionTier.Reduced) {
+        return 0.94f
+    }
+    if (adaptiveInfo.widthSizeClass == com.android.purebilibili.core.util.WindowWidthSizeClass.Compact) {
+        return 1f
+    }
+    val travelNudge = if (
+        sourceBounds != null && targetBounds != null &&
+        listOf(sourceBounds.left, sourceBounds.top, sourceBounds.right, sourceBounds.bottom,
+            targetBounds.left, targetBounds.top, targetBounds.right, targetBounds.bottom).all { it.isFinite() } &&
+        sourceBounds.width > 0f && sourceBounds.height > 0f &&
+        targetBounds.width > 0f && targetBounds.height > 0f &&
+        density.isFinite() && density > 0f
+    ) {
+        val travelDp = (hypot(targetBounds.center.x - sourceBounds.center.x,
+            targetBounds.center.y - sourceBounds.center.y) +
+            hypot(targetBounds.width - sourceBounds.width, targetBounds.height - sourceBounds.height)) / density
+        (((travelDp - 420f) / 600f).coerceIn(0f, 1f)) * 0.04f
+    } else 0f
+    return (widthBase + travelNudge).coerceIn(0.92f, 1.20f)
 }
 
 internal fun resolveVideoSharedTransitionGeometryRatio(
@@ -114,7 +161,8 @@ internal fun resolveVideoSharedTransitionGeometryRatio(
     val travelDp = (hypot(targetBounds.center.x - sourceBounds.center.x,
         targetBounds.center.y - sourceBounds.center.y) +
         hypot(targetBounds.width - sourceBounds.width, targetBounds.height - sourceBounds.height)) / density
-    val geometryDurationMs = 208f + travelDp.coerceIn(0f, 500f) / 3f
+    // 500dp 内保持手机原有比例不变；放宽上限至 900dp，让大屏跨屏行程能真正覆盖 1.04..1.22 区间。
+    val geometryDurationMs = 208f + travelDp.coerceIn(0f, 900f) / 3f
     return (geometryDurationMs / VIDEO_SHARED_TRANSITION_STANDARD_DURATION_MILLIS)
         .coerceIn(VideoHeroMotionTokens.GEOMETRY_MIN_RATIO, VideoHeroMotionTokens.GEOMETRY_MAX_RATIO)
 }

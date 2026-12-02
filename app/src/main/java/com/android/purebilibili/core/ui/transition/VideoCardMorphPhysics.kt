@@ -5,6 +5,22 @@ import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
+import kotlin.math.abs
+
+internal data class VideoCardMorphSpringSet(
+    val openPosition: SpringSpec<Float>,
+    val openSize: SpringSpec<Float>,
+    val openCorner: SpringSpec<Float>,
+    val openEffects: SpringSpec<Float>,
+    val openMask: SpringSpec<Float>,
+    val closePosition: SpringSpec<Float>,
+    val closeSize: SpringSpec<Float>,
+    val closeCorner: SpringSpec<Float>,
+    val closeEffects: SpringSpec<Float>,
+    val closeMask: SpringSpec<Float>,
+    val enterLifetime: SpringSpec<Float>,
+    val returnLifetime: SpringSpec<Float>,
+)
 
 /** 参数集中在视频开合范围内，不改变其他页面及原生控件的运动。 */
 internal object VideoCardMorphSprings {
@@ -23,6 +39,42 @@ internal object VideoCardMorphSprings {
     // 导航 entry 的生命周期使用单调且略慢的弹簧，不能在属性弹簧过冲时提前卸载页面。
     val enterLifetime = openSize
     val returnLifetime = spec(1f, .29f)
+
+    val default: VideoCardMorphSpringSet = VideoCardMorphSpringSet(
+        openPosition = openPosition,
+        openSize = openSize,
+        openCorner = openCorner,
+        openEffects = openEffects,
+        openMask = openMask,
+        closePosition = closePosition,
+        closeSize = closeSize,
+        closeCorner = closeCorner,
+        closeEffects = closeEffects,
+        closeMask = closeMask,
+        enterLifetime = enterLifetime,
+        returnLifetime = returnLifetime,
+    )
+
+    /** 大屏仅微调 response（保持阻尼不变），手机默认 1.0 直接复用预分配单例。 */
+    fun forResponseScale(responseScale: Float): VideoCardMorphSpringSet {
+        val scale = if (responseScale.isFinite()) responseScale.coerceIn(0.85f, 1.30f) else 1f
+        if (abs(scale - 1f) < 0.001f) return default
+        val scaledOpenSize = spec(1.1f, .268f * scale)
+        return VideoCardMorphSpringSet(
+            openPosition = spec(1.1f, .229f * scale),
+            openSize = scaledOpenSize,
+            openCorner = spec(1f, .18f * scale),
+            openEffects = spec(1f, .25f * scale),
+            openMask = spec(.95f, .12f * scale),
+            closePosition = spec(.95f, .29f * scale),
+            closeSize = spec(.95f, .29f * scale),
+            closeCorner = spec(1f, .2f * scale),
+            closeEffects = spec(1f, .15f * scale),
+            closeMask = spec(.95f, .18f * scale),
+            enterLifetime = scaledOpenSize,
+            returnLifetime = spec(1f, .29f * scale),
+        )
+    }
 
     private fun spec(damping: Float, response: Float): SpringSpec<Float> =
         AppMotionTokens.folmeSpringSpec<Float>(damping, response).let {
@@ -96,6 +148,7 @@ internal class VideoCardMorphPhysics {
         gestureActive: Boolean,
         frameNanos: Long,
         durationScale: Float = 1f,
+        springs: VideoCardMorphSpringSet = VideoCardMorphSprings.default,
     ): VideoCardMorphFrame {
         if (gestureActive) {
             // 先以 Long 求帧间隔，再换算逻辑秒数；不能把绝对纳秒时间转成 Float。
@@ -112,11 +165,11 @@ internal class VideoCardMorphPhysics {
             if (activeSettlement !== settlement) {
                 activeSettlement = settlement
                 val opening = targetDepth > 0f
-                position.retarget(targetDepth, if (opening) VideoCardMorphSprings.openPosition else VideoCardMorphSprings.closePosition)
-                size.retarget(targetDepth, if (opening) VideoCardMorphSprings.openSize else VideoCardMorphSprings.closeSize)
-                corner.retarget(targetDepth, if (opening) VideoCardMorphSprings.openCorner else VideoCardMorphSprings.closeCorner)
-                effects.retarget(targetDepth, if (opening) VideoCardMorphSprings.openEffects else VideoCardMorphSprings.closeEffects)
-                mask.retarget(targetDepth, if (opening) VideoCardMorphSprings.openMask else VideoCardMorphSprings.closeMask)
+                position.retarget(targetDepth, if (opening) springs.openPosition else springs.closePosition)
+                size.retarget(targetDepth, if (opening) springs.openSize else springs.closeSize)
+                corner.retarget(targetDepth, if (opening) springs.openCorner else springs.closeCorner)
+                effects.retarget(targetDepth, if (opening) springs.openEffects else springs.closeEffects)
+                mask.retarget(targetDepth, if (opening) springs.openMask else springs.closeMask)
             }
             position.sample(elapsedNanos)
             size.sample(elapsedNanos)

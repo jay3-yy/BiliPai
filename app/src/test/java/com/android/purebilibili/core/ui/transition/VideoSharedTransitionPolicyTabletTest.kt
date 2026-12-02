@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui.transition
 
+import androidx.compose.ui.geometry.Rect
 import com.android.purebilibili.core.ui.adaptive.AdaptiveFoldPosture
 import com.android.purebilibili.core.util.WindowWidthSizeClass
 import kotlin.test.Test
@@ -104,5 +105,54 @@ class VideoSharedTransitionPolicyTabletTest {
             ),
             largeMotion.durationMillis
         )
+    }
+
+    @Test
+    fun morphSpringResponseScaleAdaptsToLargeScreenAndFoldPosture() {
+        val compact = resolveVideoCardMorphResponseScale(
+            adaptiveInfo = VideoTransitionAdaptiveInfo(widthSizeClass = WindowWidthSizeClass.Compact),
+        )
+        val expanded = resolveVideoCardMorphResponseScale(
+            adaptiveInfo = VideoTransitionAdaptiveInfo(widthSizeClass = WindowWidthSizeClass.Expanded),
+        )
+        val extraLarge = resolveVideoCardMorphResponseScale(
+            adaptiveInfo = VideoTransitionAdaptiveInfo(widthSizeClass = WindowWidthSizeClass.ExtraLarge),
+        )
+        val tabletop = resolveVideoCardMorphResponseScale(
+            adaptiveInfo = VideoTransitionAdaptiveInfo(
+                widthSizeClass = WindowWidthSizeClass.Expanded,
+                foldPosture = AdaptiveFoldPosture.Tabletop,
+            ),
+        )
+        val longTravel = resolveVideoCardMorphResponseScale(
+            adaptiveInfo = VideoTransitionAdaptiveInfo(widthSizeClass = WindowWidthSizeClass.Expanded),
+            sourceBounds = Rect(0f, 0f, 220f, 180f),
+            targetBounds = Rect(0f, 0f, 1280f, 800f),
+            density = 1f,
+        )
+
+        assertEquals(1f, compact)
+        assertTrue(expanded > compact)
+        assertTrue(extraLarge > expanded)
+        assertTrue(longTravel > expanded)
+        assertTrue(longTravel <= 1.20f)
+        assertTrue(tabletop < compact)
+    }
+
+    @Test
+    fun geometryRatioDifferentiatesLargeScreenCrossWindowTravel() {
+        val phoneRatio = resolveVideoSharedTransitionGeometryRatio(
+            sourceBounds = Rect(0f, 0f, 180f, 160f),
+            targetBounds = Rect(0f, 0f, 390f, 844f),
+            density = 1f,
+        )
+        val tabletRatio = resolveVideoSharedTransitionGeometryRatio(
+            sourceBounds = Rect(0f, 0f, 220f, 180f),
+            targetBounds = Rect(0f, 0f, 1280f, 800f),
+            density = 1f,
+        )
+
+        assertTrue(tabletRatio > phoneRatio)
+        assertEquals(VideoHeroMotionTokens.GEOMETRY_MAX_RATIO, tabletRatio, 0.001f)
     }
 }

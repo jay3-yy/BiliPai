@@ -34,4 +34,44 @@ class NavigationBlurBlendTest {
         }
         assertEquals(1f, resolveNavigationBlurBlendFrame(1.1f, sdkInt = 35).alpha)
     }
+
+    @Test
+    fun quantizedNavigationBlurScalesWithDensityAndKeepsFullOpacityAboveMinimumStep() {
+        val density = 3f
+        val midDark = resolveQuantizedNavigationBlurBlendFrame(
+            progress = 0.8f,
+            density = density,
+            isLightBackground = false,
+            sdkInt = 35,
+        )
+        assertEquals(1f, midDark.alpha)
+        assertEquals(42f, midDark.radiusPx)
+
+        val fullDark = resolveQuantizedNavigationBlurBlendFrame(
+            progress = 1f,
+            density = density,
+            isLightBackground = false,
+            sdkInt = 35,
+        )
+        assertEquals(1f, fullDark.alpha)
+        assertEquals(54f, fullDark.radiusPx)
+
+        val tail = resolveQuantizedNavigationBlurBlendFrame(
+            progress = 0.05f,
+            density = density,
+            isLightBackground = false,
+            sdkInt = 35,
+        )
+        assertEquals(6f, tail.radiusPx)
+        assertTrue(tail.alpha in 0.4f..0.5f)
+
+        val reduced = resolveQuantizedNavigationBlurBlendFrame(
+            progress = 0.8f,
+            density = density,
+            motionTier = MotionTier.Reduced,
+            sdkInt = 35,
+        )
+        assertEquals(0f, reduced.alpha)
+        assertEquals(0f, reduced.radiusPx)
+    }
 }

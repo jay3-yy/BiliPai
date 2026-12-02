@@ -4,7 +4,7 @@ package com.android.purebilibili.navigation3.predictiveback
 
 import androidx.compose.ui.Modifier
 import com.android.purebilibili.core.ui.transition.navigationBlurBlend
-import com.android.purebilibili.core.ui.transition.resolveNavigationBlurBlendFrame
+import com.android.purebilibili.core.ui.transition.resolveQuantizedNavigationBlurBlendFrame
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 import top.yukonga.miuix.kmp.nav.transition.NavRole
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
@@ -29,6 +29,7 @@ internal fun biliPaiMiuixNavTransition(
         miuixPredictiveBackMaxProgressPercent.coerceIn(0, 100) / 100f
     val baseTransition = when (animation) {
         BiliPaiPredictiveBackAnimationStyle.NONE -> return NoPredictiveBackTransition
+        BiliPaiPredictiveBackAnimationStyle.NO_TRANSITION -> return InstantPageNavTransition
         BiliPaiPredictiveBackAnimationStyle.MIUIX -> if (progressControlEnabled) {
             miuixPredictiveBackProgressTransition(maxPreviewFraction)
         } else {
@@ -37,11 +38,10 @@ internal fun biliPaiMiuixNavTransition(
         BiliPaiPredictiveBackAnimationStyle.AOSP -> AospNavTransition
         BiliPaiPredictiveBackAnimationStyle.SCALE -> scaleNavTransition(exitDirection)
         BiliPaiPredictiveBackAnimationStyle.CLASSIC -> ClassicNavTransition
-        BiliPaiPredictiveBackAnimationStyle.CIRCULAR_REVEAL -> return CircularRevealNavTransition
-        BiliPaiPredictiveBackAnimationStyle.IOS -> return IosPageNavTransition
-        BiliPaiPredictiveBackAnimationStyle.NO_TRANSITION -> return InstantPageNavTransition
-        BiliPaiPredictiveBackAnimationStyle.SIZE -> return SizePageNavTransition
-        BiliPaiPredictiveBackAnimationStyle.SHARED_AXIS -> return SharedAxisPageNavTransition
+        BiliPaiPredictiveBackAnimationStyle.CIRCULAR_REVEAL -> CircularRevealNavTransition
+        BiliPaiPredictiveBackAnimationStyle.IOS -> IosPageNavTransition
+        BiliPaiPredictiveBackAnimationStyle.SIZE -> SizePageNavTransition
+        BiliPaiPredictiveBackAnimationStyle.SHARED_AXIS -> SharedAxisPageNavTransition
         BiliPaiPredictiveBackAnimationStyle.FADE,
         BiliPaiPredictiveBackAnimationStyle.FADE_IN,
         BiliPaiPredictiveBackAnimationStyle.RIGHT_TO_LEFT,
@@ -50,7 +50,7 @@ internal fun biliPaiMiuixNavTransition(
         BiliPaiPredictiveBackAnimationStyle.DOWN_TO_UP,
         BiliPaiPredictiveBackAnimationStyle.RIGHT_TO_LEFT_FADE,
         BiliPaiPredictiveBackAnimationStyle.LEFT_TO_RIGHT_FADE,
-        BiliPaiPredictiveBackAnimationStyle.ZOOM -> return pagePresetNavTransition(animation)
+        BiliPaiPredictiveBackAnimationStyle.ZOOM -> pagePresetNavTransition(animation)
     }
     return realtimeCoveredBlurTransition(
         baseTransition = baseTransition,
@@ -90,7 +90,12 @@ private fun realtimeCoveredBlurTransition(
                     } else scope.relativeDepth
                     resolveMiuixNavCoveredBlurProgress(coveredDepth)
                 } else 0f
-                resolveNavigationBlurBlendFrame(progress, motionTierProvider(), isLightBackground)
+                resolveQuantizedNavigationBlurBlendFrame(
+                    progress = progress,
+                    density = scope.density.density,
+                    motionTier = motionTierProvider(),
+                    isLightBackground = isLightBackground,
+                )
             }
         }
     }
@@ -98,6 +103,6 @@ private fun realtimeCoveredBlurTransition(
 
 /** Depth 0 is fully revealed; depth 1 is fully covered by the current page. */
 internal fun resolveMiuixNavCoveredBlurProgress(relativeDepth: Float): Float {
-    val coveredDepth = relativeDepth.coerceIn(0f, 1f)
-    return coveredDepth * coveredDepth
+    if (!relativeDepth.isFinite()) return 0f
+    return relativeDepth.coerceIn(0f, 1f)
 }

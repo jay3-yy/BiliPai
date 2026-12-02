@@ -49,6 +49,7 @@ import com.android.purebilibili.feature.audio.screen.AudioNowPlayingBarState
 import com.android.purebilibili.feature.dynamic.DynamicScrollRequest
 import com.android.purebilibili.feature.home.HomeScrollRequest
 import com.android.purebilibili.feature.home.HomeViewModel
+import com.android.purebilibili.core.ui.foldable.foldableHingeDockParallax
 import com.android.purebilibili.feature.home.components.BottomBarMatchedDockEdge
 import com.android.purebilibili.feature.home.components.BottomBarMatchedDockVisibility
 import com.android.purebilibili.feature.home.components.BottomBarUiSkinDecoration
@@ -259,6 +260,7 @@ internal fun AppNavigationBottomBarDock(
                 Modifier
             },
         )
+        .foldableHingeDockParallax(enabled = !driveBottomBarByProgress)
 
     Box(modifier = bottomBarModifier) {
         BottomBarMatchedDockVisibility(

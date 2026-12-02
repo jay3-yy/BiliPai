@@ -14,6 +14,37 @@ internal const val SETTINGS_CONTAINER_DURATION_MILLIS = 300
 internal fun containerReturnSpringSpec(stiffness: Float = 500f): SpringSpec<Float> =
     spring(dampingRatio = 0.82f, stiffness = stiffness, visibilityThreshold = 0.0001f)
 
+/** 按大屏弹簧 response 比例换算容器刚度（stiffness ∝ 1 / response²），手机 1.0 原值不变。 */
+internal fun resolveScaledContainerSpringStiffness(
+    baseStiffness: Float,
+    responseScale: Float,
+): Float {
+    val scale = if (responseScale.isFinite()) responseScale.coerceIn(0.85f, 1.30f) else 1f
+    return baseStiffness / (scale * scale)
+}
+
+/** 番剧/直播/专栏等卡片容器按目标窗口四角实际贴边半径插值，分屏或侧栏贴边角平滑归零。 */
+internal fun resolveSettingsContainerCornerRadii(
+    sourceTopRadius: Float,
+    sourceBottomRadius: Float,
+    destinationCorners: WindowCornerRadii,
+    cornerFraction: Float,
+    boundsWidth: Float,
+    boundsHeight: Float,
+): WindowCornerRadii {
+    val open = 1f - cornerFraction.coerceIn(0f, 1f)
+    val maxRadius = (minOf(boundsWidth, boundsHeight) / 2f).coerceAtLeast(0f)
+    fun corner(start: Float, end: Float): Float =
+        (start.coerceAtLeast(0f) + (end.coerceAtLeast(0f) - start.coerceAtLeast(0f)) * open)
+            .coerceIn(0f, maxRadius)
+    return WindowCornerRadii(
+        topLeft = corner(sourceTopRadius, destinationCorners.topLeft),
+        topRight = corner(sourceTopRadius, destinationCorners.topRight),
+        bottomRight = corner(sourceBottomRadius, destinationCorners.bottomRight),
+        bottomLeft = corner(sourceBottomRadius, destinationCorners.bottomLeft),
+    )
+}
+
 internal data class SettingsContainerFrame(
     val bounds: Rect,
     val contentAlpha: Float,

@@ -20,10 +20,11 @@ class BiliPaiMiuixNavTransitionTest {
     fun coveredPageBlurStartsStrongAndClearsWithNavigationDepth() {
         assertEquals(0f, resolveMiuixNavCoveredBlurProgress(-1f))
         assertEquals(0f, resolveMiuixNavCoveredBlurProgress(0f))
-        assertEquals(0.0625f, resolveMiuixNavCoveredBlurProgress(0.25f))
-        assertEquals(0.25f, resolveMiuixNavCoveredBlurProgress(0.5f))
+        assertEquals(0.25f, resolveMiuixNavCoveredBlurProgress(0.25f))
+        assertEquals(0.5f, resolveMiuixNavCoveredBlurProgress(0.5f))
         assertEquals(1f, resolveMiuixNavCoveredBlurProgress(1f))
         assertEquals(1f, resolveMiuixNavCoveredBlurProgress(2f))
+        assertEquals(0f, resolveMiuixNavCoveredBlurProgress(Float.NaN))
     }
 
     @Test
@@ -34,6 +35,14 @@ class BiliPaiMiuixNavTransitionTest {
                 scaleNavTransition(BiliPaiPredictiveBackExitDirection.ALWAYS_RIGHT),
             BiliPaiPredictiveBackAnimationStyle.CLASSIC to ClassicNavTransition,
             BiliPaiPredictiveBackAnimationStyle.MIUIX to NavTransitions.MiuixDefault,
+            BiliPaiPredictiveBackAnimationStyle.IOS to IosPageNavTransition,
+            BiliPaiPredictiveBackAnimationStyle.CIRCULAR_REVEAL to CircularRevealNavTransition,
+            BiliPaiPredictiveBackAnimationStyle.SIZE to SizePageNavTransition,
+            BiliPaiPredictiveBackAnimationStyle.SHARED_AXIS to SharedAxisPageNavTransition,
+            BiliPaiPredictiveBackAnimationStyle.ZOOM to
+                pagePresetNavTransition(BiliPaiPredictiveBackAnimationStyle.ZOOM),
+            BiliPaiPredictiveBackAnimationStyle.FADE to
+                pagePresetNavTransition(BiliPaiPredictiveBackAnimationStyle.FADE),
         )
         for ((style, base) in styles) {
             for (blurEnabled in listOf(false, true)) {
@@ -47,6 +56,7 @@ class BiliPaiMiuixNavTransitionTest {
                 assertEquals(base.motion.programmatic, wrapped.motion.programmatic, "$style programmatic")
                 assertEquals(base.motion.commit, wrapped.motion.commit, "$style commit")
                 assertEquals(base.motion.cancel, wrapped.motion.cancel, "$style cancel")
+                assertEquals(base.handlesOwnClipping, wrapped.handlesOwnClipping, "$style clipping")
             }
         }
     }

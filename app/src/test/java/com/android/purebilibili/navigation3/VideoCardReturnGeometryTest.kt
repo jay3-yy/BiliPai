@@ -52,4 +52,18 @@ class VideoCardReturnGeometryTest {
         assertEquals(Rect(20f, 900f, 120f, 1040f), refreshed.infoBounds)
         assertFalse(refreshed.copy(hasCompleteSourcePixels = false).hasUsableSourceGeometry)
     }
+
+    @Test
+    fun largeAspectRatioReflowDisablesStaleReturnGeometryAndRejectsOffscreenBounds() {
+        // 列数重排或横竖屏切换导致卡片比例剧变（原 100x200 变为 300x200）时安全退化。
+        val reflowed = session.withReturnBounds(Rect(20f, 40f, 320f, 240f))
+        assertFalse(reflowed.hasUsableSourceGeometry)
+        assertNull(reflowed.cardBounds)
+        assertNull(reflowed.coverBounds)
+        assertNull(reflowed.infoBounds)
+
+        val portraitHost = Rect(0f, 0f, 800f, 1280f)
+        assertTrue(isVideoCardSourceBoundsUsableInHost(Rect(100f, 200f, 340f, 420f), portraitHost))
+        assertFalse(isVideoCardSourceBoundsUsableInHost(Rect(900f, 100f, 1140f, 320f), portraitHost))
+    }
 }

@@ -87,6 +87,8 @@ import com.android.purebilibili.navigation3.isPlaybackWindowKey
 import com.android.purebilibili.feature.home.HomeViewModel
 import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
 import com.android.purebilibili.core.util.WindowHeightSizeClass
+import com.android.purebilibili.core.ui.foldable.FoldableHingePaneSide
+import com.android.purebilibili.core.ui.foldable.foldableHingePaneParallax
 import com.android.purebilibili.core.ui.wallpaper.LocalHomeWallpaperSelection
 import com.android.purebilibili.core.ui.wallpaper.LocalWallpaperPlaybackCoordinator
 import com.android.purebilibili.core.ui.wallpaper.WallpaperPlaybackCoordinator
@@ -478,6 +480,7 @@ fun AppNavigation(
     onVideoDetailExit: () -> Unit = {},
     onAudioModeEnter: () -> Unit = {},
     onAudioModeExit: () -> Unit = {},
+    onSurfaceViewPlaybackRouteChanged: (Boolean) -> Unit = {},
     onPrivacyAuthenticationRequired: (
         PrivacyAuthenticationRequest,
         (PrivacyAuthenticationResult) -> Unit
@@ -856,7 +859,11 @@ fun AppNavigation(
             enabled = !isInPipMode && !hasPendingExternalNavigation,
         )
         var previousOrientationDestination by remember { mutableStateOf(currentNavigation3Key) }
+        val latestOnSurfaceViewPlaybackRouteChanged by rememberUpdatedState(onSurfaceViewPlaybackRouteChanged)
         LaunchedEffect(currentNavigation3Key) {
+            latestOnSurfaceViewPlaybackRouteChanged(
+                com.android.purebilibili.core.ui.foldable.isSurfaceViewPlaybackNavKey(currentNavigation3Key)
+            )
             val leavingVideo = previousOrientationDestination is BiliPaiNavKey.VideoDetail
             val orientationActivity = context.findActivity()
             val keepLandscape = leavingVideo && orientationActivity?.let {
@@ -3341,6 +3348,8 @@ fun AppNavigation(
                 homeSettings.showFullVideoCardContent,
             com.android.purebilibili.core.ui.LocalVideoCardLongPressEnabled provides
                 homeSettings.videoCardLongPressActionEnabled,
+            com.android.purebilibili.core.ui.LocalVideoCardOpenUpSpace provides
+                homeSettings.videoCardOpenUpSpace,
             com.android.purebilibili.core.ui.LocalMainHazeState provides mainHazeState,
             // 卡片标签 / 信息区实时玻璃效果已下线，不再为首页建立额外 Haze 录制树。
             com.android.purebilibili.core.ui.LocalWallpaperHazeState provides null,
@@ -6673,6 +6682,12 @@ fun AppNavigation(
                     miniPlayerMotion?.discardBackGesture()
                 }
                 Box(Modifier.fillMaxSize().then(if (companionSessionVisible) Modifier.clipToBounds() else Modifier)) {
+                val companionPaneMotionState = rememberCompanionPaneMotionState(
+                    paneVisible = companionVideoDetailVisible,
+                    videoFillsWindow = companionVideoFillsWindow,
+                    reducedMotion = systemReduceMotion,
+                    activeVideoIdentity = companionVideoDetailKey?.let { "${it.bvid}:${it.cid}" },
+                )
                 val miniPlayerOwnsNavigationMotion = miniPlayerMotion?.ownsNavigationMotion == true
                 val systemWindowCaptureNeeded = remember(hostActivity, homeSettings.cardTransitionMethod, systemCardTransitionEnabled) {
                     systemCardTransitionEnabled &&
@@ -6766,6 +6781,17 @@ fun AppNavigation(
                                 }
                             } else Modifier,
                         )
+                        .companionFeedPaneMotion(
+                            motionState = companionPaneMotionState,
+                            layoutDirection = windowLayoutDirection,
+                            active = (companionSessionVisible && feedPaneVisible) ||
+                                companionPaneMotionState.isFeedCloseSettling,
+                        )
+                        .foldableHingePaneParallax(
+                            side = FoldableHingePaneSide.Start,
+                            isDualPane = companionSessionVisible && useCompanionFeedWidth && !companionVideoFillsWindow,
+                            hingeOrientation = appWindowAdaptiveInfo.foldingFeature.hingeOrientation,
+                        )
                         .onGloballyPositioned { coordinates ->
                             navigationHostOriginInRoot = coordinates.positionInRoot()
                         },
@@ -6814,7 +6840,16 @@ fun AppNavigation(
                                         placeable.placeRelative(constraints.maxWidth - videoWidth, 0)
                                     }
                                 }
-                            },
+                            }
+                            .companionVideoPaneMotion(
+                                motionState = companionPaneMotionState,
+                                layoutDirection = windowLayoutDirection,
+                            )
+                            .foldableHingePaneParallax(
+                                side = FoldableHingePaneSide.End,
+                                isDualPane = companionSessionVisible && useCompanionFeedWidth && !companionVideoFillsWindow,
+                                hingeOrientation = appWindowAdaptiveInfo.foldingFeature.hingeOrientation,
+                            ),
                     )
                     if (useCompanionFeedWidth && !companionImmersivePlayback) CompanionPaneDivider(
                         state = companionPaneState,
@@ -6825,6 +6860,9 @@ fun AppNavigation(
                 } // global companion layout
                 }
             } // End of Content Box
+            if (isRightSidebar) {
+                renderSideBar()
+            }
             } // End of navigation content row
 
             // 发布“听视频小横条是否悬浮在内容上方”，供首页/动态等悬浮元素避让
@@ -6975,10 +7013,6 @@ fun AppNavigation(
                     },
                     onPushTarget = { pushNavigation3Target(it) },
                 )
-            }
-
-            if (isRightSidebar) {
-                renderSideBar()
             }
             }
 

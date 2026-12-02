@@ -8,6 +8,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.BiliPaiNavRouteTransition
@@ -162,6 +163,7 @@ internal fun Modifier.predictiveBackBackgroundEffect(
     motionTierProvider: () -> MotionTier = { MotionTier.Normal },
     isLightBackgroundProvider: () -> Boolean = { false },
 ): Modifier {
+    val density = LocalDensity.current.density
     return drawWithContent {
         drawContent()
         val light = isLightBackgroundProvider()
@@ -171,8 +173,11 @@ internal fun Modifier.predictiveBackBackgroundEffect(
             drawRect(tintColor.copy(alpha = tintAlpha))
         }
     }.navigationBlurBlend {
-        resolveNavigationBlurBlendFrame(
-            progressProvider(), motionTierProvider(), isLightBackgroundProvider(),
+        resolveQuantizedNavigationBlurBlendFrame(
+            progress = progressProvider(),
+            density = density,
+            motionTier = motionTierProvider(),
+            isLightBackground = isLightBackgroundProvider(),
         )
     }
 }

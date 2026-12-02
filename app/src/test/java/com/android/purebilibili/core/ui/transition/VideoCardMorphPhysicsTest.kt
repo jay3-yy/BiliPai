@@ -82,6 +82,28 @@ class VideoCardMorphPhysicsTest {
         assertFrameEquals(reference, releaseFrame(9_000_000_000_000_000, 2f))
     }
 
+    @Test
+    fun scaledLargeScreenSpringsPreserveSingletonDefaultAndNonOvershootingLifetime() {
+        assertTrue(VideoCardMorphSprings.forResponseScale(1f) === VideoCardMorphSprings.default)
+        val largeSprings = VideoCardMorphSprings.forResponseScale(1.15f)
+        assertTrue(largeSprings.openSize.stiffness < VideoCardMorphSprings.default.openSize.stiffness)
+        assertTrue(largeSprings.enterLifetime.dampingRatio >= 1f)
+        assertTrue(largeSprings.returnLifetime.dampingRatio >= 1f)
+
+        val phonePhysics = VideoCardMorphPhysics()
+        val tabletPhysics = VideoCardMorphPhysics()
+        val opening = Any()
+        val phoneMid = phonePhysics.sample(.5f, opening, 1f, 120_000_000, false, 120_000_000)
+        val tabletMid = tabletPhysics.sample(
+            .5f, opening, 1f, 120_000_000, false, 120_000_000, springs = largeSprings,
+        )
+        assertTrue(tabletMid.size < phoneMid.size)
+        assertFrameEquals(
+            VideoCardMorphFrame.at(1f),
+            tabletPhysics.sample(1f, opening, 1f, 3_000_000_000, false, 3_000_000_000, springs = largeSprings),
+        )
+    }
+
     private fun assertFrameEquals(expected: VideoCardMorphFrame, actual: VideoCardMorphFrame) {
         assertEquals(expected.position, actual.position, .00001f)
         assertEquals(expected.size, actual.size, .00001f)

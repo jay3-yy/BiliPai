@@ -231,11 +231,9 @@ internal class VideoCardTransitionSnapshotHandle(
 
     /** 只重录效果壳的单条图层引用，不重新执行首页的绘制或改变原始来源缓存。 */
     fun prepareEffectLayer(scope: DrawScope, blurRadiusPx: Float): Float {
-        val rasterScale = resolveVideoCardBlurRasterScale(blurRadiusPx)
-        val rasterSize = resolveVideoCardBlurRasterSize(
-            Size(sourceLayer.size.width.toFloat(), sourceLayer.size.height.toFloat()),
-            rasterScale,
-        )
+        val sourceSize = Size(sourceLayer.size.width.toFloat(), sourceLayer.size.height.toFloat())
+        val rasterScale = resolveVideoCardBlurRasterScale(blurRadiusPx, sourceSize)
+        val rasterSize = resolveVideoCardBlurRasterSize(sourceSize, rasterScale)
         if (effectRasterScale != rasterScale || contentLayer.size != rasterSize) {
             VideoCardTransitionDiagnostics.measureWork("effect_layer_record", detail = { "size=$rasterSize rasterScale=$rasterScale" }) {
                 contentLayer.record(

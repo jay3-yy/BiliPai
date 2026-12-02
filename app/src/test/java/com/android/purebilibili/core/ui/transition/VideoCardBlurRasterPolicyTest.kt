@@ -43,4 +43,30 @@ class VideoCardBlurRasterPolicyTest {
             assertEquals(radius, (radius * scale) / scale)
         }
     }
+
+    @Test
+    fun largeScreenSurfacesFurtherDownsampleStrongBlurWithoutChangingPhoneBudget() {
+        val phoneSize = Size(1080f, 2400f)
+        val tabletSize = Size(2560f, 1600f)
+        val ultraTabletSize = Size(3000f, 2000f)
+
+        assertEquals(0.5f, resolveVideoCardBlurRasterScale(24f, phoneSize))
+        assertEquals(0.375f, resolveVideoCardBlurRasterScale(24f, tabletSize))
+        assertEquals(0.33f, resolveVideoCardBlurRasterScale(27f, ultraTabletSize))
+        // 清晰交接附近在大屏仍保留原分辨率
+        assertEquals(1f, resolveVideoCardBlurRasterScale(4f, ultraTabletSize))
+
+        for (rasterScale in listOf(0.375f, 0.33f)) {
+            val pivot = Offset(640f, 400f)
+            val point = Offset(1800f, 1200f)
+            val contentScale = 0.94f
+            val localPivot = pivot * rasterScale
+            val screenPoint = (point * rasterScale - localPivot) *
+                (contentScale / rasterScale) + localPivot +
+                resolveVideoCardBlurRasterTranslation(pivot, rasterScale)
+            val expected = (point - pivot) * contentScale + pivot
+            assertEquals(expected.x, screenPoint.x, 0.01f)
+            assertEquals(expected.y, screenPoint.y, 0.01f)
+        }
+    }
 }

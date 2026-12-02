@@ -10,12 +10,63 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 
+import kotlin.math.round
+
+private const val QUANTIZED_NAVIGATION_BLUR_MAX_DP_DARK = 18f
+private const val QUANTIZED_NAVIGATION_BLUR_MAX_DP_LIGHT = 16f
+private const val QUANTIZED_NAVIGATION_BLUR_QUANTUM_DP = 2f
+private const val QUANTIZED_NAVIGATION_BLUR_MAX_PX = 72f
+
 internal data class NavigationBlurBlendFrame(
     val radiusPx: Float,
     val alpha: Float,
     val contentScale: Float = 1f,
     val scrimAlpha: Float = 0f,
 )
+
+/**
+ * 按屏幕密度换算最大半径，并在超过最小量化步长后以 alpha=1f 绘制真半径模糊，
+ * 避免半透明模糊层透出下层清晰文字；仅在贴近 0 的尾段通过权重平滑收尾。
+ */
+internal fun resolveQuantizedNavigationBlurBlendFrame(
+    progress: Float,
+    density: Float,
+    motionTier: MotionTier = MotionTier.Normal,
+    isLightBackground: Boolean = false,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    contentScale: Float = 1f,
+    scrimAlpha: Float = 0f,
+): NavigationBlurBlendFrame {
+    val clampedProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+    val safeDensity = if (density.isFinite()) density.coerceAtLeast(1f) else 1f
+    val maxBlurRadiusDp = if (isLightBackground) {
+        QUANTIZED_NAVIGATION_BLUR_MAX_DP_LIGHT
+    } else {
+        QUANTIZED_NAVIGATION_BLUR_MAX_DP_DARK
+    }
+    val maxBlurRadiusPx = (maxBlurRadiusDp * safeDensity).coerceAtMost(QUANTIZED_NAVIGATION_BLUR_MAX_PX)
+    val blurQuantumPx = (QUANTIZED_NAVIGATION_BLUR_QUANTUM_DP * safeDensity).coerceAtLeast(4f)
+    val rawRadiusPx = maxBlurRadiusPx * clampedProgress
+    val (radiusPx, blurAlpha) = when {
+        rawRadiusPx <= 0.01f -> 0f to 0f
+        rawRadiusPx < blurQuantumPx ->
+            blurQuantumPx to (rawRadiusPx / blurQuantumPx).coerceIn(0f, 1f)
+        else -> {
+            val quantized = (round(rawRadiusPx / blurQuantumPx) * blurQuantumPx)
+                .coerceIn(blurQuantumPx, maxBlurRadiusPx)
+            quantized to 1f
+        }
+    }
+    return resolveNavigationBlurBlendFrame(
+        progress = blurAlpha,
+        motionTier = motionTier,
+        isLightBackground = isLightBackground,
+        sdkInt = sdkInt,
+        maxBlurRadiusPx = radiusPx,
+        contentScale = contentScale,
+        scrimAlpha = scrimAlpha,
+    )
+}
 
 /** 半径在当次主题内保持固定；连续进度只改变模糊层的混合权重。 */
 internal fun resolveNavigationBlurBlendFrame(

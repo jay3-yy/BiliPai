@@ -103,4 +103,66 @@ class CompanionPaneStateTest {
         state.restoreSplit()
         assertEquals(0.38f, state.layoutFeedFraction(1200f), 0.001f)
     }
+
+    @Test
+    fun companionEntryAndModeShiftFramesSettleCleanlyAndRespectReducedMotion() {
+        val entryStart = resolveCompanionPaneEntryFrame(progress = 0f, reducedMotion = false)
+        assertTrue(entryStart.translationXDp > 0f)
+        assertTrue(entryStart.scale < 1f)
+        assertEquals(0f, entryStart.alpha)
+
+        val entryMid = resolveCompanionPaneEntryFrame(progress = 0.7f, reducedMotion = false)
+        assertEquals(1f, entryMid.alpha, 0.001f)
+        assertTrue(entryMid.translationXDp > 0f && entryMid.translationXDp < entryStart.translationXDp)
+
+        val entryEnd = resolveCompanionPaneEntryFrame(progress = 1f, reducedMotion = false)
+        assertEquals(CompanionPaneEntryFrame(0f, 1f, 1f), entryEnd)
+        assertEquals(
+            CompanionPaneEntryFrame(0f, 1f, 1f),
+            resolveCompanionPaneEntryFrame(progress = 0.2f, reducedMotion = true),
+        )
+
+        val expandStart = resolveCompanionPaneModeShiftFrame(
+            progress = 0f,
+            videoFillsWindow = true,
+            reducedMotion = false,
+        )
+        assertTrue(expandStart.videoTranslationXDp > 0f)
+        assertEquals(0f, expandStart.feedTranslationXDp)
+        assertEquals(1f, expandStart.feedAlpha)
+
+        val restoreStart = resolveCompanionPaneModeShiftFrame(
+            progress = 0f,
+            videoFillsWindow = false,
+            reducedMotion = false,
+        )
+        assertTrue(restoreStart.videoTranslationXDp < 0f)
+        assertTrue(restoreStart.feedTranslationXDp < 0f)
+        assertTrue(restoreStart.feedAlpha < 1f)
+
+        assertEquals(
+            CompanionPaneModeShiftFrame(0f, 0f, 1f),
+            resolveCompanionPaneModeShiftFrame(progress = 1f, videoFillsWindow = false, reducedMotion = false),
+        )
+        assertEquals(
+            CompanionPaneModeShiftFrame(0f, 0f, 1f),
+            resolveCompanionPaneModeShiftFrame(progress = 0.2f, videoFillsWindow = true, reducedMotion = true),
+        )
+
+        val closeStart = resolveCompanionPaneCloseFeedFrame(progress = 0f, reducedMotion = false)
+        assertTrue(closeStart.feedTranslationXDp < 0f)
+        assertTrue(closeStart.feedAlpha < 1f)
+        assertEquals(
+            CompanionPaneCloseFeedFrame(0f, 1f),
+            resolveCompanionPaneCloseFeedFrame(progress = 1f, reducedMotion = false),
+        )
+        assertEquals(
+            CompanionPaneCloseFeedFrame(0f, 1f),
+            resolveCompanionPaneCloseFeedFrame(progress = 0.2f, reducedMotion = true),
+        )
+
+        assertTrue(resolveCompanionPaneVideoSwapAlpha(progress = 0f, reducedMotion = false) < 1f)
+        assertEquals(1f, resolveCompanionPaneVideoSwapAlpha(progress = 1f, reducedMotion = false), 0.001f)
+        assertEquals(1f, resolveCompanionPaneVideoSwapAlpha(progress = 0.2f, reducedMotion = true), 0.001f)
+    }
 }

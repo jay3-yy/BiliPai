@@ -32,6 +32,13 @@ internal fun resolveVideoCardMorphScale(
     return VideoCardMorphScale(width, width * relativeAspect)
 }
 
+internal data class VideoCardMorphCornerRadii(
+    val topLeft: Float,
+    val topRight: Float,
+    val bottomRight: Float,
+    val bottomLeft: Float,
+)
+
 /** 圆角在屏幕坐标中插值，调用方再按各自图层的缩放换算本地半径。 */
 internal fun resolveVideoCardMorphCornerPx(
     sourceRadius: Float,
@@ -43,3 +50,28 @@ internal fun resolveVideoCardMorphCornerPx(
     sourceRadius + (windowRadius - sourceRadius) * progress.coerceIn(0f, 1f),
     min(visibleWidth, visibleHeight) / 2f,
 )
+
+/** 按目标窗口实际贴合的四角半径独立插值，分屏或侧栏贴边角归零不闪跳。 */
+internal fun resolveVideoCardMorphCornerRadii(
+    sourceRadius: Float,
+    targetTopLeft: Float,
+    targetTopRight: Float,
+    targetBottomRight: Float,
+    targetBottomLeft: Float,
+    progress: Float,
+    visibleWidth: Float,
+    visibleHeight: Float,
+): VideoCardMorphCornerRadii {
+    val p = progress.coerceIn(0f, 1f)
+    val maxRadius = (min(visibleWidth, visibleHeight) / 2f).coerceAtLeast(0f)
+    fun corner(target: Float): Float = min(
+        (sourceRadius + (target.coerceAtLeast(0f) - sourceRadius) * p).coerceAtLeast(0f),
+        maxRadius,
+    )
+    return VideoCardMorphCornerRadii(
+        topLeft = corner(targetTopLeft),
+        topRight = corner(targetTopRight),
+        bottomRight = corner(targetBottomRight),
+        bottomLeft = corner(targetBottomLeft),
+    )
+}

@@ -20,10 +20,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.toSize
 import androidx.navigation3.runtime.NavBackStack
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -75,6 +78,9 @@ import com.android.purebilibili.core.ui.transition.VideoCardTransitionClock
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionHostDepthLayer
 import com.android.purebilibili.core.ui.transition.rememberVideoCardTransitionSnapshotHandle
 import com.android.purebilibili.core.ui.transition.resolveVideoCardTransitionExposure
+import com.android.purebilibili.core.ui.transition.LocalVideoTransitionAdaptiveInfo
+import com.android.purebilibili.core.ui.transition.VideoCardMorphSprings
+import com.android.purebilibili.core.ui.transition.resolveVideoCardMorphResponseScale
 import com.android.purebilibili.core.ui.transition.resolveVideoHeroMotionSpec
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionSettleState
@@ -177,15 +183,35 @@ internal fun BiliPaiNavDisplayHost(
     val predictiveGestureEnabled = com.android.purebilibili.core.ui.LocalPredictiveBackGestureEnabled.current
     val settingsPersistentPanes = settingsHasPersistentPanes()
     val density = LocalDensity.current.density
+    val hostView = LocalView.current
+    val hostActivity = LocalActivity.current
+    val videoTransitionAdaptiveInfo = LocalVideoTransitionAdaptiveInfo.current
+    var hostWindowCornerRadii by remember { mutableStateOf<WindowCornerRadii?>(null) }
     val hostBounds = if (constraints.hasBoundedWidth && constraints.hasBoundedHeight) {
         Rect(0f, 0f, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
     } else null
     // Resolve geometry once in host-local px. Never independently retime individual layers.
-    val heroMotion = remember(sourceMetadata.sourceBounds, hostBounds, density,
-        videoSharedTransitionDurationMillis, reduceMotion) {
-        resolveVideoHeroMotionSpec(videoSharedTransitionDurationMillis,
-            sourceMetadata.sourceBounds, hostBounds, density, reduceMotion)
+    val heroMotion = remember(
+        sourceMetadata.sourceBounds,
+        hostBounds,
+        density,
+        videoSharedTransitionDurationMillis,
+        reduceMotion,
+        videoTransitionAdaptiveInfo,
+    ) {
+        resolveVideoHeroMotionSpec(
+            baseDurationMillis = videoSharedTransitionDurationMillis,
+            sourceBounds = sourceMetadata.sourceBounds,
+            targetBounds = hostBounds,
+            density = density,
+            reducedMotion = reduceMotion,
+            adaptiveInfo = videoTransitionAdaptiveInfo,
+        )
     }
+    val videoCardMorphSprings = remember(heroMotion.springResponseScale) {
+        VideoCardMorphSprings.forResponseScale(heroMotion.springResponseScale)
+    }
+    val latestVideoCardMorphSprings by rememberUpdatedState(videoCardMorphSprings)
     val application = context.applicationContext as Application
     val visualGuard = com.android.purebilibili.core.ui.performance.LocalRuntimeVisualGuard.current
     // 在图层阶段读取运行时预算，降级不重建整棵导航树；玻璃与原生路径共用此保护。
@@ -300,11 +326,18 @@ internal fun BiliPaiNavDisplayHost(
     val availableLiveContainerTransitions = remember(
         liveContainerSnapshot, videoSharedTransitionDurationMillis,
         videoTransitionRealtimeBlurEnabled, navBlurMotionTierProvider,
+        videoTransitionAdaptiveInfo, hostBounds, density,
     ) {
         liveContainerSnapshot.mapValues { (target, source) ->
             val articleTarget = target is BiliPaiNavKey.ArticleDetail || target is BiliPaiNavKey.DynamicDetail
             val bangumiPlayerTarget = target is BiliPaiNavKey.BangumiPlayer
             val generalContainer = target is BiliPaiNavKey.Web || target is BiliPaiNavKey.Space || target is BiliPaiNavKey.BangumiDetail
+            val containerResponseScale = resolveVideoCardMorphResponseScale(
+                adaptiveInfo = videoTransitionAdaptiveInfo,
+                sourceBounds = source.bounds,
+                targetBounds = hostBounds,
+                density = density,
+            )
             SettingsContainerTransition(
                 source = source,
                 pageColor = { when {
@@ -323,6 +356,8 @@ internal fun BiliPaiNavDisplayHost(
                 realtimeBlurEnabled = videoTransitionRealtimeBlurEnabled,
                 isLightBackground = { liveContainerIsLightBackground.value },
                 blurMotionTierProvider = navBlurMotionTierProvider,
+                springResponseScale = containerResponseScale,
+                windowCornerRadiiProvider = { hostWindowCornerRadii ?: WindowCornerRadii() },
             )
         }
     }
@@ -367,8 +402,10 @@ internal fun BiliPaiNavDisplayHost(
             cardTransitionEnabled = videoCardTransitionEnabled,
             reduceMotion = reduceMotion,
             sourceRoute = sourceMetadata.sourceRoute,
-            hasUsableSourceBounds = sourceMetadata.sourceBounds
-                ?.let { it.width > 1f && it.height > 1f } == true,
+            hasUsableSourceBounds = isVideoCardSourceBoundsUsableInHost(
+                sourceBounds = sourceMetadata.sourceBounds,
+                hostBounds = hostBounds,
+            ),
         )
     }
     val cardMorphAvailable = cardMorphMode != BiliPaiVideoCardMorphMode.NONE
@@ -447,7 +484,10 @@ internal fun BiliPaiNavDisplayHost(
     val motionDurationScale = androidx.compose.runtime.rememberCoroutineScope()
         .coroutineContext[androidx.compose.ui.MotionDurationScale]
     val videoCardTransitionProgress = remember(sourceMetadata.sourceKey, videoSourceGeneration, motionDurationScale) {
-        MiuixVideoCardTransitionProgress { motionDurationScale?.scaleFactor ?: 1f }
+        MiuixVideoCardTransitionProgress(
+            durationScaleProvider = { motionDurationScale?.scaleFactor ?: 1f },
+            springSetProvider = { latestVideoCardMorphSprings },
+        )
     }
     // 卡片形变开启时优先使用专属过渡，缺少来源时使用固定回退；关闭后使用当前页面过渡。
     val videoFallbackTransition = resolveVideoCardFallbackTransition(
@@ -505,6 +545,7 @@ internal fun BiliPaiNavDisplayHost(
                 deviceCornerDp = effectiveDeviceCornerDp,
                 sourceLayout = sourceMetadata.sourceLayout,
                 sourceCoverCornerDp = sourceCoverCornerDp,
+                windowCornerRadiiProvider = { hostWindowCornerRadii },
             )
         } else {
             observedVideoFallbackTransition
@@ -540,6 +581,7 @@ internal fun BiliPaiNavDisplayHost(
                 deviceCornerDp = effectiveDeviceCornerDp,
                 sourceLayout = sourceMetadata.sourceLayout,
                 sourceCoverCornerDp = sourceCoverCornerDp,
+                windowCornerRadiiProvider = { hostWindowCornerRadii },
             )
         } else {
             observedVideoFallbackTransition
@@ -1098,6 +1140,14 @@ internal fun BiliPaiNavDisplayHost(
                 navigationSharedSources.hostSize = coordinates.size
                 liveContainerSources.hostOrigin = coordinates.positionInRoot()
                 liveContainerSources.hostSize = coordinates.size
+                val resolvedCorners = resolveWindowCornerRadii(
+                    view = hostView,
+                    destinationInWindow = Rect(coordinates.positionInWindow(), coordinates.size.toSize()),
+                    isInMultiWindow = hostActivity?.isInMultiWindowMode == true,
+                )
+                if (hostWindowCornerRadii != resolvedCorners) {
+                    hostWindowCornerRadii = resolvedCorners
+                }
             }
             .background(
                 if (videoCardMorphOwnsCorners) {

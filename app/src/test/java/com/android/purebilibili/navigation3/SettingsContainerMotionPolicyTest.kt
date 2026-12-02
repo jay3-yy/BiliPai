@@ -532,4 +532,49 @@ class SettingsContainerMotionPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun cardContainerCornersInterpolateAsymmetricWindowEdgesAndScaleStiffnessForLargeScreens() {
+        val railWindow = WindowCornerRadii(
+            topLeft = 0f,
+            topRight = 28f,
+            bottomRight = 28f,
+            bottomLeft = 0f,
+        )
+        val start = resolveSettingsContainerCornerRadii(
+            sourceTopRadius = 16f,
+            sourceBottomRadius = 12f,
+            destinationCorners = railWindow,
+            cornerFraction = 1f,
+            boundsWidth = 400f,
+            boundsHeight = 300f,
+        )
+        assertEquals(WindowCornerRadii(16f, 16f, 12f, 12f), start)
+
+        val mid = resolveSettingsContainerCornerRadii(
+            sourceTopRadius = 16f,
+            sourceBottomRadius = 12f,
+            destinationCorners = railWindow,
+            cornerFraction = 0.5f,
+            boundsWidth = 800f,
+            boundsHeight = 600f,
+        )
+        assertEquals(WindowCornerRadii(8f, 22f, 20f, 6f), mid)
+
+        val end = resolveSettingsContainerCornerRadii(
+            sourceTopRadius = 16f,
+            sourceBottomRadius = 12f,
+            destinationCorners = railWindow,
+            cornerFraction = 0f,
+            boundsWidth = 1200f,
+            boundsHeight = 800f,
+        )
+        assertEquals(railWindow, end)
+
+        assertEquals(500f, resolveScaledContainerSpringStiffness(500f, 1f), 0.001f)
+        val tabletStiffness = resolveScaledContainerSpringStiffness(500f, 1.15f)
+        assertTrue(tabletStiffness < 500f)
+        assertEquals(500f / (1.15f * 1.15f), tabletStiffness, 0.001f)
+        assertEquals(500f, resolveScaledContainerSpringStiffness(500f, Float.NaN), 0.001f)
+    }
 }
