@@ -45,6 +45,7 @@ class BundledDefaultSettingsProfileTest {
         listOf(
             "resume_playback_prompt_enabled",
             "space_played_video_locate_prompt_enabled",
+            "completion_keepsake_prompt_enabled",
             "background_playback_enabled",
             "auto_play",
             "auto_highest_quality",

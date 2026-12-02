@@ -79,7 +79,8 @@
       "auto_rotate_enabled": false,
       "auto_portrait_fullscreen": false,
       "resume_playback_prompt_enabled": false,
-      "end_screen_next_prompt_mode": 0
+      "end_screen_next_prompt_mode": 0,
+      "completion_keepsake_prompt_enabled": false
     },
     "gesture": {
       "exp_double_tap_like": false,
