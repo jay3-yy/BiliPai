@@ -1877,6 +1877,7 @@ fun OfflineVideoPlayerScreen(
                         true
                     } else false
                 },
+                fallbackFromCountdown = true,
             )
 
             // 6. 顶部渐变遮罩
