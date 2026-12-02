@@ -83,7 +83,7 @@ private fun FansListContent(
             contentPadding = PaddingValues(bottom = 32.dp),
         ) {
             item { AppText(state.total?.let { "共 $it 位粉丝" } ?: "粉丝数量待加载", modifier = Modifier.padding(16.dp)) }
-            items(state.users, key = { it.mid }) { user ->
+            items(state.users, key = { it.mid }, contentType = { "fan_row" }) { user ->
                 val userControl = rememberSystemWindowNavigationControl(
                     BiliPaiNavKey.Space(user.mid),
                     AppShapes.container(ContainerLevel.Card),
@@ -132,7 +132,7 @@ private fun FansListContent(
                     }
                 }
             }
-            item(key = "page_status") {
+            item(key = "page_status", contentType = "page_status") {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

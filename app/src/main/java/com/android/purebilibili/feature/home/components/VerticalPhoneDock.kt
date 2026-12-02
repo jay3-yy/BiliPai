@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -44,7 +45,9 @@ import androidx.compose.material3.LocalContentColor as M3LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
@@ -69,7 +73,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -110,6 +116,9 @@ import com.android.purebilibili.core.ui.animation.liquidWobbleScaleY
 import com.android.purebilibili.core.ui.animation.rememberLiquidIndicatorWobble
 import com.android.purebilibili.core.ui.animation.resolveLiquidIndicatorRecoilStretch
 import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
+import com.android.purebilibili.core.ui.components.APP_SEARCH_ELASTIC_FEEDBACK_STRENGTH
+import com.android.purebilibili.core.ui.components.appElasticPress
+import com.android.purebilibili.core.ui.components.rememberAppElasticPressState
 import com.android.purebilibili.core.ui.blur.currentUnifiedBlurIntensity
 import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -128,6 +137,7 @@ import com.android.purebilibili.feature.home.LocalHomeScrollOffset
 import com.android.purebilibili.feature.home.components.liquid.rememberCombinedBackdrop
 import com.android.purebilibili.feature.home.components.miuix.DampedDragAnimation
 import com.android.purebilibili.feature.home.components.miuix.DampedDragTrackingMode
+import com.android.purebilibili.feature.home.components.miuix.InteractiveHighlight
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -158,6 +168,7 @@ internal fun VerticalPhoneDock(
     currentItem: BottomNavItem,
     onItemClick: (BottomNavItem) -> Unit,
     onSearchClick: () -> Unit,
+    onSearchKeywordSubmit: (String) -> Unit,
     visibleItems: List<BottomNavItem>,
     itemLabels: Map<String, String>,
     itemColorIndices: Map<String, Int>,
@@ -186,57 +197,123 @@ internal fun VerticalPhoneDock(
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
     val hasAudio = nowPlayingContent != null
-
-    LaunchedEffect(collapseLinkedDock) {
-        if (collapseLinkedDock) {
-            expanded = false
-        }
-    }
-    LaunchedEffect(hasAudio, expanded) {
-        if (hasAudio) {
-            onLinkedDockPhaseChange?.invoke(
-                if (expanded) LinkedDockPhase.Expanded else LinkedDockPhase.Playback
+    val searchEnabled = homeSettings.isBottomBarSearchEnabled
+    val inlineSearch = searchEnabled && homeSettings.bottomBarSearchInsideDock
+    val detachedSearch = searchEnabled && !inlineSearch
+    val mergeOnScroll = homeSettings.linkedDockMergeOnScrollEnabled
+    val searchMergeEnabled = detachedSearch && mergeOnScroll
+    val controlledPhase = linkedDockPhase?.takeIf { onLinkedDockPhaseChange != null }
+    var internalPhase by rememberSaveable {
+        mutableStateOf(
+            resolveLinkedDockInitialPhase(
+                currentItem = currentItem,
+                collapseRequested = collapseLinkedDock && mergeOnScroll,
+                hasAudio = hasAudio,
+                searchMergeEnabled = searchMergeEnabled,
             )
-        }
+        )
+    }
+    val phase = controlledPhase ?: internalPhase
+    fun updatePhase(next: LinkedDockPhase) {
+        if (controlledPhase != null) onLinkedDockPhaseChange?.invoke(next) else internalPhase = next
+    }
+    val latestPhase by rememberUpdatedState(phase)
+    val latestUpdatePhase by rememberUpdatedState(::updatePhase)
+    val searchExpanded = phase == LinkedDockPhase.Search && detachedSearch
+    var compactNavigation by rememberSaveable(currentItem, isSearchSelected) { mutableStateOf(false) }
+    val expanded = phase == LinkedDockPhase.Expanded && !compactNavigation
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var query by remember { mutableStateOf("") }
+    var requestSearchIme by remember { mutableStateOf(false) }
+    var phaseBeforeSearch by rememberSaveable { mutableStateOf(LinkedDockPhase.Expanded) }
+
+    LaunchedEffect(hasAudio, searchMergeEnabled, homeSettings.bottomBarScrollCompactEnabled) {
+        if (hasAudio || searchMergeEnabled || !homeSettings.bottomBarScrollCompactEnabled) compactNavigation = false
     }
 
+    fun expandDock() {
+        compactNavigation = false
+        updatePhase(LinkedDockPhase.Expanded)
+    }
+    fun dismissSearch(next: LinkedDockPhase = phaseBeforeSearch) {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        requestSearchIme = false
+        updatePhase(resolveLinkedDockPhaseOnSearchDismiss(hasAudio, next, searchMergeEnabled))
+    }
+    LaunchedEffect(phase) {
+        if (shouldResetLinkedDockSearchQuery(phase)) {
+            query = ""
+            requestSearchIme = false
+        }
+    }
+    LaunchedEffect(hasAudio, searchMergeEnabled, detachedSearch, mergeOnScroll, controlledPhase != null) {
+        val reconciled = when {
+            !detachedSearch && latestPhase == LinkedDockPhase.Search ->
+                resolveLinkedDockPhaseOnSearchDismiss(hasAudio, phaseBeforeSearch, searchMergeEnabled)
+            !mergeOnScroll && latestPhase == LinkedDockPhase.Playback -> LinkedDockPhase.Expanded
+            else -> resolveLinkedDockPhaseOnAudioChange(latestPhase, hasAudio, searchMergeEnabled)
+        }
+        if (reconciled != latestPhase) latestUpdatePhase(reconciled)
+    }
+    val collapseForPlayback = hasAudio && mergeOnScroll && collapseLinkedDock &&
+        isPagerNavigatingProvider?.invoke() != true
+    LaunchedEffect(collapseForPlayback) {
+        if (collapseForPlayback && latestPhase != LinkedDockPhase.Search) latestUpdatePhase(LinkedDockPhase.Playback)
+    }
+
+    LocalNavigationBackHandler(
+        enabled = interactive && shouldEnableLinkedDockBackHandler(phase, isTopLevelDestination),
+    ) { dismissSearch() }
     LocalNavigationBackHandler(enabled = interactive && isTopLevelDestination && expanded) {
-        expanded = false
+        val restingPhase = resolveLinkedDockRestingPhase(true, hasAudio, searchMergeEnabled)
+        if (restingPhase == LinkedDockPhase.Expanded) compactNavigation = true else updatePhase(restingPhase)
     }
 
     val scroll = LocalHomeScrollOffset.current
     val scrolling = LocalHomeFeedScrollInProgress.current
     val scrollThreshold = with(LocalDensity.current) { 24.dp.toPx() }
+    val pagerNavigating by rememberUpdatedState(isPagerNavigatingProvider)
     LaunchedEffect(
         interactive,
         isTopLevelDestination,
-        hasAudio,
         currentItem,
+        isSearchSelected,
         scroll,
         scrolling,
         scrollThreshold,
+        hasAudio,
+        searchMergeEnabled,
+        mergeOnScroll,
         homeSettings.bottomBarScrollCompactEnabled,
-        homeSettings.linkedDockMergeOnScrollEnabled,
     ) {
         if (!interactive || !isTopLevelDestination) return@LaunchedEffect
-        collectLinkedDockScroll(offset = scroll, scrolling = scrolling, enabled = { true }) { _, _, accumulated ->
-            val nextExpanded = if (hasAudio) {
-                resolveLinkedDockScrollPhase(
-                    accumulatedPx = accumulated,
-                    thresholdPx = scrollThreshold,
-                    hasAudio = true,
-                    searchEnabled = false,
-                    mergeOnScrollDownEnabled = homeSettings.linkedDockMergeOnScrollEnabled,
-                )?.let { it == LinkedDockPhase.Expanded }
-            } else if (homeSettings.bottomBarScrollCompactEnabled) {
-                resolveScrollCompactIntent(accumulated, scrollThreshold)?.not()
+        collectLinkedDockScroll(
+            offset = scroll,
+            scrolling = scrolling,
+            enabled = { latestPhase != LinkedDockPhase.Search && pagerNavigating?.invoke() != true },
+        ) { offset, delta, accumulated ->
+            val atTop = offset <= 0f && delta < 0f
+            val target = if (atTop) LinkedDockPhase.Expanded else resolveLinkedDockScrollPhase(
+                accumulatedPx = accumulated,
+                thresholdPx = scrollThreshold,
+                hasAudio = hasAudio,
+                searchEnabled = searchMergeEnabled,
+                mergeOnScrollDownEnabled = mergeOnScroll,
+            )
+            if (target != null) {
+                compactNavigation = false
+                latestUpdatePhase(target)
+                true
             } else {
-                null
+                val compact = resolveScrollCompactIntent(accumulated, scrollThreshold)
+                if (!hasAudio && !searchMergeEnabled && homeSettings.bottomBarScrollCompactEnabled && compact != null) {
+                    compactNavigation = compact
+                    true
+                } else false
             }
-            if (nextExpanded != null) expanded = nextExpanded
-            nextExpanded != null
         }
     }
 
@@ -395,10 +472,13 @@ internal fun VerticalPhoneDock(
     } else {
         AppMotionTokens.expressiveSpec<IntSize>()
     }
+    val glassMorph = glassBackdrop != null && uiSkinDecoration == null
+    val dockMotionStyle = rememberGlassDockMotionStyle(enabled = glassMorph)
     val collapse = animateFloatAsState(
         targetValue = if (expanded) 0f else 1f,
         animationSpec = when {
             !animate -> snap()
+            glassMorph -> glassDockHorizontalMorphSpring(true, dockMotionStyle, expanding = expanded)
             expanded -> expandCollapseSpec
             else -> shrinkCollapseSpec
         },
@@ -414,34 +494,101 @@ internal fun VerticalPhoneDock(
     val audioCollapseProgress = remember(collapse) {
         { collapse.value.coerceIn(0f, 1f) }
     }
-    val layoutStable by remember(collapse, expanded) {
-        derivedStateOf { collapse.value == if (expanded) 0f else 1f }
+    val expandSearchField = detachedSearch && (searchExpanded || phase == LinkedDockPhase.Compact)
+    val searchWidthProgress = animateFloatAsState(
+        targetValue = if (expandSearchField) 1f else 0f,
+        animationSpec = if (animate) {
+            glassDockHorizontalMorphSpring(glassMorph, dockMotionStyle, expanding = expandSearchField)
+        } else snap(),
+        label = "vertical-dock-search-width",
+    )
+    val searchFieldProgress = remember(searchWidthProgress) { { searchWidthProgress.value.coerceIn(0f, 1f) } }
+    val layoutStable by remember(collapse, expanded, searchWidthProgress, expandSearchField) {
+        derivedStateOf {
+            collapse.value == (if (expanded) 0f else 1f) &&
+                searchWidthProgress.value == (if (expandSearchField) 1f else 0f)
+        }
     }
     val closedAudioGap = 8.dp
     val protectedEdges = verticalPhoneDockProtectedEdges()
     val haptic = rememberHapticFeedback(AppHapticScene.NAVIGATION)
     val expandLabel = stringResource(R.string.vertical_dock_expand)
+    val shellPressProgress = remember { mutableStateOf<(() -> Float)?>(null) }
+    val dockScope = rememberCoroutineScope()
+    val dragHighlight = if (glassBackdrop != null && animate) {
+        remember(dockScope) { InteractiveHighlight(dockScope, pressProgressProvider = { 0f }) }
+    } else null
+    val dragShift = if (dragHighlight != null) {
+        Modifier.graphicsLayer {
+            translationX = resolveDockDragTranslationPx(
+                crossAxisExtentPx = dockWidth.toPx(),
+                dragPx = dragHighlight.offset.x,
+            )
+        }
+    } else Modifier
+    val shellBloomDp = resolveCompactDockPressBloomDp(dockWidth.value) * DOCK_SHELL_ELASTIC_GAIN
+    val shellDeformation = remember(shellBloomDp, collapse) {
+        val layer: GraphicsLayerScope.() -> Unit = {
+            val progress = (shellPressProgress.value?.invoke() ?: 0f) * (1f - audioCollapseProgress())
+            scaleY = resolveVerticalDockShellStretchScale(size.height, shellBloomDp.dp.toPx(), progress)
+        }
+        layer
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(protectedEdges)
             .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))
+            .then(
+                if (shouldLinkedDockAvoidIme(phase, isTopLevelDestination)) {
+                    Modifier.windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom))
+                } else Modifier,
+            )
             .padding(start = VerticalPhoneDockEdgePadding, top = 8.dp, end = VerticalPhoneDockEdgePadding, bottom = 52.dp),
     ) {
-        val audioWidth = (maxWidth - dockWidth - openAudioGap).coerceIn(compactAudioWidth, 420.dp)
-        val entriesMaxHeight = maxHeight.coerceAtLeast(0.dp)
+        val availableControlsWidth = maxWidth
+        val availableControlsHeight = maxHeight
+        val searchGap = 8.dp
+        fun currentDockWidth(): Dp = lerp(dockWidth, anchorSize, audioCollapseProgress())
+            .coerceAtMost(availableControlsWidth)
+        fun dockAndGap(): Dp = currentDockWidth() +
+            lerp(openAudioGap, closedAudioGap, audioCollapseProgress())
+        fun searchVisibility(): Float = if (searchEnabled) {
+            resolveLinkedDockDetachedSearchAlpha(audioCollapseProgress(), searchFieldProgress(), inlineSearch)
+        } else 0f
+        fun searchDiameter(): Dp = currentDockWidth().coerceAtMost(availableControlsHeight)
+        fun searchReservation(): Dp = ((searchDiameter() + searchGap) * searchVisibility())
+            .coerceAtMost(availableControlsHeight)
+        fun searchWidth(): Dp {
+            val diameter = searchDiameter()
+            val playbackSpace = if (audioContent != null) compactAudioWidth + searchGap else 0.dp
+            val expandedWidth = (availableControlsWidth - playbackSpace).coerceIn(diameter, maxOf(diameter, 420.dp))
+            return lerp(diameter, expandedWidth, searchFieldProgress())
+        }
+        fun audioSearchAlignment(): Float = audioCollapseProgress() * searchVisibility()
+        fun audioEdgeOffset(): Dp = lerp(dockAndGap(), searchDiameter() + searchGap, audioSearchAlignment()) +
+            (searchWidth() - searchDiameter()) * searchVisibility()
+        val entriesMaxHeight = (availableControlsHeight - if (detachedSearch) dockWidth + searchGap else 0.dp)
+            .coerceAtLeast(0.dp)
         val direction = if (onLeft) 1 else -1
 
         Box(
             modifier = Modifier
                 .align(edgeAlignment)
+                .then(dragShift)
                 .layout { measurable, constraints ->
-                    val currentWidthPx = lerp(dockWidth, anchorSize, collapse.value).roundToPx()
+                    val currentWidthPx = currentDockWidth().roundToPx()
+                    val searchHeight = searchReservation().roundToPx().coerceAtMost(constraints.maxHeight)
                     val placeable = measurable.measure(
-                        constraints.copy(minWidth = currentWidthPx, maxWidth = currentWidthPx)
+                        constraints.copy(
+                            minWidth = currentWidthPx,
+                            maxWidth = currentWidthPx,
+                            minHeight = 0,
+                            maxHeight = constraints.maxHeight - searchHeight,
+                        )
                     )
-                    layout(currentWidthPx, placeable.height) {
+                    layout(currentWidthPx, placeable.height + searchHeight) {
                         placeable.placeRelative(0, 0)
                     }
                 }
@@ -455,6 +602,7 @@ internal fun VerticalPhoneDock(
                         pressProgress = 0f,
                         shape = shellShape,
                         liquidGlassTuning = liquidGlassTuning,
+                        interactionLayerBlock = shellDeformation.takeIf { animate },
                         readabilitySurfaceColor = AppSurfaceTokens.background(),
                     )
                 )
@@ -481,7 +629,11 @@ internal fun VerticalPhoneDock(
             if (uiSkinDecoration != null) {
                 BottomBarSkinDecorativeTrim(
                     decoration = uiSkinDecoration,
-                    modifier = Modifier.matchParentSize(),
+                    modifier = Modifier.matchParentSize().then(
+                        if (glassBackdrop != null && animate) {
+                            Modifier.graphicsLayer(block = shellDeformation)
+                        } else Modifier,
+                    ),
                     clipShape = shellShape,
                     isFloating = true,
                     liquidGlassEnabled = glassBackdrop != null,
@@ -494,7 +646,9 @@ internal fun VerticalPhoneDock(
                     visible = expanded,
                     enter = if (animate) {
                         expandVertically(
-                            animationSpec = expandBoundsSpec,
+                            animationSpec = if (glassMorph) {
+                                glassDockVerticalMorphSpring(true, dockMotionStyle, expanding = true)
+                            } else expandBoundsSpec,
                             expandFrom = Alignment.Bottom,
                         ) + fadeIn(
                             animationSpec = tween(
@@ -508,7 +662,9 @@ internal fun VerticalPhoneDock(
                     },
                     exit = if (animate) {
                         shrinkVertically(
-                            animationSpec = shrinkBoundsSpec,
+                            animationSpec = if (glassMorph) {
+                                glassDockVerticalMorphSpring(true, dockMotionStyle, expanding = false)
+                            } else shrinkBoundsSpec,
                             shrinkTowards = Alignment.Bottom,
                         ) + fadeOut(
                             animationSpec = tween(
@@ -538,7 +694,7 @@ internal fun VerticalPhoneDock(
                         containerColor = containerColor,
                         shellShape = shellShape,
                         selectionIndicatorColor = selection.indicatorSurface ?: Color.Transparent,
-                        showSearch = homeSettings.isBottomBarSearchEnabled,
+                        showSearch = inlineSearch,
                         isSearchSelected = isSearchSelected,
                         interactive = interactive && expanded,
                         darkTheme = isDarkTheme,
@@ -553,15 +709,11 @@ internal fun VerticalPhoneDock(
                         isPagerDraggingProvider = isPagerDraggingProvider,
                         pagerTargetPositionProvider = pagerTargetPositionProvider,
                         isPagerNavigatingProvider = isPagerNavigatingProvider,
-                        onItemClick = {
-                            expanded = false
-                            onItemClick(it)
-                        },
+                        shellPressProgress = shellPressProgress,
+                        dragHighlight = dragHighlight,
+                        onItemClick = onItemClick,
                         onItemDragSelect = onItemClick,
-                        onSearchClick = {
-                            expanded = false
-                            onSearchClick()
-                        },
+                        onSearchClick = onSearchClick,
                     )
                 }
                 AnimatedVisibility(
@@ -603,7 +755,7 @@ internal fun VerticalPhoneDock(
                         enabled = interactive,
                         onClick = {
                             performMaterialBottomBarTap(haptic = haptic) {
-                                expanded = true
+                                expandDock()
                             }
                         },
                     )
@@ -612,22 +764,16 @@ internal fun VerticalPhoneDock(
         }
 
         if (audioContent != null) {
-            val compactClickAction: (() -> Unit)? = if (!expanded) {
-                {
-                    haptic(HapticType.LIGHT)
-                    expanded = true
-                }
-            } else {
-                null
-            }
+            val compactClickAction: (() -> Unit)? = if (shouldExpandPlaybackFromSearch(phase, hasAudio)) {
+                { dismissSearch(LinkedDockPhase.Playback) }
+            } else null
             Box(
                 modifier = Modifier
                     .align(edgeAlignment)
                     .absoluteOffset {
-                        val currentDockWidth = lerp(dockWidth, anchorSize, collapse.value)
-                        val gap = lerp(openAudioGap, closedAudioGap, audioCollapseProgress())
-                        IntOffset(direction * (currentDockWidth + gap).roundToPx(), 0)
+                        IntOffset(direction * audioEdgeOffset().roundToPx(), 0)
                     }
+                    .then(dragShift)
                     .graphicsLayer {
                         alpha = resolveAudioNowPlayingPresenceAlpha(audioPresence.value)
                         translationY = if (playbackPresence.entering.value) {
@@ -638,25 +784,117 @@ internal fun VerticalPhoneDock(
                         }
                     }
                     .then(if (hasAudio) Modifier else Modifier.clearAndSetSemantics {})
-                    .height(anchorSize)
                     .layout { measurable, constraints ->
                         val progress = audioCollapseProgress()
-                        val width = lerp(audioWidth, compactAudioWidth, progress).roundToPx()
+                        val available = (availableControlsWidth - audioEdgeOffset()).coerceAtLeast(0.dp)
+                        val alignment = audioSearchAlignment()
+                        val rowBottomInset = (searchReservation() * (1f - alignment)).roundToPx()
+                            .coerceAtMost(constraints.maxHeight)
+                        val controlHeight = lerp(anchorSize, searchDiameter(), alignment).roundToPx()
+                            .coerceAtMost(constraints.maxHeight - rowBottomInset)
+                        val width = lerp(available.coerceAtMost(420.dp), compactAudioWidth, progress)
+                            .coerceAtMost(available).roundToPx()
                         val height = resolveAudioNowPlayingBarHeightDp(progress, progress).dp.roundToPx()
+                            .coerceAtMost(controlHeight)
                         val bar = measurable.measure(Constraints.fixed(width, height))
-                        layout(width, constraints.maxHeight) {
-                            bar.place(0, (constraints.maxHeight - height) / 2)
+                        layout(width, controlHeight + rowBottomInset) {
+                            bar.place(0, (controlHeight - height) / 2)
                         }
                     },
             ) {
-                audioContent(
-                    Modifier.fillMaxSize(),
-                    audioCollapseProgress,
-                    audioCollapseProgress,
-                    compactClickAction,
-                    layoutStable && !audioPresence.isRunning,
-                    interactive && hasAudio,
+                CompositionLocalProvider(LocalVisualWorkAllowed provides (visualWorkAllowed && hasAudio)) {
+                    audioContent(
+                        Modifier.fillMaxSize(),
+                        audioCollapseProgress,
+                        audioCollapseProgress,
+                        compactClickAction,
+                        layoutStable && !audioPresence.isRunning,
+                        interactive && hasAudio,
+                    )
+                }
+            }
+        }
+        val showDetachedSearch by remember(searchEnabled, inlineSearch, collapse) {
+            derivedStateOf { searchEnabled && (!inlineSearch || audioCollapseProgress() > 0.08f) }
+        }
+        if (showDetachedSearch) {
+            val searchInteractive = interactive && isTopLevelDestination && (!inlineSearch || !expanded)
+            val searchElastic = rememberAppElasticPressState(feedbackStrength = APP_SEARCH_ELASTIC_FEEDBACK_STRENGTH)
+            val searchGlassMotion = glassBackdrop != null && animate
+            Box(
+                modifier = Modifier
+                    .align(edgeAlignment)
+                    .then(dragShift)
+                    .layout { measurable, constraints ->
+                        val diameter = searchDiameter()
+                        val width = searchWidth().roundToPx().coerceAtMost(constraints.maxWidth)
+                        val height = diameter.roundToPx().coerceAtMost(constraints.maxHeight)
+                        val placeable = measurable.measure(Constraints.fixed(width, height))
+                        layout(width, height) { placeable.placeRelative(0, 0) }
+                    }
+                    .graphicsLayer { alpha = searchVisibility() }
+                    .appElasticPress(
+                        enabled = searchInteractive && !searchExpanded && animate,
+                        state = searchElastic,
+                        transformInBackdrop = searchGlassMotion,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.matchParentSize().biliPaiFloatingDockShell(
+                        backdrop = glassBackdrop,
+                        containerColor = containerColor,
+                        pressProgress = 0f,
+                        shape = shellShape,
+                        enabled = glassBackdrop != null,
+                        blurEnabled = blurActive,
+                        hazeState = hazeState,
+                        motionTier = motionTier,
+                        forceLowBlurBudget = forceLowBlurBudget,
+                        liquidGlassTuning = liquidGlassTuning,
+                        interactionLayerBlock = searchElastic.layerBlock.takeIf { searchGlassMotion },
+                        interactionState = searchElastic.takeIf { searchGlassMotion },
+                    )
                 )
+                Box(
+                    Modifier.matchParentSize()
+                        .then(if (searchGlassMotion) Modifier.graphicsLayer(searchElastic.layerBlock) else Modifier)
+                        .clip(shellShape)
+                        .then(
+                            if (searchInteractive && !searchExpanded) {
+                                Modifier.clickable(role = Role.Button) {
+                                    haptic(HapticType.LIGHT)
+                                    if (inlineSearch) {
+                                        onSearchClick()
+                                    } else {
+                                        phaseBeforeSearch = phase
+                                        requestSearchIme = true
+                                        updatePhase(LinkedDockPhase.Search)
+                                    }
+                                }
+                            } else Modifier,
+                        )
+                ) {
+                    BiliPaiBottomBarSearchVisualContent(
+                        expanded = expandSearchField,
+                        query = query,
+                        onQueryChange = { query = it },
+                        onSubmit = {
+                            val keyword = query.trim()
+                            dismissSearch()
+                            if (keyword.isEmpty()) onSearchClick() else onSearchKeywordSubmit(keyword)
+                        },
+                        contentColor = unselectedColor,
+                        accentColor = AppContentColors.selectionAccent(glassBackdrop != null),
+                        iconScale = { 1f },
+                        fieldAlpha = searchFieldProgress,
+                        interactive = searchInteractive && searchExpanded,
+                        iconStyle = iconStyle,
+                        glassSearchVisuals = glassBackdrop != null,
+                        pendingUserImeRequest = requestSearchIme,
+                        onUserImeRequestConsumed = { requestSearchIme = false },
+                    )
+                }
             }
         }
     }
@@ -784,6 +1022,8 @@ private fun VerticalDockEntries(
     isPagerDraggingProvider: (() -> Boolean)?,
     pagerTargetPositionProvider: (() -> Float)?,
     isPagerNavigatingProvider: (() -> Boolean)?,
+    shellPressProgress: MutableState<(() -> Float)?>,
+    dragHighlight: InteractiveHighlight?,
     onItemClick: (BottomNavItem) -> Unit,
     onItemDragSelect: (BottomNavItem) -> Unit,
     onSearchClick: () -> Unit,
@@ -835,6 +1075,12 @@ private fun VerticalDockEntries(
     val topPaddingPx = with(density) { topPadding.roundToPx() }
     val touchSlopSlots = LocalViewConfiguration.current.touchSlop / slotHeightPx
     val latestSelectedIndex by rememberUpdatedState(selectedIndex)
+    val latestPagerPosition by rememberUpdatedState(indicatorPositionProvider)
+    val latestPagerScrolling by rememberUpdatedState(isPagerScrollInProgressProvider)
+    val latestPagerDragging by rememberUpdatedState(isPagerDraggingProvider)
+    val latestPagerNavigating by rememberUpdatedState(isPagerNavigatingProvider)
+    val latestSearchSelected by rememberUpdatedState(isSearchSelected)
+    val latestDragHighlight by rememberUpdatedState(dragHighlight)
     val onDragSelect by rememberUpdatedState(onItemDragSelect)
     val openSearch by rememberUpdatedState(onSearchClick)
     val scope = rememberCoroutineScope()
@@ -842,6 +1088,12 @@ private fun VerticalDockEntries(
     val hapticsEnabled by rememberUpdatedState(LocalAppThemeConfig.current.hapticFeedbackEnabled)
     val gestureHaptics = remember { LiquidDockHapticPolicy() }
     val lastIndex = (entryCount - 1).coerceAtLeast(0)
+    var dragLandingTarget by remember(items, searchIndex, slotHeightPx, touchSlopSlots, glassEnabled, animate) {
+        mutableStateOf<Int?>(null)
+    }
+    var manualMotion by remember(items, searchIndex, slotHeightPx, touchSlopSlots, glassEnabled, animate) {
+        mutableStateOf(false)
+    }
     val indicator = remember(scope, items, searchIndex, slotHeightPx, touchSlopSlots, glassEnabled, animate) {
         DampedDragAnimation(
             animationScope = scope,
@@ -861,17 +1113,28 @@ private fun VerticalDockEntries(
                     rightInsetPx = rightEdgeInsetPx,
                 )
             },
-            onDragStarted = {
+            onDragStarted = { point ->
+                dragLandingTarget = null
+                manualMotion = true
+                latestDragHighlight?.start(point)
                 if (glassEnabled) gestureHaptics.start(targetValue, entryCount, touchSlopSlots)
             },
             onDrag = { _, amount ->
+                latestDragHighlight?.let { it.updatePosition(it.currentPosition + amount) }
                 val next = dragBySlotExtent(amount.y, slotHeightPx)
                 if (glassEnabled && gestureHaptics.update(next, SystemClock.uptimeMillis()) && hapticsEnabled) {
                     latestHaptic(HapticType.GESTURE_STEP)
                 }
             },
             onDragStopped = {
+                latestDragHighlight?.release()
                 val target = settleSelection()
+                dragLandingTarget = resolveIndicatorOwnedTargetOnDragStop(
+                    targetIndex = target,
+                    selectedIndex = latestSelectedIndex,
+                    hasExternalPagerPosition = latestPagerPosition != null && target != searchIndex,
+                    indicatorPosition = value,
+                )
                 val hadFeedback = gestureHaptics.finish()
                 if (target != latestSelectedIndex) {
                     val select = {
@@ -882,6 +1145,7 @@ private fun VerticalDockEntries(
                 }
             },
             onDragCancelled = {
+                latestDragHighlight?.release()
                 gestureHaptics.finish()
                 if (latestSelectedIndex >= 0) {
                     val selected = latestSelectedIndex.toFloat()
@@ -891,27 +1155,96 @@ private fun VerticalDockEntries(
         )
     }
 
+    if (isLiquidGlassMode && animate && interactive && selectedIndex >= 0 && entryCount > 1) {
+        DisposableEffect(indicator, shellPressProgress) {
+            // 外壳在图层读取拖动和分页进度，槽位继续按静止尺寸布局。
+            shellPressProgress.value = { indicator.pressProgress }
+            onDispose { shellPressProgress.value = null }
+        }
+    }
+
     val visualSelectedIndex by remember(indicator, selectedIndex) {
         derivedStateOf {
             if (indicator.isDragging) indicator.value.roundToInt().coerceIn(0, lastIndex) else selectedIndex
         }
     }
-    val indicatorDrag = if (interactive && selectedIndex >= 0 && entryCount > 1) {
+    val gravityGate = rememberDecorativeAnimationGate(
+        respectComponentMotion = false,
+        respectSystemReduceMotion = false,
+    )
+    val dragActive = interactive && gravityGate.active && selectedIndex >= 0 && entryCount > 1
+    val indicatorDrag = if (dragActive) {
         indicator.verticalModifier
     } else {
         Modifier
     }
+    LaunchedEffect(indicator, dragActive, dragHighlight) {
+        if (!dragActive) {
+            indicator.cancelDrag(resetIdleFeedback = true)
+            gestureHaptics.finish()
+            dragHighlight?.cancel()
+        }
+    }
+    val edgeScrollEnabled = dragActive && needsScroll && !LocalSystemReduceMotion.current
+    LaunchedEffect(indicator, edgeScrollEnabled, scrollState, topPaddingPx, slotHeightPx, density) {
+        if (!edgeScrollEnabled) return@LaunchedEffect
+        scrollState.scrollDockWhileDragging(
+            density = density,
+            isDragging = { indicator.isDragging },
+            slotExtentPx = { slotHeightPx },
+            slotCenterInContentPx = { slot -> topPaddingPx + (indicator.targetValue + 0.5f) * slot },
+            viewportExtentPx = { scrollState.viewportSize.toFloat() },
+        ) { consumed, slot ->
+            val next = indicator.dragBySlotExtent(consumed, slot)
+            if (glassEnabled && gestureHaptics.update(next, SystemClock.uptimeMillis()) && hapticsEnabled) {
+                latestHaptic(HapticType.GESTURE_STEP)
+            }
+        }
+    }
 
-    LaunchedEffect(indicator, indicatorPositionProvider, searchIndex, lastIndex) {
-        val provider = indicatorPositionProvider ?: return@LaunchedEffect
+    val pagerEffectsEnabled = isLiquidGlassMode && animate && dragActive
+    LaunchedEffect(indicator, lastIndex, pagerEffectsEnabled) {
+        var previousPagerPosition: Float? = null
+        var pagerBloomActive = false
         snapshotFlow {
-            val activeMotion = isPagerScrollInProgressProvider() ||
-                isPagerDraggingProvider?.invoke() == true ||
-                isPagerNavigatingProvider?.invoke() == true
-            Triple(provider(), activeMotion, isSearchSelected)
-        }.collect { (pagerPos, activeMotion, searchSelected) ->
-            if (!indicator.isDragging && activeMotion && !searchSelected && selectedIndex >= 0) {
-                indicator.snapTo(pagerPos.coerceIn(0f, lastIndex.toFloat()))
+            if (indicator.isDragging || latestSearchSelected) return@snapshotFlow null
+            val pagerPosition = latestPagerPosition?.invoke() ?: return@snapshotFlow null
+            val pagerMotion = latestPagerScrolling() ||
+                latestPagerDragging?.invoke() == true || latestPagerNavigating?.invoke() == true
+            Triple(pagerPosition, pagerMotion, dragLandingTarget?.let { indicator.value })
+        }.collect { sample ->
+            if (sample == null) {
+                previousPagerPosition = null
+                if (pagerBloomActive && !indicator.isDragging) indicator.release(waitForBloom = false)
+                pagerBloomActive = false
+                return@collect
+            }
+            val (pagerPosition, pagerMotion, landingPosition) = sample
+            // 松手发起的换页由指示器的吸附收尾，避免分页从旧位置再拉动一次。
+            val keepDragLanding = shouldSuppressExternalPagerIndicatorFollow(
+                ownedTargetIndex = dragLandingTarget,
+                previousExternalPosition = previousPagerPosition,
+                externalPosition = pagerPosition,
+                isPagerScrolling = pagerMotion,
+                internalPosition = landingPosition,
+            )
+            previousPagerPosition = pagerPosition
+            if (!keepDragLanding) {
+                dragLandingTarget = null
+                if (pagerMotion && latestSelectedIndex >= 0) {
+                    manualMotion = false
+                    pagerBloomActive = pagerBloomActive || shouldStartExternalPagerIndicatorPress(
+                        effectsEnabled = pagerEffectsEnabled,
+                        isPagerScrolling = pagerMotion,
+                        externalPosition = pagerPosition,
+                    )
+                    if (pagerBloomActive) indicator.followPagerPosition(pagerPosition)
+                    else indicator.snapTo(pagerPosition, trackVelocity = pagerEffectsEnabled)
+                } else if (pagerBloomActive) {
+                    pagerBloomActive = false
+                    if (latestSelectedIndex >= 0) indicator.snapTo(pagerPosition)
+                    indicator.release(waitForBloom = false)
+                }
             }
         }
     }
@@ -925,7 +1258,9 @@ private fun VerticalDockEntries(
             ?.takeIf { pagerMoving && !isSearchSelected }
             ?.coerceIn(0f, lastIndex.toFloat())
             ?: selectedIndex.toFloat()
-        if (!indicator.isDragging && indicator.targetValue != targetPos) {
+        if (isSearchSelected) dragLandingTarget = null
+        if (!indicator.isDragging && dragLandingTarget == null && indicator.targetValue != targetPos) {
+            manualMotion = false
             if (animate) indicator.animateToValue(targetPos, animatePress = false)
             else indicator.snapTo(targetPos)
         }
@@ -956,7 +1291,6 @@ private fun VerticalDockEntries(
         glassBackdrop
     }
 
-    val gravityGate = rememberDecorativeAnimationGate()
     val pillHighlight = if (isLiquidGlassMode) {
         rememberBiliPaiGravityHighlight(
             extraDegrees = 90f,
@@ -964,13 +1298,14 @@ private fun VerticalDockEntries(
                 indicatorWidthDp = indicatorHeight.value,
                 indicatorHeightDp = indicatorWidth.value,
             ).dp,
-            active = combinedBackdrop != null && indicator.pressProgress > 0.001f && gravityGate.active,
+            active = animate && combinedBackdrop != null && indicator.pressProgress > 0.001f && gravityGate.active,
         )
     } else {
         null
     }
     val wobble = rememberLiquidIndicatorWobble(
-        enabled = animate && isLiquidGlassMode,
+        // 手动拖动沿用一次位置吸附及缩放收尾。额外形变留给独立的点按和分页。
+        enabled = animate && isLiquidGlassMode && !manualMotion,
         geometryKey = lastIndex,
         canSettle = { !indicator.isDragging && !isPagerScrollInProgressProvider() },
         selectionKey = { selectedIndex.takeIf { it >= 0 } },
@@ -1041,7 +1376,13 @@ private fun VerticalDockEntries(
                     contentColor = if (isCaptureLayer) itemSelectedTint else unselectedColor,
                     slotAlpha = slotAlpha,
                     selectionScale = slotScale,
-                    onClick = { onItemClick(item) },
+                    onClick = {
+                        if (!routeSelected) {
+                            dragLandingTarget = null
+                            manualMotion = false
+                        }
+                        onItemClick(item)
+                    },
                 ) {
                     SharedBottomBarTabVisual(
                         item = item,

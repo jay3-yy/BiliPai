@@ -614,11 +614,16 @@ private fun TopicHeaderCard(
                     )
                 }
                 if (!creatorFace.isNullOrBlank()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
+                    val avatarContext = LocalContext.current
+                    val creatorAvatarRequest = remember(avatarContext, creatorFace) {
+                        ImageRequest.Builder(avatarContext)
                             .data(normalizeSearchImageUrl(creatorFace))
+                            .size(144, 144)
                             .crossfade(true)
-                            .build(),
+                            .build()
+                    }
+                    AsyncImage(
+                        model = creatorAvatarRequest,
                         contentDescription = creatorName,
                         modifier = Modifier
                             .size(34.dp)

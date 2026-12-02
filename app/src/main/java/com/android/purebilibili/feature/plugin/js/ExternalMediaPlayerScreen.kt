@@ -85,6 +85,7 @@ fun ExternalMediaPlayerScreen(
     }
     val player = remember(context, dataSourceFactory) {
         ExoPlayer.Builder(context)
+            .setLoadControl(com.android.purebilibili.feature.video.state.createVideoLoadControl(context))
             .setRenderersFactory(
                 androidx.media3.exoplayer.DefaultRenderersFactory(context).withAppVideoDecoderPreference(context)
             )
@@ -274,6 +275,7 @@ fun ExternalMediaPlayerScreen(
                         adaptiveInfo = appWindowAdaptiveInfo,
                     )
             ) {
+                com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(active = true)
                 AndroidView(
                     modifier = Modifier
                         .fillMaxSize(),

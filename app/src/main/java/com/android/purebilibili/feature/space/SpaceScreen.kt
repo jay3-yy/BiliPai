@@ -1516,7 +1516,7 @@ private fun SpaceContent(
     )
     // 投稿网格跟随首页信息流设置（固定列数 / 卡宽预设 / 卡片风格），保证排版与首页 feed 一致。
     val homeSettings by remember(context) { com.android.purebilibili.core.store.SettingsManager.getHomeSettings(context) }
-        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.HomeSettings())
+        .collectAsStateWithLifecycle(initialValue = remember { com.android.purebilibili.core.store.SettingsManager.getInitialHomeSettings() })
     val sharedTabsCoroutineScope = rememberCoroutineScope()
     // 外边距由卡片风格决定，不依赖各分页的网格列数；共享主栏与分页使用同一来源。
     val outerPaddingDp = maxOf(16, resolveHomeFeedCardLayout(
@@ -1561,6 +1561,12 @@ private fun SpaceContent(
             value = null
             value = com.android.purebilibili.data.repository.SpaceShopRepository.load(state.userInfo.mid)
         }
+    }
+    val shopPage = shopResult?.getOrNull()
+    val shopProductKeys = remember(shopPage?.products) {
+        com.android.purebilibili.feature.list.resolveCommonListRenderKeys(shopPage?.products.orEmpty().map { product ->
+            product.url.ifBlank { "${product.title}:${product.cover}" }
+        })
     }
     val hasCheeseContent = state.hasCheeseTab || state.cheeseItems.isNotEmpty()
     val displayedMainTabs = remember(state.mainTabs, showMemberShop, selectedMainTab, hasCheeseContent) {
@@ -1646,21 +1652,30 @@ private fun SpaceContent(
                 lastVisible >= totalItems - 6
         }
     }
-    val playVideoFromSpace: (String) -> Unit = play@{ bvid ->
+    val launchSpaceVideo: (String, List<SpaceVideoItem>?) -> Unit = { bvid, queueVideos ->
         val playbackTarget = resolveSpacePlaybackTarget(
             syncedProgress = state.watchProgressByBvid[bvid],
             localPositionMs = videoProgressLookup(bvid)
         )
-        val playlist = state.videos
-            .takeIf { videos -> videos.any { it.bvid == bvid } }
+        val playlist = queueVideos
+            ?.takeIf { videos -> videos.any { it.bvid == bvid } }
             ?.let { videos -> buildExternalPlaylistFromSpaceVideos(videos, clickedBvid = bvid) }
-            ?: return@play onVideoClick(bvid, playbackTarget.cid, playbackTarget.resumePositionMs)
-        com.android.purebilibili.feature.video.player.PlaylistManager.setExternalPlaylist(
-            playlist.playlistItems,
-            playlist.startIndex,
-            source = com.android.purebilibili.feature.video.player.ExternalPlaylistSource.SPACE
-        )
+        if (playlist != null) {
+            com.android.purebilibili.feature.video.player.PlaylistManager.setExternalPlaylist(
+                playlist.playlistItems,
+                playlist.startIndex,
+                source = com.android.purebilibili.feature.video.player.ExternalPlaylistSource.SPACE
+            )
+        } else if (queueVideos == null &&
+            com.android.purebilibili.feature.video.player.PlaylistManager.isExternalPlaylist.value
+        ) {
+            // 直接从合集选集进入时清掉旧的外部队列，由视频自身的分 P 和合集接管续播。
+            com.android.purebilibili.feature.video.player.PlaylistManager.clearPlaylist()
+        }
         onVideoClick(bvid, playbackTarget.cid, playbackTarget.resumePositionMs)
+    }
+    val playVideoFromSpace: (String) -> Unit = { bvid ->
+        launchSpaceVideo(bvid, state.videos)
     }
     val bangumiTabState = state.tabShellState.tabStates[SpaceMainTab.BANGUMI] ?: SpaceTabContentState()
     val cheeseTabState = state.tabShellState.tabStates[SpaceMainTab.CHEESE] ?: SpaceTabContentState()
@@ -3090,7 +3105,7 @@ private fun SpaceContent(
                                 layoutMode = contributionVideoLayoutMode,
                                 coverAspectRatio = spaceFeedCoverAspectRatio,
                                 boundedListModifier = boundedListModifier,
-                                onClick = { playVideoFromSpace(archive.bvid) },
+                                onClick = { launchSpaceVideo(archive.bvid, null) },
                                 sharedTransitionKey = resolveSpaceArchiveSharedTransitionKey(archive.bvid),
                                 sharedTransitionScope = lazyGridSharedTransitionScope,
                                 animatedVisibilityScope = lazyGridAnimatedVisibilityScope,
@@ -3161,7 +3176,12 @@ private fun SpaceContent(
                                 layoutMode = contributionVideoLayoutMode,
                                 coverAspectRatio = spaceFeedCoverAspectRatio,
                                 boundedListModifier = boundedListModifier,
-                                onClick = { playVideoFromSpace(archive.bvid) },
+                                onClick = {
+                                    launchSpaceVideo(
+                                        archive.bvid,
+                                        archives.map { it.toSpaceVideoItem() }
+                                    )
+                                },
                                 sharedTransitionKey = resolveSpaceArchiveSharedTransitionKey(archive.bvid),
                                 sharedTransitionScope = lazyGridSharedTransitionScope,
                                 animatedVisibilityScope = lazyGridAnimatedVisibilityScope,
@@ -3477,17 +3497,21 @@ private fun SpaceContent(
             }
 
             SpaceMainTab.SHOP -> {
-                val page = shopResult?.getOrNull()
+                val page = shopPage
                 if (page == null) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
+                    item(key = "shop_status", contentType = "shop_status", span = StaggeredGridItemSpan.FullLine) {
                         Column(Modifier.fillMaxWidth().padding(24.dp)) {
                             AppText(if (shopResult == null) "正在加载小店…" else shopResult?.exceptionOrNull()?.message ?: "小店加载失败")
                             if (shopResult != null) com.android.purebilibili.core.ui.components.AppTextButton(onClick = { shopReload++ }) { AppText("重试") }
                         }
                     }
                 } else {
-                    items(page.products.size) { index -> SpaceShopCard(page.products[index], onWebClick) }
-                    item(span = StaggeredGridItemSpan.FullLine) {
+                    items(
+                        count = page.products.size,
+                        key = { index -> "shop_product_${shopProductKeys[index]}" },
+                        contentType = { "shop_product" },
+                    ) { index -> SpaceShopCard(page.products[index], onWebClick) }
+                    item(key = "shop_footer", contentType = "shop_footer", span = StaggeredGridItemSpan.FullLine) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -5196,12 +5220,17 @@ private fun SpaceAggregatePosterCard(
                 .clip(AppShapes.container(ContainerLevel.Card))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
+            val coverContext = LocalContext.current
+            val coverRequest = remember(coverContext, item.cover) {
+                ImageRequest.Builder(coverContext)
+                    .data(FormatUtils.buildSizedImageUrl(item.cover, width = 480, height = 720))
+                    .size(480, 720)
+                    .crossfade(true)
+                    .build()
+            }
             AsyncImage(
                 dimInDarkTheme = true,
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(FormatUtils.buildSizedImageUrl(item.cover, width = 480, height = 720))
-                    .crossfade(true)
-                    .build(),
+                model = coverRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -5631,12 +5660,17 @@ private fun SpaceAudioListItem(
                 .clip(AppShapes.container(ContainerLevel.Card))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
+            val coverContext = LocalContext.current
+            val coverRequest = remember(coverContext, audio.cover) {
+                ImageRequest.Builder(coverContext)
+                    .data(FormatUtils.buildSizedImageUrl(audio.cover, width = 256, height = 256))
+                    .size(256, 256)
+                    .crossfade(true)
+                    .build()
+            }
             AsyncImage(
                 dimInDarkTheme = true,
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(FormatUtils.buildSizedImageUrl(audio.cover, width = 256, height = 256))
-                    .crossfade(true)
-                    .build(),
+                model = coverRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -5725,12 +5759,17 @@ private fun SpaceArticleListItem(
                     items = imageUrls.take(3),
                     key = { it }
                 ) { imageUrl ->
+                    val imageContext = LocalContext.current
+                    val imageRequest = remember(imageContext, imageUrl) {
+                        ImageRequest.Builder(imageContext)
+                            .data(FormatUtils.buildSizedImageUrl(imageUrl, width = 480, height = 320))
+                            .size(480, 320)
+                            .crossfade(true)
+                            .build()
+                    }
                     AsyncImage(
                         dimInDarkTheme = true,
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(FormatUtils.buildSizedImageUrl(imageUrl, width = 480, height = 320))
-                            .crossfade(true)
-                            .build(),
+                        model = imageRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -5816,18 +5855,24 @@ private fun SpaceBangumiCard(
                 .clip(AppShapes.container(ContainerLevel.Card))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
-            AsyncImage(
-                dimInDarkTheme = true,
-                model = ImageRequest.Builder(LocalContext.current)
+            val coverContext = LocalContext.current
+            val rawCover = item.cover.ifBlank { item.squareCover }
+            val coverRequest = remember(coverContext, rawCover) {
+                ImageRequest.Builder(coverContext)
                     .data(
                         FormatUtils.buildSizedImageUrl(
-                            item.cover.ifBlank { item.squareCover },
+                            rawCover,
                             width = 480,
                             height = 720
                         )
                     )
+                    .size(480, 720)
                     .crossfade(true)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                dimInDarkTheme = true,
+                model = coverRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -5878,12 +5923,17 @@ private fun SpaceCheeseCard(
                     .clip(AppShapes.mediaCover())
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
+                val coverContext = LocalContext.current
+                val coverRequest = remember(coverContext, item.cover) {
+                    ImageRequest.Builder(coverContext)
+                        .data(FormatUtils.buildSizedImageUrl(item.cover, width = 480, height = 300))
+                        .size(480, 300)
+                        .crossfade(true)
+                        .build()
+                }
                 AsyncImage(
                     dimInDarkTheme = true,
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(FormatUtils.buildSizedImageUrl(item.cover, width = 480, height = 300))
-                        .crossfade(true)
-                        .build(),
+                    model = coverRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -6041,12 +6091,17 @@ private fun SpaceCollectionSummaryCard(
                     .clip(AppShapes.container(ContainerLevel.Card))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
+                val coverContext = LocalContext.current
+                val coverRequest = remember(coverContext, cover) {
+                    ImageRequest.Builder(coverContext)
+                        .data(FormatUtils.buildSizedImageUrl(cover, width = 480, height = 300))
+                        .size(480, 300)
+                        .crossfade(true)
+                        .build()
+                }
                 AsyncImage(
                     dimInDarkTheme = true,
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(FormatUtils.buildSizedImageUrl(cover, width = 480, height = 300))
-                        .crossfade(true)
-                        .build(),
+                    model = coverRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -6113,12 +6168,17 @@ private fun SpaceCollectionWithPreviewCard(
                         .clip(AppShapes.container(ContainerLevel.Card))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
+                    val coverContext = LocalContext.current
+                    val coverRequest = remember(coverContext, cover) {
+                        ImageRequest.Builder(coverContext)
+                            .data(FormatUtils.buildSizedImageUrl(cover, width = 480, height = 300))
+                            .size(480, 300)
+                            .crossfade(true)
+                            .build()
+                    }
                     AsyncImage(
                         dimInDarkTheme = true,
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(FormatUtils.buildSizedImageUrl(cover, width = 480, height = 300))
-                            .crossfade(true)
-                            .build(),
+                        model = coverRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -6154,13 +6214,18 @@ private fun SpaceCollectionWithPreviewCard(
                 Spacer(modifier = Modifier.height(12.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(previews, key = { "${it.cover}_${it.title}" }) { preview ->
+                        val previewContext = LocalContext.current
+                        val previewRequest = remember(previewContext, preview.cover) {
+                            ImageRequest.Builder(previewContext)
+                                .data(FormatUtils.buildSizedImageUrl(preview.cover, width = 320, height = 200))
+                                .size(320, 200)
+                                .crossfade(true)
+                                .build()
+                        }
                         Column(modifier = Modifier.width(112.dp)) {
                             AsyncImage(
                                 dimInDarkTheme = true,
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(FormatUtils.buildSizedImageUrl(preview.cover, width = 320, height = 200))
-                                    .crossfade(true)
-                                    .build(),
+                                model = previewRequest,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier

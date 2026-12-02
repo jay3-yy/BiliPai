@@ -66,6 +66,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String> = mapOf(
     "appearance.splash_icon_animation_enabled" to "关闭后不播放启动图标飞出动画",
     "appearance.splash_random_enabled" to "启动时从可见官方壁纸中随机展示",
     "appearance.video_card_long_press_action_enabled" to "长按卡片显示快捷操作与预览；已关闭长按手势，避免误触（默认关闭）",
+    "appearance.video_card_open_up_space" to "点击视频卡片上的 UP 主名进入个人主页，关闭可避免误触",
     "diagnostics.analytics_enabled" to "匿名统计每日活跃和基础功能使用情况，不包含账号内容；默认开启",
     "diagnostics.crash_tracking_enabled" to "记录崩溃和严重故障信息，帮助定位问题；默认开启",
     com.android.purebilibili.core.performance.PERFORMANCE_PREVIEW_SETTING_ID to "查看最近报告的采集环境、卡顿页面和问题时段，可复制摘要",

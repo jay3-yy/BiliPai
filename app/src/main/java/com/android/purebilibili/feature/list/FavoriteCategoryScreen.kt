@@ -795,6 +795,11 @@ private fun FavoriteCategoryGrid(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val columns = resolveFavoriteCategoryColumnCount(state.section, maxWidth.value)
         val alignRows = columns > 1 && !com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
+        val alignedRows = remember(alignRows, items.size, columns) {
+            if (alignRows) {
+                com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(items.size, columns)
+            } else emptyList()
+        }
         LazyVerticalStaggeredGrid(
             state = gridState,
             columns = StaggeredGridCells.Fixed(columns),
@@ -867,13 +872,21 @@ private fun FavoriteCategoryGrid(
                 }
             }
             if (!alignRows) {
-                itemsIndexed(items, key = { index, _ -> itemKeys[index] }) { index, _ ->
+                itemsIndexed(
+                    items,
+                    key = { index, _ -> itemKeys[index] },
+                    contentType = { _, item -> item.section },
+                ) { index, _ ->
                     renderCard(index, Modifier)
                 }
             } else {
-                com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(items.size, columns)
+                alignedRows
                     .forEach { row ->
-                        item(key = "favorite_category_row_${itemKeys[row.first]}", span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine) {
+                        item(
+                            key = "favorite_category_row_${itemKeys[row.first]}",
+                            contentType = "favorite_category_row",
+                            span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine,
+                        ) {
                             com.android.purebilibili.feature.home.HomeAlignedVideoRow(
                                 indices = row,
                                 itemKeys = itemKeys,

@@ -200,7 +200,7 @@ fun CategoryScreen(
     }
 
     //  [修复] 读取首页设置，保持显示模式一致
-    val homeSettings by SettingsManager.getHomeSettings(context).collectAsStateWithLifecycle(initialValue = HomeSettings()
+    val homeSettings by SettingsManager.getHomeSettings(context).collectAsStateWithLifecycle(initialValue = remember { SettingsManager.getInitialHomeSettings() }
     )
     val homeFeedCardStyle by SettingsManager
         .getHomeFeedCardStyle(context)
@@ -311,6 +311,19 @@ fun CategoryScreen(
                 ) {
                     // 视频网格
                     val alignRows = gridColumns > 1 && !homeSettings.showFullVideoCardContent
+                    val videoKeys = remember(videos) {
+                        videos.mapIndexed { index, video ->
+                            resolveIndexedVideoLazyKey(
+                                namespace = "category_video", index = index, bvid = video.bvid,
+                                id = video.id, aid = video.aid, cid = video.cid,
+                            )
+                        }
+                    }
+                    val alignedRows = remember(alignRows, videos.size, gridColumns) {
+                        if (alignRows) {
+                            com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, gridColumns)
+                        } else emptyList()
+                    }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(gridColumns),
                         state = gridState,
@@ -321,12 +334,6 @@ fun CategoryScreen(
                             .fillMaxSize()
                             .responsiveContentWidth(maxWidth = 1000.dp)
                     ) {
-                        val videoKeys = videos.mapIndexed { index, video ->
-                            resolveIndexedVideoLazyKey(
-                                namespace = "category_video", index = index, bvid = video.bvid,
-                                id = video.id, aid = video.aid, cid = video.cid,
-                            )
-                        }
                         val renderCard: @Composable (Int, Modifier) -> Unit = { index, cardModifier ->
                             val video = videos[index]
                             //  [修复] 根据首页设置选择卡片样式（与 HomeScreen 一致）
@@ -376,26 +383,25 @@ fun CategoryScreen(
                             }
                         }
                         if (!alignRows) {
-                            itemsIndexed(videos, key = { index, _ -> videoKeys[index] }) { index, _ -> renderCard(index, Modifier) }
+                            itemsIndexed(videos, key = { index, _ -> videoKeys[index] }, contentType = { _, _ -> displayMode }) { index, _ -> renderCard(index, Modifier) }
                         } else {
-                            com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, gridColumns)
-                                .forEach { row ->
-                                    item(key = "category_row_${videoKeys[row.first]}", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                                        com.android.purebilibili.feature.home.HomeAlignedVideoRow(
-                                            indices = row,
-                                            itemKeys = videoKeys,
-                                            columns = gridColumns,
-                                            horizontalArrangement = Arrangement.spacedBy(cardLayout.itemSpacingDp.dp),
-                                            modifier = Modifier.fillMaxWidth(),
-                                            content = renderCard,
-                                        )
-                                    }
+                            alignedRows.forEach { row ->
+                                item(key = "category_row_${videoKeys[row.first]}", contentType = "category_row", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                                    com.android.purebilibili.feature.home.HomeAlignedVideoRow(
+                                        indices = row,
+                                        itemKeys = videoKeys,
+                                        columns = gridColumns,
+                                        horizontalArrangement = Arrangement.spacedBy(cardLayout.itemSpacingDp.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        content = renderCard,
+                                    )
                                 }
+                            }
                         }
 
                         // 加载更多指示器
                         if (isLoading) {
-                            item {
+                            item(key = "category_loading", contentType = "category_loading") {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()

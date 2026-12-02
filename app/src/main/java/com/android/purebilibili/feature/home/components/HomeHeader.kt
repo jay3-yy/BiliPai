@@ -155,6 +155,13 @@ internal data class HomeTopChromeMotionPolicy(
     val isTransitionRunning: Boolean
 )
 
+private val SkinHeaderBottomFeatherBrush = Brush.verticalGradient(
+    0.00f to Color.Black,
+    0.56f to Color.Black,
+    0.82f to Color.Black.copy(alpha = 0.44f),
+    1.00f to Color.Transparent,
+)
+
 internal data class HomeTopLinkedBottomBarAppearance(
     val isFloating: Boolean,
     val blurEnabled: Boolean,
@@ -577,8 +584,10 @@ internal fun resolveHomeTopSettingsIconSize(
 
 internal fun resolveHomeTopEdgeControlGap(
     chromePolicy: AppTopChromePolicy,
+    liquidGlassEnabled: Boolean = false,
 ): Dp {
-    return resolveHomeTopPresetStyle(chromePolicy, labelMode = 2).edgeControlGap
+    val baseGap = resolveHomeTopPresetStyle(chromePolicy, labelMode = 2).edgeControlGap
+    return if (liquidGlassEnabled) maxOf(baseGap, AppSpacingTokens.Small) else baseGap
 }
 
 internal fun shouldUseUnifiedHomeTopPanel(chromePolicy: AppTopChromePolicy): Boolean {
@@ -2852,12 +2861,7 @@ internal fun HomeHeader(
                                 .drawWithContent {
                                     drawContent()
                                     drawRect(
-                                        brush = Brush.verticalGradient(
-                                            0.00f to Color.Black,
-                                            0.56f to Color.Black,
-                                            0.82f to Color.Black.copy(alpha = 0.44f),
-                                            1.00f to Color.Transparent,
-                                        ),
+                                        brush = SkinHeaderBottomFeatherBrush,
                                         blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
                                     )
                                 }
@@ -3143,7 +3147,7 @@ internal fun HomeHeader(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(resolveHomeTopEdgeControlGap(topChromePolicy)))
+                            Spacer(modifier = Modifier.width(resolveHomeTopEdgeControlGap(topChromePolicy, topChromeLiquidGlassEnabled)))
 
                             // Search placement only hides the middle pill. With tabs hidden,
                             // this row still owns the avatar and settings in both materials.
@@ -3262,7 +3266,7 @@ internal fun HomeHeader(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(resolveHomeTopEdgeControlGap(topChromePolicy)))
+                            Spacer(modifier = Modifier.width(resolveHomeTopEdgeControlGap(topChromePolicy, topChromeLiquidGlassEnabled)))
 
                             Box(
                                 modifier = Modifier

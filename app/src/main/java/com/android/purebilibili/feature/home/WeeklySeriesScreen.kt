@@ -59,7 +59,7 @@ internal fun WeeklySeriesScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val homeSettings by SettingsManager.getHomeSettings(context)
-        .collectAsStateWithLifecycle(initialValue = HomeSettings())
+        .collectAsStateWithLifecycle(initialValue = SettingsManager.getInitialHomeSettings())
     LaunchedEffect(viewModel, initialNumber) { viewModel.initialize(initialNumber) }
     WeeklySeriesContent(
         state = state,
@@ -181,6 +181,15 @@ private fun WeeklySeriesContent(
                 widthSizeClass = windowSizeClass.widthSizeClass,
                 nativeMiuix = com.android.purebilibili.core.ui.isMiuixNonGlassEnabled(),
             )
+            val alignRows = gridColumns > 1 && !homeSettings.showFullVideoCardContent
+            val videoKeys = remember(state.videos) {
+                com.android.purebilibili.feature.list.resolveCommonListRenderKeys(state.videos.map { video ->
+                    "${video.bvid.ifBlank { video.id.toString() }}:${video.cid}"
+                })
+            }
+            val alignedRows = remember(alignRows, state.videos.size, gridColumns) {
+                if (alignRows) resolveHomeFeedAlignedRows(state.videos.size, gridColumns) else emptyList()
+            }
             when {
                 state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { AppCircularProgressIndicator() }
                 state.error != null -> Column(
@@ -207,7 +216,7 @@ private fun WeeklySeriesContent(
                         .fillMaxHeight(),
                 ) {
                     if (state.label.isNotBlank() || state.subject.isNotBlank()) {
-                        item(key = "weekly_description", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "weekly_description", contentType = "weekly_description", span = { GridItemSpan(maxLineSpan) }) {
                             AppText(
                                 listOf(state.label, state.subject).filter { it.isNotBlank() }.joinToString("\n"),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -216,7 +225,7 @@ private fun WeeklySeriesContent(
                         }
                     }
                     if (state.reminder.isNotBlank()) {
-                        item(key = "weekly_reminder", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "weekly_reminder", contentType = "weekly_reminder", span = { GridItemSpan(maxLineSpan) }) {
                             AppText(
                                 state.reminder,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -226,14 +235,12 @@ private fun WeeklySeriesContent(
                         }
                     }
                     if (state.videos.isEmpty()) {
-                        item(key = "weekly_empty", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "weekly_empty", contentType = "weekly_empty", span = { GridItemSpan(maxLineSpan) }) {
                             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                                 AppText("本期暂无视频")
                             }
                         }
                     }
-                    val videoKeys = state.videos.mapIndexed { index, video -> "${video.bvid}:$index" }
-                    val alignRows = gridColumns > 1 && !homeSettings.showFullVideoCardContent
                     val renderCard: @Composable (Int, Modifier) -> Unit = { index, cardModifier ->
                         val video = state.videos[index]
                         ElegantVideoCard(
@@ -255,10 +262,10 @@ private fun WeeklySeriesContent(
                         )
                     }
                     if (!alignRows) {
-                        itemsIndexed(state.videos, key = { index, _ -> videoKeys[index] }) { index, _ -> renderCard(index, Modifier) }
+                        itemsIndexed(state.videos, key = { index, _ -> videoKeys[index] }, contentType = { _, _ -> "weekly_video" }) { index, _ -> renderCard(index, Modifier) }
                     } else {
-                        resolveHomeFeedAlignedRows(state.videos.size, gridColumns).forEach { row ->
-                            item(key = "weekly_row_${videoKeys[row.first]}", span = { GridItemSpan(maxLineSpan) }) {
+                        alignedRows.forEach { row ->
+                            item(key = "weekly_row_${videoKeys[row.first]}", contentType = "weekly_row", span = { GridItemSpan(maxLineSpan) }) {
                                 HomeAlignedVideoRow(
                                     indices = row,
                                     itemKeys = videoKeys,

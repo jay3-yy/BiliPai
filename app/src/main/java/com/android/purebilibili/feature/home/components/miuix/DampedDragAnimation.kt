@@ -163,17 +163,16 @@ class DampedDragAnimation(
                     }
                     dragStarted = true
                     change.consume()
-                    onDrag(size, if (verticalAxisOnly) Offset(0f, totalDelta.y) else totalDelta)
+                    onDrag(size, totalDelta)
                     return@inspectDragGestures
                 }
                 // Once the indicator owns this pointer, keep following it even if the moving
                 // hit box translates out from under the finger. Dropping deltas here is what
                 // made a second drag lose real-time tracking after search resized the dock.
-                val delta = if (verticalAxisOnly) Offset(0f, dragAmount.y) else dragAmount
-                if (delta != Offset.Zero) {
+                if (dragAmount != Offset.Zero) {
                     change.consume()
                 }
-                onDrag(size, delta)
+                onDrag(size, dragAmount)
             }
         } finally {
             if (isDragging) finishDrag(cancelled = true)
@@ -229,13 +228,14 @@ class DampedDragAnimation(
     }
 
     /** 隐藏或失活时终止手势，不提交选中回调，也不等待离屏弹簧收尾。 */
-    suspend fun cancelDrag() {
-        if (!isDragging) return
+    suspend fun cancelDrag(resetIdleFeedback: Boolean = false) {
+        val wasDragging = isDragging
+        if (!wasDragging && !resetIdleFeedback) return
         isDragging = false
-        valueTrackingJob?.cancel()
+        if (wasDragging) valueTrackingJob?.cancel()
         pressJob?.cancel()
         releaseJob?.cancel()
-        valueAnimation.snapTo(requestedValue)
+        if (wasDragging) valueAnimation.snapTo(requestedValue)
         pressProgressAnimation.snapTo(0f)
         scaleXAnimation.snapTo(initialScale)
         scaleYAnimation.snapTo(initialScale)
@@ -356,7 +356,9 @@ class DampedDragAnimation(
 
     internal fun dragBySlotExtent(deltaPx: Float, slotExtentPx: Float): Float {
         val next = (targetValue + deltaPx / slotExtentPx).coerceIn(valueRange)
-        updateValue(next)
+        // Direct pointer tracking also applies to glass. The Miuix spring still owns settling.
+        if (trackingMode == DampedDragTrackingMode.DIRECT) snapTo(next, trackVelocity = true)
+        else updateValue(next)
         return next
     }
 

@@ -67,6 +67,7 @@ import com.android.purebilibili.feature.home.components.resolveHomeTopLinkedBott
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -1926,6 +1927,31 @@ internal fun HomeScreen(
                         com.android.purebilibili.core.ui.adaptive.AppHingeSafeContent(
                             modifier = Modifier.responsiveContentWidth(maxWidth = contentWidth).fillMaxSize(),
                         ) {
+                            val homeVerticalDockSpace =
+                                com.android.purebilibili.feature.home.components.LocalVerticalPhoneDockSpace.current
+                            val homeVerticalDockEdges =
+                                com.android.purebilibili.feature.home.components.verticalPhoneDockProtectedEdges()
+                            val homeLayoutDirection = LocalLayoutDirection.current
+                            val homeVerticalDockInset = if (homeVerticalDockSpace != null) {
+                                val dockOnLeft = homeVerticalDockSpace.placement ==
+                                    com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Left
+                                val safeEdge = if (dockOnLeft) {
+                                    homeVerticalDockEdges.getLeft(density, homeLayoutDirection)
+                                } else {
+                                    homeVerticalDockEdges.getRight(density, homeLayoutDirection)
+                                }
+                                homeVerticalDockSpace.width +
+                                    com.android.purebilibili.feature.home.components.VerticalPhoneDockEdgePadding +
+                                    8.dp + with(density) { safeEdge.toDp() }
+                            } else 0.dp
+                            val verticalDockStartInset = if (
+                                homeVerticalDockSpace?.placement ==
+                                com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Left
+                            ) homeVerticalDockInset else 0.dp
+                            val verticalDockEndInset = if (
+                                homeVerticalDockSpace?.placement ==
+                                com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Right
+                            ) homeVerticalDockInset else 0.dp
                             val requestedGridColumns = effectiveGridColumns
                             val effectiveGridColumns = if (appWindowAdaptiveInfo.shouldAvoidHinge) {
                                 com.android.purebilibili.core.ui.adaptive.resolveHingeSafeFeedColumns(
@@ -1939,6 +1965,7 @@ internal fun HomeScreen(
                                 widthSizeClass = windowSizeClass.widthSizeClass,
                                 nativeMiuix = nativeMiuixFeed,
                             )
+                            // 竖向 Dock 悬浮在视频流上方，网格沿用内容区的完整宽度。
                             val gridContentWidthDp = maxWidth.value - homeFeedCardLayout.outerPaddingDp * 2f
                             val gridGapsDp = homeFeedCardLayout.itemSpacingDp * (effectiveGridColumns - 1)
                             val cardWidthDp = ((gridContentWidthDp - gridGapsDp) / effectiveGridColumns)
@@ -2100,8 +2127,8 @@ internal fun HomeScreen(
                                     contentPadding = PaddingValues(
                                         top = listTopPadding,
                                         bottom = homeListBottomPadding,
-                                        start = AppSpacingTokens.Large,
-                                        end = AppSpacingTokens.Large,
+                                        start = AppSpacingTokens.Large + verticalDockStartInset,
+                                        end = AppSpacingTokens.Large + verticalDockEndInset,
                                     ),
                                     onOpenPluginSettings = onPluginsClick,
                                     articleContentPadding = PaddingValues(
@@ -2161,7 +2188,9 @@ internal fun HomeScreen(
                                     pageActive = pageWork.runActiveWork,
                                     contentPadding = PaddingValues(
                                         top = topPadding,
-                                        bottom = homeListBottomPadding
+                                        bottom = homeListBottomPadding,
+                                        start = verticalDockStartInset,
+                                        end = verticalDockEndInset,
                                     ),
                                     onBangumiClick = onBangumiSeasonClick,
                                     onBangumiEpisodeClick = onBangumiEpisodeClick,

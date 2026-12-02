@@ -2281,6 +2281,7 @@ fun FrostedBottomBar(
                     currentItem = currentItem,
                     onItemClick = resolvedItemClick,
                     onSearchClick = onSearchClick,
+                    onSearchKeywordSubmit = onSearchKeywordSubmit,
                     visibleItems = visibleItems,
                     itemLabels = itemLabels,
                     itemColorIndices = itemColorIndices,

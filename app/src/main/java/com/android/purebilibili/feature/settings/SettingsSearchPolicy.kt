@@ -1030,13 +1030,24 @@ private val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
     )
 )
 
+private val FOLDABLE_UNFOLD_SETTING_IDS = setOf(
+    "animation.foldable_unfold_effect_enabled",
+    "animation.foldable_unfold_effect_intensity",
+    "animation.foldable_unfold_effect_mode",
+)
+
 internal fun resolveSettingsSearchResults(
     query: String,
     maxResults: Int = 20,
+    includeFoldableUnfoldSettings: Boolean = true,
 ): List<SettingsSearchResult> {
     val normalizedQuery = normalizeSettingsSearchText(query)
     if (normalizedQuery.isBlank() || maxResults <= 0) return emptyList()
-    val concreteEntries = settingsItemDirectory.map { item ->
+    val concreteEntries = settingsItemDirectory
+        .filter { item ->
+            includeFoldableUnfoldSettings || item.settingId !in FOLDABLE_UNFOLD_SETTING_IDS
+        }
+        .map { item ->
         val legacy = SETTINGS_SEARCH_INDEX.firstOrNull { it.title == item.title }
         SettingsSearchEntry(
             target = item.target,

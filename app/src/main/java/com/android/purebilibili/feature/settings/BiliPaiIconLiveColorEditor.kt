@@ -87,7 +87,9 @@ internal fun BiliPaiIconLiveColorEditor(
     val context = LocalContext.current
     val primary = LocalAppThemeIconPrimary.current.toArgb()
     val flow = remember(context) { getBiliPaiIconColorSettings(context) }
-    val saved by flow.collectAsStateWithLifecycle(initialValue = getBiliPaiIconColorSettingsSync(context))
+    val saved by flow.collectAsStateWithLifecycle(
+        initialValue = remember(context) { getBiliPaiIconColorSettingsSync(context) }
+    )
     var editing by rememberSaveable { mutableStateOf(false) }
     val requested = saved.foreground ?: primary
     val matchedIndex = resolveBiliPaiThemeIconIndex(requested, saved.background)

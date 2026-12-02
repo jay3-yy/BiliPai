@@ -548,7 +548,7 @@ fun DynamicScreen(
     val density = LocalDensity.current
     val statusBarHeight = WindowInsets.statusBars.getTop(density).let { with(density) { it.toDp() } }
     val appNavigationSettings by remember(context) { SettingsManager.getAppNavigationSettings(context) }
-        .collectAsStateWithLifecycle(initialValue = AppNavigationSettings())
+        .collectAsStateWithLifecycle(initialValue = SettingsManager.getInitialAppNavigationSettings())
     val shouldAutoCollapseBottomBar = shouldAutoCollapseDynamicBottomBar(
         visibilityMode = appNavigationSettings.bottomBarVisibilityMode
     )

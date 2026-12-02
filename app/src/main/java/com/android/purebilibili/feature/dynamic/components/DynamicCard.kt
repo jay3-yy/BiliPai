@@ -2600,6 +2600,7 @@ fun RichTextContent(
         richText.emojiUrlById.mapValues { (_, iconUrl) ->
             val emoteRequest = coil3.request.ImageRequest.Builder(context)
                 .data(iconUrl)
+                .size(128, 128)
                 .crossfade(true)
                 .build()
             InlineTextContent(

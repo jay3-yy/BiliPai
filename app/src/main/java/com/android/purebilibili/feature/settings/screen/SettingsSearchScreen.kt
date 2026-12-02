@@ -106,8 +106,15 @@ fun SettingsSearchScreen(
         val listState = rememberSaveable(searchQuery, saver = LazyListState.Saver) {
             LazyListState()
         }
-        val searchResults = remember(searchQuery) {
-            resolveSettingsSearchResults(query = searchQuery, maxResults = Int.MAX_VALUE)
+        val foldableUnfoldEffectSupported = com.android.purebilibili.core.ui.foldable.rememberFoldableUnfoldEffectSupported(
+            adaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current,
+        )
+        val searchResults = remember(searchQuery, foldableUnfoldEffectSupported) {
+            resolveSettingsSearchResults(
+                query = searchQuery,
+                maxResults = Int.MAX_VALUE,
+                includeFoldableUnfoldSettings = foldableUnfoldEffectSupported,
+            )
         }
         AppLazyColumn(
             state = listState,

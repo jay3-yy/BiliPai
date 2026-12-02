@@ -56,6 +56,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 private const val HERO_IMMERSIVE_AUTO_ADVANCE_MS = 7_000L
+private val ImmersiveHeroCoverFadeBrush = Brush.verticalGradient(
+    0.35f to Color.Black,
+    1f to Color.Transparent,
+)
 
 /**
  * 沉浸式 hero 变体（折叠屏/平板展开态，容器宽 ≥ 840dp 时由 HomeCategoryPage 切换）。
@@ -74,9 +78,29 @@ internal fun HomeHeroCarouselImmersive(
     onGestureActiveChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     pagerState: PagerState = rememberPagerState { videos.size },
+    endEscapeDp: Dp = horizontalEscapeDp,
 ) {
     if (videos.isEmpty()) return
     val gestureCallback = rememberUpdatedState(onGestureActiveChange)
+    val dockSpace = LocalVerticalPhoneDockSpace.current
+    val dockEdges = verticalPhoneDockProtectedEdges()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val dockInset = if (dockSpace != null) {
+        val dockOnLeft = dockSpace.placement == com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Left
+        val safeEdge = if (dockOnLeft) {
+            dockEdges.getLeft(density, layoutDirection)
+        } else {
+            dockEdges.getRight(density, layoutDirection)
+        }
+        dockSpace.width + VerticalPhoneDockEdgePadding + 8.dp + with(density) { safeEdge.toDp() }
+    } else 0.dp
+    val dockStartInset = if (
+        dockSpace?.placement == com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Left
+    ) dockInset else 0.dp
+    val dockEndInset = if (
+        dockSpace?.placement == com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Right
+    ) dockInset else 0.dp
     //  自动轮播：用户拖动/落定期间跳过 tick，避免与手势抢页；手势结束后下一轮继续。
     LaunchedEffect(pagerState, videos.size, autoAdvanceAllowed) {
         if (!autoAdvanceAllowed) return@LaunchedEffect
@@ -107,7 +131,7 @@ internal fun HomeHeroCarouselImmersive(
                     }
                 }
             }
-            .escapeHorizontal(horizontalEscapeDp)
+            .escapeHorizontal(horizontalEscapeDp, endEscapeDp)
             .clipToBounds(),
     ) {
         val heroHeight = maxWidth / 2.2f
@@ -147,7 +171,7 @@ internal fun HomeHeroCarouselImmersive(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth(0.75f)
-                .padding(start = 24.dp, bottom = 20.dp),
+                .padding(start = 24.dp + dockStartInset, bottom = 20.dp),
         ) {
             AppText(
                 text = current?.title.orEmpty(),
@@ -185,12 +209,12 @@ internal fun HomeHeroCarouselImmersive(
                 )
             }
         }
-        //  指示点移到右下角，与左侧文字错开。
+        //  指示点移到右下角，与左侧文字错开，并避让右侧悬浮导航竖栏。
         Row(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = 20.dp, end = 20.dp),
+                .padding(bottom = 20.dp, end = 20.dp + dockEndInset),
         ) {
             videos.forEachIndexed { i, _ ->
                 Box(
@@ -223,12 +247,15 @@ private fun HeroCarouselPage(item: VideoItem, onClick: () -> Unit) {
         val ambientModel = remember(item.pic) {
             ImageRequest.Builder(context).data(item.pic.toHttpsUrl()).size(48).build()
         }
+        val lowBlurBudget = com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
         PageAwareAsyncImage(
             model = ambientModel,
             contentDescription = null,
             contentScale = ContentScale.FillWidth,
             alignment = Alignment.TopStart,
-            modifier = Modifier.matchParentSize().blur(48.dp),
+            modifier = Modifier
+                .matchParentSize()
+                .then(if (lowBlurBudget) Modifier else Modifier.blur(48.dp)),
         )
         // 锐利封面：DstIn 渐隐融入氛围层
         val model = remember(item.pic) {
@@ -245,7 +272,7 @@ private fun HeroCarouselPage(item: VideoItem, onClick: () -> Unit) {
                 .drawWithContent {
                     drawContent()
                     drawRect(
-                        brush = Brush.verticalGradient(0.35f to Color.Black, 1f to Color.Transparent),
+                        brush = ImmersiveHeroCoverFadeBrush,
                         blendMode = BlendMode.DstIn,
                     )
                 },
@@ -254,17 +281,18 @@ private fun HeroCarouselPage(item: VideoItem, onClick: () -> Unit) {
 }
 
 /** 网格 item 横向越界 contentPadding，实现真全幅；仍处于网格裁剪边界内。 */
-private fun Modifier.escapeHorizontal(amount: Dp): Modifier = layout { measurable, constraints ->
-    val extra = amount.roundToPx()
-    if (extra <= 0 || constraints.maxWidth == Constraints.Infinity) {
+private fun Modifier.escapeHorizontal(start: Dp, end: Dp = start): Modifier = layout { measurable, constraints ->
+    val extraStart = start.roundToPx().coerceAtLeast(0)
+    val extraEnd = end.roundToPx().coerceAtLeast(0)
+    if ((extraStart == 0 && extraEnd == 0) || constraints.maxWidth == Constraints.Infinity) {
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
     } else {
-        val width = constraints.maxWidth + extra * 2
+        val width = constraints.maxWidth + extraStart + extraEnd
         val placeable = measurable.measure(
             Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = constraints.maxHeight),
         )
-        layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(-extra, 0) }
+        layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(-extraStart, 0) }
     }
 }
 

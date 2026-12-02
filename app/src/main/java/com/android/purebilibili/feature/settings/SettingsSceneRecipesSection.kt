@@ -215,17 +215,17 @@ internal fun PlaybackSceneRecipesSection(
     val scope = rememberCoroutineScope()
     val haptics = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
     val autoPlayEnabled by remember(context) { SettingsManager.getAutoPlay(context) }
-        .collectAsStateWithLifecycle(initialValue = SettingsManager.getAutoPlaySync(context))
+        .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getAutoPlaySync(context) })
     val bgPlayEnabled by remember(context) { SettingsManager.getBackgroundPlaybackEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = SettingsManager.getBackgroundPlaybackEnabledSync(context))
+        .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getBackgroundPlaybackEnabledSync(context) })
     val loudnessEnabled by remember(context) { SettingsManager.getLoudnessNormalizationEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = SettingsManager.getLoudnessNormalizationEnabledSync(context))
+        .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getLoudnessNormalizationEnabledSync(context) })
     val sleepFadeEnabled by remember(context) { SettingsManager.getSleepTimerFadeOutEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = SettingsManager.getSleepTimerFadeOutEnabledSync(context))
+        .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getSleepTimerFadeOutEnabledSync(context) })
     val sleepFadeDurationSec by remember(context) { SettingsManager.getSleepTimerFadeDurationSec(context) }
-        .collectAsStateWithLifecycle(initialValue = SettingsManager.getSleepTimerFadeDurationSecSync(context))
+        .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getSleepTimerFadeDurationSecSync(context) })
     val longPressSpeedLockEnabled by remember(context) { SettingsManager.getLongPressSpeedLockEnabled(context) }
-        .collectAsStateWithLifecycle(initialValue = SettingsManager.getLongPressSpeedLockEnabledSync(context))
+        .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getLongPressSpeedLockEnabledSync(context) })
     val twoFingerVerticalSpeedEnabled by remember(context) { SettingsManager.getTwoFingerVerticalSpeedEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = false)
     val customizedItems = remember(

@@ -43,6 +43,7 @@ internal fun settingItemTitle(settingId: String, context: Context): String = whe
     GRID_WIDE_PORTRAIT_SETTING_ID -> context.getString(com.android.purebilibili.R.string.home_settings_grid_wide_portrait_title)
     "appearance.grid_column_count" -> context.getString(com.android.purebilibili.R.string.home_settings_grid_columns_title)
     "appearance.pinch_to_change_grid_columns_enabled" -> context.getString(com.android.purebilibili.R.string.home_settings_pinch_columns_title)
+    "appearance.video_card_open_up_space" -> context.getString(R.string.appearance_card_open_up_space_title)
     else -> settingItemTitle(settingId)
 }
 
@@ -93,6 +94,7 @@ internal val playbackSettingDirectory = listOf(
     PlaybackSettingItem("playback.next_watch_hint_enabled", "接下来观看卡片", SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_INTERACTION, { context -> com.android.purebilibili.core.store.SettingsManager.getNextWatchHintEnabled(context).map { if (it) "开启" else "关闭" } }),
     PlaybackSettingItem("playback.auto_play_enabled", "分 P 和合集续播", SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_INTERACTION, { context -> com.android.purebilibili.core.store.SettingsManager .getAutoPlay(context).map { if (it) "开启" else "关闭" } }),
     PlaybackSettingItem("playback.external_playlist_auto_continue_enabled", "播放列表续播", SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_INTERACTION, { context -> com.android.purebilibili.core.store.SettingsManager .getExternalPlaylistAutoContinue(context).map { if (it) "开启" else "关闭" } }),
+    PlaybackSettingItem("playback.space_collection_continue_to_uploads_enabled", "合集播完后继续播放 UP 主投稿", SettingsRootCategory.PLAYBACK_QUALITY, SettingsSearchFocusIds.PLAYBACK_INTERACTION, { context -> com.android.purebilibili.core.store.SettingsManager .getSpaceCollectionContinueToUploads(context).map { if (it) "开启" else "关闭" } }, aliases = listOf("合集结束继续播", "UP主投稿续播", "UP主列表")),
     PlaybackSettingItem("playback.danmaku_tap_interaction_enabled", "点击弹幕操作", SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, { context -> com.android.purebilibili.core.store.SettingsManager.getDanmakuTapInteractionEnabled(context).map { if (it) "开启" else "关闭" } }, aliases = listOf("弹幕快捷操作", "关闭弹幕点击")),
     PlaybackSettingItem("playback.hide_interactive_command_danmaku", "隐藏视频内互动提示", SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, { context -> com.android.purebilibili.core.store.SettingsManager .getDanmakuHideInteractiveCommands(context).map { if (it) "开启" else "关闭" } }),
     PlaybackSettingItem("playback.video_info_default_expanded", "默认展开视频简介", SettingsRootCategory.COMMENTS_CONTENT, SettingsSearchFocusIds.PLAYBACK_COMMENTS, { context -> com.android.purebilibili.core.store.SettingsManager .getVideoInfoDefaultExpanded(context).map { if (it) "开启" else "关闭" } }),

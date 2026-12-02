@@ -213,7 +213,7 @@ fun PlaybackSettingsContent(
     val playerDiagnosticLoggingEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getPlayerDiagnosticLoggingEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = DEFAULT_PLAYER_DIAGNOSTIC_LOGGING_ENABLED)
     val playerInsightMode by remember(context) { SettingsManager.getPlayerInsightMode(context) }
-        .collectAsStateWithLifecycle(initialValue = SettingsManager.getPlayerInsightModeSync(context))
+        .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getPlayerInsightModeSync(context) })
     val dashSegmentRequestsEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getDashSegmentRequestsEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = DEFAULT_DASH_SEGMENT_REQUESTS_ENABLED)
     val qualitySwitchFailureDialogEnabled by remember(context) { SettingsManager.getQualitySwitchFailureDialogEnabled(context) }
@@ -493,7 +493,9 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                         AppPreferenceDivider()
                         val longPressSpeedLockEnabled by remember(context) {
                             SettingsManager.getLongPressSpeedLockEnabled(context)
-                        }.collectAsStateWithLifecycle(initialValue = SettingsManager.getLongPressSpeedLockEnabledSync(context))
+                        }.collectAsStateWithLifecycle(
+                            initialValue = remember(context) { SettingsManager.getLongPressSpeedLockEnabledSync(context) }
+                        )
                         SettingsItemAnchor("playback.long_press_speed_lock_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_LOCK),
@@ -509,7 +511,9 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                         AppPreferenceDivider()
                         val longPressSpeedLockFeedbackEnabled by remember(context) {
                             SettingsManager.getLongPressSpeedLockFeedbackEnabled(context)
-                        }.collectAsStateWithLifecycle(initialValue = SettingsManager.getLongPressSpeedLockFeedbackEnabledSync(context))
+                        }.collectAsStateWithLifecycle(
+                            initialValue = remember(context) { SettingsManager.getLongPressSpeedLockFeedbackEnabledSync(context) }
+                        )
                         SettingsItemAnchor("playback.long_press_speed_lock_feedback_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_LOCK_FEEDBACK),
@@ -958,10 +962,14 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                 AppPreferenceDivider()
                 val sleepTimerFadeOutEnabled by remember(context) {
                     SettingsManager.getSleepTimerFadeOutEnabled(context)
-                }.collectAsStateWithLifecycle(initialValue = SettingsManager.getSleepTimerFadeOutEnabledSync(context))
+                }.collectAsStateWithLifecycle(
+                    initialValue = remember(context) { SettingsManager.getSleepTimerFadeOutEnabledSync(context) }
+                )
                 val sleepTimerFadeDurationSec by remember(context) {
                     SettingsManager.getSleepTimerFadeDurationSec(context)
-                }.collectAsStateWithLifecycle(initialValue = SettingsManager.getSleepTimerFadeDurationSecSync(context))
+                }.collectAsStateWithLifecycle(
+                    initialValue = remember(context) { SettingsManager.getSleepTimerFadeDurationSecSync(context) }
+                )
                 SettingsItemAnchor("playback.sleep_timer_fade_out_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.LOUDNESS_NORMALIZATION),
@@ -1465,7 +1473,9 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                     val autoHighestQualityEnabled = playbackPreferences.autoHighestQualityEnabled
                     val directedTrafficEnabled = playbackPreferences.directedTrafficEnabled
                     val resilientVideoBuffer by remember(context) { SettingsManager.getResilientVideoBuffer(context) }
-                        .collectAsStateWithLifecycle(initialValue = SettingsManager.getResilientVideoBufferSync(context))
+                        .collectAsStateWithLifecycle(
+                            initialValue = remember(context) { SettingsManager.getResilientVideoBufferSync(context) }
+                        )
                     val weakNetworkDegradePromptEnabled by remember(context) {
                         SettingsManager.getWeakNetworkDegradePromptEnabled(context)
                     }.collectAsStateWithLifecycle(initialValue = true)
@@ -1847,6 +1857,9 @@ private fun PlaybackInteractionSettingsSection(
     val nextWatchHintEnabled by remember(context) { SettingsManager.getNextWatchHintEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = true)
     val externalPlaylistAutoContinueEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getExternalPlaylistAutoContinue(context) }.collectAsStateWithLifecycle(initialValue = true)
+    val spaceCollectionContinueToUploadsEnabled by remember(context) {
+        com.android.purebilibili.core.store.SettingsManager.getSpaceCollectionContinueToUploads(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val resumePlaybackPromptEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getResumePlaybackPromptEnabled(context) }.collectAsStateWithLifecycle(initialValue = true)
     val spacePlayedVideoLocatePromptEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getSpacePlayedVideoLocatePromptEnabled(context) }.collectAsStateWithLifecycle(initialValue = true)
     val playbackCompletionBehavior by remember(context) { com.android.purebilibili.core.store.SettingsManager.getPlaybackCompletionBehavior(context) }
@@ -2101,6 +2114,26 @@ private fun PlaybackInteractionSettingsSection(
                     scope.launch {
                         com.android.purebilibili.core.store.SettingsManager
                             .setExternalPlaylistAutoContinue(context, it)
+                    }
+                },
+                iconTint = AppContentColors.secondaryText()
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("playback.space_collection_continue_to_uploads_enabled") {
+            AppSwitchPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.SPACE_COLLECTION_CONTINUE_TO_UPLOADS),
+                title = playbackSettingTitle("playback.space_collection_continue_to_uploads_enabled"),
+                subtitle = if (spaceCollectionContinueToUploadsEnabled) {
+                    "从 UP 主主页进入合集时，播完当前合集后继续播放该 UP 主的其他投稿"
+                } else {
+                    "从 UP 主主页进入合集时，播完当前合集即停止，不自动跳到其他投稿"
+                },
+                checked = spaceCollectionContinueToUploadsEnabled,
+                onCheckedChange = {
+                    scope.launch {
+                        com.android.purebilibili.core.store.SettingsManager
+                            .setSpaceCollectionContinueToUploads(context, it)
                     }
                 },
                 iconTint = AppContentColors.secondaryText()
@@ -4264,7 +4297,7 @@ internal fun PlaybackDiagnosticsSection() {
     val playbackInsightScope = rememberCoroutineScope()
     val scope = playbackInsightScope
     val playerInsightMode by remember(context) { SettingsManager.getPlayerInsightMode(context) }
-        .collectAsStateWithLifecycle(initialValue = SettingsManager.getPlayerInsightModeSync(context))
+        .collectAsStateWithLifecycle(initialValue = remember(context) { SettingsManager.getPlayerInsightModeSync(context) })
     val playerDiagnosticLoggingEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getPlayerDiagnosticLoggingEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = DEFAULT_PLAYER_DIAGNOSTIC_LOGGING_ENABLED)
     val dashSegmentRequestsEnabled by remember(context) { com.android.purebilibili.core.store.SettingsManager.getDashSegmentRequestsEnabled(context) }

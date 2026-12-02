@@ -44,5 +44,5 @@ internal fun settingItemPath(item: PlaybackSettingItem): String {
         "help_options" -> if (item.settingId == "help.easter_egg_enabled") "使用与反馈" else "更新"
         else -> null
     }
-    return listOfNotNull("设置", owner, page, section).joinToString(" / ")
+    return listOfNotNull("设置", owner, page, section).distinct().joinToString(" / ")
 }

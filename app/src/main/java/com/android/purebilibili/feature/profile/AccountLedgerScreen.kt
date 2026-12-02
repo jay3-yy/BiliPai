@@ -139,7 +139,7 @@ internal fun AccountLedgerContent(
                                     )
                                 }
                             }
-                            itemsIndexed(entries, key = { index, _ -> "entry_$index" }) { _, entry ->
+                            itemsIndexed(entries, key = { index, _ -> "entry_$index" }, contentType = { _, _ -> "ledger_entry" }) { _, entry ->
                                 val delta = formatLedgerDelta(entry.delta)
                                 val deltaColor = when (delta.direction) {
                                     LedgerDeltaDirection.INCREASE -> AppContentColors.accent()

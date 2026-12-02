@@ -194,6 +194,12 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 
+private val SearchVideoCardBottomScrimBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.Transparent,
+        Color.Black.copy(alpha = 0.6f),
+    )
+)
 
 internal fun shouldShowSearchHotSection(
     hotItemCount: Int,
@@ -814,7 +820,7 @@ fun SearchScreen(
     val homeFeedCardStyle by remember(context) { SettingsManager.getHomeFeedCardStyle(context) }
         .collectAsStateWithLifecycle(initialValue = HomeFeedCardStyle.CURRENT)
     val homeSettings by remember(context) { SettingsManager.getHomeSettings(context) }
-        .collectAsStateWithLifecycle(initialValue = HomeSettings())
+        .collectAsStateWithLifecycle(initialValue = SettingsManager.getInitialHomeSettings())
     val searchContentWidth = resolveSearchContentWidth(
         isExpandedScreen = windowSizeClass.isExpandedScreen,
         widthDp = windowSizeClass.widthDp
@@ -2868,6 +2874,14 @@ fun SearchResultCard(
             .padding(bottom = if (useMiuixPresentation) AppSpacingTokens.Small else 8.dp)
     ) {
         // 封面
+        val cardContext = LocalContext.current
+        val coverRequest = remember(cardContext, coverUrl) {
+            ImageRequest.Builder(cardContext)
+                .data(coverUrl)
+                .crossfade(150)
+                .size(480, 300)
+                .build()
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2877,11 +2891,7 @@ fun SearchResultCard(
         ) {
             PageAwareAsyncImage(
                 dimInDarkTheme = true,
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(coverUrl)
-                    .crossfade(150)
-                    .size(480, 300)
-                    .build(),
+                model = coverRequest,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
@@ -2893,14 +2903,7 @@ fun SearchResultCard(
                     .fillMaxWidth()
                     .height(60.dp)
                     .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.6f)
-                            )
-                        )
-                    )
+                    .background(SearchVideoCardBottomScrimBrush)
             )
 
             VideoCardCoverDurationText(
@@ -2969,11 +2972,15 @@ fun SearchResultCard(
                     video.owner.face.isNotBlank()
                 ) {
                     {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
+                        val ownerFaceRequest = remember(cardContext, video.owner.face) {
+                            ImageRequest.Builder(cardContext)
                                 .data(FormatUtils.fixImageUrl(video.owner.face))
+                                .size(72, 72)
                                 .crossfade(true)
-                                .build(),
+                                .build()
+                        }
+                        AsyncImage(
+                            model = ownerFaceRequest,
                             contentDescription = null,
                             modifier = Modifier
                                 .size(12.dp)
@@ -3040,11 +3047,16 @@ internal fun UpSearchResultCard(
                 resolveOfficialVerifyBadge(type = verify.type, desc = verify.desc)
             }
             Box(modifier = avatarModifier.size(42.dp)) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
+                val upAvatarContext = LocalContext.current
+                val upAvatarRequest = remember(upAvatarContext, cleanedItem.upic) {
+                    ImageRequest.Builder(upAvatarContext)
                         .data(cleanedItem.upic)
+                        .size(168, 168)
                         .crossfade(true)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = upAvatarRequest,
                     contentDescription = cleanedItem.uname,
                     modifier = Modifier
                         .matchParentSize()
@@ -3207,12 +3219,17 @@ internal fun BangumiSearchResultCard(
             verticalAlignment = Alignment.Top
         ) {
             // 封面
+            val bangumiContext = LocalContext.current
+            val bangumiCoverRequest = remember(bangumiContext, item.cover) {
+                ImageRequest.Builder(bangumiContext)
+                    .data(item.cover)
+                    .size(240, 330)
+                    .crossfade(true)
+                    .build()
+            }
             PageAwareAsyncImage(
                 dimInDarkTheme = true,
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(item.cover)
-                    .crossfade(true)
-                    .build(),
+                model = bangumiCoverRequest,
                 contentDescription = item.title,
                 modifier = Modifier
                     .width(80.dp)
@@ -3439,12 +3456,18 @@ internal fun LiveSearchResultCard(
         ) {
             // 封面
             Box {
+                val liveCoverContext = LocalContext.current
+                val liveCoverUrl = item.cover.ifBlank { item.uface }
+                val liveCoverRequest = remember(liveCoverContext, liveCoverUrl) {
+                    ImageRequest.Builder(liveCoverContext)
+                        .data(liveCoverUrl)
+                        .size(360, 204)
+                        .crossfade(true)
+                        .build()
+                }
                 PageAwareAsyncImage(
                     dimInDarkTheme = item.cover.isNotBlank(),
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(item.cover.ifBlank { item.uface })
-                        .crossfade(true)
-                        .build(),
+                    model = liveCoverRequest,
                     contentDescription = item.title,
                     modifier = Modifier
                         .width(120.dp)
@@ -3631,11 +3654,16 @@ internal fun LiveUserSearchResultCard(
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
+            val liveUserContext = LocalContext.current
+            val liveUserAvatarRequest = remember(liveUserContext, cleaned.uface) {
+                ImageRequest.Builder(liveUserContext)
                     .data(cleaned.uface)
+                    .size(216, 216)
                     .crossfade(true)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = liveUserAvatarRequest,
                 contentDescription = cleaned.uname,
                 modifier = Modifier
                     .size(54.dp)
@@ -3705,12 +3733,17 @@ internal fun TopicSearchResultCard(
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val topicContext = LocalContext.current
+            val topicCoverRequest = remember(topicContext, cleaned.cover) {
+                ImageRequest.Builder(topicContext)
+                    .data(cleaned.cover)
+                    .size(256, 256)
+                    .crossfade(true)
+                    .build()
+            }
             PageAwareAsyncImage(
                 dimInDarkTheme = true,
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(cleaned.cover)
-                    .crossfade(true)
-                    .build(),
+                model = topicCoverRequest,
                 contentDescription = cleaned.title,
                 modifier = Modifier
                     .size(64.dp)
@@ -3770,12 +3803,17 @@ internal fun PhotoSearchResultCard(
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val photoContext = LocalContext.current
+            val photoCoverRequest = remember(photoContext, cleaned.cover) {
+                ImageRequest.Builder(photoContext)
+                    .data(cleaned.cover)
+                    .size(320, 224)
+                    .crossfade(true)
+                    .build()
+            }
             PageAwareAsyncImage(
                 dimInDarkTheme = true,
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(cleaned.cover)
-                    .crossfade(true)
-                    .build(),
+                model = photoCoverRequest,
                 contentDescription = cleaned.title,
                 modifier = Modifier
                     .size(width = 104.dp, height = 72.dp)
@@ -3889,12 +3927,18 @@ internal fun ArticleSearchResultCard(
                 horizontalCoverMaxWidthDp = com.android.purebilibili.feature.home.components.cards.WIDE_LIST_COVER_MAX_WIDTH_DP,
                 modifier = Modifier.fillMaxWidth(),
                 coverContent = {
+                    val articleContext = LocalContext.current
+                    val articleCoverUrl = item.imageUrls.first()
+                    val articleCoverRequest = remember(articleContext, articleCoverUrl) {
+                        ImageRequest.Builder(articleContext)
+                            .data(FormatUtils.buildSizedImageUrl(articleCoverUrl, width = 480, height = 320))
+                            .size(480, 320)
+                            .crossfade(true)
+                            .build()
+                    }
                     PageAwareAsyncImage(
                         dimInDarkTheme = true,
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(FormatUtils.buildSizedImageUrl(item.imageUrls.first(), width = 480, height = 320))
-                            .crossfade(true)
-                            .build(),
+                        model = articleCoverRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

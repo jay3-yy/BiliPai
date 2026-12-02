@@ -282,7 +282,7 @@ fun BlockedListContent(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            items(blockedUps, key = { it.mid }) { up ->
+            items(blockedUps, key = { it.mid }, contentType = { "blocked_creator" }) { up ->
                 val isDissolving = up.mid in dissolvingBlockedMids
                 com.android.purebilibili.core.ui.animation.MaybeDissolvableVideoCard(
                     isDissolving = isDissolving,

@@ -2,6 +2,8 @@ package com.android.purebilibili.feature.home.components
 
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
 import com.android.purebilibili.core.player.withAppVideoDecoderPreference
+import com.android.purebilibili.core.player.withDynamicScheduling
+import com.android.purebilibili.feature.video.state.withCompactPreviewLoadControl
 
 import com.android.purebilibili.core.ui.AppContentColors
 
@@ -430,6 +432,8 @@ fun DisposableVideoPlayer(
             headers = mapOf("Referer" to "https://www.bilibili.com/", "User-Agent" to "Mozilla/5.0"),
         )
         ExoPlayer.Builder(context)
+            .withCompactPreviewLoadControl()
+            .withDynamicScheduling()
             .setRenderersFactory(
                 androidx.media3.exoplayer.DefaultRenderersFactory(context).withAppVideoDecoderPreference(context)
             )
@@ -437,6 +441,9 @@ fun DisposableVideoPlayer(
             .build().withAppVideoDecoderDiagnostics(context).apply {
                 repeatMode = Player.REPEAT_MODE_ONE
                 volume = 0f
+                trackSelectionParameters = trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
+                    .build()
             }
     }
 
@@ -469,6 +476,7 @@ fun DisposableVideoPlayer(
     androidx.compose.runtime.LaunchedEffect(player, visualWorkActive) {
         player.playWhenReady = visualWorkActive
     }
+    com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(active = true)
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {

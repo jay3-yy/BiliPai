@@ -196,6 +196,36 @@ internal fun SettingsSearchEmptyState(
     }
 }
 
+internal data class SettingsSearchResultValueLayout(
+    val subtitle: String,
+    val trailingValue: String?,
+)
+
+private const val SETTINGS_SEARCH_TRAILING_VALUE_MAX_CHARS = 10
+
+/**
+ * 长枚举值（如「点赞数、投币数、收藏数…」）若放在右侧 value 槽会挤占标题与简介宽度，
+ * 改放到摘要末行展示；短状态值（「开启」「关闭」「120秒」）继续留在右侧。
+ */
+internal fun resolveSettingsSearchResultTextLayout(
+    path: String,
+    summarySnippet: String,
+    currentValue: String,
+): SettingsSearchResultValueLayout {
+    val trimmedValue = currentValue.trim()
+    val moveValueToSubtitle = trimmedValue.isNotEmpty() &&
+        (trimmedValue.length > SETTINGS_SEARCH_TRAILING_VALUE_MAX_CHARS || '、' in trimmedValue)
+    val subtitleLines = buildList {
+        if (path.isNotBlank()) add(path)
+        if (summarySnippet.isNotBlank()) add(summarySnippet)
+        if (moveValueToSubtitle) add("当前：$trimmedValue")
+    }
+    return SettingsSearchResultValueLayout(
+        subtitle = subtitleLines.joinToString("\n"),
+        trailingValue = trimmedValue.takeIf { it.isNotEmpty() && !moveValueToSubtitle },
+    )
+}
+
 @Composable
 internal fun SettingsSearchResultRow(
     result: SettingsSearchResult,
@@ -225,6 +255,11 @@ internal fun SettingsSearchResultRow(
     } else {
         seedValue
     }
+    val textLayout = resolveSettingsSearchResultTextLayout(
+        path = result.path,
+        summarySnippet = resolveSettingsSearchDescriptionSnippet(localizedSummary, query),
+        currentValue = currentValue,
+    )
     val visual = rememberSettingsEntryVisual(result.target)
     androidx.compose.runtime.CompositionLocalProvider(
         com.android.purebilibili.core.ui.components.LocalAppTextSearchQuery provides query,
@@ -234,11 +269,8 @@ internal fun SettingsSearchResultRow(
                 icon = visual.icon,
                 iconPainter = visual.iconResId?.let { painterResource(id = it) },
                 title = localizedTitle,
-                subtitle = listOf(
-                    result.path,
-                    resolveSettingsSearchDescriptionSnippet(localizedSummary, query),
-                ).filter { it.isNotBlank() }.joinToString("\n"),
-                value = currentValue,
+                subtitle = textLayout.subtitle,
+                value = textLayout.trailingValue,
                 onClick = onClick,
                 iconTint = visual.iconTint,
             )

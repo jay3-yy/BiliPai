@@ -136,6 +136,37 @@ class DampedDragAnimationTargetTest {
         )
 
     @Test
+    fun `direct glass drag updates before a frame and springs only on landing`() = runTest {
+        val clock = BroadcastFrameClock()
+        withContext(clock) {
+            val animation = createAnimation(
+                this,
+                useMiuixIndicatorMotion = true,
+                trackingMode = DampedDragTrackingMode.DIRECT,
+            )
+            animation.beginDrag(Offset.Zero)
+            animation.dragBySlotExtent(90f, 100f)
+            assertEquals(0.9f, animation.value, 0.0001f)
+            animation.dragBySlotExtent(-20f, 100f)
+            assertEquals(0.7f, animation.value, 0.0001f)
+
+            assertEquals(1, animation.settleSelection())
+            assertEquals(0.7f, animation.value, 0.0001f)
+            var previousPosition = animation.value
+            repeat(90) { frame ->
+                testScheduler.runCurrent()
+                clock.sendFrame(frame * 16_000_000L)
+                testScheduler.runCurrent()
+                val position = animation.value
+                assertTrue(position >= previousPosition - 0.0001f && position <= 1.0001f)
+                previousPosition = position
+            }
+            assertEquals(1f, animation.value, 0.001f)
+            animation.cancelDrag()
+        }
+    }
+
+    @Test
     fun `glass indicator follows spring even when native control requests direct tracking`() = runTest {
         val clock = BroadcastFrameClock()
         withContext(clock) {

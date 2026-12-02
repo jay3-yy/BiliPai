@@ -38,6 +38,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +60,9 @@ fun SearchTrendingScreen(
     viewModel: SearchTrendingViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val keywordKeys = remember(state.items) {
+        com.android.purebilibili.feature.list.resolveCommonListRenderKeys(state.items.map { it.keyword })
+    }
     val pullRefreshState = rememberPullToRefreshState()
 
     AppScaffold(
@@ -124,10 +128,10 @@ fun SearchTrendingScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = paddingValues.calculateTopPadding(), bottom = paddingValues.calculateBottomPadding() + 24.dp)
                 ) {
-                    item {
+                    item(key = "trending_header", contentType = "trending_header") {
                         SearchTrendingHero()
                     }
-                    itemsIndexed(state.items, key = { index, item -> "${index}_${item.keyword}" }) { index, item ->
+                    itemsIndexed(state.items, key = { index, _ -> "keyword_${keywordKeys[index]}" }, contentType = { _, _ -> "trending_keyword" }) { index, item ->
                         SearchTrendingRow(
                             index = index,
                             item = item,

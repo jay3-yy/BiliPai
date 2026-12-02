@@ -208,7 +208,7 @@ internal fun MessageAuxiliaryPage(
                     MessageSettingRow("动态未读标记", "底栏动态入口的未读提醒形态", summary = dynamicBadgeMode.label, onClick = { badgeEditor = true })
                     MessageSettingRow("消息未读标记", "首页顶栏消息入口的未读提醒形态", summary = messageBadgeMode.label, onClick = { badgeEditor = false })
                 }
-                items(state.settings, key = { it.key }) { setting ->
+                items(state.settings, key = { it.key }, contentType = { "message_setting" }) { setting ->
                     val choose = {
                         when {
                             setting.options.isNotEmpty() -> selection = setting
@@ -236,11 +236,11 @@ internal fun MessageAuxiliaryPage(
                             AppTextButton(onClick = { wordEditor = true; word = "" }, enabled = !state.busy) { AppText("添加") }
                         }
                     }
-                    items(keywords.words, key = { it }) { value ->
+                    items(keywords.words, key = { it }, contentType = { "blocked_keyword" }) { value ->
                         MessageSettingRow(value, onClick = { pendingWord = value }) { AppTextButton(onClick = { pendingWord = value }, enabled = !state.busy) { AppText("删除") } }
                     }
                 }
-                items(state.users, key = { it.mid }) { user ->
+                items(state.users, key = { it.mid }, contentType = { "blocked_user" }) { user ->
                     Row(Modifier.fillMaxWidth().clickable { onOpenLink("bilibili://space/${user.mid}") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         AsyncImage(
                             model = user.face,

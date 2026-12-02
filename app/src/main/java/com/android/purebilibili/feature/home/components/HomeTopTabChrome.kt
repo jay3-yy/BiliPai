@@ -172,8 +172,20 @@ internal fun HomeTopTabChrome(
             val shouldWrap = wrapDockWidth &&
                 dockCategoryCount > 0 &&
                 maxWidth > AppSpacingTokens.None
-            // 分栏 dock 宽度封顶于顶部三控件合计宽度。
-            val cappedMaxWidth = minOf(maxWidth.value, maxDockWidth.value)
+            // 分栏 dock 宽度封顶于顶部三控件合计宽度；竖向折痕（Book 姿态）下收束到单侧半屏避免跨折痕。
+            val adaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
+            val verticalDockPlacement = LocalVerticalPhoneDockSpace.current?.placement
+            val hingeBounds = adaptiveInfo.foldingFeature.hingeBounds
+            val hingeSlot = resolveHomeTopTabHingeSafeSlot(
+                containerWidthDp = maxWidth.value,
+                maxDockWidthDp = maxDockWidth.value,
+                shouldAvoidHinge = adaptiveInfo.shouldAvoidHinge,
+                hingeOrientation = adaptiveInfo.foldingFeature.hingeOrientation,
+                hingeLeftDp = hingeBounds?.let { with(density) { it.left.toDp().value } },
+                hingeRightDp = hingeBounds?.let { with(density) { it.right.toDp().value } },
+                verticalDockPlacement = verticalDockPlacement,
+            )
+            val cappedMaxWidth = hingeSlot.maxWidthDp
             val dockWidth = if (shouldWrap) {
                 if (isTabFloating) {
                     resolveHomeTopTabFloatingDockWidth(
@@ -198,14 +210,13 @@ internal fun HomeTopTabChrome(
                     ).dp
                 }
             } else {
-                maxWidth
+                cappedMaxWidth.dp
             }
-            // 包裹 dock 始终在可用顶部区域内居中，不受标签样式和数量影响。
-            val dockAlignment = Alignment.Center
+            val dockAlignment = hingeSlot.alignment
             val dockModifier = Modifier
                 .align(dockAlignment)
                 .width(dockWidth)
-                .widthIn(max = maxDockWidth)
+                .widthIn(max = cappedMaxWidth.dp)
                 .fillMaxHeight()
 
             // 内容层独立占据同一槽位；无外壳和皮肤时不创建空的装饰层。

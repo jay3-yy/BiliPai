@@ -298,13 +298,14 @@ fun SpaceMemberGuardScreen(
                     contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 24.dp),
                 ) {
                     if (state.tops.isNotEmpty()) {
-                        item(key = "guard_podium") {
+                        item(key = "guard_podium", contentType = "guard_podium") {
                             SpaceGuardPodium(tops = state.tops, onUserClick = onUserClick)
                         }
                     }
                     items(
                         count = state.items.size,
                         key = { index -> "guard_${state.items[index].uid}_$index" },
+                        contentType = { "guard_member" },
                     ) { index ->
                         val item = state.items[index]
                         SpaceGuardMemberRow(

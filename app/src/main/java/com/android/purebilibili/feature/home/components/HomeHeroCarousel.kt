@@ -123,6 +123,22 @@ import com.android.purebilibili.core.ui.animation.DissolveAnimationPreset
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 
+private val HeroCarouselLeftEdgeShadeBrush = Brush.horizontalGradient(
+    0f to MediaContrastPalette.Scrim,
+    0.48f to Color.Transparent,
+    1f to Color.Transparent,
+)
+private val HeroCarouselRightEdgeShadeBrush = Brush.horizontalGradient(
+    0f to Color.Transparent,
+    0.52f to Color.Transparent,
+    1f to MediaContrastPalette.Scrim,
+)
+private val HeroCarouselBottomScrimBrush = Brush.verticalGradient(
+    0f to Color.Transparent,
+    0.54f to Color.Transparent,
+    1f to MediaContrastPalette.Scrim.copy(alpha = 0.76f),
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun HomeHeroCarousel(
@@ -576,7 +592,7 @@ private fun HomeHeroCarouselCard(
                     onRecorded = captureState?.let { { it.onCoverRecorded() } },
                 )
             ) {
-                // 侧卡边缘遮罩：随偏移在绘制阶段建立/消退，中心卡为空绘制，不再逐帧重建渐变。
+                // 侧卡边缘遮罩：复用文件级渐变，仅在绘制阶段传入 alpha，零逐帧着色器分配。
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -584,19 +600,12 @@ private fun HomeHeroCarouselCard(
                             val transform = resolveHomeHeroCarouselCardTransform(pageOffsetProvider())
                             if (transform.edgeShadeAlpha > 0.001f) {
                                 drawRect(
-                                    if (transform.edgeShadeStartFromLeft) {
-                                        Brush.horizontalGradient(
-                                            0f to MediaContrastPalette.Scrim.copy(alpha = transform.edgeShadeAlpha),
-                                            0.48f to Color.Transparent,
-                                            1f to Color.Transparent
-                                        )
+                                    brush = if (transform.edgeShadeStartFromLeft) {
+                                        HeroCarouselLeftEdgeShadeBrush
                                     } else {
-                                        Brush.horizontalGradient(
-                                            0f to Color.Transparent,
-                                            0.52f to Color.Transparent,
-                                            1f to MediaContrastPalette.Scrim.copy(alpha = transform.edgeShadeAlpha)
-                                        )
-                                    }
+                                        HeroCarouselRightEdgeShadeBrush
+                                    },
+                                    alpha = transform.edgeShadeAlpha,
                                 )
                             }
                         }
@@ -604,13 +613,7 @@ private fun HomeHeroCarouselCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.54f to Color.Transparent,
-                                1f to MediaContrastPalette.Scrim.copy(alpha = 0.76f)
-                            )
-                        )
+                        .background(HeroCarouselBottomScrimBrush)
                 )
                 // 底部标题与统计（时长 · 播放 · 弹幕）
                 Column(

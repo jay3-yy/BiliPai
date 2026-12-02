@@ -112,10 +112,39 @@ internal val additionalSettingsDirectory = listOf(
         }
     }, aliases = listOf("顶栏滚动时收起", "首页顶栏", "收起搜索", "收起标签"), target = SettingsSearchTarget.BOTTOM_BAR),
     PlaybackSettingItem("appearance.video_card_long_press_action_enabled", "长按视频卡片", SettingsRootCategory.HOME_RECOMMENDATION, "home_browsing", { context -> com.android.purebilibili.core.store.SettingsManager.getVideoCardLongPressActionEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED),
+    PlaybackSettingItem(
+        "appearance.video_card_open_up_space",
+        "点击视频卡片 UP 主名",
+        SettingsRootCategory.HOME_RECOMMENDATION,
+        "home_browsing",
+        { context -> com.android.purebilibili.core.store.SettingsManager.getVideoCardOpenUpSpace(context).map { if (it) "开启" else "关闭" } },
+        aliases = listOf("点击UP主名字", "UP主主页", "UP主空间", "防误触", "creator profile"),
+        target = SettingsSearchTarget.HOME_FEED,
+    ),
     PlaybackSettingItem("appearance.show_profile_edit_button", "编辑资料按钮", SettingsRootCategory.HOME_RECOMMENDATION, "home_browsing", { context -> com.android.purebilibili.core.store.SettingsManager.getShowProfileEditButton(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("animation.global_drag_feedback_enabled", "全局拖拽反馈", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getGlobalDragFeedbackEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("拖拽", "拖动形变", "弹性拖拽")),
     PlaybackSettingItem("animation.external_drag_share_enabled", "跨应用全局拖拽分享", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getExternalDragShareEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("拖拽分享", "中转站", "原子岛", "任意门", "分屏拖拽")),
     PlaybackSettingItem("animation.ui_entrance_animation_enabled", "打开页面时淡入", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getUiEntranceAnimationEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION),
+    PlaybackSettingItem("animation.foldable_unfold_effect_enabled", "折叠屏铰链磨砂动效", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SettingsManager.getFoldableUnfoldEffectEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("折叠屏展开动画", "铰链磨砂", "Duo展开动画", "折痕玻璃", "合盖动画")),
+    PlaybackSettingItem("animation.foldable_unfold_effect_intensity", "折叠屏磨砂强度", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context ->
+        com.android.purebilibili.core.store.SettingsManager.getFoldableUnfoldEffectIntensity(context).map { intensity ->
+            when (intensity) {
+                com.android.purebilibili.core.ui.foldable.FoldableUnfoldFrostIntensity.GENTLE -> "轻柔"
+                com.android.purebilibili.core.ui.foldable.FoldableUnfoldFrostIntensity.STANDARD -> "标准"
+                com.android.purebilibili.core.ui.foldable.FoldableUnfoldFrostIntensity.RICH -> "浓郁"
+            }
+        }
+    }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("折痕磨砂强度", "展开模糊强度", "轻柔", "浓郁")),
+    PlaybackSettingItem("animation.foldable_unfold_effect_mode", "折叠屏翻折模式", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context ->
+        com.android.purebilibili.core.store.SettingsManager.getFoldableUnfoldEffectMode(context).map { mode ->
+            when (mode) {
+                com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode.AUTO -> "智能单侧"
+                com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode.SYMMETRIC -> "对称双折"
+                com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode.SINGLE_LEFT -> "左侧翻折"
+                com.android.purebilibili.core.ui.foldable.FoldableUnfoldFoldMode.SINGLE_RIGHT -> "右侧翻折"
+            }
+        }
+    }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("单侧翻页", "对称双折", "智能单侧", "折叠屏模式")),
     PlaybackSettingItem("animation.haptic_feedback_enabled", "触感反馈", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", null, target = SettingsSearchTarget.ANIMATION, readState = { state -> if (state.hapticFeedbackEnabled) "开启" else "关闭" }),
     PlaybackSettingItem("animation.global_text_tap_copy_enabled", "点按文字复制", SettingsRootCategory.APPEARANCE_THEME, "appearance_text_size", { context -> com.android.purebilibili.core.store.SettingsManager.getGlobalTextTapCopyEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.APPEARANCE, aliases = listOf("文字复制", "点按正文复制")),
     PlaybackSettingItem("animation.card_animation_enabled", "首页卡片淡入", SettingsRootCategory.ANIMATION_HAPTICS, "animation_card", null, target = SettingsSearchTarget.ANIMATION, readState = { state -> if (state.cardAnimationEnabled) "开启" else "关闭" }),

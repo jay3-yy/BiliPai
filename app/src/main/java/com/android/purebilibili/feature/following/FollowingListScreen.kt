@@ -1463,11 +1463,16 @@ private fun FollowingUserItem(
         ) {
             // 头像
             Box(modifier = Modifier.size(AppSpacingTokens.TripleExtraLarge)) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
+                val avatarContext = LocalContext.current
+                val avatarRequest = remember(avatarContext, user.face) {
+                    ImageRequest.Builder(avatarContext)
                         .data(FormatUtils.fixImageUrl(user.face))
+                        .size(192, 192)
                         .crossfade(true)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = avatarRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

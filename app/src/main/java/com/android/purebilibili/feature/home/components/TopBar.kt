@@ -886,11 +886,16 @@ fun FluidHomeTopBar(
                     ) {
                         val displayFace = user.face
                         if (user.isLogin && displayFace.isNotEmpty()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
+                            val avatarContext = LocalContext.current
+                            val avatarRequest = remember(avatarContext, displayFace) {
+                                ImageRequest.Builder(avatarContext)
                                     .data(FormatUtils.fixImageUrl(displayFace))
                                     .size(128, 128)
-                                    .crossfade(true).build(),
+                                    .crossfade(true)
+                                    .build()
+                            }
+                            AsyncImage(
+                                model = avatarRequest,
                                 contentDescription = null,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -1322,7 +1327,19 @@ private fun LightweightHomeTopTabs(
             edgeToEdge = edgeToEdge
         )) || isMiuixOfficialTabs
         // 分栏 dock 最大宽度 = 顶部三控件合计宽度，与外壳共享同一上限。
-        val effectiveMaxDockWidth = minOf(maxWidth.value, maxDockWidthDp)
+        val topTabAdaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
+        val topTabVerticalDockPlacement = LocalVerticalPhoneDockSpace.current?.placement
+        val topTabHingeBounds = topTabAdaptiveInfo.foldingFeature.hingeBounds
+        val topTabHingeSlot = resolveHomeTopTabHingeSafeSlot(
+            containerWidthDp = maxWidth.value,
+            maxDockWidthDp = maxDockWidthDp,
+            shouldAvoidHinge = topTabAdaptiveInfo.shouldAvoidHinge,
+            hingeOrientation = topTabAdaptiveInfo.foldingFeature.hingeOrientation,
+            hingeLeftDp = topTabHingeBounds?.let { with(density) { it.left.toDp().value } },
+            hingeRightDp = topTabHingeBounds?.let { with(density) { it.right.toDp().value } },
+            verticalDockPlacement = topTabVerticalDockPlacement,
+        )
+        val effectiveMaxDockWidth = topTabHingeSlot.maxWidthDp
         val slotLimit = resolveHomeTopTabLimit(LocalWindowSizeClass.current.widthSizeClass, categories.size)
         val hasAdditionalSlots = slotLimit > COMPACT_HOME_TOP_TAB_LIMIT
         val fillItemWidthDp = when (effectivePresentation) {
@@ -1467,7 +1484,7 @@ private fun LightweightHomeTopTabs(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(),
-                contentAlignment = Alignment.Center,
+                contentAlignment = topTabHingeSlot.alignment,
             ) {
                 HomeTopTabFloatingDock(
                     categories = categories,

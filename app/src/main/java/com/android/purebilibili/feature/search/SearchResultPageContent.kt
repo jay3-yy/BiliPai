@@ -475,6 +475,16 @@ internal fun SearchResultPageContent(
                     resolveSearchResultLazyItemKey(targetSearchType, index, video.bvid, video.id)
                 }
             }
+            val alignedSearchRows = remember(showFullCardContent, searchVideoKeys, effectiveSearchGridColumns) {
+                if (showFullCardContent || effectiveSearchGridColumns == 1) emptyList() else {
+                    com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(
+                        searchVideoKeys.size, effectiveSearchGridColumns,
+                    ).map { row ->
+                        val rowKey = row.joinToString(prefix = "search_video_row_", separator = "_") { searchVideoKeys[it] }
+                        rowKey to row
+                    }
+                }
+            }
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(effectiveSearchGridColumns),
                 state = activePageGridState,
@@ -485,7 +495,7 @@ internal fun SearchResultPageContent(
     ) {
             if (targetSearchType == SearchType.ALL) {
                 pageResultState.matchResults.firstOrNull()?.let { featuredMatch ->
-                    item(key = "all_match_${featuredMatch.id}", span = StaggeredGridItemSpan.FullLine) {
+                    item(key = "all_match_${featuredMatch.id}", contentType = "search_match", span = StaggeredGridItemSpan.FullLine) {
                         MatchSearchResultCard(
                             item = featuredMatch,
                             appearance = genericResultCardAppearance,
@@ -498,7 +508,12 @@ internal fun SearchResultPageContent(
                     }
                 }
                 if (pageResultState.upResults.isNotEmpty()) {
-                    itemsIndexed(pageResultState.upResults, key = { _, up -> "all_up_${up.mid}" }, span = { _, _ -> StaggeredGridItemSpan.FullLine }) { _, up ->
+                    itemsIndexed(
+                        items = pageResultState.upResults,
+                        key = { _, up -> "all_up_${up.mid}" },
+                        contentType = { _, _ -> "search_creator" },
+                        span = { _, _ -> StaggeredGridItemSpan.FullLine },
+                    ) { _, up ->
                         Column(verticalArrangement = Arrangement.spacedBy(searchGridCardLayout.verticalItemSpacingDp.dp)) {
                             UpSearchResultCard(
                                 upItem = up,
@@ -569,7 +584,12 @@ internal fun SearchResultPageContent(
                     }
                 }
                 if (pageResultState.matchResults.size > 1) {
-                    itemsIndexed(pageResultState.matchResults.subList(1, pageResultState.matchResults.size), key = { _, item -> "all_match_${item.id}" }, span = { _, _ -> StaggeredGridItemSpan.FullLine }) { _, item ->
+                    itemsIndexed(
+                        items = pageResultState.matchResults.subList(1, pageResultState.matchResults.size),
+                        key = { _, item -> "all_match_${item.id}" },
+                        contentType = { _, _ -> "search_match" },
+                        span = { _, _ -> StaggeredGridItemSpan.FullLine },
+                    ) { _, item ->
                         MatchSearchResultCard(
                             item = item,
                             appearance = genericResultCardAppearance,
@@ -582,7 +602,12 @@ internal fun SearchResultPageContent(
                     }
                 }
                 if (pageResultState.bangumiResults.isNotEmpty()) {
-                    itemsIndexed(pageResultState.bangumiResults, key = { _, item -> "all_bangumi_${item.seasonId}" }, span = { _, _ -> StaggeredGridItemSpan.FullLine }) { _, item ->
+                    itemsIndexed(
+                        items = pageResultState.bangumiResults,
+                        key = { _, item -> "all_bangumi_${item.seasonId}" },
+                        contentType = { _, _ -> "search_bangumi" },
+                        span = { _, _ -> StaggeredGridItemSpan.FullLine },
+                    ) { _, item ->
                         BangumiSearchResultCard(
                             item = item,
                             appearance = genericResultCardAppearance,
@@ -708,11 +733,9 @@ internal fun SearchResultPageContent(
                     renderSearchVideo(index, videoListItemModifier(enabled = cardAnimationEnabled))
                 }
             } else {
-                com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(
-                    pageResultState.searchResults.size, effectiveSearchGridColumns,
-                ).forEach { row ->
+                alignedSearchRows.forEach { (rowKey, row) ->
                     item(
-                        key = row.joinToString(prefix = "search_video_row_", separator = "_") { searchVideoKeys[it] },
+                        key = rowKey,
                         contentType = "search_video_row",
                         span = StaggeredGridItemSpan.FullLine,
                     ) {
@@ -730,7 +753,7 @@ internal fun SearchResultPageContent(
 
                 // [新增] 空状态提示 (提示可能被屏蔽)
                 if (!pageResultState.isSearching && pageResultState.totalCount == 0 && pageResultState.error == null && pageEmptyStateCopy != null) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
+                    item(key = "search_empty", contentType = "search_empty", span = StaggeredGridItemSpan.FullLine) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -747,7 +770,7 @@ internal fun SearchResultPageContent(
 
                 //  [新增] 加载更多指示器
                 if (pagePresentation.footer == SearchResultFooterMode.LOADING || pagePresentation.footer == SearchResultFooterMode.ERROR) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
+                    item(key = "search_more", contentType = "search_more", span = StaggeredGridItemSpan.FullLine) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -768,7 +791,7 @@ internal fun SearchResultPageContent(
 
                 //  [新增] 已加载全部提示
                 if (pagePresentation.footer == SearchResultFooterMode.END) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
+                    item(key = "search_end", contentType = "search_end", span = StaggeredGridItemSpan.FullLine) {
                         AppText(
                             text = stringResource(R.string.search_all_loaded_count, pageResultState.totalCount),
                             modifier = Modifier

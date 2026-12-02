@@ -186,7 +186,7 @@ fun BiliPaiJsPluginContentScreen(
     var isDetailLoading by remember(pluginId) { mutableStateOf(false) }
     var detailError by remember(pluginId) { mutableStateOf<String?>(null) }
     val homeSettings by SettingsManager.getHomeSettings(context)
-        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.HomeSettings())
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.SettingsManager.getInitialHomeSettings())
     val windowSizeClass = LocalWindowSizeClass.current
     val gridColumnPreference = androidx.compose.runtime.key(pluginId) {
         rememberFeedGridColumnPreference(
@@ -423,8 +423,20 @@ private fun PluginContent(
         if (shouldLoadMore) onLoadMore()
     }
 
+    val activeItems = if (inDetailView) detailItems else mediaItems
+    val flattenedItems = remember(activeItems) { flattenMediaItems(activeItems) }
+    val showPosters = isGridLayout && !inDetailView
+    val columns = if (showPosters) gridColumns.coerceAtLeast(1) else 1
+    val posterKeys = remember(showPosters, flattenedItems) {
+        if (showPosters) flattenedItems.mapIndexed { index, item -> "js_grid_${index}_${item.id}" } else emptyList()
+    }
+    val posterRows = remember(showPosters, flattenedItems.size, columns) {
+        if (showPosters) {
+            com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(flattenedItems.size, columns)
+        } else emptyList()
+    }
     AppLazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Fixed(if (isGridLayout && !inDetailView) gridColumns.coerceAtLeast(1) else 1),
+        columns = StaggeredGridCells.Fixed(columns),
         modifier = modifier.homeFeedPinchZoom(
             enabled = pinchZoomEnabled && isGridLayout && !inDetailView,
             currentColumns = gridColumns,
@@ -530,43 +542,39 @@ private fun PluginContent(
                 )
             }
         }
-        val activeItems = if (inDetailView) detailItems else mediaItems
-        val flattenedItems = flattenMediaItems(activeItems)
-        if (isGridLayout && !inDetailView) {
-            val posterKeys = flattenedItems.mapIndexed { index, item -> "js_grid_${index}_${item.id}" }
-            val columns = gridColumns.coerceAtLeast(1)
-            com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(flattenedItems.size, columns)
-                .forEach { row ->
-                    item(key = "js_poster_row_${posterKeys[row.first]}", span = StaggeredGridItemSpan.FullLine) {
-                        com.android.purebilibili.feature.home.HomeAlignedVideoRow(
-                            indices = row,
-                            itemKeys = posterKeys,
-                            columns = columns,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { index, cardModifier ->
-                            val rowItem = flattenedItems[index]
-                            BiliPaiJsPosterCard(
-                                item = rowItem,
-                                modifier = cardModifier,
-                                onPlay = { onPlayItem(rowItem) },
-                                onOpen = {
-                                    rowItem.link?.takeIf { it.isNotBlank() }?.let { link ->
-                                        onOpenLink(BiliPaiJsDetailEntry(link = link, title = rowItem.title))
-                                    }
-                                },
-                                onPreviewImage = onPreviewImage,
-                            )
-                        }
+        if (showPosters) {
+            posterRows.forEach { row ->
+                item(key = "js_poster_row_${posterKeys[row.first]}", contentType = "js_poster_row", span = StaggeredGridItemSpan.FullLine) {
+                    com.android.purebilibili.feature.home.HomeAlignedVideoRow(
+                        indices = row,
+                        itemKeys = posterKeys,
+                        columns = columns,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { index, cardModifier ->
+                        val rowItem = flattenedItems[index]
+                        BiliPaiJsPosterCard(
+                            item = rowItem,
+                            modifier = cardModifier,
+                            onPlay = { onPlayItem(rowItem) },
+                            onOpen = {
+                                rowItem.link?.takeIf { it.isNotBlank() }?.let { link ->
+                                    onOpenLink(BiliPaiJsDetailEntry(link = link, title = rowItem.title))
+                                }
+                            },
+                            onPreviewImage = onPreviewImage,
+                        )
                     }
                 }
+            }
         } else {
             items(
                 count = flattenedItems.size,
                 key = { index ->
                     val prefix = if (inDetailView) "js_detail" else "js_media"
                     "$prefix${index}_${flattenedItems[index].id}"
-                }
+                },
+                contentType = { "js_media_item" },
             ) { index ->
                 val item = flattenedItems[index]
                 BiliPaiJsMediaItemRow(

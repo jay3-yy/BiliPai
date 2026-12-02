@@ -210,7 +210,7 @@ internal fun ContentMessageShareSheet(payload: ContentSharePayload, onDismiss: (
                     modifier = Modifier.fillMaxWidth().heightIn(max = listHeight),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    items(visible, key = { it.mid }) { user ->
+                    items(visible, key = { it.mid }, contentType = { "message_share_user" }) { user ->
                         val isSelected = user.mid in state.selected
                         Row(
                             modifier = Modifier

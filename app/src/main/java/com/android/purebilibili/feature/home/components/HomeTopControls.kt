@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +54,15 @@ internal fun HomeTopAvatarContent(
     if (user.isLogin && displayFace.isNotEmpty()) {
         val imageFallbackColor = fallbackBackgroundColor.takeIf { it.alpha > 0.01f }
             ?: MaterialTheme.colorScheme.surfaceVariant
+        val avatarContext = LocalContext.current
+        val avatarRequest = remember(avatarContext, displayFace) {
+            ImageRequest.Builder(avatarContext)
+                .data(FormatUtils.fixImageUrl(displayFace))
+                .size(128, 128)
+                // 共享元素回收时首帧必须直接绘制缓存头像，淡入会露出黑色底。
+                .crossfade(false)
+                .build()
+        }
         androidx.compose.foundation.layout.Box(
             modifier = modifier
                 .fillMaxSize()
@@ -60,12 +70,7 @@ internal fun HomeTopAvatarContent(
                 .background(imageFallbackColor),
         ) {
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(FormatUtils.fixImageUrl(displayFace))
-                    .size(128, 128)
-                    // 共享元素回收时首帧必须直接绘制缓存头像，淡入会露出黑色底。
-                    .crossfade(false)
-                    .build(),
+                model = avatarRequest,
                 contentDescription = "用户头像",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

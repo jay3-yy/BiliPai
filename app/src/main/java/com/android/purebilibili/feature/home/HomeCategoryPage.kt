@@ -959,13 +959,15 @@ internal fun HomeCategoryPageContent(
                         CompositionLocalProvider(LocalPageImageLoadingAllowed provides heroWorkAllowed) {
                             if (LocalConfiguration.current.screenWidthDp >= HOME_HERO_CAROUSEL_WIDE_BREAKPOINT_DP.toInt()) {
                                 // 折叠屏/平板展开态:全幅沉浸式 hero(与 TV 首页同一视觉语言)
+                                val heroLayoutDirection = LocalLayoutDirection.current
                                 HomeHeroCarouselImmersive(
                                     videos = carouselVideos,
                                     pagerState = heroPagerState,
                                     modifier = firstGridItemModifier,
                                     autoAdvanceAllowed = heroMotionAllowed && downloadSelection?.active != true,
                                     onGestureActiveChange = onHeroCarouselGestureActiveChange,
-                                    horizontalEscapeDp = contentPadding.calculateLeftPadding(LocalLayoutDirection.current),
+                                    horizontalEscapeDp = contentPadding.calculateLeftPadding(heroLayoutDirection),
+                                    endEscapeDp = contentPadding.calculateRightPadding(heroLayoutDirection),
                                     onVideoClick = { video ->
                                         if (downloadSelection?.active == true) downloadSelection.toggle(video)
                                         else onVideoClick(

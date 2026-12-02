@@ -91,6 +91,9 @@ internal fun resolveCompactDockLensDp(shellHeightDp: Float): Float =
 internal fun resolveCompactDockPressBloomDp(shellHeightDp: Float): Float =
     MIUIX_UPSTREAM_DOCK_PRESS_BLOOM_DP * resolveFloatingDockGeometryScale(shellHeightDp)
 
+internal fun resolveVerticalDockShellStretchScale(shellLengthPx: Float, bloomPx: Float, progress: Float): Float =
+    1f + bloomPx / shellLengthPx.coerceAtLeast(1f) * progress
+
 internal fun resolveFloatingDockEffectPaddingDp(
     refractionAmountDp: Float,
     pressBloomDp: Float,

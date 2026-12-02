@@ -324,7 +324,8 @@ fun CommonListScreen(
     val density = LocalDensity.current
     val showOnlineCount by remember(context) { SettingsManager.getShowCardOnlineCount(context) }.collectAsStateWithLifecycle(initialValue = false
         )
-    val homeSettings by remember(context) { SettingsManager.getHomeSettings(context) }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.HomeSettings(),
+    val homeSettings by remember(context) { SettingsManager.getHomeSettings(context) }.collectAsStateWithLifecycle(
+        initialValue = remember { SettingsManager.getInitialHomeSettings() },
         context = kotlin.coroutines.EmptyCoroutineContext
     )
     val gridColumnPreference = rememberFeedGridColumnPreference(
@@ -588,7 +589,7 @@ fun CommonListScreen(
     val setBottomBarVisible = com.android.purebilibili.core.ui.LocalSetBottomBarVisible.current
     val bottomBarChromeScrollOffset = LocalHomeScrollOffset.current
     val appNavigationSettings by remember(context) { SettingsManager.getAppNavigationSettings(context) }
-        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.AppNavigationSettings())
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.SettingsManager.getInitialAppNavigationSettings())
     val shouldAutoHideBottomBar = com.android.purebilibili.core.ui.shouldAutoHideBottomBarOnScroll(
         visibilityMode = appNavigationSettings.bottomBarVisibilityMode,
     )
@@ -2082,8 +2083,13 @@ fun CommonListScreen(
                             }
                         },
                         actions = {
+                            val glassActions =
+                                com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro),
+                                horizontalArrangement = Arrangement.spacedBy(
+                                    if (glassActions) AppSpacingTokens.Small
+                                    else AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro
+                                ),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (!isBatchActionMode) {
@@ -3687,13 +3693,18 @@ internal fun CommonListContent(
                     itemsIndexed(
                         items = filteredItems,
                         key = { index, _ -> renderKeys[index] },
+                        contentType = { _, item -> if (item.isCollectionResource) "collection_resource" else "video" },
                         span = { _, item -> if (item.isCollectionResource) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane },
                     ) { index, _ ->
                         renderCard(index, videoListItemModifier(enabled = cardAnimationEnabled))
                     }
                 } else {
                     alignedRows.forEach { row ->
-                        item(key = row.key, span = StaggeredGridItemSpan.FullLine) {
+                        item(
+                            key = row.key,
+                            contentType = if (row.fullWidth) "collection_resource" else "aligned_video_row",
+                            span = StaggeredGridItemSpan.FullLine,
+                        ) {
                             if (row.fullWidth) {
                                 renderCard(row.indices.first, videoListItemModifier(enabled = cardAnimationEnabled))
                             } else {
@@ -3928,7 +3939,7 @@ private fun FavoriteSubscribedFolderList(
         ),
         verticalArrangement = Arrangement.spacedBy(spacing)
     ) {
-        items(items = visibleFolders, key = { "favorite_subscribed_${resolveSubscribedFavoriteFolderKey(it)}" }) { folder ->
+        items(items = visibleFolders, key = { "favorite_subscribed_${resolveSubscribedFavoriteFolderKey(it)}" }, contentType = { "favorite_subscribed_folder" }) { folder ->
             FavoriteSubscribedFolderRow(
                 folder = folder,
                 action = actions[resolveSubscribedFavoriteFolderKey(folder)]
@@ -3939,7 +3950,7 @@ private fun FavoriteSubscribedFolderList(
             )
         }
         if (error != null) {
-            item(key = "subscribed_load_error") {
+            item(key = "subscribed_load_error", contentType = "subscribed_load_error") {
                 ListLoadError(
                     message = "加载订阅失败：$error",
                     onRetry = onRetry,
@@ -3947,7 +3958,7 @@ private fun FavoriteSubscribedFolderList(
                 )
             }
         } else if (isLoadingMore || (searchQuery.isNotBlank() && hasMore)) {
-            item(key = "subscribed_loading") {
+            item(key = "subscribed_loading", contentType = "subscribed_loading") {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(AppSpacingTokens.Medium),
                     horizontalArrangement = Arrangement.Center,

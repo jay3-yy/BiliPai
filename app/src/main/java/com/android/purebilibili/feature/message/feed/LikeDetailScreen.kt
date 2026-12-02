@@ -89,9 +89,15 @@ internal fun LikeDetailScreen(cardId: Long, contentLink: String?, onBack: () -> 
                 state.card?.let { card -> item {
                     AppText("${card.business}：${card.title}", Modifier.fillMaxWidth().clickable(enabled = !contentLink.isNullOrBlank()) { contentLink?.let(onOpenLink) }.padding(16.dp))
                 } }
-                if (state.loading) items(6) { MessageFeedCardSkeleton(Modifier.fillMaxWidth()) }
+                if (state.loading) items(6, key = { "like_skeleton_$it" }, contentType = { "like_skeleton" }) {
+                    MessageFeedCardSkeleton(Modifier.fillMaxWidth())
+                }
                 state.error?.let { error -> item { MessageFeedError(error, onRetry = model::retry, modifier = Modifier.padding(16.dp)) } }
-                items(state.items, key = { it.user?.mid ?: it.likeTime }) { item ->
+                items(
+                    state.items,
+                    key = { item -> item.user?.mid?.let { "like_user_$it" } ?: "like_time_${item.likeTime}" },
+                    contentType = { "like_detail" },
+                ) { item ->
                     Row(Modifier.fillMaxWidth().clickable { item.user?.mid?.takeIf { it > 0 }?.let(onOpenSpace) }.padding(16.dp)) {
                         MessageFeedAvatar(item.user?.avatar.orEmpty())
                         Column(Modifier.padding(start = 12.dp)) {

@@ -161,7 +161,7 @@ private fun ArticleCollectionBody(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "collection-header") {
+        item(key = "collection-header", contentType = "collection_header") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     collection.imageUrl.takeIf(String::isNotBlank)?.let { url ->
@@ -202,7 +202,7 @@ private fun ArticleCollectionBody(
             }
         }
         if (error != null) {
-            item(key = "collection-error") {
+            item(key = "collection-error", contentType = "collection_error") {
                 Column {
                     AppText(error)
                     AppButton(onClick = onRetry, enabled = !loading) { AppText("重试", tapToCopyEnabled = false) }
@@ -210,11 +210,11 @@ private fun ArticleCollectionBody(
             }
         }
         if (data == null && loading) {
-            item(key = "collection-loading") { AppText("正在加载文集…", modifier = Modifier.padding(vertical = 24.dp)) }
+            item(key = "collection-loading", contentType = "collection_loading") { AppText("正在加载文集…", modifier = Modifier.padding(vertical = 24.dp)) }
         } else if (data != null && articles.isEmpty() && error == null) {
-            item(key = "collection-empty") { AppText("文集暂无文章", modifier = Modifier.padding(vertical = 24.dp)) }
+            item(key = "collection-empty", contentType = "collection_empty") { AppText("文集暂无文章", modifier = Modifier.padding(vertical = 24.dp)) }
         }
-        items(articles, key = { it.id }) { item ->
+        items(articles, key = { it.id }, contentType = { "collection_article" }) { item ->
             val current = item.id == currentArticleId
             val container = if (!current) com.android.purebilibili.core.ui.rememberNativeCardContainerTransition(
                 com.android.purebilibili.navigation3.BiliPaiNavKey.ArticleDetail(item.id, item.title),

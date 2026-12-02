@@ -93,7 +93,7 @@ internal fun SpaceProfileDialogs(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    items(state.followedUsers, key = { it.mid }) { user ->
+                    items(state.followedUsers, key = { it.mid }, contentType = { "followed_user" }) { user ->
                         AppListItem(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -148,7 +148,7 @@ internal fun SpaceProfileDialogs(
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    items(state.reservations, key = { it.sid }) { reservation ->
+                    items(state.reservations, key = { it.sid }, contentType = { "reservation" }) { reservation ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AppText(reservation.name, style = MaterialTheme.typography.titleSmall)
                             AppText(listOfNotNull(reservation.description?.text?.takeIf { it.isNotBlank() },
@@ -202,7 +202,7 @@ internal fun SpaceProfileDialogs(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    items(wall.list, key = { it.medal?.id ?: it.targetName }) { item ->
+                    items(wall.list, key = { it.medal?.id ?: it.targetName }, contentType = { "medal" }) { item ->
                         AppListItem(
                             modifier = Modifier
                                 .fillMaxWidth()

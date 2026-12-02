@@ -83,7 +83,7 @@ internal fun ShareRichTextTools(
                 AppTextButton(onClick = { retry++ }, enabled = !loading) { AppText("重试") }
             } else if (!loading && (if (panel == "mention") users.isEmpty() else topics.isEmpty())) AppText("没有匹配结果")
             AppLazyColumn(Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
-                if (panel == "mention") items(users, key = { it.uid }) { user ->
+                if (panel == "mention") items(users, key = { it.uid }, contentType = { "mention_user" }) { user ->
                     Row(
                         Modifier.fillMaxWidth().toggleable(
                             value = selectedUsers.any { it.uid == user.uid },
@@ -99,7 +99,7 @@ internal fun ShareRichTextTools(
                         AppText(user.name, modifier = Modifier.weight(1f))
                         AppCheckbox(checked = selectedUsers.any { it.uid == user.uid }, onCheckedChange = null)
                     }
-                } else items(topics, key = { it.id }) { topic ->
+                } else items(topics, key = { it.id }, contentType = { "share_topic" }) { topic ->
                     AppTextButton(onClick = { onTopic(topic); panel = "" }, enabled = enabled) { AppText(topic.name) }
                 }
             }

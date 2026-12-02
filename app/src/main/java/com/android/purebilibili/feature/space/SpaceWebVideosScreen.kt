@@ -110,7 +110,7 @@ internal fun SpaceWebVideosScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(state.items, key = { it.bvid }) { video ->
+                    items(state.items, key = { it.bvid }, contentType = { "space_video" }) { video ->
                         HomeStyleSingleColumnVideoCard(
                             video = video, sourceRoute = "space_web_videos/$mid", coverAspectRatio = 16f / 9f,
                             transitionEnabled = false, showPublishTime = true,

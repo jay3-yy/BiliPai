@@ -238,22 +238,30 @@ internal fun SettingsRootCategoryListSection(
     val sleepFadeEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeOutEnabled(context)
     }.collectAsStateWithLifecycle(
-        initialValue = com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeOutEnabledSync(context)
+        initialValue = remember(context) {
+            com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeOutEnabledSync(context)
+        }
     )
     val sleepFadeDurationSec by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeDurationSec(context)
     }.collectAsStateWithLifecycle(
-        initialValue = com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeDurationSecSync(context)
+        initialValue = remember(context) {
+            com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeDurationSecSync(context)
+        }
     )
     val loudnessEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getLoudnessNormalizationEnabled(context)
     }.collectAsStateWithLifecycle(
-        initialValue = com.android.purebilibili.core.store.SettingsManager.getLoudnessNormalizationEnabledSync(context)
+        initialValue = remember(context) {
+            com.android.purebilibili.core.store.SettingsManager.getLoudnessNormalizationEnabledSync(context)
+        }
     )
     val autoPlayEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getAutoPlay(context)
     }.collectAsStateWithLifecycle(
-        initialValue = com.android.purebilibili.core.store.SettingsManager.getAutoPlaySync(context)
+        initialValue = remember(context) {
+            com.android.purebilibili.core.store.SettingsManager.getAutoPlaySync(context)
+        }
     )
     val dynamicColorEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getDynamicColor(context)
@@ -1433,7 +1441,7 @@ internal fun NetworkProxySection() {
     val context = LocalContext.current
     val siblingTints = rememberSettingsSiblingIconTints(2, paletteOffset = 2)
     val proxySettings by NetworkProxyStore.settings.collectAsStateWithLifecycle(
-        initialValue = NetworkProxyStore.getSync(context)
+        initialValue = remember(context) { NetworkProxyStore.getSync(context) }
     )
     var showProxyDialog by remember { mutableStateOf(false) }
 

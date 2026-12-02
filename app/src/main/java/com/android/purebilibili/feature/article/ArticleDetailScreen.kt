@@ -124,7 +124,7 @@ fun ArticleDetailScreen(
     val chromeConfig = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
     val navigationSettings by remember(readingContext) {
         com.android.purebilibili.core.store.SettingsManager.getAppNavigationSettings(readingContext)
-    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.AppNavigationSettings())
+    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.SettingsManager.getInitialAppNavigationSettings())
     val bottomBarMode = navigationSettings.bottomBarVisibilityMode
     val autoHideBottomBar = bottomBarMode == com.android.purebilibili.core.store.SettingsManager.BottomBarVisibilityMode.SCROLL_HIDE
     val compactBottomBar = chromeConfig.liquidGlassEnabled &&

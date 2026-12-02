@@ -140,7 +140,7 @@ internal fun FavoriteFolderCardList(
         ),
         verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
     ) {
-        items(items = folders, key = { "favorite_folder_${it.id}_${it.fid}" }) { folder ->
+        items(items = folders, key = { "favorite_folder_${it.id}_${it.fid}" }, contentType = { "favorite_folder" }) { folder ->
             FavoriteFolderCard(
                 folder = folder,
                 transitionEnabled = transitionEnabled,
@@ -155,7 +155,7 @@ internal fun FavoriteFolderCardList(
             )
         }
         if (!selectionMode && subscribedFoldersCount > 0 && searchQuery.isBlank()) {
-            item(key = "favorite_folder_subscribed_entry") {
+            item(key = "favorite_folder_subscribed_entry", contentType = "favorite_subscription_entry") {
                 FavoriteSubscribedEntryRow(onClick = onSubscribedClick)
             }
         }

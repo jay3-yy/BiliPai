@@ -1032,7 +1032,8 @@ fun WatchLaterScreen(
         )
     }
     val context = LocalContext.current
-    val homeSettings by remember(context) { SettingsManager.getHomeSettings(context) }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.HomeSettings(),
+    val homeSettings by remember(context) { SettingsManager.getHomeSettings(context) }.collectAsStateWithLifecycle(
+        initialValue = remember { SettingsManager.getInitialHomeSettings() },
         context = kotlin.coroutines.EmptyCoroutineContext
     )
     val gridColumnPreference = rememberFeedGridColumnPreference(
@@ -1193,7 +1194,7 @@ fun WatchLaterScreen(
     val bottomBarChromeScrollOffset = com.android.purebilibili.feature.home.LocalHomeScrollOffset.current
     val globalFeedScrollInProgress = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
     val appNavigationSettings by remember(context) { SettingsManager.getAppNavigationSettings(context) }
-        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.AppNavigationSettings())
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.SettingsManager.getInitialAppNavigationSettings())
     val shouldAutoHideBottomBar = com.android.purebilibili.core.ui.shouldAutoHideBottomBarOnScroll(
         visibilityMode = appNavigationSettings.bottomBarVisibilityMode,
     )
@@ -1709,7 +1710,11 @@ fun WatchLaterScreen(
                                             .then(if (skeletonColumns == 1) Modifier.responsiveContentWidth(com.android.purebilibili.core.util.resolveSingleColumnFeedMaxWidth()) else Modifier)
                                             .fillMaxSize(),
                                     ) {
-                                        items(skeletonColumns * 6) {
+                                        items(
+                                            count = skeletonColumns * 6,
+                                            key = { index -> "watch_later_skeleton_$index" },
+                                            contentType = { "watch_later_skeleton" },
+                                        ) {
                                             PersonalMediaCardSkeleton(
                                                 blockColor = skeletonBlockColor,
                                                 stacked = skeletonColumns > 1,
@@ -1757,6 +1762,11 @@ fun WatchLaterScreen(
                                     val columns = pinchListColumns
                                     val showFullCardContent = com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
                                     val alignRows = columns > 1 && !showFullCardContent
+                                    val alignedRows = remember(alignRows, displayedItems.size, columns) {
+                                        if (alignRows) {
+                                            com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(displayedItems.size, columns)
+                                        } else emptyList()
+                                    }
                                     AppLazyVerticalStaggeredGrid(
                                         state = gridState,
                                         columns = StaggeredGridCells.Fixed(columns),
@@ -1850,14 +1860,19 @@ fun WatchLaterScreen(
                                             }
                                         }
                                         if (!alignRows) {
-                                            itemsIndexed(displayedItems, key = { index, _ -> renderKeys[index] }) { index, _ ->
+                                            itemsIndexed(
+                                                displayedItems,
+                                                key = { index, _ -> renderKeys[index] },
+                                                contentType = { _, _ -> "watch_later_video" },
+                                            ) { index, _ ->
                                                 renderCard(index, videoListItemModifier(enabled = homeSettings.cardAnimationEnabled))
                                             }
                                         } else {
-                                            com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(displayedItems.size, columns)
+                                            alignedRows
                                                 .forEach { row ->
                                                     item(
                                                         key = "watch_later_row_${renderKeys[row.first]}",
+                                                        contentType = "watch_later_row",
                                                         span = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine,
                                                     ) {
                                                         com.android.purebilibili.feature.home.HomeAlignedVideoRow(

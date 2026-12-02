@@ -586,7 +586,8 @@ internal fun StoryVideoCard(
                 Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
             }
 
-            val upClickMid = video.owner.mid.takeIf { it > 0L && onUpClick != null }
+            val openUpSpace = com.android.purebilibili.core.ui.LocalVideoCardOpenUpSpace.current
+            val upClickMid = video.owner.mid.takeIf { openUpSpace && it > 0L && onUpClick != null }
             val upNameModifier = if (upClickMid != null) {
                 Modifier.fillMaxWidth().appActionClickable { onUpClick?.invoke(upClickMid) }
             } else {

@@ -294,7 +294,7 @@ fun SimpleLiquidIndicator(
     // [修复] 居中偏移：将指示器居中放置在每个 Tab 单元格内
     val centerOffsetPx = (itemWidthPx - indicatorWidthPx) / 2f
 
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = 1f + lensProfile.motionFraction * (0.12f * styleTuning.deformationMultiplier),
         animationSpec = AppMotionTokens.expressiveSpec(),
         label = "scale"
@@ -307,6 +307,7 @@ fun SimpleLiquidIndicator(
     val resolvedIndicatorColor = indicatorColor.copy(
         alpha = (indicatorColor.alpha * indicatorAlphaScale).coerceIn(0f, 1f)
     )
+    val indicatorShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
 
     // 居中放置指示器，避免使用 BoxWithConstraints 产生子组合 (SubcomposeLayout) 开销
     Box(
@@ -318,16 +319,16 @@ fun SimpleLiquidIndicator(
                 .graphicsLayer {
                     translationX = position * itemWidthPx + centerOffsetPx
 
-                    this.scaleX = scale
+                    this.scaleX = scaleState.value
                     this.scaleY = 1f - lensProfile.motionFraction * (0.08f * styleTuning.deformationMultiplier)
                 }
                 .size(indicatorWidth, indicatorHeight)
-                .clip(RoundedCornerShape(cornerRadius))
+                .clip(indicatorShape)
                 .run {
                     if (isLiquidGlassEnabled && backdrop != null) {
                         this.drawBackdrop(
                             backdrop = backdrop,
-                            shape = { RoundedCornerShape(cornerRadius) },
+                            shape = { indicatorShape },
                             effects = {
                                 val blurRadius = styleTuning.idleBlurRadius *
                                     (0.06f + resolvedTuning.progress * 0.94f)

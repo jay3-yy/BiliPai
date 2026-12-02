@@ -184,6 +184,14 @@ import com.android.purebilibili.core.player.PlaybackProgressManager
 
 import kotlin.math.roundToInt
 
+private val VideoCardCoverScrimBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.Transparent,
+        MediaContrastPalette.Scrim.copy(alpha = 0.3f),
+        MediaContrastPalette.Scrim.copy(alpha = 0.78f),
+    )
+)
+
 internal fun shouldOpenLongPressMenu(
     hasPreviewAction: Boolean,
     hasMenuAction: Boolean
@@ -305,7 +313,8 @@ private fun VideoCardOwnerMetadata(
     modifier: Modifier = Modifier
 ) {
     val contentTypography = feedContentTypography()
-    val upClickMid = video.owner.mid.takeIf { it > 0L && onUpClick != null }
+    val openUpSpace = com.android.purebilibili.core.ui.LocalVideoCardOpenUpSpace.current
+    val upClickMid = video.owner.mid.takeIf { openUpSpace && it > 0L && onUpClick != null }
     val ownerModifier = modifier
         .fillMaxWidth()
         .then(
@@ -1760,8 +1769,11 @@ internal fun ElegantVideoCard(
                         onRecorded = captureState?.let { { it.onCoverRecorded() } },
                     ),
             ) {
+            val videoStatusLabels = remember(video.statusLabels, sponsorStatusLabel) {
+                if (sponsorStatusLabel == null) video.statusLabels else video.statusLabels + sponsorStatusLabel
+            }
             VideoStatusBadges(
-                labels = video.statusLabels + listOfNotNull(sponsorStatusLabel),
+                labels = videoStatusLabels,
                 modifier = Modifier.align(Alignment.TopEnd).padding(AppSpacingTokens.Small),
             )
 
@@ -1773,15 +1785,7 @@ internal fun ElegantVideoCard(
                         .fillMaxWidth()
                         .height(AppSpacingTokens.TripleExtraLarge + AppSpacingTokens.Small)
                         .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    MediaContrastPalette.Scrim.copy(alpha = 0.3f),
-                                    MediaContrastPalette.Scrim.copy(alpha = 0.78f),
-                                )
-                            )
-                        )
+                        .background(VideoCardCoverScrimBrush)
                 )
             }
 

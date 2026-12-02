@@ -88,6 +88,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.constrainHeight
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.LayoutDirection
@@ -152,8 +153,44 @@ internal val LocalFloatingBottomBarActiveContent = staticCompositionLocalOf { fa
 private val LocalFloatingBottomBarContentVerticalPadding = staticCompositionLocalOf { 0.dp }
 
 // Keep wide dock shells calmer than individual elastic buttons.
-private const val DOCK_SHELL_ELASTIC_GAIN = 0.6f
+internal const val DOCK_SHELL_ELASTIC_GAIN = 0.6f
+internal val DockDragEdgeScrollSpeed = 360.dp
 private const val DOCK_SHELL_MAX_EXTRA_STRETCH = 0.025f
+
+internal fun resolveDockDragTranslationPx(crossAxisExtentPx: Float, dragPx: Float): Float {
+    val extent = crossAxisExtentPx.coerceAtLeast(1f)
+    return extent * kotlin.math.tanh(0.05f * dragPx / extent) * DOCK_SHELL_ELASTIC_GAIN
+}
+
+internal suspend fun ScrollState.scrollDockWhileDragging(
+    density: Density,
+    isDragging: () -> Boolean,
+    slotExtentPx: () -> Float,
+    slotCenterInContentPx: (Float) -> Float,
+    viewportExtentPx: () -> Float,
+    onConsumed: (Float, Float) -> Unit,
+) {
+    val speed = with(density) { DockDragEdgeScrollSpeed.toPx() }
+    snapshotFlow(isDragging).collectLatest { dragging ->
+        if (!dragging) return@collectLatest
+        scroll {
+            var previousFrame = withFrameNanos { it }
+            while (isDragging()) {
+                val frame = withFrameNanos { it }
+                val seconds = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, 0.032f)
+                previousFrame = frame
+                val slot = slotExtentPx()
+                if (slot <= 0f) continue
+                val viewport = viewportExtentPx()
+                val center = slotCenterInContentPx(slot) - this@scrollDockWhileDragging.value
+                val edge = minOf(slot * 0.65f, viewport / 3f)
+                val velocity = resolveDockDragEdgeScrollFraction(center, viewport, edge) * speed
+                val consumed = scrollBy(velocity * seconds)
+                if (consumed != 0f) onConsumed(consumed, slot)
+            }
+        }
+    }
+}
 
 @Immutable
 class FloatingBottomBarColors(
@@ -1062,34 +1099,22 @@ fun FloatingBottomBar(
     LaunchedEffect(dampedDragAnimation, dragScrollState, density, dragEdgeScrollActive) {
         if (!dragEdgeScrollActive) return@LaunchedEffect
         val scroll = dragScrollState ?: return@LaunchedEffect
-        snapshotFlow { dampedDragAnimation.isDragging }.collectLatest { dragging ->
-            if (!dragging) return@collectLatest
-            scroll.scroll {
-                var previousFrame = withFrameNanos { it }
-                while (dampedDragAnimation.isDragging) {
-                    val frame = withFrameNanos { it }
-                    val seconds = ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, 0.032f)
-                    previousFrame = frame
-                    if (tabWidthPx <= 0f) continue
-                    // Logical coordinates start at the first tab, so RTL uses the same
-                    // edge rule and ScrollState direction as LTR.
-                    val center = with(density) { horizontalPaddingLatest.value.toPx() } +
-                        (dampedDragAnimation.targetValue + 0.5f) * tabWidthPx - scroll.value
-                    val viewport = dragScrollViewportWidthLatest.value()
-                    val edge = minOf(tabWidthPx * 0.65f, viewport / 3f)
-                    val velocity = resolveDockDragEdgeScrollFraction(center, viewport, edge) *
-                        with(density) { 360.dp.toPx() }
-                    val consumed = scrollBy(velocity * seconds)
-                    if (consumed != 0f) {
-                        dampedDragAnimation.updateValue(
-                            (dampedDragAnimation.targetValue + consumed / tabWidthPx)
-                                .coerceIn(0f, maxTabIndex.toFloat())
-                        )
-                        if (isLiquidGlassMode && gestureHaptics.update(dampedDragAnimation.targetValue, SystemClock.uptimeMillis()) && hapticsEnabled) {
-                            latestHaptic(HapticType.GESTURE_STEP)
-                        }
-                    }
-                }
+        scroll.scrollDockWhileDragging(
+            density = density,
+            isDragging = { dampedDragAnimation.isDragging },
+            slotExtentPx = { tabWidthPx },
+            // Logical coordinates start at the first tab in both LTR and RTL.
+            slotCenterInContentPx = { slot ->
+                with(density) { horizontalPaddingLatest.value.toPx() } +
+                    (dampedDragAnimation.targetValue + 0.5f) * slot
+            },
+            viewportExtentPx = { dragScrollViewportWidthLatest.value() },
+        ) { consumed, slot ->
+            dampedDragAnimation.updateValue(
+                (dampedDragAnimation.targetValue + consumed / slot).coerceIn(0f, maxTabIndex.toFloat())
+            )
+            if (isLiquidGlassMode && gestureHaptics.update(dampedDragAnimation.targetValue, SystemClock.uptimeMillis()) && hapticsEnabled) {
+                latestHaptic(HapticType.GESTURE_STEP)
             }
         }
     }
@@ -1403,9 +1428,10 @@ fun FloatingBottomBar(
     // Releasing the shared light position spring also returns the complete dock to its anchor.
     val dockDragTranslationY: () -> Float = remember(density, shellHeight, interactiveHighlight, inheritDeformation) {
         {
-            val heightPx = with(density) { shellHeight.toPx() }.coerceAtLeast(1f)
-            if (inheritDeformation) 0f else
-                heightPx * kotlin.math.tanh(0.05f * (interactiveHighlight?.offset?.y ?: 0f) / heightPx) * DOCK_SHELL_ELASTIC_GAIN
+            if (inheritDeformation) 0f else resolveDockDragTranslationPx(
+                crossAxisExtentPx = with(density) { shellHeight.toPx() },
+                dragPx = interactiveHighlight?.offset?.y ?: 0f,
+            )
         }
     }
     SideEffect { onDockTranslationProviderChanged?.invoke(dockDragTranslationY) }

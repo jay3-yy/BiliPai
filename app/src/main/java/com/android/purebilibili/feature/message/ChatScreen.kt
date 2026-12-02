@@ -482,6 +482,7 @@ fun ChatScreen(
                                 items(
                                     items = reversedMessages,
                                     key = ::chatMessageKey,
+                                    contentType = { it.msg_type },
                                 ) { message ->
                                     MessageBubble(
                                         message = message,
@@ -991,7 +992,10 @@ fun MessageBubble(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = if (message.msg_type in setOf(10, 11, 13, 16, 18)) Alignment.CenterHorizontally else if (isOwnMessage) Alignment.End else Alignment.Start
+        horizontalAlignment = when (message.msg_type) {
+            10, 11, 13, 16, 18 -> Alignment.CenterHorizontally
+            else -> if (isOwnMessage) Alignment.End else Alignment.Start
+        },
     ) {
         Spacer(modifier = Modifier.height(2.dp))
         AppText(
@@ -1029,7 +1033,10 @@ fun MessageBubble(
             // 消息气泡
             BoxWithConstraints(
                 modifier = Modifier.fillMaxWidth(),
-                contentAlignment = if (message.msg_type in setOf(10, 13, 16, 18)) Alignment.TopCenter else if (isOwnMessage) Alignment.TopEnd else Alignment.TopStart,
+                contentAlignment = when (message.msg_type) {
+                    10, 13, 16, 18 -> Alignment.TopCenter
+                    else -> if (isOwnMessage) Alignment.TopEnd else Alignment.TopStart
+                },
             ) {
                 AppSurface(
                     modifier = Modifier

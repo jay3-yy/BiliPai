@@ -532,4 +532,11 @@ class SettingsSearchPolicyTest {
         )
     }
 
+    @Test
+    fun playbackSettingsPathsDeduplicateRepeatedOwnerAndPageSegments() {
+        val result = resolveSettingsSearchResults("全屏")
+            .first { it.settingId == "playback.fullscreen_action_counts" }
+        assertEquals("设置 / 播放设置 / 全屏与手势", result.path)
+    }
+
 }

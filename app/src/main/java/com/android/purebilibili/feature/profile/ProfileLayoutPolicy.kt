@@ -98,3 +98,81 @@ internal fun resolveProfileIdentityStatsTopPx(
     PROFILE_EXPANDED_NAME_TOP_DP * density +
         nameHeightPx * PROFILE_EXPANDED_NAME_SCALE + uidHeightPx + 30f * density,
 )
+
+internal const val PROFILE_TABLET_DYNAMIC_MAX_WIDTH_DP = 640
+internal const val PROFILE_TABLET_DYNAMIC_MEDIA_MAX_WIDTH_DP = 320
+
+internal data class ProfileDockClearanceDp(
+    val leftDp: Float,
+    val rightDp: Float,
+)
+
+internal fun resolveProfileDockClearanceDp(
+    dockOnLeft: Boolean?,
+    dockWidthDp: Float,
+    edgePaddingDp: Float,
+    safeEdgeDp: Float,
+): ProfileDockClearanceDp {
+    if (dockOnLeft == null || dockWidthDp <= 0f) {
+        return ProfileDockClearanceDp(leftDp = 0f, rightDp = 0f)
+    }
+    val clearance = (dockWidthDp + edgePaddingDp + 8f + safeEdgeDp).coerceAtLeast(0f)
+    return if (dockOnLeft) {
+        ProfileDockClearanceDp(leftDp = clearance, rightDp = 0f)
+    } else {
+        ProfileDockClearanceDp(leftDp = 0f, rightDp = clearance)
+    }
+}
+
+internal fun resolveProfileTabletBannerHeightDp(
+    topBarInsetDp: Float,
+    revealHeightDp: Int,
+): Float {
+    if (revealHeightDp <= 0) return 0f
+    return topBarInsetDp.coerceAtLeast(0f) + revealHeightDp
+}
+
+internal fun resolveProfileTabletBannerParallaxShiftPx(
+    scrollOffsetPx: Float,
+    bannerHeightPx: Float,
+): Float {
+    if (bannerHeightPx <= 0f || scrollOffsetPx <= 0f) return 0f
+    return -(scrollOffsetPx * 0.35f).coerceAtMost(bannerHeightPx * 0.45f)
+}
+
+internal fun resolveProfileTabletScrollOffsetPx(
+    railScrollPx: Int,
+    feedFirstVisibleItemIndex: Int,
+    feedFirstVisibleItemScrollOffset: Int,
+    approximateRowHeightPx: Float = 180f,
+): Float {
+    val feedScrollPx = if (feedFirstVisibleItemIndex > 0) {
+        maxOf(
+            approximateRowHeightPx * feedFirstVisibleItemIndex + feedFirstVisibleItemScrollOffset,
+            PROFILE_PINNED_TOP_CHROME_FADE_RANGE_PX.toFloat() * 3f,
+        )
+    } else {
+        feedFirstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
+    }
+    return maxOf(railScrollPx.toFloat().coerceAtLeast(0f), feedScrollPx)
+}
+
+internal fun resolveProfileTabletTopChromeProgress(
+    scrollOffsetPx: Float,
+    fadeRangePx: Float = PROFILE_PINNED_TOP_CHROME_FADE_RANGE_PX.toFloat(),
+): Float {
+    if (fadeRangePx <= 0f) return 0f
+    return (scrollOffsetPx / fadeRangePx).coerceIn(0f, 1f)
+}
+
+internal fun resolveProfileFavoriteGridColumns(paneWidthDp: Float): Int {
+    return if (paneWidthDp >= 520f) 2 else 1
+}
+
+internal fun resolveProfileTabletRailWidthBoundsDp(windowWidthDp: Int): Pair<Int, Int> {
+    return when {
+        windowWidthDp >= 1000 -> 320 to 380
+        windowWidthDp >= 720 -> 300 to 356
+        else -> 280 to 332
+    }
+}

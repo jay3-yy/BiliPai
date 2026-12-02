@@ -425,7 +425,7 @@ fun DynamicSidebar(
                         }
                     }
                 }
-                itemsIndexed(visibleUsers, key = { _, u -> "sidebar_${u.uid}" }) { index, user ->
+                itemsIndexed(visibleUsers, key = { _, u -> "sidebar_${u.uid}" }, contentType = { _, _ -> "sidebar_user" }) { index, user ->
                     val shouldAnimate = shouldAnimateSidebarItemCascade(
                         index = index,
                         hasScrolled = hasScrolled,
