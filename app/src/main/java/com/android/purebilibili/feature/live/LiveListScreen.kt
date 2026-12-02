@@ -633,7 +633,7 @@ internal fun LiveListScreen(
     // 与动态列表共用底栏滚动增量，未激活的 Pager 页面不写入全局状态。
     val navigationSettings by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getAppNavigationSettings(context)
-    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.AppNavigationSettings())
+    }.collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.SettingsManager.getInitialAppNavigationSettings())
     val chromeScrollOffset = com.android.purebilibili.feature.home.LocalHomeScrollOffset.current
     val feedScrolling = com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress.current
     val setBottomBarVisible = com.android.purebilibili.core.ui.LocalSetBottomBarVisible.current

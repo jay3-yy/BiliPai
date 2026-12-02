@@ -49,7 +49,6 @@ data class BangumiPlayerFeatures(
     val onSaveCover: () -> Unit = {},
     val onDownloadAudio: () -> Unit = {},
     val sleepTimerMinutes: Int? = null,
-    val sleepDeadlineMs: () -> Long? = { null },
     val onSleepTimerChange: (Int?) -> Unit = {},
     val abLoopState: com.android.purebilibili.feature.video.playback.policy.VideoAbLoopState =
         com.android.purebilibili.feature.video.playback.policy.VideoAbLoopState(),

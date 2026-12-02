@@ -1,7 +1,9 @@
 package com.android.purebilibili.feature.video.screen
 
+import androidx.compose.ui.geometry.Rect
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class VideoDetailWholeCardReturnTest {
@@ -32,5 +34,24 @@ class VideoDetailWholeCardReturnTest {
     fun committedIdleKeepsTheSnapshotUntilEntryRemoval() {
         // Navigation may release its depth metadata one frame before removing the entry.
         assertEquals(1f, resolveVideoDetailWholeCardReturnAlpha(1f, false, true))
+    }
+
+    @Test
+    fun snapshotGeometryGuardRejectsMismatchedAspectAfterReflow() {
+        assertTrue(
+            isWholeCardReturnSnapshotGeometryCompatible(
+                bitmapWidth = 400,
+                bitmapHeight = 320,
+                sourceBounds = Rect(0f, 0f, 440f, 352f),
+            ),
+        )
+        assertFalse(
+            isWholeCardReturnSnapshotGeometryCompatible(
+                bitmapWidth = 400,
+                bitmapHeight = 320,
+                sourceBounds = Rect(0f, 0f, 640f, 320f),
+            ),
+        )
+        assertFalse(isWholeCardReturnSnapshotGeometryCompatible(400, 320, null))
     }
 }

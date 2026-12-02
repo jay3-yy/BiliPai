@@ -17,7 +17,20 @@ internal data class ReplyTranslationState(val text: String, val visible: Boolean
 internal class ReplyTranslationViewModel : ViewModel() {
     private data class Key(val oid: Long, val type: Int, val rpid: Long)
     private val translations = mutableStateMapOf<Key, ReplyTranslationState>()
+    private val translationOrder = ArrayDeque<Key>()
     private val pending = mutableStateListOf<Key>()
+
+    private fun recordTranslation(key: Key, value: ReplyTranslationState) {
+        translations[key] = value
+        translationOrder.remove(key)
+        translationOrder.addLast(key)
+        while (translations.size > MAX_CACHED_TRANSLATIONS && translationOrder.isNotEmpty()) {
+            val evicted = translationOrder.removeFirst()
+            if (evicted != key) {
+                translations.remove(evicted)
+            }
+        }
+    }
 
     fun state(item: ReplyItem): ReplyTranslationState? =
         translations[Key(item.oid, item.replyType, item.rpid)]
@@ -28,7 +41,7 @@ internal class ReplyTranslationViewModel : ViewModel() {
     fun toggleVisible(item: ReplyItem) {
         val key = Key(item.oid, item.replyType, item.rpid)
         val state = translations[key] ?: return
-        translations[key] = state.copy(visible = !state.visible)
+        recordTranslation(key, state.copy(visible = !state.visible))
     }
 
     fun translate(item: ReplyItem, onError: (String) -> Unit) {
@@ -46,7 +59,7 @@ internal class ReplyTranslationViewModel : ViewModel() {
                         if (translated.isNullOrBlank()) {
                             onError("翻译结果为空")
                         } else {
-                            translations[key] = ReplyTranslationState(translated, visible = true)
+                            recordTranslation(key, ReplyTranslationState(translated, visible = true))
                         }
                     },
                     onFailure = { e ->
@@ -57,5 +70,9 @@ internal class ReplyTranslationViewModel : ViewModel() {
                 pending.remove(key)
             }
         }
+    }
+
+    private companion object {
+        const val MAX_CACHED_TRANSLATIONS = 256
     }
 }

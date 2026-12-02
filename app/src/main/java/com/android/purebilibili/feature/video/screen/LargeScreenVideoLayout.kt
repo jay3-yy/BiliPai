@@ -1,6 +1,9 @@
 package com.android.purebilibili.feature.video.screen
 
 import com.android.purebilibili.feature.video.ambient.PlayerAmbientLayout
+import com.android.purebilibili.core.ui.foldable.FoldableHingePaneSide
+import com.android.purebilibili.core.ui.foldable.foldableHingePaneParallax
+import com.android.purebilibili.core.ui.foldable.foldablePaneFallbackFrostedEffect
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
 import android.content.res.Configuration
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -41,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.store.SettingsManager
@@ -232,6 +236,14 @@ internal fun LargeScreenVideoLayout(
             mode = metrics.mode,
             defaultTab = secondaryDefaultTab,
         )
+        val showSupportingInfoInIntro = resolveShowSupportingInfoInIntro(metrics.mode)
+        val introSecondaryStream = resolveLargeScreenIntroSecondaryStream(
+            showSupportingInfo = showSupportingInfoInIntro,
+            showRelatedInIntro = showRelatedInIntro,
+            useThreePaneLayout = false,
+            relatedTabFirstInSecondary = relatedTabFirst,
+            detailRelatedVisible = detailRelatedVisible,
+        )
         val sideContentReady = if (relatedTabFirst) relatedContentReady else commentsContentReady
         val success = detailContentState ?: (uiState as? VideoPlaybackUiState.Success)
         val player: @Composable (Modifier) -> Unit = { modifier ->
@@ -326,7 +338,12 @@ internal fun LargeScreenVideoLayout(
                         videoNoteDefaultCollapsed = videoNoteDefaultCollapsed,
                         modifier = Modifier.fillMaxSize(),
                         showRelatedVideos = showRelatedInIntro,
-                        showSupportingInfo = metrics.mode == LargeScreenVideoLayoutMode.VerticalThreePane,
+                        showSupportingInfo = showSupportingInfoInIntro,
+                        introSecondaryStream = introSecondaryStream,
+                        commentStateHandle = commentStateHandle,
+                        onOpenCommentsTab = { requestedSideTabName = TabletSecondaryTab.COMMENTS.name },
+                        onOpenRelatedTab = { requestedSideTabName = TabletSecondaryTab.RELATED.name },
+                        onOpenCollectionTab = { requestedSideTabName = TabletSecondaryTab.COLLECTION.name },
                         onSearchKeywordClick = onSearchKeywordClick,
                     )
                 }
@@ -408,12 +425,14 @@ internal fun LargeScreenVideoLayout(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .zIndex(1f),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color.Black)
+                            .zIndex(1f)
+                            .videoDetailTransitionSurface(Color.Black, transitionChromeAlphaProvider)
                             .statusBarsPadding(),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -429,6 +448,7 @@ internal fun LargeScreenVideoLayout(
                             .widthIn(max = 1080.dp)
                             .fillMaxWidth()
                             .align(Alignment.CenterHorizontally)
+                            .videoDetailTransitionChrome(transitionChromeAlphaProvider)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically,
@@ -482,7 +502,7 @@ internal fun LargeScreenVideoLayout(
                         modifier = Modifier
                             .width(curtainWidthDp.dp)
                             .fillMaxHeight()
-                            .background(sidePaneSurfaceColor),
+                            .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
                         side(false)
                     }
@@ -496,7 +516,7 @@ internal fun LargeScreenVideoLayout(
                         modifier = Modifier
                             .width(metrics.sidePaneWidthDp.dp)
                             .fillMaxHeight()
-                            .background(sidePaneSurfaceColor)
+                            .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider)
                             .statusBarsPadding(),
                     ) {
                         intro(Modifier.fillMaxSize())
@@ -511,6 +531,7 @@ internal fun LargeScreenVideoLayout(
                         Modifier
                             .width(metrics.playerWidthDp.dp)
                             .height(metrics.playerHeightDp.dp)
+                            .zIndex(1f)
                             .then(playerBackdropModifier),
                     )
                     AppVerticalDivider(
@@ -523,7 +544,7 @@ internal fun LargeScreenVideoLayout(
                         modifier = Modifier
                             .width(metrics.sidePaneWidthDp.dp)
                             .fillMaxHeight()
-                            .background(sidePaneSurfaceColor),
+                            .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
                         side(false)
                     }
@@ -534,7 +555,8 @@ internal fun LargeScreenVideoLayout(
                     Box(
                         modifier = Modifier
                             .width(metrics.playerWidthDp.dp)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .zIndex(1f),
                     ) {
                         player(
                             Modifier
@@ -555,7 +577,9 @@ internal fun LargeScreenVideoLayout(
                                     visible = !liquidGlassEnabled || stageBackdropOutlet.visible,
                                     enter = fadeIn(animationSpec = tween(PLAYER_GLASS_VISIBILITY_DURATION_MS)),
                                     exit = fadeOut(animationSpec = tween(PLAYER_GLASS_VISIBILITY_DURATION_MS)),
-                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .videoDetailTransitionChrome(transitionChromeAlphaProvider),
                                 ) {
                                     PlayerControlsBackdropHost(
                                         enabled = true,
@@ -612,7 +636,7 @@ internal fun LargeScreenVideoLayout(
                         modifier = Modifier
                             .width(metrics.sidePaneWidthDp.dp)
                             .fillMaxHeight()
-                            .background(sidePaneSurfaceColor),
+                            .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
                         side(true)
                     }
@@ -624,6 +648,7 @@ internal fun LargeScreenVideoLayout(
                         Modifier
                             .fillMaxWidth()
                             .height(metrics.playerHeightDp.dp)
+                            .zIndex(1f)
                             .then(playerBackdropModifier),
                     )
                     AppHorizontalDivider(
@@ -633,6 +658,10 @@ internal fun LargeScreenVideoLayout(
                         color = splitDividerColor,
                         thickness = 0.5.dp,
                     )
+                    val foldableAdaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
+                    val foldableHingeOrientation = foldableAdaptiveInfo.foldingFeature.hingeOrientation
+                    val foldableDarkTheme = com.android.purebilibili.core.ui.components.LocalContentImageDarkTheme.current
+                    val foldableLiquidGlass = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -641,7 +670,16 @@ internal fun LargeScreenVideoLayout(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                .foldableHingePaneParallax(
+                                    side = FoldableHingePaneSide.Start,
+                                    hingeOrientation = foldableHingeOrientation,
+                                )
+                                .foldablePaneFallbackFrostedEffect(
+                                    adaptiveInfo = foldableAdaptiveInfo,
+                                    isDarkTheme = foldableDarkTheme,
+                                    liquidGlassEnabled = foldableLiquidGlass,
+                                ),
                         ) {
                             intro(Modifier.fillMaxSize())
                         }
@@ -655,7 +693,16 @@ internal fun LargeScreenVideoLayout(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .background(sidePaneSurfaceColor),
+                                .foldableHingePaneParallax(
+                                    side = FoldableHingePaneSide.End,
+                                    hingeOrientation = foldableHingeOrientation,
+                                )
+                                .foldablePaneFallbackFrostedEffect(
+                                    adaptiveInfo = foldableAdaptiveInfo,
+                                    isDarkTheme = foldableDarkTheme,
+                                    liquidGlassEnabled = foldableLiquidGlass,
+                                )
+                                .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                         ) {
                             side(false)
                         }
@@ -663,17 +710,23 @@ internal fun LargeScreenVideoLayout(
                 }
             }
             LargeScreenVideoLayoutMode.Landscape -> {
+                val foldableAdaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current
+                val foldableHingeOrientation = foldableAdaptiveInfo.foldingFeature.hingeOrientation
+                val foldableDarkTheme = com.android.purebilibili.core.ui.components.LocalContentImageDarkTheme.current
+                val foldableLiquidGlass = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
                 Row(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
                             .width(metrics.playerWidthDp.dp)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .zIndex(1f),
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             player(
                                 Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(LARGE_SCREEN_VIDEO_ASPECT_16_9)
+                                    .zIndex(1f)
                                     .then(playerBackdropModifier),
                             )
                             if (metrics.introBelowPlayer) {
@@ -695,7 +748,16 @@ internal fun LargeScreenVideoLayout(
                         modifier = Modifier
                             .width(metrics.sidePaneWidthDp.dp)
                             .fillMaxHeight()
-                            .background(sidePaneSurfaceColor),
+                            .foldableHingePaneParallax(
+                                side = FoldableHingePaneSide.End,
+                                hingeOrientation = foldableHingeOrientation,
+                            )
+                            .foldablePaneFallbackFrostedEffect(
+                                adaptiveInfo = foldableAdaptiveInfo,
+                                isDarkTheme = foldableDarkTheme,
+                                liquidGlassEnabled = foldableLiquidGlass,
+                            )
+                            .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
                         side(!metrics.introBelowPlayer)
                     }
@@ -708,13 +770,14 @@ internal fun LargeScreenVideoLayout(
                         Modifier
                             .fillMaxWidth()
                             .height(metrics.playerHeightDp.dp)
+                            .zIndex(1f)
                             .then(playerBackdropModifier),
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .background(sidePaneSurfaceColor),
+                            .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider),
                     ) {
                         side(true)
                     }

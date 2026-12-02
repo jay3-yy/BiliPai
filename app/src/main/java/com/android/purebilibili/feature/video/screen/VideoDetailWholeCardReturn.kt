@@ -20,6 +20,26 @@ import com.android.purebilibili.core.ui.transition.normalizeSharedElementSourceR
 import com.android.purebilibili.core.ui.transition.resolveVideoCardWholeCardReturnHandoffAlpha
 import com.android.purebilibili.core.util.CardPositionManager
 
+private const val MAX_WHOLE_CARD_SNAPSHOT_ASPECT_DRIFT = 1.15f
+
+/** 整卡像素按等比宽度绘制；窗口缩放或列数重排导致长宽比偏移时跳过旧快照，避免裁字或露底。 */
+internal fun isWholeCardReturnSnapshotGeometryCompatible(
+    bitmapWidth: Int,
+    bitmapHeight: Int,
+    sourceBounds: Rect?,
+): Boolean {
+    if (bitmapWidth <= 1 || bitmapHeight <= 1) return false
+    val bounds = sourceBounds?.takeIf { it.width > 1f && it.height > 1f } ?: return false
+    val bitmapAspect = bitmapWidth.toFloat() / bitmapHeight.toFloat()
+    val boundsAspect = bounds.width / bounds.height
+    val drift = if (boundsAspect >= bitmapAspect) {
+        boundsAspect / bitmapAspect
+    } else {
+        bitmapAspect / boundsAspect
+    }
+    return drift.isFinite() && drift <= MAX_WHOLE_CARD_SNAPSHOT_ASPECT_DRIFT
+}
+
 internal fun resolveVideoDetailWholeCardReturnAlpha(
     depth: Float,
     returning: Boolean,
@@ -68,7 +88,9 @@ internal fun rememberVideoDetailWholeCardReturn(
         sourceBounds != null && sourceBounds.width > 1f && sourceBounds.height > 1f
     ) bitmap else null
     SideEffect { if (retained == null && candidate != null) retained = candidate }
-    val snapshot: ImageBitmap? = retained ?: candidate
+    val snapshot: ImageBitmap? = (retained ?: candidate)?.takeIf {
+        isWholeCardReturnSnapshotGeometryCompatible(it.width, it.height, sourceBounds)
+    }
     val active: () -> Boolean = {
         snapshot != null && !keepLoadedContentForBackPreview &&
             (ownsTransition || committedReturn) &&

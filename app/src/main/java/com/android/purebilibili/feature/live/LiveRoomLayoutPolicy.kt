@@ -30,11 +30,16 @@ fun resolveLiveRequestedOrientationMode(
     displayContext: AppDisplayContext,
     isFullscreen: Boolean,
     isPortraitLive: Boolean = false,
+    isInMultiWindowMode: Boolean = displayContext.isInMultiWindowMode,
 ): LiveRequestedOrientationMode {
     return when {
-        // 手机系统小窗仍提交方向请求，由窗口管理器决定窗口形状；不因多窗口状态丢失全屏方向。
+        // 横屏自然外屏沿用窗口内全屏，由宿主窗口决定方向。
         displayContext.usesInWindowFullscreen -> LiveRequestedOrientationMode.Unspecified
-        !shouldUsePhonePlayerOrientation(displayContext) -> LiveRequestedOrientationMode.Unspecified
+        !shouldUsePhonePlayerOrientation(displayContext) -> when {
+            isInMultiWindowMode || isPortraitLive -> LiveRequestedOrientationMode.Unspecified
+            isFullscreen -> LiveRequestedOrientationMode.SensorLandscape
+            else -> LiveRequestedOrientationMode.Unspecified
+        }
         isFullscreen && isPortraitLive -> LiveRequestedOrientationMode.SensorPortrait
         isFullscreen -> LiveRequestedOrientationMode.SensorLandscape
         else -> LiveRequestedOrientationMode.Portrait
@@ -48,16 +53,21 @@ internal fun LiveRequestedOrientationMode.toActivityOrientation(): Int = when (t
     LiveRequestedOrientationMode.Portrait -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 }
 
-/** 方向驱动的全屏先等待窗口到达目标方向，避免在旋转前先铺满竖屏；窗口内全屏直接呈现。 */
+/** 方向驱动的全屏先等待窗口到达目标方向，避免在旋转前先铺满竖屏；平板/窗口内全屏直接呈现。 */
 internal fun shouldPresentLiveFullscreen(
     fullscreenRequested: Boolean,
     isLandscape: Boolean,
     orientationMode: LiveRequestedOrientationMode,
-): Boolean = fullscreenRequested && when (orientationMode) {
-    LiveRequestedOrientationMode.SensorLandscape -> isLandscape
-    LiveRequestedOrientationMode.SensorPortrait,
-    LiveRequestedOrientationMode.Portrait -> !isLandscape
-    LiveRequestedOrientationMode.Unspecified -> true
+    waitForOrientationMatch: Boolean = true,
+): Boolean = fullscreenRequested && if (!waitForOrientationMatch) {
+    true
+} else {
+    when (orientationMode) {
+        LiveRequestedOrientationMode.SensorLandscape -> isLandscape
+        LiveRequestedOrientationMode.SensorPortrait,
+        LiveRequestedOrientationMode.Portrait -> !isLandscape
+        LiveRequestedOrientationMode.Unspecified -> true
+    }
 }
 
 fun resolveLiveRequestedOrientationMode(
@@ -66,10 +76,15 @@ fun resolveLiveRequestedOrientationMode(
     isFoldableCoverWindow: Boolean = false,
     usesInWindowFullscreen: Boolean = false,
     isPortraitLive: Boolean = false,
+    isInMultiWindowMode: Boolean = false,
 ): LiveRequestedOrientationMode {
     return when {
         usesInWindowFullscreen -> LiveRequestedOrientationMode.Unspecified
-        isTabletDevice && !isFoldableCoverWindow -> LiveRequestedOrientationMode.Unspecified
+        isTabletDevice && !isFoldableCoverWindow -> when {
+            isInMultiWindowMode || isPortraitLive -> LiveRequestedOrientationMode.Unspecified
+            isFullscreen -> LiveRequestedOrientationMode.SensorLandscape
+            else -> LiveRequestedOrientationMode.Unspecified
+        }
         isFullscreen && isPortraitLive -> LiveRequestedOrientationMode.SensorPortrait
         isFullscreen -> LiveRequestedOrientationMode.SensorLandscape
         else -> LiveRequestedOrientationMode.Portrait

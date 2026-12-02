@@ -197,7 +197,8 @@ abstract class BasePlayerViewModel : ViewModel() {
         seekToMs: Long = 0L,
         resetPlayer: Boolean = true,
         referer: String = "https://www.bilibili.com",
-        dashManifest: String? = null
+        dashManifest: String? = null,
+        playWhenReady: Boolean = true
     ) {
         val player = exoPlayer
         if (player == null) {
@@ -225,12 +226,12 @@ abstract class BasePlayerViewModel : ViewModel() {
         
         //  [修复] 使用 resetPosition=false 减少切换时的闪烁
         player.setMediaSource(finalSource, /* resetPosition = */ resetPlayer)
+        player.playWhenReady = playWhenReady
         player.prepare()
         if (seekToMs > 0) {
             player.seekTo(seekToMs)
         }
-        player.playWhenReady = true
-        Logger.d(TAG, "✅ playDashVideo: Player prepared and started, playWhenReady=true")
+        Logger.d(TAG, "✅ playDashVideo: Player prepared, playWhenReady=$playWhenReady")
     }
 
     /**
@@ -285,7 +286,8 @@ abstract class BasePlayerViewModel : ViewModel() {
         segmentUrls: List<String>,
         seekToMs: Long = 0L,
         resetPlayer: Boolean = true,
-        referer: String = "https://www.bilibili.com"
+        referer: String = "https://www.bilibili.com",
+        playWhenReady: Boolean = true
     ) {
         val player = exoPlayer ?: return
         val cleanUrls = segmentUrls.filter { it.isNotBlank() }
@@ -297,7 +299,8 @@ abstract class BasePlayerViewModel : ViewModel() {
                 audioUrl = null,
                 seekToMs = seekToMs,
                 resetPlayer = resetPlayer,
-                referer = referer
+                referer = referer,
+                playWhenReady = playWhenReady
             )
             return
         }
@@ -311,11 +314,11 @@ abstract class BasePlayerViewModel : ViewModel() {
         }
 
         player.setMediaSource(concatenated, resetPlayer)
+        player.playWhenReady = playWhenReady
         player.prepare()
         if (seekToMs > 0) {
             player.seekTo(seekToMs)
         }
-        player.playWhenReady = true
         Logger.d(TAG, "✅ playSegmentedVideo: segmentCount=${cleanUrls.size}, seekTo=${seekToMs}ms")
     }
 

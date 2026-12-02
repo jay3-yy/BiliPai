@@ -404,7 +404,11 @@ internal object SystemVideoCardTransition {
         var launched = false
         try {
             launched = VideoActivityLauncher.open(
-                activity, windowRequest, optionsBundle, token,
+                activity,
+                windowRequest,
+                transitionOptions = optionsBundle,
+                systemTransitionToken = token,
+                systemTransitionMethod = capability.method,
             ) {
                 // 等待窗口恢复后再次核对请求和几何，不用旧截图打开已切换的卡片。
                 isCurrent() && activity.window.decorView.hasWindowFocus() &&

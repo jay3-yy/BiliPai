@@ -41,8 +41,16 @@ class LiveRoomLayoutPolicyTest {
     fun `portrait live and tablet fullscreen do not wait for landscape`() {
         val portraitMode = resolveLiveRequestedOrientationMode(false, true, isPortraitLive = true)
         assertTrue(shouldPresentLiveFullscreen(true, isLandscape = false, orientationMode = portraitMode))
-        val tabletMode = resolveLiveRequestedOrientationMode(true, true)
-        assertTrue(shouldPresentLiveFullscreen(true, isLandscape = false, orientationMode = tabletMode))
+        val tabletMode = resolveLiveRequestedOrientationMode(isTabletDevice = true, isFullscreen = true)
+        assertEquals(LiveRequestedOrientationMode.SensorLandscape, tabletMode)
+        assertTrue(
+            shouldPresentLiveFullscreen(
+                fullscreenRequested = true,
+                isLandscape = false,
+                orientationMode = tabletMode,
+                waitForOrientationMatch = false,
+            )
+        )
     }
 
     @Test
@@ -98,10 +106,18 @@ class LiveRoomLayoutPolicyTest {
             )
         )
         assertEquals(
+            LiveRequestedOrientationMode.SensorLandscape,
+            resolveLiveRequestedOrientationMode(
+                isTabletDevice = true,
+                isFullscreen = true,
+            )
+        )
+        assertEquals(
             LiveRequestedOrientationMode.Unspecified,
             resolveLiveRequestedOrientationMode(
                 isTabletDevice = true,
                 isFullscreen = true,
+                isInMultiWindowMode = true,
             )
         )
         assertEquals(

@@ -105,11 +105,16 @@ import com.android.purebilibili.feature.bangumi.ui.player.BangumiPlayerView
 import com.android.purebilibili.feature.bangumi.ui.player.BangumiPlayerContent
 import com.android.purebilibili.feature.bangumi.ui.player.BangumiPlayerContentMode
 import com.android.purebilibili.feature.bangumi.ui.player.BangumiLargeScreenLayout
+import com.android.purebilibili.feature.video.screen.LargeScreenVideoTransitionGeometry
+import com.android.purebilibili.feature.video.screen.largeScreenFullscreenEnterLayer
+import com.android.purebilibili.feature.video.screen.largeScreenFullscreenExitLayer
+import com.android.purebilibili.feature.video.screen.rememberLargeScreenInWindowFullscreenMotionState
 import com.android.purebilibili.feature.video.screen.shouldUseLargeScreenVideoLayout
 import com.android.purebilibili.feature.bangumi.ui.player.BangumiErrorContent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.android.purebilibili.core.util.FormatUtils
 import androidx.compose.material.icons.Icons
 import androidx.compose.animation.core.animateFloatAsState
@@ -304,11 +309,7 @@ fun BangumiPlayerScreen(
     // 创建 ExoPlayer
     val exoPlayer = remember {
         ExoPlayer.Builder(context)
-            .apply {
-                if (com.android.purebilibili.core.store.SettingsManager.getResilientVideoBufferSync(context)) {
-                    setLoadControl(com.android.purebilibili.feature.video.state.createVideoLoadControl(context))
-                }
-            }
+            .setLoadControl(com.android.purebilibili.feature.video.state.createVideoLoadControl(context))
             .setRenderersFactory(
                 HiResCompatibleRenderersFactory(context)
                     .setExtensionRendererMode(
@@ -421,7 +422,7 @@ fun BangumiPlayerScreen(
     // 附加播放器到 ViewModel 并加载番剧
     // 使用同一个 LaunchedEffect 确保顺序执行，避免竞态条件
     LaunchedEffect(exoPlayer, seasonId, epId, resumePositionMs, isCourse, preferredAid, mediaId) {
-        miniPlayerManager.beginBangumiPlayback(exoPlayer)
+        miniPlayerManager.beginPageOwnedPlayback(exoPlayer)
         // 先附加播放器
         viewModel.attachPlayer(exoPlayer)
         // 然后加载番剧
@@ -432,17 +433,6 @@ fun BangumiPlayerScreen(
             isCourse = isCourse,
             preferredAid = preferredAid,
             mediaId = mediaId,
-        )
-    }
-
-    LaunchedEffect(exoPlayer, successState?.currentEpisode?.id, successState?.seasonDetail?.title) {
-        val state = successState ?: return@LaunchedEffect
-        miniPlayerManager.updateBangumiPlaybackMetadata(
-            expectedPlayer = exoPlayer,
-            title = listOf(state.seasonDetail.title, state.currentEpisode.longTitle.ifBlank {
-                state.currentEpisode.title
-            }).filter { it.isNotBlank() }.joinToString(" · "),
-            coverUrl = state.seasonDetail.cover,
         )
     }
 
@@ -533,6 +523,12 @@ fun BangumiPlayerScreen(
     }
     var sleepTimerMinutes by rememberSaveable(seasonId) { mutableStateOf<Int?>(null) }
     var sleepDeadlineMs by rememberSaveable(seasonId) { mutableStateOf<Long?>(null) }
+    com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackLifecycleEffect(
+        player = exoPlayer,
+        key = "video:${successState?.currentEpisode?.bvid.orEmpty()}",
+        isInPipMode = isInPipMode,
+        sleepDeadlineMs = { sleepDeadlineMs },
+    )
     LaunchedEffect(sleepDeadlineMs, exoPlayer) {
         val deadline = sleepDeadlineMs ?: return@LaunchedEffect
         kotlinx.coroutines.delay((deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
@@ -596,7 +592,6 @@ fun BangumiPlayerScreen(
         onSaveCover = { viewModel.saveCover(context) },
         onDownloadAudio = viewModel::downloadAudio,
         sleepTimerMinutes = sleepTimerMinutes,
-        sleepDeadlineMs = { sleepDeadlineMs },
         onSleepTimerChange = { minutes ->
             sleepTimerMinutes = minutes?.takeIf { it > 0 }
             sleepDeadlineMs = sleepTimerMinutes?.let { android.os.SystemClock.elapsedRealtime() + it * 60_000L }
@@ -788,7 +783,8 @@ fun BangumiPlayerScreen(
 
 
         onDispose {
-            miniPlayerManager.endBangumiPlayback(exoPlayer)
+            viewModel.detachPlayer(exoPlayer)
+            miniPlayerManager.endPageOwnedPlayback(exoPlayer)
             exoPlayer.release()
             //  恢复默认方向，避免离开播放器后卡在横屏
             context.findActivity()?.applyPlayerRequestedOrientation(
@@ -814,6 +810,7 @@ fun BangumiPlayerScreen(
             isFullscreen = isFullscreen,
             isTablet = isTablet,
             usesInWindowFullscreen = usesInWindowFullscreen,
+            isInMultiWindowMode = isActivityInMultiWindowMode,
         )
         if (target == null) {
             userRequestedFullscreen = !isFullscreen
@@ -988,10 +985,12 @@ fun BangumiPlayerScreen(
 
     val groupedBackgroundColor = AppSurfaceTokens.groupedListContainer()
     val isLightGroupedBackground = groupedBackgroundColor.luminance() > 0.5f
+    val bangumiLargeScreenGeometry = remember(seasonId) { LargeScreenVideoTransitionGeometry() }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned(bangumiLargeScreenGeometry::recordRoot)
             .basicPlayerKeyboardShortcuts(
                 player = exoPlayer,
                 isInPipMode = isInPipMode,
@@ -1453,6 +1452,12 @@ fun BangumiPlayerScreen(
         // 软折痕跨整窗避免下半屏留黑。
         val bangumiSplitPanes = appWindowAdaptiveInfo.shouldAvoidHinge &&
             (!isFullscreen || appWindowAdaptiveInfo.foldingFeature.layoutHinges().any { it.isOccluding })
+        val bangumiInWindowFullscreenMotion = rememberLargeScreenInWindowFullscreenMotionState(
+            enabled = useLargeScreenLayout && usesInWindowFullscreen && !isInPipMode && !bangumiSplitPanes,
+            isFullscreenMode = isFullscreen,
+            reducedMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current,
+            geometry = bangumiLargeScreenGeometry,
+        )
         // 沉浸式状态栏控制：大屏分栏顶栏为页面底色，按背景明暗切换状态栏图标颜色；竖屏/折痕顶部为黑底或模糊图，保持浅色图标。
         if (!view.isInEditMode) {
             val systemBarsVisibilityPolicy = resolveVideoDetailSystemBarsVisibilityPolicy(
@@ -1516,13 +1521,23 @@ fun BangumiPlayerScreen(
             )
         } else if (isFullscreen) {
             // 全屏播放
-            playerContentView(true)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .largeScreenFullscreenEnterLayer(bangumiInWindowFullscreenMotion),
+            ) {
+                playerContentView(true)
+            }
         } else if (useLargeScreenLayout) {
             // 与视频详情共用窗口几何；玻璃与 MD3/Miuix 原生路径仅改变各自材质。
             BangumiLargeScreenLayout(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing),
+                playerSlotModifier = Modifier
+                    .onGloballyPositioned(bangumiLargeScreenGeometry::recordPlayer)
+                    .largeScreenFullscreenExitLayer(bangumiInWindowFullscreenMotion),
+                transitionChromeAlphaProvider = { bangumiInWindowFullscreenMotion.exitChromeAlpha() },
                 playerContent = { playerContentView(false) },
                 supportingContent = supportingContent,
             )

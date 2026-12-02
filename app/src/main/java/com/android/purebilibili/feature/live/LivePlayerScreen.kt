@@ -432,15 +432,26 @@ private fun LiveRoomScreen(
     // 直播布局只看当前可用窗口，分屏/自由窗口不会沿用物理平板布局。
     val isTablet = windowSizeClass.isTablet
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val isLiveActivityInMultiWindowMode = activity?.let {
+        com.android.purebilibili.feature.video.screen.isActivityInMultiWindowOrFloatingMode(
+            activity = it,
+            displayContext = displayContext,
+        )
+    } ?: displayContext.isInMultiWindowMode
+    val isLiveOrientationDriven =
+        com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
+            !displayContext.usesInWindowFullscreen
     val liveRequestedOrientationMode = resolveLiveRequestedOrientationMode(
         displayContext = displayContext,
         isFullscreen = fullscreenRequested,
         isPortraitLive = isPortraitLive,
+        isInMultiWindowMode = isLiveActivityInMultiWindowMode,
     )
     val isFullscreen = shouldPresentLiveFullscreen(
         fullscreenRequested = fullscreenRequested,
         isLandscape = isLandscape,
         orientationMode = liveRequestedOrientationMode,
+        waitForOrientationMatch = isLiveOrientationDriven,
     )
     val liveLayoutMode = resolveLiveRoomLayoutMode(
         isLandscape = isLandscape,
@@ -541,6 +552,7 @@ private fun LiveRoomScreen(
             displayContext = displayContext,
             isFullscreen = targetFullscreen,
             isPortraitLive = isPortraitLive,
+            isInMultiWindowMode = isLiveActivityInMultiWindowMode,
         ).toActivityOrientation()
         val effectiveOrientation = if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
             com.android.purebilibili.feature.video.screen.resolveCurrentExactLandscapeOrientation(
@@ -1215,15 +1227,6 @@ private fun LiveRoomScreen(
         )
     }
 
-    val isLiveActivityInMultiWindowMode = activity?.let {
-        com.android.purebilibili.feature.video.screen.isActivityInMultiWindowOrFloatingMode(
-            activity = it,
-            displayContext = displayContext,
-        )
-    } ?: displayContext.isInMultiWindowMode
-    val isLiveOrientationDriven =
-        com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation(displayContext) &&
-            !displayContext.usesInWindowFullscreen
     com.android.purebilibili.feature.video.screen.PhoneAutoRotateSensorEffect(
         activity = activity,
         displayContext = displayContext,
@@ -1352,6 +1355,9 @@ private fun LiveRoomScreen(
                     )
                 }
 
+                com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(
+                    active = !useTextureSurfaceForLivePlayer,
+                )
                 key(exoPlayer, useTextureSurfaceForLivePlayer) {
                 AndroidView(
                     factory = { ctx ->

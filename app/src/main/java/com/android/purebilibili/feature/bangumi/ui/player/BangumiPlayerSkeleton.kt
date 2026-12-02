@@ -40,7 +40,7 @@ internal fun BangumiPlayerSkeleton(
             }
         }
         if (comments) {
-            items(5) {
+            items(5, key = { "episode_skeleton_$it" }, contentType = { "episode_skeleton" }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ContentSkeletonBlock(color, Modifier.size(36.dp), CircleShape)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -79,7 +79,7 @@ internal fun BangumiPlayerSkeleton(
                     repeat(4) { ContentSkeletonBlock(color, Modifier.weight(1f).height(28.dp)) }
                 }
             }
-            items(2) {
+            items(2, key = { "related_skeleton_$it" }, contentType = { "related_skeleton" }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     repeat(2) { ContentSkeletonBlock(color, Modifier.weight(1f).height(64.dp)) }
                 }

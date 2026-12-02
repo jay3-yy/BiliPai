@@ -167,6 +167,7 @@ import com.android.purebilibili.feature.video.playback.resolver.resolveAudioNext
 import com.android.purebilibili.feature.video.playback.resolver.resolvePlaybackNavigationTargets
 import com.android.purebilibili.feature.video.playback.resolver.resolvePlayInOrderNextSource
 import com.android.purebilibili.feature.video.playback.resolver.resolvePlayInOrderPreviousSource
+import com.android.purebilibili.feature.video.playback.resolver.shouldExternalPlaylistBlockSeason
 import com.android.purebilibili.feature.video.playback.next.NextWatchSuggestion
 import com.android.purebilibili.feature.video.playback.next.inPublishOrder
 import com.android.purebilibili.feature.video.playback.next.isSeasonEpisode
@@ -443,6 +444,112 @@ internal fun shouldApplyAudioModeCollectionPlaylist(
     keepExternalPlaylist: Boolean
 ): Boolean {
     return isInAudioMode && !keepExternalPlaylist
+}
+
+internal fun shouldYieldSpaceQueueToAudioModeCollection(
+    isInAudioMode: Boolean,
+    externalPlaylistSource: ExternalPlaylistSource,
+    info: ViewInfo
+): Boolean {
+    if (!isInAudioMode || externalPlaylistSource != ExternalPlaylistSource.SPACE) return false
+    val playableSeasonCount = info.ugc_season?.sections
+        ?.flatMap { it.episodes }
+        ?.count { it.bvid.isNotBlank() }
+        ?: 0
+    return info.pages.size > 1 || playableSeasonCount > 1
+}
+
+internal fun buildAudioModeCollectionAndPagePlaylist(
+    episodes: List<UgcEpisode>,
+    pages: List<com.android.purebilibili.data.model.response.Page>,
+    currentBvid: String,
+    currentCid: Long,
+    videoTitle: String,
+    cover: String,
+    owner: String
+): AudioModePlaylist? {
+    val playableEpisodes = episodes.filter { it.bvid.isNotBlank() }.inPublishOrder()
+    if (playableEpisodes.isEmpty()) {
+        return buildAudioModePagePlaylist(
+            pages = pages,
+            currentBvid = currentBvid,
+            currentCid = currentCid,
+            videoTitle = videoTitle,
+            cover = cover,
+            owner = owner
+        )
+    }
+    if (pages.size <= 1) {
+        return buildAudioModeCollectionPlaylist(
+            episodes = playableEpisodes,
+            currentBvid = currentBvid,
+            currentCid = currentCid
+        )
+    }
+    val pagePlaylist = buildAudioModePagePlaylist(
+        pages = pages,
+        currentBvid = currentBvid,
+        currentCid = currentCid,
+        videoTitle = videoTitle,
+        cover = cover,
+        owner = owner
+    ) ?: return buildAudioModeCollectionPlaylist(
+        episodes = playableEpisodes,
+        currentBvid = currentBvid,
+        currentCid = currentCid
+    )
+
+    var expandedCurrent = false
+    val items = buildList {
+        playableEpisodes.forEach { episode ->
+            if (!expandedCurrent && episode.bvid == currentBvid) {
+                expandedCurrent = true
+                addAll(pagePlaylist.items)
+            } else {
+                add(
+                    PlaylistItem(
+                        bvid = episode.bvid,
+                        cid = episode.cid,
+                        title = episode.title.ifBlank {
+                            episode.arc?.title?.takeIf { title -> title.isNotBlank() } ?: episode.bvid
+                        },
+                        cover = episode.arc?.pic.orEmpty(),
+                        owner = owner.takeIf { episode.bvid == currentBvid }.orEmpty(),
+                        duration = episode.arc?.duration?.toLong() ?: 0L
+                    )
+                )
+            }
+        }
+        if (!expandedCurrent) {
+            addAll(pagePlaylist.items)
+        }
+    }
+    val startIndex = items.indexOfFirst {
+        it.bvid == currentBvid && (currentCid <= 0L || it.cid == currentCid)
+    }.takeIf { it >= 0 } ?: 0
+    return AudioModePlaylist(items = items, startIndex = startIndex)
+}
+
+internal fun appendRemainingSpaceItemsAfterAudioCollection(
+    collectionItems: List<PlaylistItem>,
+    spacePlaylist: List<PlaylistItem>,
+    currentBvid: String,
+    includeRemainingSpaceUploads: Boolean,
+): List<PlaylistItem> {
+    if (!includeRemainingSpaceUploads || collectionItems.isEmpty() || spacePlaylist.isEmpty()) {
+        return collectionItems
+    }
+    val collectionBvids = collectionItems.mapTo(HashSet(collectionItems.size)) { it.bvid }
+    val currentIndex = spacePlaylist.indexOfFirst { it.bvid == currentBvid }
+    val tailCandidates = if (currentIndex >= 0) {
+        spacePlaylist.drop(currentIndex + 1)
+    } else {
+        spacePlaylist
+    }
+    val remaining = tailCandidates.filter { item ->
+        item.bvid.isNotBlank() && collectionBvids.add(item.bvid)
+    }
+    return if (remaining.isEmpty()) collectionItems else collectionItems + remaining
 }
 
 internal data class PlaybackCdnFallbackState(
@@ -2673,6 +2780,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         signalPlaybackTaskChanges()
     }
 
+    private fun keepServiceForPlaybackContinuation(load: Job?) {
+        val player = exoPlayer ?: return
+        val context = appContext ?: return
+        if (load != null && player.playbackState == Player.STATE_ENDED) {
+            MiniPlayerManager.getInstance(context).keepServiceForVideoContinuation(player, load)
+        }
+    }
+
     //  [新增] 播放完成监听器
     private val playbackEndListener = object : Player.Listener {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -2755,8 +2870,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 // 与 UI/Flow 同源策略对齐后，再写回 ExoPlayer，避免残留 REPEAT_MODE_ONE。
                 exoPlayer?.repeatMode = resolvePlaybackCompletionRepeatMode(behavior)
                 val info = (_uiState.value as? VideoPlaybackUiState.Success)?.info
+                val blocksSeason = shouldExternalPlaylistBlockSeason(
+                    isExternalPlaylist = PlaylistManager.isExternalPlaylist.value,
+                    externalPlaylistSource = PlaylistManager.externalPlaylistSource.value
+                )
                 val hasNextPage = info?.let { resolvePageWatchTarget(it) } != null
-                val hasNextSeasonEpisode = !hasNextPage && !PlaylistManager.isExternalPlaylist.value && info?.let {
+                val hasNextSeasonEpisode = !hasNextPage && !blocksSeason && info?.let {
                     resolveSeasonWatchTarget(it, respectDisplayOrder = false)
                 } != null
                 val action = playbackCoordinator.resolvePlaybackEnded(
@@ -3011,6 +3130,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         if (behavior == com.android.purebilibili.core.store.PlaybackCompletionBehavior.REPEAT_ONE) return null
         val info = current.info
         val external = PlaylistManager.isExternalPlaylist.value
+        val blocksSeason = shouldExternalPlaylistBlockSeason(external, PlaylistManager.externalPlaylistSource.value)
         val loopAtEnd = behavior == com.android.purebilibili.core.store.PlaybackCompletionBehavior.LOOP_PLAYLIST
         fun suggestion(bvid: String, cid: Long, title: String, cover: String, label: String,
                        page: Int? = null, queue: Int? = null) =
@@ -3018,16 +3138,34 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 info.bvid, info.cid, bvid, cid, title, cover, label, page, queue)
         // 片尾提示与自动续播共用合集的发布时间顺序，收藏夹等外部队列仍拥有跨视频的顺序。
         resolvePageWatchTarget(info)?.let { return it }
-        if (!external && info.isSeasonEpisode()) {
-            return resolveSeasonWatchTarget(info, loopAtEnd = loopAtEnd, respectDisplayOrder = false)
+        var continuingSpaceAfterSeason = false
+        if (!blocksSeason && info.isSeasonEpisode()) {
+            val seasonTarget = resolveSeasonWatchTarget(info, loopAtEnd = loopAtEnd, respectDisplayOrder = false)
+            if (seasonTarget != null) return seasonTarget
+            continuingSpaceAfterSeason = external &&
+                PlaylistManager.externalPlaylistSource.value == ExternalPlaylistSource.SPACE &&
+                SettingsManager.getSpaceCollectionContinueToUploadsSync(context)
+            if (!continuingSpaceAfterSeason) return null
         }
         if (external || behavior == com.android.purebilibili.core.store.PlaybackCompletionBehavior.PLAY_IN_ORDER ||
             loopAtEnd) {
             val items = PlaylistManager.playlist.value
             val index = resolveCurrentPlaylistIndex(items)
             // Do not guess a future item before the queue has adopted this playback identity.
-            if (items.getOrNull(index)?.bvid != info.bvid) return null
-            val nextIndex = if (index < items.lastIndex) index + 1 else if (loopAtEnd) 0 else -1
+            val currentQueuedBvid = items.getOrNull(index)?.bvid
+            val isAdoptedInSeason = continuingSpaceAfterSeason &&
+                !currentQueuedBvid.isNullOrBlank() &&
+                info.ugc_season?.sections?.any { section ->
+                    section.episodes.any { it.bvid == currentQueuedBvid }
+                } == true
+            if (currentQueuedBvid != info.bvid && !isAdoptedInSeason) return null
+            val nextIndex = resolveNextPlaylistIndexForContinuation(
+                items = items,
+                currentIndex = index,
+                info = info,
+                loopAtEnd = loopAtEnd,
+                skipSeasonBvids = continuingSpaceAfterSeason,
+            )
             val next = items.getOrNull(nextIndex) ?: return null
             if (next.isBangumi || next.bvid.isBlank() || (next.bvid == info.bvid && next.cid == info.cid)) return null
             return suggestion(next.bvid, next.cid, next.title, next.cover, "接下来观看", queue = nextIndex)
@@ -3091,35 +3229,75 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val currentInfo = (_uiState.value as? VideoPlaybackUiState.Success)?.info
         return PlaylistManager.currentIndex.value
             .takeIf { it in items.indices }
-            ?: currentInfo?.bvid?.let { bvid ->
-                items.indexOfFirst { it.bvid == bvid }.takeIf { it >= 0 }
+            ?: currentInfo?.let { info ->
+                items.indexOfFirst { it.bvid == info.bvid && info.cid > 0L && it.cid == info.cid }
+                    .takeIf { it >= 0 }
+                    ?: items.indexOfFirst { it.bvid == info.bvid }.takeIf { it >= 0 }
             }
             ?: 0
     }
 
-    private fun hasNextInPlaylist(loopAtEnd: Boolean): Boolean {
+    private fun resolveNextPlaylistIndexForContinuation(
+        items: List<PlaylistItem>,
+        currentIndex: Int,
+        info: ViewInfo?,
+        loopAtEnd: Boolean,
+        skipSeasonBvids: Boolean,
+    ): Int {
+        if (items.isEmpty() || currentIndex !in items.indices) return -1
+        if (!skipSeasonBvids) {
+            return if (currentIndex < items.lastIndex) currentIndex + 1 else if (loopAtEnd) 0 else -1
+        }
+        val seasonBvids = info?.ugc_season?.sections
+            ?.flatMap { it.episodes }
+            ?.mapTo(HashSet()) { it.bvid }
+            .orEmpty()
+        return ((currentIndex + 1)..items.lastIndex).firstOrNull { candidate ->
+            items[candidate].bvid.isNotBlank() && items[candidate].bvid !in seasonBvids
+        } ?: if (loopAtEnd) {
+            (0..currentIndex).firstOrNull { candidate ->
+                items[candidate].bvid.isNotBlank() && items[candidate].bvid !in seasonBvids
+            } ?: -1
+        } else -1
+    }
+
+    private fun hasNextInPlaylist(
+        loopAtEnd: Boolean,
+        skipSeasonBvids: Boolean = false,
+    ): Boolean {
         val items = PlaylistManager.playlist.value
         if (items.isEmpty()) return false
 
         val currentIndex = resolveCurrentPlaylistIndex(items)
-        return currentIndex < items.lastIndex || loopAtEnd
+        val info = (_uiState.value as? VideoPlaybackUiState.Success)?.info
+        return resolveNextPlaylistIndexForContinuation(
+            items = items,
+            currentIndex = currentIndex,
+            info = info,
+            loopAtEnd = loopAtEnd,
+            skipSeasonBvids = skipSeasonBvids,
+        ) >= 0
     }
 
     private fun playNextFromPlaylist(
         loopAtEnd: Boolean,
         ignoreSavedProgress: Boolean = false,
         autoPlay: Boolean = true,
+        skipSeasonBvids: Boolean = false,
     ): Boolean {
         val items = PlaylistManager.playlist.value
         if (items.isEmpty()) return false
 
         val currentIndex = resolveCurrentPlaylistIndex(items)
-
-        val nextIndex = when {
-            currentIndex < items.lastIndex -> currentIndex + 1
-            loopAtEnd -> 0
-            else -> return false
-        }
+        val info = (_uiState.value as? VideoPlaybackUiState.Success)?.info
+        val nextIndex = resolveNextPlaylistIndexForContinuation(
+            items = items,
+            currentIndex = currentIndex,
+            info = info,
+            loopAtEnd = loopAtEnd,
+            skipSeasonBvids = skipSeasonBvids,
+        )
+        if (nextIndex !in items.indices) return false
 
         val target = PlaylistManager.playAt(nextIndex) ?: return false
         markInPageInitiatedPlayback(target.bvid, target.cid)
@@ -3161,10 +3339,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private fun resolveCurrentNextAvailability(): Triple<Boolean, Boolean, Boolean> {
         val current = _uiState.value as? VideoPlaybackUiState.Success
+        val blocksSeason = shouldExternalPlaylistBlockSeason(
+            isExternalPlaylist = PlaylistManager.isExternalPlaylist.value,
+            externalPlaylistSource = PlaylistManager.externalPlaylistSource.value
+        )
         val hasNextPage = current?.info?.let {
             com.android.purebilibili.feature.video.playback.next.resolvePageWatchTarget(it)
         } != null
-        val hasNextSeasonEpisode = !hasNextPage && !PlaylistManager.isExternalPlaylist.value && current?.info?.let {
+        val hasNextSeasonEpisode = !hasNextPage && !blocksSeason && current?.info?.let {
             com.android.purebilibili.feature.video.playback.next.resolveSeasonWatchTarget(it)
         } != null
 
@@ -3173,10 +3355,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private fun resolveCurrentPreviousAvailability(): Triple<Boolean, Boolean, Boolean> {
         val current = _uiState.value as? VideoPlaybackUiState.Success
+        val blocksSeason = shouldExternalPlaylistBlockSeason(
+            isExternalPlaylist = PlaylistManager.isExternalPlaylist.value,
+            externalPlaylistSource = PlaylistManager.externalPlaylistSource.value
+        )
         val hasPreviousPage = current?.info?.let {
             com.android.purebilibili.feature.video.playback.next.resolvePageWatchTarget(it, forward = false)
         } != null
-        val hasPreviousSeasonEpisode = !hasPreviousPage && !PlaylistManager.isExternalPlaylist.value && current?.info?.let {
+        val hasPreviousSeasonEpisode = !hasPreviousPage && !blocksSeason && current?.info?.let {
             com.android.purebilibili.feature.video.playback.next.resolveSeasonWatchTarget(it, forward = false)
         } != null
 
@@ -3190,7 +3376,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     ): Boolean {
         val info = (_uiState.value as? VideoPlaybackUiState.Success)?.info ?: return false
         val external = PlaylistManager.isExternalPlaylist.value
-        val inSeason = !external && info.isSeasonEpisode()
+        val externalSource = PlaylistManager.externalPlaylistSource.value
+        val blocksSeason = shouldExternalPlaylistBlockSeason(external, externalSource)
+        val inSeason = !blocksSeason && info.isSeasonEpisode()
+        val continueSpaceAfterSeason = inSeason &&
+            external &&
+            externalSource == ExternalPlaylistSource.SPACE &&
+            appContext?.let { SettingsManager.getSpaceCollectionContinueToUploadsSync(it) } == true
         val target = if (inSeason) {
             resolveCollectionNextWatch(info, loopAtEnd = loopAtEnd, respectSeasonDisplayOrder = false)
         } else {
@@ -3198,14 +3390,21 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
         return when (resolvePlayInOrderNextSource(
             isExternalPlaylist = external,
+            externalPlaylistSource = externalSource,
             hasNextPage = target?.pageIndex != null,
             hasNextSeasonEpisode = target != null && target.pageIndex == null,
-            hasNextPlaylistItem = !inSeason && hasNextInPlaylist(loopAtEnd = loopAtEnd),
+            hasNextPlaylistItem = (!inSeason || continueSpaceAfterSeason) &&
+                hasNextInPlaylist(loopAtEnd = loopAtEnd, skipSeasonBvids = continueSpaceAfterSeason),
         )) {
             PlayInOrderNextSource.PAGE_OR_SEASON ->
                 playPageOrSeasonTarget(requireNotNull(target), ignoreSavedProgress, autoPlay)
             PlayInOrderNextSource.PLAYLIST ->
-                playNextFromPlaylist(loopAtEnd, ignoreSavedProgress, autoPlay)
+                playNextFromPlaylist(
+                    loopAtEnd = loopAtEnd,
+                    ignoreSavedProgress = ignoreSavedProgress,
+                    autoPlay = autoPlay,
+                    skipSeasonBvids = continueSpaceAfterSeason,
+                )
             PlayInOrderNextSource.NONE -> false
         }
     }
@@ -3215,7 +3414,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         autoPlay: Boolean = true,
     ): Boolean {
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: return false
-        val target = if (PlaylistManager.isExternalPlaylist.value) {
+        val blocksSeason = shouldExternalPlaylistBlockSeason(
+            isExternalPlaylist = PlaylistManager.isExternalPlaylist.value,
+            externalPlaylistSource = PlaylistManager.externalPlaylistSource.value
+        )
+        val target = if (blocksSeason) {
             resolvePageWatchTarget(current.info)
         } else {
             resolveCollectionNextWatch(current.info)
@@ -3243,6 +3446,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         return when (
             resolvePlayInOrderPreviousSource(
                 isExternalPlaylist = PlaylistManager.isExternalPlaylist.value,
+                externalPlaylistSource = PlaylistManager.externalPlaylistSource.value,
                 hasPreviousPage = hasPreviousPage,
                 hasPreviousSeasonEpisode = hasPreviousSeasonEpisode,
                 hasPreviousPlaylistItem = hasPreviousPlaylistItem
@@ -3258,9 +3462,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private fun playPreviousPageOrSeason(ignoreSavedProgress: Boolean = false): Boolean {
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: return false
-
+        val blocksSeason = shouldExternalPlaylistBlockSeason(
+            isExternalPlaylist = PlaylistManager.isExternalPlaylist.value,
+            externalPlaylistSource = PlaylistManager.externalPlaylistSource.value
+        )
         val target = com.android.purebilibili.feature.video.playback.next.resolvePageWatchTarget(current.info, forward = false)
-            ?: if (!PlaylistManager.isExternalPlaylist.value) {
+            ?: if (!blocksSeason) {
                 com.android.purebilibili.feature.video.playback.next.resolveSeasonWatchTarget(current.info, forward = false)
             } else null
         if (target == null) return false
@@ -3294,13 +3501,21 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private fun hasNextPageOrRecommended(): Boolean {
         val (hasNextPage, hasNextSeasonEpisode, hasNextPlaylistItem) = resolveCurrentNextAvailability()
-        return hasNextPage || (!PlaylistManager.isExternalPlaylist.value && hasNextSeasonEpisode) || hasNextPlaylistItem
+        val blocksSeason = shouldExternalPlaylistBlockSeason(
+            isExternalPlaylist = PlaylistManager.isExternalPlaylist.value,
+            externalPlaylistSource = PlaylistManager.externalPlaylistSource.value
+        )
+        return hasNextPage || (!blocksSeason && hasNextSeasonEpisode) || hasNextPlaylistItem
     }
 
     private fun hasPreviousPageOrRecommended(): Boolean {
         val (hasPreviousPage, hasPreviousSeasonEpisode, hasPreviousPlaylistItem) =
             resolveCurrentPreviousAvailability()
-        return hasPreviousPage || (!PlaylistManager.isExternalPlaylist.value && hasPreviousSeasonEpisode) || hasPreviousPlaylistItem
+        val blocksSeason = shouldExternalPlaylistBlockSeason(
+            isExternalPlaylist = PlaylistManager.isExternalPlaylist.value,
+            externalPlaylistSource = PlaylistManager.externalPlaylistSource.value
+        )
+        return hasPreviousPage || (!blocksSeason && hasPreviousSeasonEpisode) || hasPreviousPlaylistItem
     }
 
     /**
@@ -3348,7 +3563,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
      *  [新增] 播放上一个视频，优先分P/合集，最后回退到推荐队列
      */
     fun playPreviousPageOrRecommended(ignoreSavedProgress: Boolean = false): Boolean {
-        if (PlaylistManager.isExternalPlaylist.value) {
+        if (shouldExternalPlaylistBlockSeason(
+                isExternalPlaylist = PlaylistManager.isExternalPlaylist.value,
+                externalPlaylistSource = PlaylistManager.externalPlaylistSource.value
+            )
+        ) {
             return playPreviousInOrder(ignoreSavedProgress = ignoreSavedProgress)
         }
         val previousStrategy = resolveAudioNextPlaybackStrategy(
@@ -3380,18 +3599,32 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         return playPreviousPageOrRecommended(ignoreSavedProgress = ignoreSavedProgress)
     }
 
-    fun playNextAudioModeTrack(ignoreSavedProgress: Boolean = false): Boolean {
-        return playAudioModePlaylistItem(
-            item = PlaylistManager.playNext(),
-            emptyMessage = "播放列表结束",
-            ignoreSavedProgress = ignoreSavedProgress
-        )
-    }
+    fun playNextAudioModeTrack(ignoreSavedProgress: Boolean = false): Boolean =
+        stepAudioModeTrack(forward = true, ignoreSavedProgress = ignoreSavedProgress)
 
-    fun playPreviousAudioModeTrack(ignoreSavedProgress: Boolean = false): Boolean {
+    fun playPreviousAudioModeTrack(ignoreSavedProgress: Boolean = false): Boolean =
+        stepAudioModeTrack(forward = false, ignoreSavedProgress = ignoreSavedProgress)
+
+    private fun stepAudioModeTrack(
+        forward: Boolean,
+        ignoreSavedProgress: Boolean
+    ): Boolean {
+        val currentInfo = (_uiState.value as? VideoPlaybackUiState.Success)?.info
+        val shouldCheckPartFirst = currentInfo != null &&
+            !(forward && PlaylistManager.hasQueuedNext) &&
+            PlaylistManager.playMode.value != PlayMode.REPEAT_ONE &&
+            PlaylistManager.playMode.value != PlayMode.SHUFFLE &&
+            !PlaylistManager.shuffleEnabled.value
+        if (shouldCheckPartFirst && currentInfo != null) {
+            val pageTarget = resolvePageWatchTarget(currentInfo, forward = forward)
+            if (pageTarget?.pageIndex != null) {
+                switchPage(pageTarget.pageIndex, ignoreSavedProgress = ignoreSavedProgress, autoPlay = true)
+                return true
+            }
+        }
         return playAudioModePlaylistItem(
-            item = PlaylistManager.playPrevious(),
-            emptyMessage = "没有上一个视频",
+            item = if (forward) PlaylistManager.playNext() else PlaylistManager.playPrevious(),
+            emptyMessage = if (forward) "播放列表结束" else "没有上一个视频",
             ignoreSavedProgress = ignoreSavedProgress
         )
     }
@@ -3414,6 +3647,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         if (item == null) {
             toast(emptyMessage)
             return false
+        }
+        val currentInfo = (_uiState.value as? VideoPlaybackUiState.Success)?.info
+        if (currentInfo != null && item.bvid == currentInfo.bvid && item.cid > 0L && item.cid != currentInfo.cid) {
+            val pageIndex = currentInfo.pages.indexOfFirst { it.cid == item.cid }
+            if (pageIndex >= 0) {
+                switchPage(pageIndex, ignoreSavedProgress = ignoreSavedProgress, autoPlay = true)
+                return true
+            }
         }
         viewModelScope.launch {
             toast("正在播放: ${item.title}")
@@ -4376,6 +4617,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
             }
         }
+        keepServiceForPlaybackContinuation(activeLoadJob)
     }
     /**
      * Schedule a non-blocking HDR auto-upgrade after SDR fast-start playback.
@@ -4673,9 +4915,15 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             playlist = currentPlaylist,
             currentBvid = currentInfo.bvid
         )
+        val yieldSpaceToAudioCollection = shouldYieldSpaceQueueToAudioModeCollection(
+            isInAudioMode = _isInAudioMode.value,
+            externalPlaylistSource = PlaylistManager.externalPlaylistSource.value,
+            info = currentInfo
+        )
+        val keepExternalPlaylist = externalDecision.keepExternalPlaylist && !yieldSpaceToAudioCollection
 
-        // 🔒 外部队列（收藏夹、稍后再看等）始终优先，听视频模式也不应被合集/分P 队列覆盖。
-        if (externalDecision.keepExternalPlaylist) {
+        // 🔒 收藏夹、稍后再看等外部队列优先；来自 UP 主空间的视频在听视频且含分P/合集时优先播分P与合集。
+        if (keepExternalPlaylist) {
             val matchIndex = externalDecision.matchedIndex
             if (matchIndex in currentPlaylist.indices) {
                 PlaylistManager.playAt(matchIndex)
@@ -4689,32 +4937,46 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 keepExternalPlaylist = false
             )
         ) {
-            val audioPlaylist = if (currentInfo.pages.size > 1) {
-                buildAudioModePagePlaylist(
-                    pages = currentInfo.pages,
+            val seasonEpisodes = currentInfo.ugc_season?.sections?.flatMap { it.episodes }.orEmpty()
+            val audioPlaylist = buildAudioModeCollectionAndPagePlaylist(
+                episodes = seasonEpisodes,
+                pages = currentInfo.pages,
+                currentBvid = currentInfo.bvid,
+                currentCid = currentInfo.cid,
+                videoTitle = currentInfo.title,
+                cover = currentInfo.pic,
+                owner = currentInfo.owner.name
+            )
+            if (audioPlaylist != null) {
+                val includeRemainingSpaceUploads = yieldSpaceToAudioCollection &&
+                    appContext?.let { SettingsManager.getSpaceCollectionContinueToUploadsSync(it) } == true
+                val resolvedItems = appendRemainingSpaceItemsAfterAudioCollection(
+                    collectionItems = audioPlaylist.items,
+                    spacePlaylist = currentPlaylist,
                     currentBvid = currentInfo.bvid,
-                    currentCid = currentInfo.cid,
-                    videoTitle = currentInfo.title,
-                    cover = currentInfo.pic,
-                    owner = currentInfo.owner.name
+                    includeRemainingSpaceUploads = includeRemainingSpaceUploads,
                 )
-            } else {
-                currentInfo.ugc_season?.let { season ->
-                    buildAudioModeCollectionPlaylist(
-                        episodes = season.sections.flatMap { it.episodes },
-                        currentBvid = currentInfo.bvid,
-                        currentCid = currentInfo.cid
+                val keepAsSpaceExternal = includeRemainingSpaceUploads &&
+                    resolvedItems.size > audioPlaylist.items.size
+                if (keepAsSpaceExternal) {
+                    PlaylistManager.setExternalPlaylist(
+                        items = resolvedItems,
+                        startIndex = audioPlaylist.startIndex,
+                        source = ExternalPlaylistSource.SPACE,
+                    )
+                } else if (!PlaylistManager.isExternalPlaylist.value && currentPlaylist == resolvedItems) {
+                    if (PlaylistManager.currentIndex.value != audioPlaylist.startIndex) {
+                        PlaylistManager.playAt(audioPlaylist.startIndex)
+                    }
+                } else {
+                    PlaylistManager.setPlaylist(
+                        items = resolvedItems,
+                        startIndex = audioPlaylist.startIndex
                     )
                 }
-            }
-            if (audioPlaylist != null) {
-                PlaylistManager.setPlaylist(
-                    items = audioPlaylist.items,
-                    startIndex = audioPlaylist.startIndex
-                )
                 Logger.d(
                     "PlayerVM",
-                    "🎵 听视频分集队列: ${audioPlaylist.items.size} 项, 当前=${audioPlaylist.startIndex}"
+                    "🎵 听视频分集队列: ${resolvedItems.size} 项, 当前=${audioPlaylist.startIndex}"
                 )
                 return
             }
@@ -4778,9 +5040,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             Logger.d("PlayerVM", "🎵 播放列表已重置: 1 + ${relatedItems.size} 项")
         }
         
+        val isWifi = appContext?.let { com.android.purebilibili.core.store.DataSaverState.get(it).isOnWifi } ?: false
         val preloadCount = resolveRelatedPlayUrlPreloadCount(
             relatedCount = related.size,
-            isWifi = appContext?.let { NetworkUtils.isWifi(it) } ?: false
+            isWifi = isWifi
         )
         if (preloadCount > 0) {
             preloadRelatedPlayUrls(related.take(preloadCount))
@@ -4795,55 +5058,38 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         cancelRelatedPreload()
         if (videos.isEmpty()) return
         val context = appContext ?: return
-        if (!NetworkUtils.isWifi(context)) {
+        if (!com.android.purebilibili.core.store.DataSaverState.get(context).isOnWifi) {
             Logger.d("PlayerVM", "🚀 Skip preload on non-WiFi")
             return
         }
         
         relatedPreloadJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            // 仅在批次开始前解析一次默认画质，并通过 getVideoDetails(targetQuality) 复用
+            // OnDemandRequestCache 在途合并与 PlayUrlCache 写入，避免每个相关视频请求两次 playurl。
+            val isLoggedIn = com.android.purebilibili.data.repository.VideoRepository.isPlaybackLoggedIn()
+            val storedQuality = com.android.purebilibili.core.util.NetworkUtils
+                .getDefaultQualityId(context)
+            val autoHighestEnabled = com.android.purebilibili.core.store.SettingsManager
+                .getAutoHighestQualitySync(context)
+            val effectiveVip = com.android.purebilibili.data.repository.VideoRepository
+                .refreshVipStatusForPreferredQualityIfNeeded(
+                    isLoggedIn = isLoggedIn,
+                    cachedIsVip = com.android.purebilibili.data.repository.VideoRepository.isPlaybackVip(),
+                    storedQuality = storedQuality,
+                    autoHighestEnabled = autoHighestEnabled
+                )
+            val defaultQuality = com.android.purebilibili.core.util.resolvePlaybackDefaultQualityId(
+                storedQuality = storedQuality,
+                autoHighestEnabled = autoHighestEnabled,
+                isLoggedIn = isLoggedIn,
+                isVip = effectiveVip
+            )
             for (video in videos) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 try {
-                    // 获取视频详情（主要是为了获取 cid）
-                    // getVideoDetails 返回 Pair<ViewInfo, PlayUrlData>
-                    val detailResult = com.android.purebilibili.data.repository.VideoRepository.getVideoDetails(video.bvid)
-                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    val (viewInfo, _) = detailResult.getOrNull() ?: continue
-                    
-                    // 检查 PlayUrl 是否已缓存
-                    if (com.android.purebilibili.core.cache.PlayUrlCache.get(video.bvid, viewInfo.cid) != null) {
-                        Logger.d("PlayerVM", "🚀 Preload skip (cached): ${video.bvid}")
-                        continue
-                    }
-                    
-                    // 获取默认画质
-                    val isLoggedIn = com.android.purebilibili.data.repository.VideoRepository.isPlaybackLoggedIn()
-                    val defaultQuality = appContext?.let { context ->
-                        val storedQuality = com.android.purebilibili.core.util.NetworkUtils
-                            .getDefaultQualityId(context)
-                        val autoHighestEnabled = com.android.purebilibili.core.store.SettingsManager
-                            .getAutoHighestQualitySync(context)
-                        val effectiveVip = com.android.purebilibili.data.repository.VideoRepository
-                            .refreshVipStatusForPreferredQualityIfNeeded(
-                                isLoggedIn = isLoggedIn,
-                                cachedIsVip = com.android.purebilibili.data.repository.VideoRepository.isPlaybackVip(),
-                                storedQuality = storedQuality,
-                                autoHighestEnabled = autoHighestEnabled
-                            )
-                        com.android.purebilibili.core.util.resolvePlaybackDefaultQualityId(
-                            storedQuality = storedQuality,
-                            autoHighestEnabled = autoHighestEnabled,
-                            isLoggedIn = isLoggedIn,
-                            isVip = effectiveVip
-                        )
-                    } ?: 64
-                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
-
-                    // 预加载 PlayUrl（会自动缓存到 PlayUrlCache）
-                    com.android.purebilibili.data.repository.VideoRepository.getPlayUrlData(
-                        video.bvid, 
-                        viewInfo.cid, 
-                        defaultQuality
+                    com.android.purebilibili.data.repository.VideoRepository.getVideoDetails(
+                        bvid = video.bvid,
+                        targetQuality = defaultQuality
                     )
                     Logger.d("PlayerVM", "🚀 Preloaded PlayUrl: ${video.bvid}")
                 } catch (e: CancellationException) {
@@ -8926,6 +9172,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             )
                         }
                         onPageIdentityCommitted?.invoke(targetBvid, page.cid)
+                        val matchedPlaylistIndex = PlaylistManager.playlist.value.indexOfFirst { item ->
+                            item.bvid == targetBvid && item.cid == page.cid
+                        }
+                        if (matchedPlaylistIndex >= 0 && PlaylistManager.currentIndex.value != matchedPlaylistIndex) {
+                            PlaylistManager.playAt(matchedPlaylistIndex)
+                        }
                         exoPlayer?.let { PlayerHistorySessions.forPlayer(it).bindMedia(targetBvid, page.cid) }
                         playResolvedPlayback(
                             videoUrl = cdnSelection.playUrl,
@@ -8986,6 +9238,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
             }
         }
+        keepServiceForPlaybackContinuation(pageSwitchJob)
     }
 
     private fun maybeAnnounceRestoredPlaybackPosition() {
@@ -10494,7 +10747,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val context = appContext ?: return
         // 蜂窝网络下不做后台整段预取：跳看的视频每跳一次就会预取一批新分段，
         // 是「流量机制太激进」反馈的主要来源。正常播放的随播缓存不受影响。
-        if (!NetworkUtils.isWifi(context)) return
+        if (!com.android.purebilibili.core.store.DataSaverState.get(context).isOnWifi) return
         val candidates = current.allVideoUrls.ifEmpty { listOf(current.playUrl) }
             .filter { it.isNotBlank() }
         if (candidates.isEmpty()) return

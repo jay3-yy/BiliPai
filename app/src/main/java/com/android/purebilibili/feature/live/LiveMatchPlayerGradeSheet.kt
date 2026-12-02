@@ -101,7 +101,7 @@ internal fun LiveMatchPlayerGradeSheet(
                         AppTextButton(enabled = !comments.loading, onClick = { onLoadComments(comments.mode, false) }) { AppText("刷新") }
                     }
                 }
-                items(comments.items, key = { it.rpid }) { reply ->
+                items(comments.items, key = { it.rpid }, contentType = { "match_comment" }) { reply ->
                     AppCard(modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             AppText(reply.member.uname, fontWeight = FontWeight.SemiBold)

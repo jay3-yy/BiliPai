@@ -225,6 +225,43 @@ internal fun resolveShowRelatedInIntro(mode: LargeScreenVideoLayoutMode): Boolea
     return mode == LargeScreenVideoLayoutMode.AlmostSquare
 }
 
+/** 左侧播放器下方有独立简介栏时（横屏分栏 / 三栏），直接展示简介预览与标签，避免左下角大面积留白。 */
+internal fun resolveShowSupportingInfoInIntro(mode: LargeScreenVideoLayoutMode): Boolean {
+    return mode == LargeScreenVideoLayoutMode.VerticalThreePane ||
+        mode == LargeScreenVideoLayoutMode.Landscape
+}
+
+internal enum class LargeScreenIntroSecondaryStream {
+    None,
+    HotComments,
+    RelatedPreview,
+}
+
+/**
+ * 双栏拆分下左栏底部与右栏默认 Tab 形成互补：
+ * 右栏默认「相关推荐」时左栏展示热门评论精选；右栏默认「评论」时左栏展示推荐预览；
+ * 三栏/近似方形（简介自带推荐）保持 None，避免两栏同时重复同一列表。
+ */
+internal fun resolveLargeScreenIntroSecondaryStream(
+    showSupportingInfo: Boolean,
+    showRelatedInIntro: Boolean,
+    useThreePaneLayout: Boolean,
+    relatedTabFirstInSecondary: Boolean,
+    detailRelatedVisible: Boolean,
+): LargeScreenIntroSecondaryStream {
+    if (!showSupportingInfo || useThreePaneLayout || showRelatedInIntro) {
+        return LargeScreenIntroSecondaryStream.None
+    }
+    if (relatedTabFirstInSecondary) {
+        return LargeScreenIntroSecondaryStream.HotComments
+    }
+    return if (detailRelatedVisible) {
+        LargeScreenIntroSecondaryStream.RelatedPreview
+    } else {
+        LargeScreenIntroSecondaryStream.None
+    }
+}
+
 internal fun resolveLargeScreenTheaterAvailable(
     windowWidthDp: Float,
     windowHeightDp: Float,

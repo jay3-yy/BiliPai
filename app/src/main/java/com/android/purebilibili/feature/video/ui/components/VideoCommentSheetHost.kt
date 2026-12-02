@@ -1203,13 +1203,15 @@ internal fun VideoCommentMainList(
                         key = { it.rpid },
                         contentType = { resolveReplyItemContentType(it) }
                     ) { reply ->
-                        val menuBindings = resolveReplyMenuBindings(
-                            item = reply,
-                            currentMid = state.currentMid,
-                            upMid = state.upMid,
-                            pinnedReplyIds = state.pinnedReplyIds,
-                            callbacks = menuCallbacks,
-                        )
+                        val menuBindings = remember(reply, state.currentMid, state.upMid, state.pinnedReplyIds, menuCallbacks) {
+                            resolveReplyMenuBindings(
+                                item = reply,
+                                currentMid = state.currentMid,
+                                upMid = state.upMid,
+                                pinnedReplyIds = state.pinnedReplyIds,
+                                callbacks = menuCallbacks,
+                            )
+                        }
                         ReplyItemView(
                             modifier = videoCommentItemModifier(),
                             avatarListState = listState.takeIf { avatarPushEnabled },

@@ -280,6 +280,50 @@ class PlayInOrderNextPolicyTest {
         }
     }
 
+    @Test
+    fun `space queue prioritizes parts and season before space uploads`() = runTest(dispatcher) {
+        withViewModel { owner, setBehavior, setInfo ->
+            val seasonVideo = collectionInfo("BV-A", 10L, hasParts = true)
+            PlaylistManager.setExternalPlaylist(queue, startIndex = 0, source = ExternalPlaylistSource.SPACE)
+            continuingBehaviors.forEach { behavior ->
+                setBehavior(behavior)
+                setInfo(seasonVideo)
+                val nextPart = owner.resolveNextWatchSuggestion()
+                assertEquals("BV-A", nextPart?.bvid)
+                assertEquals(11L, nextPart?.cid)
+                assertEquals(1, nextPart?.pageIndex)
+
+                setInfo(seasonVideo.copy(cid = 11L))
+                val nextSeason = owner.resolveNextWatchSuggestion()
+                assertEquals("BV-C", nextSeason?.bvid)
+                assertEquals(30L, nextSeason?.cid)
+                assertNull(nextSeason?.pageIndex)
+            }
+
+            val standalone = ViewInfo(
+                bvid = "BV-A",
+                cid = 10L,
+                pages = listOf(Page(cid = 10L), Page(cid = 11L))
+            )
+            setBehavior(PlaybackCompletionBehavior.PLAY_IN_ORDER)
+            setInfo(standalone.copy(cid = 11L))
+            val nextSpaceVideo = owner.resolveNextWatchSuggestion()
+            assertEquals("BV-B", nextSpaceVideo?.bvid)
+            assertEquals(1, nextSpaceVideo?.playlistIndex)
+
+            every { SettingsManager.getSpaceCollectionContinueToUploadsSync(any()) } returns true
+            val seasonEnd = ViewInfo(
+                bvid = "BV-C",
+                cid = 30L,
+                ugc_season = seasonVideo.ugc_season
+            )
+            setInfo(seasonEnd)
+            val continueSpaceFromSeasonEnd = owner.resolveNextWatchSuggestion()
+            assertEquals("BV-B", continueSpaceFromSeasonEnd?.bvid)
+            assertEquals(1, continueSpaceFromSeasonEnd?.playlistIndex)
+        }
+    }
+
     private fun withViewModel(
         block: (VideoPlaybackViewModel, (PlaybackCompletionBehavior) -> Unit, (ViewInfo) -> Unit) -> Unit
     ) {
@@ -320,8 +364,7 @@ class PlayInOrderNextPolicyTest {
     )
     private val externalSources = listOf(
         ExternalPlaylistSource.WATCH_LATER,
-        ExternalPlaylistSource.FAVORITE,
-        ExternalPlaylistSource.SPACE
+        ExternalPlaylistSource.FAVORITE
     )
     private val continuingBehaviors = listOf(
         PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC,

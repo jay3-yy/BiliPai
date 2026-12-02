@@ -19,7 +19,20 @@ internal data class PreviewReplyReaction(val action: Int, val likeCount: Int)
 internal class ReplyPreviewReactionViewModel : ViewModel() {
     private data class Key(val account: AccountSessionIdentity, val oid: Long, val type: Int, val rpid: Long)
     private val reactions = mutableStateMapOf<Key, PreviewReplyReaction>()
+    private val reactionOrder = ArrayDeque<Key>()
     private val pending = mutableSetOf<Key>()
+
+    private fun recordReaction(key: Key, value: PreviewReplyReaction) {
+        reactions[key] = value
+        reactionOrder.remove(key)
+        reactionOrder.addLast(key)
+        while (reactions.size > MAX_CACHED_REACTIONS && reactionOrder.isNotEmpty()) {
+            val evicted = reactionOrder.removeFirst()
+            if (evicted != key && evicted !in pending) {
+                reactions.remove(evicted)
+            }
+        }
+    }
 
     fun reaction(item: ReplyItem, account: AccountSessionIdentity): PreviewReplyReaction? =
         reactions[Key(account, item.oid, item.replyType, item.rpid)]
@@ -32,7 +45,7 @@ internal class ReplyPreviewReactionViewModel : ViewModel() {
         val target = if (like) 1 else 2
         val action = if (before.action == target) 0 else target
         val count = before.likeCount + (if (action == 1) 1 else 0) - (if (before.action == 1) 1 else 0)
-        reactions[key] = PreviewReplyReaction(action, count)
+        recordReaction(key, PreviewReplyReaction(action, count))
         viewModelScope.launch {
             try {
                 val result = if (like) {
@@ -41,15 +54,19 @@ internal class ReplyPreviewReactionViewModel : ViewModel() {
                     CommentRepository.hateCommentForSubject(item.oid, item.replyType, item.rpid, action == 2)
                 }
                 result.onFailure { error ->
-                    reactions[key] = before
+                    recordReaction(key, before)
                     if (TokenManager.accountIdentity.value == account) onError(error.message ?: "操作失败，请重试")
                 }
             } catch (cancelled: CancellationException) {
-                reactions[key] = before
+                recordReaction(key, before)
                 throw cancelled
             } finally {
                 pending.remove(key)
             }
         }
+    }
+
+    private companion object {
+        const val MAX_CACHED_REACTIONS = 512
     }
 }

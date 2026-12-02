@@ -386,7 +386,11 @@ fun BangumiReviewScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
-                            else -> items(items, key = { it.review_id.takeIf { id -> id > 0L } ?: it.article_id }) { item ->
+                            else -> items(
+                                items,
+                                key = { it.review_id.takeIf { id -> id > 0L } ?: it.article_id },
+                                contentType = { "bangumi_review" },
+                            ) { item ->
                                 BangumiReviewCard(
                                     item = item,
                                     reviewType = reviewType,

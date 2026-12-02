@@ -371,6 +371,16 @@ fun UpPreviewSheet(
                     .asPaddingValues()
                     .calculateBottomPadding()
                 val alignVideos = !com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
+                val videoKeys = remember(videos) {
+                    videos.mapIndexed { index, item ->
+                        resolveIndexedVideoLazyKey(namespace = "up_preview_video", index = index, bvid = item.bvid)
+                    }
+                }
+                val alignedRows = remember(alignVideos, videos.size) {
+                    if (alignVideos) {
+                        com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, 2)
+                    } else emptyList()
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     state = gridState,
@@ -445,9 +455,6 @@ fun UpPreviewSheet(
                             }
                         }
                         else -> {
-                            val videoKeys = videos.mapIndexed { index, item ->
-                                resolveIndexedVideoLazyKey(namespace = "up_preview_video", index = index, bvid = item.bvid)
-                            }
                             val renderVideo: @Composable (Int, Modifier) -> Unit = { index, cardModifier ->
                                 val video = videos[index]
                                 UpPreviewVideoCard(
@@ -462,10 +469,10 @@ fun UpPreviewSheet(
                                 )
                             }
                             if (!alignVideos) {
-                                itemsIndexed(videos, key = { index, _ -> videoKeys[index] }) { index, _ -> renderVideo(index, Modifier) }
+                                itemsIndexed(videos, key = { index, _ -> videoKeys[index] }, contentType = { _, _ -> "up_preview_video" }) { index, _ -> renderVideo(index, Modifier) }
                             } else {
-                                com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, 2).forEach { row ->
-                                    item(key = "up_preview_row_${videoKeys[row.first]}", span = { GridItemSpan(maxLineSpan) }) {
+                                alignedRows.forEach { row ->
+                                    item(key = "up_preview_row_${videoKeys[row.first]}", contentType = "up_preview_row", span = { GridItemSpan(maxLineSpan) }) {
                                         com.android.purebilibili.feature.home.HomeAlignedVideoRow(
                                             indices = row,
                                             itemKeys = videoKeys,

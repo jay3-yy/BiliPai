@@ -115,7 +115,7 @@ internal fun shouldUseFloatingLiquidBottomInputBar(
 internal fun rememberVideoCommentBarGlassEnabled(): Boolean {
     val context = LocalContext.current
     val homeSettings by remember(context) { SettingsManager.getHomeSettings(context) }
-        .collectAsStateWithLifecycle(initialValue = HomeSettings())
+        .collectAsStateWithLifecycle(initialValue = remember { SettingsManager.getInitialHomeSettings() })
     return shouldUseFloatingLiquidBottomInputBar(homeSettings.commentBarGlassEnabled)
 }
 
@@ -220,7 +220,7 @@ internal fun BottomInputBar(
     val context = LocalContext.current
     val appNavigationSettings by SettingsManager
         .getAppNavigationSettings(context)
-        .collectAsStateWithLifecycle(initialValue = AppNavigationSettings())
+        .collectAsStateWithLifecycle(initialValue = remember { SettingsManager.getInitialAppNavigationSettings() })
     val autoHideOnScroll = appNavigationSettings.bottomBarVisibilityMode ==
         SettingsManager.BottomBarVisibilityMode.SCROLL_HIDE
     val isVisible = rememberCommentBarScrollVisible(autoHideOnScroll, scrollPositionProvider = scrollPositionProvider)

@@ -309,8 +309,12 @@ internal fun isWindowBoundsSmallerThanMaximum(
     if (currentWidth <= 0 || currentHeight <= 0 || maximumWidth <= 0 || maximumHeight <= 0) {
         return false
     }
-    return currentWidth + tolerancePx < maximumWidth ||
-        currentHeight + tolerancePx < maximumHeight
+    // 仅桌面任务栏/状态栏/显示区兼容内缩（<= 6%）不视为自由小窗，防止平板被误判而放弃横屏全屏。
+    val widthSignificantlySmaller =
+        currentWidth + tolerancePx < maximumWidth && currentWidth * 100L < maximumWidth * 94L
+    val heightSignificantlySmaller =
+        currentHeight + tolerancePx < maximumHeight && currentHeight * 100L < maximumHeight * 94L
+    return widthSignificantlySmaller || heightSignificantlySmaller
 }
 
 internal fun shouldInferFloatingWindowFromBounds(

@@ -90,7 +90,8 @@ fun LiveSuperChatSection(
     ) {
         items(
             items = items,
-            key = { "${it.superChatId}_${it.uid}_${it.text}_${it.superChatPrice}" }
+            key = { "${it.superChatId}_${it.uid}_${it.text}_${it.superChatPrice}" },
+            contentType = { "super_chat" },
         ) { item ->
             LiveSuperChatCard(
                 item = item,
@@ -102,7 +103,7 @@ fun LiveSuperChatSection(
             )
         }
         if (items.isEmpty()) {
-            item(key = "empty") {
+            item(key = "empty", contentType = "super_chat_empty") {
                 AppText(
                     text = "暂无醒目留言",
                     color = Color.White.copy(alpha = 0.6f),

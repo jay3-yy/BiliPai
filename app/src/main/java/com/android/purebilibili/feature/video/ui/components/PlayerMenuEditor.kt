@@ -221,7 +221,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                     }
                 }
             }
-            itemsIndexed(order, key = { _, entry -> entry.id }) { index, entry ->
+            itemsIndexed(order, key = { _, entry -> entry.id }, contentType = { _, _ -> "player_menu_entry" }) { index, entry ->
                 val dragging = draggedEntry == entry
                 val title = entry.title
                 val placement = bottomPlacements[entry.id]

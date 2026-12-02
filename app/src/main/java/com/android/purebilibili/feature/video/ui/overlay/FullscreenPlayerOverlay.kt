@@ -1219,6 +1219,9 @@ private fun FullscreenPlayerOverlayContent(
             val useTextureSurface = com.android.purebilibili.feature.video.ui.components.rememberCompatibleVideoTextureSurface(
                 exoPlayer, miniPlayerManager.cachedUiState?.currentQuality ?: 0,
             )
+            com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(
+                active = !useTextureSurface,
+            )
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center

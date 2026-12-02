@@ -246,7 +246,7 @@ private fun LiveMatchContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(state.contests, key = { it.id }) { contest ->
+                    items(state.contests, key = { it.id }, contentType = { "match_card" }) { contest ->
                         LiveMatchCard(
                             contest = contest,
                             modifier = Modifier.fillMaxWidth(),

@@ -608,7 +608,7 @@ private fun TabletBangumiDetailContent(
             ) {
                  // Header: Episodes Title
                  if (allEpisodes.isNotEmpty()) {
-                     item(span = { GridItemSpan(maxLineSpan) }) {
+                     item(key = "episode_header", contentType = "episode_header", span = { GridItemSpan(maxLineSpan) }) {
                          Row(
                             modifier = Modifier.fillMaxWidth().padding(bottom=8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -634,7 +634,7 @@ private fun TabletBangumiDetailContent(
                      }
 
                      if (episodePageCount > 1) {
-                         item(span = { GridItemSpan(maxLineSpan) }) {
+                         item(key = "episode_pages", contentType = "episode_pages", span = { GridItemSpan(maxLineSpan) }) {
                              LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                  items(episodePageCount, key = { it }) { page ->
                                      val selected = page == selectedEpisodePage
@@ -660,7 +660,7 @@ private fun TabletBangumiDetailContent(
                          }
                      }
 
-                     items(displayedEpisodes, key = { it.id }) { episode ->
+                     items(displayedEpisodes, key = { "episode_${it.id}" }, contentType = { "episode_chip" }) { episode ->
                          EpisodeChip(
                              seasonId = detail.seasonId,
                              episode = episode,
@@ -674,7 +674,8 @@ private fun TabletBangumiDetailContent(
                  detail.section.orEmpty()
                      .filter { !it.episodes.isNullOrEmpty() }
                      .forEachIndexed { index, section ->
-                         item(span = { GridItemSpan(maxLineSpan) }) {
+                         val sectionKey = section.id.takeIf { it > 0L }?.toString() ?: "position_$index"
+                         item(key = "section_header_$sectionKey", contentType = "section_header", span = { GridItemSpan(maxLineSpan) }) {
                              AppText(
                                  text = resolveBangumiSectionTitle(section, index),
                                  modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
@@ -683,7 +684,7 @@ private fun TabletBangumiDetailContent(
                              )
                          }
 
-                         items(section.episodes.orEmpty(), key = { it.id }) { episode ->
+                         items(section.episodes.orEmpty(), key = { "section_${sectionKey}_episode_${it.id}" }, contentType = { "episode_chip" }) { episode ->
                              EpisodeChip(
                                  seasonId = detail.seasonId,
                                  episode = episode,
@@ -696,7 +697,7 @@ private fun TabletBangumiDetailContent(
 
                  // Related Seasons
                  if (!detail.seasons.isNullOrEmpty() && detail.seasons.orEmpty().size > 1) {
-                     item(span = { GridItemSpan(maxLineSpan) }) {
+                     item(key = "related_seasons_header", contentType = "section_header", span = { GridItemSpan(maxLineSpan) }) {
                          AppText(
                             text = "相关季度",
                             modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
@@ -705,7 +706,7 @@ private fun TabletBangumiDetailContent(
                         )
                      }
 
-                     items(detail.seasons.orEmpty(), key = { it.seasonId }) { season ->
+                     items(detail.seasons.orEmpty(), key = { "related_season_${it.seasonId}" }, contentType = { "related_season" }) { season ->
                          val isCurrentSeason = season.seasonId == detail.seasonId
                          AppSurface(
                             onClick = { if (!isCurrentSeason) onSeasonClick(season.seasonId) },
@@ -1275,7 +1276,7 @@ private fun MobileBangumiDetailContent(
 
                 //  分页选择器（超过50集时显示）
                 if (detail.episodes.orEmpty().size > 50) {
-                    item {
+                    item(key = "episode_preview_pages", contentType = "episode_pages") {
                         val pageHaptic = rememberHapticFeedback(AppHapticScene.MENUS)
                         val episodesPerPage = 50
                         val allEpisodes = detail.episodes.orEmpty()
@@ -1326,7 +1327,7 @@ private fun MobileBangumiDetailContent(
                 }
 
                 //  剧集预览（只显示前6个，点击展开完整列表）
-                item {
+                item(key = "episode_preview", contentType = "episode_preview") {
                     val previewHaptic = rememberHapticFeedback(AppHapticScene.MENUS)
                     val progressLookup = rememberBangumiEpisodeProgressLookup()
                     val previewEpisodes = if (detail.episodes.orEmpty().size > 50) {
@@ -1396,7 +1397,8 @@ private fun MobileBangumiDetailContent(
             detail.section.orEmpty()
                 .filter { !it.episodes.isNullOrEmpty() }
                 .forEachIndexed { index, section ->
-                    item {
+                    val sectionKey = section.id.takeIf { it > 0L }?.toString() ?: "position_$index"
+                    item(key = "section_preview_$sectionKey", contentType = "section_preview") {
                         BangumiSectionPreview(
                             seasonId = detail.seasonId,
                             title = resolveBangumiSectionTitle(section, index),
@@ -1409,7 +1411,7 @@ private fun MobileBangumiDetailContent(
 
             // 相关季度
             if (!detail.seasons.isNullOrEmpty() && detail.seasons.orEmpty().size > 1) {
-                item {
+                item(key = "related_seasons_header", contentType = "section_header") {
                     AppText(
                         text = "相关季度",
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

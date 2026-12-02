@@ -189,13 +189,30 @@ class BangumiUiPolicyTest {
     }
 
     @Test
-    fun `toggle orientation on tablet or in-window returns null`() {
+    fun `toggle orientation on tablet requests landscape enter and unspecified exit`() {
         assertEquals(
-            null,
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            resolveBangumiToggleOrientationTarget(
+                isFullscreen = false,
+                isTablet = true,
+                usesInWindowFullscreen = false,
+            )
+        )
+        assertEquals(
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
             resolveBangumiToggleOrientationTarget(
                 isFullscreen = true,
                 isTablet = true,
                 usesInWindowFullscreen = false,
+            )
+        )
+        assertEquals(
+            null,
+            resolveBangumiToggleOrientationTarget(
+                isFullscreen = false,
+                isTablet = true,
+                usesInWindowFullscreen = false,
+                isInMultiWindowMode = true,
             )
         )
         assertEquals(

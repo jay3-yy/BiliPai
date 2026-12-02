@@ -2922,6 +2922,7 @@ fun RichCommentText(
                 val url = emoteMap[key].orEmpty()
                 val emoteRequest = ImageRequest.Builder(context)
                     .data(url)
+                    .size(128, 128)
                     .crossfade(true)
                     .build()
                 put(
@@ -2942,6 +2943,7 @@ fun RichCommentText(
                 val prefixIcon = richUrl.prefixIcon.takeIf { it.isNotBlank() } ?: return@forEach
                 val prefixIconRequest = ImageRequest.Builder(context)
                     .data(FormatUtils.fixImageUrl(prefixIcon))
+                    .size(96, 96)
                     .crossfade(true)
                     .build()
                 put(

@@ -442,7 +442,8 @@ fun CommentSearchSheet(
                     ) {
                         items(
                             items = filteredResults,
-                            key = { "${it.reply.rpid}_${it.isSubReply}" }
+                            key = { "${it.reply.rpid}_${it.isSubReply}" },
+                            contentType = { it.isSubReply },
                         ) { entry ->
                             // Keep full item geometry during entry so LazyColumn does not
                             // compose an entire result set as zero-height animation items.
@@ -734,12 +735,16 @@ private fun CommentSearchResultRow(
 private fun CommentSearchAvatar(item: ReplyItem, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val face = item.member.avatar
+    val avatarRequest = remember(context, face) {
+        ImageRequest.Builder(context)
+            .data(FormatUtils.fixImageUrl(face))
+            .size(144, 144)
+            .crossfade(true)
+            .build()
+    }
     Box(modifier = modifier) {
         AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(FormatUtils.fixImageUrl(face))
-                .crossfade(true)
-                .build(),
+            model = avatarRequest,
             contentDescription = item.member.uname,
             modifier = Modifier
                 .fillMaxSize()

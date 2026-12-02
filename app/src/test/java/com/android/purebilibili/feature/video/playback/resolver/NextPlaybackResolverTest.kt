@@ -233,4 +233,35 @@ class NextPlaybackResolverTest {
             )
         )
     }
+
+    @Test
+    fun `space playlist yields to collection episodes while curated queues block season`() {
+        assertEquals(
+            AudioNextPlaybackStrategy.PAGE_THEN_SEASON_THEN_RELATED,
+            resolveAudioNextPlaybackStrategy(
+                isExternalPlaylist = true,
+                externalPlaylistSource = ExternalPlaylistSource.SPACE
+            )
+        )
+        assertEquals(
+            PlayInOrderNextSource.PAGE_OR_SEASON,
+            resolvePlayInOrderNextSource(
+                isExternalPlaylist = true,
+                externalPlaylistSource = ExternalPlaylistSource.SPACE,
+                hasNextPage = false,
+                hasNextSeasonEpisode = true,
+                hasNextPlaylistItem = true
+            )
+        )
+        assertEquals(
+            PlayInOrderNextSource.PLAYLIST,
+            resolvePlayInOrderNextSource(
+                isExternalPlaylist = true,
+                externalPlaylistSource = ExternalPlaylistSource.FAVORITE,
+                hasNextPage = false,
+                hasNextSeasonEpisode = true,
+                hasNextPlaylistItem = true
+            )
+        )
+    }
 }

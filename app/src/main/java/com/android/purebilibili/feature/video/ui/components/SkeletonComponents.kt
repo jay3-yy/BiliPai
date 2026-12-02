@@ -148,7 +148,11 @@ internal fun VideoDetailSecondaryPaneSkeleton(
                     VideoDetailTitleInfoSkeleton()
                     VideoDetailActionButtonsSkeleton()
                 }
-            } else items(if (showComments) 6 else RELATED_VIDEO_SKELETON_ROW_COUNT) {
+            } else items(
+                count = if (showComments) 6 else RELATED_VIDEO_SKELETON_ROW_COUNT,
+                key = { index -> if (showComments) "comment_skeleton_$index" else "related_skeleton_$index" },
+                contentType = { if (showComments) "comment_skeleton" else "related_skeleton" },
+            ) {
                 if (showComments) {
                     com.android.purebilibili.core.ui.skeleton.CommentListItemSkeleton()
                 } else {

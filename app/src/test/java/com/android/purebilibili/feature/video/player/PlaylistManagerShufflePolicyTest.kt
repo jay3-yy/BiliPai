@@ -225,6 +225,17 @@ class PlaylistManagerShufflePolicyTest {
         )
     }
 
+    @Test
+    fun `adoptCurrentPlayback matches exact part cid in multi-part playlist`() {
+        val parts = listOf(11L, 22L, 33L).map { cid -> playlistItem("BV1").copy(cid = cid) }
+        PlaylistManager.setPlaylist(parts, startIndex = 0)
+
+        PlaylistManager.adoptCurrentPlayback(playlistItem("BV1").copy(cid = 22L, title = "P2"))
+
+        assertEquals(1, PlaylistManager.currentIndex.value)
+        assertEquals(listOf(11L, 22L, 33L), PlaylistManager.playlist.value.map { it.cid })
+    }
+
     private fun playlistItem(bvid: String) = PlaylistItem(
         bvid = bvid,
         title = bvid,

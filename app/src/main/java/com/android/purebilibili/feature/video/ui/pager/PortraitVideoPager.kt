@@ -193,6 +193,7 @@ import com.android.purebilibili.data.model.response.Stat
 import com.android.purebilibili.data.model.response.UgcSeason
 import com.android.purebilibili.data.model.response.ViewInfo
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
+import com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackSessions
 import com.android.purebilibili.feature.video.player.PlaylistManager
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
 import com.android.purebilibili.feature.video.danmaku.configureAsPassiveDanmakuOverlay
@@ -249,6 +250,7 @@ import com.android.purebilibili.feature.video.viewmodel.resolvePlaybackCompletio
 import com.android.purebilibili.feature.video.viewmodel.resolvePlaybackEndAction
 import com.android.purebilibili.danmaku.engine.DanmakuRenderView
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -932,6 +934,7 @@ fun PortraitVideoPager(
         }
     }
 
+    val playbackManager = remember(context) { MiniPlayerManager.getInstance(context) }
     if (!useSharedPlayer) {
         DisposableEffect(exoPlayer) {
             onDispose {
@@ -1016,7 +1019,8 @@ fun PortraitVideoPager(
             )
         )
     }
-    var lastAutoAdvancedBvid by remember { mutableStateOf<String?>(null) }
+    var lastAutoAdvancedGeneration by remember(exoPlayer) { mutableIntStateOf(-1) }
+    var pendingAutoAdvanceSlot by remember(exoPlayer) { mutableStateOf<Long?>(null) }
     var portraitOverlayVisible by rememberSaveable(initialInfo.bvid) { mutableStateOf(true) }
     var portraitCleanScreen by rememberSaveable(initialInfo.bvid) { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1036,9 +1040,37 @@ fun PortraitVideoPager(
         isLifecycleResumed = canPlayInVisibleWindow,
         continueInBackgroundAudio = continueInBackgroundAudio
     )
+    fun publishPortraitPlaybackMetadata(info: ViewInfo, cid: Long, cover: String) {
+        playbackManager.updatePagePlaybackMetadata(
+            expectedPlayer = exoPlayer,
+            bvid = info.bvid,
+            cid = cid,
+            aid = info.aid,
+            title = info.title,
+            owner = info.owner.name,
+            coverUrl = cover,
+        )
+    }
+
+    if (!useSharedPlayer && isActive) {
+        DisposableEffect(exoPlayer, playbackManager) {
+            playbackManager.beginPageOwnedPlayback(exoPlayer, useManagedQueue = false)
+            lastLoadedCollectionInfo?.takeIf {
+                it.bvid == currentPlayingBvid &&
+                    exoPlayer.currentMediaItem?.mediaId == resolvePortraitMediaId(it.bvid, currentPlayingCid)
+            }?.let { publishPortraitPlaybackMetadata(it, currentPlayingCid, it.pic) }
+            onDispose { playbackManager.endPageOwnedPlayback(exoPlayer) }
+        }
+    }
+
     val latestCurrentPlayingBvid by rememberUpdatedState(currentPlayingBvid)
     val latestCurrentPlayingCid by rememberUpdatedState(currentPlayingCid)
-    val latestPortraitPlaybackAllowed by rememberUpdatedState(isPortraitPlaybackAllowed)
+    val latestPortraitPageActive by rememberUpdatedState(isActive)
+    fun canPlayPortraitNow(): Boolean = shouldAllowPortraitPlayback(
+        isCurrentStoryTab = latestPortraitPageActive,
+        isLifecycleResumed = canPlayInVisibleWindow,
+        continueInBackgroundAudio = continueInBackgroundAudio && playbackManager.player === exoPlayer,
+    )
 
     fun capturePortraitInactivitySnapshot() {
         if (inactivitySnapshot != null) return
@@ -1053,17 +1085,12 @@ fun PortraitVideoPager(
         } else requestedPlaybackSnapshot?.takeIf { it.bvid == bvid }
     }
 
-    // 独立竖屏播放器在切到后台继续听音频或纯音频模式时关闭视频轨道硬解，回前台可见窗口或系统画中画时保持视频输出
-    val disablePortraitVideoTrack = if (useSharedPlayer) {
-        portraitAudioOnly
-    } else {
-        portraitAudioOnly || (!canPlayInVisibleWindow && continueInBackgroundAudio && !isInPipMode)
-    }
-    DisposableEffect(exoPlayer, disablePortraitVideoTrack) {
+    // 后台视频轨道与闲置释放由 MiniPlayerManager 统一处理。
+    DisposableEffect(exoPlayer, portraitAudioOnly) {
         val videoTrackType = androidx.media3.common.C.TRACK_TYPE_VIDEO
         val wasDisabled = exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(videoTrackType)
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(videoTrackType, disablePortraitVideoTrack)
+            .setTrackTypeDisabled(videoTrackType, portraitAudioOnly)
             .build()
         onDispose {
             exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
@@ -1071,17 +1098,8 @@ fun PortraitVideoPager(
                 .build()
         }
     }
-    // 独立竖屏播放器在后台暂停超过 15 秒后释放解码器与缓冲，回到可见窗口时由 inactivitySnapshot 恢复准备与进度
-    LaunchedEffect(exoPlayer, useSharedPlayer, isPortraitPlaybackAllowed, canPlayInVisibleWindow) {
-        if (useSharedPlayer || isPortraitPlaybackAllowed || canPlayInVisibleWindow) return@LaunchedEffect
-        kotlinx.coroutines.delay(15_000L)
-        if (!isPortraitPlaybackAllowed && !canPlayInVisibleWindow) {
-            capturePortraitInactivitySnapshot()
-            exoPlayer.stop()
-        }
-    }
 
-    DisposableEffect(lifecycleOwner, activity) {
+    DisposableEffect(lifecycleOwner, activity, exoPlayer, playbackManager) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
@@ -1100,8 +1118,8 @@ fun PortraitVideoPager(
                     if (event == Lifecycle.Event.ON_PAUSE &&
                         activity.isInMultiWindowPlaybackMode()
                     ) return@LifecycleEventObserver
-                    val canContinue =
-                        MiniPlayerManager.getInstance(context).shouldContinueBackgroundAudio()
+                    val canContinue = playbackManager.player === exoPlayer &&
+                        playbackManager.shouldContinueBackgroundAudio()
                     continueInBackgroundAudio = canContinue
                     canPlayInVisibleWindow = false
                     if (!canContinue) {
@@ -1141,8 +1159,9 @@ fun PortraitVideoPager(
         val listenerGeneration = activeLoadGeneration
         val autoPlayListener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (listenerGeneration != activeLoadGeneration || !isPortraitPlaybackAllowed ||
-                    reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
+                if (!canPlayPortraitNow() ||
+                    (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST &&
+                        reason != Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)
                 ) return
                 val snapshot = requestedPlaybackSnapshot ?: return
                 if (snapshot.bvid != currentPlayingBvid) return
@@ -1223,52 +1242,50 @@ fun PortraitVideoPager(
         }
     }
 
-    val jumpToPortraitPageForVideo = remember(pageItems, pagerState, scope) {
-        jump@{ targetBvid: String, targetCid: Long, collectionContext: UgcSeason? ->
-            val normalizedBvid = targetBvid.trim()
-            if (normalizedBvid.isEmpty()) return@jump
-            val targetIndex = resolvePortraitCollectionPageIndex(
-                pageItems = pageItems,
-                targetBvid = normalizedBvid,
-                targetCid = targetCid
-            )
-            if (targetIndex >= 0) {
-                pageItems[targetIndex] = buildPortraitCollectionPageItem(
-                    existing = pageItems[targetIndex],
-                    targetBvid = normalizedBvid,
-                    targetCid = targetCid,
-                    collectionContext = collectionContext,
-                )
-                scope.launch {
-                    pagerState.animateScrollToPage(targetIndex)
-                }
-                return@jump
-            }
-            // Not yet in the pager list: insert as a dedicated page after current, then jump.
-            val insertAt = (pagerState.currentPage + 1).coerceIn(0, pageItems.size)
-            val inserted = buildPortraitCollectionPageItem(
-                existing = null,
+    fun resolvePortraitTargetPage(
+        targetBvid: String,
+        targetCid: Long,
+        collectionContext: UgcSeason?,
+        sourcePage: Int,
+    ): Int? {
+        val normalizedBvid = targetBvid.trim()
+        if (normalizedBvid.isEmpty()) return null
+        val targetIndex = resolvePortraitCollectionPageIndex(
+            pageItems = pageItems,
+            targetBvid = normalizedBvid,
+            targetCid = targetCid,
+        )
+        if (targetIndex >= 0) {
+            pageItems[targetIndex] = buildPortraitCollectionPageItem(
+                existing = pageItems[targetIndex],
                 targetBvid = normalizedBvid,
                 targetCid = targetCid,
                 collectionContext = collectionContext,
             )
-            val itemIdentity = resolvePortraitPagePlaybackIdentity(inserted) ?: return@jump
-            val key = portraitCollectionIdentityKey(itemIdentity.bvid, itemIdentity.cid)
-            val exists = pageItems.any { candidate ->
-                val identity = resolvePortraitPagePlaybackIdentity(candidate) ?: return@any false
-                portraitCollectionIdentityKey(identity.bvid, identity.cid) == key
-            }
-            if (!exists && itemIdentity.bvid.isNotBlank()) {
-                com.android.purebilibili.core.util.Logger.d(
-                    "PortraitVideoPager",
-                    "Insert missing portrait page for requested video: $normalizedBvid"
-                )
-                insertPortraitPageItems(insertAt, listOf(inserted))
-                scope.launch {
-                    pagerState.animateScrollToPage(insertAt)
-                }
-            }
+            return targetIndex
         }
+        val inserted = buildPortraitCollectionPageItem(
+            existing = null,
+            targetBvid = normalizedBvid,
+            targetCid = targetCid,
+            collectionContext = collectionContext,
+        )
+        val identity = resolvePortraitPagePlaybackIdentity(inserted) ?: return null
+        val key = portraitCollectionIdentityKey(identity.bvid, identity.cid)
+        val existingIndex = pageItems.indexOfFirst { candidate ->
+            val current = resolvePortraitPagePlaybackIdentity(candidate) ?: return@indexOfFirst false
+            portraitCollectionIdentityKey(current.bvid, current.cid) == key
+        }
+        if (existingIndex >= 0) return existingIndex
+        val insertAt = (sourcePage + 1).coerceIn(0, pageItems.size)
+        insertPortraitPageItems(insertAt, listOf(inserted))
+        return insertAt
+    }
+
+    fun jumpToPortraitPageForVideo(targetBvid: String, targetCid: Long, collectionContext: UgcSeason?) {
+        val targetPage = resolvePortraitTargetPage(targetBvid, targetCid, collectionContext, pagerState.currentPage)
+            ?: return
+        scope.launch { pagerState.animateScrollToPage(targetPage) }
     }
 
     fun hasActiveExternalPlaylist(): Boolean =
@@ -1291,86 +1308,6 @@ fun PortraitVideoPager(
         // 循环回到播完的剧集时从头开始，否则会恢复到上次记录的片尾。
         pagePlaybackSnapshots.remove(resolvePortraitMediaId(target.bvid, target.cid))
         jumpToPortraitPageForVideo(target.bvid, target.cid, season)
-    }
-
-    DisposableEffect(
-        exoPlayer,
-        pagerState,
-        autoPlayEnabled,
-        externalPlaylistAutoContinueEnabled,
-        playbackCompletionBehavior,
-        isPortraitPlaybackAllowed,
-        jumpToPortraitPageForVideo,
-    ) {
-        val autoAdvanceListener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) handlePlaybackEnd()
-            }
-
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) handlePlaybackEnd()
-            }
-
-            private fun handlePlaybackEnd() {
-                if (!isPortraitPlaybackAllowed) return
-                if (pagerState.isScrollInProgress) {
-                    wifiPreloadQueue.clear(force = true)
-                    return
-                }
-                val currentPage = pagerState.currentPage
-                val currentItem = pageItems.getOrNull(currentPage)
-                val nextItem = pageItems.getOrNull(currentPage + 1)
-                val isExternalPlaylist = hasActiveExternalPlaylist()
-                val seasonInfo = currentSeasonPlaybackInfo(isExternalPlaylist)
-                val seasonTarget = seasonInfo?.let(::resolvePortraitSeasonTarget)
-                val hasNextPage = if (seasonInfo != null) {
-                    seasonTarget?.pageIndex != null
-                } else {
-                    shouldPortraitAutoContinueToNextItem(currentItem, nextItem)
-                }
-                val playbackEndAction = resolvePlaybackEndAction(
-                    behavior = playbackCompletionBehavior,
-                    autoPlayEnabled = autoPlayEnabled,
-                    isExternalPlaylist = isExternalPlaylist,
-                    externalPlaylistAutoContinueEnabled = externalPlaylistAutoContinueEnabled,
-                    hasNextPage = hasNextPage,
-                    hasNextSeasonEpisode = seasonTarget != null && !hasNextPage,
-                )
-                when (playbackEndAction) {
-                    PlaybackEndAction.STOP -> wifiPreloadQueue.clear(force = true)
-                    PlaybackEndAction.REPEAT_CURRENT -> {
-                        exoPlayer.seekTo(0)
-                        exoPlayer.playWhenReady = true
-                        exoPlayer.play()
-                    }
-                    PlaybackEndAction.PLAY_NEXT_IN_PLAYLIST,
-                    PlaybackEndAction.PLAY_NEXT_IN_PLAYLIST_LOOP,
-                    PlaybackEndAction.AUTO_CONTINUE -> {
-                        val playingBvid = currentPlayingBvid ?: return
-                        val advanceKey = "$playingBvid#$currentPlayingCid"
-                        if (lastAutoAdvancedBvid == advanceKey) return
-                        lastAutoAdvancedBvid = advanceKey
-
-                        if (seasonInfo != null) {
-                            seasonTarget?.let { playPortraitSeasonTarget(it, seasonInfo.ugc_season) }
-                            return
-                        }
-                        val nextPage = resolveNextPortraitPageAfterPlaybackEnd(
-                            action = playbackEndAction,
-                            currentPage = currentPage,
-                            lastPage = pageItems.lastIndex,
-                        ) ?: return
-                        scope.launch {
-                            pagerState.animateScrollToPage(nextPage)
-                        }
-                    }
-                }
-            }
-        }
-        exoPlayer.addListener(autoAdvanceListener)
-        onDispose {
-            exoPlayer.removeListener(autoAdvanceListener)
-        }
     }
 
     fun switchPortraitAudioQuality(audioQuality: Int): Boolean {
@@ -1411,6 +1348,7 @@ fun PortraitVideoPager(
         resumePositionMs: Long? = null,
         playWhenReadyOverride: Boolean? = null,
         useMeasuredCdn: Boolean = true,
+        fromPlaybackEnd: Boolean = false,
     ): Boolean {
         val item = pageItems.getOrNull(targetPage) ?: return false
         val playbackIdentity = resolvePortraitPagePlaybackIdentity(item) ?: return false
@@ -1436,7 +1374,7 @@ fun PortraitVideoPager(
         val targetCodec = viewModel.videoCodecPreference.value
         val targetSecondCodec = viewModel.videoSecondCodecPreference.value
 
-        if (!latestPortraitPlaybackAllowed) {
+        if (!canPlayPortraitNow()) {
             pendingAutoPlayGeneration = -1
             isLoading = false
             return false
@@ -1448,8 +1386,12 @@ fun PortraitVideoPager(
             return false
         }
 
-        if (!forceReload && requestedPlaybackMediaId == requestedMediaId && playbackLoadJob?.isActive == true) {
-            return false
+        if (!forceReload && requestedPlaybackMediaId == requestedMediaId) {
+            val loadedMediaId = resolvePortraitMediaId(bvid, currentPlayingCid)
+            if (playbackLoadJob?.isActive == true ||
+                (currentPlayingBvid == bvid && exoPlayer.currentMediaItem?.mediaId == loadedMediaId &&
+                    exoPlayer.playbackState != Player.STATE_IDLE)
+            ) return false
         }
         if (!forceReload && playbackFailure?.snapshot?.let {
                 it.bvid == bvid && (requestedCid <= 0L || it.cid == requestedCid)
@@ -1472,12 +1414,16 @@ fun PortraitVideoPager(
 
         currentPlayingBvid?.takeIf { it.isNotBlank() && exoPlayer.currentMediaItem != null }?.let { playingBvid ->
             val mediaId = resolvePortraitMediaId(playingBvid, currentPlayingCid)
-            pagePlaybackSnapshots[mediaId] = exoPlayer.currentPosition.coerceAtLeast(0L) to exoPlayer.playWhenReady
+            if (fromPlaybackEnd) {
+                pagePlaybackSnapshots.remove(mediaId)
+            } else {
+                pagePlaybackSnapshots[mediaId] = exoPlayer.currentPosition.coerceAtLeast(0L) to exoPlayer.playWhenReady
+            }
             if (pagePlaybackSnapshots.size > 128) {
                 pagePlaybackSnapshots.remove(pagePlaybackSnapshots.keys.first())
             }
         }
-        val targetSnapshot = pagePlaybackSnapshots[requestedMediaId]
+        val targetSnapshot = pagePlaybackSnapshots[requestedMediaId].takeUnless { fromPlaybackEnd }
         val resumePlayback = playWhenReadyOverride ?: if (forceReload) exoPlayer.playWhenReady else targetSnapshot?.second ?: true
         val seekResumeMs = resumePositionMs
             ?.coerceAtLeast(0L)
@@ -1533,7 +1479,12 @@ fun PortraitVideoPager(
         pendingAutoPlayGeneration = if (resumePlayback) requestGeneration else -1
         renderedFirstFrameGeneration = -1
 
-        playbackLoadJob = scope.launch {
+        if (fromPlaybackEnd && preparedPlayback == null) {
+            // Wi-Fi 预加载可能让播放器在上一条片尾暂停，取地址时也要能接收暂停指令。
+            exoPlayer.playWhenReady = resumePlayback
+        }
+        val timerVersion = PlayerBackgroundPlaybackSessions.timerPauseVersion(exoPlayer)
+        val load = scope.launch(Dispatchers.Main.immediate, start = CoroutineStart.LAZY) {
             try {
                 val result = preparedPlayback?.let { Result.success(it.info to it.playData) }
                     ?: VideoRepository.getPortraitPlaybackDetails(
@@ -1708,8 +1659,10 @@ fun PortraitVideoPager(
                         )
 
                         // A pause while the address request was in flight supersedes its original autoplay.
-                        val shouldPlay = latestPortraitPlaybackAllowed &&
+                        val shouldPlay = canPlayPortraitNow() &&
+                            PlayerBackgroundPlaybackSessions.timerPauseVersion(exoPlayer) == timerVersion &&
                             (requestedPlaybackSnapshot?.playWhenReady ?: resumePlayback)
+                        if (!shouldPlay) pendingAutoPlayGeneration = -1
                         exoPlayer.playWhenReady = shouldPlay
                         val reusedPreparedMedia = preparedPlayback?.let {
                             wifiPreloadQueue.playClaimed(it, plannedPositionMs)
@@ -1731,7 +1684,9 @@ fun PortraitVideoPager(
 
                         if (shouldPlay) {
                             exoPlayer.play()
+                            if (fromPlaybackEnd && !canPlayInVisibleWindow) onVideoChange(bvid)
                         }
+                        publishPortraitPlaybackMetadata(info, resolvedCid, info.pic.ifBlank { targetCover })
                     },
                     onFailure = {
                         failPlayback("视频加载失败，请重试")
@@ -1744,7 +1699,106 @@ fun PortraitVideoPager(
                 failPlayback("视频加载失败，请重试")
             }
         }
+        playbackLoadJob = load
+        playbackManager.keepServiceForVideoContinuation(exoPlayer, load, fromPlaybackEnd = fromPlaybackEnd)
+        load.start()
         return true
+    }
+
+    DisposableEffect(
+        exoPlayer, pagerState, autoPlayEnabled, externalPlaylistAutoContinueEnabled,
+        playbackCompletionBehavior, isPortraitPlaybackAllowed, portraitSelectedQuality,
+    ) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED && exoPlayer.playbackState == Player.STATE_ENDED &&
+                    exoPlayer.playWhenReady
+                ) handlePlaybackEnd()
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+                    !exoPlayer.playWhenReady && exoPlayer.playbackState != Player.STATE_IDLE
+                ) handlePlaybackEnd()
+            }
+
+            private fun handlePlaybackEnd() {
+                if (!canPlayPortraitNow() || playbackLoadJob?.isActive == true) return
+                val playingBvid = currentPlayingBvid ?: return
+                if (playbackManager.finishSleepAfterCurrent(exoPlayer, playingBvid, currentPlayingCid)) {
+                    wifiPreloadQueue.clear(force = true)
+                    return
+                }
+                val pendingPage = pendingAutoAdvanceSlot?.let(pageSlotIds::indexOf)?.takeIf { it >= 0 }
+                if (pendingPage == null && canPlayInVisibleWindow && pagerState.isScrollInProgress) {
+                    wifiPreloadQueue.clear(force = true)
+                    return
+                }
+                val currentPage = pendingPage ?: pagerState.settledPage
+                val isExternalPlaylist = hasActiveExternalPlaylist()
+                val seasonInfo = currentSeasonPlaybackInfo(isExternalPlaylist)
+                val seasonTarget = seasonInfo?.let(::resolvePortraitSeasonTarget)
+                val hasNextPage = if (seasonInfo != null) {
+                    seasonTarget?.pageIndex != null
+                } else {
+                    shouldPortraitAutoContinueToNextItem(
+                        pageItems.getOrNull(currentPage),
+                        pageItems.getOrNull(currentPage + 1),
+                    )
+                }
+                val action = resolvePlaybackEndAction(
+                    behavior = playbackCompletionBehavior,
+                    autoPlayEnabled = autoPlayEnabled,
+                    isExternalPlaylist = isExternalPlaylist,
+                    externalPlaylistAutoContinueEnabled = externalPlaylistAutoContinueEnabled,
+                    hasNextPage = hasNextPage,
+                    hasNextSeasonEpisode = seasonTarget != null && !hasNextPage,
+                )
+                when (action) {
+                    PlaybackEndAction.STOP -> wifiPreloadQueue.clear(force = true)
+                    PlaybackEndAction.REPEAT_CURRENT -> {
+                        exoPlayer.seekTo(0)
+                        exoPlayer.play()
+                    }
+                    PlaybackEndAction.PLAY_NEXT_IN_PLAYLIST,
+                    PlaybackEndAction.PLAY_NEXT_IN_PLAYLIST_LOOP,
+                    PlaybackEndAction.AUTO_CONTINUE -> {
+                        if (lastAutoAdvancedGeneration == activeLoadGeneration) return
+                        lastAutoAdvancedGeneration = activeLoadGeneration
+                        val nextPage = if (seasonInfo != null) {
+                            val target = seasonTarget ?: return
+                            resolvePortraitTargetPage(target.bvid, target.cid, seasonInfo.ugc_season, currentPage)
+                        } else {
+                            resolveNextPortraitPageAfterPlaybackEnd(action, currentPage, pageItems.lastIndex)
+                        } ?: return
+                        val slot = pageSlotIds[nextPage]
+                        if (requestPortraitPlaybackForPage(
+                                targetPage = nextPage,
+                                applyInitialSeekOnFirstPage = false,
+                                playWhenReadyOverride = true,
+                                fromPlaybackEnd = true,
+                            )
+                        ) {
+                            pendingAutoAdvanceSlot = slot
+                        }
+                    }
+                }
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose { exoPlayer.removeListener(listener) }
+    }
+
+    // 续播由播放器发起，界面可见后再同步到当前播放条目。
+    LaunchedEffect(pagerState, canPlayInVisibleWindow, pendingAutoAdvanceSlot) {
+        val slot = pendingAutoAdvanceSlot ?: return@LaunchedEffect
+        if (!canPlayInVisibleWindow) return@LaunchedEffect
+        val page = pageSlotIds.indexOf(slot)
+        try {
+            if (page >= 0) pagerState.animateScrollToPage(page)
+        } finally {
+            if (canPlayInVisibleWindow && pendingAutoAdvanceSlot == slot) pendingAutoAdvanceSlot = null
+        }
     }
 
     LaunchedEffect(
@@ -1786,7 +1840,7 @@ fun PortraitVideoPager(
         val snapshot = inactivitySnapshot ?: return@LaunchedEffect
         inactivitySnapshot = null
         hasAppliedSharedEntryResume = true
-        val page = pagerState.settledPage
+        val page = pendingAutoAdvanceSlot?.let(pageSlotIds::indexOf)?.takeIf { it >= 0 } ?: pagerState.settledPage
         val identity = pageItems.getOrNull(page)?.let(::resolvePortraitPagePlaybackIdentity) ?: return@LaunchedEffect
         if (identity.bvid != snapshot.bvid || (identity.cid > 0L && snapshot.cid > 0L && identity.cid != snapshot.cid)) {
             return@LaunchedEffect
@@ -1850,7 +1904,7 @@ fun PortraitVideoPager(
                 val pageSnapshot = pageItems.toList()
                 val preloadCount = resolvePortraitPlayUrlPreloadCount(
                     prefetchVideoEnabled = prefetchVideoEnabled,
-                    isWifi = NetworkUtils.isWifi(context),
+                    isWifi = com.android.purebilibili.core.store.DataSaverState.get(context).isOnWifi,
                     availableTargets = (pageSnapshot.size - window.anchorPage - 1).coerceAtLeast(0)
                 )
                 val targets = resolvePortraitPrefetchWindowTargets(
@@ -1910,10 +1964,11 @@ fun PortraitVideoPager(
     // 不能据此认定媒体已准备；复用与在途请求去重由播放请求内部判断。
     LaunchedEffect(pagerState, pageItems, isPortraitPlaybackAllowed, portraitSelectedQuality) {
         snapshotFlow {
-            if (pagerState.isScrollInProgress) null else pagerState.currentPage
+            if (pagerState.isScrollInProgress || pendingAutoAdvanceSlot != null) null else pagerState.settledPage
         }
             .filterNotNull()
             .collect { committedPage ->
+                if (pendingAutoAdvanceSlot != null) return@collect
                 val pageChanged = lastCommittedPage != committedPage
                 lastCommittedPage = committedPage
                 val item = pageItems.getOrNull(committedPage) ?: return@collect
@@ -2000,9 +2055,10 @@ fun PortraitVideoPager(
             return@LaunchedEffect
         }
         snapshotFlow {
-            if (pagerState.isScrollInProgress ||
+            val playbackPage = pendingAutoAdvanceSlot?.let(pageSlotIds::indexOf)?.takeIf { it >= 0 }
+            if ((playbackPage == null && pagerState.isScrollInProgress) ||
                 appliedExternalRecommendations != (recommendations to onlyVerticalRecommendations)
-            ) null else (pagerState.currentPage to pageItems.size)
+            ) null else ((playbackPage ?: pagerState.settledPage) to pageItems.size)
         }.filterNotNull().collect { (page, count) ->
             if (shouldLoadMorePortraitRecommendations(
                     committedPage = page,
@@ -2280,7 +2336,7 @@ fun PortraitVideoPager(
                     // jumpToPortraitPageForVideo scrolls when present and inserts when missing.
                     jumpToPortraitPageForVideo(normalizedBvid, 0L, null)
                 },
-                onRequestCollectionItem = jumpToPortraitPageForVideo,
+                onRequestCollectionItem = ::jumpToPortraitPageForVideo,
                 stageWidthDp = stageWidthDp,
             )
             }
@@ -2313,7 +2369,7 @@ fun PortraitVideoPager(
                         ?: return@AppButton
                     if (failure.generation != activeLoadGeneration || identity.bvid != failure.snapshot.bvid ||
                         (identity.cid > 0L && failure.snapshot.cid > 0L && identity.cid != failure.snapshot.cid) ||
-                        pagerState.isScrollInProgress || !latestPortraitPlaybackAllowed
+                        pagerState.isScrollInProgress || !canPlayPortraitNow()
                     ) return@AppButton
                     VideoRepository.invalidateVideoLoadCaches(identity.bvid, identity.aid, failure.snapshot.cid)
                     requestPortraitPlaybackForPage(
@@ -4551,15 +4607,25 @@ private fun VideoPageItem(
         } // inner portrait stage Box
 
 
+        val portraitReplyShareContext = remember(
+            bvid,
+            currentSuccess?.info?.title,
+            currentSuccess?.info?.pic,
+            currentSuccess?.info?.pages,
+            currentPlayingCid,
+            title,
+            cover,
+        ) {
+            com.android.purebilibili.feature.share.videoReplyShareContext(
+                bvid = bvid,
+                title = currentSuccess?.info?.title?.ifBlank { null } ?: title,
+                cover = currentSuccess?.info?.pic?.ifBlank { null } ?: cover,
+                page = currentSuccess?.info?.pages?.indexOfFirst { it.cid == currentPlayingCid }
+                    ?.coerceAtLeast(0)?.plus(1) ?: 1,
+            )
+        }
         CompositionLocalProvider(
-            com.android.purebilibili.feature.share.LocalReplyShareContext provides
-                com.android.purebilibili.feature.share.videoReplyShareContext(
-                    bvid = bvid,
-                    title = currentSuccess?.info?.title?.ifBlank { null } ?: title,
-                    cover = currentSuccess?.info?.pic?.ifBlank { null } ?: cover,
-                    page = currentSuccess?.info?.pages?.indexOfFirst { it.cid == currentPlayingCid }
-                        ?.coerceAtLeast(0)?.plus(1) ?: 1,
-                ),
+            com.android.purebilibili.feature.share.LocalReplyShareContext provides portraitReplyShareContext,
         ) {
             PortraitCommentSheet(
                 visible = showCommentSheet,

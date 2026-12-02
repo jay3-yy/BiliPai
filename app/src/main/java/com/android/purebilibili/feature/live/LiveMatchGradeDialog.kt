@@ -1,7 +1,7 @@
 package com.android.purebilibili.feature.live
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -71,7 +71,19 @@ private fun LiveMatchGradeContent(
     onVideoClick: (String) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val teams = state.data?.let { data -> data.teams.ifEmpty { listOfNotNull(data.home, data.away) } }.orEmpty()
+    val teams = remember(state.data) {
+        state.data?.let { data -> data.teams.ifEmpty { listOfNotNull(data.home, data.away) } }.orEmpty()
+    }
+    val teamKeys = remember(teams) {
+        com.android.purebilibili.feature.list.resolveCommonListRenderKeys(teams.map { it.name })
+    }
+    val playerKeys = remember(teams) {
+        teams.map { team ->
+            com.android.purebilibili.feature.list.resolveCommonListRenderKeys(team.players.map { player ->
+                player.gradeId.ifBlank { player.playerId.takeIf { it > 0L }?.toString() ?: player.nickname }
+            })
+        }
+    }
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { AppText("选手评分 · 第 ${state.game} 局") },
@@ -94,8 +106,17 @@ private fun LiveMatchGradeContent(
                     teams.all { it.players.isEmpty() } -> AppText("该场比赛暂未提供本局选手评分。", color = AppContentColors.secondaryText())
                     else -> LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         teams.forEachIndexed { index, team ->
-                            item(key = "team:$index") { AppText(team.name.ifBlank { "队伍" }, fontWeight = FontWeight.SemiBold) }
-                            items(team.players) { player -> LiveMatchPlayerGradeRow(player, Modifier.fillMaxWidth(), onClick = { onPlayerClick(player) }) }
+                            val teamKey = teamKeys[index]
+                            item(key = "team:$teamKey", contentType = "team_header") {
+                                AppText(team.name.ifBlank { "队伍" }, fontWeight = FontWeight.SemiBold)
+                            }
+                            itemsIndexed(
+                                team.players,
+                                key = { playerIndex, _ -> "player:$teamKey:${playerKeys[index][playerIndex]}" },
+                                contentType = { _, _ -> "player_grade" },
+                            ) { _, player ->
+                                LiveMatchPlayerGradeRow(player, Modifier.fillMaxWidth(), onClick = { onPlayerClick(player) })
+                            }
                         }
                     }
                 }

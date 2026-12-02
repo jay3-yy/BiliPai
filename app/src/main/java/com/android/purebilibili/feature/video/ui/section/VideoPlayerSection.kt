@@ -4266,6 +4266,10 @@ private fun VideoPlayerSectionContent(
                     }
                 }
 
+                com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(
+                    active = isPlayerSurfaceReady && (!useTextureSurface || shouldUseAnime4kPipeline),
+                )
+
                 // Keep the viewport and cover mounted while the persisted surface choice loads.
                 if (isPlayerSurfaceReady) AndroidView(
                     factory = { ctx ->

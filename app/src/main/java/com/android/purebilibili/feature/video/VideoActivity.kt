@@ -387,8 +387,18 @@ open class VideoActivity : FragmentActivity() {
                         }
                     },
                 ) {
+                val isVideoActivityPip = isInPipMode ||
+                    MiniPlayerManager.getInstance(this@VideoActivity).shouldKeepPlaybackForPipTransition()
+                com.android.purebilibili.core.ui.foldable.FoldableUnfoldEffectHost(
+                    adaptiveInfo = appWindowAdaptiveInfo,
+                    isPipMode = isVideoActivityPip,
+                    isDarkTheme = themePreference.useDarkTheme,
+                    liquidGlassEnabled = liquidGlassEnabled,
+                ) { foldableRootEffectModifier ->
                 Box(
-                    modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                    modifier = androidx.compose.ui.Modifier
+                        .fillMaxSize()
+                        .then(foldableRootEffectModifier)
                 ) {
                 com.android.purebilibili.navigation.AppNavigation(
                     initialVideoRoute = request.toInitialRoute(),
@@ -409,10 +419,10 @@ open class VideoActivity : FragmentActivity() {
                         }
                     },
                     miniPlayerManager = MiniPlayerManager.getInstance(this@VideoActivity),
-                    isInPipMode = isInPipMode ||
-                        MiniPlayerManager.getInstance(this@VideoActivity).shouldKeepPlaybackForPipTransition(),
+                    isInPipMode = isVideoActivityPip,
                 )
                 com.android.purebilibili.feature.plugin.GamepadOverlayHost()
+                }
                 }
                 }
                 }

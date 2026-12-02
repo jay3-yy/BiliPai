@@ -15,13 +15,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.android.purebilibili.feature.video.screen.LargeScreenVideoLayoutMode
 import com.android.purebilibili.feature.video.screen.resolveLargeScreenVideoMetrics
+import com.android.purebilibili.feature.video.screen.videoDetailTransitionChrome
 
 /** 复用视频详情的播放器比例与侧栏宽度，选集保留在番剧简介中。 */
 @Composable
 internal fun BangumiLargeScreenLayout(
     modifier: Modifier = Modifier,
+    playerSlotModifier: Modifier = Modifier,
+    transitionChromeAlphaProvider: () -> Float = { 1f },
     playerContent: @Composable () -> Unit,
     supportingContent: @Composable (BangumiPlayerContentMode) -> Unit,
 ) {
@@ -37,18 +41,37 @@ internal fun BangumiLargeScreenLayout(
         when (metrics.mode) {
             LargeScreenVideoLayoutMode.Landscape, LargeScreenVideoLayoutMode.Split -> {
                 Row(Modifier.fillMaxSize()) {
-                    Column(Modifier.width(metrics.playerWidthDp.dp).fillMaxHeight()) {
-                        Box(Modifier.fillMaxWidth().height(metrics.playerHeightDp.dp)) {
+                    Column(Modifier.width(metrics.playerWidthDp.dp).fillMaxHeight().zIndex(1f)) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(metrics.playerHeightDp.dp)
+                                .zIndex(1f)
+                                .then(playerSlotModifier),
+                        ) {
                             playerContent()
                         }
                         if (metrics.introBelowPlayer) {
-                            Box(Modifier.fillMaxWidth().weight(1f)) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .videoDetailTransitionChrome(transitionChromeAlphaProvider),
+                            ) {
                                 supportingContent(BangumiPlayerContentMode.Introduction)
                             }
                         }
                     }
-                    AppVerticalDivider(color = dividerColor)
-                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                    AppVerticalDivider(
+                        modifier = Modifier.videoDetailTransitionChrome(transitionChromeAlphaProvider),
+                        color = dividerColor,
+                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .videoDetailTransitionChrome(transitionChromeAlphaProvider),
+                    ) {
                         supportingContent(
                             if (metrics.introBelowPlayer) BangumiPlayerContentMode.Comments
                             else BangumiPlayerContentMode.Tabs,
@@ -58,10 +81,21 @@ internal fun BangumiLargeScreenLayout(
             }
             LargeScreenVideoLayoutMode.AlmostSquare -> {
                 Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().height(metrics.playerHeightDp.dp)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(metrics.playerHeightDp.dp)
+                            .zIndex(1f)
+                            .then(playerSlotModifier),
+                    ) {
                         playerContent()
                     }
-                    Row(Modifier.fillMaxWidth().weight(1f)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .videoDetailTransitionChrome(transitionChromeAlphaProvider),
+                    ) {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             supportingContent(BangumiPlayerContentMode.Introduction)
                         }
@@ -74,10 +108,21 @@ internal fun BangumiLargeScreenLayout(
             }
             LargeScreenVideoLayoutMode.Phone, LargeScreenVideoLayoutMode.VerticalThreePane -> {
                 Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().height(metrics.playerHeightDp.dp)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(metrics.playerHeightDp.dp)
+                            .zIndex(1f)
+                            .then(playerSlotModifier),
+                    ) {
                         playerContent()
                     }
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .videoDetailTransitionChrome(transitionChromeAlphaProvider),
+                    ) {
                         supportingContent(BangumiPlayerContentMode.Tabs)
                     }
                 }

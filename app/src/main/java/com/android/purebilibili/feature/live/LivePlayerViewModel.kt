@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.plugin.PluginManager
+import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TokenManager
 import kotlinx.coroutines.flow.first
@@ -243,6 +244,8 @@ class LivePlayerViewModel : ViewModel() {
     private var livePlaybackRequested = true
     private var liveStreamLoadJob: Job? = null
     private var liveRoomInfoJob: Job? = null
+    private var redPocketJob: Job? = null
+    private var redPocketRequestKey: Pair<Long, AccountSessionIdentity>? = null
     private var followingMutationVersion = 0L
     private var danmakuConnectJob: Job? = null
     private var danmakuCollectJob: Job? = null
@@ -307,6 +310,7 @@ class LivePlayerViewModel : ViewModel() {
             else _uiState.value = LivePlayerState.Error(message)
         }
         if (currentRoomId != roomId) {
+            redPocketJob?.cancel()
             _voteSnapshot.value = LiveVoteSnapshot()
             clearChatHistory()
             superChatMenuPauses.clear()
@@ -435,15 +439,7 @@ class LivePlayerViewModel : ViewModel() {
                 val roomH5Deferred = async {
                     LiveRepository.getRoomH5Info(realRoomId, roomIdResolved = true).getOrNull()
                 }
-                launch {
-                    val info = LiveRepository.getLiveRedPocketInfo(realRoomId, roomIdResolved = true).getOrNull()
-                    currentCoroutineContext().ensureActive()
-                    _uiState.update { current ->
-                        if (current is LivePlayerState.Success && current.roomInfo.roomId == realRoomId) {
-                            current.copy(redPocketInfo = info)
-                        } else current
-                    }
-                }
+                refreshLiveRedPocketInfo(realRoomId)
                 launch {
                     LiveRepository.getLiveDanmakuPermission(realRoomId, roomIdResolved = true).onSuccess { permission ->
                         currentCoroutineContext().ensureActive()
@@ -1449,26 +1445,22 @@ class LivePlayerViewModel : ViewModel() {
         }
     }
 
-    /**
-     * 处理弹幕包
-     * 
-     * 修复记录:
-     * - 使用 optXXX 替代 getXXX 避免数组越界
-     * - 添加完善的异常处理
-     */
-    private fun handleDanmakuPacket(packet: DanmakuProtocol.Packet) {
+    /** 在后台解析消息，回到收集协程按接收顺序更新房间状态。 */
+    private suspend fun handleDanmakuPacket(packet: DanmakuProtocol.Packet) {
         if (packet.operation != DanmakuProtocol.OP_MESSAGE) return
-        
-        try {
-            // Body 是 JSON (Brotli/Zlib 解压后)
-            val jsonStr = String(packet.body, Charsets.UTF_8)
-            val json = Json.parseToJsonElement(jsonStr).jsonObject
-            val myMid = com.android.purebilibili.core.store.TokenManager.midCache ?: 0L
-            applyLiveRealtimeAction(resolveLiveRealtimeAction(json, myMid))
-        } catch (e: Exception) {
-            // JSON 解析失败，记录日志但不崩溃
-            android.util.Log.e("LivePlayer", "❌ Danmaku parse error: ${e.message}")
+        val account = TokenManager.accountIdentity.value
+        val action = withContext(Dispatchers.Default) {
+            try {
+                val json = Json.parseToJsonElement(packet.body.decodeToString()).jsonObject
+                resolveLiveRealtimeAction(json, account.mid ?: 0L)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.e("LivePlayer", "Danmaku parse error", error)
+                null
+            }
         }
+        if (action != null && TokenManager.accountIdentity.value == account) applyLiveRealtimeAction(action)
     }
 
     private fun applyLiveRealtimeAction(action: LiveRealtimeAction) {
@@ -1573,9 +1565,19 @@ class LivePlayerViewModel : ViewModel() {
                 color = 0xFFB54A
             )
         )
-        val roomId = currentRoomId.takeIf { it > 0L } ?: return
-        viewModelScope.launch {
-            LiveRepository.getLiveRedPocketInfo(roomId).onSuccess { info ->
+        refreshLiveRedPocketInfo(currentRoomId)
+    }
+
+    private fun refreshLiveRedPocketInfo(roomId: Long) {
+        if (roomId <= 0L) return
+        val account = TokenManager.accountIdentity.value
+        val requestKey = roomId to account
+        if (redPocketRequestKey == requestKey && redPocketJob?.isActive == true) return
+        redPocketJob?.cancel()
+        redPocketRequestKey = requestKey
+        redPocketJob = viewModelScope.launch {
+            LiveRepository.getLiveRedPocketInfo(roomId, account).onSuccess { info ->
+                if (currentRoomId != roomId || TokenManager.accountIdentity.value != account) return@onSuccess
                 _uiState.update { state ->
                     val current = state as? LivePlayerState.Success ?: return@update state
                     if (current.roomInfo.roomId != roomId) return@update current
@@ -1726,6 +1728,7 @@ class LivePlayerViewModel : ViewModel() {
         super.onCleared()
         liveStreamLoadJob?.cancel()
         liveRoomInfoJob?.cancel()
+        redPocketJob?.cancel()
         danmakuConnectJob?.cancel()
         danmakuCollectJob?.cancel()
         liveHeartbeatJob?.cancel()

@@ -38,7 +38,10 @@ import com.android.purebilibili.feature.video.usecase.VideoInteractionUseCase
 import com.android.purebilibili.feature.video.policy.resolveFavoriteFolderMediaId
 import com.android.purebilibili.feature.video.viewmodel.resolveFavoriteFolderMutation
 import com.android.purebilibili.plugin.sdk.PlaybackCdnPlugin
+import com.android.purebilibili.feature.video.player.MiniPlayerManager
+import com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackSessions
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -304,6 +307,11 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         
         // 检查是否有下一集
         if (currentIndex < episodes.size - 1) {
+            val player = exoPlayer ?: return
+            if (MiniPlayerManager.getInstanceOrNull()?.finishSleepAfterCurrent(
+                    player, currentState.currentEpisode.bvid, currentState.currentEpisode.cid
+                ) == true || !player.playWhenReady
+            ) return
             val nextEpisode = episodes[currentIndex + 1]
             viewModelScope.launch {
                 val episodeTitle = nextEpisode.title.ifBlank {
@@ -311,7 +319,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                 }
                 _toastEvent.send("正在播放下一集: $episodeTitle")
             }
-            switchEpisode(nextEpisode)
+            switchEpisode(nextEpisode, continuingPlayer = player)
         } else {
             // 已经是最后一集
             val keepsakePrompt = com.android.purebilibili.feature.personal.resolveBangumiCompletionKeepsake(
@@ -401,6 +409,29 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         player.addListener(playbackEndListener)
     }
     
+    fun detachPlayer(player: ExoPlayer) {
+        if (exoPlayer !== player) return
+        flushBangumiPlaybackHeartbeat()
+        playbackLoadJob?.cancel()
+        bangumiHeartbeatJob?.cancel()
+        player.removeListener(playbackEndListener)
+        exoPlayer = null
+    }
+
+    private fun updateEpisodePlaybackMetadata(detail: BangumiDetail, episode: BangumiEpisode) {
+        val player = exoPlayer ?: return
+        MiniPlayerManager.getInstanceOrNull()?.updatePagePlaybackMetadata(
+            expectedPlayer = player,
+            bvid = episode.bvid,
+            cid = episode.cid,
+            aid = episode.aid,
+            title = listOf(detail.title, episode.longTitle.ifBlank { episode.title })
+                .filter { it.isNotBlank() }.joinToString(" · "),
+            owner = "番剧",
+            coverUrl = detail.cover,
+        )
+    }
+
     /**
      *  [修复] 清理时必须移除监听器：MiniPlayerManager 可能继续持有共享 ExoPlayer，
      *  未移除会导致 BangumiPlayerViewModel 与整套番剧状态图常驻泄漏并在完播时触发僵尸回调。
@@ -485,6 +516,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                     referer = cachedReferer,
                     dashManifest = cachedDashManifest
                 )
+                updateEpisodePlaybackMetadata(cachedState.seasonDetail, cachedState.currentEpisode)
                 return
             }
             if (player?.mediaItemCount ?: 0 > 0) {
@@ -605,7 +637,8 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         episode: BangumiEpisode,
         episodeIndex: Int,
         startPositionMs: Long = 0L,
-        followSession: BangumiFollowSession = ensureFollowCacheSession()
+        followSession: BangumiFollowSession = ensureFollowCacheSession(),
+        shouldPlay: () -> Boolean = { true },
     ) {
         if (!acceptsFollowSession(followSession)) return
         com.android.purebilibili.core.util.Logger.d("BangumiPlayerVM", "🎬 fetchPlayUrl: epId=${episode.id}, cid=${episode.cid}, aid=${episode.aid}")
@@ -894,11 +927,13 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
             com.android.purebilibili.core.util.Logger.d("BangumiPlayerVM", "🔗 Using Referer: $referer")
             
             //  [修复] 多段 durl 使用拼接播放，避免只播第一段
+            val playWhenReady = shouldPlay()
             if (audioUrl.isNullOrEmpty() && durlSegmentUrls.size > 1) {
                 playSegmentedVideo(
                     segmentUrls = durlSegmentUrls,
                     seekToMs = startPositionMs,
-                    referer = referer
+                    referer = referer,
+                    playWhenReady = playWhenReady,
                 )
             } else {
                 playDashVideo(
@@ -906,10 +941,13 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                     audioUrl = audioUrl,
                     seekToMs = startPositionMs,
                     referer = referer,
-                    dashManifest = dashManifest
+                    dashManifest = dashManifest,
+                    playWhenReady = playWhenReady,
                 )
             }
             
+            updateEpisodePlaybackMetadata(detail, episode)
+
             //  [重构] 使用基类方法加载弹幕
             //  UI 层 (BangumiPlayerScreen) 已经通过 DanmakuManager 加载了弹幕，此处无需重复加载
             // loadDanmaku(episode.cid)
@@ -988,7 +1026,9 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
     /**
      * 切换剧集
      */
-    fun switchEpisode(episode: BangumiEpisode) {
+    fun switchEpisode(episode: BangumiEpisode) = switchEpisode(episode, continuingPlayer = null)
+
+    private fun switchEpisode(episode: BangumiEpisode, continuingPlayer: ExoPlayer?) {
         val session = ensureFollowCacheSession()
         val currentState = _uiState.value as? BangumiPlayerState.Success ?: return
         
@@ -1027,9 +1067,21 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         exoPlayer?.stop()
         exoPlayer?.clearMediaItems()
 
-        playbackLoadJob = viewModelScope.launch {
-            fetchPlayUrl(seasonDetail, episode, newIndex, followSession = session)
+        val timerVersion = continuingPlayer?.let(PlayerBackgroundPlaybackSessions::timerPauseVersion)
+        val load = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            fetchPlayUrl(seasonDetail, episode, newIndex, followSession = session) {
+                continuingPlayer == null ||
+                    (exoPlayer === continuingPlayer && continuingPlayer.playWhenReady &&
+                        PlayerBackgroundPlaybackSessions.timerPauseVersion(continuingPlayer) == timerVersion)
+            }
         }
+        playbackLoadJob = load
+        exoPlayer?.let { player ->
+            MiniPlayerManager.getInstanceOrNull()?.keepServiceForVideoContinuation(
+                player, load, fromPlaybackEnd = continuingPlayer != null,
+            )
+        }
+        load.start()
     }
 
     /**

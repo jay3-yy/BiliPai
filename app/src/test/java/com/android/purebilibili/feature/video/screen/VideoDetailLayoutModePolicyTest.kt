@@ -313,6 +313,14 @@ class VideoDetailLayoutModePolicyTest {
                 maximumHeight = 2400
             )
         )
+        assertFalse(
+            isWindowBoundsSmallerThanMaximum(
+                currentWidth = 1600,
+                currentHeight = 2480,
+                maximumWidth = 1600,
+                maximumHeight = 2560
+            )
+        )
     }
 
     @Test

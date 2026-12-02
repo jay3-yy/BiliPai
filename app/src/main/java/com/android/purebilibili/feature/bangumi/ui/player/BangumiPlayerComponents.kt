@@ -237,10 +237,6 @@ fun BangumiPlayerView(
     var currentAspectRatio by remember { mutableStateOf(VideoAspectRatio.FIT) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     val scope = rememberCoroutineScope()
-    com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackLifecycleEffect(
-        player = exoPlayer, key = "video:$bvid", isInPipMode = features.isInPipMode,
-        sleepDeadlineMs = features.sleepDeadlineMs,
-    )
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val hostLifecycleStarted = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
@@ -693,6 +689,9 @@ fun BangumiPlayerView(
                     )
                 }
             }
+            com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(
+                active = !useTextureSurface || shouldRenderAnime4kPipeline,
+            )
             // 镜像直出使用 TextureView；HDR 保留 SurfaceView 输出。
             key(useTextureSurface) {
                 AndroidView(

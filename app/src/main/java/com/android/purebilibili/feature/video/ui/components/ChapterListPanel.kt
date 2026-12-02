@@ -35,6 +35,9 @@ fun ChapterListPanel(
 ) {
     val selectionHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK)
     val currentIndex = viewPoints.indexOfLast { currentPositionMs >= it.fromMs && currentPositionMs < it.to.toLong() * 1000L }
+    val chapterKeys = remember(viewPoints) {
+        com.android.purebilibili.feature.list.resolveCommonListRenderKeys(viewPoints.map { "${it.from}:${it.to}:${it.type}" })
+    }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = currentIndex.coerceAtLeast(0))
     PlayerDetailPanel(
         "分段信息", isFullscreen, playerBounds, onDismiss,
@@ -51,8 +54,14 @@ fun ChapterListPanel(
             overscrollEffect = null,
             contentPadding = PaddingValues(top = 7.dp, bottom = 100.dp),
         ) {
-            itemsIndexed(viewPoints) { index, point ->
-                val range = "${FormatUtils.formatDuration(point.from)} - ${FormatUtils.formatDuration(point.to)}"
+            itemsIndexed(
+                viewPoints,
+                key = { index, _ -> chapterKeys[index] },
+                contentType = { _, _ -> "chapter" },
+            ) { index, point ->
+                val range = remember(point.from, point.to) {
+                    "${FormatUtils.formatDuration(point.from)} - ${FormatUtils.formatDuration(point.to)}"
+                }
                 PlayerPanelMediaRow(
                     point.content, point.imgUrl, 0, index == currentIndex, range,
                     expandTitle = true,

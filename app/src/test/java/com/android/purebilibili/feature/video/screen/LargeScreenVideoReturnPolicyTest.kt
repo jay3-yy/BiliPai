@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.screen
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
 import kotlin.test.Test
@@ -74,6 +76,77 @@ class LargeScreenVideoReturnPolicyTest {
             depth = 0f,
             sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
         ))
+    }
+
+    @Test
+    fun inWindowFullscreenEnterAndExitMorphUniformlyBetweenInlineSlotAndWindow() {
+        val windowSize = Size(1280f, 800f)
+        val inlineBounds = Rect(0f, 0f, 800f, 450f)
+
+        val enterStart = resolveLargeScreenFullscreenEnterFrame(
+            inlineBounds = inlineBounds,
+            windowSize = windowSize,
+            progress = 0f,
+            reducedMotion = false,
+        )
+        assertEquals(800f / 1280f, enterStart.scale, 0.001f)
+        assertEquals(inlineBounds.center.x - 640f, enterStart.translationXPx, 0.001f)
+        assertEquals(inlineBounds.center.y - 400f, enterStart.translationYPx, 0.001f)
+        assertTrue(enterStart.clip && enterStart.cornerRadiusDp > 0f)
+
+        val enterEnd = resolveLargeScreenFullscreenEnterFrame(
+            inlineBounds = inlineBounds,
+            windowSize = windowSize,
+            progress = 1f,
+            reducedMotion = false,
+        )
+        assertEquals(LargeScreenFullscreenLayerFrame.Identity, enterEnd)
+        assertEquals(
+            LargeScreenFullscreenLayerFrame.Identity,
+            resolveLargeScreenFullscreenEnterFrame(inlineBounds, windowSize, 0.3f, reducedMotion = true),
+        )
+
+        val exitStart = resolveLargeScreenFullscreenExitFrame(
+            inlineBounds = inlineBounds,
+            windowSize = windowSize,
+            progress = 0f,
+            reducedMotion = false,
+        )
+        assertEquals(1280f / 800f, exitStart.scale, 0.001f)
+        assertEquals(640f - inlineBounds.center.x, exitStart.translationXPx, 0.001f)
+        assertEquals(400f - inlineBounds.center.y, exitStart.translationYPx, 0.001f)
+        assertEquals(
+            LargeScreenFullscreenLayerFrame.Identity,
+            resolveLargeScreenFullscreenExitFrame(inlineBounds, windowSize, 1f, reducedMotion = false),
+        )
+
+        assertEquals(
+            0f,
+            resolveLargeScreenFullscreenExitChromeAlpha(
+                LargeScreenFullscreenMorphDirection.Exiting,
+                progress = 0.2f,
+                reducedMotion = false,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            1f,
+            resolveLargeScreenFullscreenExitChromeAlpha(
+                LargeScreenFullscreenMorphDirection.Exiting,
+                progress = 1f,
+                reducedMotion = false,
+            ),
+            0.001f,
+        )
+        assertEquals(
+            1f,
+            resolveLargeScreenFullscreenExitChromeAlpha(
+                LargeScreenFullscreenMorphDirection.Entering,
+                progress = 0f,
+                reducedMotion = false,
+            ),
+            0.001f,
+        )
     }
 
     private fun progress(

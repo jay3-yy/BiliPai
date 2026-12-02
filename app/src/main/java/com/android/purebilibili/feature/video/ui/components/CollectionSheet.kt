@@ -478,11 +478,16 @@ internal fun CollectionEpisodeRow(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 arc?.pic?.takeIf { it.isNotBlank() }?.let { pic ->
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
+                    val coverContext = LocalContext.current
+                    val coverRequest = remember(coverContext, pic) {
+                        ImageRequest.Builder(coverContext)
                             .data(FormatUtils.resolveVideoCoverUrl(pic, useLowQuality = false))
+                            .size(480, 300)
                             .crossfade(true)
-                            .build(),
+                            .build()
+                    }
+                    AsyncImage(
+                        model = coverRequest,
                         contentDescription = episode.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

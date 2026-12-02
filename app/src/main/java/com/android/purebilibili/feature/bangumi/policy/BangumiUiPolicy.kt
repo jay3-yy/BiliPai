@@ -90,10 +90,12 @@ internal fun resolveBangumiToggleOrientationTarget(
     isFullscreen: Boolean,
     isTablet: Boolean,
     usesInWindowFullscreen: Boolean,
+    isInMultiWindowMode: Boolean = false,
 ): Int? {
-    if (isTablet || usesInWindowFullscreen) return null
+    if (usesInWindowFullscreen || (isTablet && isInMultiWindowMode)) return null
     return if (isFullscreen) {
-        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (isTablet) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     } else {
         ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }

@@ -405,7 +405,7 @@ fun BangumiGrid(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.fillMaxSize()
     ) {
-        items(items, key = { it.seasonId }) { item ->
+        items(items, key = { it.seasonId }, contentType = { "bangumi_poster" }) { item ->
             BangumiCard(
                 item = item,
                 onClick = { onItemClick(item) }

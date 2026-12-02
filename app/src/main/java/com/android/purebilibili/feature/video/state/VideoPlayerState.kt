@@ -260,6 +260,38 @@ internal fun createVideoLoadControl(policy: PlayerBufferPolicy): LoadControl =
         bufferForPlaybackAfterRebufferMs = policy.bufferForPlaybackAfterRebufferMs,
     )
 
+/** 短视频预览、实况动图与循环壁纸使用的轻量缓冲策略：更快首帧且显著降低内存上限。 */
+internal fun createCompactPreviewLoadControl(): LoadControl =
+    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+            /* minBufferMs = */ 2_500,
+            /* maxBufferMs = */ 8_000,
+            /* bufferForPlaybackMs = */ 350,
+            /* bufferForPlaybackAfterRebufferMs = */ 700,
+        )
+        .setTargetBufferBytes(8 * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
+
+internal fun ExoPlayer.Builder.withCompactPreviewLoadControl(): ExoPlayer.Builder =
+    setLoadControl(createCompactPreviewLoadControl())
+
+/** 本地离线文件播放使用的紧凑缓冲策略：避免对本地存储做 50s/131MB 默认网络级预缓冲。 */
+internal fun createLocalFileLoadControl(): LoadControl =
+    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+            /* minBufferMs = */ 4_000,
+            /* maxBufferMs = */ 10_000,
+            /* bufferForPlaybackMs = */ 400,
+            /* bufferForPlaybackAfterRebufferMs = */ 800,
+        )
+        .setTargetBufferBytes(16 * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
+
+internal fun ExoPlayer.Builder.withLocalFileLoadControl(): ExoPlayer.Builder =
+    setLoadControl(createLocalFileLoadControl())
+
 internal fun shouldReuseMiniPlayerAtEntry(
     isMiniPlayerActive: Boolean,
     miniPlayerBvid: String?,

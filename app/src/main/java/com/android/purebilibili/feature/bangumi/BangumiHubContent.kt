@@ -461,6 +461,7 @@ private fun BangumiHomeContent(
                             itemsIndexed(
                                 state.follows.items,
                                 key = { _, item -> resolveMyFollowItemBusinessKey(item) },
+                                contentType = { _, _ -> "follow_poster" },
                             ) { index, item ->
                                 FollowPosterCard(
                                     item = item,
@@ -517,6 +518,7 @@ private fun BangumiHomeContent(
             itemsIndexed(
                 items = state.recommendations.items,
                 key = { index, item -> "recommend_${resolveBangumiIndexItemLazyKey(index, item)}" },
+                contentType = { _, _ -> "poster_grid_card" },
             ) { index, item ->
                 PosterGridCard(
                     item = item,
@@ -690,6 +692,7 @@ private fun BangumiIndexContent(
             itemsIndexed(
                 state.results.items,
                 key = { index, item -> resolveBangumiIndexItemLazyKey(index, item) },
+                contentType = { _, _ -> "poster_grid_card" },
             ) { index, item ->
                 PosterGridCard(
                     item = item,
@@ -919,6 +922,11 @@ private fun BangumiFollowContent(
                             count to (cardWidth * 0.30f).coerceIn(88.dp, 112.dp)
                         }
                         val alignRows = columns > 1 && !com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
+                        val alignedFollowRows = remember(alignRows, state.content.items.size, columns) {
+                            if (alignRows) {
+                                com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(state.content.items.size, columns)
+                            } else emptyList()
+                        }
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
                             state = gridState,
@@ -963,26 +971,26 @@ private fun BangumiFollowContent(
                                 }
                             }
                             if (!alignRows) {
-                                itemsIndexed(state.content.items, key = { index, _ -> followKeys[index] }) { index, _ ->
+                                itemsIndexed(state.content.items, key = { index, _ -> followKeys[index] }, contentType = { _, _ -> "follow_info_card" }) { index, _ ->
                                     renderFollow(index, Modifier)
                                 }
                             } else {
-                                com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(state.content.items.size, columns)
-                                    .forEach { row ->
-                                        item(key = "follow_row_${followKeys[row.first]}", span = { GridItemSpan(maxLineSpan) }) {
-                                            com.android.purebilibili.feature.home.HomeAlignedVideoRow(
-                                                indices = row,
-                                                itemKeys = followKeys,
-                                                columns = columns,
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                modifier = Modifier.fillMaxWidth(),
-                                                content = renderFollow,
-                                            )
-                                        }
+                                alignedFollowRows.forEach { row ->
+                                    item(key = "follow_row_${followKeys[row.first]}", contentType = "follow_info_row", span = { GridItemSpan(maxLineSpan) }) {
+                                        com.android.purebilibili.feature.home.HomeAlignedVideoRow(
+                                            indices = row,
+                                            itemKeys = followKeys,
+                                            columns = columns,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                            content = renderFollow,
+                                        )
                                     }
+                                }
                             }
-                            if (state.content.isLoadingMore) item(span = { GridItemSpan(maxLineSpan) }) { InlineLoading() }
+                            if (state.content.isLoadingMore) item(key = "follow_more", contentType = "loading", span = { GridItemSpan(maxLineSpan) }) { InlineLoading() }
                             if (state.content.error != null && state.content.items.isNotEmpty()) item(
+                                key = "follow_error", contentType = "error",
                                 span = { GridItemSpan(maxLineSpan) },
                             ) { InlineError(state.content.error, onLoadMore) }
                         }
@@ -1133,6 +1141,7 @@ private fun BangumiSearchContent(
                     itemsIndexed(
                         results.items,
                         key = { index, item -> resolveBangumiSearchItemLazyKey(index, item) },
+                        contentType = { _, _ -> "search_poster" },
                     ) { index, item ->
                         SearchPosterCard(
                             item = item,
@@ -1145,8 +1154,8 @@ private fun BangumiSearchContent(
                             }
                         }
                     }
-                    if (results.isLoadingMore) item(span = { GridItemSpan(maxLineSpan) }) { InlineLoading() }
-                    if (results.error != null && results.items.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (results.isLoadingMore) item(key = "search_more", contentType = "loading", span = { GridItemSpan(maxLineSpan) }) { InlineLoading() }
+                    if (results.error != null && results.items.isNotEmpty()) item(key = "search_error", contentType = "error", span = { GridItemSpan(maxLineSpan) }) {
                         InlineError(results.error, onLoadMore)
                     }
                 }

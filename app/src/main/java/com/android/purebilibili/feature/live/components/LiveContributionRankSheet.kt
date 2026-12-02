@@ -152,7 +152,7 @@ private fun LiveRankPage(
                     if (!state.loading) com.android.purebilibili.core.ui.components.AppTextButton(onClick = { load(true) }) { AppText("重新加载") }
                 }
             }
-            items(state.items, key = { it.uid }) { item -> RankItemRow(item) { onUserClick(item.uid) } }
+            items(state.items, key = { it.uid }, contentType = { "live_contribution" }) { item -> RankItemRow(item) { onUserClick(item.uid) } }
             if (state.items.isNotEmpty()) item {
                 com.android.purebilibili.feature.live.LiveHomeLoadMoreFooter(state.loadingMore, state.items.size, state.hasMore, state.error) { load(false) }
             }

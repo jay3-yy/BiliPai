@@ -111,7 +111,7 @@ private fun BangumiTimelineScreenSkeleton(modifier: Modifier = Modifier) {
             userScrollEnabled = false,
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(7) {
+            items(7, key = { "timeline_skeleton_$it" }, contentType = { "timeline_skeleton" }) {
                 AppSurface(
                     shape = AppShapes.container(ContainerLevel.Card),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),

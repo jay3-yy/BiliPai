@@ -8,7 +8,12 @@ import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import com.android.purebilibili.core.util.AppDisplayContext
+import com.android.purebilibili.core.util.AppFoldPosture
+import com.android.purebilibili.core.util.AppFoldableDisplayRole
+import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import com.android.purebilibili.core.util.applyPlayerRequestedOrientation
+import com.android.purebilibili.core.util.shouldReleaseOrientationLockOnDisplayRoleChange
 import android.content.res.Configuration
 import android.os.Build
 import android.util.Rational
@@ -42,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -122,6 +128,42 @@ internal fun resolveAudioModeRequestedOrientation(isLandscape: Boolean): Int =
     } else {
         ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
+
+internal fun resolveAudioModeEntryRequestedOrientation(
+    currentRequestedOrientation: Int,
+    displayContext: AppDisplayContext,
+): Int? {
+    if (displayContext.usesInWindowFullscreen ||
+        displayContext.foldPosture == AppFoldPosture.Tabletop
+    ) {
+        return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+    return if (currentRequestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT ||
+        currentRequestedOrientation == ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT ||
+        currentRequestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    ) {
+        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    } else {
+        null
+    }
+}
+
+internal fun resolveAudioModeExitRequestedOrientation(
+    originalOrientation: Int,
+    entryDisplayRole: AppFoldableDisplayRole,
+    exitDisplayContext: AppDisplayContext,
+): Int {
+    if (shouldReleaseOrientationLockOnDisplayRoleChange(
+            previousRole = entryDisplayRole,
+            nextRole = exitDisplayContext.foldableDisplayRole,
+        ) ||
+        exitDisplayContext.usesInWindowFullscreen ||
+        exitDisplayContext.foldPosture == AppFoldPosture.Tabletop
+    ) {
+        return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+    return originalOrientation
+}
 
 internal fun shouldShowAudioModePipButton(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.O
 
@@ -216,17 +258,64 @@ fun AudioModeScreen(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val activity = context.findHostActivity()
+    val displayContext = LocalAppWindowAdaptiveInfo.current.displayContext
+    val latestDisplayContext = rememberUpdatedState(displayContext)
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val orientationActionLabel = resolveAudioModeOrientationActionLabel(isLandscape)
+    var previousDisplayRole by remember {
+        mutableStateOf(displayContext.foldableDisplayRole)
+    }
+    LaunchedEffect(
+        activity,
+        displayContext.foldableDisplayRole,
+        displayContext.usesInWindowFullscreen,
+        displayContext.foldPosture,
+    ) {
+        val shouldReleaseLock = shouldReleaseOrientationLockOnDisplayRoleChange(
+            previousRole = previousDisplayRole,
+            nextRole = displayContext.foldableDisplayRole,
+        )
+        if (
+            shouldReleaseLock ||
+            displayContext.usesInWindowFullscreen ||
+            displayContext.foldPosture == AppFoldPosture.Tabletop
+        ) {
+            activity?.applyPlayerRequestedOrientation(
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+                displayContext = displayContext,
+            )
+        }
+        previousDisplayRole = displayContext.foldableDisplayRole
+    }
     DisposableEffect(activity) {
         val originalOrientation = activity?.requestedOrientation
             ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        val entryDisplayContext = latestDisplayContext.value
+        val entryDisplayRole = entryDisplayContext.foldableDisplayRole
+        resolveAudioModeEntryRequestedOrientation(
+            currentRequestedOrientation = originalOrientation,
+            displayContext = entryDisplayContext,
+        )?.let { entryOrientation ->
+            activity?.applyPlayerRequestedOrientation(
+                requestedOrientation = entryOrientation,
+                displayContext = entryDisplayContext,
+            )
+        }
         onDispose {
-            activity?.applyPlayerRequestedOrientation(originalOrientation)
+            val exitDisplayContext = latestDisplayContext.value
+            val exitOrientation = resolveAudioModeExitRequestedOrientation(
+                originalOrientation = originalOrientation,
+                entryDisplayRole = entryDisplayRole,
+                exitDisplayContext = exitDisplayContext,
+            )
+            activity?.applyPlayerRequestedOrientation(
+                requestedOrientation = exitOrientation,
+                displayContext = exitDisplayContext,
+            )
         }
     }
     val homeSettings by SettingsManager.getHomeSettings(context).collectAsStateWithLifecycle(
-        initialValue = HomeSettings(),
+        initialValue = remember { SettingsManager.getInitialHomeSettings() },
         context = kotlin.coroutines.EmptyCoroutineContext
     )
     val playerChromeProfile = rememberAppPlayerChromeProfile()
@@ -379,7 +468,10 @@ fun AudioModeScreen(
         titleOverride = titleOverride,
         liquidGlassEffectsEnabled = liquidPlayModeControlEnabled,
         onToggleOrientation = {
-            activity?.applyPlayerRequestedOrientation(resolveAudioModeRequestedOrientation(isLandscape))
+            activity?.applyPlayerRequestedOrientation(
+                requestedOrientation = resolveAudioModeRequestedOrientation(isLandscape),
+                displayContext = latestDisplayContext.value,
+            )
         },
         orientationActionLabel = orientationActionLabel,
         engagementViewModel = engagementViewModel
@@ -444,12 +536,16 @@ internal fun AudioModeSleepTimerDialog(
     val fadeOutEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeOutEnabled(context)
     }.collectAsStateWithLifecycle(
-        initialValue = com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeOutEnabledSync(context)
+        initialValue = remember(context) {
+            com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeOutEnabledSync(context)
+        }
     )
     val fadeDurationSec by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeDurationSec(context)
     }.collectAsStateWithLifecycle(
-        initialValue = com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeDurationSecSync(context)
+        initialValue = remember(context) {
+            com.android.purebilibili.core.store.SettingsManager.getSleepTimerFadeDurationSecSync(context)
+        }
     )
     val isLateNight = remember {
         com.android.purebilibili.feature.audio.player.isCurrentlyLateNightForSleepSuggestion()

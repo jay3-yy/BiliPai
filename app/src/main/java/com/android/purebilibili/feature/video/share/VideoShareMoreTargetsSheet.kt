@@ -131,7 +131,7 @@ internal fun VideoShareMoreTargetsSheet(
             LazyColumn(modifier = Modifier.fillMaxWidth().then(
                 if (isLandscape) Modifier.weight(1f) else Modifier.heightIn(max = maxListHeight),
             )) {
-                items(targets, key = { it.packageName }) { target ->
+                items(targets, key = { it.packageName }, contentType = { "share_target" }) { target ->
                     AppListItem(
                         headlineContent = { AppText(target.label) },
                         leadingContent = {

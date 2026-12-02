@@ -659,25 +659,38 @@ internal fun VideoDetailScreenStateHolder(
     val orientationRequestsAllowed = isOrientationOwner && !hasCommittedRelatedVideoNavigation
     val latestOrientationRequestsAllowed = rememberUpdatedState(orientationRequestsAllowed)
     val relatedNavigationPageVisible = rememberUpdatedState(isVisible)
-    val favoriteFolderMenuAnchor = com.android.purebilibili.feature.video.ui.components.rememberFavoriteFolderMenuAnchor()
-    androidx.compose.runtime.CompositionLocalProvider(
-        com.android.purebilibili.feature.video.ui.components.LocalRelatedVideoNavigationAllowed provides {
-            relatedNavigationPageVisible.value && !hasCommittedRelatedVideoNavigation &&
+    val latestHasCommittedRelatedNavigation = rememberUpdatedState(hasCommittedRelatedVideoNavigation)
+    val relatedVideoNavigationAllowedProvider = remember(videoCardDepthBackgroundState) {
+        {
+            relatedNavigationPageVisible.value && !latestHasCommittedRelatedNavigation.value &&
                 canReleaseRelatedVideoNavigation(
                     phase = videoCardDepthBackgroundState.phaseProvider(),
                     gestureInProgress = videoCardDepthBackgroundState.isReturnGestureInProgressProvider(),
                     gestureRestoreInProgress = videoCardDepthBackgroundState.isGestureRestoreInProgressProvider(),
                 )
-        },
-        com.android.purebilibili.feature.video.ui.components.LocalFavoriteFolderMenuAnchor provides favoriteFolderMenuAnchor,
-        com.android.purebilibili.feature.share.LocalReplyShareContext provides shareInfo?.let {
+        }
+    }
+    val replyShareContext = remember(
+        shareInfo?.bvid,
+        shareInfo?.title,
+        shareInfo?.pic,
+        shareInfo?.cid,
+        shareInfo?.pages,
+    ) {
+        shareInfo?.let {
             com.android.purebilibili.feature.share.videoReplyShareContext(
                 bvid = it.bvid,
                 title = it.title,
                 cover = it.pic,
                 page = it.pages.indexOfFirst { page -> page.cid == it.cid }.coerceAtLeast(0) + 1,
             )
-        },
+        }
+    }
+    val favoriteFolderMenuAnchor = com.android.purebilibili.feature.video.ui.components.rememberFavoriteFolderMenuAnchor()
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.android.purebilibili.feature.video.ui.components.LocalRelatedVideoNavigationAllowed provides relatedVideoNavigationAllowedProvider,
+        com.android.purebilibili.feature.video.ui.components.LocalFavoriteFolderMenuAnchor provides favoriteFolderMenuAnchor,
+        com.android.purebilibili.feature.share.LocalReplyShareContext provides replyShareContext,
     ) {
     val detailState by viewModel.detailState.collectAsStateWithLifecycle()
     // Keep the handle here; only the mounted info/content scopes read the progress value.
@@ -1347,7 +1360,9 @@ internal fun VideoDetailScreenStateHolder(
     val homeSettings by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getHomeSettings(context)
     }.collectAsStateWithLifecycle(
-            initialValue = com.android.purebilibili.core.store.HomeSettings(),
+            initialValue = remember {
+                com.android.purebilibili.core.store.SettingsManager.getInitialHomeSettings()
+            },
             lifecycle = lifecycleOwner.lifecycle
         )
     val tabletCommentPanelWidthPreset by remember(context) {
@@ -3998,6 +4013,13 @@ internal fun VideoDetailScreenStateHolder(
         // 装饰塞进小窗都会错位，因此与横屏全屏共用同一层播放面。
         // 竖屏全屏由 PortraitVideoPager 持有播放面，保持挂载、由 pager 自己隐藏装饰层。
         val pipPlayerOnlyLayer = isPipMode && !isPortraitFullscreen
+        val largeScreenGeometry = remember(currentBvid) { LargeScreenVideoTransitionGeometry() }
+        val largeScreenInWindowFullscreenMotion = rememberLargeScreenInWindowFullscreenMotionState(
+            enabled = useTabletLayout && usesInWindowFullscreen && !isPipMode && !isPortraitFullscreen,
+            isFullscreenMode = isFullscreenMode,
+            reducedMotion = com.android.purebilibili.core.ui.LocalSystemReduceMotion.current,
+            geometry = largeScreenGeometry,
+        )
         if (isFullscreenMode || pipPlayerOnlyLayer) {
                 // 视图复用不受动画、设备方向策略或分屏开关影响。
                 // 只移动现有播放器；过渡开关仅控制布局动画，不再创建第二份输出面。
@@ -4006,7 +4028,11 @@ internal fun VideoDetailScreenStateHolder(
                     com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout(
                         modifier = Modifier.fillMaxSize().background(Color.Black),
                         primaryContent = {
-                            BoxWithConstraints(Modifier.fillMaxSize()) {
+                            BoxWithConstraints(
+                                Modifier
+                                    .fillMaxSize()
+                                    .largeScreenFullscreenEnterLayer(largeScreenInWindowFullscreenMotion),
+                            ) {
                                 continuousPlayerContent(
                                     ContinuousPlayerHostLayout(
                                         modifier = Modifier.fillMaxSize(),
@@ -4020,7 +4046,11 @@ internal fun VideoDetailScreenStateHolder(
                         },
                     )
                 } else {
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                    BoxWithConstraints(
+                        Modifier
+                            .fillMaxSize()
+                            .largeScreenFullscreenEnterLayer(largeScreenInWindowFullscreenMotion),
+                    ) {
                         continuousPlayerContent(
                             ContinuousPlayerHostLayout(
                                 modifier = Modifier.fillMaxSize(),
@@ -4062,7 +4092,6 @@ internal fun VideoDetailScreenStateHolder(
 
                     // Full-viewport host for Miuix landing chrome (stacked home + side-by-side
                     // related). Anchors are entry-space; never nest under the player column.
-                    val largeScreenGeometry = remember { LargeScreenVideoTransitionGeometry() }
                     val largeScreenTransition = com.android.purebilibili.core.ui.transition
                         .LocalMiuixVideoCardTransitionState.current
                     val wholeCardReturn = rememberVideoDetailWholeCardReturn(
@@ -4093,7 +4122,7 @@ internal fun VideoDetailScreenStateHolder(
                     val continuousPlayerSlot: @Composable (Modifier) -> Unit = remember(
                         continuousPlayerContent, continuousPlayerUnitState,
                         largeScreenGeometry, largeScreenTransition, videoCardDepthBackgroundState,
-                        returnMediaGeometry,
+                        returnMediaGeometry, largeScreenInWindowFullscreenMotion,
                         entryOwnsMiuixCardTransition, isCommittedCardReturn, residentCoverSource,
                         uiState is VideoPlaybackUiState.Loading, hasRenderedFirstFrameForReturn,
                         entryFirstFrameReveal,
@@ -4115,7 +4144,9 @@ internal fun VideoDetailScreenStateHolder(
                                 hasRenderedFirstFrame = hasRenderedFirstFrameForReturn,
                                 entryCoverAlphaProvider = { 1f - entryFirstFrameReveal.value },
                                 detailContentLoading = uiState is VideoPlaybackUiState.Loading,
-                                modifier = playerModifier,
+                                modifier = playerModifier.largeScreenFullscreenExitLayer(
+                                    largeScreenInWindowFullscreenMotion,
+                                ),
                             ) { viewportWidth ->
                                 continuousPlayerContent(
                                     ContinuousPlayerHostLayout(
@@ -4201,7 +4232,12 @@ internal fun VideoDetailScreenStateHolder(
                             externalQueueTitle = externalPlaylistQueueTitle,
                             externalQueueContent = tabletExternalQueueContent,
                             playerContent = continuousPlayerSlot,
-                            transitionChromeAlphaProvider = videoCardDetailChromeAlphaProvider,
+                            transitionChromeAlphaProvider = {
+                                minOf(
+                                    videoCardDetailChromeAlphaProvider(),
+                                    largeScreenInWindowFullscreenMotion.exitChromeAlpha(),
+                                )
+                            },
                             wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
                         )
                     } else {

@@ -364,22 +364,22 @@ private fun LiveAreaRoomPage(
                 }
             }
             when {
-                state.loading && state.rooms.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
+                state.loading && state.rooms.isEmpty() -> item(key = "live_area_loading", contentType = "live_area_loading", span = { GridItemSpan(maxLineSpan) }) {
                     ContentVideoGridSkeletonFixedColumns(columns, modifier = Modifier.fillMaxWidth().height(560.dp))
                 }
-                state.error != null || state.rooms.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
+                state.error != null || state.rooms.isEmpty() -> item(key = "live_area_status", contentType = "live_area_status", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         AppText(state.error ?: "暂无该分区直播", color = AppContentColors.secondaryText())
                         AppTextButton(onClick = { load(true) }) { AppText("重新加载") }
                     }
                 }
-                else -> items(state.rooms, key = { it.roomid }) { room ->
+                else -> items(state.rooms, key = { it.roomid }, contentType = { "live_room" }) { room ->
                     val card = LiveRoomCardUiModel(room.roomid, room.title, room.displayCover(showFirstFrame), room.uname, room.viewerCount(), room.areaName, room.watchedShow?.textLarge.orEmpty())
                     LiveRoomCard(card, onClick = { onLiveClick(room.roomid, room.title, room.uname) }, onLongPress = { saveCover = card })
                 }
             }
             if (state.error == null && (state.hasMore || state.moreError != null)) {
-                item(key = LIVE_GRID_LOAD_MORE_KEY, span = { GridItemSpan(maxLineSpan) }) {
+                item(key = LIVE_GRID_LOAD_MORE_KEY, contentType = "live_grid_footer", span = { GridItemSpan(maxLineSpan) }) {
                     LiveHomeLoadMoreFooter(state.loadingMore, state.rooms.size, state.hasMore, state.moreError, autoLoad = false) { load(false) }
                 }
             }

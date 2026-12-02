@@ -8,8 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -38,14 +41,28 @@ import kotlin.math.roundToInt
 internal fun Modifier.videoDetailTransitionChrome(alphaProvider: () -> Float): Modifier =
     graphicsLayer { alpha = alphaProvider().coerceIn(0f, 1f) }
 
+/** 仅在绘制阶段按转场进度衰减侧栏与影院底色，不触发重组也不额外建离屏层。 */
+internal fun Modifier.videoDetailTransitionSurface(
+    color: Color,
+    alphaProvider: () -> Float,
+): Modifier = drawBehind {
+    val alpha = alphaProvider().coerceIn(0f, 1f)
+    if (alpha > 0.001f) drawRect(color, alpha = alpha)
+}
+
 /** Measurements are consumed in layout/draw, never in composition. */
 internal class LargeScreenVideoTransitionGeometry {
     private var root: LayoutCoordinates? = null
     private var player: LayoutCoordinates? = null
     val playerOrigin = mutableStateOf(Offset.Zero)
+    var playerBoundsInRoot: Rect? = null
+        private set
+    var rootSize: Size = Size.Zero
+        private set
 
     fun recordRoot(coordinates: LayoutCoordinates) {
         root = coordinates
+        rootSize = Size(coordinates.size.width.toFloat(), coordinates.size.height.toFloat())
         updateOrigin()
     }
 
@@ -57,7 +74,9 @@ internal class LargeScreenVideoTransitionGeometry {
     private fun updateOrigin() {
         val ancestor = root?.takeIf { it.isAttached } ?: return
         val coordinates = player?.takeIf { it.isAttached } ?: return
-        val next = ancestor.localBoundingBoxOf(coordinates, clipBounds = false).topLeft
+        val bounds = ancestor.localBoundingBoxOf(coordinates, clipBounds = false)
+        playerBoundsInRoot = bounds
+        val next = bounds.topLeft
         val previous = playerOrigin.value
         if (abs(previous.x - next.x) > 0.5f || abs(previous.y - next.y) > 0.5f) {
             playerOrigin.value = next

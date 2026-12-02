@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.Toast
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -20,9 +22,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -30,8 +36,11 @@ import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.store.AccountSessionStore
 import com.android.purebilibili.core.store.FullscreenMode
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.motion.softLandingSpring
 import com.android.purebilibili.core.ui.resolveFilledButtonContainerColor
 import com.android.purebilibili.core.ui.resolveFilledButtonContentColor
 import com.android.purebilibili.core.util.AppDisplayContext
@@ -217,6 +226,7 @@ internal fun BoxScope.VideoDetailLandscapeCommentPanelHost(
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun VideoDetailTabletLayoutHost(
     shouldAvoidHinge: Boolean,
@@ -277,6 +287,35 @@ internal fun VideoDetailTabletLayoutHost(
     transitionChromeAlphaProvider: () -> Float,
     wallpaperCardBackingAlpha: (() -> Float)?,
 ) {
+    val animatePosturePlayerBounds = !LocalSystemReduceMotion.current &&
+        LocalAppThemeConfig.current.uiEntranceAnimationEnabled &&
+        !isInPipMode &&
+        !forceCoverOnlyOnReturn &&
+        primaryContentReady
+    val latestPlayerContent by rememberUpdatedState(playerContent)
+    val latestAnimateBounds by rememberUpdatedState(animatePosturePlayerBounds)
+
+    LookaheadScope {
+        val animatedPlayerSlot: (@Composable (Modifier) -> Unit)? = if (playerContent != null) {
+            val movableSlot = remember(this) {
+                movableContentOf<Modifier> { slotModifier ->
+                    val boundsModifier = if (latestAnimateBounds) {
+                        Modifier.animateBounds(
+                            lookaheadScope = this@LookaheadScope,
+                            boundsTransform = { _, _ -> softLandingSpring() },
+                        )
+                    } else {
+                        Modifier
+                    }
+                    Box(modifier = slotModifier.then(boundsModifier)) {
+                        latestPlayerContent?.invoke(Modifier.fillMaxSize())
+                    }
+                }
+            }
+            movableSlot
+        } else {
+            null
+        }
     if (shouldAvoidHinge) {
         // 半开折痕和展开后的实体铰链都按实际安全区域切分。
         TabletVideoLayout(
@@ -334,7 +373,7 @@ internal fun VideoDetailTabletLayoutHost(
             videoNoteDefaultCollapsed = videoNoteDefaultCollapsed,
             externalQueueTitle = externalQueueTitle,
             externalQueueContent = externalQueueContent,
-            playerContent = playerContent,
+            playerContent = animatedPlayerSlot,
             transitionChromeAlphaProvider = transitionChromeAlphaProvider,
             wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
         )
@@ -394,10 +433,11 @@ internal fun VideoDetailTabletLayoutHost(
             videoNoteDefaultCollapsed = videoNoteDefaultCollapsed,
             externalQueueTitle = externalQueueTitle,
             externalQueueContent = externalQueueContent,
-            playerContent = playerContent,
+            playerContent = animatedPlayerSlot,
             transitionChromeAlphaProvider = transitionChromeAlphaProvider,
             wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
         )
+    }
     }
 }
 

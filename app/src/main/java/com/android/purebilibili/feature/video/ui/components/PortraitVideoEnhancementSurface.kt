@@ -225,6 +225,9 @@ internal fun PortraitVideoEnhancementSurface(
         AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> Anime4KDisplayScaleMode.CROP
         else -> Anime4KDisplayScaleMode.FIT
     }
+    com.android.purebilibili.core.ui.foldable.ReportActiveFoldableSurfaceView(
+        active = !preferTexture || session.usePipeline,
+    )
     Box(modifier) {
         key(session, preferTexture) {
             AndroidView(

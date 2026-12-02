@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -534,29 +535,29 @@ fun VideoTitleWithDesc(
     val context = LocalContext.current
     val isMaterial3 = LocalAppUiStyle.current == AppUiStyle.MATERIAL3
     val horizontalPadding = if (isMaterial3) 16.dp else 12.dp
-    val defaultExpanded by com.android.purebilibili.core.store.SettingsManager
-        .getVideoInfoDefaultExpanded(context)
-        .collectAsStateWithLifecycle(initialValue = false)
+    val defaultExpanded by remember(context) {
+        com.android.purebilibili.core.store.SettingsManager.getVideoInfoDefaultExpanded(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val argueMsgShown by com.android.purebilibili.core.store.SettingsManager
         .getVideoArgueMsgShown(context)
         .collectAsStateWithLifecycle(initialValue = true)
     val showDetailBgm by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getVideoDetailBgmVisible(context)
     }.collectAsStateWithLifecycle(initialValue = true)
-    // 展开状态改为“用户意图优先”：用户手动切换过之后，晚到的描述/标签数据不再重置它。
-    // 原实现把 videoTags.size 放进 remember 的 key，标签异步回填时会重算初始值，
-    // 既会覆盖用户的手动收起，也会让标签区重新播放展开动画并下推下方内容。
-    var localExpanded by remember(info.bvid) { mutableStateOf<Boolean?>(null) }
+    // 简介滚出列表视口再回来时，仍使用当前视频的手动选择。
+    val localExpansion = key(info.bvid) { rememberSaveable { mutableStateOf<Boolean?>(null) } }
     val expanded = expandedOverride
-        ?: localExpanded
+        ?: localExpansion.value
         ?: resolveVideoInfoInitialExpandedState(
             hasDescription = info.desc.isNotBlank(),
             hasTags = videoTags.isNotEmpty(),
             defaultExpanded = defaultExpanded
         )
+    // 展开目标改变时才读取滚动动画预算，避免滚动中途替换尺寸动画。
+    val animateExpansion = remember(info.bvid, expanded) { animateLayout }
     val toggleExpanded: () -> Unit = {
         val next = !expanded
-        localExpanded = next
+        if (expandedOverride == null) localExpansion.value = next
         onExpandedChange?.invoke(next)
     }
     val publishTimeRowText = remember(info.pubdate, info.tname, info.title) {
@@ -640,7 +641,7 @@ fun VideoTitleWithDesc(
             verticalAlignment = Alignment.Top
         ) {
             //  共享元素过渡 - 标题
-            var titleModifier = if (animateLayout) Modifier.animateContentSize() else Modifier
+            var titleModifier = if (animateExpansion) Modifier.animateContentSize() else Modifier
 
             //  注意：使用 ExperimentalSharedTransitionApi 注解需要上下文
             if (metadataSharedEnabled) {
@@ -952,16 +953,23 @@ fun VideoDescriptionAndTags(
     val visibleVideoTags = remember(videoTags, showDetailBgm) {
         filterVideoDetailTags(videoTags = videoTags, showBgm = showDetailBgm)
     }
+    val showBvid = expanded && info.bvid.isNotBlank()
+    val showDescription = (expanded || showCollapsedPreview) && info.desc.isNotBlank()
+    val showTags = (expanded || showCollapsedPreview) && visibleVideoTags.isNotEmpty()
+    // 只在内容目标改变时选动画，滚动预算变化不会打断已经开始的展开或收起。
+    val animateBvid = remember(info.bvid, showBvid) { animateLayout }
+    val animateDescription = remember(info.bvid, showDescription, expanded) { animateLayout }
+    val animateTags = remember(info.bvid, showTags) { animateLayout }
     Column(modifier = modifier) {
         //  BV 号 - PiliPlus 同款：展开后独占一行，位于简介之前，点击复制
         androidx.compose.animation.AnimatedVisibility(
-            visible = expanded && info.bvid.isNotBlank(),
-            enter = if (animateLayout) {
+            visible = showBvid,
+            enter = if (animateBvid) {
                 folmeExpandEnterTransition(useMiuixSpring)
             } else {
                 androidx.compose.animation.EnterTransition.None
             },
-            exit = if (animateLayout) {
+            exit = if (animateBvid) {
                 folmeExpandExitTransition(useMiuixSpring)
             } else {
                 androidx.compose.animation.ExitTransition.None
@@ -979,13 +987,13 @@ fun VideoDescriptionAndTags(
 
         //  Description - 默认隐藏，展开后显示
         androidx.compose.animation.AnimatedVisibility(
-            visible = (expanded || showCollapsedPreview) && info.desc.isNotBlank(),
-            enter = if (animateLayout) {
+            visible = showDescription,
+            enter = if (animateDescription) {
                 folmeExpandEnterTransition(useMiuixSpring)
             } else {
                 androidx.compose.animation.EnterTransition.None
             },
-            exit = if (animateLayout) {
+            exit = if (animateDescription) {
                 folmeExpandExitTransition(useMiuixSpring)
             } else {
                 androidx.compose.animation.ExitTransition.None
@@ -1014,7 +1022,7 @@ fun VideoDescriptionAndTags(
                         linkListener = descriptionLinkListener
                     )
                 }
-                val descriptionModifier = if (animateLayout) {
+                val descriptionModifier = if (animateDescription) {
                     Modifier.animateContentSize()
                 } else {
                     Modifier
@@ -1043,13 +1051,13 @@ fun VideoDescriptionAndTags(
 
         //  Tags - 默认隐藏，展开后显示
         androidx.compose.animation.AnimatedVisibility(
-            visible = (expanded || showCollapsedPreview) && visibleVideoTags.isNotEmpty(),
-            enter = if (animateLayout) {
+            visible = showTags,
+            enter = if (animateTags) {
                 folmeExpandEnterTransition(useMiuixSpring)
             } else {
                 androidx.compose.animation.EnterTransition.None
             },
-            exit = if (animateLayout) {
+            exit = if (animateTags) {
                 folmeExpandExitTransition(useMiuixSpring)
             } else {
                 androidx.compose.animation.ExitTransition.None

@@ -343,4 +343,71 @@ class LargeScreenVideoLayoutPolicyTest {
             )
         )
     }
+
+    @Test
+    fun supportingInfoIsSurfacedInLandscapeAndThreePaneLeftColumns() {
+        assertTrue(resolveShowSupportingInfoInIntro(LargeScreenVideoLayoutMode.Landscape))
+        assertTrue(resolveShowSupportingInfoInIntro(LargeScreenVideoLayoutMode.VerticalThreePane))
+        assertFalse(resolveShowSupportingInfoInIntro(LargeScreenVideoLayoutMode.AlmostSquare))
+        assertFalse(resolveShowSupportingInfoInIntro(LargeScreenVideoLayoutMode.Split))
+        assertFalse(resolveShowSupportingInfoInIntro(LargeScreenVideoLayoutMode.Phone))
+    }
+
+    @Test
+    fun introSecondaryStreamComplementsRightPaneWithoutDuplication() {
+        // 右栏默认展示相关推荐时，左栏补充热门评论精选
+        assertEquals(
+            LargeScreenIntroSecondaryStream.HotComments,
+            resolveLargeScreenIntroSecondaryStream(
+                showSupportingInfo = true,
+                showRelatedInIntro = false,
+                useThreePaneLayout = false,
+                relatedTabFirstInSecondary = true,
+                detailRelatedVisible = true,
+            ),
+        )
+        // 右栏默认展示评论时，左栏补充推荐视频预览
+        assertEquals(
+            LargeScreenIntroSecondaryStream.RelatedPreview,
+            resolveLargeScreenIntroSecondaryStream(
+                showSupportingInfo = true,
+                showRelatedInIntro = false,
+                useThreePaneLayout = false,
+                relatedTabFirstInSecondary = false,
+                detailRelatedVisible = true,
+            ),
+        )
+        // 隐藏相关推荐时不再左栏补推荐
+        assertEquals(
+            LargeScreenIntroSecondaryStream.None,
+            resolveLargeScreenIntroSecondaryStream(
+                showSupportingInfo = true,
+                showRelatedInIntro = false,
+                useThreePaneLayout = false,
+                relatedTabFirstInSecondary = false,
+                detailRelatedVisible = false,
+            ),
+        )
+        // 三栏布局 / 近似方形（已自带推荐）不重复展示
+        assertEquals(
+            LargeScreenIntroSecondaryStream.None,
+            resolveLargeScreenIntroSecondaryStream(
+                showSupportingInfo = true,
+                showRelatedInIntro = false,
+                useThreePaneLayout = true,
+                relatedTabFirstInSecondary = true,
+                detailRelatedVisible = true,
+            ),
+        )
+        assertEquals(
+            LargeScreenIntroSecondaryStream.None,
+            resolveLargeScreenIntroSecondaryStream(
+                showSupportingInfo = true,
+                showRelatedInIntro = true,
+                useThreePaneLayout = false,
+                relatedTabFirstInSecondary = false,
+                detailRelatedVisible = true,
+            ),
+        )
+    }
 }
