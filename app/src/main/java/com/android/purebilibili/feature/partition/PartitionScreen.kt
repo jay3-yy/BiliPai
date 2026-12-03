@@ -841,7 +841,7 @@ private fun CompactPartitionSelector(
 }
 
 @Composable
-private fun PartitionSideRail(
+internal fun PartitionSideRail(
     partitions: List<PartitionCategory>,
     selectedId: Int,
     labelMode: Int,
@@ -1107,7 +1107,8 @@ private fun PartitionSideRail(
     // This shared placement applies to glass and native MD3/Miuix; their styling stays separate.
     BoxWithConstraints(
         modifier = modifier
-            .fillMaxHeight(),
+            .fillMaxHeight()
+            .then(railGate.modifier),
     ) {
         // 在约束作用域内读取宽度，内层 Box 仅使用计算结果。
         val railDockWidth = maxWidth

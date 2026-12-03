@@ -840,7 +840,7 @@ internal val updateHighlightCatalog = listOf(
         id = "floating_action_feedback_639",
         introducedVersionCode = 639,
         title = "常用操作采用悬浮提示",
-        description = "截图、稍后再看和批量下载等操作的提示支持分享或跳转，液态玻璃菜单和导航切换也有调整。",
+        description = "截图、稍后再看和批量下载等操作的提示支持分享或跳转。分区液态玻璃侧栏恢复拖动切换。",
         icon = UpdateHighlightIcon.NOTIFICATIONS,
     ),
     UpdateHighlight(
