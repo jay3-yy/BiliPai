@@ -1,7 +1,5 @@
 package com.android.purebilibili.core.util
 
-import android.os.Build
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -161,10 +159,63 @@ enum class HapticType {
 }
 
 /**
- *  触发触觉反馈
- * 
- * - Android 12+: 使用新的 GESTURE_START/END 等常量
- * - 旧版本: 使用 LONG_PRESS/KEYBOARD_TAP 等
+ * 根据场景和传统 HapticType 解析对应硬件触感模式。
+ */
+internal fun resolveLegacyHapticPattern(
+    scene: com.android.purebilibili.core.ui.AppHapticScene,
+    type: HapticType,
+): com.android.purebilibili.core.ui.AppRichHapticPattern = when (type) {
+    HapticType.LIGHT -> when (scene) {
+        com.android.purebilibili.core.ui.AppHapticScene.NAVIGATION ->
+            com.android.purebilibili.core.ui.AppRichHapticPattern.NAVIGATION_TAP
+        com.android.purebilibili.core.ui.AppHapticScene.MENUS ->
+            com.android.purebilibili.core.ui.AppRichHapticPattern.MENU_TICK
+        com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK ->
+            com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_TICK
+        com.android.purebilibili.core.ui.AppHapticScene.ADJUSTMENT,
+        com.android.purebilibili.core.ui.AppHapticScene.TEXT,
+        -> com.android.purebilibili.core.ui.AppRichHapticPattern.SELECTION_TICK
+        else -> com.android.purebilibili.core.ui.AppRichHapticPattern.CONTROL_TAP
+    }
+    HapticType.MEDIUM -> when (scene) {
+        com.android.purebilibili.core.ui.AppHapticScene.NAVIGATION,
+        com.android.purebilibili.core.ui.AppHapticScene.REFRESH,
+        -> com.android.purebilibili.core.ui.AppRichHapticPattern.BOUNDARY_SNAP
+        com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES,
+        com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK,
+        -> com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_SNAP
+        com.android.purebilibili.core.ui.AppHapticScene.LONG_PRESS ->
+            com.android.purebilibili.core.ui.AppRichHapticPattern.LONG_PRESS_SNAP
+        else -> com.android.purebilibili.core.ui.AppRichHapticPattern.ACTION_CONFIRM
+    }
+    HapticType.HEAVY -> when (scene) {
+        com.android.purebilibili.core.ui.AppHapticScene.LONG_PRESS,
+        com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS,
+        com.android.purebilibili.core.ui.AppHapticScene.CONTROLS,
+        -> com.android.purebilibili.core.ui.AppRichHapticPattern.LONG_PRESS_SNAP
+        else -> com.android.purebilibili.core.ui.AppRichHapticPattern.ERROR_REJECT
+    }
+    HapticType.GESTURE_STEP -> when (scene) {
+        com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK,
+        com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES,
+        -> com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_TICK
+        com.android.purebilibili.core.ui.AppHapticScene.NAVIGATION ->
+            com.android.purebilibili.core.ui.AppRichHapticPattern.NAVIGATION_TAP
+        else -> com.android.purebilibili.core.ui.AppRichHapticPattern.SELECTION_TICK
+    }
+    HapticType.SELECTION -> when (scene) {
+        com.android.purebilibili.core.ui.AppHapticScene.MENUS ->
+            com.android.purebilibili.core.ui.AppRichHapticPattern.MENU_TICK
+        com.android.purebilibili.core.ui.AppHapticScene.NAVIGATION ->
+            com.android.purebilibili.core.ui.AppRichHapticPattern.NAVIGATION_TAP
+        com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK ->
+            com.android.purebilibili.core.ui.AppRichHapticPattern.SEEK_TICK
+        else -> com.android.purebilibili.core.ui.AppRichHapticPattern.SELECTION_TICK
+    }
+}
+
+/**
+ * 触发紧致硬件触觉反馈（优先使用 Composition 原语与 HAL Predefined 效果，无硬件支持时走紧致回退）。
  */
 @Composable
 fun rememberHapticFeedback(
@@ -174,47 +225,13 @@ fun rememberHapticFeedback(
     val config by rememberUpdatedState(com.android.purebilibili.core.ui.LocalAppThemeConfig.current)
     return remember(view, scene) {
         { type: HapticType ->
-            val feedbackConstant = when (type) {
-                HapticType.LIGHT -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        HapticFeedbackConstants.SEGMENT_TICK
-                    } else {
-                        HapticFeedbackConstants.KEYBOARD_TAP
-                    }
-                }
-                HapticType.MEDIUM -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        HapticFeedbackConstants.CONFIRM
-                    } else {
-                        HapticFeedbackConstants.KEYBOARD_TAP
-                    }
-                }
-                HapticType.HEAVY -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        HapticFeedbackConstants.REJECT
-                    } else {
-                        HapticFeedbackConstants.LONG_PRESS
-                    }
-                }
-                HapticType.GESTURE_STEP -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        HapticFeedbackConstants.SEGMENT_TICK
-                    } else {
-                        HapticFeedbackConstants.CLOCK_TICK
-                    }
-                }
-                HapticType.SELECTION -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
-                    } else {
-                        HapticFeedbackConstants.CLOCK_TICK
-                    }
-                }
-            }
-            // [新增] 全局触感反馈开关检查
             if (config.hapticFeedbackEnabled && config.hapticSettings.isEnabled(scene)) {
                 com.android.purebilibili.core.ui.AppActionHaptics.dispatch {
-                    view.performHapticFeedback(feedbackConstant)
+                    com.android.purebilibili.core.ui.performRichHapticFeedback(
+                        view = view,
+                        pattern = resolveLegacyHapticPattern(scene, type),
+                        texture = config.hapticTexture,
+                    )
                 }
             } else {
                 com.android.purebilibili.core.ui.AppActionHaptics.suppressCurrentActionFeedback()

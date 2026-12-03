@@ -1629,6 +1629,7 @@ object SettingsManager {
     private val KEY_LIQUID_GLASS_SCENES_DISABLED = intPreferencesKey("liquid_glass_scenes_disabled")
     private val KEY_HAPTIC_SCENES_DISABLED = intPreferencesKey("haptic_scenes_disabled")
     private val KEY_HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+    private val KEY_HAPTIC_TEXTURE = stringPreferencesKey("haptic_texture")
     private val KEY_GLOBAL_TEXT_TAP_COPY_ENABLED =
         booleanPreferencesKey("global_text_tap_copy_enabled")
     // 「上次看到第 N P」提示开关（默认开启）
@@ -3483,6 +3484,24 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data.map {
             com.android.purebilibili.core.ui.AppHapticSettings(it[KEY_HAPTIC_SCENES_DISABLED] ?: 0)
         }.distinctUntilChanged()
+
+    internal fun resolveHapticTexturePreference(rawValue: String?): com.android.purebilibili.core.ui.AppHapticTexture =
+        com.android.purebilibili.core.ui.AppHapticTexture.entries.firstOrNull { it.name == rawValue }
+            ?: com.android.purebilibili.core.ui.AppHapticTexture.CRISP_TIGHT
+
+    fun getHapticTexture(context: Context): Flow<com.android.purebilibili.core.ui.AppHapticTexture> =
+        context.settingsDataStore.data.map { preferences ->
+            resolveHapticTexturePreference(preferences[KEY_HAPTIC_TEXTURE])
+        }.distinctUntilChanged()
+
+    suspend fun setHapticTexture(
+        context: Context,
+        texture: com.android.purebilibili.core.ui.AppHapticTexture,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_HAPTIC_TEXTURE] = texture.name
+        }
+    }
 
     suspend fun setHapticSceneEnabled(context: Context, scene: com.android.purebilibili.core.ui.AppHapticScene, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -7694,6 +7713,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         progressiveTopFadeEnabled = true,
         hapticFeedbackEnabled = true,
         hapticSettings = com.android.purebilibili.core.ui.AppHapticSettings(),
+        hapticTexture = com.android.purebilibili.core.ui.AppHapticTexture.CRISP_TIGHT,
         globalTextTapCopyEnabled = false,
         uiEntranceAnimationEnabled = true,
         globalDragFeedbackEnabled = true,
@@ -7743,6 +7763,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     hapticSettings = com.android.purebilibili.core.ui.AppHapticSettings(
                         preferences[KEY_HAPTIC_SCENES_DISABLED] ?: 0
                     ),
+                    hapticTexture = resolveHapticTexturePreference(preferences[KEY_HAPTIC_TEXTURE]),
                     globalTextTapCopyEnabled = preferences[KEY_GLOBAL_TEXT_TAP_COPY_ENABLED] ?: false,
                     uiEntranceAnimationEnabled = preferences[KEY_UI_ENTRANCE_ANIMATION_ENABLED] ?: true,
                     globalDragFeedbackEnabled = preferences[KEY_GLOBAL_DRAG_FEEDBACK_ENABLED] ?: true,
@@ -10587,6 +10608,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             IntShareablePreferenceDefinition(ContentDisplayPreferences.darkDimKey, SettingsShareSection.APPEARANCE),
             IntShareablePreferenceDefinition(ContentDisplayPreferences.springKey, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(ContentDisplayPreferences.keepRecommendKey, SettingsShareSection.NAVIGATION),
+            IntShareablePreferenceDefinition(ContentDisplayPreferences.homeBackgroundAutoRefreshMinutesKey, SettingsShareSection.NAVIGATION),
             BooleanShareablePreferenceDefinition(KEY_HOME_REFRESH_TIP_VISIBLE, SettingsShareSection.APPEARANCE),
             IntShareablePreferenceDefinition(KEY_REFRESH_LOCATOR_DURATION, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_HOME_REFRESH_UNDO_VISIBLE, SettingsShareSection.APPEARANCE),
@@ -10695,6 +10717,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
             BooleanShareablePreferenceDefinition(KEY_HAPTIC_FEEDBACK_ENABLED, SettingsShareSection.GESTURE),
             IntShareablePreferenceDefinition(KEY_HAPTIC_SCENES_DISABLED, SettingsShareSection.GESTURE),
+            StringShareablePreferenceDefinition(KEY_HAPTIC_TEXTURE, SettingsShareSection.GESTURE),
             BooleanShareablePreferenceDefinition(
                 KEY_GLOBAL_TEXT_TAP_COPY_ENABLED,
                 SettingsShareSection.GESTURE,

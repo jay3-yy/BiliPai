@@ -70,6 +70,8 @@ class AppGlassMenuRequest(
     val fitWholeItems: Boolean = false,
     val useAvailableHeight: Boolean = false,
     val allowUserDismiss: () -> Boolean = { true },
+    val canNavigateBack: () -> Boolean = { false },
+    val onNavigateBack: () -> Unit = {},
     val longPressDragSelection: Boolean = false,
 )
 
@@ -125,6 +127,8 @@ fun AppGlassMenu(
     fitWholeItems: Boolean = false,
     useAvailableHeight: Boolean = false,
     allowUserDismiss: () -> Boolean = { true },
+    canNavigateBack: () -> Boolean = { false },
+    onNavigateBack: () -> Unit = {},
     longPressDragSelection: Boolean = false,
     content: @Composable () -> Unit,
 ): Boolean {
@@ -155,6 +159,8 @@ fun AppGlassMenu(
     val scope = rememberCoroutineScope()
     val latestDismiss by rememberUpdatedState(onDismissRequest)
     val latestAllowUserDismiss by rememberUpdatedState(allowUserDismiss)
+    val latestCanNavigateBack by rememberUpdatedState(canNavigateBack)
+    val latestOnNavigateBack by rememberUpdatedState(onNavigateBack)
     val latestContent by rememberUpdatedState(content)
     val popupConfig by rememberUpdatedState(com.android.purebilibili.core.ui.LocalAppThemeConfig.current)
     val locals = currentCompositionLocalContext
@@ -196,6 +202,8 @@ fun AppGlassMenu(
                 fitWholeItems = fitWholeItems,
                 useAvailableHeight = useAvailableHeight,
                 allowUserDismiss = { latestAllowUserDismiss() },
+                canNavigateBack = { latestCanNavigateBack() },
+                onNavigateBack = { latestOnNavigateBack() },
                 longPressDragSelection = longPressDragSelection,
                 content = { scope ->
                     CompositionLocalProvider(contentLocals) {

@@ -103,7 +103,15 @@ private class GlobalTextTapCopyNode(private var text: String) :
             textFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-            Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+            val bulletin = currentValueOf(LocalAppBulletinController)
+            if (bulletin != null) {
+                bulletin.show(
+                    message = "已复制到剪贴板",
+                    durationMs = 2_000L,
+                )
+            } else {
+                Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }

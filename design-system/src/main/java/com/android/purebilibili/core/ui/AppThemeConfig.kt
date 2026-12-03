@@ -9,6 +9,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.blur.BlurIntensity
@@ -30,6 +31,7 @@ data class AppThemeConfig(
     val progressiveTopFadeEnabled: Boolean = true,
     val hapticFeedbackEnabled: Boolean = true,
     val hapticSettings: AppHapticSettings = AppHapticSettings(),
+    val hapticTexture: AppHapticTexture = AppHapticTexture.CRISP_TIGHT,
     val globalTextTapCopyEnabled: Boolean = false,
     val uiEntranceAnimationEnabled: Boolean = true,
     val globalDragFeedbackEnabled: Boolean = true,
@@ -104,9 +106,15 @@ fun ProvideAppThemeConfig(
     CompositionLocalProvider(LocalAppThemeConfig provides config) {
         val platformHaptic = LocalHapticFeedback.current
         val delegate = (platformHaptic as? AppPolicyHapticFeedback)?.delegate ?: platformHaptic
+        val view = LocalView.current
+        val latestView = rememberUpdatedState(view)
         val latestConfig = rememberUpdatedState(config)
         val sceneHaptic = remember(delegate) {
-            AppPolicyHapticFeedback(delegate, { latestConfig.value })
+            AppPolicyHapticFeedback(
+                delegate = delegate,
+                configProvider = { latestConfig.value },
+                viewProvider = { latestView.value },
+            )
         }
         CompositionLocalProvider(
             LocalHapticFeedback provides sceneHaptic,

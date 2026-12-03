@@ -308,6 +308,9 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         Logger.init(this)
         com.android.purebilibili.core.store.ContentFilterRules.prepareProcessCollector()
         AppScope.ioScope.launch {
+            com.android.purebilibili.core.ui.observeSystemTouchFeedback(this@PureApplication)
+        }
+        AppScope.ioScope.launch {
             com.android.purebilibili.core.plugin.PluginManager.awaitPluginReady(
                 com.android.purebilibili.core.plugin.BuiltinPluginIds.FEED_FILTER,
                 awaitContentRules = false,

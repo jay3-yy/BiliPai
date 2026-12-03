@@ -39,8 +39,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.ui.AppHapticScene
+import com.android.purebilibili.core.ui.AppRichHapticPattern
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.performance.LocalRuntimeVisualGuard
+import com.android.purebilibili.core.ui.rememberRichHapticFeedback
 import com.android.purebilibili.core.util.AppFoldPosture
 import com.android.purebilibili.core.util.AppFoldableDisplayRole
 import com.android.purebilibili.core.util.AppHingeOrientation
@@ -1034,7 +1037,7 @@ private fun rememberFoldableUnfoldTiltEngine(
     telemetry: FoldableHingeDiagnosticTelemetry,
 ): FoldableUnfoldTiltEngineResult {
     val context = LocalContext.current
-    val hostView = LocalView.current
+    val foldHaptic = rememberRichHapticFeedback(AppHapticScene.NAVIGATION)
     val lifecycleOwner = LocalLifecycleOwner.current
     val persistScope = rememberCoroutineScope()
     val hasSensor = remember(context) { context.hasFoldableHingeAngleSensor() }
@@ -1171,7 +1174,6 @@ private fun rememberFoldableUnfoldTiltEngine(
             signal.fallbackPulseHoldUntilMs = nowMs + FOLDABLE_UNFOLD_ROLE_PULSE_HOLD_MS
             signal.lastMovementAtMs = nowMs
             signal.stalled = false
-            signal.wasAtRestPose = false
             telemetry.fallbackPulseCount += 1
             wakeChannel.trySend(Unit)
         }
@@ -1189,7 +1191,7 @@ private fun rememberFoldableUnfoldTiltEngine(
         telemetry.roleTransitionCount += 1
         val nowMs = SystemClock.uptimeMillis()
         val latestAngle = signal.latestAngleDegrees
-        val hasUsableFineAngle = canUseFineAngleForFoldableScreenSwitch(
+        val hasUsableFineAngle = !signal.wasAtRestPose && canUseFineAngleForFoldableScreenSwitch(
             hingeAngleDegrees = latestAngle,
             hasRecentFineMovement = signal.hasRecentFineMovement(nowMs),
         )
@@ -1211,7 +1213,6 @@ private fun rememberFoldableUnfoldTiltEngine(
             telemetry.fallbackPulseCount += 1
         }
         signal.stalled = false
-        signal.wasAtRestPose = false
         signal.lastMovementAtMs = nowMs
         val effectiveSwap = resolveEffectiveSwapHingeDegrees(
             profile = signal.learnedProfile,
@@ -1220,7 +1221,7 @@ private fun rememberFoldableUnfoldTiltEngine(
         val takeoverTilt = resolveFoldableUnfoldTargetTiltDegrees(
             hingeAngleDegrees = latestAngle,
             displayRole = displayRole,
-            isHingeMoving = true,
+            isHingeMoving = !signal.wasAtRestPose,
             intensity = currentIntensity.value,
             swapHingeDegrees = effectiveSwap,
             fallbackPulseTiltDegrees = signal.fallbackPulseTiltDegrees,
@@ -1233,16 +1234,14 @@ private fun rememberFoldableUnfoldTiltEngine(
         if (takeoverTilt > tiltState.floatValue) {
             tiltState.floatValue = takeoverTilt
         }
-        if (SettingsManager.isHapticFeedbackEnabledSync(context) &&
-            nowMs - signal.lastDetentAtMs >= FOLDABLE_UNFOLD_DETENT_COOLDOWN_MS
-        ) {
+        if (nowMs - signal.lastDetentAtMs >= FOLDABLE_UNFOLD_DETENT_COOLDOWN_MS) {
             signal.lastDetentAtMs = nowMs
-            hostView.performHapticFeedback(resolveFoldableDetentHapticConstant())
+            foldHaptic(AppRichHapticPattern.BOUNDARY_SNAP)
         }
         wakeChannel.trySend(Unit)
     }
 
-    DisposableEffect(enabled, context, lifecycleOwner, foldMode) {
+    DisposableEffect(enabled, context, lifecycleOwner, foldMode, foldHaptic) {
         if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             tiltState.floatValue = 0f
             autoMovingPhysicalSide = null
@@ -1422,7 +1421,9 @@ private fun rememberFoldableUnfoldTiltEngine(
                     )
                 )
 
-                if (!isCoarse && previousRaw != null && previousEventMs > 0L && !decision.isBaselineEstablishment) {
+                if (!isCoarse && previousRaw != null && previousEventMs > 0L &&
+                    !decision.isBaselineEstablishment && (decision.moved || !decision.nextAtRestPose)
+                ) {
                     val dtS = (nowMs - previousEventMs) / 1000f
                     signal.velocityDegreesPerSecond = if (dtS in 0.004f..0.3f) {
                         val instantVelocity = (clampedAngle - previousRaw) / dtS
@@ -1471,9 +1472,9 @@ private fun rememberFoldableUnfoldTiltEngine(
                     }
                 }
 
-                if (decision.triggerFlatDetent && SettingsManager.isHapticFeedbackEnabledSync(context)) {
+                if (decision.triggerFlatDetent) {
                     signal.lastDetentAtMs = nowMs
-                    hostView.performHapticFeedback(resolveFoldableDetentHapticConstant())
+                    foldHaptic(AppRichHapticPattern.BOUNDARY_SNAP)
                 }
 
                 if (foldMode == FoldableUnfoldFoldMode.AUTO && !isCoarse) {
@@ -1653,7 +1654,8 @@ private fun rememberFoldableUnfoldTiltEngine(
                 val targetTilt = resolveFoldableUnfoldTargetTiltDegrees(
                     hingeAngleDegrees = estimatedAngle,
                     displayRole = displayRole,
-                    isHingeMoving = isMoving,
+                    // 收尾帧仍有运动时间戳，休止态内的角度波动不能重新起雾。
+                    isHingeMoving = isMoving && !signal.wasAtRestPose,
                     intensity = currentIntensity.value,
                     swapHingeDegrees = effectiveSwap,
                     fallbackPulseTiltDegrees = signal.fallbackPulseTiltDegrees,
@@ -1686,7 +1688,7 @@ private fun rememberFoldableUnfoldTiltEngine(
                     signal.autoSideSamples.clearHingeWindow()
                     signal.calibratedImuThisGesture = false
                     val settleAngle = signal.latestAngleDegrees
-                    if (settleAngle != null && !isFoldableHingeAtRestPose(settleAngle)) {
+                    if (settleAngle != null && !signal.wasAtRestPose) {
                         // 半折悬停静止散雾后进入滞回态，防轻点屏幕引起微震闪糊。
                         signal.stalled = true
                         signal.stallAngleDegrees = settleAngle
@@ -1706,7 +1708,6 @@ private fun rememberFoldableUnfoldTiltEngine(
             diagnosticPulseActive = true
             signal.lastMovementAtMs = nowMs
             signal.stalled = false
-            signal.wasAtRestPose = false
             telemetry.fallbackPulseCount += 1
             wakeChannel.trySend(Unit)
         }

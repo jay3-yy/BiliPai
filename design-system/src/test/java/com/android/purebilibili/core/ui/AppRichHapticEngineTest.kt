@@ -3,8 +3,10 @@ package com.android.purebilibili.core.ui
 import android.os.Build
 import android.os.VibrationEffect
 import android.view.HapticFeedbackConstants
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppRichHapticEngineTest {
@@ -13,30 +15,44 @@ class AppRichHapticEngineTest {
         VibrationEffect.Composition.PRIMITIVE_CLICK,
         VibrationEffect.Composition.PRIMITIVE_TICK,
         VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
-        VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
-        VibrationEffect.Composition.PRIMITIVE_QUICK_FALL,
-        VibrationEffect.Composition.PRIMITIVE_THUD,
+    )
+
+    private val allPredefinedEffects = setOf(
+        VibrationEffect.EFFECT_TICK,
+        VibrationEffect.EFFECT_CLICK,
+        VibrationEffect.EFFECT_HEAVY_CLICK,
+        VibrationEffect.EFFECT_DOUBLE_CLICK,
     )
 
     @Test
-    fun emptySupportedPrimitivesFallsBackToViewHapticsForEveryPattern() {
+    fun emptySupportedPrimitivesAndEffectsFallBackCleanlyForEveryPattern() {
         AppRichHapticPattern.entries.forEach { pattern ->
             assertTrue(resolveRichHapticSteps(pattern, emptySet()).isEmpty())
+            assertNull(resolveRichHapticPredefinedEffect(pattern, emptySet()))
         }
     }
 
     @Test
-    fun seekTickPrefersLowTickAndFallsBackToTick() {
-        val lowTickSteps = resolveRichHapticSteps(AppRichHapticPattern.SEEK_TICK, allPrimitives)
-        assertEquals(1, lowTickSteps.size)
-        assertEquals(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, lowTickSteps[0].primitiveId)
+    fun seekAndSelectionTicksPreferCrispTickAndFallBackToLowTick() {
+        val seekSteps = resolveRichHapticSteps(AppRichHapticPattern.SEEK_TICK, allPrimitives)
+        assertEquals(1, seekSteps.size)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_TICK, seekSteps[0].primitiveId)
 
-        val tickOnlySteps = resolveRichHapticSteps(
+        val lowTickOnly = resolveRichHapticSteps(
             AppRichHapticPattern.SEEK_TICK,
-            setOf(VibrationEffect.Composition.PRIMITIVE_TICK),
+            setOf(VibrationEffect.Composition.PRIMITIVE_LOW_TICK),
         )
-        assertEquals(1, tickOnlySteps.size)
-        assertEquals(VibrationEffect.Composition.PRIMITIVE_TICK, tickOnlySteps[0].primitiveId)
+        assertEquals(1, lowTickOnly.size)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, lowTickOnly[0].primitiveId)
+    }
+
+    @Test
+    fun toggleOnAndOffDifferentiateCrispLatchAndDryRelease() {
+        val onStep = resolveRichHapticSteps(AppRichHapticPattern.TOGGLE_ON, allPrimitives).single()
+        val offStep = resolveRichHapticSteps(AppRichHapticPattern.TOGGLE_OFF, allPrimitives).single()
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_CLICK, onStep.primitiveId)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_TICK, offStep.primitiveId)
+        assertTrue(offStep.scale < onStep.scale)
     }
 
     @Test
@@ -49,37 +65,180 @@ class AppRichHapticEngineTest {
     }
 
     @Test
-    fun tripleCompleteAndGlassSnapEmitCompoundWaveformsWhenPrimitivesAvailable() {
+    fun compoundPatternsEmitCrispTickAndClickPairsWithCleanGap() {
         val tripleComplete = resolveRichHapticSteps(AppRichHapticPattern.TRIPLE_COMPLETE, allPrimitives)
         assertEquals(2, tripleComplete.size)
-        assertEquals(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, tripleComplete[0].primitiveId)
-        assertEquals(VibrationEffect.Composition.PRIMITIVE_THUD, tripleComplete[1].primitiveId)
-        assertTrue(tripleComplete[1].delayMs > 0)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_TICK, tripleComplete[0].primitiveId)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_CLICK, tripleComplete[1].primitiveId)
+        assertTrue(tripleComplete[1].delayMs >= 20)
 
         val glassSnap = resolveRichHapticSteps(AppRichHapticPattern.GLASS_SNAP, allPrimitives)
         assertEquals(2, glassSnap.size)
-        assertEquals(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, glassSnap[0].primitiveId)
-        assertEquals(VibrationEffect.Composition.PRIMITIVE_THUD, glassSnap[1].primitiveId)
-        assertTrue(glassSnap[1].delayMs > 0)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_CLICK, glassSnap[0].primitiveId)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_TICK, glassSnap[1].primitiveId)
+        assertTrue(glassSnap[1].delayMs >= 20)
+
+        val speedLock = resolveRichHapticSteps(AppRichHapticPattern.SPEED_LOCK, allPrimitives)
+        assertEquals(2, speedLock.size)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_TICK, speedLock[0].primitiveId)
+        assertEquals(VibrationEffect.Composition.PRIMITIVE_CLICK, speedLock[1].primitiveId)
+        assertTrue(speedLock[1].delayMs >= 20)
     }
 
     @Test
-    fun fallbackConstantsDowngradeCleanlyBelowApi34AndApi30() {
+    fun predefinedEffectsSelectHardwareMatchedEffectWhenAvailable() {
         assertEquals(
-            HapticFeedbackConstants.SEGMENT_FREQUENT_TICK,
+            VibrationEffect.EFFECT_TICK,
+            resolveRichHapticPredefinedEffect(AppRichHapticPattern.NAVIGATION_TAP, allPredefinedEffects),
+        )
+        assertEquals(
+            VibrationEffect.EFFECT_CLICK,
+            resolveRichHapticPredefinedEffect(AppRichHapticPattern.ACTION_CONFIRM, allPredefinedEffects),
+        )
+        assertEquals(
+            VibrationEffect.EFFECT_HEAVY_CLICK,
+            resolveRichHapticPredefinedEffect(AppRichHapticPattern.LONG_PRESS_SNAP, allPredefinedEffects),
+        )
+        assertEquals(
+            VibrationEffect.EFFECT_DOUBLE_CLICK,
+            resolveRichHapticPredefinedEffect(AppRichHapticPattern.SPEED_LOCK, allPredefinedEffects),
+        )
+        assertEquals(
+            VibrationEffect.EFFECT_CLICK,
+            resolveRichHapticPredefinedEffect(
+                AppRichHapticPattern.SPEED_LOCK,
+                setOf(VibrationEffect.EFFECT_CLICK),
+            ),
+        )
+    }
+
+    @Test
+    fun fallbackConstantsStayCrispAcrossApiLevels() {
+        assertEquals(
+            HapticFeedbackConstants.CLOCK_TICK,
             resolveRichHapticFallbackConstant(AppRichHapticPattern.SEEK_TICK, Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
         )
         assertEquals(
-            HapticFeedbackConstants.CLOCK_TICK,
-            resolveRichHapticFallbackConstant(AppRichHapticPattern.SEEK_TICK, Build.VERSION_CODES.TIRAMISU),
+            HapticFeedbackConstants.KEYBOARD_TAP,
+            resolveRichHapticFallbackConstant(AppRichHapticPattern.CONTROL_TAP, Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
         )
         assertEquals(
-            HapticFeedbackConstants.CONFIRM,
-            resolveRichHapticFallbackConstant(AppRichHapticPattern.TRIPLE_COMPLETE, Build.VERSION_CODES.R),
+            HapticFeedbackConstants.CONTEXT_CLICK,
+            resolveRichHapticFallbackConstant(AppRichHapticPattern.ACTION_CONFIRM, Build.VERSION_CODES.R),
+        )
+        assertEquals(
+            HapticFeedbackConstants.REJECT,
+            resolveRichHapticFallbackConstant(AppRichHapticPattern.ERROR_REJECT, Build.VERSION_CODES.R),
         )
         assertEquals(
             HapticFeedbackConstants.LONG_PRESS,
-            resolveRichHapticFallbackConstant(AppRichHapticPattern.TRIPLE_COMPLETE, Build.VERSION_CODES.Q),
+            resolveRichHapticFallbackConstant(AppRichHapticPattern.ERROR_REJECT, Build.VERSION_CODES.Q),
+        )
+    }
+
+    @Test
+    fun sceneMappingAdaptsGenericComposeTokensToCrispScenePatterns() {
+        assertEquals(
+            AppRichHapticPattern.CONTROL_TAP,
+            resolveSceneRichHapticPattern(AppHapticScene.CONTROLS, HapticFeedbackType.TextHandleMove),
+        )
+        assertEquals(
+            AppRichHapticPattern.NAVIGATION_TAP,
+            resolveSceneRichHapticPattern(AppHapticScene.NAVIGATION, HapticFeedbackType.TextHandleMove),
+        )
+        assertEquals(
+            AppRichHapticPattern.BOUNDARY_SNAP,
+            resolveSceneRichHapticPattern(AppHapticScene.REFRESH, HapticFeedbackType.TextHandleMove),
+        )
+        assertEquals(
+            AppRichHapticPattern.SEEK_TICK,
+            resolveSceneRichHapticPattern(AppHapticScene.PLAYER_SEEK, HapticFeedbackType.TextHandleMove),
+        )
+        assertEquals(
+            AppRichHapticPattern.TOGGLE_ON,
+            resolveSceneRichHapticPattern(AppHapticScene.CONTROLS, HapticFeedbackType.ToggleOn),
+        )
+        assertEquals(
+            AppRichHapticPattern.TOGGLE_OFF,
+            resolveSceneRichHapticPattern(AppHapticScene.CONTROLS, HapticFeedbackType.ToggleOff),
+        )
+        assertEquals(
+            AppRichHapticPattern.ACTION_CONFIRM,
+            resolveSceneRichHapticPattern(AppHapticScene.CONTROLS, HapticFeedbackType.Confirm),
+        )
+    }
+
+    @Test
+    fun softBalancedTextureScalesDownPrimitivesAndSoftensPredefinedAndFallback() {
+        val crispConfirm = resolveRichHapticSteps(
+            AppRichHapticPattern.ACTION_CONFIRM,
+            allPrimitives,
+            AppHapticTexture.CRISP_TIGHT,
+        ).single()
+        val softConfirm = resolveRichHapticSteps(
+            AppRichHapticPattern.ACTION_CONFIRM,
+            allPrimitives,
+            AppHapticTexture.SOFT_BALANCED,
+        ).single()
+        assertTrue(softConfirm.scale < crispConfirm.scale)
+        assertTrue(softConfirm.scale >= 0.18f)
+
+        val softLow = resolveRichHapticSteps(
+            AppRichHapticPattern.TRIPLE_CHARGE_LOW,
+            allPrimitives,
+            AppHapticTexture.SOFT_BALANCED,
+        ).single()
+        val softMid = resolveRichHapticSteps(
+            AppRichHapticPattern.TRIPLE_CHARGE_MID,
+            allPrimitives,
+            AppHapticTexture.SOFT_BALANCED,
+        ).single()
+        val softHigh = resolveRichHapticSteps(
+            AppRichHapticPattern.TRIPLE_CHARGE_HIGH,
+            allPrimitives,
+            AppHapticTexture.SOFT_BALANCED,
+        ).single()
+        assertTrue(softLow.scale < softMid.scale)
+        assertTrue(softMid.scale < softHigh.scale)
+
+        assertEquals(
+            VibrationEffect.EFFECT_TICK,
+            resolveRichHapticPredefinedEffect(
+                AppRichHapticPattern.CONTROL_TAP,
+                allPredefinedEffects,
+                AppHapticTexture.SOFT_BALANCED,
+            ),
+        )
+        assertEquals(
+            VibrationEffect.EFFECT_TICK,
+            resolveRichHapticPredefinedEffect(
+                AppRichHapticPattern.ACTION_CONFIRM,
+                allPredefinedEffects,
+                AppHapticTexture.SOFT_BALANCED,
+            ),
+        )
+        assertNull(
+            resolveRichHapticPredefinedEffect(
+                AppRichHapticPattern.ACTION_CONFIRM,
+                setOf(VibrationEffect.EFFECT_CLICK),
+                AppHapticTexture.SOFT_BALANCED,
+            ),
+        )
+        assertEquals(
+            HapticFeedbackConstants.CLOCK_TICK,
+            resolveRichHapticFallbackConstant(
+                AppRichHapticPattern.CONTROL_TAP,
+                Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                AppHapticTexture.SOFT_BALANCED,
+            ),
+        )
+        assertEquals(
+            HapticFeedbackConstants.KEYBOARD_TAP,
+            resolveRichHapticFallbackConstant(
+                AppRichHapticPattern.ACTION_CONFIRM,
+                Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                AppHapticTexture.SOFT_BALANCED,
+            ),
         )
     }
 }

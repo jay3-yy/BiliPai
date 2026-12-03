@@ -34,6 +34,8 @@ internal data class AppGlassPopupFrame(
     val contentStretchY: Float = 1f,
     /** 弹性通道显式控制透镜脉冲；标准保留原有材质进度映射。 */
     val lensProgress: Float? = null,
+    /** 稳态子菜单切换期间仅做容器轮廓插值，正文保持 1:1 不随外壳缩放。 */
+    val isSettledMorph: Boolean = false,
 )
 
 /** 源快照接回底色与阴影时，联合外壳退让；无有效源的菜单保持自身材质。 */
@@ -262,6 +264,18 @@ internal fun glassPopupLocalOutline(
     content: Boolean,
 ): Pair<Rect, Float> {
     if (card.isEmpty) return Rect(Offset.Zero, size) to 0f
+    if (content && frame.isSettledMorph) {
+        val localRect = frame.rect.translate(-card.topLeft)
+        val width = localRect.width / frame.contentStretchX.coerceAtLeast(0.001f)
+        val height = localRect.height / frame.contentStretchY.coerceAtLeast(0.001f)
+        val rect = Rect(
+            localRect.center.x - width / 2f,
+            localRect.center.y - height / 2f,
+            localRect.center.x + width / 2f,
+            localRect.center.y + height / 2f,
+        )
+        return rect to frame.radius.coerceIn(0f, min(width, height) / 2f)
+    }
     val scale = (if (content) frame.contentScale else frame.rect.width / card.width).coerceAtLeast(0.001f)
     val width = frame.rect.width / (scale * if (content) frame.contentStretchX else 1f)
     val height = frame.rect.height / (scale * if (content) frame.contentStretchY else 1f)

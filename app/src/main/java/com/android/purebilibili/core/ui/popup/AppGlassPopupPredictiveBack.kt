@@ -66,13 +66,16 @@ internal class AppGlassPopupBackState {
 internal fun AppGlassPopupPredictiveBackHandler(
     state: AppGlassPopupBackState,
     gesturesEnabled: Boolean,
+    predictiveShrinkEnabled: Boolean = true,
     onGestureStarted: () -> Unit,
     onBackCompleted: () -> Unit,
 ) {
     val dispatcher = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
     val scope = rememberCoroutineScope()
     val gestures by rememberUpdatedState(gesturesEnabled)
-    val predictive by rememberUpdatedState(com.android.purebilibili.core.ui.LocalPredictiveBackGestureEnabled.current)
+    val predictive by rememberUpdatedState(
+        com.android.purebilibili.core.ui.LocalPredictiveBackGestureEnabled.current && predictiveShrinkEnabled,
+    )
     val reduced = LocalSystemReduceMotion.current || !LocalComponentMotionEnabled.current
     val latestReduced by rememberUpdatedState(reduced)
     val start by rememberUpdatedState(onGestureStarted)

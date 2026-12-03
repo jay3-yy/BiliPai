@@ -16,7 +16,7 @@ import kotlin.math.sqrt
 import top.yukonga.miuix.kmp.blur.BackdropEffectScope
 import top.yukonga.miuix.kmp.blur.runtimeShaderEffect
 
-private fun popupUnionBounds(a: Rect, b: Rect): Rect = Rect(
+internal fun popupUnionBounds(a: Rect, b: Rect): Rect = Rect(
     min(a.left, b.left), min(a.top, b.top), max(a.right, b.right), max(a.bottom, b.bottom),
 )
 

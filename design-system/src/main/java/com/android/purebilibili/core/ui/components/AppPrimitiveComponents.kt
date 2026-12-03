@@ -964,6 +964,8 @@ fun AppDropdownMenu(
      * 覆盖控件；长按等以按点为锚的调用保持默认 null，继续用局部小锚点。原生路径不读取。
      */
     glassAnchorBounds: androidx.compose.ui.geometry.Rect? = null,
+    canNavigateBack: () -> Boolean = { false },
+    onNavigateBack: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (properties.focusable && AppGlassMenu(
@@ -974,6 +976,8 @@ fun AppDropdownMenu(
             anchorBounds = glassAnchorBounds,
             scrollState = scrollState,
             source = glassSource,
+            canNavigateBack = canNavigateBack,
+            onNavigateBack = onNavigateBack,
             // 玻璃下拉菜单先使用安全区域内的完整高度，内容确实溢出时才出现滚动提示。
             useAvailableHeight = true,
             content = { Column(content = content) },

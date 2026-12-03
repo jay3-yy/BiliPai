@@ -8,24 +8,33 @@ import kotlin.test.assertTrue
 
 class AppWindowGlassActionGroupsTest {
     @Test
-    fun nestedOptionsBecomeOneGlassPanelAndKeepSelectionAndActions() {
+    fun cascadingMenuReturnsRootGroupsWhenStackEmptyAndSubmenuWhenEntered() {
         val select: () -> Unit = {}
         val option = AppWindowAction("最新发布", selected = true, onClick = select)
-        val groups = listOf(listOf(AppWindowAction("布局", onClick = {}), AppWindowAction("排序", children = listOf(option))))
+        val sortAction = AppWindowAction("排序", children = listOf(option))
+        val groups = listOf(listOf(AppWindowAction("布局", onClick = {}), sortAction), emptyList())
 
-        val result = flattenGlassWindowActionGroups(groups).single()
-        assertEquals(listOf("布局", "排序", "最新发布"), result.map { it.label })
-        assertFalse(result[1].enabled)
-        assertTrue(result[2].selected)
-        assertSame(select, result[2].onClick)
-        assertEquals(1, groups.single().last().children.size)
+        val root = resolveCascadingWindowActionGroups(groups, emptyList())
+        assertEquals(1, root.size)
+        assertEquals(listOf("布局", "排序"), root.single().map { it.label })
+
+        val submenu = resolveCascadingWindowActionGroups(groups, listOf(sortAction)).single()
+        assertEquals(listOf("最新发布"), submenu.map { it.label })
+        assertTrue(submenu.single().selected)
+        assertSame(select, submenu.single().onClick)
     }
 
     @Test
-    fun disabledParentDisablesAllNestedOptions() {
-        val result = flattenGlassWindowActionGroups(listOf(listOf(
-            AppWindowAction("画质", enabled = false, children = listOf(AppWindowAction("高清", enabled = true))),
-        ))).single()
-        assertTrue(result.all { !it.enabled })
+    fun disabledParentPropagatesDisabledStateToCascadingChildren() {
+        val disabledParent = AppWindowAction(
+            label = "画质",
+            enabled = false,
+            children = listOf(AppWindowAction("高清", enabled = true)),
+        )
+        val result = resolveCascadingWindowActionGroups(
+            groups = listOf(listOf(disabledParent)),
+            parentActions = listOf(disabledParent),
+        ).single()
+        assertFalse(result.single().enabled)
     }
 }

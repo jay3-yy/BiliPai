@@ -124,7 +124,7 @@ class FoldableUnfoldEffectPolicyTest {
     @Test
     fun `cover display stays clear in closed deadzone and ramps frosted tilt while opening`() {
         val midCoverTilt = resolveFoldableUnfoldTargetTiltDegrees(
-            hingeAngleDegrees = 19f,
+            hingeAngleDegrees = 21f,
             displayRole = AppFoldableDisplayRole.Cover,
             isHingeMoving = true,
         )
@@ -132,11 +132,54 @@ class FoldableUnfoldEffectPolicyTest {
         assertEquals(
             0f,
             resolveFoldableUnfoldTargetTiltDegrees(
-                hingeAngleDegrees = 5f,
+                hingeAngleDegrees = 9f,
                 displayRole = AppFoldableDisplayRole.Cover,
                 isHingeMoving = true,
             )
         )
+    }
+
+    @Test
+    fun `cover grip jitter stays at rest until opening clears the hysteresis band`() {
+        var input = FoldableHingeSampleInput(
+            previousRawAngle = null,
+            lastSignificantAngle = null,
+            nextAngle = 11f,
+            stalled = false,
+            stallAngle = null,
+            wasAtRestPose = true,
+            wasActivelyUnfolding = false,
+            nowMs = 1_000L,
+            lastDetentAtMs = 0L,
+        )
+
+        fun sample(angle: Float): FoldableHingeSampleDecision {
+            val decision = evaluateFoldableHingeSample(input.copy(nextAngle = angle))
+            input = input.copy(
+                previousRawAngle = angle,
+                lastSignificantAngle = decision.nextSignificantAngle,
+                wasAtRestPose = decision.nextAtRestPose,
+                wasActivelyUnfolding = decision.nextActivelyUnfolding,
+                nowMs = input.nowMs + 16L,
+            )
+            return decision
+        }
+
+        for (angle in listOf(11f, 13.5f, 9f, 7.5f, 10f)) {
+            val decision = sample(angle)
+            assertFalse(decision.moved, "angle=$angle")
+            assertTrue(decision.nextAtRestPose, "angle=$angle")
+        }
+
+        val opening = sample(14f)
+        assertTrue(opening.moved)
+        assertFalse(opening.nextAtRestPose)
+        assertTrue(opening.nextActivelyUnfolding)
+
+        assertTrue(sample(9.5f).nextAtRestPose)
+        val gripAfterClosing = sample(12.5f)
+        assertFalse(gripAfterClosing.moved)
+        assertTrue(gripAfterClosing.nextAtRestPose)
     }
 
     @Test

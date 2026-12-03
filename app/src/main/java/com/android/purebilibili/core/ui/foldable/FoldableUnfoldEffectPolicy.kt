@@ -15,7 +15,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 internal const val FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES = 172f
-internal const val FOLDABLE_UNFOLD_COVER_SHUT_DEGREES = 6f
+internal const val FOLDABLE_UNFOLD_COVER_SHUT_DEGREES = 10f
 internal const val FOLDABLE_UNFOLD_DEFAULT_SWAP_DEGREES = 32f
 internal const val FOLDABLE_UNFOLD_FLIP_DEFAULT_SWAP_DEGREES = 52f
 internal const val FOLDABLE_UNFOLD_MIN_SWAP_DEGREES = 15f
@@ -33,6 +33,8 @@ internal const val FOLDABLE_UNFOLD_HOVER_SLOW_SPEED_DPS = 48f
 internal const val FOLDABLE_UNFOLD_MOVEMENT_THRESHOLD_DEGREES = 0.45f
 internal const val FOLDABLE_UNFOLD_STALL_RESUME_DEGREES = 6f
 internal const val FOLDABLE_UNFOLD_REST_LEAVE_DEGREES = 3.5f
+private const val FOLDABLE_UNFOLD_COVER_REST_EXIT_DEGREES =
+    FOLDABLE_UNFOLD_COVER_SHUT_DEGREES + FOLDABLE_UNFOLD_REST_LEAVE_DEGREES
 internal const val FOLDABLE_UNFOLD_COARSE_RESOLUTION_THRESHOLD = 20f
 internal const val FOLDABLE_UNFOLD_COARSE_MIN_OBSERVED_EVENTS = 6
 internal const val FOLDABLE_UNFOLD_REFERENCE_PX_PER_MM = 6.0f
@@ -670,7 +672,7 @@ internal fun isFoldableHingeAtRestPose(angleDegrees: Float): Boolean {
  * 铰链采样状态机决策：
  * - 首帧建立基线不闪糊；
  * - 静止自动散雾后要求跨过 [FOLDABLE_UNFOLD_STALL_RESUME_DEGREES] (6°) 滞回才重唤醒，防悬停点屏抖动；
- * - 离开全展平/全合盖态要求跨过 [FOLDABLE_UNFOLD_REST_LEAVE_DEGREES] (3.5°) 滞回；
+ * - 合盖留出 10° 读数死区，离开全展平/全合盖态须再跨过 [FOLDABLE_UNFOLD_REST_LEAVE_DEGREES] 的滞回；
  * - 按 lastSignificantAngle 累计差值，保证慢速平滑展开也能持续触发。
  */
 internal fun evaluateFoldableHingeSample(
@@ -685,7 +687,7 @@ internal fun evaluateFoldableHingeSample(
             moved = false,
             nextSignificantAngle = clamped,
             nextStalled = false,
-            nextAtRestPose = atRestNow,
+            nextAtRestPose = atRestNow || clamped <= FOLDABLE_UNFOLD_COVER_REST_EXIT_DEGREES,
             nextActivelyUnfolding = false,
             triggerFlatDetent = false,
         )
@@ -723,7 +725,7 @@ internal fun evaluateFoldableHingeSample(
 
     if (input.wasAtRestPose) {
         val crossedOppositeRestPose =
-            (anchor <= FOLDABLE_UNFOLD_COVER_SHUT_DEGREES && clamped >= FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES) ||
+            (anchor <= FOLDABLE_UNFOLD_COVER_REST_EXIT_DEGREES && clamped >= FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES) ||
                 (anchor >= FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES && clamped <= FOLDABLE_UNFOLD_COVER_SHUT_DEGREES)
         if (crossedOppositeRestPose) {
             return FoldableHingeSampleDecision(
@@ -738,7 +740,7 @@ internal fun evaluateFoldableHingeSample(
                 crossedOppositeRestPose = true,
             )
         }
-        val leftRestBand = clamped > (FOLDABLE_UNFOLD_COVER_SHUT_DEGREES + FOLDABLE_UNFOLD_REST_LEAVE_DEGREES) &&
+        val leftRestBand = clamped > FOLDABLE_UNFOLD_COVER_REST_EXIT_DEGREES &&
             clamped < (FOLDABLE_UNFOLD_FLAT_SETTLE_DEGREES - FOLDABLE_UNFOLD_REST_LEAVE_DEGREES)
         if (!leftRestBand) {
             return FoldableHingeSampleDecision(

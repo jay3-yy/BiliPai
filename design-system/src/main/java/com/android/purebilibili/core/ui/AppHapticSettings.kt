@@ -1,5 +1,6 @@
 package com.android.purebilibili.core.ui
 
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -7,6 +8,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 
 /** 持久化位固定分配，新增场景不得重排既有位。未保存的场景默认开启。 */
 enum class AppHapticScene(val bit: Int, val title: String, val description: String) {
@@ -35,13 +37,26 @@ internal class AppPolicyHapticFeedback(
     val delegate: HapticFeedback,
     private val configProvider: () -> AppThemeConfig,
     private val scene: AppHapticScene = AppHapticScene.CONTROLS,
+    private val viewProvider: (() -> View?)? = null,
 ) : HapticFeedback {
-    fun forScene(scene: AppHapticScene): HapticFeedback = AppPolicyHapticFeedback(delegate, configProvider, scene)
+    fun forScene(scene: AppHapticScene): HapticFeedback =
+        AppPolicyHapticFeedback(delegate, configProvider, scene, viewProvider)
 
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
         val config = configProvider()
         if (config.hapticFeedbackEnabled && config.hapticSettings.isEnabled(scene)) {
-            AppActionHaptics.dispatch { delegate.performHapticFeedback(hapticFeedbackType) }
+            AppActionHaptics.dispatch {
+                val view = viewProvider?.invoke()
+                if (view != null) {
+                    RichHapticEngine.perform(
+                        view = view,
+                        pattern = resolveSceneRichHapticPattern(scene, hapticFeedbackType),
+                        texture = config.hapticTexture,
+                    )
+                } else {
+                    delegate.performHapticFeedback(hapticFeedbackType)
+                }
+            }
         } else {
             AppActionHaptics.suppressCurrentActionFeedback()
         }
@@ -52,11 +67,13 @@ internal class AppPolicyHapticFeedback(
 @Composable
 fun rememberAppHapticFeedback(scene: AppHapticScene): HapticFeedback {
     val current = LocalHapticFeedback.current
+    val view = LocalView.current
     val config = LocalAppThemeConfig.current
+    val latestView = rememberUpdatedState(view)
     val latestConfig = rememberUpdatedState(config)
     return remember(current, scene) {
         if (current is AppPolicyHapticFeedback) current.forScene(scene)
-        else AppPolicyHapticFeedback(current, { latestConfig.value }, scene)
+        else AppPolicyHapticFeedback(current, { latestConfig.value }, scene, { latestView.value })
     }
 }
 
