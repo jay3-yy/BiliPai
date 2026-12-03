@@ -67,6 +67,7 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.UpdateHighlightsStore
 import com.android.purebilibili.core.theme.*
 import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppModalBottomSheet
@@ -480,7 +481,7 @@ internal fun UpdateHighlightsHost(
                 onClick = ::dismiss,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
+                    .heightIn(min = AppChromeSizeTokens.MinimumTouchTarget)
                     .gentleUpdateHighlightEntrance(
                         index = (features.size + 1).coerceAtMost(6),
                         enabled = entranceEnabled,
