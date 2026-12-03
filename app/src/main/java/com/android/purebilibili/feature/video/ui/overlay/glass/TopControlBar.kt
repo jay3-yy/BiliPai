@@ -13,6 +13,8 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.rememberAppBookmarkIcon
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.VideoOnlineCountLabel
+import com.android.purebilibili.core.ui.components.VideoOnlineCountLeadingWidth
 
 import android.content.Context
 import android.content.Intent
@@ -757,12 +759,15 @@ fun TopControlBar(
                 }
 
                 if (onlineCount.isNotEmpty()) {
-                    AppText(
-                        text = onlineCount,
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = layoutPolicy.onlineCountFontSp.sp,
-                        fontWeight = FontWeight.Normal
-                    )
+                    val color = Color.White.copy(alpha = 0.8f)
+                    VideoOnlineCountLabel(color = color) {
+                        AppText(
+                            text = onlineCount,
+                            color = color,
+                            fontSize = layoutPolicy.onlineCountFontSp.sp,
+                            fontWeight = FontWeight.Normal,
+                        )
+                    }
                 }
             }
         }
@@ -820,6 +825,7 @@ private fun AdaptivePlayerTitleInfoDock(
             it, style = metaTextStyle, maxLines = 1, softWrap = false,
         ).size.width }.toDp() +
             (if (statusInfo.battery != null) 28.dp else 0.dp) +
+            (if (onlineCount.isNotBlank()) VideoOnlineCountLeadingWidth else 0.dp) +
             (6 * (metaParts.size - 1).coerceAtLeast(0)).dp
         maxOf(maxOf(titleWidth, metaWidth) + 32.dp, minimumStatusWidth)
     }
@@ -975,16 +981,21 @@ private fun PlayerTitleInfoDock(
                         )
                     }
                     if (onlineCount.isNotBlank()) {
-                        AppText(
-                            text = onlineCount,
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        val color = Color.White.copy(alpha = 0.72f)
+                        VideoOnlineCountLabel(
+                            color = color,
                             modifier = Modifier.weight(1f, fill = false),
-                        )
+                        ) {
+                            AppText(
+                                text = onlineCount,
+                                color = color,
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

@@ -2,6 +2,8 @@ package com.android.purebilibili.feature.live
 
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
+import com.android.purebilibili.core.player.isInMultiWindowPlaybackMode
+import com.android.purebilibili.core.player.rememberIsInMultiWindowPlaybackMode
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
 import com.android.purebilibili.core.player.withAppVideoDecoderPreference
 
@@ -155,6 +157,7 @@ import com.android.purebilibili.feature.video.ui.overlay.shouldRebindFullscreenS
 import com.android.purebilibili.feature.video.ui.section.rebindPlayerSurfaceIfNeeded
 import com.android.purebilibili.feature.video.ui.section.shouldKickPlaybackAfterSurfaceRecovery
 import com.android.purebilibili.feature.video.ui.overlay.LiveDanmakuOverlay
+import com.android.purebilibili.feature.video.ui.overlay.shouldKeepLiveDanmakuActiveInMultiWindow
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import com.android.purebilibili.feature.video.ui.components.resolveVideoViewportLayout
 import com.android.purebilibili.feature.video.player.PlayerKeyAction
@@ -203,7 +206,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 import androidx.lifecycle.compose.currentStateAsState
 import com.android.purebilibili.feature.video.playback.session.PlaybackWindowLifecycle
-import com.android.purebilibili.feature.video.playback.session.isInMultiWindowPlaybackMode
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private const val TAG = "LivePlayerScreen"
@@ -786,12 +788,17 @@ private fun LiveRoomScreen(
             viewModel.setLivePlaybackRequested(false)
         }
     }
+    val livePageActive = LocalVisualWorkAllowed.current
+    val liveDanmakuInVisibleMultiWindow = shouldKeepLiveDanmakuActiveInMultiWindow(
+        pageActive = livePageActive,
+        lifecycleState = liveHostLifecycleState,
+        inMultiWindowPlayback = rememberIsInMultiWindowPlaybackMode(),
+    )
+    val liveChatWorkActive = liveVisualWorkActive || liveDanmakuInVisibleMultiWindow
     val landscapeInteractionAvailable = isLandscape &&
         (isFullscreen || liveLayoutMode == LiveRoomLayoutMode.LandscapeOverlay)
-    val landscapeInteractionVisible = showLandscapeInteraction && landscapeInteractionAvailable && liveVisualWorkActive &&
-        liveHostLifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
-        androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused &&
-        !miniPlayerManager.isMiniMode && !pipPresentation &&
+    val landscapeInteractionVisible = showLandscapeInteraction && landscapeInteractionAvailable &&
+        liveChatWorkActive && !miniPlayerManager.isMiniMode && !pipPresentation &&
         liveDanmakuInteractionEnabled
     LocalNavigationBackHandler(enabled = landscapeInteractionVisible) { showLandscapeInteraction = false }
     var liveBackdropRequired by remember(roomId, siteId) { mutableStateOf(true) }
@@ -1273,12 +1280,13 @@ private fun LiveRoomScreen(
             else if (superChatDialogWindow === window) superChatDialogWindow = null
         }
     }
-    // 醒目留言窗口接管焦点时，仍按直播页的可见性与生命周期运行普通弹幕。
-    val liveDanmakuVisualWorkActive = liveVisualWorkActive || shouldRunVisualWork(
-        pageActive = LocalVisualWorkAllowed.current,
-        resumed = liveHostLifecycleState.isAtLeast(Lifecycle.State.RESUMED),
-        focused = superChatDialogWindow?.isWindowFocused == true,
-    )
+    // 醒目留言窗口接管焦点时，画面弹幕继续跟随直播时间。
+    val liveDanmakuVisualWorkActive = liveChatWorkActive ||
+        shouldRunVisualWork(
+            pageActive = livePageActive,
+            resumed = liveHostLifecycleState.isAtLeast(Lifecycle.State.RESUMED),
+            focused = superChatDialogWindow?.isWindowFocused == true,
+        )
 
     val superChatStrip: @Composable (Modifier) -> Unit = { modifier ->
         key(roomId, siteId) {
@@ -1700,7 +1708,7 @@ private fun LiveRoomScreen(
                 followingLatest = followingLatestChat,
                 onFollowingLatestChange = { followingLatestChat = it },
                 active = (!landscapeInteractionAvailable || (landscapeInteractionVisible && !landscapeInteractionCollapsed)) &&
-                    selectedInteractionTab == 0 && liveHostLifecycleState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    selectedInteractionTab == 0 && liveChatWorkActive &&
                     !miniPlayerManager.isMiniMode && !pipPresentation,
                 modifier = Modifier.fillMaxSize()
             )
@@ -2652,7 +2660,7 @@ private fun LiveDanmakuSettingsDialog(
                             onValuePreview = { onStylePreview(LiveDanmakuStyleOption.Speed, it) },
                             onValueChangeFinished = { onStyleChanged(LiveDanmakuStyleOption.Speed, it) }
                         )
-                        AppText("按类型屏蔽", style = MaterialTheme.typography.labelLarge)
+                        AppText("按类型屏蔽", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             com.android.purebilibili.core.ui.components.AppFilterChip(!allowScroll, onToggleAllowScroll, label = { AppText("滚动") })
                             com.android.purebilibili.core.ui.components.AppFilterChip(!allowTop, onToggleAllowTop, label = { AppText("顶部") })

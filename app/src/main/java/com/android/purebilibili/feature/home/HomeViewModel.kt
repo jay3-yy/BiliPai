@@ -36,9 +36,11 @@ import com.android.purebilibili.data.model.response.RecommendationFeedbackLocalA
 import com.android.purebilibili.data.model.response.RecommendationFeedbackReason
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.repository.ActionRepository
+import com.android.purebilibili.data.repository.HomeStartupFeedKey
 import com.android.purebilibili.data.repository.MessageImRepository
 import com.android.purebilibili.data.repository.MessageRepository
 import com.android.purebilibili.data.repository.VideoRepository
+import com.android.purebilibili.data.repository.usesWideMobileRecommendationCovers
 import com.android.purebilibili.data.repository.videoPlaybackAccountScope
 import com.android.purebilibili.plugin.sdk.EyeProtectionPluginApi
 import com.android.purebilibili.feature.plugin.TodayWatchControls
@@ -60,6 +62,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -182,6 +185,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private var refreshIdx = 0
     private var committedRecommendRefreshIdx = 0
+    private var committedRecommendFeedKey: HomeStartupFeedKey? = null
     private var committedFollowPagination: com.android.purebilibili.data.repository.DynamicPaginationState? = null
     private val feedRequests = HomeFeedRequestCoordinator()
     private var startupVideoPrewarmUsed = false
@@ -301,6 +305,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _undoSnapshot = null
         refreshIdx = 0
         committedRecommendRefreshIdx = 0
+        committedRecommendFeedKey = null
         committedFollowPagination = null
         pendingStartupRecommendations.update { null }
         _pendingMemoryRecovery.value = null
@@ -346,6 +351,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             SettingsManager.getHomeRefreshCount(getApplication()).collect { count ->
                 homeRefreshCount = count
             }
+        }
+        viewModelScope.launch {
+            SettingsManager.getHomeFeedCardStyle(application)
+                .map(::usesWideMobileRecommendationCovers)
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    if (SettingsManager.getFeedApiType(application).first() != SettingsManager.FeedApiType.WEB) {
+                        reloadRecommendationCoverSource()
+                    }
+                }
         }
         viewModelScope.launch {
             com.android.purebilibili.core.store.ContentDisplayPreferences.keepRecommend(getApplication()).collect { keep ->
@@ -844,7 +860,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             anchor = anchor,
             headerOffsetDp = headerOffsetDp,
             tabsCollapsed = tabsCollapsed,
-            usesWideRecommendationCovers = category == HomeCategory.RECOMMEND,
+            recommendationFeedKey = committedRecommendFeedKey.takeIf { category == HomeCategory.RECOMMEND },
         )
     }
 
@@ -856,9 +872,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val recoveryAccountMid = TokenManager.midCache ?: 0L
         val identity = accountRequests.awaitCurrentIdentity()
         if ((identity.mid ?: 0L) != recoveryAccountMid) return
-        // Older mobile recommendation snapshots contain the small-card cover assets.
-        if (category == HomeCategory.RECOMMEND && !snapshot.usesWideRecommendationCovers &&
-            withContext(Dispatchers.IO) { VideoRepository.currentHomeStartupFeedKey().wideMobileCovers }
+        if (category == HomeCategory.RECOMMEND && snapshot.recommendationFeedKey !=
+            withContext(Dispatchers.IO) { VideoRepository.currentHomeStartupFeedKey() }
         ) return
         feedRequests.cancelAndJoinForMemoryRecovery()
         if (!accountRequests.isCurrent(identity)) return
@@ -875,6 +890,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (!accountRequests.isCurrent(identity)) return
         } while (blockedMids !== blocked)
+        if (category == HomeCategory.RECOMMEND && snapshot.recommendationFeedKey !=
+            withContext(Dispatchers.IO) { VideoRepository.currentHomeStartupFeedKey() }
+        ) return
+        if (!accountRequests.isCurrent(identity)) return
         if (category == HomeCategory.FOLLOW) {
             com.android.purebilibili.data.repository.DynamicRepository.syncPaginationAfterRefresh(
                 scope = com.android.purebilibili.data.repository.DynamicFeedScope.HOME_FOLLOW,
@@ -889,6 +908,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         refreshIdx = snapshot.recommendRequestIndex
         committedRecommendRefreshIdx = snapshot.recommendRequestIndex
+        if (category == HomeCategory.RECOMMEND) committedRecommendFeedKey = snapshot.recommendationFeedKey
         val content = CategoryContent(videos = videos, pageIndex = snapshot.pageIndex, hasMore = snapshot.hasMore)
         _uiState.update { current ->
             val updated = if (category == HomeCategory.POPULAR) {
@@ -1344,6 +1364,29 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         startCategoryLoad(current.currentCategory, current.popularSubCategory, force = true)
     }
 
+    private suspend fun reloadRecommendationCoverSource() {
+        val category = HomeCategory.RECOMMEND
+        val subCategory = _uiState.value.popularSubCategory
+        feedRequests.cancelAndJoin(homeFeedRequestTarget(category, subCategory))
+        pendingStartupRecommendations.update { null }
+        _pendingMemoryRecovery.update { snapshot -> snapshot?.takeUnless { it.category == category.name } }
+        _undoSnapshot = null
+        cancelUndoDismiss()
+        refreshIdx = 0
+        committedRecommendRefreshIdx = 0
+        committedRecommendFeedKey = null
+        _uiState.update { state ->
+            state.updateHomeCategoryContent(category) { CategoryContent() }.copy(
+                undoAvailable = false,
+                refreshNewItemsCount = null,
+                recommendOldContentAnchorBvid = null,
+                recommendOldContentStartIndex = null,
+                recommendOldContentRevealKey = 0L,
+            )
+        }
+        if (_uiState.value.currentCategory == category) startCategoryLoad(category, subCategory)
+    }
+
     private fun startCategoryLoad(
         category: HomeCategory,
         popularSubCategory: PopularSubCategory,
@@ -1740,6 +1783,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         ensureAccountCurrent(identity)
         val content = _uiState.value.homeCategoryContent(HomeCategory.RECOMMEND)
         if (content.videos.isNotEmpty() || !content.isLoading) return false
+        committedRecommendFeedKey = key
         updateCategoryState(HomeCategory.RECOMMEND) { it.copy(videos = visible) }
         return true
     }
@@ -1958,13 +2002,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 if (useIncrementalRecommendRefresh && isManualRefresh) {
                     refreshNewItemsCount = addedCount
                 }
-                if (currentCategory == HomeCategory.RECOMMEND) committedRecommendRefreshIdx = refreshIdx
                 val startupKey = response.getOrNull()?.startupFeedKey
+                if (currentCategory == HomeCategory.RECOMMEND) {
+                    committedRecommendRefreshIdx = refreshIdx
+                    committedRecommendFeedKey = startupKey
+                }
                 if (!isLoadMore && startupKey != null && incomingVideos.isNotEmpty()) {
                     // 同一分类由请求所有者串行提交，旧批次不会覆盖刚刷新的快照。
                     HomeStartupFeedStore.save(getApplication(), startupKey, merge.videos) {
-                        accountRequests.isCurrent(identity) &&
-                            VideoRepository.currentHomeStartupFeedKey() == startupKey
+                        VideoRepository.currentHomeStartupFeedKey() == startupKey &&
+                            accountRequests.isCurrent(identity)
                     }
                 }
             } else {

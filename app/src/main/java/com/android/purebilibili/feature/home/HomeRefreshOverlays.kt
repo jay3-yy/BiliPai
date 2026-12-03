@@ -89,7 +89,7 @@ internal fun HomeRefreshDeltaTip(
             ) {
                 AppText(
                     text = refreshDeltaTipText.orEmpty(),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     color = AppContentColors.primaryText(),
                     modifier = Modifier.padding(horizontal = AppSpacingTokens.Medium + AppSpacingTokens.Micro, vertical = AppSpacingTokens.Small)
                 )

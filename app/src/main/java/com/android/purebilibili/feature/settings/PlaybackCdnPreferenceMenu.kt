@@ -224,9 +224,9 @@ private fun PlaybackCdnSpeedSheet(
                         title = "视频线路",
                         subtitle = if (preference != PlaybackCdnPreference.AUTO) {
                             "线路不可用时自动切换备用"
-                        } else if (best != null) {
-                            "当前网络优先使用 ${best.preference.displayName}"
-                        } else "测速后优先使用最快线路",
+                        } else {
+                            "优先使用当前视频可用线路，测速用于同等线路的排序"
+                        },
                         options = options,
                         selectedValue = preference,
                         onSelectionChange = onPreferenceChange,
@@ -263,8 +263,7 @@ private fun PlaybackCdnSpeedSheet(
                             showUsage = sort == CdnResultSort.MOST_USED,
                             completedRequests = result.host?.let(completedByHost::get),
                             fastest = !running && result == best,
-                            selected = result.preference == preference ||
-                                (preference == PlaybackCdnPreference.AUTO && !running && result == best),
+                            selected = result.preference == preference,
                             modifier = if (animateRanking) {
                                 Modifier.animateItem(fadeInSpec = null, placementSpec = placementSpec, fadeOutSpec = null)
                             } else Modifier,

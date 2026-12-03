@@ -192,6 +192,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.android.purebilibili.core.player.rememberPlaybackWindowMinimumLifecycle
+import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
 import coil3.compose.AsyncImage
 import coil3.BitmapImage
 import com.android.purebilibili.feature.video.ui.overlay.InlineStatusBarImage
@@ -943,6 +945,8 @@ private fun VideoPlayerSectionContent(
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val hostLifecycleStarted = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+    val playbackMinimumLifecycle = rememberPlaybackWindowMinimumLifecycle()
+    val playerPlaybackWorkAllowed = LocalVisualWorkAllowed.current && playerInViewport
     // 退场 entry 会提前降到 CREATED；输出保留必须单独受真实窗口生命周期约束。
     val windowLifecycle = (LocalActivity.current as? androidx.lifecycle.LifecycleOwner)?.lifecycle
         ?: lifecycleOwner.lifecycle
@@ -1225,19 +1229,20 @@ private fun VideoPlayerSectionContent(
         endScreenCountdownDismissed,
         endScreenNextVideo,
         isInPipMode,
-        playerVisualWorkActive,
+        playerPlaybackWorkAllowed,
         lifecycleOwner,
+        playbackMinimumLifecycle,
     ) {
         if (!endScreenNextCountdownEnabled ||
             endScreenCountdownDismissed ||
             endScreenNextVideo == null ||
             isInPipMode ||
-            !playerVisualWorkActive
+            !playerPlaybackWorkAllowed
         ) {
             endScreenCountdownSeconds = null
             return@LaunchedEffect
         }
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(playbackMinimumLifecycle) {
             val player = playerState.player
             val events = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
             val listener = object : Player.Listener {
@@ -1279,6 +1284,7 @@ private fun VideoPlayerSectionContent(
             } finally {
                 player.removeListener(listener)
                 events.close()
+                endScreenCountdownSeconds = null
             }
         }
     }
@@ -1827,10 +1833,10 @@ private fun VideoPlayerSectionContent(
     val latestGestureVisible = rememberUpdatedState(isGestureVisible)
     LaunchedEffect(
         playerState.player, bvid, currentSeekSessionCid, lifecycleOwner,
-        playerVisualWorkActive, showControlsState,
+        playerPlaybackWorkAllowed, playbackMinimumLifecycle, showControlsState,
     ) {
-        if (!playerVisualWorkActive) return@LaunchedEffect
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        if (!playerPlaybackWorkAllowed) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(playbackMinimumLifecycle) {
             snapshotFlow {
                 val session = sharedSeekSession
                 val pending = session.pendingSeekPositionMs != null

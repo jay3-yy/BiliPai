@@ -56,7 +56,7 @@ internal object HomeStartupFeedStore {
         context: Context,
         key: HomeStartupFeedKey,
         videos: List<VideoItem>,
-        isCurrent: () -> Boolean,
+        isCurrent: suspend () -> Boolean,
     ) = withContext(Dispatchers.IO) {
         val cards = videos.take(MAX_CARDS).map { it.copy(trackId = "", recommendationFeedback = null) }
         val snapshot = HomeStartupFeedSnapshot(key, System.currentTimeMillis(), cards)

@@ -118,7 +118,7 @@ private fun PluginEffectHintChip(
             Column(modifier = Modifier.weight(1f, fill = false)) {
                 AppText(
                     text = hint.title,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     fontWeight = FontWeight.SemiBold,
                     color = AppContentColors.primaryText()
                 )

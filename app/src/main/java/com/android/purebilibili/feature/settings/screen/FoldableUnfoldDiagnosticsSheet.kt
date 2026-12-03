@@ -501,7 +501,7 @@ internal fun FoldableUnfoldDiagnosticsSheet(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppText(
                     text = stringResource(R.string.animation_foldable_unfold_diag_section_findings),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     fontWeight = FontWeight.SemiBold,
                     color = AppContentColors.primaryText(),
                 )
@@ -527,7 +527,7 @@ internal fun FoldableUnfoldDiagnosticsSheet(
                 ) {
                     AppText(
                         text = stringResource(R.string.animation_foldable_unfold_diag_section_live),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
                     )
@@ -588,7 +588,7 @@ internal fun FoldableUnfoldDiagnosticsSheet(
                         candidateSummaries.size,
                         suspiciousSensors.size,
                     ),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     fontWeight = FontWeight.SemiBold,
                     color = AppContentColors.primaryText(),
                 )

@@ -87,11 +87,27 @@ enum class FoldableFormFactor(val storageValue: String) {
     }
 }
 
+internal const val FOLDABLE_UNFOLD_AUTO_MIN_DECISION_DEGREES = 2.5f
+internal const val FOLDABLE_UNFOLD_AUTO_BALANCED_MIN_DEGREES = 4.0f
+private const val FOLDABLE_UNFOLD_AUTO_CALIBRATION_MIN_DEGREES = 4.0f
+private const val FOLDABLE_UNFOLD_AUTO_RECALIBRATION_MIN_DEGREES = 8.0f
+private const val FOLDABLE_UNFOLD_AUTO_STATIONARY_FRACTION_MAX = 0.36f
+private const val FOLDABLE_UNFOLD_AUTO_MOVING_FRACTION_MIN = 0.64f
+private const val FOLDABLE_UNFOLD_AUTO_OPPOSITE_DIRECT_MIN = 0.68f
+private const val FOLDABLE_UNFOLD_AUTO_CALIBRATION_MAX_ABS_RATIO = 1.65f
+private const val FOLDABLE_UNFOLD_AUTO_RECALIBRATION_MIN_ABS_RATIO = 0.78f
+private const val FOLDABLE_UNFOLD_AUTO_RECALIBRATION_MAX_ABS_RATIO = 1.35f
+
 internal data class FoldableLearnedHingeProfile(
     val swapHingeDegrees: Float = FOLDABLE_UNFOLD_DEFAULT_SWAP_DEGREES,
     val swapSamples: Int = 0,
     val foldSplitsLong: Boolean? = null,
     val formFactor: FoldableFormFactor = FoldableFormFactor.UNKNOWN,
+    /**
+     * 主 IMU（陀螺仪）在自然竖屏 `ROTATION_0` 下所在的物理半区：
+     * `-1` = 左半区（Flip 为上半区），`+1` = 右半区（Flip 为下半区），`0` = 尚未标定。
+     */
+    val imuPhysicalSide: Int = 0,
 )
 
 internal data class FoldableUnfoldShaderProfile(
@@ -805,40 +821,209 @@ internal fun resolveFoldableDetentHapticConstant(
 }
 
 /**
- * 根据陀螺仪绕折痕轴角速度与铰链角速度方向，推断当前是哪半屏在主动翻动：
- * - 返回 0 表示两侧运动接近或信号不足（回退对称双折）；
- * - 返回 -1 表示左/上半屏翻动，右/下半屏保持清晰；
- * - 返回 +1 表示右/下半屏翻动，左/上半屏保持清晰。
+ * 统一解析当前显示形态与旋转角度下的真实折痕方向（`true` = 水平折痕，`false` = 垂直折痕）。
+ * 着色器几何映射与陀螺仪转轴投影共用此逻辑，避免外屏横屏或切屏瞬间 `FoldingFeature` 暂缺时轴向错位。
  */
-internal fun resolveGyroMovingPaneSideHint(
-    gyroAxisRadPerSec: Float,
-    hingeVelocityDps: Float,
-): Int {
-    if (!gyroAxisRadPerSec.isFinite() || !hingeVelocityDps.isFinite()) return 0
-    if (abs(hingeVelocityDps) < 18f) return 0
-    val hingeRadPerSec = Math.toRadians(hingeVelocityDps.toDouble()).toFloat()
-    val halfRate = abs(hingeRadPerSec) * 0.5f
-    if (halfRate < 0.15f) return 0
-    val absGyro = abs(gyroAxisRadPerSec)
-    return when {
-        absGyro < halfRate * 0.45f -> -1
-        absGyro > halfRate * 1.15f -> 1
-        else -> 0
+internal fun resolveEffectiveIsHorizontalHinge(
+    widthPx: Float,
+    heightPx: Float,
+    displayRole: AppFoldableDisplayRole,
+    hingeOrientation: AppHingeOrientation,
+    displayRotation: Int?,
+    learnedFoldSplitsLong: Boolean?,
+    formFactor: FoldableFormFactor = FoldableFormFactor.BOOK,
+): Boolean {
+    if (displayRole == AppFoldableDisplayRole.Cover) {
+        return if (formFactor == FoldableFormFactor.FLIP) {
+            displayRotation != Surface.ROTATION_90 && displayRotation != Surface.ROTATION_270
+        } else {
+            displayRotation == Surface.ROTATION_90 || displayRotation == Surface.ROTATION_270
+        }
+    }
+    return when (hingeOrientation) {
+        AppHingeOrientation.Horizontal -> true
+        AppHingeOrientation.Vertical -> false
+        AppHingeOrientation.None -> {
+            if (formFactor == FoldableFormFactor.FLIP) {
+                heightPx >= widthPx
+            } else if (learnedFoldSplitsLong != null) {
+                val splitsX = if (learnedFoldSplitsLong) widthPx >= heightPx else widthPx < heightPx
+                !splitsX
+            } else {
+                false
+            }
+        }
     }
 }
 
-internal fun resolveFoldableMovingSideForMotion(
-    currentSide: Int,
-    tiltDegrees: Float,
-    gyroAxisRadPerSec: Float?,
-    hingeVelocityDps: Float,
-): Int {
-    // 起雾后保留该次动作的选边，直到动画收尾。
-    if (currentSide != 0 || tiltDegrees >= FOLDABLE_UNFOLD_TILT_EPSILON || gyroAxisRadPerSec == null) {
-        return currentSide
-    }
-    return resolveGyroMovingPaneSideHint(gyroAxisRadPerSec, hingeVelocityDps)
+private fun resolveImuScreenSideMultiplier(
+    isHorizontalHinge: Boolean,
+    displayRotation: Int?,
+): Int = when (displayRotation) {
+    Surface.ROTATION_90 -> if (isHorizontalHinge) -1 else 1
+    Surface.ROTATION_180 -> -1
+    Surface.ROTATION_270 -> if (isHorizontalHinge) 1 else -1
+    else -> 1
 }
+
+/**
+ * 将自然竖屏 `ROTATION_0` 下的物理 IMU 所在半区映射到当前屏幕半区（`-1` 左/上，`+1` 右/下）。
+ */
+internal fun resolveImuScreenSide(
+    imuPhysicalSide: Int,
+    isHorizontalHinge: Boolean,
+    displayRotation: Int?,
+): Int {
+    val safeSide = when {
+        imuPhysicalSide < 0 -> -1
+        imuPhysicalSide > 0 -> 1
+        else -> return 0
+    }
+    return safeSide * resolveImuScreenSideMultiplier(isHorizontalHinge, displayRotation)
+}
+
+/**
+ * 由当前屏幕坐标系下观测到的 IMU 半区（`-1` 左/上，`+1` 右/下）反推自然竖屏 `ROTATION_0` 物理半区。
+ */
+internal fun resolveImuPhysicalSideFromScreen(
+    imuScreenSide: Int,
+    isHorizontalHinge: Boolean,
+    displayRotation: Int?,
+): Int = resolveImuScreenSide(
+    imuPhysicalSide = imuScreenSide,
+    isHorizontalHinge = isHorizontalHinge,
+    displayRotation = displayRotation,
+)
+
+internal data class FoldableAutoSideEstimate(
+    val movingSide: Int = 0,
+    val isDecisionReady: Boolean = false,
+    val observedImuPhysicalSide: Int? = null,
+)
+
+/**
+ * 基于时间积分后的屏轴陀螺仪转角 [gyroIntegratedRad] 与铰链角度累计变化 [hingeDeltaDeg] 判断真实运动侧（`-1` 左/上，
+ * `+1` 右/下，`0` 双侧对称）：
+ * - 在 Android 屏幕右手坐标系中，右/下侧单动时 `Δφ * Δθ > 0`，左/上侧单动时 `Δφ * Δθ < 0`；
+ * - IMU 所在侧明显运动（`s_imu * q >= 0.64` 或 `<= -0.68`）可直接由符号判别运动侧，并在高置信度下自学习物理 IMU 半区；
+ * - IMU 所在侧基本静止（`s_imu * q <= 0.36`）允许最高约 36% 手腕微晃，稳定归属为 `-s_imu`；
+ * - 仅在累计铰链行程达到 4° 且双向受力均衡（`0.36 < α < 0.64`）时回退双侧对称。
+ */
+internal fun resolveFoldableAutoMovingPaneSide(
+    hingeDeltaDeg: Float,
+    gyroIntegratedRad: Float?,
+    imuPhysicalSide: Int,
+    isHorizontalHinge: Boolean,
+    displayRotation: Int?,
+    hasReliableHingeAxis: Boolean = true,
+): FoldableAutoSideEstimate {
+    if (!hasReliableHingeAxis || gyroIntegratedRad == null ||
+        !gyroIntegratedRad.isFinite() || !hingeDeltaDeg.isFinite()
+    ) {
+        return FoldableAutoSideEstimate()
+    }
+    val absDeltaDeg = abs(hingeDeltaDeg)
+    if (absDeltaDeg < FOLDABLE_UNFOLD_AUTO_MIN_DECISION_DEGREES) {
+        return FoldableAutoSideEstimate()
+    }
+    val hingeDeltaRad = Math.toRadians(hingeDeltaDeg.toDouble()).toFloat()
+    if (!hingeDeltaRad.isFinite() || abs(hingeDeltaRad) < 1e-4f) {
+        return FoldableAutoSideEstimate()
+    }
+    val ratio = gyroIntegratedRad / hingeDeltaRad
+    if (!ratio.isFinite()) {
+        return FoldableAutoSideEstimate()
+    }
+
+    val absRatio = abs(ratio)
+    val safeStoredPhysicalSide = when {
+        imuPhysicalSide < 0 -> -1
+        imuPhysicalSide > 0 -> 1
+        else -> 0
+    }
+    if (safeStoredPhysicalSide == 0) {
+        // 静止的 IMU 无法表明它位于哪一半，只接受有方向的单侧运动证据。
+        if (absRatio !in FOLDABLE_UNFOLD_AUTO_OPPOSITE_DIRECT_MIN..FOLDABLE_UNFOLD_AUTO_CALIBRATION_MAX_ABS_RATIO) {
+            return FoldableAutoSideEstimate()
+        }
+        val movingSide = if (ratio < 0f) -1 else 1
+        return FoldableAutoSideEstimate(
+            movingSide = movingSide,
+            isDecisionReady = true,
+            observedImuPhysicalSide = if (absDeltaDeg >= FOLDABLE_UNFOLD_AUTO_CALIBRATION_MIN_DEGREES) {
+                resolveImuPhysicalSideFromScreen(movingSide, isHorizontalHinge, displayRotation)
+            } else null,
+        )
+    }
+    val imuScreenSide = resolveImuScreenSide(
+        imuPhysicalSide = safeStoredPhysicalSide,
+        isHorizontalHinge = isHorizontalHinge,
+        displayRotation = displayRotation,
+    )
+    val imuMoveFraction = imuScreenSide * ratio
+
+    val movingSide: Int
+    val decisionReady: Boolean
+    val candidateObservedImuScreenSide: Int?
+    when {
+        imuMoveFraction >= FOLDABLE_UNFOLD_AUTO_MOVING_FRACTION_MIN -> {
+            movingSide = imuScreenSide
+            decisionReady = true
+            candidateObservedImuScreenSide = null
+        }
+        imuMoveFraction <= -FOLDABLE_UNFOLD_AUTO_OPPOSITE_DIRECT_MIN -> {
+            movingSide = -imuScreenSide
+            decisionReady = true
+            candidateObservedImuScreenSide = movingSide
+        }
+        imuMoveFraction <= FOLDABLE_UNFOLD_AUTO_STATIONARY_FRACTION_MAX -> {
+            movingSide = -imuScreenSide
+            decisionReady = true
+            candidateObservedImuScreenSide = null
+        }
+        else -> {
+            movingSide = 0
+            decisionReady = absDeltaDeg >= FOLDABLE_UNFOLD_AUTO_BALANCED_MIN_DEGREES
+            candidateObservedImuScreenSide = null
+        }
+    }
+
+    val observedImuPhysicalSide = if (candidateObservedImuScreenSide != null &&
+        absDeltaDeg >= FOLDABLE_UNFOLD_AUTO_RECALIBRATION_MIN_DEGREES &&
+        absRatio in FOLDABLE_UNFOLD_AUTO_RECALIBRATION_MIN_ABS_RATIO..FOLDABLE_UNFOLD_AUTO_RECALIBRATION_MAX_ABS_RATIO
+    ) {
+        resolveImuPhysicalSideFromScreen(
+            imuScreenSide = candidateObservedImuScreenSide,
+            isHorizontalHinge = isHorizontalHinge,
+            displayRotation = displayRotation,
+        )
+    } else {
+        null
+    }
+
+    return FoldableAutoSideEstimate(
+        movingSide = movingSide,
+        isDecisionReady = decisionReady,
+        observedImuPhysicalSide = observedImuPhysicalSide,
+    )
+}
+
+/** `null` 等待证据，`0` 确认双侧，`±1` 锁定自然竖屏下的物理半区。 */
+internal fun resolveFoldableMovingPhysicalSide(
+    currentPhysicalSide: Int?,
+    estimate: FoldableAutoSideEstimate,
+    isHorizontalHinge: Boolean,
+    displayRotation: Int?,
+): Int? = currentPhysicalSide ?: estimate.takeIf { it.isDecisionReady }?.let {
+    resolveImuPhysicalSideFromScreen(it.movingSide, isHorizontalHinge, displayRotation)
+}
+
+internal fun canRenderFoldableUnfoldBlur(
+    foldMode: FoldableUnfoldFoldMode,
+    displayRole: AppFoldableDisplayRole,
+    autoMovingPhysicalSide: Int?,
+): Boolean = foldMode != FoldableUnfoldFoldMode.AUTO ||
+    displayRole == AppFoldableDisplayRole.Cover || autoMovingPhysicalSide != null
 
 internal data class FoldableShaderGeometry(
     val isHorizontalHinge: Boolean,
@@ -862,7 +1047,7 @@ internal fun resolveFoldableShaderGeometry(
     displayRotation: Int?,
     learnedFoldSplitsLong: Boolean?,
     foldMode: FoldableUnfoldFoldMode,
-    gyroMovingSideHint: Int = 0,
+    autoMovingPhysicalSide: Int? = null,
     formFactor: FoldableFormFactor = FoldableFormFactor.BOOK,
 ): FoldableShaderGeometry {
     if (displayRole == AppFoldableDisplayRole.Cover) {
@@ -922,20 +1107,15 @@ internal fun resolveFoldableShaderGeometry(
         }
     }
 
-    val isHorizontalHinge = when (hingeOrientation) {
-        AppHingeOrientation.Horizontal -> true
-        AppHingeOrientation.Vertical -> false
-        AppHingeOrientation.None -> {
-            if (formFactor == FoldableFormFactor.FLIP) {
-                heightPx >= widthPx
-            } else if (learnedFoldSplitsLong != null) {
-                val splitsX = if (learnedFoldSplitsLong) widthPx >= heightPx else widthPx < heightPx
-                !splitsX
-            } else {
-                false
-            }
-        }
-    }
+    val isHorizontalHinge = resolveEffectiveIsHorizontalHinge(
+        widthPx = widthPx,
+        heightPx = heightPx,
+        displayRole = displayRole,
+        hingeOrientation = hingeOrientation,
+        displayRotation = displayRotation,
+        learnedFoldSplitsLong = learnedFoldSplitsLong,
+        formFactor = formFactor,
+    )
     val axisLength = if (isHorizontalHinge) heightPx else widthPx
 
     val hingePos = hingeCenterAxisPx
@@ -945,7 +1125,11 @@ internal fun resolveFoldableShaderGeometry(
         FoldableUnfoldFoldMode.SYMMETRIC -> 0f
         FoldableUnfoldFoldMode.SINGLE_LEFT -> -1f
         FoldableUnfoldFoldMode.SINGLE_RIGHT -> 1f
-        FoldableUnfoldFoldMode.AUTO -> gyroMovingSideHint.coerceIn(-1, 1).toFloat()
+        FoldableUnfoldFoldMode.AUTO -> resolveImuScreenSide(
+            imuPhysicalSide = autoMovingPhysicalSide ?: 0,
+            isHorizontalHinge = isHorizontalHinge,
+            displayRotation = displayRotation,
+        ).toFloat()
     }
     return FoldableShaderGeometry(
         isHorizontalHinge = isHorizontalHinge,

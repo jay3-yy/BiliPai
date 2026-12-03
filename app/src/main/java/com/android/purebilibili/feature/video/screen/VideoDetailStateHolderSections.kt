@@ -9,6 +9,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -306,150 +307,157 @@ internal fun VideoDetailTabletLayoutHost(
     val latestPlayerContent by rememberUpdatedState(playerContent)
     val latestAnimateBounds by rememberUpdatedState(animatePosturePlayerBounds)
 
-    LookaheadScope {
-        val animatedPlayerSlot: (@Composable (Modifier) -> Unit)? = if (playerContent != null) {
-            val movableSlot = remember(this) {
-                movableContentOf<Modifier> { slotModifier ->
-                    val boundsModifier = if (latestAnimateBounds) {
-                        Modifier.animateBounds(
-                            lookaheadScope = this@LookaheadScope,
-                            boundsTransform = { _, _ -> softLandingSpring() },
-                        )
-                    } else {
-                        Modifier
-                    }
-                    Box(modifier = slotModifier.then(boundsModifier)) {
-                        latestPlayerContent?.invoke(Modifier.fillMaxSize())
+    // 半折与全展的槽位必须在同一个子组合中完成交接。各自使用 BoxWithConstraints
+    // 时，旧槽位会在新槽位进入测量之前卸载，播放器的首帧揭开状态也会丢失。
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        LookaheadScope {
+            val animatedPlayerSlot: (@Composable (Modifier) -> Unit)? = if (playerContent != null) {
+                val movableSlot = remember(this) {
+                    movableContentOf<Modifier> { slotModifier ->
+                        val boundsModifier = if (latestAnimateBounds) {
+                            Modifier.animateBounds(
+                                lookaheadScope = this@LookaheadScope,
+                                boundsTransform = { _, _ -> softLandingSpring() },
+                            )
+                        } else {
+                            Modifier
+                        }
+                        Box(modifier = slotModifier.then(boundsModifier)) {
+                            latestPlayerContent?.invoke(Modifier.fillMaxSize())
+                        }
                     }
                 }
+                movableSlot
+            } else {
+                null
             }
-            movableSlot
-        } else {
-            null
+            if (shouldAvoidHinge) {
+                // 半开折痕和展开后的实体铰链都按实际安全区域切分。
+                TabletVideoLayout(
+                    playerState = playerState,
+                    uiState = uiState,
+                    detailContentState = detailContentState,
+                    commentStateHandle = commentStateHandle,
+                    engagementState = engagementState,
+                    subReplyStateHandle = subReplyStateHandle,
+                    downloadProgress = downloadProgress,
+                    commentMemberDecorationsEnabled = commentMemberDecorationsEnabled,
+                    playbackActions = playbackActions,
+                    engagementActions = engagementActions,
+                    commentActions = commentActions,
+                    configuration = configuration,
+                    isVerticalVideo = isVerticalVideo,
+                    sleepTimerMinutes = sleepTimerMinutes,
+                    viewPoints = viewPoints,
+                    pbpProgressData = pbpProgressData,
+                    bvid = bvid,
+                    danmakuManager = danmakuManager,
+                    coverUrl = coverUrl,
+                    onBack = onBack,
+                    onUpClick = onUpClick,
+                    onNavigateToAudioMode = onNavigateToAudioMode,
+                    onToggleFullscreen = onToggleFullscreen,
+                    onPortraitFullscreen = onPortraitFullscreen,
+                    isInPipMode = isInPipMode,
+                    onPipClick = onPipClick,
+                    isPortraitFullscreen = isPortraitFullscreen,
+                    onHomeClick = onHomeClick,
+                    currentCodec = currentCodec,
+                    onCodecChange = onCodecChange,
+                    currentSecondCodec = currentSecondCodec,
+                    onSecondCodecChange = onSecondCodecChange,
+                    currentAudioQuality = currentAudioQuality,
+                    onAudioQualityChange = onAudioQualityChange,
+                    transitionEnabled = transitionEnabled,
+                    onRelatedVideoClick = onRelatedVideoClick,
+                    onBgmClick = onBgmClick,
+                    showUpBadge = showUpBadge,
+                    onSearchKeywordClick = onSearchKeywordClick,
+                    onOpenBilibiliLink = onOpenBilibiliLink,
+                    currentPlayMode = currentPlayMode,
+                    onPlayModeClick = { PlaylistManager.togglePlayMode() },
+                    forceCoverOnlyOnReturn = forceCoverOnlyOnReturn,
+                    predictiveBackCancelRecoveryGeneration = predictiveBackCancelRecoveryGeneration,
+                    liveSurfaceCardTransitionEnabled = liveSurfaceCardTransitionEnabled,
+                    isPlayerSurfaceReady = isPlayerSurfaceReady,
+                    primaryContentReady = primaryContentReady,
+                    commentsContentReady = commentsContentReady,
+                    relatedContentReady = relatedContentReady,
+                    videoAiSummaryEntryEnabled = videoAiSummaryEntryEnabled,
+                    videoNoteEnabled = videoNoteEnabled,
+                    videoNoteDefaultCollapsed = videoNoteDefaultCollapsed,
+                    externalQueueTitle = externalQueueTitle,
+                    externalQueueContent = externalQueueContent,
+                    playerContent = animatedPlayerSlot,
+                    transitionChromeAlphaProvider = transitionChromeAlphaProvider,
+                    wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
+                )
+            } else {
+                LargeScreenVideoLayout(
+                    windowWidthDp = this@BoxWithConstraints.maxWidth.value,
+                    windowHeightDp = this@BoxWithConstraints.maxHeight.value,
+                    modifier = Modifier.fillMaxSize(),
+                    playerState = playerState,
+                    uiState = uiState,
+                    detailContentState = detailContentState,
+                    commentStateHandle = commentStateHandle,
+                    engagementState = engagementState,
+                    subReplyStateHandle = subReplyStateHandle,
+                    downloadProgress = downloadProgress,
+                    commentMemberDecorationsEnabled = commentMemberDecorationsEnabled,
+                    playbackActions = playbackActions,
+                    engagementActions = engagementActions,
+                    commentActions = commentActions,
+                    configuration = configuration,
+                    isVerticalVideo = isVerticalVideo,
+                    sleepTimerMinutes = sleepTimerMinutes,
+                    viewPoints = viewPoints,
+                    pbpProgressData = pbpProgressData,
+                    bvid = bvid,
+                    danmakuManager = danmakuManager,
+                    coverUrl = coverUrl,
+                    onBack = onBack,
+                    onUpClick = onUpClick,
+                    onBgmClick = onBgmClick,
+                    onNavigateToAudioMode = onNavigateToAudioMode,
+                    onToggleFullscreen = onToggleFullscreen,
+                    onPortraitFullscreen = onPortraitFullscreen,
+                    isInPipMode = isInPipMode,
+                    onPipClick = onPipClick,
+                    isPortraitFullscreen = isPortraitFullscreen,
+                    onHomeClick = onHomeClick,
+                    transitionEnabled = transitionEnabled,
+                    currentCodec = currentCodec,
+                    onCodecChange = onCodecChange,
+                    currentSecondCodec = currentSecondCodec,
+                    onSecondCodecChange = onSecondCodecChange,
+                    currentAudioQuality = currentAudioQuality,
+                    onAudioQualityChange = onAudioQualityChange,
+                    onRelatedVideoClick = onRelatedVideoClick,
+                    showUpBadge = showUpBadge,
+                    onSearchKeywordClick = onSearchKeywordClick,
+                    onOpenBilibiliLink = onOpenBilibiliLink,
+                    currentPlayMode = currentPlayMode,
+                    onPlayModeClick = { PlaylistManager.togglePlayMode() },
+                    forceCoverOnlyOnReturn = forceCoverOnlyOnReturn,
+                    predictiveBackCancelRecoveryGeneration = predictiveBackCancelRecoveryGeneration,
+                    liveSurfaceCardTransitionEnabled = liveSurfaceCardTransitionEnabled,
+                    isPlayerSurfaceReady = isPlayerSurfaceReady,
+                    primaryContentReady = primaryContentReady,
+                    commentsContentReady = commentsContentReady,
+                    relatedContentReady = relatedContentReady,
+                    videoAiSummaryEntryEnabled = videoAiSummaryEntryEnabled,
+                    videoNoteEnabled = videoNoteEnabled,
+                    videoNoteDefaultCollapsed = videoNoteDefaultCollapsed,
+                    externalQueueTitle = externalQueueTitle,
+                    externalQueueContent = externalQueueContent,
+                    playerContent = animatedPlayerSlot,
+                    allowCoverSharedBounds = allowLargeScreenCoverSharedBounds,
+                    transitionChromeAlphaProvider = transitionChromeAlphaProvider,
+                    wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
+                )
+            }
         }
-    if (shouldAvoidHinge) {
-        // 半开折痕和展开后的实体铰链都按实际安全区域切分。
-        TabletVideoLayout(
-            playerState = playerState,
-            uiState = uiState,
-            detailContentState = detailContentState,
-            commentStateHandle = commentStateHandle,
-            engagementState = engagementState,
-            subReplyStateHandle = subReplyStateHandle,
-            downloadProgress = downloadProgress,
-            commentMemberDecorationsEnabled = commentMemberDecorationsEnabled,
-            playbackActions = playbackActions,
-            engagementActions = engagementActions,
-            commentActions = commentActions,
-            configuration = configuration,
-            isVerticalVideo = isVerticalVideo,
-            sleepTimerMinutes = sleepTimerMinutes,
-            viewPoints = viewPoints,
-            pbpProgressData = pbpProgressData,
-            bvid = bvid,
-            danmakuManager = danmakuManager,
-            coverUrl = coverUrl,
-            onBack = onBack,
-            onUpClick = onUpClick,
-            onNavigateToAudioMode = onNavigateToAudioMode,
-            onToggleFullscreen = onToggleFullscreen,
-            onPortraitFullscreen = onPortraitFullscreen,
-            isInPipMode = isInPipMode,
-            onPipClick = onPipClick,
-            isPortraitFullscreen = isPortraitFullscreen,
-            onHomeClick = onHomeClick,
-            currentCodec = currentCodec,
-            onCodecChange = onCodecChange,
-            currentSecondCodec = currentSecondCodec,
-            onSecondCodecChange = onSecondCodecChange,
-            currentAudioQuality = currentAudioQuality,
-            onAudioQualityChange = onAudioQualityChange,
-            transitionEnabled = transitionEnabled,
-            onRelatedVideoClick = onRelatedVideoClick,
-            onBgmClick = onBgmClick,
-            showUpBadge = showUpBadge,
-            onSearchKeywordClick = onSearchKeywordClick,
-            onOpenBilibiliLink = onOpenBilibiliLink,
-            currentPlayMode = currentPlayMode,
-            onPlayModeClick = { PlaylistManager.togglePlayMode() },
-            forceCoverOnlyOnReturn = forceCoverOnlyOnReturn,
-            predictiveBackCancelRecoveryGeneration = predictiveBackCancelRecoveryGeneration,
-            liveSurfaceCardTransitionEnabled = liveSurfaceCardTransitionEnabled,
-            isPlayerSurfaceReady = isPlayerSurfaceReady,
-            primaryContentReady = primaryContentReady,
-            commentsContentReady = commentsContentReady,
-            relatedContentReady = relatedContentReady,
-            videoAiSummaryEntryEnabled = videoAiSummaryEntryEnabled,
-            videoNoteEnabled = videoNoteEnabled,
-            videoNoteDefaultCollapsed = videoNoteDefaultCollapsed,
-            externalQueueTitle = externalQueueTitle,
-            externalQueueContent = externalQueueContent,
-            playerContent = animatedPlayerSlot,
-            transitionChromeAlphaProvider = transitionChromeAlphaProvider,
-            wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
-        )
-    } else {
-        LargeScreenVideoLayout(
-            playerState = playerState,
-            uiState = uiState,
-            detailContentState = detailContentState,
-            commentStateHandle = commentStateHandle,
-            engagementState = engagementState,
-            subReplyStateHandle = subReplyStateHandle,
-            downloadProgress = downloadProgress,
-            commentMemberDecorationsEnabled = commentMemberDecorationsEnabled,
-            playbackActions = playbackActions,
-            engagementActions = engagementActions,
-            commentActions = commentActions,
-            configuration = configuration,
-            isVerticalVideo = isVerticalVideo,
-            sleepTimerMinutes = sleepTimerMinutes,
-            viewPoints = viewPoints,
-            pbpProgressData = pbpProgressData,
-            bvid = bvid,
-            danmakuManager = danmakuManager,
-            coverUrl = coverUrl,
-            onBack = onBack,
-            onUpClick = onUpClick,
-            onBgmClick = onBgmClick,
-            onNavigateToAudioMode = onNavigateToAudioMode,
-            onToggleFullscreen = onToggleFullscreen,
-            onPortraitFullscreen = onPortraitFullscreen,
-            isInPipMode = isInPipMode,
-            onPipClick = onPipClick,
-            isPortraitFullscreen = isPortraitFullscreen,
-            onHomeClick = onHomeClick,
-            transitionEnabled = transitionEnabled,
-            currentCodec = currentCodec,
-            onCodecChange = onCodecChange,
-            currentSecondCodec = currentSecondCodec,
-            onSecondCodecChange = onSecondCodecChange,
-            currentAudioQuality = currentAudioQuality,
-            onAudioQualityChange = onAudioQualityChange,
-            onRelatedVideoClick = onRelatedVideoClick,
-            showUpBadge = showUpBadge,
-            onSearchKeywordClick = onSearchKeywordClick,
-            onOpenBilibiliLink = onOpenBilibiliLink,
-            currentPlayMode = currentPlayMode,
-            onPlayModeClick = { PlaylistManager.togglePlayMode() },
-            forceCoverOnlyOnReturn = forceCoverOnlyOnReturn,
-            predictiveBackCancelRecoveryGeneration = predictiveBackCancelRecoveryGeneration,
-            liveSurfaceCardTransitionEnabled = liveSurfaceCardTransitionEnabled,
-            isPlayerSurfaceReady = isPlayerSurfaceReady,
-            primaryContentReady = primaryContentReady,
-            commentsContentReady = commentsContentReady,
-            relatedContentReady = relatedContentReady,
-            videoAiSummaryEntryEnabled = videoAiSummaryEntryEnabled,
-            videoNoteEnabled = videoNoteEnabled,
-            videoNoteDefaultCollapsed = videoNoteDefaultCollapsed,
-            externalQueueTitle = externalQueueTitle,
-            externalQueueContent = externalQueueContent,
-            playerContent = animatedPlayerSlot,
-            allowCoverSharedBounds = allowLargeScreenCoverSharedBounds,
-            transitionChromeAlphaProvider = transitionChromeAlphaProvider,
-            wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
-        )
-    }
     }
 }
 

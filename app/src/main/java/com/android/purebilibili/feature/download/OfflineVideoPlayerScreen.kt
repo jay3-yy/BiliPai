@@ -2107,6 +2107,7 @@ fun OfflineVideoPlayerScreen(
                         scrubbingConfig = VideoProgressScrubbingConfig(
                             fineScrubbingEnabled = playerOverlaySettings.progressFineScrubbingEnabled,
                             snapAndOriginCancelEnabled = playerOverlaySettings.progressSnapAndOriginCancelEnabled,
+                            relativeDragEnabled = playerOverlaySettings.progressRelativeDragEnabled,
                         ),
                         onSeek = ::seekToPosition,
                     )
@@ -2785,7 +2786,7 @@ private fun OfflineSubtitleControlSheet(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppText(
                             text = "显示模式",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.secondaryText(),
                         )
                         androidx.compose.foundation.layout.FlowRow(
@@ -2808,7 +2809,7 @@ private fun OfflineSubtitleControlSheet(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         AppText(
                             text = "字幕轨道",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.secondaryText(),
                         )
                         controls.trackOptions.forEach { option ->

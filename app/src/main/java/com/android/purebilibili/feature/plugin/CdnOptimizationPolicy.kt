@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.plugin
 
 import com.android.purebilibili.core.player.dash.AdaptiveDashPlaybackSource
 import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidate
+import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidateSource
 
 import java.net.URI
 import java.security.MessageDigest
@@ -67,22 +68,21 @@ internal fun sortAuthorizedCdnCandidates(
     )
 }
 
+internal fun isRiskyPlaybackCdnCandidate(candidate: PlaybackCdnCandidate): Boolean =
+    isRiskyCdnUrl(candidate.videoUrl) || candidate.audioUrl?.let(::isRiskyCdnUrl) == true
+
 internal fun sortSafeSignedPlaybackCandidates(
     candidates: List<PlaybackCdnCandidate>,
     healthByHost: Map<String, CdnCandidateHealth>,
-    pinnedHost: String? = null
-): List<PlaybackCdnCandidate> {
-    val normalizedPin = pinnedHost?.lowercase()?.takeIf { it.isNotBlank() }
-    return candidates.sortedWith(
-        compareByDescending<PlaybackCdnCandidate> {
-            hostFromCdnUrl(it.videoUrl).equals(normalizedPin, ignoreCase = true)
-        }.thenBy {
-            isRiskyCdnUrl(it.videoUrl) || it.audioUrl?.let(::isRiskyCdnUrl) == true
-        }.thenByDescending {
-            scoreCdnCandidate(healthByHost[hostFromCdnUrl(it.videoUrl)])
+    measuredHost: String? = null,
+): List<PlaybackCdnCandidate> = candidates.sortedWith(
+    compareBy(::isRiskyPlaybackCdnCandidate)
+        .thenByDescending { scoreCdnCandidate(healthByHost[hostFromCdnUrl(it.videoUrl)]) }
+        .thenByDescending {
+            it.source == PlaybackCdnCandidateSource.ORIGINAL &&
+                !isRiskyPlaybackCdnCandidate(it) && hostFromCdnUrl(it.videoUrl).equals(measuredHost, ignoreCase = true)
         }
-    )
-}
+)
 
 internal fun buildPlaybackCdnCacheKeys(
     candidates: List<PlaybackCdnCandidate>,

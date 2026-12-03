@@ -8,10 +8,12 @@ import android.view.TextureView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import com.android.purebilibili.core.ui.AppTopTabPresentation
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
+import com.android.purebilibili.core.player.playbackWindowMinimumLifecycle
 import com.android.purebilibili.core.store.DanmakuSettingsScope
 import com.android.purebilibili.core.store.resolveDanmakuSettingsScope
 import com.android.purebilibili.feature.video.playback.session.PlaybackSeekSessionState
@@ -535,17 +537,16 @@ internal fun shouldShowDanmakuLayers(
 }
 
 /**
- * 弹幕渲染不能依赖窗口焦点：小窗/分屏失焦时窗口仍可见，进度条曾因同一原因停住。
- * PiP 下 Activity 可能只到 STARTED，仍应继续渲染；真正进后台（STOPPED）才停。
+ * 分屏和 PiP 中 Activity 只到 STARTED 时，弹幕仍可随画面继续渲染。
  */
 internal fun shouldRunDanmakuRenderWork(
     pageActive: Boolean,
-    resumed: Boolean,
-    started: Boolean,
-    isInPipMode: Boolean
-): Boolean {
-    return pageActive && (resumed || (isInPipMode && started))
-}
+    lifecycleState: Lifecycle.State,
+    isInPipMode: Boolean,
+    inMultiWindowPlayback: Boolean,
+): Boolean = pageActive && lifecycleState.isAtLeast(
+    playbackWindowMinimumLifecycle(inMultiWindowPlayback, isInPipMode)
+)
 
 internal fun shouldPollVideoPlayerProgress(
     controlsVisible: Boolean,

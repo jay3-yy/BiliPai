@@ -18,6 +18,7 @@ import android.os.Build
 import coil3.request.crossfade
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.videoOnlineCountIcon
 
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppAlertDialog
@@ -1922,7 +1923,7 @@ internal fun ElegantVideoCard(
                                     borderColor = coverPillColors.borderColor
                                 ) {
                                     AppIcon(
-                                        imageVector = Icons.Outlined.Visibility,
+                                        imageVector = videoOnlineCountIcon(),
                                         contentDescription = null,
                                         modifier = Modifier.size(AppSpacingTokens.Small + AppSpacingTokens.Micro),
                                         tint = MediaContrastPalette.Foreground.copy(alpha = 0.90f)
@@ -2357,7 +2358,7 @@ internal fun ElegantVideoCard(
                         borderColor = inlinePillColors.borderColor
                     ) {
                         AppIcon(
-                            imageVector = Icons.Outlined.Visibility,
+                            imageVector = videoOnlineCountIcon(),
                             contentDescription = null,
                             modifier = Modifier.size(AppSpacingTokens.Medium),
                             tint = adaptiveContentColors.subtitleColor

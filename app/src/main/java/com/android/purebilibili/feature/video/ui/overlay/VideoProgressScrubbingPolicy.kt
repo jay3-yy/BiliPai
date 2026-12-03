@@ -11,6 +11,7 @@ import kotlin.math.roundToLong
 internal data class VideoProgressScrubbingConfig(
     val fineScrubbingEnabled: Boolean = true,
     val snapAndOriginCancelEnabled: Boolean = true,
+    val relativeDragEnabled: Boolean = false,
 )
 
 internal val LocalVideoProgressScrubbingConfig = compositionLocalOf {
@@ -78,6 +79,239 @@ internal fun resolveFineScrubPositionMs(
     )
     val targetMs = anchorPositionMs + (deltaFraction * effectiveWindowMs).roundToLong()
     return targetMs.coerceIn(0L, durationMs)
+}
+
+internal data class RelativeScrubStep(
+    val positionMs: Long,
+    val nextAnchorPositionMs: Long,
+    val nextAnchorTouchX: Float,
+)
+
+internal fun resolveProgressDragStartPositionMs(
+    relativeDragEnabled: Boolean,
+    originPositionMs: Long,
+    touchX: Float,
+    containerWidthPx: Float,
+    durationMs: Long,
+): Long {
+    if (durationMs <= 0L) return 0L
+    return if (relativeDragEnabled) {
+        originPositionMs.coerceIn(0L, durationMs)
+    } else {
+        resolveSeekPositionFromTouch(
+            touchX = touchX,
+            containerWidthPx = containerWidthPx,
+            durationMs = durationMs,
+        )
+    }
+}
+
+internal fun resolveRelativeScrubStep(
+    anchorPositionMs: Long,
+    anchorTouchX: Float,
+    currentTouchX: Float,
+    containerWidthPx: Float,
+    durationMs: Long,
+): RelativeScrubStep {
+    if (durationMs <= 0L) {
+        return RelativeScrubStep(0L, 0L, currentTouchX)
+    }
+    val safeAnchorMs = anchorPositionMs.coerceIn(0L, durationMs)
+    if (containerWidthPx <= 0f) {
+        return RelativeScrubStep(safeAnchorMs, safeAnchorMs, currentTouchX)
+    }
+    val deltaFraction = (currentTouchX - anchorTouchX) / containerWidthPx
+    val unclampedMs = safeAnchorMs + (deltaFraction * durationMs.toDouble()).roundToLong()
+    val clampedMs = unclampedMs.coerceIn(0L, durationMs)
+    return if (unclampedMs <= 0L || unclampedMs >= durationMs) {
+        // Re-anchor at bounds so reversing direction responds immediately without overshoot deadzone.
+        RelativeScrubStep(
+            positionMs = clampedMs,
+            nextAnchorPositionMs = clampedMs,
+            nextAnchorTouchX = currentTouchX,
+        )
+    } else {
+        RelativeScrubStep(
+            positionMs = clampedMs,
+            nextAnchorPositionMs = safeAnchorMs,
+            nextAnchorTouchX = anchorTouchX,
+        )
+    }
+}
+
+internal data class ProgressScrubStartResult(
+    val targetPositionMs: Long,
+)
+
+internal data class ProgressScrubUpdateResult(
+    val targetPositionMs: Long,
+    val fineScrubbingActive: Boolean,
+    val enteredFineScrubbing: Boolean,
+    val snapLabel: String?,
+    val enteredNewSnap: Boolean,
+    val cancelledAtOrigin: Boolean,
+)
+
+internal class ProgressScrubSession {
+    private var dragStartPositionMs: Long = 0L
+    private var originPositionMs: Long = 0L
+    private var latestDragPositionMs: Long = 0L
+    private var dragStartY: Float = 0f
+    private var fineActive: Boolean = false
+    private var fineAnchorPosMs: Long = 0L
+    private var fineAnchorTouchX: Float = 0f
+    private var relativeDragActive: Boolean = false
+    private var relativeAnchorPosMs: Long = 0L
+    private var relativeAnchorTouchX: Float = 0f
+    private var hasLeftOrigin: Boolean = false
+    private var cancelledAtOrigin: Boolean = false
+    private var lastSnapKind: ProgressScrubSnapKind = ProgressScrubSnapKind.NONE
+    private var lastSnapPositionMs: Long = -1L
+
+    fun start(
+        originPositionMs: Long,
+        touchX: Float,
+        touchY: Float,
+        containerWidthPx: Float,
+        durationMs: Long,
+        relativeDragEnabled: Boolean,
+    ): ProgressScrubStartResult {
+        val safeOriginMs = originPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        val targetPositionMs = resolveProgressDragStartPositionMs(
+            relativeDragEnabled = relativeDragEnabled,
+            originPositionMs = safeOriginMs,
+            touchX = touchX,
+            containerWidthPx = containerWidthPx,
+            durationMs = durationMs,
+        )
+        this.originPositionMs = safeOriginMs
+        dragStartPositionMs = targetPositionMs
+        latestDragPositionMs = targetPositionMs
+        dragStartY = touchY
+        fineActive = false
+        fineAnchorPosMs = targetPositionMs
+        fineAnchorTouchX = touchX
+        relativeDragActive = relativeDragEnabled
+        relativeAnchorPosMs = targetPositionMs
+        relativeAnchorTouchX = touchX
+        hasLeftOrigin = hasLeftOriginThreshold(targetPositionMs, safeOriginMs, durationMs)
+        cancelledAtOrigin = false
+        lastSnapKind = ProgressScrubSnapKind.NONE
+        lastSnapPositionMs = -1L
+        return ProgressScrubStartResult(targetPositionMs = targetPositionMs)
+    }
+
+    fun update(
+        touchX: Float,
+        touchY: Float,
+        containerWidthPx: Float,
+        durationMs: Long,
+        config: VideoProgressScrubbingConfig,
+        allowFineScrubbing: Boolean,
+        enterFinePx: Float,
+        exitFinePx: Float,
+        snapPoints: List<ProgressScrubSnapPoint>,
+    ): ProgressScrubUpdateResult {
+        val upwardDragPx = dragStartY - touchY
+        val nextFineActive = resolveFineScrubbingActive(
+            currentlyActive = fineActive,
+            enabled = config.fineScrubbingEnabled && allowFineScrubbing,
+            upwardDragPx = upwardDragPx,
+            enterThresholdPx = enterFinePx,
+            exitThresholdPx = exitFinePx,
+        )
+        val enteredFine = nextFineActive && !fineActive
+        if (nextFineActive != fineActive) {
+            fineActive = nextFineActive
+            if (nextFineActive) {
+                fineAnchorPosMs = latestDragPositionMs
+                fineAnchorTouchX = touchX
+            } else {
+                relativeAnchorPosMs = latestDragPositionMs
+                relativeAnchorTouchX = touchX
+            }
+        }
+        val rawTargetPositionMs = if (fineActive) {
+            resolveFineScrubPositionMs(
+                anchorPositionMs = fineAnchorPosMs,
+                anchorTouchX = fineAnchorTouchX,
+                currentTouchX = touchX,
+                containerWidthPx = containerWidthPx,
+                durationMs = durationMs,
+            )
+        } else if (relativeDragActive) {
+            val step = resolveRelativeScrubStep(
+                anchorPositionMs = relativeAnchorPosMs,
+                anchorTouchX = relativeAnchorTouchX,
+                currentTouchX = touchX,
+                containerWidthPx = containerWidthPx,
+                durationMs = durationMs,
+            )
+            relativeAnchorPosMs = step.nextAnchorPositionMs
+            relativeAnchorTouchX = step.nextAnchorTouchX
+            step.positionMs
+        } else {
+            resolveSeekPositionFromTouch(
+                touchX = touchX,
+                containerWidthPx = containerWidthPx,
+                durationMs = durationMs,
+            )
+        }
+        if (!hasLeftOrigin && hasLeftOriginThreshold(rawTargetPositionMs, originPositionMs, durationMs)) {
+            hasLeftOrigin = true
+        }
+        val resolution = resolveProgressScrubTarget(
+            rawTargetPositionMs = rawTargetPositionMs,
+            originPositionMs = originPositionMs,
+            durationMs = durationMs,
+            hasLeftOrigin = hasLeftOrigin,
+            fineScrubbingActive = fineActive,
+            snapAndOriginCancelEnabled = config.snapAndOriginCancelEnabled,
+            snapPoints = snapPoints,
+        )
+        val targetPositionMs = resolution.positionMs
+        cancelledAtOrigin = resolution.cancelledAtOrigin
+        val enteredNewSnap = resolution.snapKind != ProgressScrubSnapKind.NONE &&
+            (resolution.snapKind != lastSnapKind || resolution.positionMs != lastSnapPositionMs)
+        lastSnapKind = resolution.snapKind
+        lastSnapPositionMs = resolution.positionMs
+        latestDragPositionMs = targetPositionMs
+        return ProgressScrubUpdateResult(
+            targetPositionMs = targetPositionMs,
+            fineScrubbingActive = fineActive,
+            enteredFineScrubbing = enteredFine,
+            snapLabel = resolution.snapLabel,
+            enteredNewSnap = enteredNewSnap,
+            cancelledAtOrigin = cancelledAtOrigin,
+        )
+    }
+
+    /** Returns null when cancelled at origin; otherwise the target seek position in ms. */
+    fun resolveCommitPositionMs(): Long? {
+        if (cancelledAtOrigin) return null
+        return resolveSeekDragCommitPositionMs(
+            dragStartPositionMs = dragStartPositionMs,
+            latestDragPositionMs = latestDragPositionMs,
+        )
+    }
+}
+
+internal fun resolveProgressSeekPreviewStatusLabel(
+    isPointerHovering: Boolean,
+    activeSnapLabel: String?,
+    isFineScrubbingActive: Boolean,
+    fineScrubbingAllowed: Boolean,
+    relativeDragEnabled: Boolean,
+): String? {
+    if (isPointerHovering) return "手写笔/指针悬停预览 · 点击跳转"
+    if (!activeSnapLabel.isNullOrBlank()) return activeSnapLabel
+    if (isFineScrubbingActive) return null
+    return when {
+        relativeDragEnabled && fineScrubbingAllowed -> "相对拖动 · 上滑精准"
+        relativeDragEnabled -> "相对位移拖动"
+        fineScrubbingAllowed -> "上滑进入精准时间轴"
+        else -> null
+    }
 }
 
 internal fun extractProgressSnapPoints(

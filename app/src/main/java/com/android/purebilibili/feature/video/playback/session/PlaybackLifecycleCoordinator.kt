@@ -1,13 +1,9 @@
 package com.android.purebilibili.feature.video.playback.session
 
-import android.app.Activity
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import com.android.purebilibili.feature.video.state.shouldRestorePlayerVolumeOnResume
 import com.android.purebilibili.feature.video.state.shouldResumeAfterLifecyclePause
-
-internal fun Activity?.isInMultiWindowPlaybackMode(): Boolean =
-    this != null && isInMultiWindowMode && !isInPictureInPictureMode
 
 /** A visible multi-window player can keep playing from STARTED until its window stops. */
 internal class PlaybackWindowLifecycle {

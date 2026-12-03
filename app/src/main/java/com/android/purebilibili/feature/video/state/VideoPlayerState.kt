@@ -39,6 +39,7 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.lifecycle.AbandonableResource
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.player.PlayerVolumeController
+import com.android.purebilibili.core.player.isInMultiWindowPlaybackMode
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.core.store.DataSaverState
@@ -47,7 +48,6 @@ import com.android.purebilibili.core.store.PlaybackCompletionBehavior
 import com.android.purebilibili.feature.video.playback.audio.isPremiumAudioPlaybackFailure
 import com.android.purebilibili.feature.video.playback.session.resolvePlaybackPauseDecision
 import com.android.purebilibili.feature.video.playback.session.PlaybackWindowLifecycle
-import com.android.purebilibili.feature.video.playback.session.isInMultiWindowPlaybackMode
 import com.android.purebilibili.feature.video.screen.findActivity
 import com.android.purebilibili.feature.video.playback.session.resolvePlaybackResumeDecision
 import com.android.purebilibili.feature.video.playback.session.PlaybackPauseOwner

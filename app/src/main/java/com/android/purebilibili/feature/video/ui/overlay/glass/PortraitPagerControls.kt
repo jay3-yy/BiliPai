@@ -55,10 +55,19 @@ internal fun PortraitPagerControls(
     val showVideoDeclarations by com.android.purebilibili.core.store.SettingsManager
         .getVideoArgueMsgShown(context)
         .collectAsStateWithLifecycle(initialValue = true)
+    val progressRelativeDragEnabled by com.android.purebilibili.core.store.SettingsManager
+        .getProgressRelativeDragEnabled(context)
+        .collectAsStateWithLifecycle(initialValue = false)
     val audio = resolveAudioQualityControlPresentation(
         selectedAudioQuality = state.selectedAudioQuality,
         options = state.availableAudioQualities,
     )
+    CompositionLocalProvider(
+        com.android.purebilibili.feature.video.ui.overlay.LocalVideoProgressScrubbingConfig provides
+            com.android.purebilibili.feature.video.ui.overlay.VideoProgressScrubbingConfig(
+                relativeDragEnabled = progressRelativeDragEnabled,
+            )
+    ) {
     PortraitFullscreenOverlay(
         modifier = modifier,
         title = state.title,
@@ -140,6 +149,7 @@ internal fun PortraitPagerControls(
         onAudioModeClick = actions.onAudioOnlyToggle,
         onMoreClick = onDetailClick,
     )
+    }
     when (menu) {
         PortraitControlMenu.SPEED -> SpeedSelectionMenuDialog(
             currentSpeed = speed,

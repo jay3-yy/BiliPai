@@ -2631,7 +2631,7 @@ private fun ProfileQuickAccessDashboard(
                     Column(modifier = Modifier.weight(1f)) {
                         AppText(
                             text = "观看与阅读统计",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             fontWeight = FontWeight.SemiBold,
                             color = contentColor,
                         )
@@ -6328,7 +6328,7 @@ private fun ProfileFavoriteFolderShortcutChip(
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                style = if (compact) MaterialTheme.typography.labelMedium else com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                 fontWeight = FontWeight.SemiBold
             )
             AppText(
@@ -6468,7 +6468,7 @@ internal fun AccountSwitchDialog(
                         ) {
                             AppText(
                                 text = "用途分配",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                                 fontWeight = FontWeight.SemiBold,
                                 color = AppContentColors.secondaryText(),
                             )
@@ -6671,7 +6671,7 @@ internal fun AccountSwitchDialog(
                     ) {
                         AppText(
                             text = if (accounts.isNotEmpty()) "已保存账号（${accounts.size}）" else "已保存账号",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             fontWeight = FontWeight.SemiBold,
                             color = AppContentColors.secondaryText(),
                         )

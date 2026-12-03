@@ -317,4 +317,34 @@ class VideoCastPolicyTest {
 
         assertFalse(isCastDashManifestAvailable(dash))
     }
+
+    @Test
+    fun `buildTvCastPlayUrlParams uses epId and playurl_type 2 for bangumi`() {
+        val params = buildTvCastPlayUrlParams(
+            aid = 1234L,
+            cid = 5678L,
+            qn = 80,
+            accessToken = "token-android",
+            epId = 9012L,
+            isBangumi = true,
+            tokenPlatform = com.android.purebilibili.core.store.TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID,
+        )
+
+        assertEquals("9012", params["object_id"])
+        assertEquals("2", params["playurl_type"])
+        assertEquals("android", params["mobi_app"])
+        assertEquals(com.android.purebilibili.core.network.AppSignUtils.ANDROID_APP_KEY, params["appkey"])
+    }
+
+    @Test
+    fun `canFallbackCastToDirectVideoUrl rejects silent video-only DASH stream`() {
+        assertTrue(canFallbackCastToDirectVideoUrl("https://cdn.example.com/muxed.mp4", ""))
+        assertFalse(
+            canFallbackCastToDirectVideoUrl(
+                "https://cdn.example.com/video-only.m4s",
+                "https://cdn.example.com/audio.m4s"
+            )
+        )
+        assertFalse(canFallbackCastToDirectVideoUrl("", ""))
+    }
 }

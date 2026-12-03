@@ -573,17 +573,17 @@ internal data class PlaybackCdnFallbackState(
         currentFallbackVideoUrl: String,
         currentFallbackAudioUrl: String?
     ): PlaybackCdnFallbackState {
-        val currentIndex = fallbackCandidates.indexOfFirst { candidate ->
-            candidate.videoUrl == currentFallbackVideoUrl && candidate.audioUrl == currentFallbackAudioUrl
+        val remaining = fallbackCandidates.filterNot { candidate ->
+            (candidate.videoUrl == selectedVideoUrl && candidate.audioUrl == selectedAudioUrl) ||
+                (candidate.videoUrl == currentFallbackVideoUrl && candidate.audioUrl == currentFallbackAudioUrl)
         }
-        val next = fallbackCandidates.drop((currentIndex + 1).coerceAtLeast(0)).firstOrNull { candidate ->
-            candidate.videoUrl != currentFallbackVideoUrl || candidate.audioUrl != currentFallbackAudioUrl
-        }
+        val next = remaining.firstOrNull()
         return copy(
             selectedVideoUrl = currentFallbackVideoUrl,
             selectedAudioUrl = currentFallbackAudioUrl,
             fallbackVideoUrl = next?.videoUrl,
             fallbackAudioUrl = next?.audioUrl,
+            fallbackCandidates = remaining,
             usesCustomRule = false,
             fallbackConsumed = next == null
         )
@@ -618,12 +618,8 @@ internal fun buildPlaybackCdnFallbackState(
             )
         )
     }
-    // 回退时同样只重排/补全已有候选，不把原签名拼接到未下发的 host。
-    val orderedCandidates = com.android.purebilibili.feature.plugin.sortSafeSignedPlaybackCandidates(
-        com.android.purebilibili.feature.plugin.normalizePlaybackCdnCandidates(candidates),
-        emptyMap()
-    )
-    val firstFallback = orderedCandidates.firstOrNull { candidate ->
+    // 首选与回退共用已完成选线的候选顺序。
+    val firstFallback = candidates.firstOrNull { candidate ->
         candidate.videoUrl != selectedVideoUrl || candidate.audioUrl != selectedAudioUrl
     }
     return PlaybackCdnFallbackState(
@@ -631,7 +627,7 @@ internal fun buildPlaybackCdnFallbackState(
         selectedAudioUrl = selectedAudioUrl,
         fallbackVideoUrl = firstFallback?.videoUrl,
         fallbackAudioUrl = firstFallback?.audioUrl,
-        fallbackCandidates = orderedCandidates,
+        fallbackCandidates = candidates,
         regionLabel = regionLabel,
         usesCustomRule = usesCustomRule
     )
@@ -2799,7 +2795,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             } else if (playbackState == Player.STATE_BUFFERING) {
                 playbackCdnPrefetchJob?.cancel()
                 playbackCdnPrefetchJob = null
-                recordCurrentCdnHealthEvent(CdnHealthEvent.BUFFERING)
+                if (playbackStallRecoveryFirstFrameRendered) {
+                    recordCurrentCdnHealthEvent(CdnHealthEvent.BUFFERING)
+                }
                 schedulePlaybackStallRecovery()
             } else if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
                 playbackCdnPrefetchJob?.cancel()
@@ -3025,7 +3023,6 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 )
                 return
             }
-            recordCurrentCdnHealthEvent(CdnHealthEvent.PLAYER_ERROR)
             fallbackFromCdnRewrite(reason = "player_error")
         }
     }
@@ -10575,12 +10572,15 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             .getEnabledPlugins(PlaybackCdnPlugin::class)
             .firstOrNull()
         val cdnRewrite = cdnPlugin?.rewritePlaybackCandidates(rawVideoUrls, rawAudioUrls)
+        val preference = playbackCdnPreference.value
 
         val preferredCandidates = applyPlaybackCdnPreference(
             candidates = cdnRewrite?.candidates ?: originalCandidates,
-            preference = playbackCdnPreference.value,
+            preference = preference,
             pluginApplied = cdnRewrite != null,
-            measuredPreference = com.android.purebilibili.feature.plugin.CdnSpeedTest.recommendedPreference(),
+            measuredPreference = if (cdnRewrite == null && preference == PlaybackCdnPreference.AUTO) {
+                com.android.purebilibili.feature.plugin.CdnSpeedTest.recommendedPreference()
+            } else null,
         )
         val allVideoUrls = preferredCandidates.map { it.videoUrl }
         val allAudioUrls = preferredCandidates.map { it.audioUrl.orEmpty() }
@@ -10632,7 +10632,6 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 originalAudioUrl = audioUrl,
                 regionLabel = cdnRewrite?.regionLabel,
                 audioFallbackUrl = rawAudioUrls.drop(1).firstOrNull(),
-                // 用已应用「设置线路 > 排除 PCDN」的候选，回退时才不会又捡回 PCDN
                 fallbackCandidates = preferredCandidates,
                 usesCustomRule = cdnRewrite?.sources?.firstOrNull() ==
                     com.android.purebilibili.plugin.sdk.PlaybackCdnCandidateSource.CUSTOM
@@ -10683,7 +10682,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         playbackCdnFallbackJob = viewModelScope.launch {
             delay(PLAYBACK_CDN_FIRST_FRAME_FALLBACK_TIMEOUT_MS)
             if (ticket != playbackRecoveryGeneration || exoPlayer !== scheduledPlayer) return@launch
-            val playbackReady = exoPlayer?.playbackState == Player.STATE_READY
+            val player = exoPlayer ?: return@launch
+            val playbackReady = player.playbackState == Player.STATE_READY
+            if (!player.playWhenReady || (!playbackReady && player.playbackState != Player.STATE_BUFFERING)) {
+                return@launch
+            }
             val expectedAudioTrack = playbackCdnFallbackState.selectedAudioUrl != null
             val hasSelectedAudioTrack = hasSelectedAudioTrack(exoPlayer)
             if (shouldFallbackFromCdnRewrite(
@@ -10758,6 +10761,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val state = playbackCdnFallbackState
         if (!shouldFallbackFromCdnRewrite(state, playbackReady = false)) {
             if (reason == "player_error") {
+                recordCurrentCdnHealthEvent(CdnHealthEvent.PLAYER_ERROR)
                 val current = _uiState.value as? VideoPlaybackUiState.Success ?: return
                 attemptedPlaybackStallRecoveryCdnIndexes += current.currentCdnIndex
                 val next = current.allVideoUrls.indices.firstOrNull {

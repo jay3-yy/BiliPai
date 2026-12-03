@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
 import com.android.purebilibili.feature.video.playback.session.PlaybackSeekSessionState
@@ -624,51 +625,18 @@ class VideoPlayerSectionPolicyTest {
     }
 
     @Test
-    fun danmakuRenderWork_ignoresWindowFocusButStopsInBackground() {
-        // 小窗/分屏失焦：RESUMED 但 focused=false；这里不接收 focused，必须继续渲染。
-        assertTrue(
-            shouldRunDanmakuRenderWork(
-                pageActive = true,
-                resumed = true,
-                started = true,
-                isInPipMode = false
-            )
-        )
-        // PiP 可能只到 STARTED，仍应继续。
-        assertTrue(
-            shouldRunDanmakuRenderWork(
-                pageActive = true,
-                resumed = false,
-                started = true,
-                isInPipMode = true
-            )
-        )
-        // 普通页面被覆盖到 STARTED，不应继续。
-        assertFalse(
-            shouldRunDanmakuRenderWork(
-                pageActive = true,
-                resumed = false,
-                started = true,
-                isInPipMode = false
-            )
-        )
-        // 真正进后台或页面不再活跃。
-        assertFalse(
-            shouldRunDanmakuRenderWork(
-                pageActive = true,
-                resumed = false,
-                started = false,
-                isInPipMode = true
-            )
-        )
-        assertFalse(
-            shouldRunDanmakuRenderWork(
-                pageActive = false,
-                resumed = true,
-                started = true,
-                isInPipMode = false
-            )
-        )
+    fun danmakuKeepsRenderingInVisibleSplitScreenAndPip() {
+        assertTrue(shouldRunDanmakuRenderWork(true, Lifecycle.State.RESUMED, false, false))
+        assertTrue(shouldRunDanmakuRenderWork(true, Lifecycle.State.STARTED, false, true))
+        assertTrue(shouldRunDanmakuRenderWork(true, Lifecycle.State.STARTED, true, false))
+    }
+
+    @Test
+    fun danmakuStopsWhenCoveredInSingleWindowOrOffscreen() {
+        assertFalse(shouldRunDanmakuRenderWork(true, Lifecycle.State.STARTED, false, false))
+        assertFalse(shouldRunDanmakuRenderWork(true, Lifecycle.State.CREATED, false, true))
+        assertFalse(shouldRunDanmakuRenderWork(true, Lifecycle.State.CREATED, true, false))
+        assertFalse(shouldRunDanmakuRenderWork(false, Lifecycle.State.STARTED, false, true))
     }
 
     @Test

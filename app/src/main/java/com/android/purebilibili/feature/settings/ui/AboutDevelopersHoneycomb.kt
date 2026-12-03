@@ -1336,7 +1336,7 @@ private fun AboutHoneycombFocusPill(
                 Column(modifier = Modifier.weight(1f, fill = false)) {
                     AppText(
                         text = target.name,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
                         maxLines = 1,

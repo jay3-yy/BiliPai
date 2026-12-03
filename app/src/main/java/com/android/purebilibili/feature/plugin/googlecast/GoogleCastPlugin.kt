@@ -84,6 +84,11 @@ class GoogleCastPlugin : BuiltinPlugin, CastPluginApi {
 
     override suspend fun seek(positionMs: Long): Result<Unit> = Media3CastPlaybackController.seek(positionMs)
 
+    override suspend fun controlSession(
+        sessionId: String,
+        action: com.android.purebilibili.plugin.sdk.CastSessionAction,
+    ): Result<Unit> = Media3CastPlaybackController.controlSession(sessionId, action)
+
     override suspend fun onEnable() {
         Logger.d(TAG, "Google Cast plugin enabled (Media3 Cast 1.11.1)")
     }

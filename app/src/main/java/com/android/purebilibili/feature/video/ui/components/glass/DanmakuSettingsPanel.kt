@@ -921,7 +921,7 @@ private fun PortraitDanmakuDisplayAreaModeSelector(
                             } else {
                                 colors.titleColor
                             },
-                            style = MaterialTheme.typography.labelLarge.copy(
+                            style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle().copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
                             textAlign = TextAlign.Center

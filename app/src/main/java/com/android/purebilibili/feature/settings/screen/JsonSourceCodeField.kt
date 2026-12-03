@@ -79,7 +79,7 @@ internal fun JsonSourceCodeField(
         }
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AppText(label, style = MaterialTheme.typography.labelLarge)
+        AppText(label, style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
         AppSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.small,

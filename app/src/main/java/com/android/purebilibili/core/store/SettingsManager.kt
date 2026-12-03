@@ -580,12 +580,12 @@ enum class HomeFeedCardWidthPreset(
 /**
  * 视频卡封面框三档：
  * - [CURRENT] 16:9：完整容纳封面
- * - [OFFICIAL] 4:3：较高的框，居中铺满
+ * - [OFFICIAL] 4:3：较高的框，等比铺满
  * - [BILIPAI] 16:10：介于两者之间，居中铺满
  */
 enum class HomeFeedCardStyle(val value: Int, val label: String, val subtitle: String) {
     CURRENT(0, "16:9", "等比完整显示，比例不同时留边"),
-    OFFICIAL(1, "4:3", "较高的封面框，居中铺满"),
+    OFFICIAL(1, "4:3", "等比铺满封面框，比例不同时居中裁切"),
     BILIPAI(2, "16:10", "封面比例介于 16:9 与 4:3 之间，居中铺满");
 
     companion object {
@@ -1321,6 +1321,7 @@ data class PlayerInteractionSettings(
     val doubleTapJumpAheadEnabled: Boolean = true,
     val progressFineScrubbingEnabled: Boolean = true,
     val progressSnapAndOriginCancelEnabled: Boolean = true,
+    val progressRelativeDragEnabled: Boolean = false,
     val fullscreenSwipeUpMoreEnabled: Boolean = true,
     val endScreenNextCountdownEnabled: Boolean = true,
     val endScreenNextPromptMode: EndScreenNextPromptMode = EndScreenNextPromptMode.BOTTOM_RIGHT_COUNTDOWN,
@@ -1899,6 +1900,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("foldable_splits_long")
     private val KEY_FOLDABLE_FORM_FACTOR =
         stringPreferencesKey("foldable_form_factor")
+    private val KEY_FOLDABLE_IMU_PHYSICAL_SIDE =
+        intPreferencesKey("foldable_imu_physical_side")
     // [New] 运行时视觉降级守卫开关
     private val KEY_SMART_VISUAL_GUARD_ENABLED = booleanPreferencesKey("smart_visual_guard_enabled")
     // 新 key：旧 key 的 false 是「已下线」的产物，不应被迁移成「用户主动关闭」。
@@ -2327,6 +2330,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             doubleTapJumpAheadEnabled = preferences[KEY_DOUBLE_TAP_JUMP_AHEAD_ENABLED] ?: true,
             progressFineScrubbingEnabled = preferences[KEY_PROGRESS_FINE_SCRUBBING_ENABLED] ?: true,
             progressSnapAndOriginCancelEnabled = preferences[KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED] ?: true,
+            progressRelativeDragEnabled = preferences[KEY_PROGRESS_RELATIVE_DRAG_ENABLED] ?: false,
             fullscreenSwipeUpMoreEnabled = preferences[KEY_FULLSCREEN_SWIPE_UP_MORE_ENABLED] ?: true,
             endScreenNextPromptMode = resolveEndScreenNextPromptMode(
                 storedModeValue = preferences[KEY_END_SCREEN_NEXT_PROMPT_MODE],
@@ -4364,6 +4368,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     formFactor = com.android.purebilibili.core.ui.foldable.FoldableFormFactor.fromStorageValue(
                         preferences[KEY_FOLDABLE_FORM_FACTOR]
                     ),
+                    imuPhysicalSide = (preferences[KEY_FOLDABLE_IMU_PHYSICAL_SIDE] ?: 0).coerceIn(-1, 1),
                 )
             }
             .distinctUntilChanged()
@@ -4380,6 +4385,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             }
             if (profile.formFactor != com.android.purebilibili.core.ui.foldable.FoldableFormFactor.UNKNOWN) {
                 preferences[KEY_FOLDABLE_FORM_FACTOR] = profile.formFactor.storageValue
+            }
+            if (profile.imuPhysicalSide != 0) {
+                preferences[KEY_FOLDABLE_IMU_PHYSICAL_SIDE] = profile.imuPhysicalSide.coerceIn(-1, 1)
             }
         }
     }
@@ -7774,6 +7782,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         val immersiveVideoPageStatusBar: Boolean = false,
         val progressFineScrubbingEnabled: Boolean = true,
         val progressSnapAndOriginCancelEnabled: Boolean = true,
+        val progressRelativeDragEnabled: Boolean = false,
     )
 
     /** 单次映射横屏/全屏播放控制层全部 UI 开关，避免 VideoPlayerOverlay 挂载十余个独立 DataStore 订阅。 */
@@ -7808,6 +7817,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     immersiveVideoPageStatusBar = preferences[KEY_HIDE_VIDEO_PAGE_STATUS_BAR] ?: false,
                     progressFineScrubbingEnabled = preferences[KEY_PROGRESS_FINE_SCRUBBING_ENABLED] ?: true,
                     progressSnapAndOriginCancelEnabled = preferences[KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED] ?: true,
+                    progressRelativeDragEnabled = preferences[KEY_PROGRESS_RELATIVE_DRAG_ENABLED] ?: false,
                 )
             }
             .distinctUntilChanged()
@@ -9182,6 +9192,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("progress_fine_scrubbing_enabled")
     private val KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED =
         booleanPreferencesKey("progress_snap_and_origin_cancel_enabled")
+    private val KEY_PROGRESS_RELATIVE_DRAG_ENABLED =
+        booleanPreferencesKey("progress_relative_drag_enabled")
     private val KEY_FULLSCREEN_SWIPE_UP_MORE_ENABLED =
         booleanPreferencesKey("fullscreen_swipe_up_more_enabled")
     private val KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED =
@@ -9679,6 +9691,15 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setProgressSnapAndOriginCancelEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED] = enabled
+        }
+    }
+
+    fun getProgressRelativeDragEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_PROGRESS_RELATIVE_DRAG_ENABLED] ?: false }
+
+    suspend fun setProgressRelativeDragEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_PROGRESS_RELATIVE_DRAG_ENABLED] = enabled
         }
     }
 
@@ -10724,6 +10745,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             BooleanShareablePreferenceDefinition(KEY_DOUBLE_TAP_JUMP_AHEAD_ENABLED, SettingsShareSection.GESTURE),
             BooleanShareablePreferenceDefinition(KEY_PROGRESS_FINE_SCRUBBING_ENABLED, SettingsShareSection.GESTURE),
             BooleanShareablePreferenceDefinition(KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED, SettingsShareSection.GESTURE),
+            BooleanShareablePreferenceDefinition(KEY_PROGRESS_RELATIVE_DRAG_ENABLED, SettingsShareSection.GESTURE),
             BooleanShareablePreferenceDefinition(KEY_FULLSCREEN_SWIPE_UP_MORE_ENABLED, SettingsShareSection.GESTURE),
             BooleanShareablePreferenceDefinition(KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED, SettingsShareSection.GESTURE),
             BooleanShareablePreferenceDefinition(KEY_PINCH_ZOOM_SNAP_AND_BADGE_ENABLED, SettingsShareSection.GESTURE),

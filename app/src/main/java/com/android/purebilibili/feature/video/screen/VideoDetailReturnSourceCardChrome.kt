@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Subtitles
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -67,6 +66,7 @@ import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.MediaContrastPalette
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.videoOnlineCountIcon
 import com.android.purebilibili.core.ui.components.VideoStatRow
 import com.android.purebilibili.core.ui.feedContentTypography
 import com.android.purebilibili.core.ui.videoCardTitleMaxLines
@@ -871,7 +871,7 @@ private fun BoxScope.LandingCoverChrome(
                     }
                     if (presentation.showOnlineCountOnCover) {
                         LandingCoverStat(
-                            icon = Icons.Outlined.Visibility,
+                            icon = videoOnlineCountIcon(),
                             text = presentation.onlineCountText,
                             modifier = Modifier.weight(1f, fill = false),
                             useGlass = presentation.useGlassStats,
@@ -1067,7 +1067,7 @@ private fun LandingInfoTexts(
     if (model.infoPresentation.onlineCountText.isNotBlank()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(
-                imageVector = Icons.Outlined.Visibility,
+                imageVector = videoOnlineCountIcon(),
                 contentDescription = null,
                 modifier = Modifier.size(AppSpacingTokens.Medium),
                 tint = AppContentColors.secondaryText(),

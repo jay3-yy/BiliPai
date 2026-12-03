@@ -250,7 +250,7 @@ internal fun PerformanceHistoryContent(
                     AppText(historyCaption(entry), style = MaterialTheme.typography.bodyMedium, tapToCopyEnabled = false)
                     AppText("UI ${measurement.frames} 帧 · 前台 ${entry.foregroundMs / 1000} 秒${if (entry.id == current.id) " · 当前" else ""}", color = secondary, style = MaterialTheme.typography.bodySmall, tapToCopyEnabled = false)
                 }
-                AppText(measurement.formatted(metric), style = MaterialTheme.typography.labelLarge, tapToCopyEnabled = false)
+                AppText(measurement.formatted(metric), style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(), tapToCopyEnabled = false)
             }
         }
     }

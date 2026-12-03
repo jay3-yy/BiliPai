@@ -89,7 +89,7 @@ internal object CdnSpeedTest {
 
     fun currentResults(context: Context): List<CdnSpeedResult>? {
         val cached = report.value ?: return null
-        return resultsForNetwork(cached, context.getSystemService(ConnectivityManager::class.java)?.activeNetwork)
+        return resultsForNetwork(cached, com.android.purebilibili.core.store.DataSaverState.get(context).currentNetwork)
     }
 
     fun recommendedPreference(): PlaybackCdnPreference? {

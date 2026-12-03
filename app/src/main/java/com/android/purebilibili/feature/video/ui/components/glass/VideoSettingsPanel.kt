@@ -253,7 +253,7 @@ private fun VideoSettingsPanelHost(
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppText("更多操作", fontSize = 16.sp)
+                AppText("更多操作", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.weight(1f))
                 PanelAction(Icons.Default.Close, "关闭", requestDismiss)
             }

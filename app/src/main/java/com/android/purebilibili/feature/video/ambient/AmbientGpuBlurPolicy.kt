@@ -14,6 +14,7 @@ import android.os.Build
 import androidx.annotation.DoNotInline
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.suspendCoroutine
@@ -29,8 +30,7 @@ import java.util.concurrent.Executor
  * - 模糊源只有内容区域（letterbox 黑边不参与），模糊结果边缘色向外延伸填满全帧；
  * - 高斯 σ 与 CPU 内核一致（σ²=18 → σ=3，RenderEffect 的半径即标准差）。
  *
- * 每次调用独立创建并销毁 renderer：采样帧最长边 96px、最快 125ms 一帧，
- * 逐帧开销可忽略，换来的是单线程内完成创建-绘制-回收，不做跨线程复用。
+ * 每次调用持有独立的渲染器与缓冲，等 GPU 写入完成并读取结果后再释放。
  */
 internal object AmbientGpuBlurPolicy {
 
@@ -126,8 +126,8 @@ internal object AmbientGpuBlurPolicy {
                 node.endRecording()
                 renderer.setContentRoot(node)
 
-                val result = withContext(NonCancellable) {
-                    suspendCoroutine<HardwareBufferRenderer.RenderResult> { continuation ->
+                withContext(Dispatchers.IO + NonCancellable) {
+                    val result = suspendCoroutine<HardwareBufferRenderer.RenderResult> { continuation ->
                         try {
                             renderer.obtainRenderRequest()
                                 .setColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
@@ -138,13 +138,15 @@ internal object AmbientGpuBlurPolicy {
                             continuation.resumeWith(Result.failure(error))
                         }
                     }
-                }
 
-                if (result.status != HardwareBufferRenderer.RenderResult.SUCCESS) {
-                    return null
+                    // 回调交付的是同步栅栏。在工作线程等待 GPU 完成，再读取缓冲。
+                    val writeFinished = result.fence.use { it.awaitForever() }
+                    if (!writeFinished || result.status != HardwareBufferRenderer.RenderResult.SUCCESS) {
+                        return@withContext null
+                    }
+                    Bitmap.wrapHardwareBuffer(buffer, null)
+                        ?.copy(Bitmap.Config.ARGB_8888, false)
                 }
-                Bitmap.wrapHardwareBuffer(buffer, null)
-                    ?.copy(Bitmap.Config.ARGB_8888, false)
             }
         }
     }

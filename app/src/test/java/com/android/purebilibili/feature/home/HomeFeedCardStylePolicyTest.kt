@@ -25,12 +25,11 @@ class HomeFeedCardStylePolicyTest {
     }
 
     @Test
-    fun officialStyle_usesFourByThreeLikeOfficialDualColumnFeed() {
+    fun officialStyle_fillsFourByThreeFrame() {
         val layout = resolveHomeFeedCardLayout(HomeFeedCardStyle.OFFICIAL)
 
         assertEquals(ContentScale.Crop, resolveHomeFeedCoverContentScale(layout.coverAspectRatio))
 
-        // 4:3 列表框 + 居中 Crop（CDN 源 16:9 会裁左右）
         assertEquals(HOME_FEED_OFFICIAL_COVER_ASPECT_RATIO, layout.coverAspectRatio, 0.0001f)
         assertEquals(4f / 3f, resolveHomeFeedCoverAspectRatio(HomeFeedCardStyle.OFFICIAL), 0.0001f)
         assertEquals(6, layout.outerPaddingDp)

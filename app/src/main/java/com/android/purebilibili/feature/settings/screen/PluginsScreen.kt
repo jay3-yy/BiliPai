@@ -1870,7 +1870,7 @@ fun PluginsContent(
                         preview.manifest.assets.homeProfileVideoBackground != null ||
                         preview.manifest.assets.spaceBackgrounds.isNotEmpty()
                     ) {
-                        AppText("导入方式", style = MaterialTheme.typography.labelLarge)
+                        AppText("导入方式", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AppTextButton(onClick = { uiSkinImportMode = UiSkinImportMode.FULL_SKIN }) {
                                 AppText(if (uiSkinImportMode == UiSkinImportMode.FULL_SKIN) "✓ 完整皮肤" else "完整皮肤")
@@ -1999,7 +1999,7 @@ fun PluginsContent(
                     if (isActive) {
                         AppText(
                             text = "顶栏与状态栏明暗策略",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.primaryText()
                         )
                         Row(
@@ -2034,7 +2034,7 @@ fun PluginsContent(
                     if (isActive && installed.manifest.surfaces.size > 1) {
                         AppText(
                             text = "生效部件分项开关（与官方装扮部件自由混搭对齐）",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.primaryText()
                         )
                         FlowRow(
@@ -2074,7 +2074,7 @@ fun PluginsContent(
                     if (isActive && com.android.purebilibili.core.plugin.skin.UiSkinSurface.COMMENT_CARD in installed.manifest.surfaces) {
                         AppText(
                             text = "评论区装扮粉丝编号（本人评论显示 CO.${uiSkinState.customFanNumber}）",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.primaryText()
                         )
                         Row(
@@ -2267,7 +2267,7 @@ fun PluginsContent(
                             Column(modifier = Modifier.weight(1f)) {
                                 AppText(
                                     text = manifest.author.name,
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                                     fontWeight = FontWeight.SemiBold,
                                     color = AppContentColors.primaryText()
                                 )
@@ -2292,7 +2292,7 @@ fun PluginsContent(
                     // 挂载插槽可视化预览
                     AppText(
                         text = "安装后将原位出现在：",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         color = AppContentColors.primaryText()
                     )
                     preview.slotDisplayLabels().forEach { slotText ->
@@ -2306,7 +2306,7 @@ fun PluginsContent(
                     // 最小权限与凭证隔离承诺
                     AppText(
                         text = "沙盒最小权限核验：",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         color = AppContentColors.primaryText()
                     )
                     val domains = manifest.permissions.networkDomains
@@ -2323,7 +2323,7 @@ fun PluginsContent(
                     if (requiredSettings.isNotEmpty()) {
                         AppText(
                             text = "初始配置（保存在本机隔离存储）：",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.primaryText()
                         )
                         requiredSettings.forEach { field ->
@@ -2498,7 +2498,7 @@ fun PluginsContent(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AppText(
                                 text = field.title,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                                 color = AppContentColors.primaryText(),
                             )
                             field.description?.takeIf { it.isNotBlank() }?.let { desc ->
@@ -3216,7 +3216,7 @@ private fun PluginCapabilityDetailSection(
     ) {
         AppText(
             text = if (showAuthorizationLabels) "权限与用途" else "功能",
-            style = MaterialTheme.typography.labelLarge,
+            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
             color = AppContentColors.accent()
         )
         models.forEach { model ->

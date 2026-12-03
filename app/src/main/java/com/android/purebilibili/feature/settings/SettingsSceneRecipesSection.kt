@@ -442,7 +442,7 @@ private fun SceneRecipeCard(
                 )
                 AppText(
                     text = title,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     fontWeight = FontWeight.SemiBold,
                     color = AppContentColors.primaryText(),
                     maxLines = 1,

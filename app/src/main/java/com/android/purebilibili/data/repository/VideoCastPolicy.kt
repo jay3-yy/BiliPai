@@ -1,6 +1,7 @@
 package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.core.network.AppSignUtils
+import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.Dash
 import com.android.purebilibili.data.model.response.DashAudio
 import com.android.purebilibili.data.model.response.DashVideo
@@ -14,22 +15,41 @@ internal fun buildTvCastPlayUrlParams(
     aid: Long,
     cid: Long,
     qn: Int,
-    accessToken: String?
+    accessToken: String?,
+    epId: Long = 0L,
+    isBangumi: Boolean = epId > 0L,
+    tokenPlatform: String = TokenManager.ACCESS_TOKEN_PLATFORM_TV,
+    timestampSec: Long = AppSignUtils.getTimestamp(),
 ): MutableMap<String, String> {
     val targetQn = qn.takeIf { it > 0 } ?: TV_CAST_DEFAULT_QUALITY
+    val useBangumi = isBangumi && epId > 0L
+    val objectId = if (useBangumi) epId else aid
+    val playurlType = if (useBangumi) "2" else "1"
+    val androidToken = tokenPlatform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID
+    val hdToken = tokenPlatform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD
+    val appKey = when {
+        hdToken -> AppSignUtils.ANDROID_HD_APP_KEY
+        androidToken -> AppSignUtils.ANDROID_APP_KEY
+        else -> AppSignUtils.TV_APP_KEY
+    }
+    val mobiApp = when {
+        hdToken -> "android_hd"
+        androidToken -> "android"
+        else -> "android_tv_yst"
+    }
     val params = mutableMapOf(
         "actionKey" to "appkey",
         "cid" to cid.toString(),
         "fourk" to "1",
         "is_proj" to "1",
-        "object_id" to aid.toString(),
-        "mobi_app" to "android",
+        "object_id" to objectId.toString(),
+        "mobi_app" to mobiApp,
         "platform" to "android",
-        "playurl_type" to "1",
+        "playurl_type" to playurlType,
         "protocol" to "0",
         "qn" to targetQn.toString(),
-        "appkey" to AppSignUtils.TV_APP_KEY,
-        "ts" to AppSignUtils.getTimestamp().toString()
+        "appkey" to appKey,
+        "ts" to timestampSec.toString(),
     )
 
     if (!accessToken.isNullOrBlank()) {
@@ -38,6 +58,11 @@ internal fun buildTvCastPlayUrlParams(
     }
     return params
 }
+
+internal fun canFallbackCastToDirectVideoUrl(
+    currentVideoUrl: String,
+    currentAudioUrl: String,
+): Boolean = currentVideoUrl.isNotBlank() && currentAudioUrl.isBlank()
 
 internal fun extractTvCastPlayableUrl(data: PlayUrlData?): String? {
     if (data == null) return null

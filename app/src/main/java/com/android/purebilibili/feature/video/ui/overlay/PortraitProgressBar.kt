@@ -141,6 +141,9 @@ fun ThinWigglyProgressBar(
     val configuration = LocalConfiguration.current
     var dragTargetPositionMs by remember { mutableLongStateOf(seekPositionMs.coerceAtLeast(0L)) }
     var containerWidth by remember { mutableFloatStateOf(0f) }
+    val scrubbingConfig = LocalVideoProgressScrubbingConfig.current
+    val currentScrubbingConfig by rememberUpdatedState(scrubbingConfig)
+    val currentSeekPositionMs by rememberUpdatedState(seekPositionMs)
     val currentOnSeek by rememberUpdatedState(onSeek)
     val currentOnSeekStart by rememberUpdatedState(onSeekStart)
     val currentOnSeekDragStart by rememberUpdatedState(onSeekDragStart)
@@ -187,16 +190,22 @@ fun ThinWigglyProgressBar(
             .fillMaxHeight()
             .onSizeChanged { containerWidth = it.width.toFloat() }
             .pointerInput(duration) {
+                if (duration <= 0L) return@pointerInput
                 var dragInProgress = false
                 try {
+                    val scrubSession = ProgressScrubSession()
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
                             dragInProgress = true
-                            val targetPositionMs = resolveSeekPositionFromTouch(
+                            val startResult = scrubSession.start(
+                                originPositionMs = currentSeekPositionMs.coerceAtLeast(0L),
                                 touchX = offset.x,
+                                touchY = offset.y,
                                 containerWidthPx = size.width.toFloat(),
-                                durationMs = duration
+                                durationMs = duration,
+                                relativeDragEnabled = currentScrubbingConfig.relativeDragEnabled,
                             )
+                            val targetPositionMs = startResult.targetPositionMs
                             dragTargetPositionMs = targetPositionMs
                             currentOnSeekStart()
                             currentOnSeekDragStart(targetPositionMs)
@@ -207,8 +216,9 @@ fun ThinWigglyProgressBar(
                         onDragEnd = {
                             dragInProgress = false
                             seekHapticPolicy.finish()
+                            val commitPositionMs = scrubSession.resolveCommitPositionMs() ?: dragTargetPositionMs
                             val committedProgress = if (duration > 0L) {
-                                dragTargetPositionMs.toFloat() / duration.toFloat()
+                                commitPositionMs.toFloat() / duration.toFloat()
                             } else {
                                 0f
                             }
@@ -223,11 +233,21 @@ fun ThinWigglyProgressBar(
                         },
                         onHorizontalDrag = { change, _ ->
                             change.consume()
-                            val targetPositionMs = resolveSeekPositionFromTouch(
+                            val updateResult = scrubSession.update(
                                 touchX = change.position.x,
+                                touchY = change.position.y,
                                 containerWidthPx = size.width.toFloat(),
-                                durationMs = duration
+                                durationMs = duration,
+                                config = currentScrubbingConfig.copy(
+                                    fineScrubbingEnabled = false,
+                                    snapAndOriginCancelEnabled = false,
+                                ),
+                                allowFineScrubbing = false,
+                                enterFinePx = Float.MAX_VALUE,
+                                exitFinePx = Float.MAX_VALUE,
+                                snapPoints = emptyList(),
                             )
+                            val targetPositionMs = updateResult.targetPositionMs
                             dragTargetPositionMs = targetPositionMs
                             currentOnSeekDragUpdate(targetPositionMs)
                             if (seekHapticPolicy.update(targetPositionMs, SystemClock.uptimeMillis())) {
@@ -244,6 +264,7 @@ fun ThinWigglyProgressBar(
             }
             // 也支持点击跳转
             .pointerInput(duration) {
+                if (duration <= 0L) return@pointerInput
                 detectTapGestures(
                     onTap = { offset ->
                         val targetPositionMs = resolveSeekPositionFromTouch(

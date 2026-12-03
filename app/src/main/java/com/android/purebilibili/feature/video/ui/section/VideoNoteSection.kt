@@ -629,7 +629,7 @@ private fun VideoNotePanelTab(
     ) {
         AppText(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
             color = if (selected) nativeNavigation?.selectedContent ?: MaterialTheme.colorScheme.onPrimaryContainer
             else AppContentColors.secondaryText(),
         )
@@ -937,7 +937,7 @@ private fun PublicNoteListRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppText(
                     text = note.authorName.ifBlank { "B站用户" },
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     color = AppContentColors.secondaryText(),
                     modifier = Modifier.clickable(onClick = onAuthorClick),
                 )

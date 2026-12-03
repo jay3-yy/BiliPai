@@ -13,6 +13,7 @@ import com.android.purebilibili.EXTRA_PENDING_NAVIGATION_ROUTE
 import com.android.purebilibili.MainActivity
 import com.android.purebilibili.R
 import com.android.purebilibili.app.DOWNLOAD_NOTIFICATION_CHANNEL_ID
+import com.android.purebilibili.app.LIVE_RESERVE_NOTIFICATION_CHANNEL_ID
 import com.android.purebilibili.app.LIVE_UPDATE_NOTIFICATION_CHANNEL_ID
 import com.android.purebilibili.navigation.ScreenRoutes
 
@@ -24,6 +25,7 @@ import com.android.purebilibili.navigation.ScreenRoutes
 internal object LiveUpdateNotificationFactory {
 
     const val SLEEP_TIMER_LIVE_UPDATE_NOTIFICATION_ID = 43_021
+    const val CAST_LIVE_UPDATE_NOTIFICATION_ID = 43_022
 
     fun ensureLiveUpdateChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -159,6 +161,138 @@ internal object LiveUpdateNotificationFactory {
             if (promote) {
                 builder.setRequestPromotedOngoing(true)
             }
+        }
+
+        return builder.build()
+    }
+
+    fun postCastNotification(
+        context: Context,
+        state: LiveUpdateCastState,
+        contentIntent: PendingIntent?,
+        togglePlayPauseIntent: PendingIntent?,
+        stopIntent: PendingIntent?,
+    ) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        ensureLiveUpdateChannel(context)
+        val notification = buildCastNotification(
+            context = context,
+            state = state,
+            contentIntent = contentIntent,
+            togglePlayPauseIntent = togglePlayPauseIntent,
+            stopIntent = stopIntent,
+        )
+        manager.notify(CAST_LIVE_UPDATE_NOTIFICATION_ID, notification)
+    }
+
+    fun cancelCastNotification(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.cancel(CAST_LIVE_UPDATE_NOTIFICATION_ID)
+    }
+
+    fun buildCastNotification(
+        context: Context,
+        state: LiveUpdateCastState,
+        contentIntent: PendingIntent?,
+        togglePlayPauseIntent: PendingIntent?,
+        stopIntent: PendingIntent?,
+    ): Notification {
+        val title = state.title.trim().ifEmpty { context.getString(R.string.live_update_cast_fallback_title) }
+        val contentText = formatLiveUpdateCastContentText(state)
+        val progressPercent = resolveLiveUpdateCastProgressPercent(state.currentPositionMs, state.durationMs)
+        val indeterminate = state.isBuffering || progressPercent == null
+        val promote = resolveLiveUpdateShouldPromote(
+            sdkInt = Build.VERSION.SDK_INT,
+            canPostPromoted = canPromoteLiveUpdates(context),
+        )
+        ensureLiveUpdateChannel(context)
+
+        val builder = NotificationCompat.Builder(context, LIVE_UPDATE_NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ms_cast_24)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setContentIntent(contentIntent)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(100, progressPercent ?: 0, indeterminate)
+
+        if (togglePlayPauseIntent != null) {
+            val actionIcon = if (state.isPlaying) R.drawable.ms_pause_24 else R.drawable.ms_play_arrow_24
+            val actionLabel = context.getString(
+                if (state.isPlaying) R.string.live_update_cast_action_pause else R.string.live_update_cast_action_play
+            )
+            builder.addAction(actionIcon, actionLabel, togglePlayPauseIntent)
+        }
+        if (stopIntent != null) {
+            builder.addAction(
+                R.drawable.ms_stop_circle_24,
+                context.getString(R.string.live_update_cast_action_stop),
+                stopIntent,
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            val progressStyle = NotificationCompat.ProgressStyle()
+                .setStyledByProgress(true)
+                .setProgressIndeterminate(indeterminate)
+            if (progressPercent != null && !state.isBuffering) {
+                progressStyle.setProgress(progressPercent)
+            }
+            builder
+                .setStyle(progressStyle)
+                .setShortCriticalText(formatLiveUpdateCastShortText(state))
+            if (promote) {
+                builder.setRequestPromotedOngoing(true)
+            }
+        }
+
+        return builder.build()
+    }
+
+    fun buildLiveReserveNotification(
+        context: Context,
+        state: LiveUpdateLiveReserveState,
+        formattedTime: String,
+        contentIntent: PendingIntent?,
+        dismissIntent: PendingIntent? = null,
+    ): Notification {
+        val cleanTitle = state.title.trim().ifEmpty { "你预约的直播" }
+        val promote = resolveLiveUpdateShouldPromote(
+            sdkInt = Build.VERSION.SDK_INT,
+            canPostPromoted = canPromoteLiveUpdates(context),
+        )
+        val builder = NotificationCompat.Builder(context, LIVE_RESERVE_NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ms_live_tv_24)
+            .setContentTitle("直播预约即将开播")
+            .setContentText("$cleanTitle · 计划 $formattedTime 开播")
+            .setContentIntent(contentIntent)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setOngoing(promote)
+            .setAutoCancel(!promote)
+            .setOnlyAlertOnce(true)
+            .setTimeoutAfter(state.timeoutMs)
+            .setWhen(state.startAtMillis)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+
+        if (!promote) {
+            builder.setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "$cleanTitle 将在 $formattedTime 开播，点击查看动态。",
+                )
+            )
+        } else if (dismissIntent != null) {
+            builder.addAction(
+                R.drawable.ms_close_24,
+                context.getString(R.string.live_update_reserve_action_dismiss),
+                dismissIntent,
+            )
+        }
+
+        if (promote) {
+            builder.setRequestPromotedOngoing(true)
         }
 
         return builder.build()

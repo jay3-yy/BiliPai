@@ -109,7 +109,7 @@ internal fun MaterialAboutOverview(
                         ) {
                             AppText(
                                 text = "$versionName (${BuildConfig.VERSION_CODE})",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                                 color = colors.onPrimary,
                                 tapToCopyEnabled = false,
                             )

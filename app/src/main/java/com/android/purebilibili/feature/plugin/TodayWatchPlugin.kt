@@ -387,7 +387,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 miuixBackdrop = settingsBackdrop,
             )
 
-            AppText("推荐策略", style = MaterialTheme.typography.labelLarge)
+            AppText("推荐策略", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     RecommendationStrategy.BALANCED to "均衡推荐",
@@ -411,7 +411,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 color = AppContentColors.secondaryText()
             )
 
-            AppText("候选范围", style = MaterialTheme.typography.labelLarge)
+            AppText("候选范围", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     TodayWatchCandidatePoolMode.LOCAL to "本地候选",
@@ -441,7 +441,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 style = MaterialTheme.typography.titleSmall,
                 color = AppContentColors.accent()
             )
-            AppText("UP主榜数量", style = MaterialTheme.typography.labelLarge)
+            AppText("UP主榜数量", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(3, 5, 8, 10).forEach { value ->
                     AppFilterChip(
@@ -452,7 +452,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 }
             }
 
-            AppText("队列生成长度", style = MaterialTheme.typography.labelLarge)
+            AppText("队列生成长度", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(12, 20, 30, 40).forEach { value ->
                     AppFilterChip(
@@ -466,7 +466,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 }
             }
 
-            AppText("卡片展示条数", style = MaterialTheme.typography.labelLarge)
+            AppText("卡片展示条数", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(4, 6, 8, 10).forEach { value ->
                     val clamped = value.coerceAtMost(uiConfig.queueBuildLimit)
@@ -478,7 +478,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 }
             }
 
-            AppText("历史样本量", style = MaterialTheme.typography.labelLarge)
+            AppText("历史样本量", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(40, 80, 120).forEach { value ->
                     AppFilterChip(
@@ -525,7 +525,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
 
             if (uiConfig.enableWaterfallAnimation) {
                 Spacer(modifier = Modifier.height(4.dp))
-                AppText("动画曲率", style = MaterialTheme.typography.labelLarge)
+                AppText("动画曲率", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         1.2f to "柔和",
@@ -681,7 +681,7 @@ private fun TodayWatchTasteInsightSection(
     )
 
     if (state.preferredCreators.isNotEmpty()) {
-        AppText("近期偏好 UP", style = MaterialTheme.typography.labelLarge)
+        AppText("近期偏好 UP", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.preferredCreators.forEach { signal ->
                 AppFilterChip(
@@ -693,7 +693,7 @@ private fun TodayWatchTasteInsightSection(
         }
     }
 
-    AppText("最近不感兴趣", style = MaterialTheme.typography.labelLarge)
+    AppText("最近不感兴趣", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
     val recentVideos = remember(feedbackSnapshot.recentDislikedVideos) {
         feedbackSnapshot.recentDislikedVideos
             .sortedByDescending { it.dislikedAtMillis }
@@ -739,7 +739,7 @@ private fun TodayWatchTasteInsightSection(
     }
 
     if (feedbackSnapshot.dislikedCreatorMids.isNotEmpty()) {
-        AppText("已减少推荐的 UP（点击恢复）", style = MaterialTheme.typography.labelLarge)
+        AppText("已减少推荐的 UP（点击恢复）", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             feedbackSnapshot.dislikedCreatorMids.forEach { mid ->
                 val name = feedbackSnapshot.resolveDislikedCreatorName(mid)
@@ -753,7 +753,7 @@ private fun TodayWatchTasteInsightSection(
     }
 
     if (feedbackSnapshot.dislikedKeywords.isNotEmpty()) {
-        AppText("已降权关键词（点击移除）", style = MaterialTheme.typography.labelLarge)
+        AppText("已降权关键词（点击移除）", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             feedbackSnapshot.dislikedKeywords.forEach { keyword ->
                 AppFilterChip(

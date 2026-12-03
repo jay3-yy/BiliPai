@@ -58,6 +58,13 @@ internal class HomeFeedRequestCoordinator {
         initial = null
     }
 
+    suspend fun cancelAndJoin(target: HomeFeedRequestTarget) {
+        active[target]?.job?.let { job ->
+            job.cancel()
+            job.join()
+        }
+    }
+
     /** 恢复已持久化列表前，等待启动请求的取消清理完成，避免 finally 覆盖新列表。 */
     suspend fun cancelAndJoinForMemoryRecovery() {
         val jobs = active.values.map { it.job }.distinct()

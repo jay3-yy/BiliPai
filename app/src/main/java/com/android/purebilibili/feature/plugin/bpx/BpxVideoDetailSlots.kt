@@ -420,7 +420,7 @@ fun BpxCommentPinnedCard(
             ) {
                 AppText(
                     text = "📌 ${card.title}",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     fontWeight = FontWeight.Bold,
                     color = AppContentColors.primaryText(),
                 )

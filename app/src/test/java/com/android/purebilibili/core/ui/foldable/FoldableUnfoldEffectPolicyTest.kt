@@ -11,6 +11,7 @@ import com.android.purebilibili.navigation3.BiliPaiNavKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FoldableUnfoldEffectPolicyTest {
@@ -412,27 +413,269 @@ class FoldableUnfoldEffectPolicyTest {
             displayRotation = Surface.ROTATION_0,
             learnedFoldSplitsLong = false,
             foldMode = FoldableUnfoldFoldMode.AUTO,
-            gyroMovingSideHint = 1,
+            autoMovingPhysicalSide = 1,
         )
         assertEquals(1f, innerAutoGyro.paneSide)
     }
 
     @Test
-    fun `gyroscope hint distinguishes stationary vs moving half and falls back to symmetric when balanced`() {
-        assertEquals(-1, resolveGyroMovingPaneSideHint(gyroAxisRadPerSec = 0.05f, hingeVelocityDps = 120f))
-        assertEquals(1, resolveGyroMovingPaneSideHint(gyroAxisRadPerSec = 1.9f, hingeVelocityDps = 120f))
-        assertEquals(0, resolveGyroMovingPaneSideHint(gyroAxisRadPerSec = 0.9f, hingeVelocityDps = 120f))
-        assertEquals(0, resolveGyroMovingPaneSideHint(gyroAxisRadPerSec = 1.5f, hingeVelocityDps = 8f))
+    fun `automatic side measures slow hinge steps over the same interval as gyro rotation`() {
+        val samples = FoldableAutoSideSamples()
+        var anchor = 120f
+        var previousAngle = anchor
+        val rate = Math.toRadians(3.75).toFloat()
+        for (index in 0..12) {
+            val timeMs = 100L + 20L * index
+            val angle = 120f + 0.3f * index
+            samples.recordGyro(timeMs * 1_000_000L, rate)
+            val decision = evaluateFoldableHingeSample(
+                FoldableHingeSampleInput(
+                    previousRawAngle = previousAngle.takeIf { index != 0 },
+                    lastSignificantAngle = anchor,
+                    nextAngle = angle,
+                    stalled = false,
+                    stallAngle = null,
+                    wasAtRestPose = false,
+                    wasActivelyUnfolding = true,
+                    nowMs = timeMs,
+                    lastDetentAtMs = 0L,
+                ),
+            )
+            samples.recordHinge(timeMs * 1_000_000L, angle, decision)
+            samples.motionSample()
+            previousAngle = angle
+            anchor = decision.nextSignificantAngle
+        }
+        val motion = requireNotNull(samples.motionSample())
+        assertEquals(3.3f, motion.hingeDeltaDegrees, 0.001f)
+        assertEquals(Math.toRadians(0.825).toFloat(), motion.gyroIntegratedRad, 0.0001f)
+        val estimate = resolveFoldableAutoMovingPaneSide(
+            motion.hingeDeltaDegrees, motion.gyroIntegratedRad, 1, false, Surface.ROTATION_0,
+        )
+        assertTrue(estimate.isDecisionReady)
+        assertEquals(-1, estimate.movingSide)
     }
 
     @Test
-    fun `automatic mode preserves its selected side even when the next gyroscope hint reverses`() {
-        val startSide = resolveFoldableMovingSideForMotion(0, 0f, 0.05f, -120f)
-        assertEquals(-1, startSide)
-        assertEquals(startSide, resolveFoldableMovingSideForMotion(startSide, 12f, 1.9f, -120f))
-        assertEquals(0, resolveFoldableMovingSideForMotion(0, 12f, 1.9f, -120f))
-        assertEquals(0, resolveFoldableMovingSideForMotion(0, 0f, null, -120f))
-        assertEquals(1, resolveFoldableMovingSideForMotion(0, 0f, 1.9f, -120f))
+    fun `automatic side waits for synchronized gyro samples and accepts measured zero`() {
+        val samples = FoldableAutoSideSamples()
+        fun recordHinge(timeMs: Long, previousAngle: Float?, angle: Float) {
+            val decision = evaluateFoldableHingeSample(
+                FoldableHingeSampleInput(
+                    previousRawAngle = previousAngle,
+                    lastSignificantAngle = previousAngle,
+                    nextAngle = angle,
+                    stalled = false,
+                    stallAngle = null,
+                    wasAtRestPose = false,
+                    wasActivelyUnfolding = true,
+                    nowMs = timeMs,
+                    lastDetentAtMs = 0L,
+                ),
+            )
+            samples.recordHinge(timeMs * 1_000_000L, angle, decision)
+        }
+        recordHinge(100, null, 120f)
+        recordHinge(120, 120f, 124f)
+        assertNull(samples.motionSample())
+
+        samples.recordGyro(120_000_000L, 0f)
+        samples.recordGyro(140_000_000L, 0f)
+        recordHinge(150, 124f, 128f)
+        assertNull(samples.motionSample())
+        samples.recordGyro(160_000_000L, 0f)
+        assertEquals(FoldableAutoSideMotionSample(4f, 0f), samples.motionSample())
+        samples.recordGyro(250_000_000L, 0f)
+        assertNull(samples.motionSample())
+    }
+
+    @Test
+    fun `automatic side does not guess the half from zero rotation until imu location is known`() {
+        assertFalse(resolveFoldableAutoMovingPaneSide(6f, 0f, 0, false, Surface.ROTATION_0).isDecisionReady)
+        assertFalse(resolveFoldableAutoMovingPaneSide(6f, null, 1, false, Surface.ROTATION_0).isDecisionReady)
+        assertFalse(
+            resolveFoldableAutoMovingPaneSide(
+                6f, 0f, 1, false, Surface.ROTATION_0, hasReliableHingeAxis = false,
+            ).isDecisionReady,
+        )
+        assertEquals(-1, resolveFoldableAutoMovingPaneSide(6f, 0f, 1, false, Surface.ROTATION_0).movingSide)
+    }
+
+    @Test
+    fun `integrated auto side detection distinguishes stationary, recoil, moving, and balanced gestures regardless of IMU physical half`() {
+        val sixDegClosingRad = Math.toRadians(-6.0).toFloat()
+
+        // Right IMU (+1) held steady (0% & 25% recoil) while Left half (-1) closes -> -1, avoiding both-side blur
+        assertEquals(
+            -1,
+            resolveFoldableAutoMovingPaneSide(
+                hingeDeltaDeg = -6f,
+                gyroIntegratedRad = sixDegClosingRad * 0.0f,
+                imuPhysicalSide = 1,
+                isHorizontalHinge = false,
+                displayRotation = Surface.ROTATION_0,
+            ).movingSide,
+        )
+        assertEquals(
+            -1,
+            resolveFoldableAutoMovingPaneSide(
+                hingeDeltaDeg = -6f,
+                gyroIntegratedRad = sixDegClosingRad * 0.25f,
+                imuPhysicalSide = 1,
+                isHorizontalHinge = false,
+                displayRotation = Surface.ROTATION_0,
+            ).movingSide,
+        )
+
+        // Right IMU (+1) closes while Left half held steady -> +1
+        assertEquals(
+            1,
+            resolveFoldableAutoMovingPaneSide(
+                hingeDeltaDeg = -6f,
+                gyroIntegratedRad = sixDegClosingRad * 0.95f,
+                imuPhysicalSide = 1,
+                isHorizontalHinge = false,
+                displayRotation = Surface.ROTATION_0,
+            ).movingSide,
+        )
+
+        // Left IMU (-1) closes (uncalibrated start imuPhysicalSide = 0) -> detects -1 directly from negative Δφ*Δθ and calibrates IMU to -1
+        val leftMoveOnLeftImuDevice = resolveFoldableAutoMovingPaneSide(
+            hingeDeltaDeg = -6f,
+            gyroIntegratedRad = -sixDegClosingRad * 0.96f,
+            imuPhysicalSide = 0,
+            isHorizontalHinge = false,
+            displayRotation = Surface.ROTATION_0,
+        )
+        assertEquals(-1, leftMoveOnLeftImuDevice.movingSide)
+        assertEquals(-1, leftMoveOnLeftImuDevice.observedImuPhysicalSide)
+
+        // Once calibrated to Left IMU (-1), holding Left steady (18% recoil) while closing Right (+1) resolves +1 instead of -1
+        val rightMoveOnLeftImuDevice = resolveFoldableAutoMovingPaneSide(
+            hingeDeltaDeg = -6f,
+            gyroIntegratedRad = -sixDegClosingRad * 0.18f,
+            imuPhysicalSide = -1,
+            isHorizontalHinge = false,
+            displayRotation = Surface.ROTATION_0,
+        )
+        assertEquals(1, rightMoveOnLeftImuDevice.movingSide)
+        assertNull(rightMoveOnLeftImuDevice.observedImuPhysicalSide)
+
+        // Balanced 50/50 two-hand gesture over >= 4° falls back to symmetric 0
+        val balanced = resolveFoldableAutoMovingPaneSide(
+            hingeDeltaDeg = -6f,
+            gyroIntegratedRad = sixDegClosingRad * 0.50f,
+            imuPhysicalSide = 1,
+            isHorizontalHinge = false,
+            displayRotation = Surface.ROTATION_0,
+        )
+        assertTrue(balanced.isDecisionReady)
+        assertEquals(0, balanced.movingSide)
+
+        // First 1.0° quantized hinge step (< 2.5°) remains undecided instead of locking symmetric blur
+        val firstStep = resolveFoldableAutoMovingPaneSide(
+            hingeDeltaDeg = -1.0f,
+            gyroIntegratedRad = 0f,
+            imuPhysicalSide = -1,
+            isHorizontalHinge = false,
+            displayRotation = Surface.ROTATION_0,
+        )
+        assertFalse(firstStep.isDecisionReady)
+    }
+
+    @Test
+    fun `automatic mode only renders inner blur after a decision and locks the physical half`() {
+        val pending = resolveFoldableMovingPhysicalSide(
+            currentPhysicalSide = null,
+            estimate = FoldableAutoSideEstimate(),
+            isHorizontalHinge = false,
+            displayRotation = Surface.ROTATION_0,
+        )
+        assertNull(pending)
+        assertFalse(canRenderFoldableUnfoldBlur(FoldableUnfoldFoldMode.AUTO, AppFoldableDisplayRole.Inner, pending))
+        assertTrue(canRenderFoldableUnfoldBlur(FoldableUnfoldFoldMode.AUTO, AppFoldableDisplayRole.Cover, pending))
+        assertTrue(canRenderFoldableUnfoldBlur(FoldableUnfoldFoldMode.SYMMETRIC, AppFoldableDisplayRole.Inner, pending))
+
+        val locked = resolveFoldableMovingPhysicalSide(
+            currentPhysicalSide = pending,
+            estimate = FoldableAutoSideEstimate(movingSide = -1, isDecisionReady = true),
+            isHorizontalHinge = false,
+            displayRotation = Surface.ROTATION_0,
+        )
+        assertEquals(-1, locked)
+        assertTrue(canRenderFoldableUnfoldBlur(FoldableUnfoldFoldMode.AUTO, AppFoldableDisplayRole.Inner, locked))
+        val held = resolveFoldableMovingPhysicalSide(
+            currentPhysicalSide = locked,
+            estimate = FoldableAutoSideEstimate(movingSide = -1, isDecisionReady = true),
+            isHorizontalHinge = false,
+            displayRotation = Surface.ROTATION_180,
+        )
+        assertEquals(locked, held)
+        assertEquals(
+            1f,
+            resolveFoldableShaderGeometry(
+                widthPx = 1800f,
+                heightPx = 2000f,
+                displayRole = AppFoldableDisplayRole.Inner,
+                hingeOrientation = AppHingeOrientation.Vertical,
+                hingeCenterAxisPx = 900f,
+                displayRotation = Surface.ROTATION_180,
+                learnedFoldSplitsLong = null,
+                foldMode = FoldableUnfoldFoldMode.AUTO,
+                autoMovingPhysicalSide = held,
+            ).paneSide,
+        )
+        val balanced = resolveFoldableMovingPhysicalSide(
+            currentPhysicalSide = pending,
+            estimate = FoldableAutoSideEstimate(movingSide = 0, isDecisionReady = true),
+            isHorizontalHinge = false,
+            displayRotation = Surface.ROTATION_0,
+        )
+        assertEquals(0, balanced)
+        assertTrue(canRenderFoldableUnfoldBlur(FoldableUnfoldFoldMode.AUTO, AppFoldableDisplayRole.Inner, balanced))
+    }
+
+    @Test
+    fun `automatic mode maps the physical IMU half across rotation and cover takeover`() {
+        // Left IMU (-1 in ROTATION_0) flips to Bottom (+1) in ROTATION_90 horizontal Book, Right (+1) in ROTATION_180, Top (-1) in ROTATION_270
+        assertEquals(-1, resolveImuScreenSide(-1, isHorizontalHinge = false, displayRotation = Surface.ROTATION_0))
+        assertEquals(1, resolveImuScreenSide(-1, isHorizontalHinge = true, displayRotation = Surface.ROTATION_90))
+        assertEquals(1, resolveImuScreenSide(-1, isHorizontalHinge = false, displayRotation = Surface.ROTATION_180))
+        assertEquals(-1, resolveImuScreenSide(-1, isHorizontalHinge = true, displayRotation = Surface.ROTATION_270))
+
+        // Stationary Left-IMU half rotated 180° onto Right screen side => moving pane is Left (-1)
+        val rotated180StationaryImu = resolveFoldableAutoMovingPaneSide(
+            hingeDeltaDeg = 6f,
+            gyroIntegratedRad = 0f,
+            imuPhysicalSide = -1,
+            isHorizontalHinge = false,
+            displayRotation = Surface.ROTATION_180,
+        )
+        assertEquals(-1, rotated180StationaryImu.movingSide)
+
+        // Effective horizontal axis matches Book Cover & Book Inner landscape fallback consistently
+        assertTrue(
+            resolveEffectiveIsHorizontalHinge(
+                widthPx = 2200f,
+                heightPx = 1900f,
+                displayRole = AppFoldableDisplayRole.Inner,
+                hingeOrientation = AppHingeOrientation.None,
+                displayRotation = Surface.ROTATION_90,
+                learnedFoldSplitsLong = false,
+                formFactor = FoldableFormFactor.BOOK,
+            )
+        )
+        assertTrue(
+            resolveEffectiveIsHorizontalHinge(
+                widthPx = 1000f,
+                heightPx = 420f,
+                displayRole = AppFoldableDisplayRole.Cover,
+                hingeOrientation = AppHingeOrientation.None,
+                displayRotation = Surface.ROTATION_90,
+                learnedFoldSplitsLong = false,
+                formFactor = FoldableFormFactor.BOOK,
+            )
+        )
     }
 
     @Test

@@ -94,12 +94,12 @@ internal fun FsrSharpnessOptions(
         ) {
             AppText(
                 text = "FSR 锐化",
-                style = MaterialTheme.typography.labelLarge,
+                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.secondaryText()
             )
             AppText(
                 text = "${(safeSharpness * 100).roundToInt()}%",
-                style = MaterialTheme.typography.labelLarge,
+                style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                 fontWeight = FontWeight.SemiBold,
                 color = AppContentColors.primaryText()
             )

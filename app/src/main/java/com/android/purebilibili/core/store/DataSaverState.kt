@@ -16,7 +16,10 @@ internal class DataSaverState private constructor(context: Context) {
     private val connectivity = requireNotNull(context.getSystemService(ConnectivityManager::class.java))
     private val handler = Handler(Looper.getMainLooper())
     private var mode = SettingsManager.getDataSaverModeSync(context)
+    @Volatile
     private var defaultNetwork = connectivity.activeNetwork
+    val currentNetwork: Network?
+        get() = defaultNetwork
     @Volatile private var capabilities = connectivity.getNetworkCapabilities(defaultNetwork)
     private val cellular: Boolean
         get() = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true

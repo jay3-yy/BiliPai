@@ -242,7 +242,7 @@ internal fun MessageFeedSectionHeader(text: String) {
     AppText(
         text = text,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        style = MaterialTheme.typography.labelLarge,
+        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
         color = AppContentColors.accent(),
         fontWeight = FontWeight.SemiBold
     )

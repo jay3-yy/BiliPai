@@ -137,6 +137,26 @@ class PlaybackCdnFallbackPolicyTest {
     }
 
     @Test
+    fun `fallback uses ranked pairs in order without revisiting the selected pair`() {
+        val first = PlaybackCdnCandidate(
+            "https://a.bilivideo.com/video.m4s?os=mcdn",
+            "https://a.bilivideo.com/audio.m4s",
+            PlaybackCdnCandidateSource.ORIGINAL,
+        )
+        val selected = first.copy(videoUrl = "https://b.bilivideo.com/video.m4s")
+        val last = first.copy(videoUrl = "https://c.bilivideo.com/video.m4s")
+        val state = buildPlaybackCdnFallbackState(
+            selected.videoUrl, selected.audioUrl, selected.videoUrl, selected.audioUrl,
+            regionLabel = null, fallbackCandidates = listOf(first, selected, last),
+        )
+
+        assertEquals(first.videoUrl, state.fallbackVideoUrl)
+        val next = state.advanceFallback(first.videoUrl, first.audioUrl)
+        assertEquals(last.videoUrl, next.fallbackVideoUrl)
+        assertTrue(next.advanceFallback(last.videoUrl, last.audioUrl).fallbackConsumed)
+    }
+
+    @Test
     fun `cdn rewrite keeps original playback pair as fallback`() {
         val state = buildPlaybackCdnFallbackState(
             selectedVideoUrl = "https://cn-sh-ct-01-01.bilivideo.com/video.m4s",

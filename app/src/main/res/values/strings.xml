@@ -979,7 +979,7 @@
     <string name="home_settings_full_card_off">标题最多两行，其余信息不变</string>
     <string name="home_settings_card_ratio_title">卡片封面比例</string>
     <string name="home_settings_card_ratio_current">等比完整显示，比例不同时留边</string>
-    <string name="home_settings_card_ratio_official">较高的封面框，居中铺满</string>
+    <string name="home_settings_card_ratio_official">等比铺满封面框，比例不同时居中裁切</string>
     <string name="home_settings_card_ratio_bilipai">介于 16:9 与 4:3 之间，居中铺满</string>
     <string name="home_settings_card_ratio_sync">（首页、搜索、相关推荐、历史、收藏和稍后再看等视频卡片同步）</string>
     <string name="home_settings_search_full_card_title">完整显示标题</string>
@@ -1268,10 +1268,16 @@
     <string name="qs_tile_state_on">已开启</string>
     <string name="qs_tile_state_off">已关闭</string>
     <string name="notification_channel_live_updates_name">实时活动状态</string>
-    <string name="notification_channel_live_updates_desc">在状态栏与锁屏实时胶囊中显示下载进度与睡眠定时</string>
+    <string name="notification_channel_live_updates_desc">在状态栏与锁屏实时胶囊中显示下载进度、投屏控制、直播开播倒计时与睡眠定时</string>
     <string name="live_update_downloading_fallback">下载中…</string>
     <string name="live_update_sleep_timer_title">听视频睡眠定时</string>
     <string name="live_update_sleep_timer_fading">即将淡出停止</string>
+    <string name="live_update_cast_fallback_title">投屏播放中</string>
+    <string name="live_update_cast_action_play">继续</string>
+    <string name="live_update_cast_action_pause">暂停</string>
+    <string name="live_update_cast_action_stop">断开</string>
+    <string name="live_update_reserve_action_dismiss">关闭</string>
+    <string name="live_update_app_update_title">正在下载应用更新</string>
     <string name="media_route2_provider_label">BiliPai 投屏与设备接力</string>
     <string name="app_functions_description">通过系统 AI 助手搜索 B 站内容、打开稍后再看、续播听视频与查询今日追番</string>
     <string name="watchlater_bangumi_widget_name">稍后再看与今日追番</string>

@@ -387,7 +387,7 @@ fun DanmakuSettingsPanel(
                             )
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            AppText("屏蔽规则", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                            AppText("屏蔽规则", modifier = Modifier.weight(1f), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
                             if (showBlockRuleEditor) AppTextButton(onClick = { showBlockManager = true }) { AppText("屏蔽管理($totalBlockRuleCount)") }
                         }
                         DanmakuSliderItem(
@@ -437,7 +437,7 @@ fun DanmakuSettingsPanel(
                             AppText("时间轴偏移", style = MaterialTheme.typography.bodyMedium, color = panelColors.titleColor)
                             AppText(
                                 com.android.purebilibili.feature.video.danmaku.formatDanmakuTimeOffsetLabel(timeOffsetMs),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                                 color = if (timeOffsetMs != 0L) MaterialTheme.colorScheme.primary else panelColors.supportingColor,
                             )
                         }
@@ -1724,7 +1724,7 @@ private fun PortraitDanmakuDisplayAreaModeSelector(
                             } else {
                                 colors.titleColor
                             },
-                            style = MaterialTheme.typography.labelLarge.copy(
+                            style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle().copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
                             textAlign = TextAlign.Center

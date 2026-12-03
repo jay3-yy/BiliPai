@@ -109,7 +109,7 @@ fun rememberPiliSubtitleTools(
             ).getOrThrow()
 
     val hasPreloadedOfflineTracks = preloadedTracks.isNotEmpty() && preloadedCuesByTrackKey.isNotEmpty()
-    val visualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
+    val subtitleWorkActive = com.android.purebilibili.core.player.rememberVisiblePlaybackWorkActive()
     LaunchedEffect(
         identity,
         acquireNativeSubtitles,
@@ -118,9 +118,9 @@ fun rememberPiliSubtitleTools(
         preloadedTracks,
         preloadedCuesByTrackKey,
         sessionInUse,
-        visualWorkActive,
+        subtitleWorkActive,
     ) {
-        if ((!acquireNativeSubtitles && !hasPreloadedOfflineTracks) || !sessionInUse || !visualWorkActive ||
+        if ((!acquireNativeSubtitles && !hasPreloadedOfflineTracks) || !sessionInUse || !subtitleWorkActive ||
             bvid.isBlank() || cid <= 0L
         ) return@LaunchedEffect
         val cueGeneration = session.downloadedCueGeneration

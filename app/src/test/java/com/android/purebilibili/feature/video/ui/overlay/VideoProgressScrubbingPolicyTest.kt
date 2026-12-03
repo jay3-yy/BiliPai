@@ -448,4 +448,206 @@ class VideoProgressScrubbingPolicyTest {
             )
         )
     }
+
+    @Test
+    fun `relative drag starts from origin instead of jumping to touch position`() {
+        val durationMs = 200_000L
+        assertEquals(
+            100_000L,
+            resolveProgressDragStartPositionMs(
+                relativeDragEnabled = true,
+                originPositionMs = 100_000L,
+                touchX = 250f,
+                containerWidthPx = 1000f,
+                durationMs = durationMs,
+            )
+        )
+        assertEquals(
+            50_000L,
+            resolveProgressDragStartPositionMs(
+                relativeDragEnabled = false,
+                originPositionMs = 100_000L,
+                touchX = 250f,
+                containerWidthPx = 1000f,
+                durationMs = durationMs,
+            )
+        )
+    }
+
+    @Test
+    fun `relative scrub session scrubs by displacement and reanchors on bounds and fine exit`() {
+        val durationMs = 400_000L
+        val session = ProgressScrubSession()
+        val config = VideoProgressScrubbingConfig(
+            fineScrubbingEnabled = true,
+            snapAndOriginCancelEnabled = false,
+            relativeDragEnabled = true,
+        )
+
+        // 播放到一半（200s），手指按在 1/4（250px / 1000px）处开始拖动
+        val start = session.start(
+            originPositionMs = 200_000L,
+            touchX = 250f,
+            touchY = 100f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            relativeDragEnabled = true,
+        )
+        assertEquals(200_000L, start.targetPositionMs)
+
+        // 向右滑动 10% 宽度 -> 快进 40s 至 240s
+        val forward = session.update(
+            touchX = 350f,
+            touchY = 100f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            config = config,
+            allowFineScrubbing = true,
+            enterFinePx = 80f,
+            exitFinePx = 20f,
+            snapPoints = emptyList(),
+        )
+        assertEquals(240_000L, forward.targetPositionMs)
+        assertFalse(forward.fineScrubbingActive)
+
+        // 上滑进入精准时间轴后右滑 10% -> 按 4x 精度移动 10s（240s -> 250s）
+        val fineMove = session.update(
+            touchX = 450f,
+            touchY = 10f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            config = config,
+            allowFineScrubbing = true,
+            enterFinePx = 80f,
+            exitFinePx = 20f,
+            snapPoints = emptyList(),
+        )
+        assertTrue(fineMove.fineScrubbingActive)
+        assertEquals(250_000L, fineMove.targetPositionMs)
+
+        // 下滑退出精准时间轴并往左滑 10% -> 从 250s 连续回退 40s 至 210s，不跳变
+        val exitFine = session.update(
+            touchX = 350f,
+            touchY = 95f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            config = config,
+            allowFineScrubbing = true,
+            enterFinePx = 80f,
+            exitFinePx = 20f,
+            snapPoints = emptyList(),
+        )
+        assertFalse(exitFine.fineScrubbingActive)
+        assertEquals(210_000L, exitFine.targetPositionMs)
+        assertEquals(210_000L, session.resolveCommitPositionMs())
+    }
+
+    @Test
+    fun `relative scrub step reanchors at boundary and supports origin cancel`() {
+        val durationMs = 100_000L
+        val overshoot = resolveRelativeScrubStep(
+            anchorPositionMs = 90_000L,
+            anchorTouchX = 200f,
+            currentTouchX = 500f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+        )
+        assertEquals(100_000L, overshoot.positionMs)
+        assertEquals(100_000L, overshoot.nextAnchorPositionMs)
+        assertEquals(500f, overshoot.nextAnchorTouchX)
+
+        // 触顶重锚后立即左滑 5% 宽度，直接回退到 95s，无死区
+        val reverse = resolveRelativeScrubStep(
+            anchorPositionMs = overshoot.nextAnchorPositionMs,
+            anchorTouchX = overshoot.nextAnchorTouchX,
+            currentTouchX = 450f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+        )
+        assertEquals(95_000L, reverse.positionMs)
+
+        // 开启回原点取消时，离开起点后再拖回起点松手应取消跳转
+        val session = ProgressScrubSession()
+        val config = VideoProgressScrubbingConfig(
+            fineScrubbingEnabled = true,
+            snapAndOriginCancelEnabled = true,
+            relativeDragEnabled = true,
+        )
+        session.start(
+            originPositionMs = 50_000L,
+            touchX = 250f,
+            touchY = 100f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            relativeDragEnabled = true,
+        )
+        session.update(
+            touchX = 450f,
+            touchY = 100f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            config = config,
+            allowFineScrubbing = true,
+            enterFinePx = 80f,
+            exitFinePx = 20f,
+            snapPoints = emptyList(),
+        )
+        val backToOrigin = session.update(
+            touchX = 255f,
+            touchY = 100f,
+            containerWidthPx = 1000f,
+            durationMs = durationMs,
+            config = config,
+            allowFineScrubbing = true,
+            enterFinePx = 80f,
+            exitFinePx = 20f,
+            snapPoints = emptyList(),
+        )
+        assertTrue(backToOrigin.cancelledAtOrigin)
+        assertNull(session.resolveCommitPositionMs())
+    }
+
+    @Test
+    fun `seek preview status label prioritizes hover and snap before relative drag hint`() {
+        assertEquals(
+            "手写笔/指针悬停预览 · 点击跳转",
+            resolveProgressSeekPreviewStatusLabel(
+                isPointerHovering = true,
+                activeSnapLabel = "开箱评测",
+                isFineScrubbingActive = false,
+                fineScrubbingAllowed = true,
+                relativeDragEnabled = true,
+            )
+        )
+        assertEquals(
+            "松手取消跳转",
+            resolveProgressSeekPreviewStatusLabel(
+                isPointerHovering = false,
+                activeSnapLabel = "松手取消跳转",
+                isFineScrubbingActive = false,
+                fineScrubbingAllowed = true,
+                relativeDragEnabled = true,
+            )
+        )
+        assertEquals(
+            "相对拖动 · 上滑精准",
+            resolveProgressSeekPreviewStatusLabel(
+                isPointerHovering = false,
+                activeSnapLabel = null,
+                isFineScrubbingActive = false,
+                fineScrubbingAllowed = true,
+                relativeDragEnabled = true,
+            )
+        )
+        assertEquals(
+            "相对位移拖动",
+            resolveProgressSeekPreviewStatusLabel(
+                isPointerHovering = false,
+                activeSnapLabel = null,
+                isFineScrubbingActive = false,
+                fineScrubbingAllowed = false,
+                relativeDragEnabled = true,
+            )
+        )
+    }
 }

@@ -1391,7 +1391,7 @@ private fun PhoneRegionPickerSheet(
                     item {
                         AppText(
                             text = "常用",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.secondaryText(),
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
@@ -1409,7 +1409,7 @@ private fun PhoneRegionPickerSheet(
                     item {
                         AppText(
                             text = "全部",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.secondaryText(),
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                         )

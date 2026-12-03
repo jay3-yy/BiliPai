@@ -54,6 +54,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import com.android.purebilibili.core.ui.components.AppLazyRow as LazyRow
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppSplitLayout
@@ -223,7 +227,7 @@ internal fun TabletSecondaryLiquidTabRow(
         compactMiuixWhenTwoOptions = false,
         height = AppChromeSizeTokens.BottomBarMatchedSegmentedControlHeightDp.dp,
         indicatorHeight = AppChromeSizeTokens.BottomBarMatchedSegmentedIndicatorHeightDp.dp,
-        labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
+        labelFontSize = com.android.purebilibili.core.ui.appPrimaryTabLabelFontSize(),
         dragSelectionEnabled = true,
         tapPressRefractionEnabled = true,
         indicatorPositionProvider = indicatorPositionProvider,
@@ -462,7 +466,7 @@ internal fun TabletVideoLayout(
                     Modifier
                 }
 
-                BoxWithConstraints(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
@@ -473,29 +477,37 @@ internal fun TabletVideoLayout(
                             }
                         )
                 ) {
-                    val (resolvedWidthDp, resolvedHeightDp) = if (layoutPolicy.useTabletopLayout) {
-                        val width = minOf(maxWidth.value, maxHeight.value * 16f / 9f, layoutPolicy.playerMaxWidthDp.toFloat())
-                        width to (width * 9f / 16f)
-                    } else {
-                        resolveTabletTheaterPlayerSizeDp(
-                            availableWidthDp = maxWidth.value,
-                            screenHeightDp = configuration.screenHeightDp,
-                            isTheaterMode = isTheaterMode,
-                            useTabletopLayout = false,
-                            policyMaxWidthDp = layoutPolicy.playerMaxWidthDp,
-                        )
-                    }
-                    val playerWidth = resolvedWidthDp.dp
-                    val videoHeight = if (forceCoverOnlyOnReturn) {
-                        playerWidth / VIDEO_SHARED_COVER_ASPECT_RATIO
-                    } else {
-                        resolvedHeightDp.dp
-                    }
                     PlayerAmbientLayout(
                         modifier = Modifier.fillMaxWidth().align(Alignment.Center),
                         playerModifier = playerContainerModifier
-                            .width(playerWidth)
-                            .height(videoHeight)
+                            .layout { measurable, constraints ->
+                                val availableWidthDp = constraints.maxWidth.toDp().value
+                                val (widthDp, heightDp) = if (layoutPolicy.useTabletopLayout) {
+                                    val width = minOf(
+                                        availableWidthDp,
+                                        constraints.maxHeight.toDp().value * 16f / 9f,
+                                        layoutPolicy.playerMaxWidthDp.toFloat(),
+                                    )
+                                    width to (width * 9f / 16f)
+                                } else {
+                                    resolveTabletTheaterPlayerSizeDp(
+                                        availableWidthDp = availableWidthDp,
+                                        screenHeightDp = configuration.screenHeightDp,
+                                        isTheaterMode = isTheaterMode,
+                                        useTabletopLayout = false,
+                                        policyMaxWidthDp = layoutPolicy.playerMaxWidthDp,
+                                    )
+                                }
+                                val displayHeightDp = if (forceCoverOnlyOnReturn) {
+                                    widthDp / VIDEO_SHARED_COVER_ASPECT_RATIO
+                                } else {
+                                    heightDp
+                                }
+                                val width = constraints.constrainWidth(widthDp.dp.roundToPx())
+                                val height = constraints.constrainHeight(displayHeightDp.dp.roundToPx())
+                                val placeable = measurable.measure(Constraints.fixed(width, height))
+                                layout(width, height) { placeable.place(0, 0) }
+                            }
                             .then(
                                 // The transition host owns the moving media backing. A fixed
                                 // black slot here remains visible after the player shrinks.
@@ -504,9 +516,10 @@ internal fun TabletVideoLayout(
                                 } else Modifier
                             )
                     ) {
+                        // 只有独立播放器需要在组合时读取视口宽度，可移动槽位直接沿用测量约束。
                         if (playerContent != null) {
                             playerContent(Modifier.fillMaxSize())
-                        } else {
+                        } else BoxWithConstraints {
                             VideoPlayerSection(
                                 state = VideoPlayerSectionState(
                                     playerState = playerState,
@@ -552,7 +565,7 @@ internal fun TabletVideoLayout(
                                     currentSecondCodec = currentSecondCodec,
                                     currentAudioQuality = currentAudioQuality,
                                     currentPlayMode = currentPlayMode,
-                                    viewportWidthDpOverride = playerWidth.value.toInt(),
+                                    viewportWidthDpOverride = maxWidth.value.toInt(),
                                 ),
                                 actions = VideoPlayerSectionActions(
                     resolveNextWatch = playbackActions.resolveNextWatch,

@@ -139,7 +139,7 @@ internal fun VideoClipStudioSheet(
                         ) {
                             AppText(
                                 text = mode.label,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (selected) {
                                     MaterialTheme.colorScheme.onPrimaryContainer

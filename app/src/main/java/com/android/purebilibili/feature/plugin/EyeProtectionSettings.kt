@@ -180,7 +180,7 @@ internal fun EyeProtectionSettings(
             Spacer(modifier = Modifier.height(12.dp))
             AppText(
                 text = "进入时段渐变",
-                style = MaterialTheme.typography.labelLarge,
+                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 modifier = Modifier.padding(start = 56.dp)
             )
             AppText(
@@ -446,7 +446,7 @@ private fun ChipChoiceRow(
 ) {
     AppText(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
+        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
         modifier = Modifier.padding(start = 56.dp)
     )
     FlowRow(

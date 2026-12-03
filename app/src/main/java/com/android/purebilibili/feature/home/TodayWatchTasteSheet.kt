@@ -151,7 +151,7 @@ internal fun TodayWatchTasteSheet(
                 ) {
                     AppText(
                         text = "推荐策略",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
                     )
@@ -201,7 +201,7 @@ internal fun TodayWatchTasteSheet(
                 ) {
                     AppText(
                         text = "近期高完播偏好 UP",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
                     )
@@ -269,7 +269,7 @@ internal fun TodayWatchTasteSheet(
                             )
                             AppText(
                                 text = "已减少推荐的 UP（点击恢复）",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                                 fontWeight = FontWeight.SemiBold,
                                 color = AppContentColors.primaryText(),
                             )
@@ -328,7 +328,7 @@ internal fun TodayWatchTasteSheet(
                     ) {
                         AppText(
                             text = "已降权关键词（点击移除）",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             fontWeight = FontWeight.SemiBold,
                             color = AppContentColors.primaryText(),
                         )
@@ -384,7 +384,7 @@ internal fun TodayWatchTasteSheet(
                 ) {
                     AppText(
                         text = "近期跳过 / 不感兴趣",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
                     )

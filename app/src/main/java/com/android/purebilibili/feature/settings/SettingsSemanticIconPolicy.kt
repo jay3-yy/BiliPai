@@ -324,6 +324,7 @@ internal enum class SettingsIconRole(
     LANDSCAPE_HOLD(R.drawable.ms_screen_rotation_alt_24),
     PROGRESS_FINE_SCRUBBING(R.drawable.ms_movie_24, R.drawable.ph_film_strip_24),
     PROGRESS_SNAP_CANCEL(R.drawable.ms_compare_arrows_24, R.drawable.ph_sliders_24),
+    PROGRESS_RELATIVE_DRAG(R.drawable.ic_settings_progress_relative_drag_24),
     LONG_PRESS_SPEED_SLIDE(R.drawable.ms_swap_horiz_24, R.drawable.ph_sliders_24),
     DOUBLE_TAP_JUMP_AHEAD(R.drawable.ms_skip_next_24, R.drawable.ph_skip_forward_24),
     FULLSCREEN_SWIPE_UP_MORE(R.drawable.ms_video_library_24, R.drawable.ph_file_video_24),

@@ -218,6 +218,11 @@ class DlnaCastPlugin : BuiltinPlugin, CastPluginApi {
 
     override suspend fun seek(positionMs: Long): Result<Unit> = SsdpCastClient.seek(positionMs)
 
+    override suspend fun controlSession(
+        sessionId: String,
+        action: com.android.purebilibili.plugin.sdk.CastSessionAction,
+    ): Result<Unit> = SsdpCastClient.controlSession(sessionId, action)
+
     override suspend fun onEnable() {
         // No-op; discovery starts on demand from dialog
     }

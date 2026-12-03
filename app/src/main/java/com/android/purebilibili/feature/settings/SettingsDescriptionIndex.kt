@@ -191,6 +191,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String> = mapOf(
     "playback.double_tap_jump_ahead_enabled" to "双击快进时若前方存在弹幕高能峰值或下一章节，弹出快捷空降胶囊；关闭后不再提示",
     "playback.progress_fine_scrubbing_enabled" to "拖动进度条时向上滑动展开连续缩略图胶片带并进入精细时间轴；关闭后保持单帧预览气泡",
     "playback.progress_snap_and_origin_cancel_enabled" to "拖动进度条经过章节或高能峰值时轻振磁吸，拖回原始起点附近松手取消跳转；关闭后保持线性拖动",
+    "playback.progress_relative_drag_enabled" to "拖动进度条时以当前播放位置为起点，按手指左右位移快进或回退，不直接跳转到落点位置；点击进度条仍可直达目标位置",
     "playback.fullscreen_swipe_up_more_enabled" to "横屏全屏底部向上滑动呼出横向推荐视频抽屉，无需退出全屏即可切播；关闭后不再触发",
     "playback.pinch_zoom_snap_and_badge_enabled" to "双指缩放接近铺满屏幕倍率时自动吸附并提示，还原按钮同步显示当前放大倍数；关闭后保持纯自由缩放",
     "playback.two_finger_chapter_skip_enabled" to "在有章节标记的视频中，双指双击右侧跳到下一章、双指双击左侧回到上一章；关闭后不触发",

@@ -419,25 +419,39 @@ object VideoRepository {
         recommendationScope = recommendationAccountScope(),
     )
 
-    private fun HomePreloadSession.startupFeedKey() =
+    private fun HomePreloadSession.startupFeedKey(wideMobileCovers: Boolean) =
         HomeStartupFeedKey(
             mainAccountMid = identity.mid,
             recommendationScope = recommendationScope,
             source = feedApiType.name,
             anonymousWeb = anonymousWeb,
-            wideMobileCovers = feedApiType != SettingsManager.FeedApiType.WEB,
+            mobileCoverColumn = mobileFeedCoverColumn(wideMobileCovers)
+                .takeIf { feedApiType != SettingsManager.FeedApiType.WEB },
         )
 
-    internal fun currentHomeStartupFeedKey() = currentHomePreloadSession().startupFeedKey()
+    private suspend fun readWideMobileRecommendationCovers(): Boolean =
+        NetworkModule.appContext?.let { context ->
+            usesWideMobileRecommendationCovers(SettingsManager.getHomeFeedCardStyle(context).first())
+        } ?: true
 
-    private val homePreloadState = HomePreloadState<HomeFeedPage>(::currentHomePreloadSession)
+    internal suspend fun currentHomeStartupFeedKey(): HomeStartupFeedKey {
+        val wideMobileCovers = readWideMobileRecommendationCovers()
+        return currentHomePreloadSession().startupFeedKey(wideMobileCovers)
+    }
+
+    private val wideHomePreloadState = HomePreloadState<HomeFeedPage>(::currentHomePreloadSession)
+    private val smallHomePreloadState = HomePreloadState<HomeFeedPage>(::currentHomePreloadSession)
+
+    private fun homePreloadState(wideMobileCovers: Boolean): HomePreloadState<HomeFeedPage> =
+        if (wideMobileCovers) wideHomePreloadState else smallHomePreloadState
 
     // 等待冷启动凭据恢复后再绑定身份，不将已登录账号的预加载误绑定为匿名会话。
     fun preloadHomeData(scope: CoroutineScope = AppScope.ioScope) {
         scope.launch(Dispatchers.IO) { NetworkModule.prewarmHomeHosts() }
         scope.launch(Dispatchers.IO) {
             TokenManager.awaitRestore()
-            homePreloadState.start(this) {
+            val wideMobileCovers = readWideMobileRecommendationCovers()
+            homePreloadState(wideMobileCovers).start(this) {
                 com.android.purebilibili.core.util.Logger.d("VideoRepo", "🚀 Starting home data preload...")
                 try {
                     val feedApiType = NetworkModule.appContext
@@ -456,6 +470,7 @@ object VideoRepository {
                         idx = 0,
                         refreshCount = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
                         flush = HOME_FEED_FLUSH_DEFAULT,
+                        wideMobileCovers = wideMobileCovers,
                     ).also { result ->
                         com.android.purebilibili.core.util.Logger.d(
                             "VideoRepo",
@@ -664,19 +679,22 @@ object VideoRepository {
         hdFeedIndex: Int = idx,
     ): Result<HomeFeedPage> = withContext(Dispatchers.IO) {
         TokenManager.awaitRestore()
+        val wideMobileCovers = readWideMobileRecommendationCovers()
+        val homePreloadState = homePreloadState(wideMobileCovers)
         val session = homePreloadState.captureSession()
+        val startupKey = session.startupFeedKey(wideMobileCovers)
         if (idx == 0) {
             val preloaded = homePreloadState.consumeOrAwait(session)
             if (preloaded != null) {
                 homePreloadState.ensureCurrent(session)
                 com.android.purebilibili.core.util.Logger.d("VideoRepo", "✅ Using preloaded home data!")
-                return@withContext preloaded.map { it.copy(startupFeedKey = session.startupFeedKey()) }
+                return@withContext preloaded.map { it.copy(startupFeedKey = startupKey) }
             }
         }
-        getHomeVideosInternal(idx, refreshCount, flush, hdFeedIndex).also {
+        getHomeVideosInternal(idx, refreshCount, flush, wideMobileCovers, hdFeedIndex).also {
             currentCoroutineContext().ensureActive()
             homePreloadState.ensureCurrent(session)
-        }.map { it.copy(startupFeedKey = session.startupFeedKey()) }
+        }.map { it.copy(startupFeedKey = startupKey) }
     }
 
     // [重构] 内部加载逻辑
@@ -684,6 +702,7 @@ object VideoRepository {
         idx: Int,
         refreshCount: Int,
         flush: Int,
+        wideMobileCovers: Boolean,
         hdFeedIndex: Int = idx,
     ): Result<HomeFeedPage> {
         try {
@@ -702,7 +721,7 @@ object VideoRepository {
             
             return when (feedApiType) {
                 SettingsManager.FeedApiType.MOBILE -> {
-                    val mobileResult = fetchMobileFeed(idx, flush, hdFeedIndex, allowAnonymous = true)
+                    val mobileResult = fetchMobileFeed(idx, flush, hdFeedIndex, wideMobileCovers, allowAnonymous = true)
                     if (mobileResult.getOrNull()?.isNotEmpty() == true) {
                         Result.success(HomeFeedPage(mobileResult.getOrThrow(), setOf(HomeFeedSource.MOBILE)))
                     } else {
@@ -714,7 +733,7 @@ object VideoRepository {
                 SettingsManager.FeedApiType.MERGED -> coroutineScope {
                     val web = async { fetchMergedWebFeed(idx, refreshCount) }
                     // 合并推荐只混入已登录的移动端结果。
-                    val mobile = async { fetchMobileFeed(idx, flush, hdFeedIndex, allowAnonymous = false) }
+                    val mobile = async { fetchMobileFeed(idx, flush, hdFeedIndex, wideMobileCovers, allowAnonymous = false) }
                     mergeHomeFeedResults(web.await(), mobile.await())
                 }
                 else -> fetchWebFeed(idx, refreshCount).map {
@@ -794,6 +813,7 @@ object VideoRepository {
         idx: Int,
         flush: Int,
         hdFeedIndex: Int,
+        wideMobileCovers: Boolean,
         allowAnonymous: Boolean,
     ): Result<List<VideoItem>> {
         TokenManager.awaitRestore()
@@ -815,13 +835,13 @@ object VideoRepository {
         }
         if (token == null) {
             return if (allowAnonymous) {
-                fetchHdMobileFeed(hdFeedIndex, null, session)
+                fetchHdMobileFeed(hdFeedIndex, null, session, wideMobileCovers)
             } else {
                 Result.failure(IllegalStateException("推荐账号需要移动端登录凭证，可重新登录或使用网页推荐"))
             }
         }
         if (platform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD) {
-            return fetchHdMobileFeed(hdFeedIndex, token, session)
+            return fetchHdMobileFeed(hdFeedIndex, token, session, wideMobileCovers)
         }
         return try {
             var response = api.getMobileFeed(
@@ -830,6 +850,7 @@ object VideoRepository {
                     accessToken = token,
                     platform = platform,
                     flush = flush,
+                    wideMobileCovers = wideMobileCovers,
                 ),
                 session,
             )
@@ -848,6 +869,7 @@ object VideoRepository {
                                 accessToken = refreshedToken,
                                 platform = platform,
                                 flush = flush,
+                                wideMobileCovers = wideMobileCovers,
                             ),
                             session,
                         )
@@ -919,9 +941,10 @@ object VideoRepository {
         pageIndex: Int,
         accessToken: String?,
         session: AccountCookieSession,
+        wideMobileCovers: Boolean,
     ): Result<List<VideoItem>> {
         try {
-            val params = buildSignedHomeHdCredentialFeedParams(pageIndex, accessToken)
+            val params = buildSignedHomeHdCredentialFeedParams(pageIndex, accessToken, wideMobileCovers = wideMobileCovers)
             val feedResp = api.getMobileFeedEncoded(params, session)
 
             if (feedResp.code != 0) {
@@ -1479,18 +1502,29 @@ object VideoRepository {
     suspend fun getTvCastPlayData(
         aid: Long,
         cid: Long,
-        qn: Int
+        qn: Int,
+        epId: Long = 0L,
+        isBangumi: Boolean = epId > 0L,
     ): PlayUrlData? = withContext(Dispatchers.IO) {
-        if (aid <= 0L || cid <= 0L) return@withContext null
+        val targetObjectId = if (isBangumi && epId > 0L) epId else aid
+        if (targetObjectId <= 0L || cid <= 0L) return@withContext null
 
         try {
+            val tokenPlatform = playbackAccessTokenPlatform()
             val params = buildTvCastPlayUrlParams(
                 aid = aid,
                 cid = cid,
                 qn = qn,
-                accessToken = playbackAccessToken()
+                accessToken = playbackAccessToken(),
+                epId = epId,
+                isBangumi = isBangumi,
+                tokenPlatform = tokenPlatform,
             )
-            val signedParams = AppSignUtils.signForTvLogin(params)
+            val signedParams = when (tokenPlatform) {
+                TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID -> AppSignUtils.signForAndroidApi(params)
+                TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD -> AppSignUtils.signForAndroidHdLogin(params)
+                else -> AppSignUtils.signForTvLogin(params)
+            }
             val response = NetworkModule.playbackApi().getTvPlayUrl(signedParams)
             if (response.code != 0) {
                 com.android.purebilibili.core.util.Logger.w(

@@ -155,13 +155,13 @@ internal fun PersonalMediaCardFrame(
                     horizontalCoverMaxWidthDp = horizontalCoverMaxWidthDp,
                     infoContent = {
                         overlineContent?.invoke()
-                        androidx.compose.material3.ProvideTextStyle(
+                        com.android.purebilibili.core.ui.ProvideAppTextStyle(
                             com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography().title,
                         ) { headlineContent() }
                     },
                     supportingContent = supportingContent?.let { content ->
                         {
-                            androidx.compose.material3.ProvideTextStyle(
+                            com.android.purebilibili.core.ui.ProvideAppTextStyle(
                                 com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography().author,
                                 content = content,
                             )

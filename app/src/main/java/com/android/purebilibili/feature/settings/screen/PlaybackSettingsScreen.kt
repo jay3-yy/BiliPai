@@ -2876,6 +2876,7 @@ internal enum class PlaybackFullscreenGroup(private vararg val settingIds: Strin
         "playback.progress_peak_danmaku_enabled",
         "playback.progress_fine_scrubbing_enabled",
         "playback.progress_snap_and_origin_cancel_enabled",
+        "playback.progress_relative_drag_enabled",
     );
 
     val itemKey: String
@@ -4209,6 +4210,8 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
             .collectAsStateWithLifecycle(initialValue = true)
         val progressSnapAndOriginCancelEnabled by remember(context) { SettingsManager.getProgressSnapAndOriginCancelEnabled(context) }
             .collectAsStateWithLifecycle(initialValue = true)
+        val progressRelativeDragEnabled by remember(context) { SettingsManager.getProgressRelativeDragEnabled(context) }
+            .collectAsStateWithLifecycle(initialValue = false)
 
         AppPreferenceDivider()
         SettingsItemAnchor("playback.chapter_display_mode") {
@@ -4296,6 +4299,25 @@ SettingsItemAnchor("playback.bottom_progress_behavior") {
                 onCheckedChange = { enabled ->
                     scope.launch {
                         SettingsManager.setProgressSnapAndOriginCancelEnabled(context, enabled)
+                    }
+                },
+                iconTint = AppContentColors.secondaryText(),
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor("playback.progress_relative_drag_enabled") {
+            AppSwitchPreference(
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESS_RELATIVE_DRAG),
+                title = playbackSettingTitle("playback.progress_relative_drag_enabled"),
+                subtitle = if (progressRelativeDragEnabled) {
+                    "拖动时从当前播放位置按左右位移快进或回退，单手更易操作；点击仍直达落点"
+                } else {
+                    "关闭后拖动进度条直接跳转到手指所在位置"
+                },
+                checked = progressRelativeDragEnabled,
+                onCheckedChange = { enabled ->
+                    scope.launch {
+                        SettingsManager.setProgressRelativeDragEnabled(context, enabled)
                     }
                 },
                 iconTint = AppContentColors.secondaryText(),
@@ -4793,7 +4815,7 @@ private fun PortraitPlayerCollapseLivePreview(mode: com.android.purebilibili.cor
         ) {
             AppText(
                 text = "效果示意：${mode.label}",
-                style = MaterialTheme.typography.labelLarge,
+                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.primaryText(),
             )
             AppText(

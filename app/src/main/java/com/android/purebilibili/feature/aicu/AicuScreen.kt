@@ -383,7 +383,7 @@ private fun AicuFilters(
             AppOutlinedTextField(state.filter.endDate, { onFilter(state.filter.copy(endDate = it)) }, labelText = "结束日期", placeholderText = "YYYY-MM-DD", singleLine = true, modifier = Modifier.widthIn(min = 140.dp, max = 240.dp).weight(1f))
         }
         if (state.category == AicuCategory.COMMENT) {
-            AppText("评论类型", style = MaterialTheme.typography.labelLarge)
+            AppText("评论类型", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             AicuCommentModeDock(
                 selectedMode = state.filter.commentMode,
                 liquidEnabled = liquidEnabled,
@@ -482,7 +482,7 @@ private fun AicuRecordCard(
                 category == AicuCategory.VIDEO_DANMAKU && progressMs != null -> " · 视频内 ${progressMs / 1000.0} 秒"
                 else -> ""
             }, style = MaterialTheme.typography.bodySmall)
-            if (record.authorName.isNotBlank()) AppText(record.authorName, style = MaterialTheme.typography.labelLarge)
+            if (record.authorName.isNotBlank()) AppText(record.authorName, style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle())
             RichCommentText(
                 text = record.text.ifBlank { "（正文缺失）" },
                 fontSize = MaterialTheme.typography.bodyLarge.fontSize,

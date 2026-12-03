@@ -207,6 +207,7 @@ internal fun BangumiPlayerOverlayHost(
             videoDuration = player.duration.coerceAtLeast(0L),
             videoTitle = subtitle.ifBlank { title },
             currentAid = aid,
+            currentEpId = epId,
             currentQuality = currentQuality,
             currentVideoUrl = currentVideoUrl,
             currentAudioUrl = currentAudioUrl,

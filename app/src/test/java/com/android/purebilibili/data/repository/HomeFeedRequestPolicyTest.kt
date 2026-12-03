@@ -1,6 +1,7 @@
 package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.core.network.AppSignUtils
+import com.android.purebilibili.core.store.HomeFeedCardStyle
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.VideoItem
 import kotlinx.coroutines.CancellationException
@@ -85,6 +86,29 @@ class HomeFeedRequestPolicyTest {
         assertEquals("false", next["pull"])
         assertEquals("test-token", next["access_key"])
         assertNotEquals(initial["sign"], next["sign"])
+    }
+
+    @Test
+    fun fourByThreeRequestsDoubleColumnCoversOnBothMobileRoutes() {
+        val wideMobileCovers = usesWideMobileRecommendationCovers(HomeFeedCardStyle.OFFICIAL)
+        val phone = buildSignedHomePhoneFeedParams(
+            idx = 3,
+            accessToken = "test-token",
+            platform = TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID,
+            flush = HOME_FEED_FLUSH_PULL_UP,
+            timestampSec = 123L,
+            wideMobileCovers = wideMobileCovers,
+        )
+        val hd = buildSignedHomeHdCredentialFeedParams(
+            pageIndex = 0,
+            accessToken = null,
+            timestampSec = 123L,
+            wideMobileCovers = wideMobileCovers,
+        )
+        assertEquals("2", phone["column"])
+        assertEquals("2", hd["column"])
+        assertTrue(usesWideMobileRecommendationCovers(HomeFeedCardStyle.CURRENT))
+        assertTrue(usesWideMobileRecommendationCovers(HomeFeedCardStyle.BILIPAI))
     }
 
     @Test

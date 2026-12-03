@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.constrainHeight
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.VideoOnlineCountLabel
 import com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuGlyph
 import com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuSettingsIcon
 import com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuSendIcon
@@ -515,12 +516,18 @@ fun TopControlBar(
                                 tapToCopyEnabled = false,
                             )
                             if (!simplifiedPortrait && onlineCount.isNotBlank()) {
-                                AppText(
-                                    text = onlineCount, color = Color.White,
-                                    fontSize = policy.onlineCountFontSp.sp, lineHeight = 13.sp, maxLines = 1,
-                                    softWrap = false, overflow = TextOverflow.Ellipsis,
-                                    tapToCopyEnabled = false,
-                                )
+                                VideoOnlineCountLabel(color = Color.White) {
+                                    AppText(
+                                        text = onlineCount,
+                                        color = Color.White,
+                                        fontSize = policy.onlineCountFontSp.sp,
+                                        lineHeight = 13.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        tapToCopyEnabled = false,
+                                    )
+                                }
                             }
                         }
                     }

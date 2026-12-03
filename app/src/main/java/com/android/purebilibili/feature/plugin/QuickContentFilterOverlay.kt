@@ -248,7 +248,7 @@ fun QuickContentFilterSheet(
             if (target.candidateKeywords.isNotEmpty()) {
                 AppText(
                     text = "点选屏蔽关键词",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     color = AppContentColors.secondaryText(),
                 )
                 FlowRow(
@@ -281,7 +281,7 @@ fun QuickContentFilterSheet(
 
             AppText(
                 text = "匹配方式 · ${matchMode.hint}",
-                style = MaterialTheme.typography.labelLarge,
+                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.secondaryText(),
             )
             FlowRow(
@@ -300,7 +300,7 @@ fun QuickContentFilterSheet(
 
             AppText(
                 text = "屏蔽词生效范围",
-                style = MaterialTheme.typography.labelLarge,
+                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.secondaryText(),
             )
             FlowRow(
@@ -329,7 +329,7 @@ fun QuickContentFilterSheet(
                 AppHorizontalDivider()
                 AppText(
                     text = "快捷屏蔽",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     color = AppContentColors.secondaryText(),
                 )
                 FlowRow(

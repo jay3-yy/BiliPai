@@ -4,6 +4,7 @@ package com.android.purebilibili.feature.bangumi
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
+import com.android.purebilibili.core.player.rememberVisiblePlaybackWorkActive
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
 import com.android.purebilibili.core.player.withAppVideoDecoderPreference
 import com.android.purebilibili.core.player.withDynamicScheduling
@@ -126,7 +127,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.lerp
-import androidx.lifecycle.compose.currentStateAsState
 import com.android.purebilibili.core.store.PortraitPlayerCollapseMode
 import com.android.purebilibili.feature.bangumi.ui.player.BangumiCollapsedPlayerBar
 import com.android.purebilibili.feature.video.policy.reduceVideoDetailPostScroll
@@ -459,10 +459,10 @@ fun BangumiPlayerScreen(
             cid = currentCidForDebug
         )
     }
-    //  空降助手：定期检查播放位置（仅在前台活跃时轮询）
-    val bangumiSkipVisualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
-    LaunchedEffect(sponsorBlockEnabled, uiState is BangumiPlayerState.Success, bangumiSkipVisualWorkActive) {
-        if (sponsorBlockEnabled && uiState is BangumiPlayerState.Success && bangumiSkipVisualWorkActive) {
+    // 片头片尾与空降片段的判断跟随可见窗口中的播放时间。
+    val bangumiSkipWorkActive = rememberVisiblePlaybackWorkActive() && !isInPipMode
+    LaunchedEffect(sponsorBlockEnabled, uiState is BangumiPlayerState.Success, bangumiSkipWorkActive) {
+        if (sponsorBlockEnabled && uiState is BangumiPlayerState.Success && bangumiSkipWorkActive) {
             while (true) {
                 kotlinx.coroutines.delay(500)
                 viewModel.checkAndSkipSponsor(context)
@@ -473,9 +473,9 @@ fun BangumiPlayerScreen(
         autoSkipOpEd,
         successState?.currentEpisode?.id,
         successState?.currentEpisode?.skip,
-        bangumiSkipVisualWorkActive,
+        bangumiSkipWorkActive,
     ) {
-        if (autoSkipOpEd && successState?.currentEpisode?.skip != null && bangumiSkipVisualWorkActive) {
+        if (autoSkipOpEd && successState?.currentEpisode?.skip != null && bangumiSkipWorkActive) {
             while (true) {
                 kotlinx.coroutines.delay(250)
                 viewModel.checkAndSkipEpisodeOpEd()
@@ -1013,8 +1013,6 @@ fun BangumiPlayerScreen(
             )
         }
 
-        //  [修复] 直接渲染 BangumiPlayerView，使用 key() 保持同一实例
-        //  移除 movableContentOf，它会导致切换全屏时 Surface 丢失
         @Composable
         fun playerContentView(isFullscreenMode: Boolean) {
             CompositionLocalProvider(
@@ -1032,7 +1030,7 @@ fun BangumiPlayerScreen(
                         placeable.placeRelative(if (landscapeCommentOnLeft) inset else 0, 0)
                     }
                 }) {
-                    key(exoPlayer) { // 使用 exoPlayer 作为 key 确保 AndroidView 不被重建
+                    key(exoPlayer) {
                         BangumiPlayerView(
                             exoPlayer = exoPlayer,
                             danmakuManager = danmakuManager,
@@ -1485,148 +1483,162 @@ fun BangumiPlayerScreen(
                 applyVideoDetailSystemBarsSpec(window, insetsController, systemBarsSpec)
             }
         }
-        if (bangumiSplitPanes) {
-            com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout(
-                modifier = Modifier.fillMaxSize(),
-                primaryContent = {
-                    Box(
-                        Modifier.fillMaxSize()
-                            .background(Color.Black)
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .padding(top = if (isFullscreen) 0.dp else portraitPlayerTopPadding)
-                                // 外层已避让状态栏，所有材质都消费实际占位，防止子顶栏重复下移。
-                                // 这是共用 inset 修复，不改变玻璃与原生组件各自的尺寸、间距和字阶。
-                                .then(
-                                    if (!isFullscreen) {
-                                        Modifier.consumeWindowInsets(PaddingValues(top = portraitPlayerTopPadding))
-                                    } else Modifier
-                                )
-                        ) {
-                            playerContentView(isFullscreen)
-                        }
-                        if (!isFullscreen) {
-                            ImmersiveStatusBarBackdrop(
-                                ambientFrame = statusBarAmbientFrame,
-                                height = portraitPlayerTopPadding,
-                                useAmbientHaze = immersiveStatusBarBackdropEnabled,
-                                videoBoundsInWindow = { ambientPresentation.videoBoundsInWindow() },
-                            )
-                        }
-                    }
-                },
-                secondaryContent = if (isFullscreen) null else { { supportingContent(BangumiPlayerContentMode.Tabs) } },
-            )
-        } else if (isFullscreen) {
-            // 全屏播放
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .largeScreenFullscreenEnterLayer(bangumiInWindowFullscreenMotion),
-            ) {
-                playerContentView(true)
-            }
-        } else if (useLargeScreenLayout) {
-            // 与视频详情共用窗口几何；玻璃与 MD3/Miuix 原生路径仅改变各自材质。
-            BangumiLargeScreenLayout(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
-                playerSlotModifier = Modifier
-                    .onGloballyPositioned(bangumiLargeScreenGeometry::recordPlayer)
-                    .largeScreenFullscreenExitLayer(bangumiInWindowFullscreenMotion),
-                transitionChromeAlphaProvider = { bangumiInWindowFullscreenMotion.exitChromeAlpha() },
-                playerContent = { playerContentView(false) },
-                supportingContent = supportingContent,
-            )
+        val largeScreenInsets = if (useLargeScreenLayout && !bangumiSplitPanes) {
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
         } else {
-            // 竖屏：播放器 + 内容 (支持下滑收起播放器)
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(nestedScrollConnection)
-            ) {
-                // 状态栏区域：展开时跟随视频沉浸模糊，下滑折叠时在 draw 阶段平滑过渡到折叠顶栏底色并停用模糊，避免顶部残留模糊带
-                val collapsedBarSurface = MaterialTheme.colorScheme.surface
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(portraitPlayerTopPadding)
-                ) {
-                    ImmersiveStatusBarBackdrop(
-                        ambientFrame = statusBarAmbientFrame,
-                        height = portraitPlayerTopPadding,
-                        useAmbientHaze = immersiveStatusBarBackdropEnabled && !isPlayerCollapsed,
-                        videoBoundsInWindow = { ambientPresentation.videoBoundsInWindow() },
-                    )
-                    Spacer(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .drawBehind {
-                                val ratio = collapseProgressProvider().coerceIn(0f, 1f)
-                                if (ratio > 0f) {
-                                    drawRect(
-                                        color = Color.Black,
-                                        alpha = (ratio * 0.85f).coerceIn(0f, 1f),
+            Modifier
+        }
+        // 半折、全展和单列在同一个子组合内交接播放视图。全屏继续在自己的槽位绑定输出。
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().then(largeScreenInsets)) {
+            val latestInlinePlayerContent = rememberUpdatedState<@Composable () -> Unit> {
+                playerContentView(false)
+            }
+            val inlinePlayer = remember {
+                movableContentOf { latestInlinePlayerContent.value() }
+            }
+            if (bangumiSplitPanes) {
+                com.android.purebilibili.core.ui.adaptive.AppHingePaneLayout(
+                    modifier = Modifier.fillMaxSize(),
+                    primaryContent = {
+                        Box(
+                            Modifier.fillMaxSize()
+                                .background(Color.Black)
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(top = if (isFullscreen) 0.dp else portraitPlayerTopPadding)
+                                    // 外层已避让状态栏，所有材质都消费实际占位，防止子顶栏重复下移。
+                                    // 这是共用 inset 修复，不改变玻璃与原生组件各自的尺寸、间距和字阶。
+                                    .then(
+                                        if (!isFullscreen) {
+                                            Modifier.consumeWindowInsets(PaddingValues(top = portraitPlayerTopPadding))
+                                        } else Modifier
                                     )
-                                }
-                                val surfaceAlpha = ((ratio - 0.2f) / 0.8f).coerceIn(0f, 1f)
-                                if (surfaceAlpha > 0f) {
-                                    drawRect(
-                                        color = collapsedBarSurface,
-                                        alpha = surfaceAlpha,
-                                    )
-                                }
+                            ) {
+                                if (isFullscreen) playerContentView(true) else inlinePlayer()
                             }
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .layout { measurable, constraints ->
-                            val heightPx = lerp(
-                                playerHeight,
-                                collapsedPlayerHeight,
-                                collapseProgressProvider(),
-                            ).roundToPx().coerceAtLeast(0)
-                            val placeable = measurable.measure(
-                                constraints.copy(minHeight = heightPx, maxHeight = heightPx)
-                            )
-                            layout(placeable.width, heightPx) {
-                                placeable.placeRelative(0, 0)
+                            if (!isFullscreen) {
+                                ImmersiveStatusBarBackdrop(
+                                    ambientFrame = statusBarAmbientFrame,
+                                    height = portraitPlayerTopPadding,
+                                    useAmbientHaze = immersiveStatusBarBackdropEnabled,
+                                    videoBoundsInWindow = { ambientPresentation.videoBoundsInWindow() },
+                                )
                             }
                         }
-                        .background(Color.Black)
-                        // 上方状态栏背景已占位；所有材质共用这次消费，原生组件参数保持不变。
-                        .consumeWindowInsets(PaddingValues(top = portraitPlayerTopPadding))
+                    },
+                    secondaryContent = if (isFullscreen) null else { { supportingContent(BangumiPlayerContentMode.Tabs) } },
+                )
+            } else if (isFullscreen) {
+                // 全屏播放
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .largeScreenFullscreenEnterLayer(bangumiInWindowFullscreenMotion),
                 ) {
-                    playerContentView(false)
-
-                    if (showCollapsedPlayerBar) {
-                        BangumiCollapsedPlayerBar(
-                            scrollRatio = 0f,
-                            scrollRatioProvider = collapseProgressProvider,
-                            topInset = 0.dp,
-                            isPlaying = exoPlayer?.let {
-                                resolveOverlayPlaybackButtonPlayingState(it.isPlaying, it.playWhenReady, it.playbackState)
-                            } == true,
-                            isCompleted = exoPlayer?.playbackState == androidx.media3.common.Player.STATE_ENDED,
-                            hasPlayed = (exoPlayer?.currentPosition ?: 0L) > 0L,
-                            onBack = onBack,
-                            onPlayClick = {
-                                inlinePlayerCollapseState.restore()
-                                exoPlayer?.let(::togglePlayerPlaybackFromUserAction)
-                            },
-                            modifier = Modifier.matchParentSize()
+                    playerContentView(true)
+                }
+            } else if (useLargeScreenLayout) {
+                // 与视频详情共用窗口几何；玻璃与 MD3/Miuix 原生路径仅改变各自材质。
+                BangumiLargeScreenLayout(
+                    windowWidthDp = maxWidth.value,
+                    windowHeightDp = maxHeight.value,
+                    modifier = Modifier.fillMaxSize(),
+                    playerSlotModifier = Modifier
+                        .onGloballyPositioned(bangumiLargeScreenGeometry::recordPlayer)
+                        .largeScreenFullscreenExitLayer(bangumiInWindowFullscreenMotion),
+                    transitionChromeAlphaProvider = { bangumiInWindowFullscreenMotion.exitChromeAlpha() },
+                    playerContent = inlinePlayer,
+                    supportingContent = supportingContent,
+                )
+            } else {
+                // 竖屏：播放器 + 内容 (支持下滑收起播放器)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(nestedScrollConnection)
+                ) {
+                    // 状态栏区域：展开时跟随视频沉浸模糊，下滑折叠时在 draw 阶段平滑过渡到折叠顶栏底色并停用模糊，避免顶部残留模糊带
+                    val collapsedBarSurface = MaterialTheme.colorScheme.surface
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(portraitPlayerTopPadding)
+                    ) {
+                        ImmersiveStatusBarBackdrop(
+                            ambientFrame = statusBarAmbientFrame,
+                            height = portraitPlayerTopPadding,
+                            useAmbientHaze = immersiveStatusBarBackdropEnabled && !isPlayerCollapsed,
+                            videoBoundsInWindow = { ambientPresentation.videoBoundsInWindow() },
+                        )
+                        Spacer(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .drawBehind {
+                                    val ratio = collapseProgressProvider().coerceIn(0f, 1f)
+                                    if (ratio > 0f) {
+                                        drawRect(
+                                            color = Color.Black,
+                                            alpha = (ratio * 0.85f).coerceIn(0f, 1f),
+                                        )
+                                    }
+                                    val surfaceAlpha = ((ratio - 0.2f) / 0.8f).coerceIn(0f, 1f)
+                                    if (surfaceAlpha > 0f) {
+                                        drawRect(
+                                            color = collapsedBarSurface,
+                                            alpha = surfaceAlpha,
+                                        )
+                                    }
+                                }
                         )
                     }
-                }
 
-                // 内容区域
-                supportingContent(BangumiPlayerContentMode.Tabs)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .layout { measurable, constraints ->
+                                val heightPx = lerp(
+                                    playerHeight,
+                                    collapsedPlayerHeight,
+                                    collapseProgressProvider(),
+                                ).roundToPx().coerceAtLeast(0)
+                                val placeable = measurable.measure(
+                                    constraints.copy(minHeight = heightPx, maxHeight = heightPx)
+                                )
+                                layout(placeable.width, heightPx) {
+                                    placeable.placeRelative(0, 0)
+                                }
+                            }
+                            .background(Color.Black)
+                            // 上方状态栏背景已占位；所有材质共用这次消费，原生组件参数保持不变。
+                            .consumeWindowInsets(PaddingValues(top = portraitPlayerTopPadding))
+                    ) {
+                        inlinePlayer()
+
+                        if (showCollapsedPlayerBar) {
+                            BangumiCollapsedPlayerBar(
+                                scrollRatio = 0f,
+                                scrollRatioProvider = collapseProgressProvider,
+                                topInset = 0.dp,
+                                isPlaying = exoPlayer?.let {
+                                    resolveOverlayPlaybackButtonPlayingState(it.isPlaying, it.playWhenReady, it.playbackState)
+                                } == true,
+                                isCompleted = exoPlayer?.playbackState == androidx.media3.common.Player.STATE_ENDED,
+                                hasPlayed = (exoPlayer?.currentPosition ?: 0L) > 0L,
+                                onBack = onBack,
+                                onPlayClick = {
+                                    inlinePlayerCollapseState.restore()
+                                    exoPlayer?.let(::togglePlayerPlaybackFromUserAction)
+                                },
+                                modifier = Modifier.matchParentSize()
+                            )
+                        }
+                    }
+
+                    // 内容区域
+                    supportingContent(BangumiPlayerContentMode.Tabs)
+                }
             }
         }
     }

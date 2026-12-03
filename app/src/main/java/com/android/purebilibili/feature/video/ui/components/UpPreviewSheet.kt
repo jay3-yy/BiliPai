@@ -633,7 +633,7 @@ private fun UpPreviewStat(
         AppText(
             text = formatUpPreviewStat(count),
             color = colors.titleColor,
-            style = MaterialTheme.typography.labelLarge,
+            style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

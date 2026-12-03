@@ -219,7 +219,7 @@ private fun WallpaperZoomControls(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            AppText("缩放", style = MaterialTheme.typography.labelLarge)
+            AppText("缩放", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             AppTextButton(onClick = { onChange(WallpaperTransform()) }, enabled = enabled) { AppText("重置位置") }
         }
         AppSlider(

@@ -194,7 +194,7 @@ internal fun JsonRuleSourceEditorScreen(
                                 AppText(result.label)
                                 AppText(
                                     if (result.hidden) "隐藏" else if (result.highlighted) "保留并高亮" else "保留",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                                 )
                                 AppText(
                                     if (result.matchedRules.isEmpty()) "未命中规则" else "命中第 ${result.matchedRules.joinToString("、")} 条规则",

@@ -386,13 +386,13 @@ internal fun ThemeColorSelectionControls(
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.ADJUSTMENT)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            AppText("拖动选色", style = MaterialTheme.typography.labelLarge)
+            AppText("拖动选色", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             AppText("饱和 ${(saturation * 100).roundToInt()}% · 明亮 ${(brightness * 100).roundToInt()}%",
                 style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
         }
         ThemeSaturationValuePanel(hue, saturation, brightness) { s, v -> onHsvChange(hue, s, v) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            AppText("色相", style = MaterialTheme.typography.labelLarge)
+            AppText("色相", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             AppText("${hue.roundToInt()}°", style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText())
         }
@@ -406,7 +406,7 @@ internal fun ThemeColorSelectionControls(
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            AppText("常用颜色", style = MaterialTheme.typography.labelLarge)
+            AppText("常用颜色", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             AppTextButton(onClick = { showAllColors = !showAllColors }) {
                 AppText(if (showAllColors) "收起" else "全部 ${ThemeColors.size}", style = MaterialTheme.typography.labelMedium)
             }

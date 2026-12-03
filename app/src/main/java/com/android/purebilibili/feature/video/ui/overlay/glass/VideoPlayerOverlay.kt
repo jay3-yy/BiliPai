@@ -10,6 +10,7 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.appElasticPress
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.VideoOnlineCountLabel
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 import com.android.purebilibili.core.ui.components.AppDropdownMenu
 import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
@@ -242,63 +243,6 @@ internal fun resolveCastDashDurationMs(timelengthMs: Long, dashDurationSec: Int)
     else -> 0L
 }
 
-internal suspend fun resolveCastPlayUrl(
-    context: Context,
-    currentAid: Long,
-    cid: Long,
-    currentQuality: Int,
-    currentVideoUrl: String
-): CastMediaResolution? = withContext(Dispatchers.IO) {
-    val tvData = runCatching {
-        VideoRepository.getTvCastPlayData(aid = currentAid, cid = cid, qn = currentQuality)
-    }.getOrNull()
-
-    if (tvData != null) {
-        val durlUrl = tvData.durl.orEmpty().firstOrNull { it.url.isNotBlank() }?.url
-            ?: tvData.durl.orEmpty().firstNotNullOfOrNull { segment ->
-                segment.backupUrl?.firstOrNull { it.isNotBlank() }
-            }
-        if (!durlUrl.isNullOrBlank()) {
-            return@withContext CastMediaResolution(url = durlUrl, contentType = "video/mp4")
-        }
-
-        val dash = tvData.dash
-        if (dash != null && isCastDashManifestAvailable(dash)) {
-            val selectedVideo = selectCastDashVideo(dash.video, currentQuality.takeIf { it > 0 } ?: 80)
-            val selectedAudio = selectCastDashAudio(dash.audio.orEmpty(), dash.dolby, dash.flac)
-            if (selectedVideo != null && selectedAudio != null) {
-                val proxyVideo = selectedVideo.copy(
-                    baseUrl = LocalProxyServer.getProxyUrl(context, selectedVideo.getValidUrl()),
-                    backupUrl = null
-                )
-                val proxyAudio = selectedAudio.copy(
-                    baseUrl = LocalProxyServer.getProxyUrl(context, selectedAudio.getValidUrl()),
-                    backupUrl = null
-                )
-                val durationMs = resolveCastDashDurationMs(tvData.timelength, dash.duration)
-                val minBufferMs = (dash.minBufferTime * 1000f).toLong().coerceAtLeast(0L)
-                val manifest = buildLocalDashManifest(
-                    durationMs = durationMs,
-                    minBufferTimeMs = minBufferMs,
-                    videoTracks = listOf(proxyVideo),
-                    audioTracks = listOf(proxyAudio)
-                )
-                val manifestUrl = LocalProxyServer.registerDashManifest(context, manifest)
-                return@withContext CastMediaResolution(url = manifestUrl, contentType = LocalProxyServer.DASH_CONTENT_TYPE)
-            }
-        }
-    }
-
-    runCatching {
-        if (currentVideoUrl.isBlank()) return@runCatching null
-        LocalProxyServer.ensureStarted()
-        CastMediaResolution(
-            url = LocalProxyServer.getProxyUrl(context, currentVideoUrl),
-            contentType = "video/mp4"
-        )
-    }.getOrNull()
-}
-
 internal fun resolveInlineVideoOverlayProgressPollingIntervalMs(
     controlsVisible: Boolean,
     isPlaying: Boolean,
@@ -510,6 +454,7 @@ private fun VideoPlayerOverlayContent(
     val videoDuration = state.videoDuration
     val videoTitle = state.videoTitle
     val currentAid = state.currentAid
+    val currentEpId = state.currentEpId
     val currentQuality = state.currentQuality
     val currentVideoUrl = state.currentVideoUrl
     val currentAudioUrl = state.currentAudioUrl
@@ -1613,6 +1558,7 @@ private fun VideoPlayerOverlayContent(
                         LocalVideoProgressScrubbingConfig provides VideoProgressScrubbingConfig(
                             fineScrubbingEnabled = overlaySettings.progressFineScrubbingEnabled,
                             snapAndOriginCancelEnabled = overlaySettings.progressSnapAndOriginCancelEnabled,
+                            relativeDragEnabled = overlaySettings.progressRelativeDragEnabled,
                         )
                     ) {
                     key(player, bvid, cid) {
@@ -2621,7 +2567,15 @@ private fun VideoPlayerOverlayContent(
                 onDismissRequest = { showCastDialog = false },
                 onPluginCastDeviceSelected = { plugin, route ->
                     scope.launch {
-                        val resolution = resolveCastPlayUrl(context, currentAid, cid, currentQuality, currentVideoUrl)
+                        val resolution = resolveCastPlayUrl(
+                            context = context,
+                            currentAid = currentAid,
+                            cid = cid,
+                            currentQuality = currentQuality,
+                            currentVideoUrl = currentVideoUrl,
+                            currentEpId = currentEpId,
+                            currentAudioUrl = currentAudioUrl,
+                        )
                         if (resolution == null) {
                             showCastDialog = false
                             android.widget.Toast.makeText(context, "投屏地址解析失败", android.widget.Toast.LENGTH_SHORT).show()
@@ -2632,7 +2586,8 @@ private fun VideoPlayerOverlayContent(
                             url = pluginCastUrl,
                             title = videoTitle,
                             creator = videoOwnerName,
-                            contentType = resolution.contentType
+                            contentType = resolution.contentType,
+                            startPositionMs = player.currentPosition.coerceAtLeast(0L),
                         )
                         val result = plugin.cast(context, route, mediaRequest)
                         showCastDialog = false
@@ -2676,7 +2631,15 @@ private fun VideoPlayerOverlayContent(
                 return@LaunchedEffect
             }
 
-            val resolution = resolveCastPlayUrl(context, currentAid, cid, currentQuality, currentVideoUrl)
+            val resolution = resolveCastPlayUrl(
+                context = context,
+                currentAid = currentAid,
+                cid = cid,
+                currentQuality = currentQuality,
+                currentVideoUrl = currentVideoUrl,
+                currentEpId = currentEpId,
+                currentAudioUrl = currentAudioUrl,
+            )
             if (resolution == null) {
                 android.widget.Toast.makeText(context, "投屏地址解析失败", android.widget.Toast.LENGTH_SHORT).show()
                 return@LaunchedEffect
@@ -2789,14 +2752,16 @@ private fun PortraitTopBar(
                 }
             }
 
-            // 👀 在线人数
             if (onlineCount.isNotEmpty()) {
-                AppText(
-                    text = onlineCount,
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = layoutPolicy.onlineCountFontSp.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                val color = Color.White.copy(alpha = 0.7f)
+                VideoOnlineCountLabel(color = color) {
+                    AppText(
+                        text = onlineCount,
+                        color = color,
+                        fontSize = layoutPolicy.onlineCountFontSp.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
         }
 

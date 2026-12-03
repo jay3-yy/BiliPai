@@ -10,7 +10,6 @@ internal enum class LocalNetworkPermissionRequirement {
     NONE,
     LOCAL_NETWORK,
     NEARBY_WIFI_DEVICES,
-    LOCATION
 }
 
 internal fun resolveLocalNetworkPermissionRequirement(
@@ -18,7 +17,6 @@ internal fun resolveLocalNetworkPermissionRequirement(
 ): LocalNetworkPermissionRequirement = when {
     sdkInt >= 37 -> LocalNetworkPermissionRequirement.LOCAL_NETWORK
     sdkInt >= Build.VERSION_CODES.TIRAMISU -> LocalNetworkPermissionRequirement.NEARBY_WIFI_DEVICES
-    sdkInt >= Build.VERSION_CODES.S -> LocalNetworkPermissionRequirement.LOCATION
     else -> LocalNetworkPermissionRequirement.NONE
 }
 
@@ -27,10 +25,6 @@ internal fun localNetworkRuntimePermissions(
 ): Array<String> = when (resolveLocalNetworkPermissionRequirement(sdkInt)) {
     LocalNetworkPermissionRequirement.LOCAL_NETWORK -> arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK)
     LocalNetworkPermissionRequirement.NEARBY_WIFI_DEVICES -> arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES)
-    LocalNetworkPermissionRequirement.LOCATION -> arrayOf(
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.ACCESS_COARSE_LOCATION
-    )
     LocalNetworkPermissionRequirement.NONE -> emptyArray()
 }
 

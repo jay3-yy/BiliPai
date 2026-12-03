@@ -13,6 +13,11 @@ class BuiltinPluginDefaultPolicyTest {
     }
 
     @Test
+    fun signedCdnSelectionIsEnabledByDefault() {
+        assertTrue(resolvePluginDefaultEnabled(BuiltinPluginIds.PLAYBACK_CDN))
+    }
+
+    @Test
     fun optionalPluginsStayDisabledByDefault() {
         assertFalse(resolvePluginDefaultEnabled(BuiltinPluginIds.GAMEPAD_CONTROL))
         assertFalse(resolvePluginDefaultEnabled(BuiltinPluginIds.SPONSOR_BLOCK))

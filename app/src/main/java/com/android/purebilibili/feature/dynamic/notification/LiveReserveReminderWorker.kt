@@ -5,14 +5,16 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.android.purebilibili.EXTRA_PENDING_NAVIGATION_ROUTE
 import com.android.purebilibili.MainActivity
-import com.android.purebilibili.R
 import com.android.purebilibili.app.LIVE_RESERVE_NOTIFICATION_CHANNEL_ID
+import com.android.purebilibili.core.notification.liveupdate.LiveUpdateActionReceiver
+import com.android.purebilibili.core.notification.liveupdate.LiveUpdateLiveReserveState
+import com.android.purebilibili.core.notification.liveupdate.LiveUpdateNotificationFactory
+import com.android.purebilibili.core.notification.liveupdate.resolveLiveUpdateLiveReserveTimeoutMs
 import com.android.purebilibili.feature.dynamic.components.resolveLiveReserveNotificationTime
 import com.android.purebilibili.navigation.ScreenRoutes
 
@@ -34,7 +36,7 @@ internal class LiveReserveReminderWorker(
             NotificationManager.IMPORTANCE_NONE
         ) return Result.success()
 
-        val notificationId = (reserveId % Int.MAX_VALUE).toInt().coerceAtLeast(1)
+        val notificationId = LiveReserveReminderScheduler.notificationId(reserveId)
         val route = ScreenRoutes.DynamicDetail.createRoute(dynamicId)
         val contentIntent = PendingIntent.getActivity(
             applicationContext,
@@ -51,28 +53,24 @@ internal class LiveReserveReminderWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val formattedTime = resolveLiveReserveNotificationTime(startAtMillis)
-        val notification = NotificationCompat.Builder(
-            applicationContext,
-            LIVE_RESERVE_NOTIFICATION_CHANNEL_ID,
-        )
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("直播预约即将开播")
-            .setContentText("${title.ifBlank { "你预约的直播" }} · 计划 $formattedTime 开播")
-            .setStyle(
-                NotificationCompat.BigTextStyle().bigText(
-                    "${title.ifBlank { "你预约的直播" }}将在 $formattedTime 开播，点击查看动态。",
-                ),
-            )
-            .setCategory(NotificationCompat.CATEGORY_EVENT)
-            .setAutoCancel(true)
-            .setContentIntent(contentIntent)
-            .build()
+        val notificationTag = LiveReserveReminderScheduler.notificationTag(reserveId)
         return try {
-            NotificationManagerCompat.from(applicationContext).notify(
-                "live-reserve:$reserveId",
-                notificationId,
-                notification,
-            )
+            LiveReserveReminderScheduler.publishIfCurrent(applicationContext, id) {
+                val timeoutMs = resolveLiveUpdateLiveReserveTimeoutMs(startAtMillis, System.currentTimeMillis())
+                    ?: return@publishIfCurrent
+                val notification = LiveUpdateNotificationFactory.buildLiveReserveNotification(
+                    context = applicationContext,
+                    state = LiveUpdateLiveReserveState(title, startAtMillis, timeoutMs),
+                    formattedTime = formattedTime,
+                    contentIntent = contentIntent,
+                    dismissIntent = LiveUpdateActionReceiver.createDismissLiveReservePendingIntent(
+                        context = applicationContext,
+                        notificationTag = notificationTag,
+                        notificationId = notificationId,
+                    ),
+                )
+                NotificationManagerCompat.from(applicationContext).notify(notificationTag, notificationId, notification)
+            }
             Result.success()
         } catch (_: SecurityException) {
             Result.success()

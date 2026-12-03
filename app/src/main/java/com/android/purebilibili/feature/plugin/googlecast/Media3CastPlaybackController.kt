@@ -15,6 +15,9 @@ import androidx.mediarouter.media.MediaRouter
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.plugin.sdk.CastPluginMediaRequest
 import com.android.purebilibili.plugin.sdk.CastPluginPlaybackState
+import com.android.purebilibili.plugin.sdk.CastSessionAction
+import com.google.android.gms.cast.framework.CastSession
+import com.google.android.gms.cast.framework.SessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +32,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.util.UUID
 
 internal const val MEDIA3_CAST_SESSION_TIMEOUT_MS = 10_000L
 internal const val MEDIA3_CAST_SESSION_POLL_INTERVAL_MS = 100L
@@ -87,6 +91,8 @@ internal object Media3CastPlaybackController {
     private var positionSyncJob: Job? = null
     private var activeTitle: String = ""
     private var activeDeviceLabel: String = ""
+    private data class ControlledSession(val id: String, val manager: SessionManager, val session: CastSession)
+    private var controlledSession: ControlledSession? = null
 
     private val _playbackState = MutableStateFlow(CastPluginPlaybackState())
     val playbackState: StateFlow<CastPluginPlaybackState> = _playbackState.asStateFlow()
@@ -160,6 +166,9 @@ internal object Media3CastPlaybackController {
             }
 
             val player = ensureRemotePlayer(appContext)
+            val sessionManager = castContext.sessionManager
+            val castSession = checkNotNull(sessionManager.currentCastSession) { "Google Cast 会话已结束" }
+            controlledSession = ControlledSession(UUID.randomUUID().toString(), sessionManager, castSession)
             activeTitle = media.title.trim().ifEmpty { MEDIA3_CAST_FALLBACK_TITLE }
             activeDeviceLabel = deviceLabel
             val item = buildMedia3CastMediaItem(media)
@@ -202,6 +211,30 @@ internal object Media3CastPlaybackController {
         Result.success(Unit)
     }
 
+    suspend fun controlSession(sessionId: String, action: CastSessionAction): Result<Unit> =
+        withContext(Dispatchers.Main.immediate) {
+            runCatching {
+                val target = checkNotNull(controlledSession?.takeIf {
+                    it.id == sessionId && it.manager.currentCastSession === it.session
+                }) { "Google Cast 会话已结束或切换" }
+                when (action) {
+                    CastSessionAction.PLAY, CastSessionAction.PAUSE -> {
+                        val player = checkNotNull(requireConnectedRemotePlayer()) { "当前未连接 Google Cast 会话" }
+                        if (action == CastSessionAction.PLAY) player.play() else player.pause()
+                        publishState(player)
+                    }
+                    CastSessionAction.STOP -> {
+                        val player = remotePlayer
+                        target.manager.endCurrentSession(true)
+                        if (remotePlayer === player && (controlledSession === target || controlledSession == null)) {
+                            release()
+                        }
+                    }
+                }
+                Unit
+            }
+        }
+
     fun release() {
         positionSyncJob?.cancel()
         positionSyncJob = null
@@ -213,6 +246,7 @@ internal object Media3CastPlaybackController {
         remotePlayer = null
         activeTitle = ""
         activeDeviceLabel = ""
+        controlledSession = null
         _playbackState.value = CastPluginPlaybackState()
     }
 
@@ -230,6 +264,7 @@ internal object Media3CastPlaybackController {
         positionSyncJob = null
         activeTitle = ""
         activeDeviceLabel = ""
+        controlledSession = null
         _playbackState.value = CastPluginPlaybackState()
     }
 
@@ -281,6 +316,7 @@ internal object Media3CastPlaybackController {
                 durationMs = durationMs,
                 bufferedPositionMs = bufferedMs,
                 canSeek = player.isCurrentMediaItemSeekable || durationMs > 0L,
+                sessionId = controlledSession?.id,
             )
         }
     }

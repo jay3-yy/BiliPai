@@ -311,7 +311,7 @@ private fun SubscriptionFeedSettings(modifier: Modifier = Modifier) {
                         ) {
                             AppText(
                                 text = "OPML 分组批量开关",
-                                style = MaterialTheme.typography.labelLarge,
+                                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             )
                             if (selectedManageGroup != null) {
                                 AppTextButton(onClick = { selectedManageGroup = null }) {

@@ -392,7 +392,7 @@ internal fun NearbyDevicesPanel(
                                 )
                                 AppText(
                                     text = "附近设备",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle().copy(fontWeight = FontWeight.Medium),
                                     color = AppContentColors.secondaryText(),
                                 )
                                 AppText(
@@ -612,7 +612,7 @@ private fun NearbySectionHeader(
     ) {
         AppText(
             text = title,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle().copy(fontWeight = FontWeight.Medium),
             color = AppContentColors.secondaryText(),
         )
         NearbyGlassPill(

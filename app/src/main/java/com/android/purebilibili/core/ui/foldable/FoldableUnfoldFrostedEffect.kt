@@ -20,7 +20,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -141,6 +140,7 @@ uniform float maxBlurRadiusPx;
 uniform float attenuationFactor;
 uniform float minLightKeep;
 uniform float creaseHighlightStrength;
+uniform float creaseOnly;
 uniform float isDarkTheme;
 uniform float liquidGlassAccent;
 
@@ -163,6 +163,21 @@ half4 main(float2 fragCoord) {
 
     float distFromHinge = abs(p.x - hingePos);
     float halfSpan = max(max(hingePos, bounds.x - hingePos), 1.0);
+    float tiltFactor = clamp(tilt / radians(32.0), 0.0, 1.0);
+    float creaseNorm = distFromHinge / max(halfSpan * 0.032, 4.0);
+    if (creaseOnly > 0.5 && creaseNorm > 3.0) {
+        return content.eval(fragCoord);
+    }
+    float creaseBand = exp(-(creaseNorm * creaseNorm));
+    float glassCreaseBoost = mix(1.0, 1.25, liquidGlassAccent);
+    if (creaseOnly > 0.5) {
+        half4 base = content.eval(fragCoord);
+        float luma = float(dot(base.rgb, half3(0.299, 0.587, 0.114)));
+        float darkSheenScale = mix(1.0, 0.34 + 0.48 * luma, isDarkTheme);
+        float sheen = creaseBand * creaseHighlightStrength * glassCreaseBoost * darkSheenScale * tiltFactor;
+        half3 rgb = base.rgb + half3(half(sheen)) * base.a;
+        return half4(clamp(rgb, half3(0.0), half3(base.a)), base.a);
+    }
     float edgeFraction = clamp(distFromHinge / halfSpan, 0.0, 1.0);
 
     float projectedX = hingePos + side * distFromHinge * cos(tilt);
@@ -184,14 +199,9 @@ half4 main(float2 fragCoord) {
     float safeMaxR = max(maxBlurRadiusPx, 1.0);
     float radius = safeMaxR * (1.0 - exp(-rawRadius / safeMaxR));
 
-    float tiltFactor = clamp(tilt / radians(32.0), 0.0, 1.0);
     float dimByRadius = exp(-attenuationFactor * radius);
     float edgeSoftVignette = 1.0 - 0.10 * edgeFraction * edgeFraction * tiltFactor;
     float lightKeep = clamp(dimByRadius * edgeSoftVignette, minLightKeep, 1.0);
-
-    float creaseNorm = distFromHinge / max(halfSpan * 0.032, 4.0);
-    float creaseBand = exp(-(creaseNorm * creaseNorm));
-    float glassCreaseBoost = mix(1.0, 1.25, liquidGlassAccent);
 
     half4 sampleCenter = content.eval(sampleCoord);
     half srcAlpha = sampleCenter.a;
@@ -391,7 +401,8 @@ internal class FoldableHingeDiagnosticTelemetry {
 internal class FoldableHingeMotionState(
     val tiltDegreesState: State<Float>,
     val progressState: State<Float>,
-    val gyroMovingSideHintState: State<Int>,
+    val autoMovingPhysicalSideState: State<Int?>,
+    val paneBlurAllowedState: State<Boolean>,
     val learnedFoldSplitsLongState: State<Boolean?>,
     val formFactorState: State<FoldableFormFactor>,
     val displayRoleState: State<AppFoldableDisplayRole>,
@@ -550,6 +561,7 @@ internal fun rememberFoldableHingeMotionState(
 ): FoldableHingeMotionState? {
     if (!enabled) return null
     val latestIntensity = rememberUpdatedState(intensity)
+    val latestFoldMode = rememberUpdatedState(foldMode)
     val latestRootActiveProvider = rememberUpdatedState(rootFrostedEffectActiveProvider)
     val engineResult = rememberFoldableUnfoldTiltEngine(
         enabled = true,
@@ -567,11 +579,20 @@ internal fun rememberFoldableHingeMotionState(
             )
         }
     }
-    val shouldPauseBackdropState = remember(engineResult.tiltState) {
+    val paneBlurAllowedState = remember(engineResult) {
+        derivedStateOf {
+            canRenderFoldableUnfoldBlur(
+                foldMode = latestFoldMode.value,
+                displayRole = engineResult.displayRoleState.value,
+                autoMovingPhysicalSide = engineResult.autoMovingPhysicalSideState.value,
+            )
+        }
+    }
+    val shouldPauseBackdropState = remember(engineResult.tiltState, paneBlurAllowedState) {
         derivedStateOf {
             shouldPauseChromeBackdropDuringFold(
                 tiltDegrees = engineResult.tiltState.value,
-                rootFrostedEffectActive = latestRootActiveProvider.value(),
+                rootFrostedEffectActive = paneBlurAllowedState.value && latestRootActiveProvider.value(),
             )
         }
     }
@@ -579,7 +600,8 @@ internal fun rememberFoldableHingeMotionState(
         FoldableHingeMotionState(
             tiltDegreesState = engineResult.tiltState,
             progressState = progressState,
-            gyroMovingSideHintState = engineResult.gyroMovingSideHintState,
+            autoMovingPhysicalSideState = engineResult.autoMovingPhysicalSideState,
+            paneBlurAllowedState = paneBlurAllowedState,
             learnedFoldSplitsLongState = engineResult.learnedFoldSplitsLongState,
             formFactorState = engineResult.formFactorState,
             displayRoleState = engineResult.displayRoleState,
@@ -616,7 +638,8 @@ internal fun Modifier.foldableUnfoldFrostedEffect(
     ) ?: return this
     return applyFoldableUnfoldRuntimeShader(
         tiltState = resolvedMotion.tiltDegreesState,
-        gyroMovingSideHintState = resolvedMotion.gyroMovingSideHintState,
+        autoMovingPhysicalSideState = resolvedMotion.autoMovingPhysicalSideState,
+        paneBlurAllowedState = resolvedMotion.paneBlurAllowedState,
         learnedFoldSplitsLongState = resolvedMotion.learnedFoldSplitsLongState,
         formFactorState = resolvedMotion.formFactorState,
         displayRoleState = resolvedMotion.displayRoleState,
@@ -647,7 +670,8 @@ internal fun Modifier.foldablePaneFallbackFrostedEffect(
     val motionState = LocalFoldableHingeMotion.current ?: return this
     return applyFoldableUnfoldRuntimeShader(
         tiltState = motionState.tiltDegreesState,
-        gyroMovingSideHintState = motionState.gyroMovingSideHintState,
+        autoMovingPhysicalSideState = motionState.autoMovingPhysicalSideState,
+        paneBlurAllowedState = motionState.paneBlurAllowedState,
         learnedFoldSplitsLongState = motionState.learnedFoldSplitsLongState,
         formFactorState = motionState.formFactorState,
         displayRoleState = motionState.displayRoleState,
@@ -756,6 +780,7 @@ internal fun Modifier.foldableUnfoldPreviewEffect(
         pass2Shader.setFloatUniform("attenuationFactor", normalizedAttenuation)
         pass2Shader.setFloatUniform("minLightKeep", profile.minLightKeep)
         pass2Shader.setFloatUniform("creaseHighlightStrength", profile.creaseHighlightStrength)
+        pass2Shader.setFloatUniform("creaseOnly", 0f)
         pass2Shader.setFloatUniform("isDarkTheme", if (latestDark.value) 1f else 0f)
         pass2Shader.setFloatUniform("liquidGlassAccent", if (latestLiquidGlass.value) 1f else 0f)
         val pass1Effect = RenderEffect.createRuntimeShaderEffect(pass1Shader, "content")
@@ -936,13 +961,24 @@ private class HingeMotionSignal {
     @Volatile var wasActivelyUnfolding: Boolean = false
     @Volatile var lastDetentAtMs: Long = 0L
     @Volatile var isCoarseSensor: Boolean = false
-    @Volatile var latestGyroAxisRadPerSec: Float? = null
     @Volatile var learnedProfile: FoldableLearnedHingeProfile = FoldableLearnedHingeProfile()
     var learnedProfileLoaded = false
+    val autoSideSamples = FoldableAutoSideSamples()
+    private var autoSideHorizontalAxis: Boolean? = null
+    private var autoSideDisplayRotation: Int? = null
+    var calibratedImuThisGesture: Boolean = false
     @Volatile var fallbackPulseTiltDegrees: Float = 0f
     @Volatile var fallbackPulseHoldUntilMs: Long = 0L
     @Volatile var lastAngleBeforeStopDegrees: Float? = null
     @Volatile var lastStoppedAtMs: Long = 0L
+
+    fun updateAutoSideFrame(isHorizontalAxis: Boolean, displayRotation: Int?) {
+        if (autoSideHorizontalAxis != isHorizontalAxis || autoSideDisplayRotation != displayRotation) {
+            autoSideHorizontalAxis = isHorizontalAxis
+            autoSideDisplayRotation = displayRotation
+            autoSideSamples.clear()
+        }
+    }
 
     fun hasRecentFineMovement(nowMs: Long): Boolean =
         !isCoarseSensor && lastFineMovementAtMs > 0L &&
@@ -971,7 +1007,8 @@ private class HingeMotionSignal {
 
     fun resetSessionForBackground() {
         resetAngleTracking()
-        latestGyroAxisRadPerSec = null
+        autoSideSamples.clear()
+        calibratedImuThisGesture = false
         fallbackPulseTiltDegrees = 0f
         fallbackPulseHoldUntilMs = 0L
     }
@@ -979,7 +1016,7 @@ private class HingeMotionSignal {
 
 private class FoldableUnfoldTiltEngineResult(
     val tiltState: State<Float>,
-    val gyroMovingSideHintState: State<Int>,
+    val autoMovingPhysicalSideState: State<Int?>,
     val learnedFoldSplitsLongState: State<Boolean?>,
     val formFactorState: State<FoldableFormFactor>,
     val displayRoleState: State<AppFoldableDisplayRole>,
@@ -1002,7 +1039,11 @@ private fun rememberFoldableUnfoldTiltEngine(
     val persistScope = rememberCoroutineScope()
     val hasSensor = remember(context) { context.hasFoldableHingeAngleSensor() }
     val tiltState = remember { mutableFloatStateOf(0f) }
-    val gyroMovingSideHintState = remember { mutableIntStateOf(0) }
+    var autoMovingPhysicalSide by remember { mutableStateOf<Int?>(null) }
+    var diagnosticPulseActive by remember { mutableStateOf(false) }
+    val autoMovingPhysicalSideState = remember {
+        derivedStateOf { autoMovingPhysicalSide ?: if (diagnosticPulseActive) 0 else null }
+    }
     val learnedFoldSplitsLongState = remember { mutableStateOf<Boolean?>(null) }
     var learnedFormFactor by remember { mutableStateOf(FoldableFormFactor.UNKNOWN) }
     val diagnosticsState = remember {
@@ -1050,6 +1091,10 @@ private fun rememberFoldableUnfoldTiltEngine(
     val currentFormFactor = rememberUpdatedState(resolvedFormFactor)
     val currentIntensity = rememberUpdatedState(intensity)
     val currentFoldMode = rememberUpdatedState(foldMode)
+    val currentWindowAspectSize = rememberUpdatedState(
+        displayContext.currentWindowWidthDp.toFloat().coerceAtLeast(1f) to
+            displayContext.currentWindowHeightDp.toFloat().coerceAtLeast(1f)
+    )
 
     // 载入持久化自学习切换角、折痕方向与设备形态（Book / Flip）画像。
     LaunchedEffect(context, enabled) {
@@ -1180,7 +1225,7 @@ private fun rememberFoldableUnfoldTiltEngine(
             swapHingeDegrees = effectiveSwap,
             fallbackPulseTiltDegrees = signal.fallbackPulseTiltDegrees,
             isSinglePaneMoving = currentFoldMode.value != FoldableUnfoldFoldMode.SYMMETRIC &&
-                (currentFoldMode.value != FoldableUnfoldFoldMode.AUTO || gyroMovingSideHintState.intValue != 0),
+                (currentFoldMode.value != FoldableUnfoldFoldMode.AUTO || (autoMovingPhysicalSide ?: 0) != 0),
             formFactor = currentFormFactor.value,
             foldPosture = currentFoldPosture.value,
             angularSpeedDps = abs(signal.velocityDegreesPerSecond),
@@ -1200,7 +1245,8 @@ private fun rememberFoldableUnfoldTiltEngine(
     DisposableEffect(enabled, context, lifecycleOwner, foldMode) {
         if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             tiltState.floatValue = 0f
-            gyroMovingSideHintState.intValue = 0
+            autoMovingPhysicalSide = null
+            diagnosticPulseActive = false
             return@DisposableEffect onDispose {}
         }
         val sensorManager = context.getSystemService(SensorManager::class.java)
@@ -1255,24 +1301,71 @@ private fun rememberFoldableUnfoldTiltEngine(
             return preferred
         }
 
+        fun updateAutoSideSelection(isHorizontalAxis: Boolean, displayRotation: Int?) {
+            if (signal.isCoarseSensor || (autoMovingPhysicalSide != null && signal.calibratedImuThisGesture)) return
+            val motion = signal.autoSideSamples.motionSample() ?: return
+            val hasReliableAxis = displayRotation != null && (
+                currentDisplayRole.value == AppFoldableDisplayRole.Cover ||
+                    currentHingeOrientation.value != AppHingeOrientation.None ||
+                    (learnedFoldSplitsLongState.value ?: signal.learnedProfile.foldSplitsLong) != null
+                )
+            val estimate = resolveFoldableAutoMovingPaneSide(
+                hingeDeltaDeg = motion.hingeDeltaDegrees,
+                gyroIntegratedRad = motion.gyroIntegratedRad,
+                imuPhysicalSide = signal.learnedProfile.imuPhysicalSide,
+                isHorizontalHinge = isHorizontalAxis,
+                displayRotation = displayRotation,
+                hasReliableHingeAxis = hasReliableAxis,
+            )
+            val selection = resolveFoldableMovingPhysicalSide(
+                currentPhysicalSide = autoMovingPhysicalSide,
+                estimate = estimate,
+                isHorizontalHinge = isHorizontalAxis,
+                displayRotation = displayRotation,
+            )
+            if (selection != autoMovingPhysicalSide) {
+                autoMovingPhysicalSide = selection
+                wakeChannel.trySend(Unit)
+            }
+            val observedPhysicalSide = estimate.observedImuPhysicalSide
+            if (!signal.calibratedImuThisGesture && signal.learnedProfileLoaded && observedPhysicalSide != null) {
+                signal.calibratedImuThisGesture = true
+                val updated = signal.learnedProfile.copy(imuPhysicalSide = observedPhysicalSide)
+                signal.learnedProfile = updated
+                persistScope.launch {
+                    SettingsManager.saveFoldableLearnedHingeProfile(context, updated)
+                }
+            }
+        }
+
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
+                val (winW, winH) = currentWindowAspectSize.value
+                val displayRotation = currentDisplayRotation.value
+                val isHorizontalAxis = resolveEffectiveIsHorizontalHinge(
+                    widthPx = winW,
+                    heightPx = winH,
+                    displayRole = currentDisplayRole.value,
+                    hingeOrientation = currentHingeOrientation.value,
+                    displayRotation = displayRotation,
+                    learnedFoldSplitsLong = learnedFoldSplitsLongState.value ?: signal.learnedProfile.foldSplitsLong,
+                    formFactor = currentFormFactor.value,
+                )
+                if (foldMode == FoldableUnfoldFoldMode.AUTO) {
+                    signal.updateAutoSideFrame(isHorizontalAxis, displayRotation)
+                }
                 if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
                     telemetry.gyroEventCount += 1L
                     val values = event.values
                     if (values.size >= 2) {
-                        val isHorizontalAxis = currentHingeOrientation.value == AppHingeOrientation.Horizontal ||
-                            (currentHingeOrientation.value == AppHingeOrientation.None &&
-                                currentFormFactor.value == FoldableFormFactor.FLIP)
                         val axisRate = resolveGyroHingeAxisRate(
                             gyroX = values[0],
                             gyroY = values[1],
                             isHorizontalHinge = isHorizontalAxis,
-                            displayRotation = currentDisplayRotation.value,
+                            displayRotation = displayRotation,
                         )
-                        if (axisRate.isFinite()) {
-                            signal.latestGyroAxisRadPerSec = axisRate
-                        }
+                        signal.autoSideSamples.recordGyro(event.timestamp, axisRate)
+                        updateAutoSideSelection(isHorizontalAxis, displayRotation)
                     }
                     return
                 }
@@ -1383,15 +1476,9 @@ private fun rememberFoldableUnfoldTiltEngine(
                     hostView.performHapticFeedback(resolveFoldableDetentHapticConstant())
                 }
 
-                if (currentFoldMode.value == FoldableUnfoldFoldMode.AUTO && !isCoarse &&
-                    decision.moved && !decision.nextAtRestPose
-                ) {
-                    gyroMovingSideHintState.intValue = resolveFoldableMovingSideForMotion(
-                        currentSide = gyroMovingSideHintState.intValue,
-                        tiltDegrees = tiltState.floatValue,
-                        gyroAxisRadPerSec = signal.latestGyroAxisRadPerSec,
-                        hingeVelocityDps = signal.velocityDegreesPerSecond,
-                    )
+                if (foldMode == FoldableUnfoldFoldMode.AUTO && !isCoarse) {
+                    signal.autoSideSamples.recordHinge(event.timestamp, clampedAngle, decision)
+                    updateAutoSideSelection(isHorizontalAxis, displayRotation)
                 }
 
                 if (decision.moved) {
@@ -1412,6 +1499,7 @@ private fun rememberFoldableUnfoldTiltEngine(
                         )
                     ) {
                         signal.lastFineMovementAtMs = nowMs
+                        diagnosticPulseActive = false
                         signal.fallbackPulseTiltDegrees = 0f
                         signal.fallbackPulseHoldUntilMs = 0L
                     }
@@ -1433,7 +1521,8 @@ private fun rememberFoldableUnfoldTiltEngine(
                 candidates.forEach { it.lastSampleAtMs = null }
                 activeCandidate = null
                 signal.resetSessionForBackground()
-                gyroMovingSideHintState.intValue = 0
+                autoMovingPhysicalSide = null
+                diagnosticPulseActive = false
                 tiltState.floatValue = 0f
                 return
             }
@@ -1553,16 +1642,17 @@ private fun rememberFoldableUnfoldTiltEngine(
                     FoldableUnfoldFoldMode.SYMMETRIC -> false
                     FoldableUnfoldFoldMode.SINGLE_LEFT,
                     FoldableUnfoldFoldMode.SINGLE_RIGHT -> true
-                    FoldableUnfoldFoldMode.AUTO -> gyroMovingSideHintState.intValue != 0
+                    FoldableUnfoldFoldMode.AUTO -> (autoMovingPhysicalSide ?: 0) != 0
                 }
                 val effectiveSwap = resolveEffectiveSwapHingeDegrees(
                     profile = signal.learnedProfile,
                     formFactor = activeFormFactor,
                 )
                 val angularSpeedDps = abs(signal.velocityDegreesPerSecond)
+                val displayRole = currentDisplayRole.value
                 val targetTilt = resolveFoldableUnfoldTargetTiltDegrees(
                     hingeAngleDegrees = estimatedAngle,
-                    displayRole = currentDisplayRole.value,
+                    displayRole = displayRole,
                     isHingeMoving = isMoving,
                     intensity = currentIntensity.value,
                     swapHingeDegrees = effectiveSwap,
@@ -1591,7 +1681,10 @@ private fun rememberFoldableUnfoldTiltEngine(
                 if (settled) {
                     tiltState.floatValue = 0f
                     signal.velocityDegreesPerSecond = 0f
-                    gyroMovingSideHintState.intValue = 0
+                    autoMovingPhysicalSide = null
+                    diagnosticPulseActive = false
+                    signal.autoSideSamples.clearHingeWindow()
+                    signal.calibratedImuThisGesture = false
                     val settleAngle = signal.latestAngleDegrees
                     if (settleAngle != null && !isFoldableHingeAtRestPose(settleAngle)) {
                         // 半折悬停静止散雾后进入滞回态，防轻点屏幕引起微震闪糊。
@@ -1610,6 +1703,7 @@ private fun rememberFoldableUnfoldTiltEngine(
             val profile = resolveFoldableUnfoldShaderProfile(currentIntensity.value)
             signal.fallbackPulseTiltDegrees = profile.fallbackPulseTiltDegrees
             signal.fallbackPulseHoldUntilMs = nowMs + 420L
+            diagnosticPulseActive = true
             signal.lastMovementAtMs = nowMs
             signal.stalled = false
             signal.wasAtRestPose = false
@@ -1620,7 +1714,7 @@ private fun rememberFoldableUnfoldTiltEngine(
 
     return remember(
         tiltState,
-        gyroMovingSideHintState,
+        autoMovingPhysicalSideState,
         learnedFoldSplitsLongState,
         currentFormFactor,
         currentDisplayRole,
@@ -1629,7 +1723,7 @@ private fun rememberFoldableUnfoldTiltEngine(
     ) {
         FoldableUnfoldTiltEngineResult(
             tiltState = tiltState,
-            gyroMovingSideHintState = gyroMovingSideHintState,
+            autoMovingPhysicalSideState = autoMovingPhysicalSideState,
             learnedFoldSplitsLongState = learnedFoldSplitsLongState,
             formFactorState = currentFormFactor,
             displayRoleState = currentDisplayRole,
@@ -1659,7 +1753,8 @@ private fun rememberFoldableUnfoldShaders(
 @Composable
 private fun Modifier.applyFoldableUnfoldRuntimeShader(
     tiltState: State<Float>,
-    gyroMovingSideHintState: State<Int>,
+    autoMovingPhysicalSideState: State<Int?>,
+    paneBlurAllowedState: State<Boolean>,
     learnedFoldSplitsLongState: State<Boolean?>,
     formFactorState: State<FoldableFormFactor>,
     displayRoleState: State<AppFoldableDisplayRole>,
@@ -1713,6 +1808,9 @@ private fun Modifier.applyFoldableUnfoldRuntimeShader(
         } else {
             displayRoleState.value
         }
+        val foldMode = latestFoldMode.value
+        val autoMovingPhysicalSide = autoMovingPhysicalSideState.value
+        val paneBlurAllowed = paneBlurAllowedState.value
         val rawHingeCenter = if (localPaneCenteredHinge) {
             null
         } else {
@@ -1732,8 +1830,8 @@ private fun Modifier.applyFoldableUnfoldRuntimeShader(
             hingeCenterAxisPx = rawHingeCenter,
             displayRotation = info.displayContext.displayRotation,
             learnedFoldSplitsLong = learnedFoldSplitsLongState.value,
-            foldMode = latestFoldMode.value,
-            gyroMovingSideHint = gyroMovingSideHintState.value,
+            foldMode = foldMode,
+            autoMovingPhysicalSide = autoMovingPhysicalSide,
             formFactor = activeFormFactor,
         )
         val normalizedAttenuation = resolveNormalizedAttenuationFactor(
@@ -1742,14 +1840,6 @@ private fun Modifier.applyFoldableUnfoldRuntimeShader(
         )
         val horizontalAxis = if (geometry.isHorizontalHinge) 1f else 0f
         val maxBlurRadiusPx = profile.maxBlurRadiusDp * densityScale
-        pass1Shader.setFloatUniform("resolution", w, h)
-        pass1Shader.setFloatUniform("tiltDegrees", tilt)
-        pass1Shader.setFloatUniform("hingePos", geometry.hingePosPx)
-        pass1Shader.setFloatUniform("horizontalAxis", horizontalAxis)
-        pass1Shader.setFloatUniform("paneSide", geometry.paneSide)
-        pass1Shader.setFloatUniform("blurSpread", profile.blurSpread)
-        pass1Shader.setFloatUniform("maxBlurRadiusPx", maxBlurRadiusPx)
-
         pass2Shader.setFloatUniform("resolution", w, h)
         pass2Shader.setFloatUniform("tiltDegrees", tilt)
         pass2Shader.setFloatUniform("hingePos", geometry.hingePosPx)
@@ -1762,18 +1852,30 @@ private fun Modifier.applyFoldableUnfoldRuntimeShader(
         pass2Shader.setFloatUniform("attenuationFactor", normalizedAttenuation)
         pass2Shader.setFloatUniform("minLightKeep", profile.minLightKeep)
         pass2Shader.setFloatUniform("creaseHighlightStrength", profile.creaseHighlightStrength)
+        pass2Shader.setFloatUniform("creaseOnly", if (paneBlurAllowed) 0f else 1f)
         pass2Shader.setFloatUniform("isDarkTheme", if (latestDark.value) 1f else 0f)
         pass2Shader.setFloatUniform("liquidGlassAccent", if (latestLiquidGlass.value) 1f else 0f)
-        val pass1Effect = RenderEffect.createRuntimeShaderEffect(pass1Shader, "content")
         val pass2Effect = RenderEffect.createRuntimeShaderEffect(pass2Shader, "content")
-        renderEffect = RenderEffect.createChainEffect(pass2Effect, pass1Effect).asComposeRenderEffect()
+        renderEffect = if (paneBlurAllowed) {
+            pass1Shader.setFloatUniform("resolution", w, h)
+            pass1Shader.setFloatUniform("tiltDegrees", tilt)
+            pass1Shader.setFloatUniform("hingePos", geometry.hingePosPx)
+            pass1Shader.setFloatUniform("horizontalAxis", horizontalAxis)
+            pass1Shader.setFloatUniform("paneSide", geometry.paneSide)
+            pass1Shader.setFloatUniform("blurSpread", profile.blurSpread)
+            pass1Shader.setFloatUniform("maxBlurRadiusPx", maxBlurRadiusPx)
+            val pass1Effect = RenderEffect.createRuntimeShaderEffect(pass1Shader, "content")
+            RenderEffect.createChainEffect(pass2Effect, pass1Effect).asComposeRenderEffect()
+        } else {
+            pass2Effect.asComposeRenderEffect()
+        }
         clip = true
         telemetry?.recordRenderEffectApplied(
             tiltDegrees = tilt,
             hingePosPx = geometry.hingePosPx,
             paneSide = geometry.paneSide,
             isHorizontal = geometry.isHorizontalHinge,
-            maxBlurRadiusPx = maxBlurRadiusPx,
+            maxBlurRadiusPx = if (paneBlurAllowed) maxBlurRadiusPx else 0f,
         )
     }
 }

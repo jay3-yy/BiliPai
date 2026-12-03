@@ -670,7 +670,7 @@ private fun GamepadKeyBindingScopeSection(
     GamepadSettingsCard {
         AppText(
             text = groupTitle,
-            style = MaterialTheme.typography.labelLarge,
+            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
             fontWeight = FontWeight.SemiBold,
             color = AppContentColors.accent(),
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),

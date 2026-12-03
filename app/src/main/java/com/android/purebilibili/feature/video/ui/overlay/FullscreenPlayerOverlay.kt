@@ -1495,6 +1495,13 @@ private fun FullscreenPlayerOverlayContent(
                             .padding(horizontal = if (tabletopVideoHostHeightDp != null) 24.dp else 16.dp)
                     ) {
                         // 进度条行
+                        CompositionLocalProvider(
+                            LocalVideoProgressScrubbingConfig provides VideoProgressScrubbingConfig(
+                                fineScrubbingEnabled = playerInteractionSettings.progressFineScrubbingEnabled,
+                                snapAndOriginCancelEnabled = playerInteractionSettings.progressSnapAndOriginCancelEnabled,
+                                relativeDragEnabled = playerInteractionSettings.progressRelativeDragEnabled,
+                            )
+                        ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -1563,6 +1570,7 @@ private fun FullscreenPlayerOverlayContent(
                             )
 
                             AppText(FormatUtils.formatDuration((duration / 1000).toInt()), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
                         }
 
                         Spacer(modifier = Modifier.height(4.dp))

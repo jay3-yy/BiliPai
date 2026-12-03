@@ -1,7 +1,6 @@
 package com.android.purebilibili.feature.bangumi.ui.player
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -29,17 +28,19 @@ import com.android.purebilibili.feature.video.screen.videoDetailTransitionChrome
 /** 复用视频详情的播放器比例与侧栏宽度，选集保留在番剧简介中。 */
 @Composable
 internal fun BangumiLargeScreenLayout(
+    windowWidthDp: Float,
+    windowHeightDp: Float,
     modifier: Modifier = Modifier,
     playerSlotModifier: Modifier = Modifier,
     transitionChromeAlphaProvider: () -> Float = { 1f },
     playerContent: @Composable () -> Unit,
     supportingContent: @Composable (BangumiPlayerContentMode) -> Unit,
 ) {
-    BoxWithConstraints(modifier = modifier) {
-        val metrics = remember(maxWidth, maxHeight) {
+    Box(modifier = modifier) {
+        val metrics = remember(windowWidthDp, windowHeightDp) {
             resolveLargeScreenVideoMetrics(
-                windowWidthDp = maxWidth.value,
-                windowHeightDp = maxHeight.value,
+                windowWidthDp = windowWidthDp,
+                windowHeightDp = windowHeightDp,
                 isVerticalVideo = false,
             )
         }

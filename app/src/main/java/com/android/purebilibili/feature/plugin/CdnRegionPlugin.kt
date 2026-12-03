@@ -6,6 +6,7 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 
 import android.content.Context
+import android.net.Network
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +44,7 @@ import com.android.purebilibili.plugin.sdk.PluginCapability
 import com.android.purebilibili.plugin.sdk.PluginCapabilityManifest
 import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.plugin.PluginStore
+import com.android.purebilibili.core.store.DataSaverState
 import com.android.purebilibili.core.util.Logger
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
@@ -50,6 +52,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -61,6 +67,7 @@ import java.net.Socket
 
 private const val TAG = "CdnRegionPlugin"
 private const val CDN_PROBE_SAMPLE_BYTES = 32 * 1024
+private const val MAX_SIGNED_CDN_HEALTH_HOSTS = 64
 private const val CDN_ACTIVE_PLAYBACK_SESSION_TTL_MS = 10 * 60_000L
 
 
@@ -84,6 +91,11 @@ private data class CdnActivePlaybackSession(
     val updatedAtMs: Long
 )
 
+
+private data class SignedCdnHealth(
+    val network: Network?,
+    val byHost: Map<String, CdnCandidateHealth> = emptyMap(),
+)
 
 class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
     override val id: String = BuiltinPluginIds.PLAYBACK_CDN
@@ -120,24 +132,29 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
     @Volatile
     private var activePlaybackSession: CdnActivePlaybackSession? = null
 
+    private val signedHealth = MutableStateFlow(SignedCdnHealth(null))
+    private val currentNetwork: Network?
+        get() = DataSaverState.get(PluginManager.getContext()).currentNetwork
+
     override suspend fun onEnable() {
-        running = true
         val context = PluginManager.getContext()
-        catalog = loadCdnRegionCatalog(context)
-        cache = CdnRegionPluginStore.read(context)
+        cache = withContext(Dispatchers.IO) { CdnRegionPluginStore.read(context) }
+        running = true
         CdnTransferRuntime.configure(buildParallelConfig(running, cache))
         compiledCustomRules = compileCdnCustomRules(cache.customRules)
-        AppScope.ioScope.launch {
-            delay(1_500L)
-            refreshIpLocationIfNeeded()
+        if (cache.experimentalRewriteEnabled) {
+            AppScope.ioScope.launch {
+                delay(1_500L)
+                refreshIpLocationIfNeeded()
+            }
         }
-        Logger.d(TAG, "CDN 属地优选已启用，缓存地区=${cache.selectedRegion.ifBlank { "未命中" }}")
     }
 
     override suspend fun onDisable() {
         running = false
         CdnTransferRuntime.configure(false, false)
         activePlaybackSession = null
+        signedHealth.update { SignedCdnHealth(null) }
         Logger.d(TAG, "CDN 属地优选已禁用")
     }
 
@@ -151,9 +168,12 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
         val originalCandidates = buildPlaybackCdnCandidates(videoUrls, audioUrls)
         publishActivePlaybackCandidates(originalCandidates)
         if (!snapshot.experimentalRewriteEnabled) {
+            val network = currentNetwork
+            CdnTransferRuntime.networkChanged(network?.toString().orEmpty())
             val initialCandidates = sortSafeSignedPlaybackCandidates(
                 candidates = originalCandidates,
-                healthByHost = snapshot.healthByHost
+                healthByHost = currentSignedHealth(network),
+                measuredHost = CdnSpeedTest.recommendedPreference()?.host,
             )
             val rankedUrls = CdnTransferRuntime.rank(initialCandidates.map { it.videoUrl })
             val safeCandidates = rankedUrls.mapNotNull { url -> initialCandidates.firstOrNull { it.videoUrl == url } }
@@ -192,7 +212,35 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
         videoUrls: List<String>,
         sources: List<PlaybackCdnCandidateSource>
     ): List<CdnLineDiagnostic> {
-        return buildCdnLineDiagnostics(videoUrls, cache.healthByHost, sources)
+        val health = if (cache.experimentalRewriteEnabled) cache.healthByHost else currentSignedHealth(currentNetwork)
+        return buildCdnLineDiagnostics(videoUrls, health, sources)
+    }
+
+    private fun currentSignedHealth(network: Network?): Map<String, CdnCandidateHealth> {
+        val state = signedHealth.value
+        if (network == null || state.network != network) return emptyMap()
+        val now = System.currentTimeMillis()
+        return state.byHost.mapValues { decayCdnHealth(it.value, now) }
+    }
+
+    private fun updateSignedHealth(
+        network: Network?,
+        host: String,
+        transform: (CdnCandidateHealth) -> CdnCandidateHealth,
+    ) {
+        if (network == null) return
+        val now = System.currentTimeMillis()
+        signedHealth.update { state ->
+            val byHost = if (state.network == network) state.byHost else emptyMap()
+            val previous = decayCdnHealth(byHost[host] ?: CdnCandidateHealth(host = host), now)
+            val updated = byHost + (host to transform(previous))
+            val bounded = if (updated.size > MAX_SIGNED_CDN_HEALTH_HOSTS) {
+                updated - updated.minBy { it.value.lastUpdatedAtMs }.key
+            } else {
+                updated
+            }
+            SignedCdnHealth(network, bounded)
+        }
     }
 
     override suspend fun probePlaybackCdnCandidates(
@@ -213,10 +261,13 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
     ): List<CdnLineDiagnostic> {
         val context = PluginManager.getContext()
         val now = System.currentTimeMillis()
-        val current = CdnRegionPluginStore.read(context).also { cache = it }
+        val experimental = cache.experimentalRewriteEnabled
+        val network = currentNetwork
+        val current = cache
+        val health = if (experimental) current.healthByHost else currentSignedHealth(network)
         val candidates = resolveCdnProbeCandidates(
             urls = videoUrls,
-            healthByHost = current.healthByHost,
+            healthByHost = health,
             nowMs = now,
             limit = CdnProbeLimit(
                 maxCandidates = 3,
@@ -226,21 +277,23 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
         var nextHealth = current.healthByHost
         candidates.filter { it.allowed }.forEach { candidate ->
             val result = probePlaybackUrl(candidate.url)
-            val previous = nextHealth[candidate.host] ?: CdnCandidateHealth(host = candidate.host)
-            nextHealth = nextHealth + (
-                candidate.host to recordCdnProbeResult(
-                    current = previous,
-                    latencyMs = result.latencyMs,
-                    speedKbps = result.speedKbps,
-                    success = result.success,
-                    nowMs = System.currentTimeMillis()
-                )
-            )
+            val resultAt = System.currentTimeMillis()
+            val recordResult: (CdnCandidateHealth) -> CdnCandidateHealth = { previous ->
+                recordCdnProbeResult(previous, result.latencyMs, result.speedKbps, result.success, resultAt)
+            }
+            if (experimental) {
+                val previous = nextHealth[candidate.host] ?: CdnCandidateHealth(host = candidate.host)
+                nextHealth = nextHealth + (candidate.host to recordResult(previous))
+            } else if (running && currentNetwork == network && !cache.experimentalRewriteEnabled) {
+                updateSignedHealth(network, candidate.host, recordResult)
+            }
         }
-        val next = current.copy(healthByHost = nextHealth)
-        cache = next
-        CdnRegionPluginStore.write(context, next)
-        return buildCdnLineDiagnostics(videoUrls, next.healthByHost, sources)
+        if (experimental) {
+            val next = cache.copy(healthByHost = nextHealth)
+            cache = next
+            CdnRegionPluginStore.write(context, next)
+        }
+        return buildPlaybackCdnDiagnostics(videoUrls, sources)
     }
 
     override fun recordPlaybackCdnEvent(url: String, event: CdnHealthEvent) {
@@ -248,6 +301,10 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
         if (host.isBlank()) return
         val now = System.currentTimeMillis()
         val current = cache
+        if (!current.experimentalRewriteEnabled) {
+            updateSignedHealth(currentNetwork, host) { recordCdnHealthEvent(it, event, now) }
+            return
+        }
         val previous = decayCdnHealth(current.healthByHost[host] ?: CdnCandidateHealth(host = host), now)
         val next = current.copy(
             healthByHost = current.healthByHost + (host to recordCdnHealthEvent(previous, event, now))
@@ -501,7 +558,10 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                         CdnTransferRuntime.configure(buildParallelConfig(running, next))
                         snapshot = next
                         cache = next
-                        scope.launch { CdnRegionPluginStore.write(context, next) }
+                        scope.launch {
+                            CdnRegionPluginStore.write(context, next)
+                            if (enabled) withContext(Dispatchers.IO) { refreshIpLocationIfNeeded() }
+                        }
                     }
                 )
             }
@@ -836,12 +896,12 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
 
     private suspend fun refreshIpLocationIfNeeded() {
         val context = PluginManager.getContext()
-        val enabled = PluginStore.isEnabled(context, id)
+        if (!running || !cache.experimentalRewriteEnabled) return
         val loadedCatalog = catalog.ifEmpty {
             loadCdnRegionCatalog(context).also { catalog = it }
         }
         if (loadedCatalog.isEmpty()) return
-        val current = CdnRegionPluginStore.read(context).also { cache = it }
+        val current = cache
         val hasSelection = hasUsableCdnRegionSelection(
             region = current.selectedRegion,
             cachedHosts = current.selectedHosts,
@@ -849,7 +909,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
         )
 
         if (!shouldRefreshCdnIpLocation(
-                enabled = enabled,
+                enabled = true,
                 nowMs = System.currentTimeMillis(),
                 lastRefreshMs = current.refreshedAtMs,
                 hasSelection = hasSelection && !current.fallbackUsed
@@ -889,7 +949,8 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                 location = location,
                 catalog = loadedCatalog
             )
-            val next = current.copy(
+            if (!running || !cache.experimentalRewriteEnabled) return
+            val next = cache.copy(
                 location = location,
                 selectedRegion = selection.region,
                 selectedHosts = selection.hosts,
@@ -907,7 +968,9 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
                     (selection.region.ifBlank { "未命中" })
             )
         } catch (e: Exception) {
-            val preserved = current.copy(lastError = e.message ?: e.javaClass.simpleName)
+            if (e is CancellationException) throw e
+            if (!running || !cache.experimentalRewriteEnabled) return
+            val preserved = cache.copy(lastError = e.message ?: e.javaClass.simpleName)
             cache = preserved
             CdnRegionPluginStore.write(context, preserved)
             Logger.w(TAG, "CDN 属地刷新失败，保留旧缓存: ${e.message}")

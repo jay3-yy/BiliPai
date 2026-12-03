@@ -298,4 +298,32 @@ class SsdpCastClientTest {
             profile?.avTransportEndpoint?.controlUrl
         )
     }
+
+    @Test
+    fun `parseAvTransportEndpoint normalizes legacy lebo controlURL starting with _urn`() {
+        val descriptionXml = """
+            <?xml version="1.0"?>
+            <root xmlns="urn:schemas-upnp-org:device-1-0">
+              <device>
+                <serviceList>
+                  <service>
+                    <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+                    <controlURL>_urn:schemas-upnp-org:service:AVTransport_control</controlURL>
+                  </service>
+                </serviceList>
+              </device>
+            </root>
+        """.trimIndent()
+
+        val endpoint = SsdpCastClient.parseAvTransportEndpoint(
+            descriptionXml = descriptionXml,
+            descriptionLocation = "http://192.168.1.55:49152/description.xml"
+        )
+
+        assertNotNull(endpoint)
+        assertEquals(
+            "http://192.168.1.55:49152/_urn:schemas-upnp-org:service:AVTransport_control",
+            endpoint?.controlUrl
+        )
+    }
 }

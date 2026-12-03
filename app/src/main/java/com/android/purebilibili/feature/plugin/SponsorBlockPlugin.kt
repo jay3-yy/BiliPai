@@ -920,7 +920,7 @@ private fun SponsorBlockCompactStatItem(
         )
         AppText(
             text = value,
-            style = MaterialTheme.typography.labelLarge,
+            style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
             color = AppContentColors.primaryText(),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -941,7 +941,7 @@ private fun SponsorBlockPeriodStats(summary: SponsorBlockInsightSummary) {
     ) {
         AppText(
             text = "频次对比",
-            style = MaterialTheme.typography.labelLarge,
+            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
             color = AppContentColors.secondaryText(),
             fontWeight = FontWeight.Medium
         )
@@ -1026,7 +1026,7 @@ internal fun SponsorBlockRecentSection(
             ) {
                 AppText(
                     text = "最近跳过 · ${summary.recentRecords.size} 条",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     color = AppContentColors.secondaryText(),
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),

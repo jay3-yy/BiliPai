@@ -28,19 +28,13 @@ class LocalNetworkAccessPolicyTest {
     }
 
     @Test
-    fun `api 31 and 32 preserve location fallback`() {
-        (31..32).forEach { sdk ->
+    fun `api 32 and older need no location runtime permission`() {
+        (30..32).forEach { sdk ->
             assertEquals(
-                LocalNetworkPermissionRequirement.LOCATION,
+                LocalNetworkPermissionRequirement.NONE,
                 resolveLocalNetworkPermissionRequirement(sdk)
             )
-            assertEquals(2, localNetworkRuntimePermissions(sdk).size)
+            assertTrue(localNetworkRuntimePermissions(sdk).isEmpty())
         }
-    }
-
-    @Test
-    fun `older versions need no runtime permission`() {
-        assertEquals(LocalNetworkPermissionRequirement.NONE, resolveLocalNetworkPermissionRequirement(30))
-        assertTrue(localNetworkRuntimePermissions(30).isEmpty())
     }
 }

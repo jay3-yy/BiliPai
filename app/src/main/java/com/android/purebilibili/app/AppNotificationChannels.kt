@@ -42,7 +42,7 @@ internal fun resolveAppNotificationChannels(): List<AppNotificationChannelSpec> 
         AppNotificationChannelSpec(
             id = LIVE_UPDATE_NOTIFICATION_CHANNEL_ID,
             name = "实时活动状态",
-            description = "在状态栏与锁屏实时胶囊中显示下载进度与睡眠定时",
+            description = "在状态栏与锁屏实时胶囊中显示下载进度、投屏控制与睡眠定时",
             importance = NotificationManager.IMPORTANCE_DEFAULT,
             showBadge = false,
             silent = true
@@ -76,7 +76,7 @@ internal fun resolveAppNotificationChannels(): List<AppNotificationChannelSpec> 
         AppNotificationChannelSpec(
             id = LIVE_RESERVE_NOTIFICATION_CHANNEL_ID,
             name = "直播预约提醒",
-            description = "提醒已预约的直播即将开播",
+            description = "提醒已预约的直播即将开播，并显示开播前倒计时",
             importance = NotificationManager.IMPORTANCE_DEFAULT,
             showBadge = true,
             silent = false,

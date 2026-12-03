@@ -119,7 +119,7 @@ fun LiveChatSection(
         messageCount = messages.size,
         followingLatest = followingLatest,
         paused = isAnyMenuOpen,
-        active = active && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused,
+        active = active,
         onFollowingLatestChange = onFollowingLatestChange,
     )
     LaunchedEffect(messages.lastOrNull()?.sequence) {

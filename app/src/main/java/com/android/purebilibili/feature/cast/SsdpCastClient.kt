@@ -2,29 +2,42 @@ package com.android.purebilibili.feature.cast
 
 import com.android.purebilibili.core.lifecycle.BackgroundManager
 import com.android.purebilibili.plugin.sdk.CastPluginPlaybackState
+import com.android.purebilibili.plugin.sdk.CastSessionAction
 import com.android.purebilibili.core.util.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
 import java.io.StringReader
+import java.io.IOException
 import java.net.URI
+import java.util.UUID
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.coroutines.resumeWithException
 
 /**
  * 投屏状态轮询间隔：前台 1 秒保证进度条/播放态精度；后台降到 5 秒，
@@ -48,7 +61,12 @@ object SsdpCastClient {
     private val _playbackState = MutableStateFlow(CastPluginPlaybackState())
     val playbackState: StateFlow<CastPluginPlaybackState> = _playbackState.asStateFlow()
 
-    private var activeEndpoint: AvTransportEndpoint? = null
+    private data class PlaybackSession(val id: String, val endpoint: AvTransportEndpoint)
+
+    private val commandMutex = Mutex()
+    private val sessionLock = Any()
+    @Volatile
+    private var activeSession: PlaybackSession? = null
     private var pollJob: Job? = null
 
     private val client = OkHttpClient.Builder()
@@ -79,108 +97,127 @@ object SsdpCastClient {
         startPositionMs: Long = 0L,
         autoplay: Boolean = true,
         contentType: String = "video/mp4",
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val profile = fetchDeviceProfile(device.location)
-            val endpoint = profile?.avTransportEndpoint
-                ?: error("设备不支持 AVTransport 控制")
-            val previousEndpoint = activeEndpoint
-            val metadata = buildDidlMetadata(mediaUrl, title, creator, contentType)
+    ): Result<Unit> = executeCommand {
+        val profile = fetchDeviceProfile(device.location)
+        val endpoint = profile?.avTransportEndpoint
+            ?: error("设备不支持 AVTransport 控制")
+        val previousEndpoint = activeSession?.endpoint
+        val metadata = buildDidlMetadata(mediaUrl, title, creator, contentType)
 
-            sendSoapAction(
-                endpoint = endpoint,
-                action = "SetAVTransportURI",
-                actionBody = buildSetUriActionBody(endpoint.serviceType, mediaUrl, metadata)
-            )
+        sendSoapAction(
+            endpoint = endpoint,
+            action = "SetAVTransportURI",
+            actionBody = buildSetUriActionBody(endpoint.serviceType, mediaUrl, metadata)
+        )
 
-            if (autoplay) {
-                sendSoapAction(
-                    endpoint = endpoint,
-                    action = "Play",
-                    actionBody = buildPlayActionBody(endpoint.serviceType)
-                )
-            }
-
-            if (startPositionMs > 0L) {
-                runCatching {
-                    sendSoapAction(
-                        endpoint = endpoint,
-                        action = "Seek",
-                        actionBody = buildSeekActionBody(endpoint.serviceType, startPositionMs)
-                    )
-                }.onFailure { error ->
-                    Logger.w(TAG, "📺 [SSDP] Initial seek failed: ${error.message}")
-                }
-            }
-
-            if (previousEndpoint != null && previousEndpoint != endpoint) {
-                runCatching {
-                    sendSoapAction(
-                        endpoint = previousEndpoint,
-                        action = "Pause",
-                        actionBody = buildPauseActionBody(previousEndpoint.serviceType),
-                    )
-                }.onFailure { error ->
-                    Logger.w(TAG, "📺 [SSDP] Previous device pause failed: ${error.message}")
-                }
-            }
-
-            attachSession(
-                endpoint = endpoint,
-                deviceLabel = profile.friendlyName.ifBlank { device.server },
-                title = title,
-                isPlaying = autoplay
-            )
-            Logger.i(TAG, "📺 [SSDP] Cast command sent to ${device.server.take(40)}")
-        }
-    }
-
-    suspend fun play(): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val endpoint = requireActiveEndpoint()
+        if (autoplay) {
             sendSoapAction(
                 endpoint = endpoint,
                 action = "Play",
                 actionBody = buildPlayActionBody(endpoint.serviceType)
             )
-            _playbackState.update { it.copy(isPlaying = true, isBuffering = false) }
         }
-    }
 
-    suspend fun pause(): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val endpoint = requireActiveEndpoint()
-            sendSoapAction(
-                endpoint = endpoint,
-                action = "Pause",
-                actionBody = buildPauseActionBody(endpoint.serviceType)
-            )
-            _playbackState.update { it.copy(isPlaying = false, isBuffering = false) }
-        }
-    }
-
-    suspend fun seek(positionMs: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val safePositionMs = positionMs.coerceAtLeast(0L)
-            val endpoint = requireActiveEndpoint()
-            sendSoapAction(
-                endpoint = endpoint,
-                action = "Seek",
-                actionBody = buildSeekActionBody(endpoint.serviceType, safePositionMs)
-            )
-            _playbackState.update {
-                it.copy(
-                    currentPositionMs = safePositionMs,
-                    bufferedPositionMs = maxOf(it.bufferedPositionMs, safePositionMs)
+        if (startPositionMs > 0L) {
+            runCatching {
+                sendSoapAction(
+                    endpoint = endpoint,
+                    action = "Seek",
+                    actionBody = buildSeekActionBody(endpoint.serviceType, startPositionMs)
                 )
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                Logger.w(TAG, "📺 [SSDP] Initial seek failed: ${error.message}")
             }
         }
+
+        if (previousEndpoint != null && previousEndpoint != endpoint) {
+            runCatching {
+                sendSoapAction(
+                    endpoint = previousEndpoint,
+                    action = "Pause",
+                    actionBody = buildPauseActionBody(previousEndpoint.serviceType),
+                )
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                Logger.w(TAG, "📺 [SSDP] Previous device pause failed: ${error.message}")
+            }
+        }
+
+        currentCoroutineContext().ensureActive()
+        attachSession(
+            endpoint = endpoint,
+            deviceLabel = profile.friendlyName.ifBlank { device.server },
+            title = title,
+            isPlaying = autoplay
+        )
+        Logger.i(TAG, "📺 [SSDP] Cast command sent to ${device.server.take(40)}")
     }
 
-    fun clearPlaybackSession() {
+    suspend fun play(): Result<Unit> = control(CastSessionAction.PLAY)
+
+    suspend fun pause(): Result<Unit> = control(CastSessionAction.PAUSE)
+
+    suspend fun controlSession(sessionId: String, action: CastSessionAction): Result<Unit> =
+        control(action, sessionId)
+
+    private suspend fun control(action: CastSessionAction, sessionId: String? = null): Result<Unit> =
+        executeCommand {
+            val session = requireActiveSession(sessionId)
+            val endpoint = session.endpoint
+            val serviceType = endpoint.serviceType
+            val (name, body) = when (action) {
+                CastSessionAction.PLAY -> "Play" to buildPlayActionBody(serviceType)
+                CastSessionAction.PAUSE -> "Pause" to buildPauseActionBody(serviceType)
+                CastSessionAction.STOP -> "Stop" to """
+                    <u:Stop xmlns:u="$serviceType"><InstanceID>0</InstanceID></u:Stop>
+                """.trimIndent()
+            }
+            sendSoapAction(endpoint, name, body)
+            if (action == CastSessionAction.STOP) {
+                synchronized(sessionLock) {
+                    if (activeSession === session) clearPlaybackSession()
+                }
+            } else {
+                updatePlaybackState(session) { it.copy(isPlaying = action == CastSessionAction.PLAY, isBuffering = false) }
+            }
+        }
+
+    suspend fun seek(positionMs: Long): Result<Unit> = executeCommand {
+        val safePositionMs = positionMs.coerceAtLeast(0L)
+        val session = requireActiveSession()
+        val endpoint = session.endpoint
+        sendSoapAction(
+            endpoint = endpoint,
+            action = "Seek",
+            actionBody = buildSeekActionBody(endpoint.serviceType, safePositionMs)
+        )
+        updatePlaybackState(session) {
+            it.copy(
+                currentPositionMs = safePositionMs,
+                bufferedPositionMs = maxOf(it.bufferedPositionMs, safePositionMs)
+            )
+        }
+    }
+
+    private suspend fun executeCommand(command: suspend () -> Unit): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            commandMutex.withLock {
+                try {
+                    command()
+                    Result.success(Unit)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Result.failure(error)
+                }
+            }
+        }
+
+    fun clearPlaybackSession() = synchronized(sessionLock) {
         pollJob?.cancel()
         pollJob = null
-        activeEndpoint = null
+        activeSession = null
         _playbackState.value = CastPluginPlaybackState()
     }
 
@@ -291,12 +328,27 @@ object SsdpCastClient {
             if (!serviceType.contains("AVTransport", ignoreCase = true)) continue
             val controlUrlRaw = service.getFirstChildContent("controlURL")
             if (controlUrlRaw.isBlank()) continue
+            val resolvedControlUrl = runCatching {
+                URI(descriptionLocation).resolve(normalizeDlnaControlUrl(controlUrlRaw)).toString()
+            }.getOrNull() ?: continue
             return AvTransportEndpoint(
-                controlUrl = URI(descriptionLocation).resolve(controlUrlRaw.trim()).toString(),
+                controlUrl = resolvedControlUrl,
                 serviceType = serviceType
             )
         }
         return null
+    }
+
+    internal fun normalizeDlnaControlUrl(controlUrl: String): String {
+        val trimmed = controlUrl.trim()
+        val hasHttpScheme = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        val isRelativePath = trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith("../")
+        return if (!hasHttpScheme && !isRelativePath && trimmed.substringBefore('/').contains(':')) {
+            "./$trimmed"
+        } else {
+            trimmed
+        }
     }
 
     private fun Element.directChildElement(tagName: String): Element? {
@@ -369,19 +421,21 @@ object SsdpCastClient {
         deviceLabel: String,
         title: String,
         isPlaying: Boolean
-    ) {
+    ) = synchronized(sessionLock) {
         pollJob?.cancel()
-        activeEndpoint = endpoint
+        val session = PlaybackSession(UUID.randomUUID().toString(), endpoint)
+        activeSession = session
         _playbackState.value = CastPluginPlaybackState(
             isActive = true,
             deviceLabel = deviceLabel,
             title = title,
             isPlaying = isPlaying,
-            canSeek = true
+            canSeek = true,
+            sessionId = session.id,
         )
         pollJob = scope.launch {
-            while (isActive && activeEndpoint == endpoint) {
-                refreshPlaybackState(endpoint)
+            while (isActive && activeSession === session) {
+                refreshPlaybackState(session)
                 // 投屏会话可能整夜挂着：后台时把每秒一次的 SOAP 轮询降到 5 秒，
                 // 减少无线电唤醒；回前台立即恢复 1 秒精度。
                 delay(resolveCastPlaybackPollIntervalMs(isInBackground = BackgroundManager.isInBackground))
@@ -389,7 +443,8 @@ object SsdpCastClient {
         }
     }
 
-    private suspend fun refreshPlaybackState(endpoint: AvTransportEndpoint) {
+    private suspend fun refreshPlaybackState(session: PlaybackSession) {
+        val endpoint = session.endpoint
         val transportState = runCatching {
             parseDocument(
                 sendSoapAction(
@@ -398,7 +453,8 @@ object SsdpCastClient {
                     actionBody = buildGetTransportInfoActionBody(endpoint.serviceType)
                 )
             ).firstTagText("CurrentTransportState")
-        }.getOrNull()
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+        currentCoroutineContext().ensureActive()
         val positionInfo = runCatching {
             val document = parseDocument(
                 sendSoapAction(
@@ -411,13 +467,12 @@ object SsdpCastClient {
                 positionMs = parseDlnaTimeMs(document.firstTagText("RelTime")),
                 durationMs = parseDlnaTimeMs(document.firstTagText("TrackDuration"))
             )
-        }.getOrNull()
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
         if (transportState == null && positionInfo == null) return
         val normalizedState = transportState.orEmpty().uppercase()
-        _playbackState.update { current ->
+        updatePlaybackState(session) { current ->
             current.copy(
-                isActive = true,
                 isPlaying = normalizedState == "PLAYING" ||
                     (transportState == null && current.isPlaying),
                 isBuffering = normalizedState == "TRANSITIONING",
@@ -434,8 +489,12 @@ object SsdpCastClient {
         val durationMs: Long
     )
 
-    private fun requireActiveEndpoint(): AvTransportEndpoint =
-        activeEndpoint ?: error("无活动投屏会话")
+    private fun requireActiveSession(sessionId: String? = null): PlaybackSession =
+        activeSession?.takeIf { sessionId == null || it.id == sessionId } ?: error("投屏会话已结束或切换")
+
+    private inline fun updatePlaybackState(session: PlaybackSession, update: (CastPluginPlaybackState) -> CastPluginPlaybackState) {
+        _playbackState.update { current -> if (current.sessionId == session.id) update(current) else current }
+    }
 
     private fun buildGetTransportInfoActionBody(serviceType: String): String = """
         <u:GetTransportInfo xmlns:u="$serviceType">
@@ -510,7 +569,7 @@ object SsdpCastClient {
         return if (plain.length > 0) plain.item(0)?.textContent?.trim().orEmpty() else ""
     }
 
-    private fun sendSoapAction(
+    private suspend fun sendSoapAction(
         endpoint: AvTransportEndpoint,
         action: String,
         actionBody: String
@@ -530,12 +589,25 @@ object SsdpCastClient {
             .post(envelope.toRequestBody(soapContentType))
             .build()
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                val payload = response.body.string().take(180)
-                error("SOAP $action failed (${response.code}): $payload")
-            }
-            return response.body.string()
+        return suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching {
+                        response.use {
+                            val payload = it.body.string()
+                            check(it.isSuccessful) { "SOAP $action failed (${it.code}): ${payload.take(180)}" }
+                            payload
+                        }
+                    }
+                    continuation.resumeWith(result)
+                }
+            })
         }
     }
 

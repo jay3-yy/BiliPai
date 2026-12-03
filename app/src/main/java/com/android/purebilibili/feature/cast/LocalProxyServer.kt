@@ -47,7 +47,13 @@ class LocalProxyServer(port: Int = 8901) : NanoHTTPD(port) {
             val key = uri.removePrefix("/dash/").removeSuffix(".mpd")
             val manifest = manifestStore[key]
             if (manifest != null) {
-                val resp = newFixedLengthResponse(Response.Status.OK, DASH_CONTENT_TYPE, manifest)
+                val resp = if (session.method == Method.HEAD) {
+                    newFixedLengthResponse(Response.Status.OK, DASH_CONTENT_TYPE, "").apply {
+                        addHeader("Content-Length", manifest.toByteArray(Charsets.UTF_8).size.toString())
+                    }
+                } else {
+                    newFixedLengthResponse(Response.Status.OK, DASH_CONTENT_TYPE, manifest)
+                }
                 corsHeaders().forEach { (key, value) -> resp.addHeader(key, value) }
                 return resp
             }
@@ -88,6 +94,9 @@ class LocalProxyServer(port: Int = 8901) : NanoHTTPD(port) {
             session.headers["range"]?.takeIf { it.isNotBlank() }?.let { rangeHeader ->
                 request.header("Range", rangeHeader)
             }
+            if (session.method == Method.HEAD) {
+                request.head()
+            }
             val upstreamRequest = request.build()
 
             val upstreamResponse = client.newCall(upstreamRequest).execute()
@@ -102,20 +111,34 @@ class LocalProxyServer(port: Int = 8901) : NanoHTTPD(port) {
                 )
             }
 
+            val contentType = upstreamResponse.header("Content-Type") ?: "video/mp4"
+            val status = mapToNanoStatus(upstreamResponse.code)
+            val contentLength = upstreamResponse.header("Content-Length")?.toLongOrNull()
+                ?: upstreamResponse.body.contentLength()
+            val contentRange = upstreamResponse.header("Content-Range")
+            val acceptRanges = upstreamResponse.header("Accept-Ranges")
+
+            if (session.method == Method.HEAD) {
+                upstreamResponse.close()
+                return newFixedLengthResponse(status, contentType, "").apply {
+                    if (contentLength >= 0L) addHeader("Content-Length", contentLength.toString())
+                    contentRange?.let { addHeader("Content-Range", it) }
+                    acceptRanges?.let { addHeader("Accept-Ranges", it) }
+                    corsHeaders().forEach { (key, value) -> addHeader(key, value) }
+                }
+            }
+
             val body = upstreamResponse.body
             val inputStream = UpstreamRelayInputStream(upstreamResponse, body.byteStream())
-            val contentType = upstreamResponse.header("Content-Type") ?: "video/mp4"
-            val contentLength = body.contentLength()
-
-            val nanoResponse =
-                newChunkedResponse(mapToNanoStatus(upstreamResponse.code), contentType, inputStream)
-
-            if (contentLength != -1L) {
-                nanoResponse.addHeader("Content-Length", contentLength.toString())
+            val nanoResponse = if (contentLength >= 0L) {
+                // Known length: use fixed-length response so NanoHTTPD does not mix Content-Length with chunked.
+                newFixedLengthResponse(status, contentType, inputStream, contentLength)
+            } else {
+                newChunkedResponse(status, contentType, inputStream)
             }
-            upstreamResponse.header("Content-Range")?.let { nanoResponse.addHeader("Content-Range", it) }
-            upstreamResponse.header("Accept-Ranges")?.let { nanoResponse.addHeader("Accept-Ranges", it) }
 
+            contentRange?.let { nanoResponse.addHeader("Content-Range", it) }
+            acceptRanges?.let { nanoResponse.addHeader("Accept-Ranges", it) }
             corsHeaders().forEach { (key, value) -> nanoResponse.addHeader(key, value) }
 
             return nanoResponse
@@ -132,6 +155,7 @@ class LocalProxyServer(port: Int = 8901) : NanoHTTPD(port) {
 
         private const val MAX_CACHED_MANIFESTS = 8
         @Volatile private var sharedServer: LocalProxyServer? = null
+        @Volatile private var activePort: Int = PORT
         private val bootstrapLock = Any()
         private val manifestStore = java.util.Collections.synchronizedMap(
             object : LinkedHashMap<String, String>(12, 0.75f, true) {
@@ -144,9 +168,13 @@ class LocalProxyServer(port: Int = 8901) : NanoHTTPD(port) {
         fun ensureStarted(): Boolean {
             synchronized(bootstrapLock) {
                 if (sharedServer != null) return false
-                val server = LocalProxyServer(PORT)
-                server.start()
+                val server = try {
+                    LocalProxyServer(PORT).apply { start() }
+                } catch (_: java.net.BindException) {
+                    LocalProxyServer(0).apply { start() }
+                }
                 sharedServer = server
+                activePort = server.listeningPort.takeIf { it > 0 } ?: PORT
                 return true
             }
         }
@@ -155,6 +183,7 @@ class LocalProxyServer(port: Int = 8901) : NanoHTTPD(port) {
             synchronized(bootstrapLock) {
                 sharedServer?.stop()
                 sharedServer = null
+                activePort = PORT
                 manifestStore.clear()
             }
         }
@@ -174,7 +203,7 @@ class LocalProxyServer(port: Int = 8901) : NanoHTTPD(port) {
             val key = digest.joinToString("") { "%02x".format(it) }.take(12)
             manifestStore[key] = manifest
             val ipAddress = resolveLocalIpv4Address(context)
-            return "http://$ipAddress:$PORT${dashManifestPath(key)}"
+            return "http://$ipAddress:$activePort${dashManifestPath(key)}"
         }
 
         /**
@@ -184,12 +213,13 @@ class LocalProxyServer(port: Int = 8901) : NanoHTTPD(port) {
          * @return 代理服务器的完整 URL
          */
         fun getProxyUrl(context: Context, targetUrl: String): String {
+            ensureStarted()
             val ipAddress = resolveLocalIpv4Address(context)
 
             // 对目标 URL 进行编码，作为参数传递
             val encodedUrl = URLEncoder.encode(targetUrl, "UTF-8")
 
-            return "http://$ipAddress:$PORT/proxy?url=$encodedUrl"
+            return "http://$ipAddress:$activePort/proxy?url=$encodedUrl"
         }
 
         internal fun pickBestIpv4Address(addresses: List<InetAddress>): String? {
@@ -207,6 +237,7 @@ class LocalProxyServer(port: Int = 8901) : NanoHTTPD(port) {
         private fun resolveLocalIpv4Address(context: Context): String {
             val connectivityManager =
                 context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            resolveSsdpLocalNetworkBinding(connectivityManager).ipv4Address?.hostAddress?.let { return it }
             val activeNetwork = connectivityManager.activeNetwork
             val linkAddresses = connectivityManager.getLinkProperties(activeNetwork)
                 ?.linkAddresses

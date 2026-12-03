@@ -507,7 +507,7 @@ fun ProfileWallpaperAdjustmentSheet(
                 Column {
                     AppText(
                         text = if (selectedTab == 0) "手机端参数" else "平板端参数",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         color = AppContentColors.primaryText()
                     )
                     AppText(

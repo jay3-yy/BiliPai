@@ -317,7 +317,7 @@ fun CollectionSheet(
                             AppText(
                                 text = "简介",
                                 tapToCopyEnabled = false,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                                 fontWeight = FontWeight.Bold,
                                 color = AppContentColors.primaryText(),
                                 modifier = Modifier.alignByBaseline()
@@ -340,7 +340,7 @@ fun CollectionSheet(
                         AppText(
                             text = "${ugcSeason.ep_count} 集 · 总播放 ${FormatUtils.formatStat(totalPlays)}",
                             tapToCopyEnabled = false,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             fontWeight = FontWeight.Bold,
                             color = AppContentColors.primaryText()
                         )

@@ -87,7 +87,7 @@ internal fun LateNightSleepSuggestionCard(
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
                     text = "夜深了，播完这集就休息？",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )

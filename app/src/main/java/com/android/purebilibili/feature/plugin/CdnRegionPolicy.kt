@@ -79,58 +79,39 @@ internal fun applyPlaybackCdnPreference(
 ): List<PlaybackCdnCandidate> {
     if (candidates.isEmpty()) return candidates
 
-    // ① 设置里选了具体线路：只对可跨 host 的 /upgcxcode 候选生效。
-    val measured = measuredPreference.takeIf { preference == PlaybackCdnPreference.AUTO }
-    val measuredHost = measured?.host
-    val host = preference.host ?: measuredHost
-    if (host != null) {
-        fun hasPortableTracks(candidate: PlaybackCdnCandidate): Boolean {
-            val audioUrl = candidate.audioUrl
-            return isHostPortableCdnUrl(candidate.videoUrl) &&
-                (audioUrl == null || isHostPortableCdnUrl(audioUrl))
-        }
-        fun rewrite(base: PlaybackCdnCandidate): PlaybackCdnCandidate =
-            base.copy(
-                videoUrl = rewriteBilivideoHost(base.videoUrl, host) ?: base.videoUrl,
-                audioUrl = base.audioUrl
-                    ?.takeIf(::isHostPortableCdnUrl)
-                    ?.let { rewriteBilivideoHost(it, host) ?: it },
-            )
-        val preferred = if (measuredHost != null) {
-            // 样本可用不代表当前签名可换线路，视频与音频都须能安全改写。
-            fun isSafe(candidate: PlaybackCdnCandidate): Boolean =
-                !isRiskyCdnUrl(candidate.videoUrl) && candidate.audioUrl?.let(::isRiskyCdnUrl) != true
-            candidates.firstOrNull {
-                hostFromCdnUrl(it.videoUrl) == measuredHost && isSafe(it)
-            } ?: candidates.asSequence().filter {
-                it.source != PlaybackCdnCandidateSource.CUSTOM && hasPortableTracks(it)
-            }.map(::rewrite).firstOrNull(::isSafe)
-        } else {
-            (candidates.firstOrNull(::hasPortableTracks)
-                ?: candidates.firstOrNull { isHostPortableCdnUrl(it.videoUrl) })?.let(::rewrite)
-        }
-        if (preferred != null || measuredHost == null) {
-            return (listOfNotNull(preferred) + normalizePlaybackCdnCandidates(candidates))
-                .distinctBy { it.videoUrl to it.audioUrl }
-        }
-    }
-
-    // 插件已按健康记录排序；保留其顺序，只给高风险原始地址补常规 CDN 副本。
-    if (pluginApplied) return normalizePlaybackCdnCandidates(candidates)
-
-    // 默认优先接口返回的常规签名地址，保持同级候选的原顺序。
-    // 高风险地址会补一份常规 CDN 副本，原始候选仍保留在列表后面。
-    if ((measured ?: preference) != PlaybackCdnPreference.BASE_URL) {
+    if (preference == PlaybackCdnPreference.AUTO) {
+        // 有常规签名候选时保留实际下发的地址；仅在全是高风险线路时沿用现有兼容回退。
+        val hasRegularSignedCandidate = candidates.any { !isRiskyPlaybackCdnCandidate(it) }
+        val playbackCandidates = if (hasRegularSignedCandidate) candidates else normalizePlaybackCdnCandidates(candidates)
+        if (pluginApplied) return playbackCandidates
         return sortSafeSignedPlaybackCandidates(
-            normalizePlaybackCdnCandidates(candidates),
-            emptyMap()
+            playbackCandidates,
+            healthByHost = emptyMap(),
+            measuredHost = measuredPreference?.host?.takeIf { hasRegularSignedCandidate },
         )
     }
-    // 基础URL 先排安全候选，不能让 os=mcdn 占住首位。
-    val safe = candidates.filterNot { candidate ->
-        isRiskyCdnUrl(candidate.videoUrl) ||
-            candidate.audioUrl?.let(::isRiskyCdnUrl) == true
+
+    val host = preference.host
+    if (host != null) {
+        val base = candidates.firstOrNull {
+            isHostPortableCdnUrl(it.videoUrl) && (it.audioUrl?.let(::isHostPortableCdnUrl) != false)
+        } ?: candidates.firstOrNull { isHostPortableCdnUrl(it.videoUrl) }
+        val preferred = base?.copy(
+            videoUrl = rewriteBilivideoHost(base.videoUrl, host) ?: base.videoUrl,
+            audioUrl = base.audioUrl
+                ?.takeIf(::isHostPortableCdnUrl)
+                ?.let { rewriteBilivideoHost(it, host) ?: it },
+        )
+        return (listOfNotNull(preferred) + normalizePlaybackCdnCandidates(candidates))
+            .distinctBy { it.videoUrl to it.audioUrl }
     }
+
+    if (pluginApplied) return normalizePlaybackCdnCandidates(candidates)
+    if (preference != PlaybackCdnPreference.BASE_URL) {
+        return sortSafeSignedPlaybackCandidates(normalizePlaybackCdnCandidates(candidates), emptyMap())
+    }
+    // 基础URL 先排安全候选，不能让 os=mcdn 占住首位。
+    val safe = candidates.filterNot(::isRiskyPlaybackCdnCandidate)
     if (safe.isEmpty()) return normalizePlaybackCdnCandidates(candidates)
     val risky = candidates.filter { it !in safe }
     return (safe + normalizePlaybackCdnCandidates(risky)).distinctBy {

@@ -913,7 +913,7 @@ private fun AdFilterRecordSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AppText(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
+            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
             color = AppContentColors.accent(),
             fontWeight = FontWeight.SemiBold
         )

@@ -5,7 +5,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
@@ -23,18 +22,18 @@ internal fun rememberPlaybackPosition(
     enabled: Boolean = true,
     timeline: PlaybackPositionTimeline? = null,
 ): State<Long> {
-    // 字幕是播放内容，弹窗暂时取走窗口焦点时仍需跟随媒体时间。
-    // 页面保留、退出前台与字幕关闭仍会撤销监听和定时等待。
+    // 字幕跟随可见窗口中的媒体时间，页面离屏或字幕关闭时撤销监听。
     val active = LocalVisualWorkAllowed.current && enabled
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val minimumLifecycle = rememberPlaybackWindowMinimumLifecycle()
     // 内容或播放器切换时重建 State，避免首帧沿用旧位置。
     val positionState = remember(player, identity) {
         mutableLongStateOf(player?.currentPosition?.coerceAtLeast(0L) ?: 0L)
     }
-    LaunchedEffect(player, identity, active, lifecycle, timeline) {
+    LaunchedEffect(player, identity, active, lifecycle, minimumLifecycle, timeline) {
         positionState.longValue = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
         if (player == null || !active) return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        lifecycle.repeatOnLifecycle(minimumLifecycle) {
             val wake = Channel<Unit>(Channel.CONFLATED)
             val listener = object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) {

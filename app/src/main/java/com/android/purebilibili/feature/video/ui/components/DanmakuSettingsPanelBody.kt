@@ -74,7 +74,7 @@ internal fun DanmakuSettingsSectionTitle(title: String, modifier: Modifier = Mod
         AppText(
             title,
             modifier = Modifier.padding(top = 12.dp),
-            style = MaterialTheme.typography.labelLarge,
+            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
         )
     }
 }

@@ -218,10 +218,16 @@
     <string name="qs_tile_state_on">已開啟</string>
     <string name="qs_tile_state_off">已關閉</string>
     <string name="notification_channel_live_updates_name">即時活動狀態</string>
-    <string name="notification_channel_live_updates_desc">在狀態列與鎖定畫面即時膠囊中顯示下載進度與睡眠定時</string>
+    <string name="notification_channel_live_updates_desc">在狀態列與鎖定畫面即時膠囊中顯示下載進度、投屏控制、直播開播倒數與睡眠定時</string>
     <string name="live_update_downloading_fallback">下載中…</string>
     <string name="live_update_sleep_timer_title">聽影片睡眠定時</string>
     <string name="live_update_sleep_timer_fading">即將淡出停止</string>
+    <string name="live_update_cast_fallback_title">投屏播放中</string>
+    <string name="live_update_cast_action_play">繼續</string>
+    <string name="live_update_cast_action_pause">暫停</string>
+    <string name="live_update_cast_action_stop">中斷</string>
+    <string name="live_update_reserve_action_dismiss">關閉</string>
+    <string name="live_update_app_update_title">正在下載應用程式更新</string>
     <string name="media_route2_provider_label">BiliPai 投屏與裝置接力</string>
     <string name="app_functions_description">透過系統 AI 助理搜尋 B 站內容、開啟稍後再看、續播聽影片與查詢今日追番</string>
     <string name="watchlater_bangumi_widget_name">稍後再看與今日追番</string>

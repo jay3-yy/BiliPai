@@ -2,6 +2,7 @@ package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.core.network.AppSignUtils
 import com.android.purebilibili.core.network.policy.HD_SIGNED_HOME_FEED_MOBI_APP
+import com.android.purebilibili.core.store.HomeFeedCardStyle
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.home.HomeFeedMergePolicy
@@ -16,7 +17,7 @@ internal data class HomeStartupFeedKey(
     val recommendationScope: String,
     val source: String,
     val anonymousWeb: Boolean,
-    val wideMobileCovers: Boolean = false,
+    val mobileCoverColumn: Int? = null,
 )
 
 /** 来源随本次结果一起缓存、消费，不通过全局状态跨请求传递。 */
@@ -34,20 +35,24 @@ internal const val HOME_FEED_FLUSH_PULL_DOWN = 6
 /** 上滑加载更多。 */
 internal const val HOME_FEED_FLUSH_PULL_UP = 8
 
-// The mobile feed selects its cover asset by card type. Single-column cards
-// carry the wide cover, regardless of how the client lays out the returned videos.
-private const val MOBILE_FEED_WIDE_COVER_COLUMN = "1"
+internal fun usesWideMobileRecommendationCovers(style: HomeFeedCardStyle): Boolean =
+    style != HomeFeedCardStyle.OFFICIAL
+
+// The mobile feed selects the cover asset independently of the client's grid column count.
+internal fun mobileFeedCoverColumn(wideMobileCovers: Boolean): Int =
+    if (wideMobileCovers) 1 else 2
 
 internal fun buildSignedHomeHdCredentialFeedParams(
     pageIndex: Int,
     accessToken: String?,
     timestampSec: Long = AppSignUtils.getTimestamp(),
+    wideMobileCovers: Boolean = true,
 ): Map<String, String> {
     val params = buildMap {
         put("build", "8430300")
         put("c_locale", "zh_CN")
         put("channel", "master")
-        put("column", MOBILE_FEED_WIDE_COVER_COLUMN)
+        put("column", mobileFeedCoverColumn(wideMobileCovers).toString())
         put("device", "phone")
         put("device_name", "android")
         put("device_type", "0")
@@ -86,6 +91,7 @@ internal fun buildSignedHomePhoneFeedParams(
     /** 请求场景：5=首次进入，6=下拉刷新，8=上滑加载更多。 */
     flush: Int = HOME_FEED_FLUSH_DEFAULT,
     timestampSec: Long = AppSignUtils.getTimestamp(),
+    wideMobileCovers: Boolean = true,
 ): Map<String, String> {
     require(accessToken.isNotBlank()) { "缺少移动端登录凭证" }
     require(platform == TokenManager.ACCESS_TOKEN_PLATFORM_TV ||
@@ -94,7 +100,7 @@ internal fun buildSignedHomePhoneFeedParams(
     val params = mapOf(
         "idx" to idx.toString(),
         "pull" to if (flush == HOME_FEED_FLUSH_PULL_UP) "false" else "true",
-        "column" to MOBILE_FEED_WIDE_COVER_COLUMN,
+        "column" to mobileFeedCoverColumn(wideMobileCovers).toString(),
         "flush" to flush.toString(),
         "autoplay_card" to "11",
         "access_key" to accessToken,

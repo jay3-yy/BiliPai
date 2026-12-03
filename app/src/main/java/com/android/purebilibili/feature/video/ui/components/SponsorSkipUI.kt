@@ -171,7 +171,7 @@ fun SponsorContributionOverlay(
                     if (state.phase != SponsorContributionPhase.SUCCESS) {
                         AppText(
                             text = "选择片段类别",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.secondaryText(),
                         )
                         FlowRow(
@@ -194,7 +194,7 @@ fun SponsorContributionOverlay(
                         }
                         AppText(
                             text = "动作类型",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             color = AppContentColors.secondaryText(),
                         )
                         FlowRow(

@@ -18,7 +18,7 @@ internal data class HomeFeedCardLayout(
     val compactStatsOnCover: Boolean get() = density.compactStatsOnCover
 }
 
-/** 4:3 更高列表框。CDN 16:9 源图会左右裁。 */
+/** 4:3 列表框，等比铺满封面。 */
 internal const val HOME_FEED_OFFICIAL_COVER_ASPECT_RATIO = 4f / 3f
 
 /** 16:10，介于 16:9 与 4:3 之间。 */

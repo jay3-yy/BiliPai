@@ -1369,7 +1369,7 @@ private fun PodcastEngagementSpeedRow(
                 AppText(
                     text = formatPodcastSpeedLabel(playbackSpeed),
                     color = MusicContentColor,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

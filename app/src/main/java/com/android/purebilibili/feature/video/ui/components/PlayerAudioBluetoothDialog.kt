@@ -142,7 +142,7 @@ internal fun PlayerAudioBluetoothDialog(
                 if (onAudioEffectPresetChange != null) {
                     AppText(
                         text = "硬件音效（按当前设备自动记忆）",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     )
                     PlayerAudioEffectPreset.entries.forEach { preset ->
                         val selected = draftPreset == preset
@@ -188,7 +188,7 @@ internal fun PlayerAudioBluetoothDialog(
                     AppHorizontalDivider()
                     AppText(
                         text = "蓝牙与耳机体验",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     )
                     if (onAudioSyncOffsetMsChange != null) {
                         Row(

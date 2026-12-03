@@ -271,7 +271,7 @@ internal fun BatchDownloadDialog(
                                 ) {
                                     AppText(
                                         text = "$sectionLabel（$sectionSelectedCount/${sectionCandidates.size}）",
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                                         fontWeight = FontWeight.SemiBold,
                                         color = AppContentColors.accent(),
                                         maxLines = 1,

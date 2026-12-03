@@ -358,7 +358,7 @@ private fun GridPinchColumnHudContent(
             if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
                 AppText(
                     text = "$columnCount 列网格",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     color = color,
                 )
             } else {

@@ -776,7 +776,9 @@ internal fun VideoSettingsPanel(
                     }
                     val submenuTitle = when (page) { "quality" -> "选择画质"; "audio" -> "选择音质"; "codec" -> "首选编码格式"; "cdn", "cdnAdvanced" -> "CDN 设置"; "transform" -> "画面变换"; "abLoop" -> "A-B 区间循环"; "enhancement" -> "画质增强"; "gestureGuide" -> "手势说明与开关"; "actionCounts" -> FullscreenActionCountSettings.TITLE; "topBarItems" -> com.android.purebilibili.core.store.FullscreenTopBarSettings.TITLE; else -> null }
                     submenuTitle?.let { title ->
-                        Box(Modifier.fillMaxWidth().height(45.dp), contentAlignment = Alignment.Center) { Text(title, fontSize = 14.sp) }
+                        Box(Modifier.fillMaxWidth().height(45.dp), contentAlignment = Alignment.Center) {
+                            AppText(title, style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+                        }
                     }
                     when (page) {
                         "gestureGuide" -> {
@@ -791,7 +793,7 @@ internal fun VideoSettingsPanel(
                             AppText(
                                 text = "快捷开关",
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                                 color = AppContentColors.secondaryText(),
                             )
                             VideoSettingsSwitchRow(
@@ -834,7 +836,7 @@ internal fun VideoSettingsPanel(
                             AppText(
                                 text = "手势速查",
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                                 color = AppContentColors.secondaryText(),
                             )
                             val gestureCheatSheet = remember {

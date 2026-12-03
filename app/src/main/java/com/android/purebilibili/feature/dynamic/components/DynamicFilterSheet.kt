@@ -75,7 +75,7 @@ internal fun DynamicFilterSheet(
             if (followGroups.isNotEmpty()) {
                 AppText(
                     text = if (isLoadingGroupMembers) "按关注分组筛选（加载中…）" else "按关注分组筛选",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     color = AppContentColors.secondaryText(),
                 )
                 FlowRow(
@@ -104,7 +104,7 @@ internal fun DynamicFilterSheet(
 
             AppText(
                 text = "屏蔽动态类型",
-                style = MaterialTheme.typography.labelLarge,
+                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.secondaryText(),
             )
             FlowRow(

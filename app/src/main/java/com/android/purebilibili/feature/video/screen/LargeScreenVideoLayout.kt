@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -85,6 +84,8 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun LargeScreenVideoLayout(
+    windowWidthDp: Float,
+    windowHeightDp: Float,
     playerState: VideoPlayerState,
     uiState: VideoPlaybackUiState,
     detailContentState: VideoPlaybackUiState.Success? = null,
@@ -140,6 +141,7 @@ internal fun LargeScreenVideoLayout(
     videoAiSummaryEntryEnabled: Boolean = true,
     videoNoteEnabled: Boolean = true,
     videoNoteDefaultCollapsed: Boolean = true,
+    modifier: Modifier = Modifier,
     playerContent: (@Composable (Modifier) -> Unit)? = null,
     allowCoverSharedBounds: Boolean = true,
     externalQueueTitle: String = "播放列表",
@@ -166,18 +168,14 @@ internal fun LargeScreenVideoLayout(
             payload = pendingStageVideoShare,
             onDismiss = { pendingStageVideoShare = null },
         )
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .videoDetailBacking(pageColor, wallpaperCardBackingAlpha),
+    Box(
+        modifier = modifier.videoDetailBacking(pageColor, wallpaperCardBackingAlpha),
     ) {
         // 舞台 dock 的播放页 backdrop 出口：VideoPlayerSection 采样门控变化时写回，
         // dock 玻璃路径据此采样真实折射并随控制条显隐。
         val stageBackdropOutlet = remember { PlayerPageBackdropOutlet() }
         val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
         CompositionLocalProvider(LocalStagePageBackdropOutlet provides stageBackdropOutlet) {
-        val windowWidthDp = maxWidth.value
-        val windowHeightDp = maxHeight.value
         val metrics = remember(windowWidthDp, windowHeightDp, isVerticalVideo) {
             resolveLargeScreenVideoMetrics(
                 windowWidthDp = windowWidthDp,

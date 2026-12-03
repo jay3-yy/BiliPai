@@ -47,6 +47,7 @@ data class VideoPlayerOverlayState(
     val videoDuration: Long = 0L,
     val videoTitle: String = "",
     val currentAid: Long = 0L,
+    val currentEpId: Long = 0L,
     val currentQuality: Int = 80,
     val currentVideoUrl: String = "",
     val currentAudioUrl: String = "",

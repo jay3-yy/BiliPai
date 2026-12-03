@@ -10,6 +10,7 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.motion.folmeExpandEnterTransition
 import com.android.purebilibili.core.ui.motion.folmeExpandExitTransition
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.VideoOnlineCountLabel
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
@@ -715,6 +716,11 @@ fun VideoTitleWithDesc(
 
         // 各材质共用：在线人数紧跟发布时间，作为同一组参与流式测量。
         // AI/笔记独立占据统计区右侧，不能覆盖文字；窄窗口可将时间与人数整组换行。
+        val statsTextStyle = if (isMaterial3) {
+            MaterialTheme.typography.labelSmall
+        } else {
+            MaterialTheme.typography.labelMedium
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -771,7 +777,7 @@ fun VideoTitleWithDesc(
                             Spacer(Modifier.width(2.dp))
                             AppText(
                                 text = FormatUtils.formatStat(info.stat.view.toLong()),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = statsTextStyle,
                                 color = AppContentColors.secondaryText()
                             )
                         }
@@ -810,7 +816,7 @@ fun VideoTitleWithDesc(
                             Spacer(Modifier.width(2.dp))
                             AppText(
                                 text = FormatUtils.formatStat(info.stat.danmaku.toLong()),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = statsTextStyle,
                                 color = AppContentColors.secondaryText()
                             )
                         }
@@ -834,7 +840,7 @@ fun VideoTitleWithDesc(
                                         ) {
                                             AppText(
                                                 text = publishTimeRowText,
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = statsTextStyle,
                                                 fontWeight = FontWeight.Medium,
                                                 color = AppContentColors.secondaryText(),
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -843,7 +849,7 @@ fun VideoTitleWithDesc(
                                     } else {
                                         AppText(
                                             text = fullPublishTimeText.ifBlank { publishTimeRowText },
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = statsTextStyle,
                                             color = AppContentColors.secondaryText(),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -852,13 +858,16 @@ fun VideoTitleWithDesc(
                                 }
                             }
                             if (onlineCountText.isNotBlank()) {
-                                AppText(
-                                    text = onlineCountText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AppContentColors.accent().copy(alpha = 0.82f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                val color = AppContentColors.accent().copy(alpha = 0.82f)
+                                VideoOnlineCountLabel(color = color) {
+                                    AppText(
+                                        text = onlineCountText,
+                                        style = statsTextStyle,
+                                        color = color,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
