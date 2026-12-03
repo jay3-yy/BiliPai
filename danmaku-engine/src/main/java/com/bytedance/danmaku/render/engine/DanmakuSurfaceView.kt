@@ -15,7 +15,6 @@ import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.Surface
-import android.view.SurfaceControl
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -122,14 +121,7 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
     }
 
     override fun applyDanmakuAlpha(alpha: Int) {
-        val clamped = alpha.coerceIn(0, 255)
-        if (currentAlpha == clamped) return
-        currentAlpha = clamped
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            post { applySurfaceAlphaInternal() }
-            return
-        }
-        applySurfaceAlphaInternal()
+        currentAlpha = alpha.coerceIn(0, 255)
     }
 
     override fun requestRenderFrame(delayMs: Long) {
@@ -257,21 +249,6 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
         }
     }
 
-    private fun applySurfaceAlphaInternal() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val sc = surfaceControl
-            if (sc != null && sc.isValid) {
-                runCatching {
-                    SurfaceControl.Transaction().use { transaction ->
-                        transaction.setAlpha(sc, currentAlpha / 255f).apply()
-                    }
-                }
-            }
-        } else {
-            requestRenderFrame()
-        }
-    }
-
     private fun applySurfaceFrameRateHint(force: Boolean = false) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surfaceReady) return
         val surface = holder.surface ?: return
@@ -308,24 +285,8 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
             } ?: return
             try {
                 canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                val alpha = currentAlpha
-                val needsSoftwareAlphaLayer = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && alpha < 255
-                val saveCount = if (needsSoftwareAlphaLayer) {
-                    @Suppress("DEPRECATION")
-                    canvas.saveLayerAlpha(
-                        0f,
-                        0f,
-                        canvas.width.toFloat(),
-                        canvas.height.toFloat(),
-                        alpha,
-                    )
-                } else {
-                    -1
-                }
-                controller.draw(this, canvas)
-                if (saveCount >= 0) {
-                    canvas.restoreToCount(saveCount)
-                }
+                // 将透明度写入弹幕帧，窗口布局或 Surface 重建后仍使用当前设置。
+                controller.draw(this, canvas, contentAlpha = currentAlpha)
                 didDrawFrame = true
             } finally {
                 runCatching { holder.unlockCanvasAndPost(canvas) }
@@ -349,7 +310,6 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
         updateHostVisibilityOnMain()
         appliedSurfaceFrameRateHz = -1f
         ensureRenderThreadStarted()
-        applySurfaceAlphaInternal()
         updateCadenceForDisplayOnMain()
         applySurfaceFrameRateHint(force = true)
         pendingFrameBeforeThread = false
@@ -360,7 +320,6 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
         if (width > 0 && height > 0) {
             controller.onLayoutSizeChanged(width, height)
         }
-        applySurfaceAlphaInternal()
         updateCadenceForDisplayOnMain()
         applySurfaceFrameRateHint()
         requestRenderFrame()

@@ -359,7 +359,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
         }
     }
 
-    internal fun draw(view: View, canvas: Canvas) {
+    internal fun draw(view: View, canvas: Canvas, contentAlpha: Int = 255) {
         var scheduleImmediateNextFrame = false
         var scheduleDelayedNextFrameMs = -1L
         synchronized(renderLock) {
@@ -375,7 +375,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
                 val t2 = if (stageBreakdown) System.nanoTime() else t1
                 val typesettingCount = mRenderEngine.typesetting(playTime, true)
                 val t3 = if (stageBreakdown) System.nanoTime() else t2
-                mRenderEngine.draw(canvas)
+                mRenderEngine.draw(canvas, contentAlpha)
                 val t4 = if (profileEnabled) System.nanoTime() else t3
                 if (!config.common.pauseInvalidateWhenBlank) {
                     scheduleImmediateNextFrame = true
@@ -396,7 +396,7 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
                 }
             } else {
                 mRenderEngine.typesetting(playTime, false)
-                mRenderEngine.draw(canvas)
+                mRenderEngine.draw(canvas, contentAlpha)
             }
         }
         if (scheduleImmediateNextFrame) {
