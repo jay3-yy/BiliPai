@@ -682,6 +682,50 @@ internal val updateHighlightCatalog = listOf(
         description = "设置子页返回后直接收稳到原条目，移除额外回弹。液态玻璃开关也改善了点按与拖动响应。",
         icon = UpdateHighlightIcon.TOGGLE_SWITCH,
     ),
+    UpdateHighlight(
+        id = "podcast_listen_player_637",
+        introducedVersionCode = 637,
+        title = "听视频新增播客随听",
+        description = "在听视频菜单里切换「播客随听」，查看作者与互动数据，并用按钮快进或快退 15 秒。也可以在播放设置中设为默认界面。",
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = "播放设置",
+        icon = UpdateHighlightIcon.HEADPHONES,
+    ),
+    UpdateHighlight(
+        id = "vivo_system_card_transition_637",
+        introducedVersionCode = 637,
+        title = "vivo / iQOO 优先使用系统转场",
+        description = "自动模式优先使用官方金标，金标不可用时尝试 vivo OneShot。支持的机型会在返回原卡时用来源页底色衔接蒙版。",
+        icon = UpdateHighlightIcon.PREDICTIVE_BACK_GESTURE,
+    ),
+    UpdateHighlight(
+        id = "foldable_hinge_controls_637",
+        introducedVersionCode = 637,
+        title = "折叠屏动效独立控制",
+        description = "关闭页面淡入后，铰链磨砂和分栏视差仍可使用。折叠屏动效诊断也会提供更详细的铰链传感器信息。",
+        icon = UpdateHighlightIcon.FOLDABLE_HINGE,
+    ),
+    UpdateHighlight(
+        id = "external_search_entry_637",
+        introducedVersionCode = 637,
+        title = "外部工具可直接打开搜索",
+        description = "手势或 OCR 工具可以直接打开 BiliPai 搜索页。通过搜索请求传入关键词时，应用会直接发起搜索。",
+        icon = UpdateHighlightIcon.CONTENT_CUT,
+    ),
+    UpdateHighlight(
+        id = "resume_playback_sheet_637",
+        introducedVersionCode = 637,
+        title = "续播提示移到底部",
+        description = "底部弹窗会显示上次播放进度，可一键继续。折叠屏上会避开铰链。",
+        icon = UpdateHighlightIcon.HISTORY,
+    ),
+    UpdateHighlight(
+        id = "comment_and_music_controls_637",
+        introducedVersionCode = 637,
+        title = "大屏评论与音乐页布局改进",
+        description = "大屏视频的评论预览可显示表情，输入栏布局也有调整。音乐详情页底部按钮会避让听视频小横条。",
+        icon = UpdateHighlightIcon.VIDEO_COMPANION,
+    ),
 )
 
 internal data class UpdateHighlightHistory(
