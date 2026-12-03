@@ -5808,6 +5808,9 @@ fun AppNavigation(
                                 )
                                 navigateToVideoInNavigation3(currentBvid, currentCid, "")
                             },
+                            onUserClick = { mid ->
+                                if (mid > 0L) pushNavigation3Target(BiliPaiNavKey.Space(mid))
+                            },
                             isInPipMode = isInPipMode,
                             initialBvid = bvid,
                             initialCid = cid,
@@ -6067,7 +6070,10 @@ fun AppNavigation(
                                 popBiliPaiNavKey(navigation3BackStack)
                             )
                             navigateToVideoInNavigation3(currentBvid, currentCid, "")
-                        }
+                        },
+                        onUserClick = { mid ->
+                            if (mid > 0L) pushNavigation3Target(BiliPaiNavKey.Space(mid))
+                        },
                     )
                 }
 

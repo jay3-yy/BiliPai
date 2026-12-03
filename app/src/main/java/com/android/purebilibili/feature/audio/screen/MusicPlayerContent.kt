@@ -412,8 +412,11 @@ internal val MusicArtworkScrimColors = listOf(
     Color.Black.copy(alpha = 0.50f),
 )
 
-private val LocalMusicPlaybackPositionState =
+internal val LocalMusicPlaybackPositionState =
     staticCompositionLocalOf<androidx.compose.runtime.State<Long>?> { null }
+
+internal val LocalMusicPlaybackPlayer =
+    staticCompositionLocalOf<Player?> { null }
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -475,9 +478,14 @@ internal fun MusicPlayerContent(
     onCommentsClick: (() -> Unit)? = null,
     isFavorited: Boolean = false,
     onFavoriteClick: (() -> Unit)? = null,
+    isFollowing: Boolean = false,
+    followStatusKnown: Boolean = false,
+    onFollowClick: (() -> Unit)? = null,
+    onAuthorClick: (() -> Unit)? = null,
     onDownloadClick: (() -> Unit)? = null,
     onShareClick: (() -> Unit)? = null,
     onSpeedClick: (() -> Unit)? = null,
+    onSpeedSelected: ((Float) -> Unit)? = null,
     speedValue: String? = null,
     isInPipMode: Boolean = false,
     liquidGlassEffectsEnabled: Boolean = false,
@@ -677,6 +685,10 @@ internal fun MusicPlayerContent(
         SettingsManager.getHomeSettings(context)
     }.collectAsStateWithLifecycle(initialValue = SettingsManager.getInitialHomeSettings())
     val settingsScope = rememberCoroutineScope()
+    val storedPlayerUiStyle by remember(context) { SettingsManager.getMusicPlayerUiStyle(context) }
+        .collectAsStateWithLifecycle<SettingsManager.MusicPlayerUiStyle?>(initialValue = null)
+    val playerUiStyle = storedPlayerUiStyle ?: SettingsManager.MusicPlayerUiStyle.ALBUM
+    val isPodcastPlayerUi = playerUiStyle == SettingsManager.MusicPlayerUiStyle.PODCAST
     val storedLyricsUiStyle by remember(context) { SettingsManager.getMusicLyricsUiStyle(context) }
         .collectAsStateWithLifecycle<SettingsManager.MusicLyricsUiStyle?>(initialValue = null)
     val lyricsUiStyle = storedLyricsUiStyle ?: SettingsManager.MusicLyricsUiStyle.ARC
@@ -804,6 +816,7 @@ internal fun MusicPlayerContent(
         com.android.purebilibili.feature.audio.lyrics.halcyon.LocalPlayerSurfaceActive provides playerSurfaceActive,
         LocalMusicPlayerMaterial provides musicMaterial,
         LocalMusicPlaybackPositionState provides livePositionState,
+        LocalMusicPlaybackPlayer provides playbackPositionSource,
         com.android.purebilibili.core.ui.LocalAppButtonSlotColorCorrectionEnabled provides false,
     ) {
     BoxWithConstraints(
@@ -945,6 +958,49 @@ internal fun MusicPlayerContent(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             val landscapeLivePositionState = LocalMusicPlaybackPositionState.current
+                            if (isPodcastPlayerUi) {
+                                val emphasizedSlideSpec = AppMotionTokens.emphasizedSpec<IntOffset>()
+                                val emphasizedFadeSpec = AppMotionTokens.emphasizedSpec<Float>()
+                                val standardSlideSpec = AppMotionTokens.standardSpec<IntOffset>()
+                                val standardFadeSpec = AppMotionTokens.standardSpec<Float>()
+                                AnimatedContent(
+                                    targetState = effectiveCurrentIndex,
+                                    transitionSpec = {
+                                        if (effectiveReduceMotion) {
+                                            fadeIn(snap()) togetherWith fadeOut(snap())
+                                        } else {
+                                            val forward = targetState >= initialState
+                                            val inSign = if (forward) 1 else -1
+                                            (slideInVertically(emphasizedSlideSpec) { it / 2 * inSign } +
+                                                fadeIn(emphasizedFadeSpec)) togetherWith
+                                                (slideOutVertically(standardSlideSpec) { -it / 2 * inSign } +
+                                                    fadeOut(standardFadeSpec))
+                                        }
+                                    },
+                                    label = "podcast_landscape_artwork",
+                                ) { slotIndex ->
+                                    val slotItem = effectiveQueue.getOrNull(slotIndex)
+                                    val isCurrentSlot = slotIndex == effectiveCurrentIndex
+                                    PodcastMediaCard(
+                                        coverUrl = if (isCurrentSlot) state.coverUrl else slotItem?.coverUrl.orEmpty(),
+                                        bitmap = if (isCurrentSlot) artworkBitmap else null,
+                                        isCurrentSlot = isCurrentSlot,
+                                        isPlaying = isCurrentSlot && state.isPlaying,
+                                        isLoading = isCurrentSlot && state.isLoading,
+                                        playbackSpeed = state.playbackSpeed,
+                                        reduceMotion = effectiveReduceMotion,
+                                        isDarkEnvironment = isDarkEnvironment,
+                                        lyrics = if (isCurrentSlot) state.lyrics else null,
+                                        fallbackPositionMs = if (isCurrentSlot) state.positionMs else 0L,
+                                        onClick = onPlayPause,
+                                        onOpenLyrics = null,
+                                        fitInContainer = false,
+                                        modifier = Modifier
+                                            .widthIn(max = artworkWidth)
+                                            .heightIn(max = (availableHeightDp - 120).coerceAtLeast(160).dp),
+                                    )
+                                }
+                            } else {
                             MusicArtwork(
                                 coverUrl = state.coverUrl,
                                 bitmap = artworkBitmap,
@@ -963,6 +1019,7 @@ internal fun MusicPlayerContent(
                                     onSeek(target)
                                 },
                             )
+                            }
                             if (landscapeLyrics) {
                                 Spacer(Modifier.height(8.dp))
                                 MusicProgress(
@@ -1033,6 +1090,48 @@ internal fun MusicPlayerContent(
                                 onToggleTranslations = { toggleLyricsTranslations() },
                                 modifier = Modifier.fillMaxSize()
                             )
+                            } else if (isPodcastPlayerUi) {
+                                PodcastListenVerticalFeed(
+                                    queue = effectiveQueue,
+                                    currentIndex = effectiveCurrentIndex,
+                                    state = displayState,
+                                    artworkBitmap = artworkBitmap,
+                                    chromeSpec = chromeSpec,
+                                    glassEnabled = glassEnabled,
+                                    miuixBackdrop = musicBackdrop,
+                                    liquidGlassTuning = liquidGlassTuning,
+                                    glassTintColor = backgroundColor,
+                                    isDarkEnvironment = isDarkEnvironment,
+                                    reduceMotion = effectiveReduceMotion,
+                                    isLiked = isLiked,
+                                    isLikeStatusKnown = isLikeStatusKnown,
+                                    isFavorited = isFavorited,
+                                    isFollowing = isFollowing,
+                                    followStatusKnown = followStatusKnown,
+                                    sleepTimerValue = sleepTimerValue,
+                                    onPlayPause = onPlayPause,
+                                    onSeek = { positionMs ->
+                                        progressSeekRevision += 1
+                                        onSeek(positionMs)
+                                    },
+                                    onQueueItemSelected = onQueueItemSelected,
+                                    onPlayModeChange = onPlayModeChange,
+                                    onShuffleEnabledChange = onShuffleEnabledChange,
+                                    onLikeClick = onLikeClick,
+                                    onCommentsClick = onCommentsClick,
+                                    onFavoriteClick = onFavoriteClick,
+                                    onShareClick = onShareClick,
+                                    onSpeedClick = onSpeedClick,
+                                    onSpeedSelected = onSpeedSelected,
+                                    onSleepTimerClick = onSleepTimerClick,
+                                    onQueueClick = { showQueue = !showQueue },
+                                    onFollowClick = onFollowClick,
+                                    onAuthorClick = onAuthorClick,
+                                    onOpenLyrics = { landscapeLyrics = true },
+                                    includeArtwork = false,
+                                    isCompactLandscape = true,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             } else {
                             PlayerPage(
                                 liquidGlassTuning = liquidGlassTuning,
@@ -1116,6 +1215,51 @@ internal fun MusicPlayerContent(
                         }
                         Box(modifier = Modifier.fillMaxSize()) {
                         if (page == 0) {
+                            if (isPodcastPlayerUi) {
+                                PodcastListenVerticalFeed(
+                                    queue = effectiveQueue,
+                                    currentIndex = effectiveCurrentIndex,
+                                    state = displayState,
+                                    artworkBitmap = artworkBitmap,
+                                    chromeSpec = chromeSpec,
+                                    glassEnabled = glassEnabled,
+                                    miuixBackdrop = musicBackdrop,
+                                    liquidGlassTuning = liquidGlassTuning,
+                                    glassTintColor = backgroundColor,
+                                    isDarkEnvironment = isDarkEnvironment,
+                                    reduceMotion = effectiveReduceMotion,
+                                    isLiked = isLiked,
+                                    isLikeStatusKnown = isLikeStatusKnown,
+                                    isFavorited = isFavorited,
+                                    isFollowing = isFollowing,
+                                    followStatusKnown = followStatusKnown,
+                                    sleepTimerValue = sleepTimerValue,
+                                    onPlayPause = onPlayPause,
+                                    onSeek = { positionMs ->
+                                        progressSeekRevision += 1
+                                        onSeek(positionMs)
+                                    },
+                                    onQueueItemSelected = onQueueItemSelected,
+                                    onPlayModeChange = onPlayModeChange,
+                                    onShuffleEnabledChange = onShuffleEnabledChange,
+                                    onLikeClick = onLikeClick,
+                                    onCommentsClick = onCommentsClick,
+                                    onFavoriteClick = onFavoriteClick,
+                                    onShareClick = onShareClick,
+                                    onSpeedClick = onSpeedClick,
+                                    onSpeedSelected = onSpeedSelected,
+                                    onSleepTimerClick = onSleepTimerClick,
+                                    onQueueClick = { showQueue = !showQueue },
+                                    onFollowClick = onFollowClick,
+                                    onAuthorClick = onAuthorClick,
+                                    onOpenLyrics = {
+                                        pagerScope.launch {
+                                            animatePagerSelection(pagerState, 1)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
                             PlayerPage(
                                 liquidGlassTuning = liquidGlassTuning,
                                 state = displayState,
@@ -1172,6 +1316,7 @@ internal fun MusicPlayerContent(
                                 onToggleTitleCollapsed = { musicTitleCollapsed = !musicTitleCollapsed },
                                 modifier = Modifier.padding(bottom = MUSIC_PLAYER_COMPACT_DOCK_BOTTOM_PADDING_DP.dp)
                             )
+                            }
                         } else {
                             LyricsPage(
                                 pageVisible = childPageVisible,
@@ -1320,8 +1465,8 @@ internal fun MusicPlayerContent(
                         }
                     }
                     androidx.compose.animation.AnimatedVisibility(
-                        // 非液态玻璃下底部已换成歌词页内的紧凑 dock，不再叠加分段胶囊
-                        visible = !musicChromeHidden && liquidGlassEffectsEnabled,
+                        // 非液态玻璃下底部已换成歌词页内的紧凑 dock，不再叠加分段胶囊；播客随听封面页自有五键底栏
+                        visible = !musicChromeHidden && liquidGlassEffectsEnabled && (!isPodcastPlayerUi || pagerState.currentPage != 0),
                         enter = androidx.compose.animation.fadeIn(tween(300)) +
                             androidx.compose.animation.slideInVertically(tween(300)) { it / 2 },
                         exit = androidx.compose.animation.fadeOut(tween(300)) +
@@ -1364,7 +1509,80 @@ internal fun MusicPlayerContent(
                 }
             }
 
-            MusicPlayerLayout.TABLETOP -> TabletopPlayerLayout(
+            MusicPlayerLayout.TABLETOP -> if (isPodcastPlayerUi) {
+                PodcastTabletopPlayerLayout(
+                    state = displayState,
+                    artworkBitmap = artworkBitmap,
+                    glassEnabled = glassEnabled,
+                    miuixBackdrop = musicBackdrop,
+                    liquidGlassTuning = liquidGlassTuning,
+                    isDarkEnvironment = isDarkEnvironment,
+                    reduceMotion = effectiveReduceMotion,
+                    isLiked = isLiked,
+                    isLikeStatusKnown = isLikeStatusKnown,
+                    isFavorited = isFavorited,
+                    isFollowing = isFollowing,
+                    followStatusKnown = followStatusKnown,
+                    sleepTimerValue = sleepTimerValue,
+                    availableWidthDp = availableWidthDp,
+                    hingeStartDp = if (adaptiveInfo.foldingFeature.hingeOrientation == AppHingeOrientation.Horizontal) {
+                        hingeStartDp
+                    } else null,
+                    hingeEndDp = if (adaptiveInfo.foldingFeature.hingeOrientation == AppHingeOrientation.Horizontal) {
+                        hingeEndDp
+                    } else null,
+                    onPlayPause = onPlayPause,
+                    onSeek = { positionMs ->
+                        progressSeekRevision += 1
+                        onSeek(positionMs)
+                    },
+                    onPlayModeChange = onPlayModeChange,
+                    onShuffleEnabledChange = onShuffleEnabledChange,
+                    onLikeClick = onLikeClick,
+                    onCommentsClick = onCommentsClick,
+                    onFavoriteClick = onFavoriteClick,
+                    onShareClick = onShareClick,
+                    onSpeedClick = onSpeedClick,
+                    onSpeedSelected = onSpeedSelected,
+                    onSleepTimerClick = onSleepTimerClick,
+                    onQueueClick = { showQueue = !showQueue },
+                    onFollowClick = onFollowClick,
+                    onAuthorClick = onAuthorClick,
+                    lyricsContent = {
+                        LyricsPage(
+                            state = displayState,
+                            glassEnabled = glassEnabled,
+                            onPlayPause = onPlayPause,
+                            onSeek = { positionMs ->
+                                progressSeekRevision += 1
+                                onSeek(positionMs)
+                            },
+                            onPrevious = onPrevious,
+                            onNext = onNext,
+                            onLyricsOffsetChange = onLyricsOffsetChange,
+                            onLyricsRetry = onLyricsRetry,
+                            onOpenLyricsSearch = { showLyricsSearch = true },
+                            blurEffectsEnabled = lyricsBlurEffectsEnabled,
+                            reduceMotion = effectiveReduceMotion,
+                            glassTintColor = backgroundColor,
+                            isDarkEnvironment = isDarkEnvironment,
+                            liquidGlassTuning = liquidGlassTuning,
+                            miuixBackdrop = musicBackdrop,
+                            progressSeekRevision = progressSeekRevision,
+                            controlsVisible = false,
+                            onControlsVisibleChange = {},
+                            showBottomControls = false,
+                            playerLayout = MusicPlayerLayout.TABLETOP,
+                            lyricsUiStyle = lyricsUiStyle,
+                            showTranslations = lyricsShowTranslations,
+                            onToggleTranslations = { toggleLyricsTranslations() },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+            TabletopPlayerLayout(
                 coverStyle = coverStyle,
                 state = displayState,
                 queue = effectiveQueue,
@@ -1405,6 +1623,7 @@ internal fun MusicPlayerContent(
                 isDarkEnvironment = isDarkEnvironment,
                 modifier = Modifier.fillMaxSize()
             )
+            }
 
             MusicPlayerLayout.EXPANDED_SPLIT -> {
                     val splitMetrics = resolveMusicExpandedSplitMetrics(
@@ -1473,6 +1692,61 @@ internal fun MusicPlayerContent(
                                 ),
                             horizontalArrangement = Arrangement.spacedBy(safeGutter)
                         ) {
+                            val leftPaneModifier = Modifier
+                                .weight(safePrimaryWeight)
+                                .then(paneBoundsModifier)
+                                .foldableHingePaneParallax(
+                                    side = FoldableHingePaneSide.Start,
+                                    enabled = !effectiveReduceMotion,
+                                    hingeOrientation = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.foldingFeature.hingeOrientation,
+                                )
+                            if (isPodcastPlayerUi) {
+                                PodcastListenVerticalFeed(
+                                    queue = effectiveQueue,
+                                    currentIndex = effectiveCurrentIndex,
+                                    state = displayState,
+                                    artworkBitmap = artworkBitmap,
+                                    chromeSpec = chromeSpec,
+                                    glassEnabled = glassEnabled,
+                                    miuixBackdrop = musicBackdrop,
+                                    liquidGlassTuning = liquidGlassTuning,
+                                    glassTintColor = backgroundColor,
+                                    isDarkEnvironment = isDarkEnvironment,
+                                    reduceMotion = effectiveReduceMotion,
+                                    isLiked = isLiked,
+                                    isLikeStatusKnown = isLikeStatusKnown,
+                                    isFavorited = isFavorited,
+                                    isFollowing = isFollowing,
+                                    followStatusKnown = followStatusKnown,
+                                    sleepTimerValue = sleepTimerValue,
+                                    onPlayPause = onPlayPause,
+                                    onSeek = { positionMs ->
+                                        progressSeekRevision += 1
+                                        onSeek(positionMs)
+                                    },
+                                    onQueueItemSelected = onQueueItemSelected,
+                                    onPlayModeChange = onPlayModeChange,
+                                    onShuffleEnabledChange = onShuffleEnabledChange,
+                                    onLikeClick = onLikeClick,
+                                    onCommentsClick = onCommentsClick,
+                                    onFavoriteClick = onFavoriteClick,
+                                    onShareClick = onShareClick,
+                                    onSpeedClick = onSpeedClick,
+                                    onSpeedSelected = onSpeedSelected,
+                                    onSleepTimerClick = onSleepTimerClick,
+                                    onQueueClick = {
+                                        expandedRightPaneTab = if (expandedRightPaneTab == ExpandedRightPaneTab.QUEUE) {
+                                            ExpandedRightPaneTab.LYRICS
+                                        } else {
+                                            ExpandedRightPaneTab.QUEUE
+                                        }
+                                    },
+                                    onFollowClick = onFollowClick,
+                                    onAuthorClick = onAuthorClick,
+                                    isExpandedLayout = true,
+                                    modifier = leftPaneModifier,
+                                )
+                            } else {
                             PlayerPage(
                                 liquidGlassTuning = liquidGlassTuning,
                                 state = displayState,
@@ -1524,15 +1798,9 @@ internal fun MusicPlayerContent(
                                 isHeadphoneAudioOutput = audioOutputDevice.isHeadphoneLike,
                                 onAudioOutputBadgeClick = { showAudioBluetoothDialog = true },
                                 onSpeedClick = onSpeedClick,
-                                modifier = Modifier
-                                    .weight(safePrimaryWeight)
-                                    .then(paneBoundsModifier)
-                                    .foldableHingePaneParallax(
-                                        side = FoldableHingePaneSide.Start,
-                                        enabled = !effectiveReduceMotion,
-                                        hingeOrientation = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.foldingFeature.hingeOrientation,
-                                    )
+                                modifier = leftPaneModifier
                             )
+                            }
                             Box(
                                 modifier = Modifier
                                     .weight(safeSecondaryWeight)
@@ -1709,6 +1977,12 @@ internal fun MusicPlayerContent(
 
                             add(MusicMoreMenuEntry.COVER_STYLE, currentValue = resolveCoverStyleLabel(coverStyle)) {
                                 coverStyle = resolveNextCoverStyle(coverStyle)
+                            }
+                            add(MusicMoreMenuEntry.PLAYER_UI_STYLE, currentValue = playerUiStyle.label) {
+                                val nextStyle = playerUiStyle.next()
+                                settingsScope.launch {
+                                    SettingsManager.setMusicPlayerUiStyle(context, nextStyle)
+                                }
                             }
                             add(MusicMoreMenuEntry.COVER_MOTION, currentValue = storedAudioSpectrumEnabled?.playerMenuToggleValue()) {
                                 val nextEnabled = !audioSpectrumEnabled
@@ -1913,6 +2187,20 @@ internal fun MusicPlayerContent(
                     }
                 } else null,
                 // 音质与封面样式不再常驻顶栏：⋯ 菜单内已有同等入口，避免歌词页顶部拥挤
+                centerContent = if (isPodcastPlayerUi && (layout != MusicPlayerLayout.COMPACT_PAGER || pagerState.currentPage == 0)) {
+                    {
+                        PodcastModeSwitcherTitle(
+                            currentStyle = playerUiStyle,
+                            onSelectStyle = { style ->
+                                settingsScope.launch {
+                                    SettingsManager.setMusicPlayerUiStyle(context, style)
+                                }
+                            },
+                            glassEnabled = glassEnabled,
+                            miuixBackdrop = musicBackdrop,
+                        )
+                    }
+                } else null,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
@@ -3603,7 +3891,7 @@ private fun MusicSecondaryActionTile(
 }
 
 @Composable
-private fun MusicArtwork(
+internal fun MusicArtwork(
     coverUrl: String,
     bitmap: ImageBitmap?,
     modifier: Modifier,
@@ -5102,7 +5390,7 @@ private fun LyricsImmersiveProgress(
 }
 
 @Composable
-private fun MusicPlayPauseButton(
+internal fun MusicPlayPauseButton(
     state: MusicPlayerUiState,
     onPlayPause: () -> Unit,
     sizeDp: Int,
@@ -5476,54 +5764,65 @@ private fun MusicTopBar(
     onToggleLayout: (() -> Unit)? = null,
     layoutActionLabel: String = "切换布局",
     leadingActions: (@Composable () -> Unit)? = null,
+    centerContent: (@Composable () -> Unit)? = null,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        MusicBackButton(
-            onClick = onBack,
-            glassEnabled = glassEnabled,
-            miuixBackdrop = miuixBackdrop,
-            liquidGlassTuning = liquidGlassTuning,
-            glassTintColor = glassTintColor,
-            isDarkEnvironment = isDarkEnvironment,
-        )
+    Box(modifier = modifier.fillMaxWidth()) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (leadingActions != null) {
-                leadingActions()
+            MusicBackButton(
+                onClick = onBack,
+                glassEnabled = glassEnabled,
+                miuixBackdrop = miuixBackdrop,
+                liquidGlassTuning = liquidGlassTuning,
+                glassTintColor = glassTintColor,
+                isDarkEnvironment = isDarkEnvironment,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (leadingActions != null) {
+                    leadingActions()
+                }
+                if (onToggleLayout != null) {
+                    GlassIconButton(
+                        icon = MusicPlayerIcons.Queue,
+                        description = layoutActionLabel,
+                        glassEnabled = glassEnabled,
+                        miuixBackdrop = miuixBackdrop,
+                        liquidGlassTuning = liquidGlassTuning,
+                        glassTintColor = glassTintColor,
+                        isDarkEnvironment = isDarkEnvironment,
+                        onClick = onToggleLayout
+                    )
+                }
+                com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(onOpen = onMore) {
+                    GlassIconButton(
+                        icon = MusicPlayerIcons.More,
+                        description = "更多操作",
+                        glassEnabled = glassEnabled,
+                        miuixBackdrop = miuixBackdrop,
+                        liquidGlassTuning = liquidGlassTuning,
+                        glassTintColor = glassTintColor,
+                        isDarkEnvironment = isDarkEnvironment,
+                        onClick = onMore
+                    )
+                    CompositionLocalProvider(
+                        com.android.purebilibili.core.ui.components.LocalAppGlassMenuBackdrop provides
+                            (miuixBackdrop.takeIf { glassEnabled } ?: com.android.purebilibili.core.ui.components.LocalAppGlassMenuBackdrop.current),
+                    ) { actionsPopup() }
+                }
             }
-            if (onToggleLayout != null) {
-                GlassIconButton(
-                    icon = MusicPlayerIcons.Queue,
-                    description = layoutActionLabel,
-                    glassEnabled = glassEnabled,
-                    miuixBackdrop = miuixBackdrop,
-                    liquidGlassTuning = liquidGlassTuning,
-                    glassTintColor = glassTintColor,
-                    isDarkEnvironment = isDarkEnvironment,
-                    onClick = onToggleLayout
-                )
-            }
-            com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(onOpen = onMore) {
-                GlassIconButton(
-                    icon = MusicPlayerIcons.More,
-                    description = "更多操作",
-                    glassEnabled = glassEnabled,
-                    miuixBackdrop = miuixBackdrop,
-                    liquidGlassTuning = liquidGlassTuning,
-                    glassTintColor = glassTintColor,
-                    isDarkEnvironment = isDarkEnvironment,
-                    onClick = onMore
-                )
-                CompositionLocalProvider(
-                    com.android.purebilibili.core.ui.components.LocalAppGlassMenuBackdrop provides
-                        (miuixBackdrop.takeIf { glassEnabled } ?: com.android.purebilibili.core.ui.components.LocalAppGlassMenuBackdrop.current),
-                ) { actionsPopup() }
+        }
+        if (centerContent != null) {
+            Box(
+                modifier = Modifier.align(Alignment.Center),
+                contentAlignment = Alignment.Center,
+            ) {
+                centerContent()
             }
         }
     }

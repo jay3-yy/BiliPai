@@ -826,4 +826,108 @@ internal object MusicPlayerIcons {
             }
         }.build()
     }
+
+    /** 播客随听快退 15 秒圆环图标。 */
+    val SeekBackward15: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "MusicPlayer.SeekBackward15",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            // 逆时针弧线 + 左上箭头
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12.0f, 4.6f)
+                arcTo(8.1f, 8.1f, 0f, true, true, 4.25f, 10.6f)
+                moveTo(12.0f, 4.6f)
+                lineTo(9.8f, 2.6f)
+                moveTo(12.0f, 4.6f)
+                lineTo(9.8f, 6.7f)
+            }
+            // 数字 1
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(8.8f, 11.4f)
+                lineTo(9.8f, 10.5f)
+                verticalLineTo(15.3f)
+            }
+            // 数字 5
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(14.8f, 10.5f)
+                horizontalLineTo(12.3f)
+                verticalLineTo(12.6f)
+                horizontalLineTo(13.8f)
+                curveTo(14.65f, 12.6f, 15.2f, 13.15f, 15.2f, 13.95f)
+                curveTo(15.2f, 14.75f, 14.65f, 15.3f, 13.75f, 15.3f)
+                horizontalLineTo(12.1f)
+            }
+        }.build()
+    }
+
+    /** 播客随听快进 15 秒圆环图标。 */
+    val SeekForward15: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "MusicPlayer.SeekForward15",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            // 顺时针弧线 + 右上箭头
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12.0f, 4.6f)
+                arcTo(8.1f, 8.1f, 0f, true, false, 19.75f, 10.6f)
+                moveTo(12.0f, 4.6f)
+                lineTo(14.2f, 2.6f)
+                moveTo(12.0f, 4.6f)
+                lineTo(14.2f, 6.7f)
+            }
+            // 数字 1
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(8.8f, 11.4f)
+                lineTo(9.8f, 10.5f)
+                verticalLineTo(15.3f)
+            }
+            // 数字 5
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(14.8f, 10.5f)
+                horizontalLineTo(12.3f)
+                verticalLineTo(12.6f)
+                horizontalLineTo(13.8f)
+                curveTo(14.65f, 12.6f, 15.2f, 13.15f, 15.2f, 13.95f)
+                curveTo(15.2f, 14.75f, 14.65f, 15.3f, 13.75f, 15.3f)
+                horizontalLineTo(12.1f)
+            }
+        }.build()
+    }
 }

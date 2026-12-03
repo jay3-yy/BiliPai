@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.android.purebilibili.feature.video.screen
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -62,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.android.purebilibili.feature.video.player.AudioModePlaybackDiagnostics
 import com.android.purebilibili.core.store.HomeSettings
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.rememberAppPlayerChromeProfile
@@ -246,6 +249,7 @@ fun AudioModeScreen(
         androidx.lifecycle.viewmodel.compose.viewModel(),
     onBack: () -> Unit,
     onVideoModeClick: (String, Long) -> Unit,
+    onUserClick: (Long) -> Unit = {},
     isInPipMode: Boolean = false,
     initialBvid: String = "",
     initialCid: Long = 0L,
@@ -410,12 +414,29 @@ fun AudioModeScreen(
         null
     }
     val player = standalonePlayerState?.player ?: (viewModel.currentPlayer as? ExoPlayer)
+    val musicPlayerUiStyle by remember(context) { SettingsManager.getMusicPlayerUiStyle(context) }
+        .collectAsStateWithLifecycle<SettingsManager.MusicPlayerUiStyle?>(initialValue = null)
     DisposableEffect(player) {
-        val audioModePlayer = player
-        val miniPlayerManager = MiniPlayerManager.getInstance(context)
-        audioModePlayer?.let(miniPlayerManager::enterAudioMode)
+        val audioModePlayer = player ?: return@DisposableEffect onDispose {}
+        val playbackDiagnostics = AudioModePlaybackDiagnostics(audioModePlayer)
+        audioModePlayer.addAnalyticsListener(playbackDiagnostics)
+        playbackDiagnostics.recordEntry()
         onDispose {
-            audioModePlayer?.let(miniPlayerManager::exitAudioMode)
+            audioModePlayer.removeAnalyticsListener(playbackDiagnostics)
+        }
+    }
+    DisposableEffect(player, musicPlayerUiStyle) {
+        val audioModePlayer = player ?: return@DisposableEffect onDispose {}
+        val style = musicPlayerUiStyle ?: return@DisposableEffect onDispose {}
+        val miniPlayerManager = MiniPlayerManager.getInstance(context)
+        if (style == SettingsManager.MusicPlayerUiStyle.PODCAST) {
+            miniPlayerManager.restoreVideoTrackForPodcastUi(audioModePlayer)
+            onDispose {}
+        } else {
+            miniPlayerManager.enterAudioMode(audioModePlayer)
+            onDispose {
+                miniPlayerManager.exitAudioMode(audioModePlayer)
+            }
         }
     }
 
@@ -474,7 +495,8 @@ fun AudioModeScreen(
             )
         },
         orientationActionLabel = orientationActionLabel,
-        engagementViewModel = engagementViewModel
+        engagementViewModel = engagementViewModel,
+        onUserClick = onUserClick,
     )
 }
 

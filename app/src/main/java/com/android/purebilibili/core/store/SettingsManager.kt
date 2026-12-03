@@ -2021,6 +2021,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_AUDIO_NOW_PLAYING_BAR_OPENS_AUDIO_MODE =
         booleanPreferencesKey("audio_now_playing_bar_opens_audio_mode")
     private val KEY_MUSIC_LYRICS_UI_STYLE = intPreferencesKey("music_lyrics_ui_style")
+    private val KEY_MUSIC_PLAYER_UI_STYLE = intPreferencesKey("music_player_ui_style")
     private val KEY_VIDEO_AI_SUMMARY_ENTRY_ENABLED = booleanPreferencesKey("video_ai_summary_entry_enabled")
     private val KEY_VIDEO_NOTE_ENABLED = booleanPreferencesKey("video_note_enabled")
     private val KEY_VIDEO_NOTE_DEFAULT_COLLAPSED = booleanPreferencesKey("video_note_default_collapsed")
@@ -8247,9 +8248,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      */
     enum class MiniPlayerMode(val value: Int, val label: String, val description: String) {
         OFF(0, "默认", "切到桌面后台播放，返回主页停止"),
-        IN_APP_ONLY(1, "应用内小窗", "返回主页时显示悬浮小窗"),
-        SYSTEM_PIP(2, "画中画", "切到桌面进入系统画中画"),
-        IN_APP_AND_SYSTEM_PIP(3, "小窗+画中画", "返回主页显示小窗，切到桌面进入画中画");
+        IN_APP_ONLY(1, "应用内小窗", "返回应用内其他页面时显示小窗"),
+        SYSTEM_PIP(2, "桌面画中画", "播放时回到桌面会显示画中画"),
+        IN_APP_AND_SYSTEM_PIP(3, "小窗和画中画", "返回应用内其他页面时显示小窗，回到桌面时显示画中画");
 
         val supportsInAppMiniPlayer: Boolean
             get() = this == IN_APP_ONLY || this == IN_APP_AND_SYSTEM_PIP
@@ -8278,6 +8279,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             audioNowPlayingBarEnabled = preferences[KEY_AUDIO_NOW_PLAYING_BAR_ENABLED] ?: true,
             audioNowPlayingBarImmersiveEnabled = preferences[KEY_AUDIO_NOW_PLAYING_BAR_IMMERSIVE_ENABLED] ?: true,
             audioNowPlayingBarOpensAudioMode = preferences[KEY_AUDIO_NOW_PLAYING_BAR_OPENS_AUDIO_MODE] ?: false,
+            musicPlayerUiStyle = MusicPlayerUiStyle.fromValue(preferences[KEY_MUSIC_PLAYER_UI_STYLE] ?: MusicPlayerUiStyle.ALBUM.value),
             musicLyricsUiStyle = MusicLyricsUiStyle.fromValue(preferences[KEY_MUSIC_LYRICS_UI_STYLE] ?: MusicLyricsUiStyle.ARC.value),
             loudnessNormalizationEnabled = preferences[KEY_LOUDNESS_NORMALIZATION_ENABLED] ?: false,
             audioSpectrumEnabled = preferences[KEY_AUDIO_SPECTRUM_ENABLED] ?: false,
@@ -8591,6 +8593,41 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setAudioNowPlayingBarImmersiveEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_AUDIO_NOW_PLAYING_BAR_IMMERSIVE_ENABLED] = value
+        }
+    }
+
+    /**
+     * 听视频界面风格。
+     * - ALBUM: 专辑封面沉浸界面（封面/唱片 + 歌词双页）
+     * - PODCAST: 播客随听界面（封面卡片 + 作者关注 + 互动统计 + 15秒快进退）
+     */
+    enum class MusicPlayerUiStyle(val value: Int, val label: String) {
+        ALBUM(0, "专辑封面"),
+        PODCAST(1, "播客随听");
+
+        fun next(): MusicPlayerUiStyle = when (this) {
+            ALBUM -> PODCAST
+            PODCAST -> ALBUM
+        }
+
+        companion object {
+            fun fromValue(value: Int): MusicPlayerUiStyle = when (value) {
+                1 -> PODCAST
+                else -> ALBUM
+            }
+        }
+    }
+
+    fun getMusicPlayerUiStyle(context: Context): Flow<MusicPlayerUiStyle> =
+        context.settingsDataStore.data.map { preferences ->
+            MusicPlayerUiStyle.fromValue(
+                preferences[KEY_MUSIC_PLAYER_UI_STYLE] ?: MusicPlayerUiStyle.ALBUM.value
+            )
+        }
+
+    suspend fun setMusicPlayerUiStyle(context: Context, style: MusicPlayerUiStyle) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_MUSIC_PLAYER_UI_STYLE] = style.value
         }
     }
 
@@ -10580,6 +10617,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 KEY_AUDIO_NOW_PLAYING_BAR_OPENS_AUDIO_MODE,
                 SettingsShareSection.PLAYBACK,
             ),
+            IntShareablePreferenceDefinition(KEY_MUSIC_PLAYER_UI_STYLE, SettingsShareSection.PLAYBACK),
             IntShareablePreferenceDefinition(KEY_MUSIC_LYRICS_UI_STYLE, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_VIDEO_AI_SUMMARY_ENTRY_ENABLED, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(KEY_VIDEO_NOTE_ENABLED, SettingsShareSection.PLAYBACK),

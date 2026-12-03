@@ -8,6 +8,7 @@ internal enum class MusicMoreMenuEntry(
     val layoutPreference: MusicPlayerLayoutPreference? = null,
 ) : PlayerMenuEntry {
     COVER_STYLE("cover_style", "切换封面"),
+    PLAYER_UI_STYLE("player_ui_style", "听视频界面"),
     COVER_MOTION("cover_motion", "封面律动"),
     LYRICS_STYLE("lyrics_style", "歌词界面"),
     THEME_COLOR("theme_color", "背景主题色"),

@@ -48,12 +48,14 @@ internal fun MusicDetailScreen(
     cid: Long,
     onBack: () -> Unit,
     onVideoModeClick: (String, Long) -> Unit,
+    onUserClick: (Long) -> Unit = {},
     playerViewModel: VideoPlaybackViewModel = viewModel()
 ) {
     AudioModeScreen(
         viewModel = playerViewModel,
         onBack = onBack,
         onVideoModeClick = onVideoModeClick,
+        onUserClick = onUserClick,
         initialBvid = bvid,
         initialCid = cid,
         titleOverride = musicTitle

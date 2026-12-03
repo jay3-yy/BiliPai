@@ -2249,10 +2249,24 @@ class MiniPlayerManager private constructor(private val context: Context) :
         )
     }
 
+    internal fun restoreVideoTrackForPodcastUi(target: ExoPlayer) {
+        audioModeTrackParameters?.takeIf { it.player.get() === target }?.let { saved ->
+            audioModeTrackParameters = null
+            target.trackSelectionParameters = saved.videoEnabled
+        }
+        detachedAudioTrackParameters?.takeIf { it.player.get() === target }?.let { saved ->
+            detachedAudioTrackParameters = null
+            target.trackSelectionParameters = saved.videoEnabled
+        }
+    }
+
     internal fun exitAudioMode(target: ExoPlayer) {
         val saved = audioModeTrackParameters?.takeIf { it.player.get() === target } ?: return
         audioModeTrackParameters = null
-        if (target !== player) return
+        if (target !== player) {
+            target.trackSelectionParameters = saved.videoEnabled
+            return
+        }
         if (pageOwnership.isRetained(target) || !AudioNowPlayingSession.active.value) {
             target.trackSelectionParameters = saved.videoEnabled
         } else {

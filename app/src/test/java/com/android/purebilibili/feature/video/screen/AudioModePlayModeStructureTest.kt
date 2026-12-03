@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.video.screen
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import com.android.purebilibili.data.model.response.Page
@@ -70,6 +71,18 @@ class AudioModePlayModeStructureTest {
         assertTrue(source.contains("bvid = info.bvid"))
         assertTrue(source.contains("currentlyLiked = engagementState.isLiked"))
         assertFalse(source.contains("onLikeClick = { engagementViewModel.toggleLike() }"))
+    }
+
+    @Test
+    fun singlePageAudioModePrefersVideoTitleOverPartFileName() {
+        assertEquals(
+            "CS2 比赛集锦",
+            resolveAudioModeTrackTitle(
+                videoTitle = "CS2 比赛集锦",
+                currentCid = 11L,
+                pages = listOf(Page(cid = 11L, page = 1, part = "TG-2026-11-21-151736325"))
+            )
+        )
     }
 
     @Test
