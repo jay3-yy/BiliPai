@@ -30,9 +30,11 @@ import com.android.purebilibili.core.store.home.dynamicCommentPreviewVisiblePref
 import com.android.purebilibili.core.store.home.glassPopupPalettePreferencesKey
 import com.android.purebilibili.core.store.home.liquidGlassReadabilityModePreferencesKey
 import com.android.purebilibili.core.store.navigation.NavigationSettingsStore
+import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
 import com.android.purebilibili.core.store.navigation.bottomBarItemLabelsPreferencesKey
 import com.android.purebilibili.core.store.navigation.miuixPredictiveBackMaxProgressPercentPreferencesKey
 import com.android.purebilibili.core.store.navigation.parseBottomBarItemLabels
+import com.android.purebilibili.core.store.navigation.phoneDockPlacementPreferencesKey
 import com.android.purebilibili.core.store.player.PlayerSettingsStore
 import com.android.purebilibili.core.store.player.defaultAudioQualityPreferenceKey
 import com.android.purebilibili.core.store.player.longPressSpeedPreferenceKey
@@ -2111,9 +2113,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 preferences[KEY_HOME_SEARCH_LIQUID_GLASS_ENABLED]
                     ?: (preferences[KEY_TOP_BAR_LIQUID_GLASS_ENABLED] ?: false),
             isBottomBarLiquidGlassEnabled = preferences[KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED] ?: legacyLiquidGlassEnabled,
-            isBottomBarSearchEnabled = preferences[KEY_BOTTOM_BAR_SEARCH_ENABLED] ?: false,
+            isBottomBarSearchEnabled = preferences[KEY_BOTTOM_BAR_SEARCH_ENABLED] ?: preferences.usesSideDockSearchDefaults(),
             bottomBarSearchInsideDock = preferences[KEY_BOTTOM_BAR_SEARCH_INSIDE_DOCK] ?: false,
-            keepHomeTopSearchWithBottomSearch = preferences[KEY_KEEP_HOME_TOP_SEARCH] ?: false,
+            keepHomeTopSearchWithBottomSearch = preferences[KEY_KEEP_HOME_TOP_SEARCH] ?: preferences.usesSideDockSearchDefaults(),
             linkedDockMergeOnScrollEnabled = preferences[KEY_LINKED_DOCK_MERGE_ON_SCROLL_ENABLED] ?: true,
             bottomBarScrollCompactEnabled = preferences[KEY_BOTTOM_BAR_SCROLL_COMPACT_ENABLED] ?: true,
             listScopedSearchEnabled = preferences[KEY_LIST_SCOPED_SEARCH_ENABLED] ?: false,
@@ -5520,11 +5522,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         }
     }
 
+    private fun Preferences.usesSideDockSearchDefaults(): Boolean =
+        PhoneDockPlacement.fromValue(this[phoneDockPlacementPreferencesKey]) != PhoneDockPlacement.Horizontal
+
     fun getBottomBarSearchEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_BOTTOM_BAR_SEARCH_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_BOTTOM_BAR_SEARCH_ENABLED] ?: preferences.usesSideDockSearchDefaults() }
 
     fun getKeepHomeTopSearchWithBottomSearch(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { it[KEY_KEEP_HOME_TOP_SEARCH] ?: false }
+        .map { preferences -> preferences[KEY_KEEP_HOME_TOP_SEARCH] ?: preferences.usesSideDockSearchDefaults() }
 
     suspend fun setKeepHomeTopSearchWithBottomSearch(context: Context, value: Boolean) {
         context.settingsDataStore.edit { it[KEY_KEEP_HOME_TOP_SEARCH] = value }

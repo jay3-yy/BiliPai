@@ -2612,8 +2612,8 @@ fun AppNavigation(
         val audioNowPlayingItem = audioPlaylist.getOrNull(audioPlaylistIndex)
         val audioNowPlayingCover = audioNowPlayingItem?.let { rememberAudioNowPlayingCover(it.bvid, it.cover) }
         var linkedDockPhase by rememberSaveable { mutableStateOf(LinkedDockPhase.Expanded) }
-        val hasActiveAudioPlayback = audioNowPlayingActive && audioNowPlayingItem != null &&
-            audioNowPlayingBarEnabled
+        val hasActiveAudioPlayback = audioNowPlayingActive &&
+            audioNowPlayingItem != null && audioNowPlayingBarEnabled
         val linkedSearchMergeEnabled = bottomBarHomeSettings.isBottomBarSearchEnabled &&
             bottomBarHomeSettings.linkedDockMergeOnScrollEnabled
         LaunchedEffect(hasActiveAudioPlayback, linkedSearchMergeEnabled) {
@@ -2680,6 +2680,8 @@ fun AppNavigation(
                         bottomBarVisibilityState.currentState ||
                         bottomBarVisibilityState.targetState
                 )
+        val centerAudioBelowSideDock = bottomBarCanMount && verticalDockSpace != null
+        val dockHostsAudioBar = bottomBarCanMount && !centerAudioBelowSideDock
         val bottomBarReservesSpace = bottomBarCanMount &&
             !driveBottomBarByProgress &&
             (bottomBarVisibilityState.currentState || bottomBarVisibilityState.targetState)
@@ -3192,8 +3194,13 @@ fun AppNavigation(
             companionVideoDetailVisible ||
                 isAudioNowPlayingPlayerDestination(currentRoute) || isReturningSameAudioVideo
             )
-        val hasOwnBottomBarDestination = !sharedNowPlayingTransitionVisible &&
-            com.android.purebilibili.feature.audio.screen.hasAudioNowPlayingConflictingBottomBarDestination(currentRoute)
+        val isHomeSearchWithSideDock = verticalDockSpace != null &&
+            currentBottomNavItem == BottomNavItem.HOME &&
+            (currentNavigation3Key is BiliPaiNavKey.Search || currentNavigation3Key == BiliPaiNavKey.LiveSearch)
+        val hasOwnBottomBarDestination = !sharedNowPlayingTransitionVisible && (
+            isHomeSearchWithSideDock ||
+                com.android.purebilibili.feature.audio.screen.hasAudioNowPlayingConflictingBottomBarDestination(currentRoute)
+            )
         val showAudioNowPlayingIndependent = resolveAudioNowPlayingVisible(
             sessionActive = audioNowPlayingActive,
             isOnAudioModeScreen = !sharedNowPlayingTransitionVisible &&
@@ -3233,7 +3240,7 @@ fun AppNavigation(
             isVideoDetailDestination = isVideoDetailDestination,
             exposure = videoCardChromeExposure,
             hasBottomBarConsumer = hasBottomBarBackdropConsumer,
-            hasAudioBarConsumer = !bottomBarCanMount && showAudioNowPlayingIndependent,
+            hasAudioBarConsumer = !dockHostsAudioBar && showAudioNowPlayingIndependent,
             hasFloatingConsumer = floatingBackdropDemand.isRequired,
         )
         // 只有玻璃卡片转场复用导航视口的合成纹理；关闭玻璃后的 MD3、Miuix
@@ -6924,6 +6931,9 @@ fun AppNavigation(
                 }
 
             val bottomBarAlignment = Modifier.align(Alignment.BottomCenter)
+            val sideDockSearchAnchor = remember(phoneDockPlacement) {
+                mutableStateOf<com.android.purebilibili.feature.home.components.SideDockSearchAnchor?>(null)
+            }
             // 独立小横条可停留在任意二级页，owner 绑定触发时的实际宿主页并在转场期间锁定，
             // 避免硬编码 MainHost 导致非首页二级页过不了共享容器边界校验而丢失动画。
             val nowPlayingContainerOwner = activeSharedNowPlayingOrigin?.owner
@@ -6931,6 +6941,8 @@ fun AppNavigation(
             CompositionLocalProvider(
                 LocalNavigationSharedContainerSources provides navigationSharedSources,
                 LocalSettingsContainerOwner provides nowPlayingContainerOwner,
+                com.android.purebilibili.feature.home.components.LocalSideDockSearchAnchor provides
+                    sideDockSearchAnchor.takeIf { centerAudioBelowSideDock && hasActiveAudioPlayback },
             ) {
             if (bottomBarCanMount) {
                 AppNavigationBottomBarDock(
@@ -6948,7 +6960,8 @@ fun AppNavigation(
                     isReturningFromDetail = navigation3ReturnSession.isReturningFromDetail,
                     navMotionSpec = navMotionSpec,
                     finalBottomBarVisible = finalBottomBarVisible,
-                    showAudioNowPlayingInDock = showAudioNowPlayingInDock,
+                    showAudioNowPlayingInDock = dockHostsAudioBar && showAudioNowPlayingInDock,
+                    hasIndependentSideDockPlayback = centerAudioBelowSideDock && hasActiveAudioPlayback,
                     audioNowPlayingItem = audioNowPlayingItem,
                     audioNowPlayingCover = audioNowPlayingCover,
                     miniPlayerManager = miniPlayerManager,
@@ -7001,7 +7014,8 @@ fun AppNavigation(
                     },
                     onPushTarget = { pushNavigation3Target(it) },
                 )
-            } else if (audioNowPlayingItem != null && audioNowPlayingCover != null) {
+            }
+            if (!dockHostsAudioBar && audioNowPlayingItem != null && audioNowPlayingCover != null) {
                 AppNavigationIndependentAudioNowPlayingHost(
                     context = context,
                     bottomBarAlignment = bottomBarAlignment,
@@ -7016,6 +7030,11 @@ fun AppNavigation(
                     navigationContentWidthPx = navigationContentWidthPx,
                     isSidebarAtEnd = isRightSidebar,
                     isTabletLayout = isTabletLayout,
+                    sideDockPlacement = verticalDockSpace?.placement.takeIf { centerAudioBelowSideDock },
+                    compactSideDockPlayback = centerAudioBelowSideDock &&
+                        bottomBarHomeSettings.linkedDockMergeOnScrollEnabled &&
+                        linkedDockPhase == LinkedDockPhase.Playback,
+                    onExpandSideDockPlayback = { linkedDockPhase = LinkedDockPhase.Expanded },
                     nowPlayingGlassEnabled = effectiveHomeSettings.nowPlayingGlassEnabled,
                     bottomBarBackdrop = bottomBarBackdrop,
                     floatingBackdropDemand = floatingBackdropDemand,
@@ -7048,7 +7067,7 @@ fun AppNavigation(
             )
 
             val bulletinBottomInset = if (
-                !bottomBarCanMount &&
+                !dockHostsAudioBar &&
                 audioNowPlayingItem != null &&
                 audioNowPlayingCover != null &&
                 showAudioNowPlayingIndependent

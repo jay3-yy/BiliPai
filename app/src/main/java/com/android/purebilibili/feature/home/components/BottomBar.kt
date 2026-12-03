@@ -2234,6 +2234,7 @@ fun FrostedBottomBar(
     phoneDockPlacement: com.android.purebilibili.core.store.navigation.PhoneDockPlacement =
         com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Horizontal,
     dockInteractive: Boolean = true,
+    hasIndependentSideDockPlayback: Boolean = false,
 ) {
     val foldPosture = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current.posture
     val forceBottomNavigation = foldPosture == com.android.purebilibili.core.util.AppFoldPosture.Tabletop
@@ -2297,6 +2298,7 @@ fun FrostedBottomBar(
                     interactive = dockInteractive,
                     isTopLevelDestination = isTopLevelDestination,
                     nowPlayingContent = nowPlayingContent,
+                    hasIndependentPlayback = hasIndependentSideDockPlayback,
                     animateNowPlayingPresence = animateNowPlayingPresence,
                     collapseLinkedDock = collapseLinkedDock,
                     linkedDockPhase = linkedDockPhase,

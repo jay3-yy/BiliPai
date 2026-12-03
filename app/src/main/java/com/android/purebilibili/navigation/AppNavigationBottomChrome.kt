@@ -3,22 +3,32 @@ package com.android.purebilibili.navigation
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,8 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.AccountSessionSnapshot
@@ -35,9 +49,12 @@ import com.android.purebilibili.core.store.AccountSessionStore
 import com.android.purebilibili.core.store.HomeSettings
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.navigation.PhoneDockPlacement
+import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.core.ui.blur.FloatingChromeBackdropDemand
+import com.android.purebilibili.core.ui.motion.AppMotionTokens
 import com.android.purebilibili.core.ui.transition.NowPlayingBarHandoffState
 import com.android.purebilibili.core.ui.transition.resolveVideoCardTransitionChromeReveal
 import com.android.purebilibili.core.ui.transition.videoCardTransitionChromeReveal
@@ -58,6 +75,11 @@ import com.android.purebilibili.feature.home.components.FrostedBottomBar
 import com.android.purebilibili.feature.home.components.LinkedDockNowPlayingSlot
 import com.android.purebilibili.feature.home.components.LinkedDockPhase
 import com.android.purebilibili.feature.home.components.LiquidGlassRenderConfig
+import com.android.purebilibili.feature.home.components.LocalSideDockSearchAnchor
+import com.android.purebilibili.feature.home.components.SideDockPlaybackBottomSpacing
+import com.android.purebilibili.feature.home.components.VerticalPhoneDockCompactSize
+import com.android.purebilibili.feature.home.components.VerticalPhoneDockEdgePadding
+import com.android.purebilibili.feature.home.components.verticalPhoneDockProtectedEdges
 import com.android.purebilibili.feature.profile.AccountSwitchDialog
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.player.PlaylistItem
@@ -176,6 +198,7 @@ internal fun AppNavigationBottomBarDock(
     navMotionSpec: AppNavigationMotionSpec,
     finalBottomBarVisible: Boolean,
     showAudioNowPlayingInDock: Boolean,
+    hasIndependentSideDockPlayback: Boolean,
     audioNowPlayingItem: PlaylistItem?,
     audioNowPlayingCover: AudioNowPlayingCover?,
     miniPlayerManager: MiniPlayerManager?,
@@ -404,6 +427,7 @@ internal fun AppNavigationBottomBarDock(
                                 hazeState = if (isBottomBarBlurEnabled) mainHazeState else null,
                                 isFloating = true,
                                 phoneDockPlacement = phoneDockPlacement,
+                                hasIndependentSideDockPlayback = hasIndependentSideDockPlayback,
                                 dockInteractive = finalBottomBarVisible && !driveBottomBarByProgress,
                                 labelMode = bottomBarLabelMode,
                                 visibleItems = visibleBottomBarItems,
@@ -498,6 +522,9 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
     navigationContentWidthPx: Int,
     isSidebarAtEnd: Boolean,
     isTabletLayout: Boolean,
+    sideDockPlacement: PhoneDockPlacement?,
+    compactSideDockPlayback: Boolean,
+    onExpandSideDockPlayback: () -> Unit,
     nowPlayingGlassEnabled: Boolean,
     bottomBarBackdrop: Backdrop?,
     floatingBackdropDemand: FloatingChromeBackdropDemand,
@@ -535,6 +562,28 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
         }
     }
     val inboxChatBottomBarVisible = currentNavigation3Key == BiliPaiNavKey.Inbox && inboxConversationVisible
+    val centerBelowSideDock = sideDockPlacement != null
+    val compactTarget = if (compactSideDockPlayback) 1f else 0f
+    val animateCompact = centerBelowSideDock && showAudioNowPlayingIndependent &&
+        LocalVisualWorkAllowed.current && LocalComponentMotionEnabled.current &&
+        !LocalSystemReduceMotion.current && !driveBottomBarByProgress && !isReturningSameAudioVideo
+    val compactProgress = animateFloatAsState(
+        targetValue = compactTarget,
+        animationSpec = if (animateCompact) AppMotionTokens.standardSpec() else snap(),
+        label = "side-dock-now-playing-compact",
+    )
+    val compactProgressProvider: () -> Float = remember(compactProgress) {
+        { compactProgress.value.coerceIn(0f, 1f) }
+    }
+    val expandedPlaybackStable by remember(compactProgress, compactSideDockPlayback) {
+        derivedStateOf { !compactSideDockPlayback && compactProgress.value == 0f }
+    }
+    val searchAnchor = LocalSideDockSearchAnchor.current
+    var playbackHostRootX by remember { mutableFloatStateOf(0f) }
+    val fallbackDiameterPx = with(LocalDensity.current) { VerticalPhoneDockCompactSize.roundToPx() }
+    val compactDiameterPx: () -> Int = remember(searchAnchor, fallbackDiameterPx) {
+        { searchAnchor?.value?.diameterPx ?: fallbackDiameterPx }
+    }
     AudioNowPlayingBarPresenceHost(
         visible = showAudioNowPlayingIndependent &&
             !inboxChatBottomBarVisible &&
@@ -543,28 +592,40 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
         modifier = Modifier
             .then(bottomBarAlignment)
             .zIndex(2f)
-            .layout { measurable, constraints ->
-                val windowWidth = constraints.maxWidth
-                val contentWidth = navigationContentWidthPx
-                    .takeIf { it > 0 }
-                    ?.coerceAtMost(windowWidth) ?: windowWidth
-                // 大屏独立横条沿用悬浮底栏 600dp 上限，手机保留原有宽度。
-                val barWidth = if (isTabletLayout) {
-                    contentWidth.coerceAtMost(600.dp.roundToPx())
+            .then(
+                if (centerBelowSideDock) {
+                    Modifier
+                        .windowInsetsPadding(
+                            verticalPhoneDockProtectedEdges().only(WindowInsetsSides.Horizontal)
+                                .union(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom)),
+                        )
+                        .fillMaxWidth()
+                        .onPlaced { playbackHostRootX = it.positionInRoot().x }
                 } else {
-                    contentWidth
-                }
-                val placeable = measurable.measure(
-                    constraints.copy(minWidth = barWidth, maxWidth = barWidth)
-                )
-                val contentStart = if (isSidebarAtEnd) 0 else windowWidth - contentWidth
-                layout(windowWidth, placeable.height) {
-                    placeable.placeRelative(
-                        contentStart + (contentWidth - barWidth) / 2,
-                        0,
-                    )
-                }
-            },
+                    Modifier.layout { measurable, constraints ->
+                        val windowWidth = constraints.maxWidth
+                        val contentWidth = navigationContentWidthPx
+                            .takeIf { it > 0 }
+                            ?.coerceAtMost(windowWidth) ?: windowWidth
+                        // 大屏独立横条沿用悬浮底栏 600dp 上限，手机保留原有宽度。
+                        val barWidth = if (isTabletLayout) {
+                            contentWidth.coerceAtMost(600.dp.roundToPx())
+                        } else {
+                            contentWidth
+                        }
+                        val placeable = measurable.measure(
+                            constraints.copy(minWidth = barWidth, maxWidth = barWidth)
+                        )
+                        val contentStart = if (isSidebarAtEnd) 0 else windowWidth - contentWidth
+                        layout(windowWidth, placeable.height) {
+                            placeable.placeRelative(
+                                contentStart + (contentWidth - barWidth) / 2,
+                                0,
+                            )
+                        }
+                    }
+                },
+            ),
     ) {
         if (immersiveBarEnabled && immersiveBarHidden) {
             // 沉浸态把柄：低调的居中小胶囊，点击唤回标题横条。
@@ -605,7 +666,7 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                     isPlaying = playbackManager.isPlaying,
                     playbackSpeed = playbackManager.player?.playbackParameters?.speed ?: 1f,
                 ),
-                isLayoutStable = !transition.isRunning &&
+                isLayoutStable = expandedPlaybackStable && !transition.isRunning &&
                     transition.currentState == transition.targetState && !driveBottomBarByProgress,
                 pauseArtworkRotation = pauseNowPlayingArtworkRotation,
                 showDeleteButton = showDeleteButton,
@@ -660,8 +721,42 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                 miuixBackdrop = bottomBarBackdrop,
                 liquidGlassTuning = liquidGlassRenderConfig.tuning,
                 liftAboveBottomBar = false,
-                consumeNavigationBarsPadding = true,
-                bottomSpacing = 16.dp,
+                consumeNavigationBarsPadding = !centerBelowSideDock,
+                bottomSpacing = if (centerBelowSideDock) SideDockPlaybackBottomSpacing else 16.dp,
+                compactDiameterPx = compactDiameterPx.takeIf { centerBelowSideDock },
+                onCompactClick = onExpandSideDockPlayback.takeIf { compactSideDockPlayback },
+                compactClickActionLabel = "展开视频小横条",
+                dockMergeProgress = compactProgressProvider,
+                iconOnlyProgress = compactProgressProvider,
+                modifier = if (centerBelowSideDock) {
+                    Modifier.layout { measurable, constraints ->
+                        val compactSize = compactDiameterPx().toDp()
+                        val fullWidth = constraints.maxWidth.toDp()
+                        val progress = compactProgressProvider()
+                        val expandedWidthLimit = if (isTabletLayout) 600.dp else 420.dp
+                        val barWidth = lerp(
+                            fullWidth.coerceAtMost(expandedWidthLimit),
+                            compactSize.coerceAtMost(fullWidth),
+                            progress,
+                        ).roundToPx()
+                        val bar = measurable.measure(constraints.copy(minWidth = barWidth, maxWidth = barWidth))
+                        val compactCenterFromEdge = VerticalPhoneDockEdgePadding + VerticalPhoneDockCompactSize / 2
+                        val compactCenter = if (sideDockPlacement == PhoneDockPlacement.Left) {
+                            compactCenterFromEdge
+                        } else {
+                            fullWidth - compactCenterFromEdge
+                        }
+                        val searchCenter = searchAnchor?.value?.let {
+                            (it.centerXInRootPx - playbackHostRootX).toDp()
+                        } ?: compactCenter
+                        val center = lerp(fullWidth / 2, searchCenter, progress)
+                        val left = (center.roundToPx() - barWidth / 2)
+                            .coerceIn(0, constraints.maxWidth - barWidth)
+                        layout(constraints.maxWidth, bar.height) {
+                            bar.place(left, 0)
+                        }
+                    }
+                } else Modifier,
             )
         }
     }

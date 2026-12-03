@@ -114,6 +114,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.ImageBitmap
@@ -209,7 +210,9 @@ internal fun AudioNowPlayingBar(
     dockHosted: Boolean = false,
     dockMergeProgress: () -> Float = { 0f },
     iconOnlyProgress: () -> Float = { 0f },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactClickActionLabel: String = "收起搜索并展开视频小横条",
+    compactDiameterPx: (() -> Int)? = null,
 ) {
     com.android.purebilibili.core.ui.components.ProvideAppElasticFeedback {
         val configuration = LocalConfiguration.current
@@ -491,14 +494,13 @@ internal fun AudioNowPlayingBar(
                 translationX += swipeOffset.floatValue
             }
         }
+        val horizontalPadding = if (dockHosted) 0.dp else chrome.horizontalPaddingDp.dp
         Box(
             modifier = modifier
                 .then(artworkGate.modifier)
                 .fillMaxWidth()
                 .then(if (consumeNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
                 .padding(
-                    start = if (dockHosted) 0.dp else chrome.horizontalPaddingDp.dp,
-                    end = if (dockHosted) 0.dp else chrome.horizontalPaddingDp.dp,
                     bottom = when {
                         dockHosted -> 0.dp
                         liftAboveBottomBar -> 72.dp
@@ -507,6 +509,16 @@ internal fun AudioNowPlayingBar(
                         !glassActive && chrome.uiStyle == com.android.purebilibili.core.theme.AppUiStyle.MATERIAL3 -> 16.dp
                         else -> 8.dp
                     }
+                )
+                .then(
+                    if (compactDiameterPx == null) Modifier.padding(horizontal = horizontalPadding)
+                    else Modifier.layout { measurable, constraints ->
+                        val padding = (horizontalPadding * (1f - iconOnlyProgress().coerceIn(0f, 1f))).roundToPx()
+                        val bar = measurable.measure(constraints.offset(horizontal = -padding * 2))
+                        layout(bar.width + padding * 2, bar.height) {
+                            bar.placeRelative(padding, 0)
+                        }
+                    },
                 )
                 .videoCardSourceAnchor(
                     bvid = state.bvid,
@@ -558,7 +570,7 @@ internal fun AudioNowPlayingBar(
                         true
                     })
                     contentDescription = if (onCompactClick != null) {
-                        "当前视频：${state.title}，收起搜索并展开视频小横条"
+                        "当前视频：${state.title}，$compactClickActionLabel"
                     } else {
                         "当前视频：${state.title}，打开$expandDestinationLabel"
                     }
@@ -609,6 +621,7 @@ internal fun AudioNowPlayingBar(
                         modifier = Modifier.clip(shape),
                         mergeProgress = dockMergeProgress,
                         searchProgress = iconOnlyProgress,
+                        compactDiameterPx = compactDiameterPx,
                         showDeleteButton = showDeleteButton,
                         cover = {
                             AudioNowPlayingCoverImage(
@@ -819,6 +832,7 @@ private fun AudioNowPlayingBarContentRow(
     modifier: Modifier = Modifier,
     mergeProgress: () -> Float,
     searchProgress: () -> Float,
+    compactDiameterPx: (() -> Int)?,
     showDeleteButton: Boolean,
     cover: @Composable () -> Unit,
     title: @Composable () -> Unit,
@@ -844,7 +858,10 @@ private fun AudioNowPlayingBarContentRow(
             searchProgress = search,
             density = density,
         )
-        val rowHeight = constraints.constrainHeight(metrics.controlHeightPx)
+        val rowHeight = constraints.constrainHeight(
+            if (compactDiameterPx == null) metrics.controlHeightPx
+            else androidx.compose.ui.util.lerp(metrics.controlHeightPx, compactDiameterPx(), search.coerceIn(0f, 1f)),
+        )
         val coverPlaceable = measurables[0].measure(
             Constraints.fixed(metrics.coverPx, metrics.coverPx)
         )
