@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -149,6 +150,7 @@ import com.android.purebilibili.core.ui.OfficialVerifyBadgeSpec
 import com.android.purebilibili.core.ui.OfficialVerifyBadgeTone
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.rememberAppLikeFilledIcon
+import com.android.purebilibili.core.ui.rememberAppLikeIcon
 import com.android.purebilibili.core.ui.UserAvatarCornerMarkBadge
 import com.android.purebilibili.core.ui.resolveOfficialVerifyBadge
 import com.android.purebilibili.core.ui.resolveUserAvatarCornerMark
@@ -454,6 +456,33 @@ internal fun resolveReplyDisplayLikeCount(
         !isLiked && initialAction == 1 -> baseLikeCount - 1
         else -> baseLikeCount
     }
+}
+
+/**
+ * 评论点赞数槽位。
+ *
+ * [shownText] 为当前显示的数字（0 赞时为 null，不显示数字）；
+ * [reservedTexts] 为点赞前、点赞后两种状态下会出现的非空数字，槽位宽度取其中最宽者，
+ * 因此点赞/取消点赞（包括 0↔1、9↔10、999↔1000 等进位）不会改变操作栏宽度。
+ */
+internal data class ReplyLikeCountSlot(
+    val shownText: String?,
+    val reservedTexts: List<String>,
+)
+
+internal fun resolveReplyLikeCountSlot(
+    displayLikeCount: Int,
+    isLiked: Boolean,
+): ReplyLikeCountSlot {
+    val display = displayLikeCount.coerceAtLeast(0)
+    val unliked = if (isLiked) (display - 1).coerceAtLeast(0) else display
+    val liked = unliked + 1
+    fun format(count: Int): String? =
+        count.takeIf { it > 0 }?.let { FormatUtils.formatStat(it.toLong()) }
+    return ReplyLikeCountSlot(
+        shownText = format(display),
+        reservedTexts = listOfNotNull(format(unliked), format(liked)).distinct(),
+    )
 }
 
 internal fun resolveReplyLocationText(location: String?): String? {
@@ -2193,9 +2222,16 @@ fun ReplyItemView(
                         Spacer(modifier = Modifier.width(8.dp))
                     }
 
+                    val likeIcon = rememberAppLikeIcon()
                     val likeFilledIcon = rememberAppLikeFilledIcon()
+                    val likeTint = if (effectiveIsLiked) appearance.accentColor else appearance.actionTint
+                    val likeCountSlot = remember(displayLikeCount, effectiveIsLiked) {
+                        resolveReplyLikeCountSlot(displayLikeCount, effectiveIsLiked)
+                    }
 
-                    // Like
+                    // Like：与视频简介页一致，未点赞空心、已点赞实心。
+                    // 数字槽位始终占位（0 赞时为不可见占位），并按点赞前后两种数字中较宽者占宽：
+                    // 点赞或取消点赞（含 0↔1）时操作栏的高度和宽度都不变，评论分割线不会跳动。
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -2204,18 +2240,33 @@ fun ReplyItemView(
                             .padding(4.dp)
                     ) {
                         AppIcon(
-                            imageVector = likeFilledIcon,
+                            imageVector = if (effectiveIsLiked) likeFilledIcon else likeIcon,
                             contentDescription = "Like",
-                            tint = if (effectiveIsLiked) appearance.accentColor else appearance.actionTint,
+                            tint = likeTint,
                             modifier = Modifier.size(16.dp)
                         )
-                        if (displayLikeCount > 0) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            AppText(
-                                text = FormatUtils.formatStat(displayLikeCount.toLong()),
-                                fontSize = VideoCommentTypographyTokens.actionCount,
-                                color = if (effectiveIsLiked) appearance.accentColor else appearance.actionTint
-                            )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            likeCountSlot.reservedTexts.forEach { slotText ->
+                                key(slotText) {
+                                    val shown = slotText == likeCountSlot.shownText
+                                    AppText(
+                                        text = slotText,
+                                        fontSize = VideoCommentTypographyTokens.actionCount,
+                                        color = likeTint,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        tapToCopyEnabled = shown,
+                                        modifier = if (shown) {
+                                            Modifier
+                                        } else {
+                                            Modifier
+                                                .alpha(0f)
+                                                .clearAndSetSemantics {}
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -2226,7 +2277,7 @@ fun ReplyItemView(
                             enabled = effectiveOnHateClick != null
                         ) {
                             AppIcon(
-                                imageVector = Icons.Filled.ThumbDown,
+                                imageVector = if (effectiveIsHated) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
                                 contentDescription = if (effectiveIsHated) "取消点踩" else "点踩评论",
                                 tint = if (effectiveIsHated) AppContentColors.error() else appearance.actionTint,
                                 modifier = Modifier.size(16.dp)
