@@ -195,6 +195,11 @@ private fun BgmDetailContent(
     val listState = rememberLazyListState()
     val detail = state.detail
     val canComment = detail?.musicComment?.oid?.let { it > 0 } == true && detail?.flowAttr?.noComment != true
+    val nowPlayingAvoidance = if (rememberNowPlayingBarOverlayVisible()) {
+        NowPlayingBarOverlayAvoidancePadding
+    } else {
+        0.dp
+    }
     AppScaffold(
         modifier = modifier,
         topBar = { AppTopBar(
@@ -203,27 +208,31 @@ private fun BgmDetailContent(
             actions = { AppTextButton(onClick = onRetry, enabled = !state.loading && !state.updatingWish) { AppText("刷新") } },
         ) },
         bottomBar = {
-            if (detail != null && !showVideos) AppSurface {
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    if (detail.flowAttr?.noShare != true) AppTextButton(onClick = onShare, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { AppText("分享") }
-                    AppTextButton(onClick = onWish, enabled = !state.updatingWish && !state.loading, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        AppText("${if (detail.wishListen) "已点赞" else "点赞"} ${FormatUtils.formatStat(detail.wishCount.toLong())}",
-                            color = if (detail.wishListen) AppContentColors.accent() else AppContentColors.primaryText())
+            if (detail != null && !showVideos) {
+                AppSurface {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            if (detail.flowAttr?.noShare != true) AppTextButton(onClick = onShare, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { AppText("分享") }
+                            AppTextButton(onClick = onWish, enabled = !state.updatingWish && !state.loading, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                                AppText("${if (detail.wishListen) "已点赞" else "点赞"} ${FormatUtils.formatStat(detail.wishCount.toLong())}",
+                                    color = if (detail.wishListen) AppContentColors.accent() else AppContentColors.primaryText())
+                            }
+                        }
+                        Spacer(Modifier.height(nowPlayingAvoidance))
                     }
                 }
+            } else if (nowPlayingAvoidance > 0.dp) {
+                Spacer(Modifier.fillMaxWidth().navigationBarsPadding().height(nowPlayingAvoidance))
             }
         },
         floatingActionButton = {
             if (canComment && !showVideos && !state.loading) {
-                // 听视频小横条悬浮时上浮避让（与首页/动态页 76dp 预留一致），避免挡住入口
-                val nowPlayingBarOverlayVisible by com.android.purebilibili.feature.audio.player
-                    .AudioNowPlayingSession.barOverlayVisible
-                    .collectAsStateWithLifecycle()
                 AppButton(
                     onClick = onCompose,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .padding(bottom = if (nowPlayingBarOverlayVisible) 76.dp else 0.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) { AppText("写评论") }
             }
         },

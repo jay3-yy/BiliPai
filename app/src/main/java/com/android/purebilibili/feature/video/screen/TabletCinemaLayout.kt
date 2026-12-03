@@ -131,6 +131,7 @@ import com.android.purebilibili.feature.video.ui.components.CommentSortHeader
 import com.android.purebilibili.feature.video.ui.components.CommentSearchSheet
 import com.android.purebilibili.feature.video.ui.components.BottomInputBar
 import com.android.purebilibili.feature.video.ui.components.rememberVideoCommentBarGlassEnabled
+import com.android.purebilibili.feature.video.ui.components.commentReplyButtonBottomInset
 import com.android.purebilibili.feature.video.ui.components.resolveBottomInputBarContentBottomPadding
 import com.android.purebilibili.feature.video.ui.components.CollectionRow
 import com.android.purebilibili.feature.video.ui.components.CollectionSheet
@@ -1473,6 +1474,8 @@ private fun CinemaCommentsPane(
             showBar = true,
             floatingLiquidGlass = commentBarGlassEnabled,
             showActionButtonsFallback = false,
+            replyButtonBottomInset = commentReplyButtonBottomInset(),
+            compactCommentButton = true,
         )
         val commentChromeBackdropSource = if (commentGlassEnabled || commentBarGlassEnabled) {
             com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
@@ -1653,6 +1656,7 @@ private fun CinemaCommentsPane(
                     listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
                 },
                 showActionButtons = false,
+                compactCommentButton = true,
             )
 
             if (showCommentSearchSheet) {

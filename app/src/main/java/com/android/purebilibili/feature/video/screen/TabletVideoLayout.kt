@@ -954,6 +954,7 @@ internal fun TabletVideoInfoPane(
         showSupportingInfo = showSupportingInfo,
         introSecondaryStream = introSecondaryStream,
         commentStateHandle = commentStateHandle,
+        commentEmoteMap = success.emoteMap,
         onOpenCommentsTab = onOpenCommentsTab,
         onOpenRelatedTab = onOpenRelatedTab,
         onOpenCollectionTab = onOpenCollectionTab,
@@ -1375,16 +1376,13 @@ internal fun TabletSecondaryContent(
                     } else {
                         val commentGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
                         val commentBarGlassEnabled = rememberVideoCommentBarGlassEnabled()
-                        val commentListBottomPadding = if (commentBarGlassEnabled) {
-                            104.dp
-                        } else {
-                            resolveBottomInputBarContentBottomPadding(
-                                showBar = true,
-                                floatingLiquidGlass = false,
-                                showActionButtonsFallback = false,
-                                replyButtonBottomInset = commentReplyButtonBottomInset(),
-                            )
-                        }
+                        val commentListBottomPadding = resolveBottomInputBarContentBottomPadding(
+                            showBar = true,
+                            floatingLiquidGlass = commentBarGlassEnabled,
+                            showActionButtonsFallback = false,
+                            replyButtonBottomInset = commentReplyButtonBottomInset(),
+                            compactCommentButton = true,
+                        )
                         val commentChromeBackdropSource = if (commentGlassEnabled || commentBarGlassEnabled) {
                             // 列表自身透明，父容器的底色需要显式纳入采样。
                             rememberChromeBackdropSource(
@@ -1598,6 +1596,7 @@ internal fun TabletSecondaryContent(
                                 listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
                             },
                             showActionButtons = false,
+                            compactCommentButton = true,
                         )
 
                         VideoShareSheetHost(
@@ -1877,6 +1876,7 @@ private fun ScrollableVideoInfoSection(
     showSupportingInfo: Boolean = false,
     introSecondaryStream: LargeScreenIntroSecondaryStream = LargeScreenIntroSecondaryStream.None,
     commentStateHandle: androidx.compose.runtime.State<CommentUiState>? = null,
+    commentEmoteMap: Map<String, String>,
     onOpenCommentsTab: (() -> Unit)? = null,
     onOpenRelatedTab: (() -> Unit)? = null,
     onOpenCollectionTab: (() -> Unit)? = null,
@@ -2122,9 +2122,10 @@ private fun ScrollableVideoInfoSection(
         when (introSecondaryStream) {
             LargeScreenIntroSecondaryStream.HotComments -> {
                 if (commentStateHandle != null) {
-                    item(key = "tablet_intro_hot_comments_preview") {
+                    item(key = "tablet_intro_hot_comments_preview", contentType = "tablet_intro_hot_comments_preview") {
                         TabletIntroHotCommentsPreview(
                             commentStateHandle = commentStateHandle,
+                            emoteMap = commentEmoteMap,
                             fallbackCommentCount = info.stat.reply,
                             onOpenCommentsTab = onOpenCommentsTab,
                         )
@@ -2521,6 +2522,7 @@ private fun TabletIntroCollectionStrip(
 @Composable
 private fun TabletIntroHotCommentsPreview(
     commentStateHandle: androidx.compose.runtime.State<CommentUiState>,
+    emoteMap: Map<String, String>,
     fallbackCommentCount: Int,
     onOpenCommentsTab: (() -> Unit)?,
 ) {
@@ -2607,12 +2609,12 @@ private fun TabletIntroHotCommentsPreview(
                                 }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
-                            AppText(
-                                text = reply.content.message.trim(),
+                            CommentEmotePreviewText(
+                                content = reply.content,
+                                emoteMap = emoteMap,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                                 maxLines = 3,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         }
                     }

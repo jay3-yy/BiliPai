@@ -118,7 +118,10 @@ import com.android.purebilibili.data.model.response.ReplySailingFan
 import com.android.purebilibili.data.model.response.ReplyUpAction
 import com.android.purebilibili.data.repository.BlockedUpRelationSource
 import com.android.purebilibili.data.repository.BlockedUpRepository
+import com.android.purebilibili.data.repository.COMMENT_EMOTE_INLINE_EM
 import com.android.purebilibili.data.repository.COMMENT_EMOTE_TOKEN_PATTERN
+import com.android.purebilibili.data.repository.CommentEmoteSegment
+import com.android.purebilibili.data.repository.resolveCommentEmoteSegments
 import com.android.purebilibili.data.repository.resolveCommentPictureUrls
 import com.android.purebilibili.data.repository.resolveCommentPictureGridColumns
 import com.android.purebilibili.data.repository.resolveCommentRenderableEmoteKeys
@@ -403,6 +406,85 @@ internal fun collectRenderableEmoteKeys(
     text: String,
     emoteMap: Map<String, String>
 ): Set<String> = resolveCommentRenderableEmoteKeys(text, emoteMap)
+
+@Composable
+private fun rememberReplyEmoteUrls(content: ReplyContent, emoteMap: Map<String, String>): Map<String, String> {
+    val inlineEmotes = content.emote.orEmpty()
+    return remember(inlineEmotes, emoteMap) {
+        if (inlineEmotes.isEmpty()) emoteMap else buildMap(emoteMap.size + inlineEmotes.size) {
+            putAll(emoteMap)
+            inlineEmotes.forEach { (key, value) -> put(key, value.url) }
+        }
+    }
+}
+
+private fun replyEmoteInlineContent(
+    context: android.content.Context,
+    url: String,
+    respectPageVisibility: Boolean = false,
+): InlineTextContent {
+    val request = ImageRequest.Builder(context)
+        .data(url)
+        .size(128, 128)
+        .crossfade(true)
+        .build()
+    return InlineTextContent(
+        Placeholder(
+            width = COMMENT_EMOTE_INLINE_EM.em,
+            height = COMMENT_EMOTE_INLINE_EM.em,
+            placeholderVerticalAlign = PlaceholderVerticalAlign.Center,
+        )
+    ) {
+        if (respectPageVisibility) {
+            com.android.purebilibili.core.ui.components.PageAwareAsyncImage(
+                model = request,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            AsyncImage(model = request, contentDescription = null, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+internal fun CommentEmotePreviewText(
+    content: ReplyContent,
+    emoteMap: Map<String, String>,
+    style: TextStyle,
+    color: Color,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val emoteUrls = rememberReplyEmoteUrls(content, emoteMap)
+    val (text, inlineContent) = remember(content.message, emoteUrls, context) {
+        val emotes = mutableMapOf<String, InlineTextContent>()
+        val text = buildAnnotatedString {
+            resolveCommentEmoteSegments(content.message.trim(), emoteUrls).forEach { segment ->
+                when (segment) {
+                    is CommentEmoteSegment.Text -> append(segment.value)
+                    is CommentEmoteSegment.Emote -> {
+                        appendInlineContent(id = segment.token, alternateText = segment.token)
+                        emotes.getOrPut(segment.token) {
+                            replyEmoteInlineContent(context, segment.url, respectPageVisibility = true)
+                        }
+                    }
+                }
+            }
+        }
+        text to emotes
+    }
+    AppText(
+        text = text,
+        modifier = modifier,
+        inlineContent = inlineContent,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /**
  * 是否挂载 SelectionContainer。
@@ -1465,17 +1547,7 @@ fun ReplyItemView(
     val previewRoot = remember(item, previewReplies) {
         if (item.replies.orEmpty() == previewReplies) item else item.copy(replies = previewReplies)
     }
-    val localEmoteMap = remember(item.content.emote, emoteMap) {
-        val inlineEmotes = item.content.emote.orEmpty()
-        if (inlineEmotes.isEmpty()) {
-            emoteMap
-        } else {
-            buildMap(emoteMap.size + inlineEmotes.size) {
-                putAll(emoteMap)
-                inlineEmotes.forEach { (key, value) -> put(key, value.url) }
-            }
-        }
-    }
+    val localEmoteMap = rememberReplyEmoteUrls(item.content, emoteMap)
     val commentIpLocationEnabled = com.android.purebilibili.core.ui.LocalCommentIpLocationEnabled.current
     val commentSexEnabled = com.android.purebilibili.core.ui.LocalCommentSexEnabled.current
     val displayLocation = remember(location, item.member.sex, commentIpLocationEnabled, commentSexEnabled) {
@@ -2272,17 +2344,7 @@ fun ReplyItemView(
                                         )
                                         return@CommentContentReveal
                                     }
-                                    val subEmoteMap = remember(subReply.content.emote, emoteMap) {
-                                        val inlineEmotes = subReply.content.emote.orEmpty()
-                                        if (inlineEmotes.isEmpty()) {
-                                            emoteMap
-                                        } else {
-                                            buildMap(emoteMap.size + inlineEmotes.size) {
-                                                putAll(emoteMap)
-                                                inlineEmotes.forEach { (key, value) -> put(key, value.url) }
-                                            }
-                                        }
-                                    }
+                                    val subEmoteMap = rememberReplyEmoteUrls(subReply.content, emoteMap)
 
                                     val subReplyOfficialBadge = remember(subReply.member.officialVerify) {
                                         resolveOfficialVerifyBadge(
@@ -2919,24 +2981,7 @@ fun RichCommentText(
     ) {
         buildMap {
             renderableEmoteKeys.forEach { key ->
-                val url = emoteMap[key].orEmpty()
-                val emoteRequest = ImageRequest.Builder(context)
-                    .data(url)
-                    .size(128, 128)
-                    .crossfade(true)
-                    .build()
-                put(
-                    key,
-                    InlineTextContent(
-                        Placeholder(width = 1.4.em, height = 1.4.em, placeholderVerticalAlign = PlaceholderVerticalAlign.Center)
-                    ) {
-                        AsyncImage(
-                            model = emoteRequest,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                )
+                put(key, replyEmoteInlineContent(context, emoteMap[key].orEmpty()))
             }
             content?.urls.orEmpty().forEach { (token, richUrl) ->
                 if (hideSearchKeywords && isReplySearchKeywordUrl(token, richUrl)) return@forEach
