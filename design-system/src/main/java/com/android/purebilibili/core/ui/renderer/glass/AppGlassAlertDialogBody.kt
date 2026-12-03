@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -24,8 +23,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.android.purebilibili.core.theme.AppUiStyle
+import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.ProvideAppTextStyle
 import com.android.purebilibili.core.ui.components.ProvideAppActionContentColor
 import com.android.purebilibili.core.ui.isAppInDarkTheme
 import com.android.purebilibili.core.ui.liquidControlThemeColor
@@ -64,6 +65,7 @@ internal fun AppGlassAlertDialogBody(
                 ProvideAppActionContentColor(primaryText, icon)
             }
         }
+        val isMiuix = LocalAppUiStyle.current == AppUiStyle.MIUIX
         if (title != null) {
             Box(
                 modifier = Modifier
@@ -71,11 +73,13 @@ internal fun AppGlassAlertDialogBody(
                     .padding(bottom = if (text != null) 8.dp else 18.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                ProvideTextStyle(
-                    MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
+                val titleBaseStyle = if (isMiuix) {
+                    MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium)
+                } else {
+                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                }
+                ProvideAppTextStyle(
+                    titleBaseStyle.copy(
                         textAlign = TextAlign.Center,
                         color = primaryText,
                     )
@@ -92,10 +96,8 @@ internal fun AppGlassAlertDialogBody(
                     .padding(bottom = 20.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                ProvideTextStyle(
+                ProvideAppTextStyle(
                     MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
                         textAlign = TextAlign.Center,
                         color = secondaryText,
                     )
@@ -172,9 +174,8 @@ internal fun AppGlassDialogPillAction(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        ProvideTextStyle(
+        ProvideAppTextStyle(
             MaterialTheme.typography.labelLarge.copy(
-                fontSize = 15.sp,
                 fontWeight = if (isConfirm) FontWeight.SemiBold else FontWeight.Medium,
                 color = contentColor,
             )

@@ -1489,10 +1489,10 @@ private fun VerticalDockEntries(
                     translationY = indicator.value * slotHeightPx + edgeTranslation
                 }
                 .size(indicatorWidth, indicatorHeight)
-                .zIndex(2f)
             Box(
                 when {
-                    combinedBackdrop != null -> indicatorLayout.floatingDockIndicatorOptics(
+                    // 透镜在前景显示采样内容，普通选中底色随布局顺序画在图标下方。
+                    combinedBackdrop != null -> indicatorLayout.zIndex(2f).floatingDockIndicatorOptics(
                         backdrop = combinedBackdrop,
                         shape = indicatorShape,
                         width = indicatorWidth,

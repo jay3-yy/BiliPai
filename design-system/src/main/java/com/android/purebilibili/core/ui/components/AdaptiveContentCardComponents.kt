@@ -181,7 +181,7 @@ fun AppTagChip(
     } else {
         Modifier
     }
-    val baseLabelStyle = MaterialTheme.typography.labelLarge
+    val baseLabelStyle = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle()
     val labelStyle = baseLabelStyle.copy(
         fontSize = baseLabelStyle.fontSize * metrics.fontScale,
         lineHeight = if (baseLabelStyle.lineHeight.isSpecified) {

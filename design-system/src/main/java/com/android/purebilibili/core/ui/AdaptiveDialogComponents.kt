@@ -23,7 +23,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.surfaceColorAtElevation
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -386,8 +385,8 @@ private fun MiuixAlertDialogBody(
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                ProvideTextStyle(
-                    value = MaterialTheme.typography.titleMedium.copy(
+                ProvideAppTextStyle(
+                    style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold
                     )
                 ) {
@@ -407,8 +406,8 @@ private fun MiuixAlertDialogBody(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                ProvideTextStyle(
-                    value = MaterialTheme.typography.bodyMedium.copy(
+                ProvideAppTextStyle(
+                    style = MaterialTheme.typography.bodyMedium.copy(
                         color = AppContentColors.secondaryText()
                     )
                 ) {
@@ -500,8 +499,8 @@ private fun NativeMiuixDialogTextSlot(
             .padding(bottom = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalAppTextStyleOverride provides centeredStyle) {
-            ProvideTextStyle(centeredStyle) { ProvideAppActionContentColor(color, content) }
+        ProvideAppTextStyle(centeredStyle) {
+            ProvideAppActionContentColor(color, content)
         }
     }
 }

@@ -1,10 +1,24 @@
 package com.android.purebilibili.core.ui.components
 
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class AppTabIndicatorPolicyTest {
+
+    @Test
+    fun `md3 underline keeps the same gap under labels in different row heights`() = with(Density(2f)) {
+        assertEquals(58f, resolveMd3TabUnderlineTopPx(64f, 44f, 6f))
+        assertEquals(66f, resolveMd3TabUnderlineTopPx(80f, 44f, 6f))
+        assertEquals(74f, resolveMd3TabUnderlineTopPx(96f, 44f, 6f))
+        assertEquals(72f, resolveMd3TabUnderlineTopPx(80f, 56f, 6f))
+    }
+
+    @Test
+    fun `md3 underline fits a compact row when the full label gap cannot fit`() = with(Density(2f)) {
+        assertEquals(58f, resolveMd3TabUnderlineTopPx(64f, 48f, 6f))
+    }
 
     @Test
     fun `equal width tabs use glyph bounds for the settled underline`() {

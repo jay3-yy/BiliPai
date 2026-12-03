@@ -149,6 +149,12 @@ fun <T> AppLiquidAwareTabRow(
     // Material boundary: glass-only spacing, wrapping and typography must never change
     // the disabled MD3/Miuix paths. Keep their original defaults when adding glass tuning.
     val liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
+    val resolvedLabelFontSize = when (role) {
+        AppTabRowRole.PRIMARY, AppTabRowRole.SECONDARY ->
+            com.android.purebilibili.core.ui.appPrimaryTabLabelFontSize(labelFontSize)
+        AppTabRowRole.FILTER ->
+            com.android.purebilibili.core.ui.appTabLabelFontSize(labelFontSize)
+    }
     // Opaque Miuix rails own their measurement and scrolling; glass capture
     // margins must not consume the space reserved for neighbouring actions.
     if (com.android.purebilibili.core.ui.isMiuixNonGlassEnabled()) {
@@ -163,8 +169,7 @@ fun <T> AppLiquidAwareTabRow(
             centerContent = centerContent,
             minTabWidth = resolveAppAdaptiveTabMinWidth(minTabWidth),
             compactMiuixWhenTwoOptions = compactMiuixWhenTwoOptions,
-            labelFontSize = if (labelFontSize.isSpecified) labelFontSize else
-                com.android.purebilibili.core.ui.appTabLabelFontSize(),
+            labelFontSize = resolvedLabelFontSize,
             indicatorPositionProvider = indicatorPositionProvider,
         )
         return
@@ -186,7 +191,7 @@ fun <T> AppLiquidAwareTabRow(
             scrollable = true,
             minTabWidth = resolveAppAdaptiveTabMinWidth(minTabWidth),
             height = height,
-            labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(labelFontSize),
+            labelFontSize = resolvedLabelFontSize,
             forceMaterial3 = true,
             indicatorPresentation = AppTabRowIndicatorPresentation.TONAL_PILL,
             indicatorPositionProvider = indicatorPositionProvider,
@@ -196,7 +201,6 @@ fun <T> AppLiquidAwareTabRow(
     val labels = remember(options) { options.map { it.label } }
     val measurementLabels = remember(options) { options.map { it.measurementLabel ?: it.label } }
     val resolvedMinTabWidth = resolveAppAdaptiveTabMinWidth(minTabWidth)
-    val resolvedLabelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(labelFontSize)
     // Measure once before choosing the material. Glass and native renderers own
     // the same slots, including font scaling and long labels.
     val measuredTabWidth = rememberMeasuredTabMinWidth(

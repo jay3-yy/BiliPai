@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -121,8 +120,8 @@ internal fun AppGlassFilterChip(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 leadingIcon?.invoke()
-                ProvideTextStyle(
-                    MaterialTheme.typography.labelLarge.copy(
+                com.android.purebilibili.core.ui.ProvideAppTextStyle(
+                    com.android.purebilibili.core.ui.appCompactChipBaseTextStyle().copy(
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         color = contentColor,
                     )

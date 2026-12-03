@@ -355,7 +355,7 @@ internal fun UpdateHighlightsHost(
                 )
                 AppText(
                     text = "v$displayVersionName",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     color = secondaryTextColor,
                 )
             }

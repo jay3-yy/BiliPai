@@ -2525,7 +2525,7 @@ internal fun VideoContentTabBar(
                 compactMiuixWhenTwoOptions = false,
                 height = liquidChromeSpec.segmentedControlHeightDp.dp,
                 indicatorHeight = liquidChromeSpec.segmentedControlIndicatorHeightDp.dp,
-                labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
+                labelFontSize = com.android.purebilibili.core.ui.appPrimaryTabLabelFontSize(),
                 dragSelectionEnabled = true,
                 tapPressRefractionEnabled = true,
                 miuixBackdrop = miuixBackdrop,

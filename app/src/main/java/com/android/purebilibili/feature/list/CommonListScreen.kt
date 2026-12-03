@@ -30,6 +30,10 @@ import com.android.purebilibili.feature.home.resolveHomeFeedPinchColumnBounds
 import com.android.purebilibili.core.ui.components.AnimatedVideoListItem
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
+import com.android.purebilibili.core.theme.AppUiStyle
+import com.android.purebilibili.core.theme.LocalAppUiStyle
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.core.ui.appTabLabelFontSize
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.AppAssistChip
 import com.android.purebilibili.core.ui.components.AppButton
@@ -643,7 +647,10 @@ fun CommonListScreen(
             key = "favorite_category:${favoriteSection.name}",
         )
     } else null
-    val favoriteCategoryState = favoriteCategoryViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val favoriteCategoryState = favoriteCategoryViewModel?.uiState?.collectAsStateWithLifecycle()?.value?.let { category ->
+        category.takeIf { it.section == favoriteSection }
+            ?: FavoriteCategoryUiState(section = favoriteSection, isLoading = true)
+    }
     val isFavoriteCategorySelectionMode = favoriteCategoryState?.isSelecting == true
     var isFavoriteBatchMode by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var selectedFavoriteResourceIds by rememberSaveable { androidx.compose.runtime.mutableStateOf(setOf<Long>()) }
@@ -802,10 +809,10 @@ fun CommonListScreen(
     ) {
         {
             when {
-                favoriteViewModel != null && isSearchDestination && !isSubscribedBrowse ->
-                    CommonListScrollState.Grid(primaryGridState)
                 favoriteViewModel != null && favoriteSection != FavoriteSection.VIDEO ->
                     CommonListScrollState.Grid(favoriteCategoryGridState)
+                favoriteViewModel != null && isSearchDestination && !isSubscribedBrowse ->
+                    CommonListScrollState.Grid(primaryGridState)
                 isSubscribedBrowse -> CommonListScrollState.List(subscribedFolderListState)
                 // 视频 Tab 是收藏夹卡片列表；不要再跟已废弃的 HorizontalPager 网格状态。
                 favoriteViewModel != null -> CommonListScrollState.List(favoriteFolderListState)
@@ -1448,7 +1455,6 @@ fun CommonListScreen(
                     )
                 } else if (favoriteCategoryViewModel != null && favoriteCategoryState != null) {
                     FavoriteCategoryRoute(
-                        section = favoriteSection,
                         viewModel = favoriteCategoryViewModel,
                         state = favoriteCategoryState,
                         pageActive = isCurrentPage,
@@ -2451,39 +2457,67 @@ fun CommonListScreen(
                                 AppSegmentOption(value = section, label = section.label)
                             }
                         }
+                        val glassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
+                        val useNativeMd3Tabs = !glassEnabled && LocalAppUiStyle.current == AppUiStyle.MATERIAL3
+                        val sectionTabHeight = if (useNativeMd3Tabs) {
+                            historyFilterChrome.heightDp.dp
+                        } else {
+                            (historyFilterChrome.heightDp * 0.8f).dp
+                        }
+                        val sectionLabelFontSize = appTabLabelFontSize()
                         AnimatedVisibility(
-                            visible = commonListTabsVisible,
+                            visible = commonListHeaderCollapseMode == CommonListHeaderCollapseMode.ALWAYS_VISIBLE ||
+                                commonListTabsVisible,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),
                         ) {
-                            AppLiquidAwareTabRow(
-                                // Glass indicator fills the measured slot; native geometry keeps its defaults.
-                                liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
-                                role = com.android.purebilibili.core.ui.components.AppTabRowRole.SECONDARY,
-                                options = favoriteSectionOptions,
-                                selectedValue = favoriteSection,
-                                onSelectionChange = { section ->
-                                    if (favoriteSection != section) {
-                                        favoriteCategoryViewModel?.clearSelection()
-                                        genericFavoriteCategoryGridState.requestScrollToItem(0)
-                                        favoriteSection = section
-                                        favoriteBrowseSection = FavoriteBrowseSection.OWNED
-                                        searchQuery = ""
-                                        isFavoriteBatchMode = false
-                                        selectedFavoriteResourceIds = emptySet()
-                                    }
-                                },
-                                scrollable = FavoriteSection.entries.size > 4,
-                                height = (historyFilterChrome.heightDp * 0.8f).dp,
-                                indicatorHeight = (historyFilterChrome.heightDp * 0.8f - 6f).dp,
-                                labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
-                                dragSelectionEnabled = historyFilterChrome.dragSelectionEnabled,
-                                tapPressRefractionEnabled = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = AppSpacingTokens.Medium),
-                                miuixBackdrop = visibleHeaderBackdrop,
-                            )
+                            Column {
+                                AppLiquidAwareTabRow(
+                                    liquidGlassAdaptIndicatorToLabel = !glassEnabled,
+                                    role = com.android.purebilibili.core.ui.components.AppTabRowRole.SECONDARY,
+                                    options = favoriteSectionOptions,
+                                    selectedValue = favoriteSection,
+                                    onSelectionChange = { section ->
+                                        if (favoriteSection != section) {
+                                            favoriteCategoryViewModel?.clearSelection()
+                                            genericFavoriteCategoryGridState.requestScrollToItem(0)
+                                            favoriteSection = section
+                                            favoriteBrowseSection = FavoriteBrowseSection.OWNED
+                                            searchQuery = ""
+                                            isFavoriteBatchMode = false
+                                            selectedFavoriteResourceIds = emptySet()
+                                        }
+                                    },
+                                    scrollable = FavoriteSection.entries.size > 4,
+                                    height = sectionTabHeight,
+                                    indicatorHeight = sectionTabHeight - 6.dp,
+                                    labelFontSize = sectionLabelFontSize,
+                                    dragSelectionEnabled = historyFilterChrome.dragSelectionEnabled,
+                                    tapPressRefractionEnabled = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = AppSpacingTokens.Medium),
+                                    miuixBackdrop = visibleHeaderBackdrop,
+                                )
+                                if (favoriteCategoryViewModel != null && favoriteCategoryState != null) {
+                                    FavoriteCategoryHeaderFilters(
+                                        state = favoriteCategoryState,
+                                        onPgcStatusSelected = { status ->
+                                            if (status != favoriteCategoryState.pgcStatus) {
+                                                favoriteCategoryViewModel.selectPgcStatus(status)
+                                            } else if (favoriteCategoryState.items.isNotEmpty()) {
+                                                coroutineScope.launch { favoriteCategoryGridState.animateScrollToTop() }
+                                            }
+                                        },
+                                        onPublishedNotesSelected = favoriteCategoryViewModel::selectPublishedNotes,
+                                        modifier = Modifier.padding(top = AppSpacingTokens.Small),
+                                        height = if (useNativeMd3Tabs) sectionTabHeight else
+                                            AppChromeSizeTokens.BottomBarMatchedSegmentedControlHeightDp.dp,
+                                        labelFontSize = if (useNativeMd3Tabs) sectionLabelFontSize else
+                                            androidx.compose.ui.unit.TextUnit.Unspecified,
+                                    )
+                                }
+                            }
                         }
                         Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
                     }

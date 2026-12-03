@@ -31,11 +31,13 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppSpacingTokens
+import com.android.purebilibili.core.ui.ProvideAppTextStyle
 import com.android.purebilibili.core.ui.components.AppMiuixActionTone
 import com.android.purebilibili.core.ui.components.appDesktopInteractionVisuals
 import com.android.purebilibili.core.ui.components.resolveMiuixChipActionTone
@@ -105,7 +107,9 @@ internal fun AppMiuixButton(
                         enabled = enabled,
                     ),
             ) {
-                content()
+                ProvideAppTextStyle(MiuixTheme.textStyles.button) {
+                    content()
+                }
             }
         },
     )
@@ -151,14 +155,18 @@ internal fun AppMiuixChip(
         CompositionLocalProvider(
             androidx.compose.material3.LocalContentColor provides MiuixLocalContentColor.current,
         ) {
-            if (leadingIcon != null) {
-                leadingIcon()
-                Spacer(modifier = Modifier.width(metrics.iconGapDp.dp))
-            }
-            label()
-            if (trailingIcon != null) {
-                Spacer(modifier = Modifier.width(metrics.iconGapDp.dp))
-                trailingIcon()
+            ProvideAppTextStyle(
+                MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+            ) {
+                if (leadingIcon != null) {
+                    leadingIcon()
+                    Spacer(modifier = Modifier.width(metrics.iconGapDp.dp))
+                }
+                label()
+                if (trailingIcon != null) {
+                    Spacer(modifier = Modifier.width(metrics.iconGapDp.dp))
+                    trailingIcon()
+                }
             }
         }
     }

@@ -118,12 +118,16 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.ui.window.PopupProperties
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults as MiuixTextFieldDefaults
@@ -218,6 +222,7 @@ private fun AppElasticTabIndicator(
     matchContentSize: Boolean,
     primary: Boolean,
     indicatorPositionProvider: (() -> Float)? = null,
+    labelContentHeight: Dp? = null,
 ) {
     if (tabSlots.isEmpty()) return
     val animateIndicator = !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current &&
@@ -251,9 +256,26 @@ private fun AppElasticTabIndicator(
     val tabLefts = remember(tabSlots) { tabSlots.map { it.left.value } }
     val tabWidths = remember(tabSlots) { tabSlots.map { it.width.value } }
     val contentWidths = remember(tabSlots) { tabSlots.map { it.contentWidth.value } }
+    val indicatorPlacement = if (labelContentHeight == null) {
+        Modifier.wrapContentSize(Alignment.BottomStart)
+    } else {
+        Modifier.layout { measurable, constraints ->
+            val indicator = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+            val rowWidth = constraints.constrainWidth(indicator.width)
+            val rowHeight = constraints.constrainHeight(indicator.height)
+            val top = resolveMd3TabUnderlineTopPx(
+                rowHeightPx = rowHeight.toFloat(),
+                contentHeightPx = labelContentHeight.toPx(),
+                indicatorHeightPx = indicator.height.toFloat(),
+            )
+            layout(rowWidth, rowHeight) {
+                indicator.placeRelative(0, top.roundToInt())
+            }
+        }
+    }
     val indicatorModifier = Modifier
         .fillMaxWidth()
-        .wrapContentSize(Alignment.BottomStart)
+        .then(indicatorPlacement)
         .tabIndicatorBounds {
             val followPosition = indicatorPositionProvider?.invoke()
             if (followPosition != null) {
@@ -1115,9 +1137,8 @@ internal fun AppNativeDropdownMenuItem(
                 ) { leadingIcon() }
             }
             Column(Modifier.weight(1f)) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    com.android.purebilibili.core.ui.LocalAppTextStyleOverride provides
-                        MiuixTheme.textStyles.body1.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                com.android.purebilibili.core.ui.ProvideAppTextStyle(
+                    MiuixTheme.textStyles.body1.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
                 ) { text() }
             }
             if (trailingIcon != null || selected != null) {
@@ -1640,6 +1661,7 @@ fun AppPrimaryTabRow(
     contentColor: Color = TabRowDefaults.primaryContentColor,
     indicatorPositionProvider: (() -> Float)? = null,
     labelContentWidths: List<Dp>? = null,
+    labelContentHeight: Dp? = null,
     tabs: @Composable () -> Unit,
 ) {
     @Suppress("DEPRECATION")
@@ -1657,6 +1679,7 @@ fun AppPrimaryTabRow(
                 matchContentSize = true,
                 primary = true,
                 indicatorPositionProvider = indicatorPositionProvider,
+                labelContentHeight = labelContentHeight,
             )
         },
         divider = {},
@@ -1675,6 +1698,7 @@ fun AppPrimaryScrollableTabRow(
     minTabWidth: Dp = resolvePiliPlusScrollableUnderlineMinWidth(),
     indicatorPositionProvider: (() -> Float)? = null,
     labelContentWidths: List<Dp>? = null,
+    labelContentHeight: Dp? = null,
     tabs: @Composable () -> Unit,
 ) {
     AppElasticScrollableTabRow(
@@ -1692,6 +1716,7 @@ fun AppPrimaryScrollableTabRow(
                 matchContentSize = true,
                 primary = true,
                 indicatorPositionProvider = indicatorPositionProvider,
+                labelContentHeight = labelContentHeight,
             )
         },
         divider = {},

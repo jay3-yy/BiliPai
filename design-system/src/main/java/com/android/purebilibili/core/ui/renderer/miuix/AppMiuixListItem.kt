@@ -1,12 +1,11 @@
 package com.android.purebilibili.core.ui.renderer.miuix
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import com.android.purebilibili.core.ui.AppContentColors
-import com.android.purebilibili.core.ui.LocalAppTextStyleOverride
+import com.android.purebilibili.core.ui.ProvideAppTextStyle
 import com.android.purebilibili.core.ui.components.ProvideAppActionContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -35,9 +34,7 @@ internal fun AppMiuixListItem(
 
 @Composable
 private fun NativeListItemText(style: TextStyle, color: Color, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalAppTextStyleOverride provides style) {
-        androidx.compose.material3.ProvideTextStyle(style) {
-            ProvideAppActionContentColor(color, content)
-        }
+    ProvideAppTextStyle(style) {
+        ProvideAppActionContentColor(color, content)
     }
 }

@@ -15,7 +15,6 @@ import top.yukonga.miuix.kmp.icon.extended.Home
 import top.yukonga.miuix.kmp.icon.extended.Music
 import top.yukonga.miuix.kmp.icon.extended.Notes
 import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Recent
 import top.yukonga.miuix.kmp.icon.extended.Recording
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Stopwatch
@@ -118,10 +117,11 @@ private fun resolveMiuixNavigationFilledResource(role: HomeNavigationIconRole): 
 }
 
 /**
- * 底栏与侧栏固定使用同一个 Miuix 字形，选中态由颜色、胶囊和标签字重表达。
+ * 底栏与侧栏的选中态和未选中态共用字形，由颜色、胶囊和标签字重表达选中状态。
  * 顶部分区仍沿用 [resolveMiuixPreferredHomeNavigationIcon] 的共享映射。
  */
 @Suppress("UNUSED_PARAMETER")
+@Composable
 internal fun resolveMiuixBottomNavigationIcon(
     item: BottomNavItem,
     selected: Boolean,
@@ -129,7 +129,7 @@ internal fun resolveMiuixBottomNavigationIcon(
     BottomNavItem.HOME -> MiuixIcons.Regular.Home
     BottomNavItem.DYNAMIC -> MiuixIcons.Regular.Community
     BottomNavItem.STORY -> MiuixIcons.Regular.Play
-    BottomNavItem.HISTORY -> MiuixIcons.Regular.Recent
+    BottomNavItem.HISTORY -> ImageVector.vectorResource(R.drawable.bp_nav_history_outline_24)
     BottomNavItem.LISTEN_VIDEO -> MiuixIcons.Regular.Music
     BottomNavItem.PROFILE -> MiuixIcons.Regular.ContactsCircle
     BottomNavItem.FAVORITE -> MiuixIcons.Regular.Favorites

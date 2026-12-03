@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -108,7 +107,7 @@ internal fun AppGlassButton(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProvideTextStyle(
+                    com.android.purebilibili.core.ui.ProvideAppTextStyle(
                         MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.SemiBold,
                             color = activeContent,
@@ -184,7 +183,7 @@ internal fun AppGlassTextButton(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProvideTextStyle(
+                    com.android.purebilibili.core.ui.ProvideAppTextStyle(
                         MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.Medium,
                             color = activeContent,

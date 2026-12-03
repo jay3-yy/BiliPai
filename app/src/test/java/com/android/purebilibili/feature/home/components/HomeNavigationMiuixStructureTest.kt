@@ -56,7 +56,6 @@ class HomeNavigationMiuixStructureTest {
         assertTrue(floatingSource.contains("LocalFloatingBottomBarActiveContent provides true"))
         assertTrue(source.contains("resolveMiuixBottomNavigationIcon(item, selected)"))
         assertTrue(iconPolicySource.contains("BottomNavItem.HOME -> MiuixIcons.Regular.Home"))
-        assertTrue(iconPolicySource.contains("BottomNavItem.HISTORY -> MiuixIcons.Regular.Recent"))
         assertTrue(iconPolicySource.contains("BottomNavItem.SETTINGS -> MiuixIcons.Regular.Settings"))
         assertTrue(iconPolicySource.contains("HomeNavigationIconRole.LIVE -> MiuixIcons.Light.Recording"))
         assertTrue(iconPolicySource.contains("HomeNavigationIconRole.HOME -> R.drawable.ms_home_fill_24"))

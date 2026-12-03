@@ -152,17 +152,22 @@ internal fun <T> AppMaterial3TabRow(
     // their own sizing; equal-width hit targets and Tab layout stay unchanged.
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val labelContentWidths = options.map { option ->
-        with(density) {
+    val labelSizes = remember(options, selectedValue, textMeasurer, labelStyle) {
+        options.map { option ->
             textMeasurer.measure(
                 text = option.label,
                 style = labelStyle.copy(
                     fontWeight = if (option.value == selectedValue) FontWeight.SemiBold else FontWeight.Medium,
                 ),
                 maxLines = 1,
-            ).size.width.toDp()
+                softWrap = false,
+            ).size
         }
     }
+    val labelContentWidths = remember(labelSizes, density) {
+        with(density) { labelSizes.map { it.width.toDp() } }
+    }
+    val labelContentHeight = with(density) { labelSizes.maxOfOrNull { it.height }?.toDp() }
     val tabs: @Composable (Dp?) -> Unit = { slotWidth ->
         options.forEach { option ->
             val selected = option.value == selectedValue
@@ -224,6 +229,7 @@ internal fun <T> AppMaterial3TabRow(
                     minTabWidth = geometry.itemWidth,
                     indicatorPositionProvider = indicatorPositionProvider,
                     labelContentWidths = labelContentWidths,
+                    labelContentHeight = labelContentHeight,
                     tabs = { tabs(geometry.itemWidth) },
                 )
             } else {
@@ -233,6 +239,7 @@ internal fun <T> AppMaterial3TabRow(
                     containerColor = Color.Transparent,
                     indicatorPositionProvider = indicatorPositionProvider,
                     labelContentWidths = labelContentWidths,
+                    labelContentHeight = labelContentHeight,
                     tabs = { tabs(geometry.itemWidth) },
                 )
             }
@@ -253,6 +260,7 @@ internal fun <T> AppMaterial3TabRow(
                 minTabWidth = minTabWidth,
                 indicatorPositionProvider = indicatorPositionProvider,
                 labelContentWidths = labelContentWidths,
+                labelContentHeight = labelContentHeight,
                 tabs = { tabs(null) },
             )
         }
@@ -263,6 +271,7 @@ internal fun <T> AppMaterial3TabRow(
             containerColor = Color.Transparent,
             indicatorPositionProvider = indicatorPositionProvider,
             labelContentWidths = labelContentWidths,
+            labelContentHeight = labelContentHeight,
             tabs = { tabs(null) },
         )
     }

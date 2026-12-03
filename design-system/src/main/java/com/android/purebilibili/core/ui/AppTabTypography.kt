@@ -21,3 +21,15 @@ fun appTabLabelFontSize(requested: TextUnit = TextUnit.Unspecified): TextUnit = 
     nativeDefault = MaterialTheme.typography.labelMedium.fontSize,
     liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled,
 )
+
+/**
+ * 主/次级页面标签栏字号：
+ * Miuix 对齐原生 `TabRow` 的 `body1`（16sp），Material 3 对齐 `bodyMedium`（14sp），
+ * 并保留液态玻璃下的材质独立性。
+ */
+@Composable
+fun appPrimaryTabLabelFontSize(requested: TextUnit = TextUnit.Unspecified): TextUnit = resolveAppTabLabelFontSize(
+    requested = requested,
+    nativeDefault = MaterialTheme.typography.bodyMedium.fontSize,
+    liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled,
+)

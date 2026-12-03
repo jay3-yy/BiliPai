@@ -126,7 +126,7 @@ private fun ReasonGroup(
     if (reasons.isEmpty()) return
     AppText(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
+        style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
         color = AppContentColors.accent(),
         modifier = Modifier.padding(start = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall, top = AppSpacingTokens.Large, end = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall, bottom = AppSpacingTokens.ExtraSmall)
     )

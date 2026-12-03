@@ -16,6 +16,7 @@ import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppSurface
+import com.android.purebilibili.core.ui.components.resolveMd3TabUnderlineTopPx
 import com.android.purebilibili.core.ui.components.resolveScrollableTabIndicatorFollowDeltaPx
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
@@ -1549,42 +1550,43 @@ private fun LightweightHomeTopTabs(
         }
         val textMeasurer = rememberTextMeasurer()
         val fixedTabTypography = MaterialTheme.typography
-        val md3ContentWidths = remember(
+        val alignMd3UnderlineToContent = !isLiquidGlassEnabled && LocalAppUiStyle.current == AppUiStyle.MATERIAL3
+        val md3LabelLineHeight = if (alignMd3UnderlineToContent) {
+            resolveTopTabLabelLineHeightSp(normalizedLabelMode, fixedTabTypography).sp
+        } else {
+            androidx.compose.ui.unit.TextUnit.Unspecified
+        }
+        val (md3ContentWidths, md3UnderlineContentHeight) = remember(
             categories,
             normalizedLabelMode,
             isLiquidGlassEnabled,
             fixedTabTypography,
+            md3LabelLineHeight,
             density,
             textMeasurer,
         ) {
-            categories.map { category ->
-                val textWidth = if (showText) {
-                    with(density) {
-                        textMeasurer.measure(
-                            text = category,
-                            style = TextStyle(
-                                fontSize = resolveTopTabLabelTextSizeSp(
-                                    labelMode = normalizedLabelMode,
-                                    typography = fixedTabTypography,
-                                ).sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            maxLines = 1
-                        ).size.width.toDp()
-                    }
-                } else {
-                    0.dp
-                }
-                val iconWidth = if (showIcon) {
-                    resolveHomeTopDockIconSizeDp(
-                        normalizedLabelMode,
-                        liquidGlassEnabled = isLiquidGlassEnabled,
-                    ).dp
-                } else {
-                    0.dp
-                }
-                maxOf(textWidth, iconWidth) + AppSpacingTokens.ExtraSmall * 2
+            val iconSize = if (showIcon) {
+                resolveHomeTopDockIconSizeDp(normalizedLabelMode, isLiquidGlassEnabled).dp
+            } else {
+                0.dp
             }
+            val labelStyle = TextStyle(
+                fontSize = resolveTopTabLabelTextSizeSp(normalizedLabelMode, fixedTabTypography).sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = md3LabelLineHeight,
+            )
+            var labelHeight = 0.dp
+            val widths = categories.map { category ->
+                val labelWidth = if (showText) with(density) {
+                    val size = textMeasurer.measure(category, style = labelStyle, maxLines = 1).size
+                    labelHeight = maxOf(labelHeight, size.height.toDp())
+                    size.width.toDp()
+                } else {
+                    0.dp
+                }
+                maxOf(labelWidth, iconSize) + AppSpacingTokens.ExtraSmall * 2
+            }
+            widths to (iconSize + labelHeight + resolveTopTabIconTextSpacingDp(normalizedLabelMode).dp)
         }
         val md3IndicatorWidth = md3ContentWidths.getOrElse(selectedIndex) {
             AppSpacingTokens.ExtraLarge + AppSpacingTokens.ExtraSmall
@@ -2411,6 +2413,7 @@ private fun LightweightHomeTopTabs(
                         md3ContentPadding = md3ContentPadding,
                         showIcon = showIcon,
                         showText = showText,
+                        contentHeight = md3UnderlineContentHeight.takeIf { alignMd3UnderlineToContent },
                         shouldAnimateMd3Tap = shouldAnimateMd3Tap,
                         animatedUnderlineLeftPxProvider = { animatedMd3UnderlineLeftPxState.value },
                         animatedUnderlineRightPxProvider = { animatedMd3UnderlineRightPxState.value },
@@ -2873,6 +2876,7 @@ private fun BoxScope.LightweightTopTabMd3Underline(
     md3ContentPadding: Dp,
     showIcon: Boolean,
     showText: Boolean,
+    contentHeight: Dp?,
     shouldAnimateMd3Tap: Boolean,
     animatedUnderlineLeftPxProvider: () -> Float,
     animatedUnderlineRightPxProvider: () -> Float,
@@ -2916,10 +2920,19 @@ private fun BoxScope.LightweightTopTabMd3Underline(
                 )
             }
             val height = (AppSpacingTokens.Micro * 1.5f).toPx()
+            val top = if (contentHeight != null) {
+                resolveMd3TabUnderlineTopPx(
+                    rowHeightPx = size.height,
+                    contentHeightPx = contentHeight.toPx(),
+                    indicatorHeightPx = height,
+                )
+            } else {
+                size.height / 2f + centerOffset.toPx() - height / 2f
+            }
             drawRoundRect(
                 color = indicatorColor,
                 topLeft = androidx.compose.ui.geometry.Offset(
-                    bounds.translationXPx, size.height / 2f + centerOffset.toPx() - height / 2f,
+                    bounds.translationXPx, top,
                 ),
                 size = androidx.compose.ui.geometry.Size(bounds.widthPx, height),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(height / 2f),

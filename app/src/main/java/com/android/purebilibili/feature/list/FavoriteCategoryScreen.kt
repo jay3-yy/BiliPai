@@ -38,7 +38,6 @@ import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +45,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -69,7 +69,6 @@ import com.android.purebilibili.core.ui.components.AppDropdownMenuItem
 import com.android.purebilibili.core.ui.components.AppGlassMenuAnchor
 import com.android.purebilibili.core.ui.components.AppSnackbarHost
 import com.android.purebilibili.core.ui.rememberAppMoreIcon
-import com.android.purebilibili.core.util.animateScrollToTop
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
@@ -517,7 +516,6 @@ internal fun rememberFavoritePgcGridState(
 
 @Composable
 internal fun FavoriteCategoryRoute(
-    section: FavoriteSection,
     state: FavoriteCategoryUiState,
     viewModel: FavoriteCategoryViewModel,
     pageActive: Boolean,
@@ -532,29 +530,17 @@ internal fun FavoriteCategoryRoute(
         com.android.purebilibili.core.ui.rememberCompatibleStaggeredGridState(),
 ) {
     val snackbarHostState = remember(viewModel) { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(viewModel, section) { viewModel.selectSection(section) }
+    LaunchedEffect(viewModel, state.section) { viewModel.selectSection(state.section) }
     LaunchedEffect(viewModel, pageActive) {
         if (pageActive) viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
     }
-    val contentState = if (state.section == section) state else {
-        FavoriteCategoryUiState(section = section, isLoading = true)
-    }
     FavoriteCategoryContent(
-        state = contentState,
+        state = state,
         snackbarHostState = snackbarHostState,
         pageActive = pageActive,
         query = query,
         contentPadding = contentPadding,
         gridState = gridState,
-        onPgcStatusSelected = { status ->
-            if (status != contentState.pgcStatus) {
-                viewModel.selectPgcStatus(status)
-            } else if (contentState.items.isNotEmpty()) {
-                scope.launch { gridState.animateScrollToTop() }
-            }
-        },
-        onPublishedNotesSelected = viewModel::selectPublishedNotes,
         onRetry = viewModel::retry,
         onRefreshPgc = viewModel::refreshPgc,
         onLoadMore = viewModel::loadMore,
@@ -581,8 +567,6 @@ private fun FavoriteCategoryContent(
     query: String,
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
     gridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState,
-    onPgcStatusSelected: (FavoritePgcStatus) -> Unit,
-    onPublishedNotesSelected: (Boolean) -> Unit,
     onRetry: () -> Unit,
     onRefreshPgc: () -> Unit,
     onLoadMore: () -> Unit,
@@ -609,18 +593,13 @@ private fun FavoriteCategoryContent(
             }.toImmutableList()
         }
     }
-    val pgcLabels = remember { FavoritePgcStatus.entries.map { it.label } }
-    val noteLabels = remember { listOf("未发布笔记", "公开笔记") }
     val headerInset = contentPadding.calculateTopPadding()
-    val hasFilterRow = state.isPgc || state.section == FavoriteSection.NOTE
-    val stickyChromeReserve = headerInset +
-        (if (hasFilterRow) 48.dp else AppSpacingTokens.None)
     Box(modifier = Modifier.fillMaxSize()) {
         AdaptivePullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefreshPgc,
             enabled = pageActive && state.isPgc && !state.isUpdatingPgc,
-            indicatorTopInset = stickyChromeReserve,
+            indicatorTopInset = headerInset,
             modifier = Modifier.fillMaxSize(),
         ) {
             when {
@@ -651,7 +630,7 @@ private fun FavoriteCategoryContent(
                     state = state,
                     items = visibleItems,
                     gridState = gridState,
-                    topPadding = stickyChromeReserve,
+                    topPadding = headerInset,
                     bottomPadding = contentPadding.calculateBottomPadding() +
                         if (state.isSelecting) 80.dp else 0.dp,
                     pageActive = pageActive,
@@ -664,26 +643,6 @@ private fun FavoriteCategoryContent(
                     onTopicClick = onTopicClick,
                     onWebClick = onWebClick,
                     onCheeseClick = onCheeseClick,
-                )
-            }
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = headerInset),
-        ) {
-            if (state.isPgc) {
-                FavoriteCategoryFilterRow(
-                    labels = pgcLabels,
-                    selectedIndex = FavoritePgcStatus.entries.indexOf(state.pgcStatus),
-                    enabled = !state.isUpdatingPgc,
-                    onSelected = { FavoritePgcStatus.entries.getOrNull(it)?.let(onPgcStatusSelected) },
-                )
-            } else if (state.section == FavoriteSection.NOTE) {
-                FavoriteCategoryFilterRow(
-                    labels = noteLabels,
-                    selectedIndex = if (state.publishedNotes) 1 else 0,
-                    onSelected = { onPublishedNotesSelected(it == 1) },
                 )
             }
         }
@@ -730,10 +689,46 @@ private fun FavoriteCategoryContent(
 }
 
 @Composable
+internal fun FavoriteCategoryHeaderFilters(
+    state: FavoriteCategoryUiState,
+    onPgcStatusSelected: (FavoritePgcStatus) -> Unit,
+    onPublishedNotesSelected: (Boolean) -> Unit,
+    height: Dp,
+    labelFontSize: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    if (state.isPgc) {
+        val labels = remember { FavoritePgcStatus.entries.map { it.label } }
+        FavoriteCategoryFilterRow(
+            labels = labels,
+            selectedIndex = FavoritePgcStatus.entries.indexOf(state.pgcStatus),
+            enabled = !state.isUpdatingPgc,
+            onSelected = { onPgcStatusSelected(FavoritePgcStatus.entries[it]) },
+            modifier = modifier,
+            height = height,
+            labelFontSize = labelFontSize,
+        )
+    } else if (state.section == FavoriteSection.NOTE) {
+        val labels = remember { listOf("未发布笔记", "公开笔记") }
+        FavoriteCategoryFilterRow(
+            labels = labels,
+            selectedIndex = if (state.publishedNotes) 1 else 0,
+            onSelected = { onPublishedNotesSelected(it == 1) },
+            modifier = modifier,
+            height = height,
+            labelFontSize = labelFontSize,
+        )
+    }
+}
+
+@Composable
 private fun FavoriteCategoryFilterRow(
     labels: List<String>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
+    modifier: Modifier,
+    height: Dp,
+    labelFontSize: TextUnit,
     enabled: Boolean = true,
 ) {
     val options = remember(labels) {
@@ -759,12 +754,14 @@ private fun FavoriteCategoryFilterRow(
         options = options,
         selectedValue = selectedIndex.coerceIn(0, labels.lastIndex.coerceAtLeast(0)),
         onSelectionChange = onSelected,
+        height = height,
+        labelFontSize = labelFontSize,
         enabled = enabled,
         scrollable = isScrollable,
         minTabWidth = minTabWidth,
         dragSelectionEnabled = labels.size > 1,
         tapPressRefractionEnabled = true,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding)
             .then(

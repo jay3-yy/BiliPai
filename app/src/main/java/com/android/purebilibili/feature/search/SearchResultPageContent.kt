@@ -353,7 +353,7 @@ internal fun SearchResultPageContent(
                                     ) {
                                         AppText(
                                             text = label,
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                                             color = AppContentColors.primaryText(),
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                                         )

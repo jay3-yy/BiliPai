@@ -627,7 +627,7 @@ private fun FrostedSideBarContent(
                         iconSlot()
                         AppText(
                             text = itemLabel,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             color = iconColor,
                             maxLines = 1,

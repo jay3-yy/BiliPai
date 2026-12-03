@@ -187,7 +187,7 @@ fun DynamicTopBarWithTabs(
                 compactMiuixWhenTwoOptions = false,
                 height = tabHeight,
                 indicatorHeight = tabHeight - 8.dp,
-                labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
+                labelFontSize = com.android.purebilibili.core.ui.appPrimaryTabLabelFontSize(),
                 indicatorPositionProvider = indicatorPositionProvider,
                 isScrollInProgressProvider = isScrollInProgressProvider,
                 dragSelectionEnabled = tabs.size > 1,

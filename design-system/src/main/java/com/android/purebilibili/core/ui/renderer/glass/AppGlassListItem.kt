@@ -9,13 +9,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.android.purebilibili.core.theme.AppUiStyle
+import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.ProvideAppTextStyle
 import com.android.purebilibili.core.ui.components.ProvideAppActionContentColor
 
 /**
@@ -51,32 +52,27 @@ internal fun AppGlassListItem(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            val isMiuix = LocalAppUiStyle.current == AppUiStyle.MIUIX
             overlineContent?.let { overline ->
-                ProvideTextStyle(
-                    MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 12.sp,
-                        color = secondaryColor,
-                    )
+                val overlineStyle = if (isMiuix) {
+                    MaterialTheme.typography.bodySmall
+                } else {
+                    MaterialTheme.typography.labelSmall
+                }
+                ProvideAppTextStyle(
+                    overlineStyle.copy(color = secondaryColor)
                 ) {
                     ProvideAppActionContentColor(secondaryColor, overline)
                 }
             }
-            ProvideTextStyle(
-                MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 16.sp,
-                    lineHeight = 21.sp,
-                    color = primaryColor,
-                )
+            ProvideAppTextStyle(
+                MaterialTheme.typography.bodyLarge.copy(color = primaryColor)
             ) {
                 ProvideAppActionContentColor(primaryColor, headlineContent)
             }
             supportingContent?.let { supporting ->
-                ProvideTextStyle(
-                    MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = secondaryColor,
-                    )
+                ProvideAppTextStyle(
+                    MaterialTheme.typography.bodySmall.copy(color = secondaryColor)
                 ) {
                     ProvideAppActionContentColor(secondaryColor, supporting)
                 }

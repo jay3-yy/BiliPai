@@ -977,7 +977,7 @@ private fun SearchHistoryHeader(
                             recording -> "记录中"
                             else -> "无痕搜索"
                         },
-                        style = MaterialTheme.typography.labelLarge,
+                        style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     )
                 }
                 if (hasHistory) {
