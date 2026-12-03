@@ -48,7 +48,6 @@ class FoldableUnfoldEffectPolicyTest {
                 enabledByUser = true,
                 supported = true,
                 reduceMotion = false,
-                uiEntranceAnimationEnabled = true,
             )
         )
         assertFalse(
@@ -57,7 +56,6 @@ class FoldableUnfoldEffectPolicyTest {
                 enabledByUser = true,
                 supported = true,
                 reduceMotion = true,
-                uiEntranceAnimationEnabled = true,
             )
         )
         assertFalse(
@@ -65,7 +63,6 @@ class FoldableUnfoldEffectPolicyTest {
                 enabledByUser = true,
                 supported = true,
                 reduceMotion = false,
-                uiEntranceAnimationEnabled = true,
                 isInPipMode = false,
                 isInMultiWindowMode = false,
                 isSurfaceViewRouteActive = true,
@@ -77,7 +74,6 @@ class FoldableUnfoldEffectPolicyTest {
                 enabledByUser = true,
                 supported = true,
                 reduceMotion = false,
-                uiEntranceAnimationEnabled = true,
                 isInPipMode = false,
                 isInMultiWindowMode = false,
                 isSurfaceViewRouteActive = false,
@@ -249,9 +245,16 @@ class FoldableUnfoldEffectPolicyTest {
     }
 
     @Test
-    fun `coarse sensor detection catches declared resolution and runtime 0-90-180 stops and blocks swap learning`() {
+    fun `coarse sensor detection catches declared resolution and runtime 0-90-180 stops without misclassifying stationary 178 degree streaming`() {
         assertTrue(isCoarseHingeAngleSensor(resolutionDegrees = 90f))
         assertFalse(isCoarseHingeAngleSensor(resolutionDegrees = 1f, observedEventCount = 2, distinctRoundedAngles = setOf(0, 90)))
+        assertFalse(
+            isCoarseHingeAngleSensor(
+                resolutionDegrees = 0.1f,
+                observedEventCount = 164,
+                distinctRoundedAngles = setOf(178, 179),
+            )
+        )
         assertTrue(
             isCoarseHingeAngleSensor(
                 resolutionDegrees = 1f,
@@ -1006,14 +1009,13 @@ class FoldableUnfoldEffectPolicyTest {
     }
 
     @Test
-    fun `diagnostic analyzer pinpoints silent HyperOS sensors, multi-window, ON_STOP, and low-blur blocks while keeping diagnostics searchable`() {
+    fun `diagnostic analyzer pinpoints silent HyperOS sensors, multi-window, ON_STOP, and low-blur blocks while avoiding unmounted shader and stationary stream false positives`() {
         val silentFindings = diagnoseFoldableUnfoldIssues(
             FoldableDiagnosticSnapshot(
                 sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
                 supported = true,
                 hasFeatureHingeAngle = true,
                 userEnabled = true,
-                uiEntranceAnimationEnabled = true,
                 reduceMotion = false,
                 isInMultiWindowMode = false,
                 isInPipMode = false,
@@ -1033,13 +1035,36 @@ class FoldableUnfoldEffectPolicyTest {
         assertTrue(silentFindings.any { it.code == FoldableDiagnosticIssueCode.SENSOR_SILENT_PERMISSION_OR_HAL })
         assertTrue(silentFindings.any { it.code == FoldableDiagnosticIssueCode.LIFECYCLE_STOPPED_DURING_SWITCH })
 
+        val reduceMotionUnmountedFindings = diagnoseFoldableUnfoldIssues(
+            FoldableDiagnosticSnapshot(
+                sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+                supported = true,
+                hasFeatureHingeAngle = true,
+                userEnabled = true,
+                reduceMotion = true,
+                isInMultiWindowMode = false,
+                isInPipMode = false,
+                isHardwareAccelerated = true,
+                shadersReady = false,
+                shaderError = null,
+                candidateCount = 2,
+                sensorRegistered = true,
+                isCoarseSensor = false,
+                totalRawHingeEvents = 164L,
+                movedHingeEvents = 0L,
+                hasObservedHingeInteraction = false,
+            )
+        )
+        assertTrue(reduceMotionUnmountedFindings.any { it.code == FoldableDiagnosticIssueCode.SYSTEM_REDUCE_MOTION })
+        assertFalse(reduceMotionUnmountedFindings.any { it.code == FoldableDiagnosticIssueCode.SHADER_COMPILE_FAILED })
+        assertFalse(reduceMotionUnmountedFindings.any { it.code == FoldableDiagnosticIssueCode.SENSOR_EVENTS_NOT_MOVING })
+
         val blockedFindings = diagnoseFoldableUnfoldIssues(
             FoldableDiagnosticSnapshot(
                 sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
                 supported = true,
                 hasFeatureHingeAngle = true,
                 userEnabled = true,
-                uiEntranceAnimationEnabled = true,
                 reduceMotion = false,
                 isInMultiWindowMode = true,
                 isInPipMode = false,
@@ -1063,7 +1088,6 @@ class FoldableUnfoldEffectPolicyTest {
                 supported = true,
                 hasFeatureHingeAngle = true,
                 userEnabled = true,
-                uiEntranceAnimationEnabled = true,
                 reduceMotion = false,
                 isInMultiWindowMode = false,
                 isInPipMode = false,
@@ -1073,9 +1097,9 @@ class FoldableUnfoldEffectPolicyTest {
                 candidateCount = 1,
                 sensorRegistered = true,
                 isCoarseSensor = false,
-                totalRawHingeEvents = 20L,
-                movedHingeEvents = 18L,
-                appliedRenderFrames = 30L,
+                totalRawHingeEvents = 164L,
+                movedHingeEvents = 0L,
+                hasObservedHingeInteraction = false,
             )
         )
         assertEquals(listOf(FoldableDiagnosticIssueCode.HEALTHY_ACTIVE), healthyFindings.map { it.code })

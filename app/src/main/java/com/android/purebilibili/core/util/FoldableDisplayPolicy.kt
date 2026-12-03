@@ -253,9 +253,26 @@ internal fun isVendorFoldableHingeSensor(
 ): Boolean {
     if (type < Sensor.TYPE_DEVICE_PRIVATE_BASE) return false
     val combined = "$name $stringType".lowercase()
+    val hasAngleTerm = combined.contains("angle") || combined.contains("deg")
+    // 排除 fold_status / hall_state / 副屏光感 / 副屏 IMU 等非角度传感器，避免枚举状态值（如 0.0）抢占铰链角度源。
+    val isNonAngleSensor = combined.contains("status") ||
+        combined.contains("state") ||
+        combined.contains("switch") ||
+        combined.contains("detect") ||
+        combined.contains("light") ||
+        combined.contains("ambient") ||
+        combined.contains("als") ||
+        combined.contains("cct") ||
+        combined.contains("prox") ||
+        combined.contains("sar") ||
+        combined.contains("acc") ||
+        combined.contains("gyro") ||
+        combined.contains("mag") ||
+        combined.contains("temp")
+    if (isNonAngleSensor && !hasAngleTerm) return false
     val matchesKeyword = combined.contains("hinge") ||
         combined.contains("fold") ||
-        (combined.contains("angle") && (
+        (hasAngleTerm && (
             combined.contains("hall") ||
                 combined.contains("posture") ||
                 combined.contains("screen") ||

@@ -165,7 +165,7 @@ fun AppSplitLayout(
     val animatePaneBounds = !LocalSystemReduceMotion.current &&
         LocalAppThemeConfig.current.uiEntranceAnimationEnabled
     val isHorizontalHinge = hingeOrientation == AppHingeOrientation.Horizontal
-    val allowPaneParallax = animatePaneBounds &&
+    val allowPaneParallax = !LocalSystemReduceMotion.current &&
         (!isHorizontalHinge || hingeAlignable)
     val primaryParallaxSide = if (isHorizontalHinge) FoldableHingePaneSide.Top else FoldableHingePaneSide.Start
     val trailingParallaxSide = if (isHorizontalHinge) FoldableHingePaneSide.Bottom else FoldableHingePaneSide.End

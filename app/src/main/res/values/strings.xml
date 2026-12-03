@@ -451,8 +451,6 @@
     <string name="animation_foldable_unfold_diag_issue_not_foldable_desc">未检测到系统铰链特性、铰链传感器或窗口折痕。请先展开至内屏全屏再打开此面板，并检查下方“疑似未匹配传感器”。</string>
     <string name="animation_foldable_unfold_diag_issue_user_off_title">折叠屏铰链磨砂动效已关闭</string>
     <string name="animation_foldable_unfold_diag_issue_user_off_desc">请在“动画与效果”中开启“折叠屏铰链磨砂动效”开关。</string>
-    <string name="animation_foldable_unfold_diag_issue_entrance_off_title">页面淡入总开关已关闭</string>
-    <string name="animation_foldable_unfold_diag_issue_entrance_off_desc">折叠屏磨砂动效受“打开页面时淡入”总动效开关控制，开启后才会挂载渲染层。</string>
     <string name="animation_foldable_unfold_diag_issue_reduce_motion_title">系统已开启“减少动态效果”</string>
     <string name="animation_foldable_unfold_diag_issue_reduce_motion_desc">系统无障碍或开发者选项关闭了动画缩放，应用已自动停用折叠磨砂动效。</string>
     <string name="animation_foldable_unfold_diag_issue_multiwin_title">当前处于多窗口/兼容比例模式</string>

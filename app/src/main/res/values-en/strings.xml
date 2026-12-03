@@ -448,8 +448,6 @@
     <string name="animation_foldable_unfold_diag_issue_not_foldable_desc">Neither FEATURE_SENSOR_HINGE_ANGLE, a matching hinge sensor, nor a FoldingFeature was observed. Open the inner display full-screen and check unmatched sensors below.</string>
     <string name="animation_foldable_unfold_diag_issue_user_off_title">Foldable unfold effect is turned off</string>
     <string name="animation_foldable_unfold_diag_issue_user_off_desc">Enable "Foldable hinge frosted unfold" in Animation settings.</string>
-    <string name="animation_foldable_unfold_diag_issue_entrance_off_title">Page entrance animations are disabled</string>
-    <string name="animation_foldable_unfold_diag_issue_entrance_off_desc">The foldable unfold shader is gated by the page entrance animation setting.</string>
     <string name="animation_foldable_unfold_diag_issue_reduce_motion_title">System Reduce Motion is active</string>
     <string name="animation_foldable_unfold_diag_issue_reduce_motion_desc">System animation scale is disabled, so the unfold effect is automatically paused.</string>
     <string name="animation_foldable_unfold_diag_issue_multiwin_title">Blocked by Multi-Window / Compat mode</string>

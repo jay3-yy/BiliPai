@@ -40,7 +40,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.SettingsManager
-import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.performance.LocalRuntimeVisualGuard
 import com.android.purebilibili.core.util.AppFoldPosture
@@ -297,7 +296,6 @@ internal data class FoldableHostGateSnapshot(
     val userEnabled: Boolean = true,
     val supported: Boolean = false,
     val reduceMotion: Boolean = false,
-    val entranceEnabled: Boolean = true,
     val isPipMode: Boolean = false,
     val isMultiWindow: Boolean = false,
     val hasActiveSurfaceView: Boolean = false,
@@ -306,7 +304,7 @@ internal data class FoldableHostGateSnapshot(
     val isHardwareAccelerated: Boolean = true,
 ) {
     fun formatSummary(): String =
-        "user=$userEnabled,supported=$supported,reduceMotion=$reduceMotion,entrance=$entranceEnabled," +
+        "user=$userEnabled,supported=$supported,reduceMotion=$reduceMotion," +
             "pip=$isPipMode,multiWin=$isMultiWindow,surfaceView=$hasActiveSurfaceView,lowBlur=$forceLowBlurBudget"
 }
 
@@ -455,7 +453,6 @@ internal fun FoldableUnfoldEffectHost(
     val surfaceViewRegistry = remember { FoldableSurfaceViewRegistry() }
     val runtimeVisualGuardState = LocalRuntimeVisualGuard.current
     val reduceMotion = LocalSystemReduceMotion.current
-    val entranceEnabled = LocalAppThemeConfig.current.uiEntranceAnimationEnabled
     val latestPipMode = rememberUpdatedState(isPipMode)
     val latestMultiWindow = rememberUpdatedState(adaptiveInfo.displayContext.isInMultiWindowMode)
 
@@ -463,7 +460,6 @@ internal fun FoldableUnfoldEffectHost(
         enabledByUser = userEnabled,
         supported = supported,
         reduceMotion = reduceMotion,
-        uiEntranceAnimationEnabled = entranceEnabled,
         isInPipMode = isPipMode,
         isInMultiWindowMode = adaptiveInfo.displayContext.isInMultiWindowMode,
     )
@@ -471,13 +467,11 @@ internal fun FoldableUnfoldEffectHost(
         enabledByUser = userEnabled,
         supported = supported,
         reduceMotion = reduceMotion,
-        uiEntranceAnimationEnabled = entranceEnabled,
     )
     val telemetry = remember { FoldableHingeDiagnosticTelemetry() }
     val latestUserEnabled = rememberUpdatedState(userEnabled)
     val latestSupported = rememberUpdatedState(supported)
     val latestReduceMotion = rememberUpdatedState(reduceMotion)
-    val latestEntranceEnabled = rememberUpdatedState(entranceEnabled)
     val compiledShaders = if (shaderMounted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         rememberFoldableUnfoldShaders(onError = { error -> telemetry.shaderError = error })
     } else {
@@ -489,7 +483,6 @@ internal fun FoldableUnfoldEffectHost(
             userEnabled = latestUserEnabled.value,
             supported = latestSupported.value,
             reduceMotion = latestReduceMotion.value,
-            entranceEnabled = latestEntranceEnabled.value,
             isPipMode = latestPipMode.value,
             isMultiWindow = latestMultiWindow.value,
             hasActiveSurfaceView = surfaceViewRegistry.hasActiveSurfaceView,
@@ -1295,12 +1288,12 @@ private fun rememberFoldableUnfoldTiltEngine(
                 stats.lastSampleAtMs = nowMs
                 stats.lastRawAngle = angle
                 stats.events++
-                telemetry.totalRawHingeEvents += 1L
                 observeDistinctHingeAngle(stats.distinctRounded, angle)
                 if (selectActiveCandidate(nowMs) !== stats) {
                     telemetry.candidateDroppedEvents += 1L
                     return
                 }
+                telemetry.totalRawHingeEvents += 1L
 
                 val isCoarse = stats.looksCoarse
                 signal.isCoarseSensor = isCoarse

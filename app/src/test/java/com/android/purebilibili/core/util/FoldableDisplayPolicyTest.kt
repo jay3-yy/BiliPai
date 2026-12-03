@@ -175,13 +175,22 @@ class FoldableDisplayPolicyTest {
     }
 
     @Test
-    fun `vendor hinge sensor filter accepts OEM posture-angle and zero-range on-change sensors while excluding unrelated sensors`() {
+    fun `vendor hinge sensor filter accepts OEM posture-angle and zero-range on-change sensors while excluding status and secondary sensors`() {
         assertTrue(
             isVendorFoldableHingeSensor(
                 type = Sensor.TYPE_DEVICE_PRIVATE_BASE + 12,
                 name = "Xiaomi Posture Angle",
                 stringType = "xiaomi.sensor.posture_angle",
                 maximumRange = 0f,
+                reportingMode = Sensor.REPORTING_MODE_ON_CHANGE,
+            )
+        )
+        assertFalse(
+            isVendorFoldableHingeSensor(
+                type = 33171087,
+                name = "fold_status FOLD_STATUS Non-wakeup",
+                stringType = "xiaomi.sensor.fold_status",
+                maximumRange = 360f,
                 reportingMode = Sensor.REPORTING_MODE_ON_CHANGE,
             )
         )

@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.WindowRegionLayout
 import com.android.purebilibili.core.ui.foldable.FoldableHingePaneSide
@@ -31,8 +30,7 @@ internal fun AppHingePaneLayout(
     val hingeOrientation = adaptiveInfo.foldingFeature.hingeOrientation
     val parallaxEnabled = applyPaneParallax &&
         (secondaryContent != null || tertiaryContent != null) &&
-        !LocalSystemReduceMotion.current &&
-        LocalAppThemeConfig.current.uiEntranceAnimationEnabled
+        !LocalSystemReduceMotion.current
     val isHorizontalHinge = hingeOrientation == AppHingeOrientation.Horizontal
     val primarySide = if (isHorizontalHinge) FoldableHingePaneSide.Top else FoldableHingePaneSide.Start
     val trailingSide = if (isHorizontalHinge) FoldableHingePaneSide.Bottom else FoldableHingePaneSide.End

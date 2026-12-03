@@ -262,7 +262,6 @@ internal fun shouldEnableFoldableUnfoldEffect(
     enabledByUser: Boolean,
     supported: Boolean,
     reduceMotion: Boolean,
-    uiEntranceAnimationEnabled: Boolean,
     isInPipMode: Boolean,
     isInMultiWindowMode: Boolean,
     isSurfaceViewRouteActive: Boolean,
@@ -272,7 +271,6 @@ internal fun shouldEnableFoldableUnfoldEffect(
         enabledByUser = enabledByUser,
         supported = supported,
         reduceMotion = reduceMotion,
-        uiEntranceAnimationEnabled = uiEntranceAnimationEnabled,
         isInPipMode = isInPipMode,
         isInMultiWindowMode = isInMultiWindowMode,
     ) &&
@@ -289,27 +287,23 @@ internal fun shouldMountFoldableUnfoldShaderLayer(
     enabledByUser: Boolean,
     supported: Boolean,
     reduceMotion: Boolean,
-    uiEntranceAnimationEnabled: Boolean,
 ): Boolean {
     return sdkInt >= Build.VERSION_CODES.TIRAMISU &&
         enabledByUser &&
         supported &&
-        !reduceMotion &&
-        uiEntranceAnimationEnabled
+        !reduceMotion
 }
 
 internal fun shouldTrackFoldableHingeMotion(
     enabledByUser: Boolean,
     supported: Boolean,
     reduceMotion: Boolean,
-    uiEntranceAnimationEnabled: Boolean,
     isInPipMode: Boolean,
     isInMultiWindowMode: Boolean,
 ): Boolean {
     return enabledByUser &&
         supported &&
         !reduceMotion &&
-        uiEntranceAnimationEnabled &&
         !isInPipMode &&
         !isInMultiWindowMode
 }
@@ -507,12 +501,21 @@ internal fun isCoarseHingeAngleSensor(
     if (resolutionDegrees <= 0f) {
         return !hasObservedFineAngle
     }
-    return observedEventCount >= FOLDABLE_UNFOLD_COARSE_MIN_OBSERVED_EVENTS &&
-        distinctRoundedAngles.isNotEmpty() &&
-        distinctRoundedAngles.size <= 3 &&
-        distinctRoundedAngles.all { angle ->
-            FOLDABLE_UNFOLD_COARSE_STOPS.any { stop -> abs(angle - stop) <= 2 }
-        }
+    if (hasObservedFineAngle ||
+        observedEventCount < FOLDABLE_UNFOLD_COARSE_MIN_OBSERVED_EVENTS ||
+        distinctRoundedAngles.isEmpty()
+    ) {
+        return false
+    }
+    // 连续上报传感器在展平稳态（如 178°~180°）静止时只会产生单一粗挡位样本，
+    // 必须观测到全部落在 0°/90°/180° 附近且至少覆盖 2 个不同粗挡位，才判定为虚标分辨率的粗粒度阶跃源。
+    var hitStopsMask = 0
+    for (angle in distinctRoundedAngles) {
+        val stopIndex = FOLDABLE_UNFOLD_COARSE_STOPS.indexOfFirst { stop -> abs(angle - stop) <= 2 }
+        if (stopIndex < 0) return false
+        hitStopsMask = hitStopsMask or (1 shl stopIndex)
+    }
+    return Integer.bitCount(hitStopsMask) >= 2
 }
 
 /**
@@ -1178,7 +1181,7 @@ internal fun stepFoldableUnfoldTilt(
 internal fun observeDistinctHingeAngle(
     distinct: MutableSet<Int>,
     angleDegrees: Float,
-    maxTracked: Int = 8,
+    maxTracked: Int = 16,
 ) {
     if (distinct.size < maxTracked && angleDegrees.isFinite()) {
         distinct.add(angleDegrees.roundToInt())
@@ -1195,7 +1198,6 @@ internal enum class FoldableDiagnosticIssueCode {
     ANDROID_VERSION_UNSUPPORTED,
     NOT_DETECTED_AS_FOLDABLE,
     USER_SWITCH_DISABLED,
-    ENTRANCE_ANIMATION_DISABLED,
     SYSTEM_REDUCE_MOTION,
     MULTI_WINDOW_BLOCKED,
     PIP_MODE_BLOCKED,
@@ -1224,7 +1226,6 @@ internal data class FoldableDiagnosticSnapshot(
     val supported: Boolean,
     val hasFeatureHingeAngle: Boolean,
     val userEnabled: Boolean,
-    val uiEntranceAnimationEnabled: Boolean,
     val reduceMotion: Boolean,
     val isInMultiWindowMode: Boolean,
     val isInPipMode: Boolean,
@@ -1282,12 +1283,6 @@ internal fun diagnoseFoldableUnfoldIssues(
             severity = FoldableDiagnosticSeverity.WARNING,
         )
     }
-    if (!snapshot.uiEntranceAnimationEnabled) {
-        findings += FoldableDiagnosticFinding(
-            code = FoldableDiagnosticIssueCode.ENTRANCE_ANIMATION_DISABLED,
-            severity = FoldableDiagnosticSeverity.WARNING,
-        )
-    }
     if (snapshot.reduceMotion) {
         findings += FoldableDiagnosticFinding(
             code = FoldableDiagnosticIssueCode.SYSTEM_REDUCE_MOTION,
@@ -1312,7 +1307,15 @@ internal fun diagnoseFoldableUnfoldIssues(
             severity = FoldableDiagnosticSeverity.ERROR,
         )
     }
-    if (!snapshot.shaderError.isNullOrBlank() || (snapshot.supported && snapshot.userEnabled && !snapshot.shadersReady)) {
+    val shouldMountShaders = shouldMountFoldableUnfoldShaderLayer(
+        sdkInt = snapshot.sdkInt,
+        enabledByUser = snapshot.userEnabled,
+        supported = snapshot.supported,
+        reduceMotion = snapshot.reduceMotion,
+    )
+    if (!snapshot.shaderError.isNullOrBlank() ||
+        (shouldMountShaders && snapshot.isHardwareAccelerated && !snapshot.shadersReady)
+    ) {
         findings += FoldableDiagnosticFinding(
             code = FoldableDiagnosticIssueCode.SHADER_COMPILE_FAILED,
             severity = FoldableDiagnosticSeverity.ERROR,

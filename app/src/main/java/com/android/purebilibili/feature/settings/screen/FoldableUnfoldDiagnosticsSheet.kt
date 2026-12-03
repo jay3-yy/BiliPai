@@ -8,6 +8,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,7 +31,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,10 +54,12 @@ import com.android.purebilibili.core.ui.components.AppPrimaryButton
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.appVerticalScroll
 import com.android.purebilibili.core.ui.foldable.FOLDABLE_UNFOLD_MAX_VALID_RAW_ANGLE_DEGREES
+import com.android.purebilibili.core.ui.foldable.FOLDABLE_UNFOLD_MOVEMENT_THRESHOLD_DEGREES
 import com.android.purebilibili.core.ui.foldable.FoldableDiagnosticFinding
 import com.android.purebilibili.core.ui.foldable.FoldableDiagnosticIssueCode
 import com.android.purebilibili.core.ui.foldable.FoldableDiagnosticSeverity
 import com.android.purebilibili.core.ui.foldable.FoldableDiagnosticSnapshot
+import com.android.purebilibili.core.ui.foldable.FoldableHingeCandidateDescriptor
 import com.android.purebilibili.core.ui.foldable.FoldableHostGateSnapshot
 import com.android.purebilibili.core.ui.foldable.LocalFoldableHingeDiagnosticsTelemetry
 import com.android.purebilibili.core.ui.foldable.LocalFoldableHingeMotion
@@ -68,20 +70,26 @@ import com.android.purebilibili.core.ui.foldable.isNearCoarseHingeStop
 import com.android.purebilibili.core.ui.foldable.observeDistinctHingeAngle
 import com.android.purebilibili.core.ui.foldable.registerHingeSensorWithFallback
 import com.android.purebilibili.core.ui.foldable.rememberDetectedFoldableFormFactor
+import com.android.purebilibili.core.ui.foldable.selectPreferredHingeCandidateIndex
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import com.android.purebilibili.core.util.declaresFoldableHingeAngleSensor
 import com.android.purebilibili.core.util.findFoldableHingeAngleSensors
 import com.android.purebilibili.core.util.findSuspiciousUnmatchedFoldableSensors
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private class StandaloneProbeCandidate(val sensor: Sensor) {
     var events = 0
+    var lastSampleAtMs: Long? = null
     var registeredOk: Boolean? = null
     var delayLabel: String? = null
     var error: String? = null
     var lastRaw: Float? = null
+    var lastSignificantAngle: Float? = null
     val distinctRounded = LinkedHashSet<Int>()
+    val resolution: Float
+        get() = sensor.resolution.takeIf { it.isFinite() && it > 0f } ?: 1f
     val isStandard: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && sensor.type == Sensor.TYPE_HINGE_ANGLE
     val hasObservedFineAngle: Boolean
@@ -95,11 +103,18 @@ private class StandaloneProbeCandidate(val sensor: Sensor) {
         )
 
     fun formatSummary(): String {
+        val mode = when (sensor.reportingMode) {
+            Sensor.REPORTING_MODE_CONTINUOUS -> "cont"
+            Sensor.REPORTING_MODE_ON_CHANGE -> "onChange"
+            Sensor.REPORTING_MODE_ONE_SHOT -> "oneShot"
+            Sensor.REPORTING_MODE_SPECIAL_TRIGGER -> "special"
+            else -> "${sensor.reportingMode}"
+        }
         val delayPart = delayLabel?.let { ",delay=$it" }.orEmpty()
         val errPart = error?.let { ",err=$it" }.orEmpty()
         val rawPart = lastRaw?.let { ",last=${"%.1f".format(it)}" }.orEmpty()
         return "${sensor.name}(type=${sensor.type},std=$isStandard,res=${sensor.resolution}," +
-            "range=${sensor.maximumRange},wake=${sensor.isWakeUpSensor}," +
+            "range=${sensor.maximumRange},mode=$mode,wake=${sensor.isWakeUpSensor}," +
             "reg=${registeredOk ?: "na"}$delayPart$errPart,ev=$events$rawPart)"
     }
 }
@@ -114,6 +129,7 @@ private data class StandaloneSensorProbeState(
     val registrationError: String? = null,
     val latestAngleDegrees: Int? = null,
     val totalRawEvents: Long = 0L,
+    val movedEvents: Long = 0L,
     val rejectedEvents: Long = 0L,
     val lastRejectedRaw: Float? = null,
     val gyroRegistered: Boolean = false,
@@ -158,7 +174,6 @@ internal fun rememberFoldableDiagnosticsEntrySubtitle(): String {
             supported = gates.supported,
             hasFeatureHingeAngle = hasFeature,
             userEnabled = gates.userEnabled,
-            uiEntranceAnimationEnabled = gates.entranceEnabled,
             reduceMotion = gates.reduceMotion,
             isInMultiWindowMode = gates.isMultiWindow,
             isInPipMode = gates.isPipMode,
@@ -183,6 +198,8 @@ internal fun rememberFoldableDiagnosticsEntrySubtitle(): String {
             appliedRenderFrames = telemetry?.appliedRenderFrames ?: 0L,
             renderBlockedByLowBlurCount = telemetry?.renderBlockedByLowBlurCount ?: 0L,
             renderBlockedBySurfaceViewCount = telemetry?.renderBlockedBySurfaceViewCount ?: 0L,
+            hasObservedHingeInteraction = (telemetry?.roleTransitionCount ?: 0) > 0 ||
+                (telemetry?.postureTransitionCount ?: 0) > 0,
         )
     )
     val errorCount = findings.count { it.severity == FoldableDiagnosticSeverity.ERROR }
@@ -230,12 +247,19 @@ internal fun FoldableUnfoldDiagnosticsSheet(
 
     // 打开面板期间轻量刷新普通内存遥测，关闭后协程自动取消。
     var refreshTick by remember { mutableIntStateOf(0) }
-    var elapsedProbeMs by remember { mutableLongStateOf(0L) }
+    val initialPosture = remember { adaptiveInfo.posture }
+    val initialDisplayRole = remember { adaptiveInfo.displayContext.foldableDisplayRole }
+    var observedSheetFoldChange by remember { mutableStateOf(false) }
+    if (!observedSheetFoldChange &&
+        (adaptiveInfo.posture != initialPosture ||
+            adaptiveInfo.displayContext.foldableDisplayRole != initialDisplayRole)
+    ) {
+        observedSheetFoldChange = true
+    }
     LaunchedEffect(Unit) {
         while (true) {
             delay(300L)
             refreshTick += 1
-            elapsedProbeMs += 300L
         }
     }
 
@@ -252,6 +276,7 @@ internal fun FoldableUnfoldDiagnosticsSheet(
             .map(::StandaloneProbeCandidate)
         val gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         var rawEvents = 0L
+        var movedEvents = 0L
         var rejectedEvents = 0L
         var lastRejected: Float? = null
         var gyroEvents = 0L
@@ -273,6 +298,7 @@ internal fun FoldableUnfoldDiagnosticsSheet(
                 registrationError = if (anyRegistered) null else firstError,
                 latestAngleDegrees = latestAngle,
                 totalRawEvents = rawEvents,
+                movedEvents = movedEvents,
                 rejectedEvents = rejectedEvents,
                 lastRejectedRaw = lastRejected,
                 gyroRegistered = gyroRegistered,
@@ -295,12 +321,38 @@ internal fun FoldableUnfoldDiagnosticsSheet(
                     return
                 }
                 val candidate = candidates.firstOrNull { it.sensor == event.sensor } ?: return
+                val nowMs = SystemClock.uptimeMillis()
                 candidate.events += 1
+                candidate.lastSampleAtMs = nowMs
                 candidate.lastRaw = angle
                 observeDistinctHingeAngle(candidate.distinctRounded, angle)
+                val preferredIndex = selectPreferredHingeCandidateIndex(
+                    candidates.map { item ->
+                        FoldableHingeCandidateDescriptor(
+                            isStandard = item.isStandard,
+                            looksCoarse = item.looksCoarse,
+                            resolutionDegrees = item.resolution,
+                            lastSampleAtMs = item.lastSampleAtMs,
+                        )
+                    },
+                    nowMs = nowMs,
+                )
+                val preferred = preferredIndex?.let(candidates::get) ?: candidate
+                if (preferred !== candidate) {
+                    publishProbeState()
+                    return
+                }
                 rawEvents += 1L
+                val clamped = angle.coerceIn(0f, 180f)
+                val anchor = candidate.lastSignificantAngle
+                if (anchor == null) {
+                    candidate.lastSignificantAngle = clamped
+                } else if (abs(clamped - anchor) >= FOLDABLE_UNFOLD_MOVEMENT_THRESHOLD_DEGREES) {
+                    candidate.lastSignificantAngle = clamped
+                    movedEvents += 1L
+                }
                 active = candidate
-                latestAngle = angle.coerceIn(0f, 180f).roundToInt()
+                latestAngle = clamped.roundToInt()
                 publishProbeState()
             }
 
@@ -358,7 +410,7 @@ internal fun FoldableUnfoldDiagnosticsSheet(
     val sensorRegistered = if (motionState != null) hostTelemetry?.sensorRegistered == true else probeState.registered
     val sensorRegError = if (motionState != null) hostTelemetry?.sensorRegistrationError else probeState.registrationError
     val totalRawEvents = if (motionState != null) hostTelemetry?.totalRawHingeEvents ?: 0L else probeState.totalRawEvents
-    val movedEvents = hostTelemetry?.movedHingeEvents ?: 0L
+    val movedEvents = if (motionState != null) hostTelemetry?.movedHingeEvents ?: 0L else probeState.movedEvents
     val rejectedEvents = if (motionState != null) hostTelemetry?.rejectedHingeEvents ?: 0L else probeState.rejectedEvents
     val lastRejectedRaw = if (motionState != null) hostTelemetry?.lastRejectedRawAngle else probeState.lastRejectedRaw
     val gyroRegistered = if (motionState != null) hostTelemetry?.gyroRegistered == true else probeState.gyroRegistered
@@ -381,7 +433,6 @@ internal fun FoldableUnfoldDiagnosticsSheet(
         supported = gates.supported,
         hasFeatureHingeAngle = hasFeatureHingeAngle,
         userEnabled = gates.userEnabled,
-        uiEntranceAnimationEnabled = gates.entranceEnabled,
         reduceMotion = gates.reduceMotion,
         isInMultiWindowMode = gates.isMultiWindow,
         isInPipMode = gates.isPipMode,
@@ -407,7 +458,7 @@ internal fun FoldableUnfoldDiagnosticsSheet(
         appliedRenderFrames = appliedRenderFrames,
         renderBlockedByLowBlurCount = hostTelemetry?.renderBlockedByLowBlurCount ?: 0L,
         renderBlockedBySurfaceViewCount = hostTelemetry?.renderBlockedBySurfaceViewCount ?: 0L,
-        hasObservedHingeInteraction = elapsedProbeMs >= 1_500L || roleTransitions > 0 || postureTransitions > 0 || lifecycleStops > 0,
+        hasObservedHingeInteraction = observedSheetFoldChange || roleTransitions > 0 || postureTransitions > 0,
     )
     val findings = remember(snapshot, unusedTick) {
         diagnoseFoldableUnfoldIssues(snapshot)
@@ -600,8 +651,11 @@ internal fun FoldableUnfoldDiagnosticsSheet(
                         val boundsText = adaptiveInfo.foldingFeature.hingeBounds?.let { rect ->
                             "[${rect.left},${rect.top}-${rect.right},${rect.bottom}]"
                         }
-                        val eventSummary = hostTelemetry?.formatEventSummary()
-                            ?: "probeRaw=$totalRawEvents,rejected=$rejectedEvents${lastRejectedRaw?.let { "(last=${"%.1f".format(it)})" }.orEmpty()}"
+                        val eventSummary = if (motionState != null && hostTelemetry != null) {
+                            hostTelemetry.formatEventSummary()
+                        } else {
+                            "probeRaw=$totalRawEvents,probeMoved=$movedEvents,rejected=$rejectedEvents${lastRejectedRaw?.let { "(last=${"%.1f".format(it)})" }.orEmpty()}"
+                        }
                         val report = formatFoldableHingeDiagnosticsReport(
                             manufacturer = Build.MANUFACTURER,
                             model = Build.MODEL,
@@ -757,9 +811,6 @@ private fun resolveDiagnosticFindingCopy(
     FoldableDiagnosticIssueCode.USER_SWITCH_DISABLED ->
         stringResource(R.string.animation_foldable_unfold_diag_issue_user_off_title) to
             stringResource(R.string.animation_foldable_unfold_diag_issue_user_off_desc)
-    FoldableDiagnosticIssueCode.ENTRANCE_ANIMATION_DISABLED ->
-        stringResource(R.string.animation_foldable_unfold_diag_issue_entrance_off_title) to
-            stringResource(R.string.animation_foldable_unfold_diag_issue_entrance_off_desc)
     FoldableDiagnosticIssueCode.SYSTEM_REDUCE_MOTION ->
         stringResource(R.string.animation_foldable_unfold_diag_issue_reduce_motion_title) to
             stringResource(R.string.animation_foldable_unfold_diag_issue_reduce_motion_desc)
