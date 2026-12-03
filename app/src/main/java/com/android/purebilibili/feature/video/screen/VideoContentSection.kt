@@ -1647,7 +1647,8 @@ private fun VideoIntroTab(
                     onVideoClick = { video ->
                         val navOptions = buildVideoNavigationOptions(
                             targetCid = video.cid,
-                            coverUrl = video.pic
+                            coverUrl = video.pic,
+                            fromRecommendation = true,
                         )
                         onRelatedVideoClick(video.bvid, navOptions)
                     },

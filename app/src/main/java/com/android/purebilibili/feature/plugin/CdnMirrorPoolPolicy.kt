@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.plugin
 
+import com.android.purebilibili.data.model.response.isAkamaiCdnHost
 import java.net.URI
 
 enum class CdnParallelMirrorMode(
@@ -156,9 +157,7 @@ internal fun parseCustomCdnHosts(raw: String): Pair<List<String>, List<String>> 
     return valid.take(16) to invalid
 }
 
-internal fun isAkamaiCdnUrl(url: String): Boolean {
-    return hostFromCdnUrl(url).endsWith(".akamaized.net")
-}
+internal fun isAkamaiCdnUrl(url: String): Boolean = isAkamaiCdnHost(hostFromCdnUrl(url))
 
 internal fun isRelayMediaUrl(url: String): Boolean {
     if (isRiskyCdnUrl(url)) return true
@@ -166,21 +165,10 @@ internal fun isRelayMediaUrl(url: String): Boolean {
     return path.startsWith("/v1/resource/", ignoreCase = true)
 }
 
-internal fun swapPortableMediaHost(
-    rawUrl: String,
-    targetHost: String,
-    allowAkamaiDonor: Boolean = false,
-): String? {
-    if (!allowAkamaiDonor && isAkamaiCdnUrl(rawUrl)) return null
+private fun swapPortableMediaHost(rawUrl: String, targetHost: String): String? {
     val normalizedHost = normalizeBiliCdnHost(targetHost) ?: return null
-    val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return null
-    if (!uri.scheme.equals("https", ignoreCase = true)) return null
-    if (!isHostPortableCdnUrl(rawUrl)) return null
-    val path = uri.rawPath.orEmpty()
-    if (path.isBlank()) return null
-    val query = uri.rawQuery?.let { "?$it" }.orEmpty()
-    val fragment = uri.rawFragment?.let { "#$it" }.orEmpty()
-    return "https://$normalizedHost$path$query$fragment"
+    if (!rawUrl.startsWith("https://", ignoreCase = true) || !isHostPortableCdnUrl(rawUrl)) return null
+    return rewriteBilivideoHost(rawUrl, normalizedHost)
 }
 
 internal fun buildParallelMirrorUrls(
@@ -204,6 +192,7 @@ internal fun buildParallelMirrorUrls(
     }
 
     val canonicalOriginals = originals.map { url ->
+        if (isAkamaiCdnUrl(url)) return@map url
         runCatching {
             val uri = URI(url)
             if (uri.port == 443) {
@@ -227,16 +216,8 @@ internal fun buildParallelMirrorUrls(
     }
 
     val ordinary = canonicalOriginals.filterNot(::isRelayMediaUrl)
-    val portableOrdinary = ordinary.filter(::isHostPortableCdnUrl)
-    val donor = portableOrdinary.firstOrNull { !isAkamaiCdnUrl(it) }
-
-    val synthetic = if (donor != null) {
-        targetHosts.mapNotNull { host -> swapPortableMediaHost(donor, host, allowAkamaiDonor = false) }
-    } else {
-        targetHosts.flatMap { host ->
-            portableOrdinary.mapNotNull { url -> swapPortableMediaHost(url, host, allowAkamaiDonor = true) }
-        }
-    }
+    val donor = ordinary.firstOrNull(::isHostPortableCdnUrl)
+    val synthetic = donor?.let { url -> targetHosts.mapNotNull { host -> swapPortableMediaHost(url, host) } }.orEmpty()
 
     val allowedOriginals = when {
         mode == CdnParallelMirrorMode.CUSTOM_HOSTS && normalizedCustom.isNotEmpty() ->

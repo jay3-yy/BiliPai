@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.feature.video.ui.components.rememberCommentDockBackdrop
 import com.android.purebilibili.feature.video.ui.components.commentThreadNavigationBlur
 import com.android.purebilibili.feature.video.viewmodel.CommentSubjectKey
 import com.android.purebilibili.feature.video.viewmodel.resolveReplyCount
@@ -11,6 +12,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -185,14 +187,6 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                         val floatingLiquidBottomInputBar = shouldUseFloatingLiquidBottomInputBar(
                             androidNativeLiquidGlassEnabled = androidNativeLiquidGlassEnabled
                         )
-                        // Capture scrolling detail content only; BottomInputBar stays outside
-                        // the source so neither blur nor backdrop samples the bar itself.
-                        val bottomInputBarBackdropSource = if (floatingLiquidBottomInputBar) {
-                            com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
-                        } else {
-                            null
-                        }
-                        val bottomInputBarBackdrop = bottomInputBarBackdropSource?.backdrop
                         val showExternalPlaylistQueueBarOnCurrentTab =
                             shouldShowExternalPlaylistQueueBarOnContentTab(
                                 queueAvailable = shouldShowExternalPlaylistQueueBar,
@@ -208,6 +202,36 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                             isFavoriteFolderDialogVisible = showFavoriteFolderDialog,
                             isExternalPlaylistQueueBarVisible = showExternalPlaylistQueueBarOnCurrentTab
                         )
+
+                        // 底栏可见度跟随翻页进度:滑动过程中连续淡入淡出,而不是过半时瞬间弹出。
+                        val commentBarProgress = remember(videoContentPagerState) {
+                            derivedStateOf {
+                                resolveVideoDetailCommentBarProgress(
+                                    pagerPosition = videoContentPagerState.currentPage +
+                                        videoContentPagerState.currentPageOffsetFraction,
+                                    commentTabIndex = VIDEO_CONTENT_COMMENT_TAB_INDEX,
+                                )
+                            }
+                        }
+                        val commentBarVisible by remember(commentBarProgress, showFrozenCommentBar) {
+                            derivedStateOf { showFrozenCommentBar || commentBarProgress.value > 0f }
+                        }
+                        val showCommentEntry = if (floatingLiquidBottomInputBar) {
+                            commentBarVisible
+                        } else {
+                            showFrozenCommentBar && !isCommentThreadVisible
+                        }
+                        val commentDockVisibility = remember(showCommentEntry) {
+                            MutableTransitionState(showCommentEntry)
+                        }
+                        val bottomInputBarBackdropSource = if (floatingLiquidBottomInputBar) {
+                            rememberCommentDockBackdrop(
+                                visibilityState = commentDockVisibility,
+                                contentReady = showCommentEntry,
+                                otherConsumerVisible = showExternalPlaylistQueueBarOnCurrentTab,
+                            )
+                        } else null
+                        val bottomInputBarBackdrop = bottomInputBarBackdropSource?.backdrop
                         val showInteractionActions = shouldShowVideoDetailActionButtons()
                         val videoContentBottomPadding = resolveBottomInputBarContentBottomPadding(
                             showBar = showFrozenCommentBar,
@@ -403,25 +427,6 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                 )
                             }
                         }
-
-                        // 底栏可见度跟随翻页进度:滑动过程中连续淡入淡出,而不是过半时瞬间弹出。
-                        val commentBarProgress = remember(videoContentPagerState) {
-                            derivedStateOf {
-                                resolveVideoDetailCommentBarProgress(
-                                    pagerPosition = videoContentPagerState.currentPage +
-                                        videoContentPagerState.currentPageOffsetFraction,
-                                    commentTabIndex = VIDEO_CONTENT_COMMENT_TAB_INDEX,
-                                )
-                            }
-                        }
-                        val commentBarVisible by remember(commentBarProgress, showFrozenCommentBar) {
-                            derivedStateOf { showFrozenCommentBar || commentBarProgress.value > 0f }
-                        }
-                        val showCommentEntry = if (floatingLiquidBottomInputBar) {
-                            commentBarVisible
-                        } else {
-                            showFrozenCommentBar && !isCommentThreadVisible
-                        }
                         if (showCommentEntry) {
                             BottomInputBar(
                                 modifier = Modifier
@@ -432,6 +437,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                         translationY = (1f - progress) * 32f
                                     },
                                 floatingLiquidGlass = floatingLiquidBottomInputBar,
+                                glassVisibilityState = commentDockVisibility,
                                 isLiked = engagementState.isLiked,
                                 likeStatusKnown = engagementState.likeStatusKnown,
                                 isFavorited = engagementState.isFavorited,

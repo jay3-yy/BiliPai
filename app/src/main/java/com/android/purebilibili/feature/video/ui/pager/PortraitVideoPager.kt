@@ -1506,12 +1506,15 @@ fun PortraitVideoPager(
                             )
                         ) return@fold
                         val selectionSpeed = exoPlayer.playbackParameters.speed
+                        val dolbyAudioSupported = com.android.purebilibili.core.util.MediaUtils.isDolbyAtmosAudioSupported()
                         val streamUrls = withContext(Dispatchers.Default) {
                             resolvePortraitPlaybackStreamUrls(
                                 playData = playData,
                                 targetQuality = targetQuality,
                                 isHevcSupported = com.android.purebilibili.core.util.MediaUtils.isHevcSupportedForPlayback(context),
                                 isAv1Supported = com.android.purebilibili.core.util.MediaUtils.isAv1SupportedForPlayback(context),
+                                isDolbyVisionSupported = com.android.purebilibili.core.util.MediaUtils.isDolbyVisionSupported(context),
+                                isDolbyAudioSupported = dolbyAudioSupported,
                                 requestedAudioQuality = targetAudioQuality,
                                 playbackSpeed = selectionSpeed,
                                 preferCodec = targetCodec,
@@ -1533,7 +1536,7 @@ fun PortraitVideoPager(
                             streamUrls = streamUrls,
                             cachedDashVideos = playData.dash?.video.orEmpty(),
                             cachedDashAudios = playData.dash
-                                ?.let(::collectAudioStreamCandidates)
+                                ?.let { collectAudioStreamCandidates(it, isDolbyAudioSupported = dolbyAudioSupported) }
                                 ?.map { it.track }
                                 .orEmpty(),
                             targetQuality = targetQuality,
@@ -1925,11 +1928,14 @@ fun PortraitVideoPager(
                                 aid = target.aid,
                                 targetQuality = targetQuality
                             ) ?: return@launch
+                            val dolbyAudioSupported = com.android.purebilibili.core.util.MediaUtils.isDolbyAtmosAudioSupported()
                             val streamUrls = resolvePortraitPlaybackStreamUrls(
                                 playData = playData,
                                 targetQuality = targetQuality,
                                 isHevcSupported = com.android.purebilibili.core.util.MediaUtils.isHevcSupportedForPlayback(context),
                                 isAv1Supported = com.android.purebilibili.core.util.MediaUtils.isAv1SupportedForPlayback(context),
+                                isDolbyVisionSupported = com.android.purebilibili.core.util.MediaUtils.isDolbyVisionSupported(context),
+                                isDolbyAudioSupported = dolbyAudioSupported,
                                 requestedAudioQuality = portraitRequestedAudioQuality,
                                 preferCodec = portraitPreferredCodec,
                                 secondPreferCodec = portraitSecondPreferredCodec,
@@ -1939,7 +1945,8 @@ fun PortraitVideoPager(
                                 streamUrls = streamUrls,
                                 cachedDashVideos = playData.dash?.video.orEmpty(),
                                 cachedDashAudios = playData.dash
-                                    ?.let(::collectAudioStreamCandidates)?.map { it.track }.orEmpty(),
+                                    ?.let { collectAudioStreamCandidates(it, isDolbyAudioSupported = dolbyAudioSupported) }
+                                    ?.map { it.track }.orEmpty(),
                                 targetQuality = targetQuality,
                                 cdnPlugin = portraitPlaybackCdnPlugin,
                                 preference = portraitCdnPreference,
@@ -2577,7 +2584,6 @@ private fun VideoPageItem(
             exoPlayer, selectedQualityId,
         )
     } else requiresHdrSurfaceOutput(selectedQualityId)
-    val portraitPageBackdrop = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
     val portraitGlassSupported = com.android.purebilibili.feature.video.ui.section.supportsPlayerPageGlass(
         liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
         fullscreen = true,
@@ -2607,6 +2613,9 @@ private fun VideoPageItem(
     val capturePortraitPage = portraitGlassSupported && portraitCaptureActive &&
         com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
         (portraitOverlayVisible || portraitGlassCaptureVisible)
+    val portraitPageBackdrop = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+        recordingEnabled = capturePortraitPage,
+    )
 
     val longPressSpeed = portraitPlayerSettings.longPressSpeed
     val longPressSpeedHintCloseEnabled = portraitPlayerSettings.longPressSpeedHintCloseEnabled
@@ -3486,7 +3495,7 @@ private fun VideoPageItem(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (capturePortraitPage) portraitPageBackdrop.modifier else Modifier)
+                .then(portraitPageBackdrop.modifier)
                 .portraitPageGestures(
                     context = context,
                     bvid = bvid,

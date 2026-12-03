@@ -292,14 +292,14 @@ class CdnPlaybackDataSourceTest {
     }
 
     @Test
-    fun `mainland mirror mode fans out single akamai portable url across multiple upos hosts`() {
+    fun `mainland mirror mode requests only the issued Akamai address when it is the only source`() {
         val akamaiUrl = "https://upos-hz-mirrorakam.akamaized.net/upgcxcode/1/2/video.m4s?sig=a"
-        val requestedHosts = CopyOnWriteArrayList<String>()
+        val requestedUrls = CopyOnWriteArrayList<String>()
         val uri = Uri.parse(akamaiUrl)
         val client = mockk<OkHttpClient>()
         every { client.newCall(any()) } answers {
             val request = firstArg<Request>()
-            requestedHosts += request.url.host
+            requestedUrls += request.url.toString()
             FakeCall(request, ::successful)
         }
         CdnTransferRuntime.configure(
@@ -318,8 +318,7 @@ class CdnPlaybackDataSourceTest {
             source.open(DataSpec.Builder().setUri(uri).setPosition(0).setLength(bytes.size.toLong()).build())
             assertContentEquals(bytes, readAll(source))
             assertEquals(0, upstream.opens)
-            val distinctMainland = requestedHosts.distinct().filter { it in BTR_MAINLAND_UPOS_HOSTS }
-            assertTrue(distinctMainland.size >= 3, "Expected fan-out across mainland hosts, saw $requestedHosts")
+            assertEquals(listOf(akamaiUrl), requestedUrls.distinct())
             assertEquals(16, CdnTransferRuntime.permits.availablePermits())
         } finally {
             source.close()

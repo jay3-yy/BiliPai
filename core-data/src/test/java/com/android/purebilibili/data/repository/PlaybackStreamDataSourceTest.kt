@@ -5,6 +5,12 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class PlaybackStreamDataSourceTest {
+    @Test fun `HDR Vivid request includes its APP stream flag`() {
+        val params = buildSignedAppPlayUrlParams("BV-demo", 22, 129, "test-token", "android", timestampSec = 1_000)
+        assertEquals("129", params["qn"])
+        assertTrue((params.getValue("fnval").toInt() and 16384) != 0)
+    }
+
     @Test fun `TV credential keeps TV app key while retaining requested part and quality`() {
         val params = buildSignedAppPlayUrlParams("BV-demo", 22, 80, "test-token", "tv", timestampSec = 1_000)
         assertEquals(AppSignUtils.TV_APP_KEY, params["appkey"])

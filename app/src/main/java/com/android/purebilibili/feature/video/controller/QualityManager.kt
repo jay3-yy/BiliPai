@@ -148,17 +148,21 @@ class QualityManager {
         isVip: Boolean,
         isHdrSupported: Boolean = true,
         isDolbyVisionSupported: Boolean = true,
-        serverAdvertisedQualities: List<Int> = emptyList(),
         serverPlayableQualities: List<Int> = emptyList()
     ): QualityPermissionResult {
         // [New] 检查是否开启“解锁高画质” - REVERTED
         // if (context != null) ...
         
         val label = getQualityLabel(qualityId)
+        val supportedByDevice = when (qualityId) {
+            125, 129 -> isHdrSupported
+            126 -> isDolbyVisionSupported
+            else -> true
+        }
 
         // A concrete playable DASH representation is authoritative. Local login/VIP
         // state can lag behind the authenticated playurl response and must not block it.
-        if (qualityId in serverPlayableQualities) {
+        if (qualityId in serverPlayableQualities && supportedByDevice) {
             Logger.d(TAG, "Quality $qualityId permitted by exact playable server track")
             return QualityPermissionResult.Permitted
         }
@@ -174,16 +178,8 @@ class QualityManager {
                 Logger.d(TAG, "Quality $qualityId requires login, user isLoggedIn=$isLoggedIn")
                 QualityPermissionResult.RequiresLogin(label)
             }
-            qualityId == 126 &&
-                !isDolbyVisionSupported &&
-                qualityId !in serverAdvertisedQualities -> {
-                Logger.d(TAG, "Quality $qualityId not supported by device: dolbyVision=$isDolbyVisionSupported")
-                QualityPermissionResult.UnsupportedByDevice(label)
-            }
-            qualityId == 125 &&
-                !isHdrSupported &&
-                qualityId !in serverAdvertisedQualities -> {
-                Logger.d(TAG, "Quality $qualityId not supported by device: hdr=$isHdrSupported")
+            !supportedByDevice -> {
+                Logger.d(TAG, "Quality $qualityId not supported by device")
                 QualityPermissionResult.UnsupportedByDevice(label)
             }
             // 有权限

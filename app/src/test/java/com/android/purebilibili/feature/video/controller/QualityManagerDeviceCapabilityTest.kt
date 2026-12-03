@@ -75,17 +75,16 @@ class QualityManagerDeviceCapabilityTest {
     }
 
     @Test
-    fun `checkQualityPermission allows dolby when server advertises target quality`() {
+    fun `exact server tracks cannot override HDR display capability`() {
         val result = qualityManager.checkQualityPermission(
-            qualityId = 126,
+            qualityId = 129,
             isLoggedIn = true,
             isVip = true,
-            isHdrSupported = true,
-            isDolbyVisionSupported = false,
-            serverAdvertisedQualities = listOf(126, 120, 80)
+            isHdrSupported = false,
+            serverPlayableQualities = listOf(129, 120, 80)
         )
 
-        assertEquals(QualityPermissionResult.Permitted, result)
+        assertEquals(QualityPermissionResult.UnsupportedByDevice("HDR Vivid"), result)
     }
 
     @Test

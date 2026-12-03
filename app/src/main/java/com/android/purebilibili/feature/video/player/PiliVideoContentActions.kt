@@ -317,15 +317,18 @@ private fun rememberPiliVideoContentActionsForIdentity(
                                 val info = targetInfo()
                                 val data = VideoRepository.getPlayUrlData(bvid, cid, quality, retainOriginalUrls = true)
                                     ?: throw DownloadStreamUnavailableException("无法获取下载地址，请检查登录状态和网络")
-                                val selection = playbackUseCase.resolvePlaybackSelection(data, quality)
-                                    ?: throw DownloadStreamUnavailableException("当前账号无法下载此画质")
-                                if (data.dash?.video?.any { it.id == quality } != true) {
-                                    throw DownloadStreamUnavailableException("当前账号无法下载所选画质，请选择其他画质")
-                                }
-                                val audioUrl = selection.audioUrl.orEmpty()
-                                if (selection.videoUrl.isBlank() || audioUrl.isBlank()) {
-                                    throw DownloadStreamUnavailableException("未取得完整视频和音频流，无法下载")
-                                }
+                                val audioPreference = com.android.purebilibili.feature.video.playback.audio.resolveRequestedAudioQuality(
+                                    defaultAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
+                                        .getCachedDefaultAudioQuality(context),
+                                    rememberedAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
+                                        .getCachedLastSelectedAudioQuality(context),
+                                )
+                                val selection = playbackUseCase.resolveDownloadPlaybackSelection(
+                                    playUrlData = data,
+                                    targetQuality = quality,
+                                    audioQualityPreference = audioPreference,
+                                ) ?: throw DownloadStreamUnavailableException("未取得所选画质的完整音视频流，请选择其他画质")
+                                val audioUrl = checkNotNull(selection.audioUrl)
                                 val page = info.pages.firstOrNull { it.cid == cid }
                                 DownloadTask(
                                     aid = info.aid, bvid = bvid, cid = cid,

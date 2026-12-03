@@ -49,4 +49,12 @@ class DashAudioSelectionTest {
         val improved = high.copy(baseUrl = "https://example.com/improved.m4s", bandwidth = 200_000)
         assertSame(improved, Dash(audio = listOf(high, improved)).getBestAudio(30280))
     }
+
+    @Test
+    fun missingHiResFallsBackToDolbyAndDolbyIdsMatchEquivalently() {
+        val dash = Dash(audio = listOf(low, high), dolby = Dolby(type = 1, audio = listOf(dolby)))
+        assertSame(dolby, dash.getBestAudio(30251))
+        assertSame(dolby, dash.getBestAudio(30250))
+        assertSame(high, dash.getBestAudio(30250, isDolbyAudioSupported = false))
+    }
 }

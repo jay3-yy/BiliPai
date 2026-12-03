@@ -163,6 +163,19 @@ class OfflineEpisodeQueuePolicyTest {
         assertEquals(listOf(currentGroup.id, otherVideo.id), library.map { it.id })
     }
 
+    @Test
+    fun missingSplitAudioDoesNotHideAPlayableVersionOfTheEpisode() {
+        val first = completedTask("first", "BV1", 1L, "season:1", 1)
+        val second = completedTask("second", "BV2", 2L, "season:1", 2)
+        val incomplete = second.copy(
+            quality = 126,
+            createdAt = second.createdAt + 1,
+            localAudioTrackPath = second.filePath + ".missing.m4a",
+        )
+
+        assertEquals(listOf(first, second), resolveOfflineEpisodeQueue(listOf(first, incomplete, second), first))
+    }
+
     private fun completedTask(
         taskIdSuffix: String,
         bvid: String,

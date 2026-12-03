@@ -838,7 +838,6 @@ private fun VideoPlayerOverlayContent(
             onShowNotes = actions.menuActions.onShowNotes ?: contentActions.onShowNotes,
             onDownloadVideo = actions.menuActions.onDownloadVideo ?: contentActions.onDownloadVideo,
         ),
-        volumeControlsVisible = showVideoSettings,
     )
     val collectionSession = rememberPiliCollectionMenuSession(
         ugcSeason, bvid, cid,

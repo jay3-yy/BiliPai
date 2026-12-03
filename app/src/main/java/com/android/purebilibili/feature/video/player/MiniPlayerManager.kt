@@ -1351,14 +1351,19 @@ class MiniPlayerManager private constructor(private val context: Context) :
         com.android.purebilibili.core.store.player.PiliPlayerMenuStore.setAmplification(context, 1f)
     }
 
-    private fun shouldEnableAudioOffloadForPlayer(target: Player): Boolean =
-        com.android.purebilibili.core.player.audio.shouldEnableBackgroundAudioOffload(
+    private fun shouldEnableAudioOffloadForPlayer(target: Player): Boolean {
+        // 听视频沿用解码输出，切换视频轨和收起听视频页时无需切换到硬件卸载。
+        if (audioModeTrackParameters?.player?.get() === target ||
+            detachedAudioTrackParameters?.player?.get() === target
+        ) return false
+        return com.android.purebilibili.core.player.audio.shouldEnableBackgroundAudioOffload(
             speed = target.playbackParameters.speed,
             preset = lastAudioOutputDevice.profileStorageKey()?.let(deviceAudioEffectPresets::get)
                 ?: defaultAudioEffectPreset,
             amplification = audioAmplification,
             monoAudioEnabled = monoAudioEnabled,
         )
+    }
 
     private fun syncAudioOffloadForVideoDisabledPlayer(target: Player) {
         if (remoteAudio.active || target !== player) return

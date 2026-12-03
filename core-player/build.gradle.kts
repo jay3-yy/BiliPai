@@ -15,6 +15,7 @@ android {
 dependencies {
     api(project(":core-data"))
     implementation(project(":settings-core"))
+    implementation(project(":dolby-ffmpeg-decoder"))
     api("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")

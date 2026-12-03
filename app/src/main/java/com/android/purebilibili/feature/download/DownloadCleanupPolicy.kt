@@ -17,9 +17,11 @@ internal fun resolveDownloadCleanupTargets(
     val filePaths = buildSet {
         add(File(directory, "${taskId}_video.m4s").absolutePath)
         add(File(directory, "${taskId}_audio.m4s").absolutePath)
+        add(File(directory, "${taskId}_audio_track.m4a").absolutePath)
         add(File(directory, "${taskId}.$extension").absolutePath)
         add(File(directory, "${taskId}_cover.jpg").absolutePath)
         task.filePath?.takeIf { it.isNotBlank() }?.let(::add)
+        task.localAudioTrackPath?.takeIf { it.isNotBlank() }?.let(::add)
         task.localCoverPath?.takeIf { it.isNotBlank() }?.let(::add)
         task.localDanmakuMetadataPath?.takeIf { it.isNotBlank() }?.let(::add)
         task.localDanmakuSegmentPaths.filter { it.isNotBlank() }.forEach(::add)

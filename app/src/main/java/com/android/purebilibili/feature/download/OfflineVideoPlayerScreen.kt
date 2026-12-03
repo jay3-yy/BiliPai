@@ -67,7 +67,10 @@ import androidx.media3.common.Player
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.VideoSize
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.rememberAppBackIcon
@@ -425,9 +428,12 @@ fun OfflineVideoPlayerScreen(
     }
 
     val file = remember(task.filePath) { File(task.filePath) }
-    val fileExists = if (verifiedEpisodeFile == file) true else key(file) {
-        produceState<Boolean?>(null, file) {
-            value = withContext(Dispatchers.IO) { file.isFile }
+    val splitAudioPath = task.localAudioTrackPath
+    val fileExists = if (verifiedEpisodeFile == file) true else key(file, splitAudioPath) {
+        produceState<Boolean?>(null, file, splitAudioPath) {
+            value = withContext(Dispatchers.IO) {
+                isDownloadTaskPlayableOffline(task)
+            }
         }.value
     }
     if (fileExists == null) {
@@ -755,13 +761,26 @@ fun OfflineVideoPlayerScreen(
         }
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     fun prepareEpisode(episode: DownloadTask, episodeFile: File, positionMs: Long, play: Boolean) {
         playbackFailure = null
         lastKnownPlaybackPosition = positionMs
-        player.setMediaItem(
-            MediaItem.Builder().setMediaId(episode.id).setUri(Uri.fromFile(episodeFile)).build(),
-            positionMs,
-        )
+        val splitAudioFile = episode.localAudioTrackPath?.let(::File)
+        if (splitAudioFile != null) {
+            val mediaSourceFactory = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(context))
+            val videoSource = mediaSourceFactory.createMediaSource(
+                MediaItem.Builder().setMediaId(episode.id).setUri(Uri.fromFile(episodeFile)).build(),
+            )
+            val audioSource = mediaSourceFactory.createMediaSource(
+                MediaItem.Builder().setUri(Uri.fromFile(splitAudioFile)).build(),
+            )
+            player.setMediaSource(MergingMediaSource(videoSource, audioSource), positionMs)
+        } else {
+            player.setMediaItem(
+                MediaItem.Builder().setMediaId(episode.id).setUri(Uri.fromFile(episodeFile)).build(),
+                positionMs,
+            )
+        }
         val payload = resolveOfflineMiniPlayerPayload(episode)
         miniPlayerManager.updateOfflinePlaybackItem(
             target = player,
@@ -806,7 +825,7 @@ fun OfflineVideoPlayerScreen(
         episodeSwitchJob = episodeSwitchScope.launch {
             val target = DownloadManager.tasks.value[targetTaskId]
             val targetFile = withContext(Dispatchers.IO) {
-                target?.filePath?.let(::File)?.takeIf(File::isFile)
+                target?.let(::resolveOfflineDownloadFile)
             }
             episodeSwitchJob = null
             if (target == null || targetFile == null) {
@@ -977,7 +996,7 @@ fun OfflineVideoPlayerScreen(
                     val target = resolveOfflineEpisodeAfterPlayback(
                         queue, queue.indexOfFirst { it.id == endedTask.id }, behavior, autoPlay,
                     ) ?: return@withContext null
-                    target.filePath?.let(::File)?.takeIf(File::isFile)?.let { target to it }
+                    resolveOfflineDownloadFile(target)?.let { target to it }
                 }
                 episodeSwitchJob = null
                 if (player.currentMediaItem?.mediaId != endedItem.mediaId ||

@@ -499,7 +499,10 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                         it.getValidUrl() == cachedState.playUrl
                     } ?: dash.getBestVideo(
                         cachedState.quality,
-                        preferCodec = resolveBangumiPreferredCodec(isCoursePlayback)
+                        preferCodec = resolveBangumiPreferredCodec(isCoursePlayback),
+                        isHevcSupported = MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext),
+                        isAv1Supported = MediaUtils.isAv1SupportedForPlayback(NetworkModule.appContext),
+                        isDolbyVisionSupported = MediaUtils.isDolbyVisionSupported(NetworkModule.appContext),
                     )
                     val cachedAudio = dash.audio.orEmpty().firstOrNull {
                         it.getValidUrl() == cachedState.audioUrl
@@ -731,7 +734,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                     dash.video.map { it.id }.filter { quality ->
                         when (quality) {
                             126 -> MediaUtils.isDolbyVisionSupported(NetworkModule.appContext)
-                            125 -> MediaUtils.isHdrSupported(NetworkModule.appContext)
+                            125, 129 -> MediaUtils.isHdrSupported(NetworkModule.appContext)
                             else -> true
                         }
                     }.maxOrNull() ?: playData.quality
@@ -742,7 +745,9 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                 val video = dash.getBestVideo(
                     targetQuality,
                     preferCodec = resolveBangumiPreferredCodec(isCourse),
-                    isHevcSupported = MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext)
+                    isHevcSupported = MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext),
+                    isAv1Supported = MediaUtils.isAv1SupportedForPlayback(NetworkModule.appContext),
+                    isDolbyVisionSupported = MediaUtils.isDolbyVisionSupported(NetworkModule.appContext),
                 )
                 selectedQuality = video?.id ?: playData.quality
                 val audio = audioSelection?.selected?.track
@@ -1331,7 +1336,10 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
                     //  设备支持 HEVC 时优先 hev1（HDR/杜比视界轨道基本为 HEVC），否则回退 avc1 保证可解码
                     val video = dash.getBestVideo(
                         qualityId,
-                        preferCodec = resolveBangumiPreferredCodec(isCourse)
+                        preferCodec = resolveBangumiPreferredCodec(isCourse),
+                        isHevcSupported = MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext),
+                        isAv1Supported = MediaUtils.isAv1SupportedForPlayback(NetworkModule.appContext),
+                        isDolbyVisionSupported = MediaUtils.isDolbyVisionSupported(NetworkModule.appContext),
                     )
                     val audio = audioSelection?.selected?.track
                     videoUrl = video?.getValidUrl()
@@ -1456,7 +1464,10 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         val selectedVideo = dash.video.firstOrNull { it.getValidUrl() == videoUrl }
             ?: dash.getBestVideo(
                 currentState.quality,
-                preferCodec = resolveBangumiPreferredCodec(currentState.seasonDetail.seasonType == 10)
+                preferCodec = resolveBangumiPreferredCodec(currentState.seasonDetail.seasonType == 10),
+                isHevcSupported = MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext),
+                isAv1Supported = MediaUtils.isAv1SupportedForPlayback(NetworkModule.appContext),
+                isDolbyVisionSupported = MediaUtils.isDolbyVisionSupported(NetworkModule.appContext),
             )
         val dashManifest = buildBangumiDashManifest(
             dash = dash,

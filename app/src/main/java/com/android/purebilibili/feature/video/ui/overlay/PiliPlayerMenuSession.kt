@@ -7,6 +7,7 @@ import com.android.purebilibili.core.util.toUserFriendlyMessage
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import com.android.purebilibili.core.ui.AppAlertDialog as AlertDialog
@@ -29,6 +30,9 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
+import com.android.purebilibili.core.player.audio.PlayerAudioEffectAvailability
+import com.android.purebilibili.core.player.audio.PlayerAudioEffectController
+import com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.player.PiliPlayerMenuStore
 import com.android.purebilibili.feature.plugin.CdnSpeedTest
@@ -150,7 +154,6 @@ fun rememberPiliPlayerMenuSession(
     videoUrl: String,
     audioUrl: String,
     actions: PiliPlayerMenuActions = PiliPlayerMenuActions(),
-    volumeControlsVisible: Boolean = false,
 ): PiliPlayerMenuSession {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -208,33 +211,24 @@ fun rememberPiliPlayerMenuSession(
     val exitApp by remember(context) { PiliPlayerMenuStore.sleepExitApp(context) }
         .collectAsStateWithLifecycle<Boolean?>(initialValue = null)
     val currentIdentity by rememberUpdatedState(bvid to cid)
-    var volumeAvailable by remember(player) { mutableStateOf(false) }
-    var dspPresetAvailable by remember(player) { mutableStateOf(false) }
-    var volumeFailure by remember(player) { mutableStateOf<String?>("音频会话尚未就绪") }
+    var activeAudioSessionId by remember(player) { mutableIntStateOf(player?.audioSessionId ?: 0) }
+    var effectAvailability by remember(player) { mutableStateOf<PlayerAudioEffectAvailability?>(null) }
     val audioEffectController = remember(player) {
-        com.android.purebilibili.core.player.audio.PlayerAudioEffectController { availability ->
-            volumeAvailable = availability.volumeGainAvailable
-            dspPresetAvailable = availability.dspPresetAvailable
-            volumeFailure = availability.unavailableReason
-        }
+        PlayerAudioEffectController { effectAvailability = it }
     }
     var playingVideoCodec by remember(player) {
         mutableStateOf(player?.currentTracks?.let(::resolvePiliSelectedVideoCodec))
     }
-    val currentAmplification by rememberUpdatedState(amplification)
-    val currentAudioEffectPreset by rememberUpdatedState(audioEffectPreset)
     val storedCdnService by remember(context) { PiliPlayerMenuStore.cdnService(context) }
         .collectAsStateWithLifecycle(initialValue = PiliCdnService.AUTO.name)
     val cdnService = remember(storedCdnService) {
         PiliCdnService.entries.firstOrNull { it.name == storedCdnService } ?: PiliCdnService.AUTO
     }
     val cdnLabels = remember { PiliCdnService.entries.map { it.label } }
-    val sourceKey = remember(videoUrl) { runCatching { java.net.URI(videoUrl).rawPath }.getOrNull().orEmpty() }
-    val audioSourceKey = remember(audioUrl) { runCatching { java.net.URI(audioUrl).rawPath }.getOrNull().orEmpty() }
-    val originalVideos = remember(player, bvid, cid, sourceKey) {
+    val originalVideos = remember(actions.videoUrlCandidates, videoUrl) {
         actions.videoUrlCandidates.ifEmpty { listOf(videoUrl) }.filter { it.isNotBlank() }
     }
-    val originalAudios = remember(player, bvid, cid, audioSourceKey) {
+    val originalAudios = remember(actions.audioUrlCandidates, audioUrl) {
         actions.audioUrlCandidates.ifEmpty { listOf(audioUrl) }.filter { it.isNotBlank() }
     }
     fun applyCdn(service: PiliCdnService) {
@@ -258,51 +252,39 @@ fun rememberPiliPlayerMenuSession(
     // 起播选线由加载链路完成，菜单挂载不再替换播放源、重复 prepare。
     // 只有用户主动选择线路时才调用 applyCdn。
 
-    // 100% 且原声直出时不需要音效实例；打开设置或启用任意硬件预设/增益时绑定 DSP 效果器。
-    val needsGainEffect = volumeControlsVisible ||
-        amplification > 1f ||
-        audioEffectPreset != com.android.purebilibili.core.player.audio.PlayerAudioEffectPreset.OFF
-    DisposableEffect(player, needsGainEffect) {
-        fun bind(sessionId: Int) {
-            if (!needsGainEffect || sessionId <= 0) {
-                audioEffectController.release()
-                volumeAvailable = false
-                dspPresetAvailable = false
-                volumeFailure = "音频会话尚未就绪"
-                return
-            }
-            audioEffectController.bindOrUpdate(
-                sessionId = sessionId,
-                preset = currentAudioEffectPreset,
-                amplification = currentAmplification,
-                forceAttach = volumeControlsVisible,
-            )
-        }
+    DisposableEffect(player, audioEffectController) {
         val listener = object : Player.Listener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) = bind(audioSessionId)
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                effectAvailability = null
+                activeAudioSessionId = audioSessionId
+            }
             override fun onTracksChanged(tracks: Tracks) {
                 playingVideoCodec = resolvePiliSelectedVideoCodec(tracks)
             }
         }
         player?.addListener(listener)
-        bind(player?.audioSessionId ?: 0)
+        activeAudioSessionId = player?.audioSessionId ?: 0
         onDispose {
             player?.removeListener(listener)
             audioEffectController.release()
         }
     }
-    LaunchedEffect(player, audioEffectController, amplification, audioEffectPreset, needsGainEffect) {
-        if (!needsGainEffect) return@LaunchedEffect
-        val sessionId = player?.audioSessionId ?: 0
-        if (sessionId > 0) {
-            audioEffectController.bindOrUpdate(
-                sessionId = sessionId,
-                preset = audioEffectPreset,
-                amplification = amplification,
-                forceAttach = volumeControlsVisible,
-            )
+    LaunchedEffect(audioEffectController, activeAudioSessionId, amplification, audioEffectPreset) {
+        if (amplification == 1f && audioEffectPreset == PlayerAudioEffectPreset.OFF) {
+            effectAvailability = null
         }
+        audioEffectController.bindOrUpdate(
+            sessionId = activeAudioSessionId,
+            preset = audioEffectPreset,
+            amplification = amplification,
+        )
     }
+    val audioSessionReady = activeAudioSessionId > 0
+    // 原声播放时按会话就绪展示控件；实际提交增益或预设后才探测硬件效果。
+    val volumeAvailable = audioSessionReady &&
+        (effectAvailability?.volumeGainAvailable != false || amplification > 1f)
+    val dspPresetAvailable = audioSessionReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+        (effectAvailability?.dspPresetAvailable != false || audioEffectPreset != PlayerAudioEffectPreset.OFF)
 
     var editUrls by remember(player, bvid, cid) { mutableStateOf(false) }
     var editedVideo by remember(player, bvid, cid, videoUrl) { mutableStateOf(videoUrl) }
@@ -379,7 +361,11 @@ fun rememberPiliPlayerMenuSession(
         onPlayerVolumeChange = if (volumeAvailable) ({ value ->
             scope.launch { PiliPlayerMenuStore.setAmplification(context, normalizePlayerAmplification(value)) }
         }) else null,
-        playerVolumeUnavailableReason = volumeFailure,
+        playerVolumeUnavailableReason = if (audioSessionReady) {
+            effectAvailability?.unavailableReason
+        } else {
+            "音频会话尚未就绪"
+        },
         audioEffectPreset = audioEffectPreset,
         onAudioEffectPresetChange = if (dspPresetAvailable) ({ preset ->
             scope.launch {

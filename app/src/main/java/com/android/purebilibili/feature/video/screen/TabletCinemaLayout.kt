@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.video.screen
 
 import com.android.purebilibili.core.util.animateScrollToTop
 
+import com.android.purebilibili.feature.video.ui.components.rememberCommentDockBackdrop
 import com.android.purebilibili.feature.video.ui.components.commentSectionNotice
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
@@ -18,6 +19,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
@@ -1477,11 +1479,16 @@ private fun CinemaCommentsPane(
             replyButtonBottomInset = commentReplyButtonBottomInset(),
             compactCommentButton = true,
         )
+        var showCommentSearchSheet by remember { mutableStateOf(false) }
+        val commentDockVisibility = remember { MutableTransitionState(true) }
         val commentChromeBackdropSource = if (commentGlassEnabled || commentBarGlassEnabled) {
-            com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+            rememberCommentDockBackdrop(
+                visibilityState = commentDockVisibility,
+                contentReady = commentBarGlassEnabled,
+                otherConsumerVisible = commentGlassEnabled && showCommentSearchSheet,
+            )
         } else null
         val commentChromeBackdrop = commentChromeBackdropSource?.backdrop
-        var showCommentSearchSheet by remember { mutableStateOf(false) }
         Column(modifier = Modifier.fillMaxSize()) {
             CommentSortHeader(
                 count = commentState.replyCount,
@@ -1640,6 +1647,7 @@ private fun CinemaCommentsPane(
             BottomInputBar(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 floatingLiquidGlass = commentBarGlassEnabled,
+                glassVisibilityState = commentDockVisibility,
                 isLiked = engagementState.isLiked,
                 likeStatusKnown = engagementState.likeStatusKnown,
                 isFavorited = engagementState.isFavorited,
@@ -1745,6 +1753,7 @@ private fun CinemaRelatedPane(
                             val navOptions = buildVideoNavigationOptions(
                                 targetCid = video.cid,
                                 coverUrl = video.pic,
+                                fromRecommendation = true,
                             ) ?: android.os.Bundle.EMPTY
                             onRelatedVideoClick(video.bvid, navOptions)
                         },

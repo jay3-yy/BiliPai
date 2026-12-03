@@ -53,6 +53,7 @@ fun buildAdaptiveDashTrackSet(
     secondaryVideoCodec: String,
     isHevcSupported: Boolean,
     isAv1Supported: Boolean,
+    isDolbyVisionSupported: Boolean = true,
     isDolbyAudioSupported: Boolean = true
 ): AdaptiveDashTrackSet {
     val supportedVideos = dash.video
@@ -63,6 +64,7 @@ fun buildAdaptiveDashTrackSet(
                 "avc1" -> true
                 "hev1" -> isHevcSupported
                 "av01" -> isAv1Supported
+                "dvh1" -> isDolbyVisionSupported
                 else -> false
             }
         }
@@ -86,6 +88,7 @@ fun buildAdaptiveDashTrackSet(
                 secondPreferCodec = secondaryVideoCodec,
                 isHevcSupported = isHevcSupported,
                 isAv1Supported = isAv1Supported,
+                isDolbyVisionSupported = isDolbyVisionSupported,
             ) ?: return@flatMap emptyList()
             if (mode is PlaybackQualityMode.LOCKED) {
                 listOf(selected)

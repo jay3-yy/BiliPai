@@ -369,6 +369,52 @@ class PortraitVideoLoadPolicyTest {
     }
 
     @Test
+    fun playbackStreamUrls_selectsDolbyVisionWhenSupported() {
+        val playData = PlayUrlData(
+            quality = 126,
+            dash = Dash(
+                video = listOf(
+                    DashVideo(
+                        id = 126,
+                        codecs = "dvh1.05.06",
+                        baseUrl = "https://cdn.example/dv.m4s",
+                    ),
+                    DashVideo(
+                        id = 80,
+                        codecs = "hev1",
+                        baseUrl = "https://cdn.example/1080.m4s",
+                    ),
+                ),
+            ),
+        )
+
+        val urls = resolvePortraitPlaybackStreamUrls(
+            playData = playData,
+            targetQuality = 126,
+            isHevcSupported = true,
+            isAv1Supported = false,
+            isDolbyVisionSupported = true,
+            isDolbyAudioSupported = false,
+            isDolbyAudioSoftwareDecoded = false,
+        )
+
+        assertEquals("https://cdn.example/dv.m4s", urls?.videoUrl)
+        assertEquals(126, urls?.videoQualityId)
+
+        val fallback = resolvePortraitPlaybackStreamUrls(
+            playData = playData,
+            targetQuality = 126,
+            isHevcSupported = true,
+            isAv1Supported = false,
+            isDolbyVisionSupported = false,
+            isDolbyAudioSupported = false,
+            isDolbyAudioSoftwareDecoded = false,
+        )
+        assertEquals("https://cdn.example/1080.m4s", fallback?.videoUrl)
+        assertEquals(80, fallback?.videoQualityId)
+    }
+
+    @Test
     fun playbackStreamUrls_fallsBackToProgressiveUrl() {
         val urls = resolvePortraitPlaybackStreamUrls(
             playData = PlayUrlData(

@@ -4,17 +4,12 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import androidx.annotation.OptIn
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
-import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
-import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.metadata.MetadataOutput
 import androidx.media3.exoplayer.text.TextOutput
@@ -24,27 +19,8 @@ import com.android.purebilibili.core.player.audio.RoutedAudioOutputProvider
 import com.android.purebilibili.core.player.audio.adjustVideoPresentationPositionUs
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal const val HI_RES_FLAC_MIN_CODEC_INPUT_SIZE_BYTES = 1024 * 1024
-
-internal fun resolveHiResCodecMaxInputSize(
-    defaultMaxInputSize: Int,
-    sampleMimeTypes: List<String?>
-): Int {
-    val containsFlac = sampleMimeTypes.any { mimeType ->
-        mimeType.equals(MimeTypes.AUDIO_FLAC, ignoreCase = true)
-    }
-    return if (containsFlac) {
-        maxOf(defaultMaxInputSize, HI_RES_FLAC_MIN_CODEC_INPUT_SIZE_BYTES)
-    } else {
-        defaultMaxInputSize
-    }
-}
-
 /**
- * 为部分系统 FLAC 解码器预留更大的输入缓冲区。
- *
- * 某些设备会给 `c2.android.flac.decoder` 分配 32 KiB 输入缓冲，但 B 站 Hi-Res
- * 音轨的单帧可能超过该大小，最终触发 Media3 `InsufficientCapacityException`。
+ * 为部分系统 FLAC 解码器预留更大的输入缓冲区，并叠加路由同步与音频后处理链路。
  */
 @OptIn(UnstableApi::class)
 internal open class HiResCompatibleRenderersFactory(
@@ -165,17 +141,16 @@ internal open class HiResCompatibleRenderersFactory(
             eventListener,
             out
         )
-        val mediaCodecRendererIndex = (firstAudioRendererIndex until out.size)
-            .firstOrNull { index -> out[index].javaClass == MediaCodecAudioRenderer::class.java }
-            ?: return
-        out[mediaCodecRendererIndex] = HiResCompatibleMediaCodecAudioRenderer(
+        replaceWithHiResAudioRenderer(
             context = context,
             codecAdapterFactory = codecAdapterFactory,
             mediaCodecSelector = mediaCodecSelector,
             enableDecoderFallback = enableDecoderFallback,
+            audioSink = monoAudioSink,
             eventHandler = eventHandler,
             eventListener = eventListener,
-            audioSink = monoAudioSink
+            firstAudioRendererIndex = firstAudioRendererIndex,
+            out = out,
         )
     }
 
@@ -213,41 +188,5 @@ internal open class HiResCompatibleRenderersFactory(
             cachedAudioSpectrumEnabled = prefs.getBoolean(KEY_AUDIO_SPECTRUM_ENABLED, false)
             prefs.registerOnSharedPreferenceChangeListener(spectrumPreferenceListener)
         }
-    }
-}
-
-@OptIn(UnstableApi::class)
-private class HiResCompatibleMediaCodecAudioRenderer(
-    context: Context,
-    codecAdapterFactory: MediaCodecAdapter.Factory,
-    mediaCodecSelector: MediaCodecSelector,
-    enableDecoderFallback: Boolean,
-    eventHandler: Handler,
-    eventListener: AudioRendererEventListener,
-    audioSink: AudioSink
-) : MediaCodecAudioRenderer(
-    context,
-    codecAdapterFactory,
-    mediaCodecSelector,
-    enableDecoderFallback,
-    eventHandler,
-    eventListener,
-    audioSink
-) {
-
-    override fun getCodecMaxInputSize(
-        codecInfo: MediaCodecInfo,
-        format: Format,
-        streamFormats: Array<Format>
-    ): Int {
-        return resolveHiResCodecMaxInputSize(
-            defaultMaxInputSize = super.getCodecMaxInputSize(
-                codecInfo,
-                format,
-                streamFormats
-            ),
-            sampleMimeTypes = listOf(format.sampleMimeType) +
-                streamFormats.map { streamFormat -> streamFormat.sampleMimeType }
-        )
     }
 }

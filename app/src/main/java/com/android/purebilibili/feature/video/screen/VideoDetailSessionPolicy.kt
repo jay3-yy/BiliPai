@@ -328,7 +328,8 @@ internal fun resolveAutoPlayOverrideForInternalBvidSync(
 internal fun shouldSwitchCollectionVideoInsideCurrentDetailPage(
     targetBvid: String,
     currentBvid: String,
-    ugcSeason: UgcSeason?
+    ugcSeason: UgcSeason?,
+    fromRecommendation: Boolean = false,
 ): Boolean {
     val normalizedTargetBvid = targetBvid.trim()
     if (normalizedTargetBvid.isBlank()) {
@@ -336,6 +337,7 @@ internal fun shouldSwitchCollectionVideoInsideCurrentDetailPage(
     }
     // 合集内同一稿件的不同分 P 共用 BVID，也必须留在当前详情处理。
     if (normalizedTargetBvid == currentBvid.trim()) return true
+    if (fromRecommendation) return false
     return ugcSeason
         ?.sections
         .orEmpty()

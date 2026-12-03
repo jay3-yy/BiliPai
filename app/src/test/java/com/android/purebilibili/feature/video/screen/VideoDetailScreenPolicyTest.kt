@@ -278,6 +278,22 @@ class VideoDetailScreenPolicyTest {
                 ugcSeason = season
             )
         )
+        assertFalse(
+            shouldSwitchCollectionVideoInsideCurrentDetailPage(
+                targetBvid = "BV2B",
+                currentBvid = "BV1A",
+                ugcSeason = season,
+                fromRecommendation = true,
+            )
+        )
+        assertTrue(
+            shouldSwitchCollectionVideoInsideCurrentDetailPage(
+                targetBvid = "BV1A",
+                currentBvid = "BV1A",
+                ugcSeason = season,
+                fromRecommendation = true,
+            )
+        )
     }
 
 }

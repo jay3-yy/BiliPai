@@ -140,16 +140,27 @@ fun resolveAudioStreamSelection(
         playbackSpeed = playbackSpeed,
         requestedAudioKind = requestedCandidate?.kind
     )
+    val bestDolby = candidates
+        .filter { it.kind == AudioStreamKind.DOLBY }
+        .maxByOrNull { it.track.bandwidth }
     val bestStandard = candidates
         .filter { it.kind == AudioStreamKind.STANDARD }
         .maxByOrNull { it.track.bandwidth }
 
-    val exactSelection = if (effectivePreference == AUDIO_QUALITY_AUTO) {
-        bestStandard
-    } else {
-        requestedCandidate
+    val exactSelection = when (effectivePreference) {
+        AUDIO_QUALITY_AUTO -> bestStandard
+        AUDIO_QUALITY_DOLBY, 30255 -> requestedCandidate ?: bestDolby
+        else -> requestedCandidate
     }
-    val selected = exactSelection ?: bestStandard
+    val rankedPremiumFallback = if (
+        exactSelection == null &&
+        (effectivePreference == AUDIO_QUALITY_HI_RES || requestedCandidate?.kind == AudioStreamKind.HI_RES)
+    ) {
+        bestDolby
+    } else {
+        null
+    }
+    val selected = exactSelection ?: rankedPremiumFallback ?: bestStandard
     val fallbackReason = when {
         selected == null -> AudioFallbackReason.NO_PLAYABLE_AUDIO
         effectivePreference != normalizedRequestedAudioQuality ->

@@ -27,12 +27,14 @@ internal fun shouldPersistDownloadTaskUpdate(
         previous.retryNotBeforeMs != updated.retryNotBeforeMs ||
         previous.queuePriority != updated.queuePriority ||
         previous.filePath != updated.filePath ||
+        previous.localAudioTrackPath != updated.localAudioTrackPath ||
         previous.fileSize != updated.fileSize ||
         previous.downloadedSize != updated.downloadedSize ||
         previous.errorMessage != updated.errorMessage ||
         previous.localCoverPath != updated.localCoverPath ||
         previous.customSaveDir != updated.customSaveDir ||
         previous.exportedFileUri != updated.exportedFileUri ||
+        previous.exportedAsSplitArchive != updated.exportedAsSplitArchive ||
         previous.exportedSubtitleUris != updated.exportedSubtitleUris ||
         previous.lastPlaybackPositionMs != updated.lastPlaybackPositionMs ||
         previous.lastPlayedAt != updated.lastPlayedAt ||

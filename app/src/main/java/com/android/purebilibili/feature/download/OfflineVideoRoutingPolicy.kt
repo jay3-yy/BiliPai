@@ -1,7 +1,5 @@
 package com.android.purebilibili.feature.download
 
-import java.io.File
-
 internal fun resolveOfflineVideoNavigationTask(
     tasks: Collection<DownloadTask>,
     bvid: String,
@@ -11,12 +9,7 @@ internal fun resolveOfflineVideoNavigationTask(
     if (isNetworkAvailable) return null
 
     val playableTasks = tasks
-        .filter {
-            it.isComplete &&
-                !it.filePath.isNullOrBlank() &&
-                File(it.filePath).exists() &&
-                it.bvid == bvid
-        }
+        .filter { it.bvid == bvid && isDownloadTaskPlayableOffline(it) }
         .sortedByDescending { it.createdAt }
 
     if (playableTasks.isEmpty()) return null

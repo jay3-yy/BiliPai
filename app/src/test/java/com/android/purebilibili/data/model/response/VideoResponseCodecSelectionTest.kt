@@ -127,4 +127,46 @@ class VideoResponseCodecSelectionTest {
         assertNotNull(selected)
         assertEquals("hev1", selected.codecs)
     }
+
+    @Test
+    fun `getBestVideo selects dolby vision dvh1 and dvhe when device supports dolby vision`() {
+        val dvh1 = DashVideo(
+            id = 126,
+            baseUrl = "https://example.com/dv-dvh1.m4s",
+            codecs = "dvh1.05.06",
+            bandwidth = 12_000_000,
+        )
+        val dvhe = DashVideo(
+            id = 126,
+            baseUrl = "https://example.com/dv-dvhe.m4s",
+            codecs = "dvhe.05.06",
+            bandwidth = 10_000_000,
+        )
+        val hevcFallback = DashVideo(
+            id = 126,
+            baseUrl = "https://example.com/dv-hevc.m4s",
+            codecs = "hev1.1.6.L150",
+            bandwidth = 14_000_000,
+        )
+
+        val supportedSelection = Dash(video = listOf(hevcFallback, dvhe)).getBestVideo(
+            targetQn = 126,
+            preferCodec = "hev1",
+            secondPreferCodec = "avc1",
+            isHevcSupported = false,
+            isAv1Supported = false,
+            isDolbyVisionSupported = true,
+        )
+        assertEquals(dvhe, supportedSelection)
+
+        val preferredDvSelection = Dash(video = listOf(hevcFallback, dvh1)).getBestVideo(
+            targetQn = 126,
+            preferCodec = "hev1",
+            secondPreferCodec = "avc1",
+            isHevcSupported = true,
+            isAv1Supported = false,
+            isDolbyVisionSupported = false,
+        )
+        assertEquals(hevcFallback, preferredDvSelection)
+    }
 }

@@ -481,6 +481,7 @@ internal fun VideoSettingsPanel(
     val settingsIcon = rememberAppSettingsIcon()
 
     val canOpenAudioDialog = onPlayerVolumeChange != null ||
+        onAudioEffectPresetChange != null ||
         onMonoAudioEnabledChange != null ||
         onBluetoothSafeGainEnabledChange != null ||
         onBluetoothDisconnectRewindEnabledChange != null ||
@@ -508,6 +509,7 @@ internal fun VideoSettingsPanel(
             audioSyncOffsetMs = audioSyncOffsetMs,
             onAudioSyncOffsetMsChange = onAudioSyncOffsetMsChange,
             onDismiss = { showPlayerVolumeDialog = false },
+            audioEffectUnavailableReason = playerVolumeUnavailableReason,
         )
     }
     PlayerNativeSettingsHost(

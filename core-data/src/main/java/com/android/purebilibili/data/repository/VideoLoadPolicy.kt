@@ -298,7 +298,7 @@ fun isRequestedQualitySatisfied(
 /**
  * Returns true when the DASH manifest contains a playable exact track the user requested.
  *
- * Premium qualities (125 HDR, 126 Dolby Vision, 127 8K) must not be considered
+ * Premium qualities (125 HDR, 126 Dolby Vision, 127 8K, 129 HDR Vivid) must not be considered
  * satisfied by a lower-tier response or by an exact-ID track without a URL.
  */
 fun hasExactPlayableRequestedTrack(
@@ -315,8 +315,18 @@ fun isExactRequestedQualitySelected(
     actualQuality: Int
 ): Boolean = actualQuality == requestedTargetQn
 
+fun resolveHdrAutoUpgradeCandidates(
+    advertisedQualityIds: List<Int>,
+    isHdrSupported: Boolean,
+    isDolbyVisionSupported: Boolean,
+): List<Int> = buildList {
+    if (isHdrSupported && 129 in advertisedQualityIds) add(129)
+    if (isDolbyVisionSupported && (126 in advertisedQualityIds || !isHdrSupported)) add(126)
+    if (isHdrSupported) add(125)
+}
+
 /**
- * Determines whether a non-blocking HDR auto-upgrade should be scheduled after
+ * Determines whether a non-blocking HDR / Dolby Vision auto-upgrade should be scheduled after
  * an INITIAL SDR fast-start playback.
  *
  * All conditions must be met:
@@ -325,9 +335,10 @@ fun isExactRequestedQualitySelected(
  * 3. User is VIP (premium account)
  * 4. Not on mobile data (Wi-Fi only)
  * 5. Valid access_token available
- * 6. Current DASH does not already include HDR or a higher tier (125–129)
- * 7. User hasn't made an explicit quality selection
- * 8. Upgrade hasn't already been attempted for this playback session
+ * 6. Device supports HDR or Dolby Vision display/decoding
+ * 7. Playback actually started below HDR or higher quality tiers
+ * 8. User hasn't made an explicit quality selection
+ * 9. Upgrade hasn't already been attempted for this playback session
  */
 fun shouldScheduleHdrAutoUpgrade(
     isInitialRequest: Boolean,
@@ -335,16 +346,19 @@ fun shouldScheduleHdrAutoUpgrade(
     isVip: Boolean,
     isMobileData: Boolean,
     hasAccessToken: Boolean,
-    currentPlayableDashVideoIds: List<Int>,
+    initialQuality: Int,
     userHasExplicitQualitySelection: Boolean,
-    upgradeAlreadyAttempted: Boolean
+    upgradeAlreadyAttempted: Boolean,
+    isHdrSupported: Boolean = true,
+    isDolbyVisionSupported: Boolean = false,
 ): Boolean {
     return isInitialRequest &&
         isAutoHighestQuality &&
         isVip &&
         !isMobileData &&
         hasAccessToken &&
-        currentPlayableDashVideoIds.none { it >= 125 } &&
+        (isHdrSupported || isDolbyVisionSupported) &&
+        initialQuality < 125 &&
         !userHasExplicitQualitySelection &&
         !upgradeAlreadyAttempted
 }

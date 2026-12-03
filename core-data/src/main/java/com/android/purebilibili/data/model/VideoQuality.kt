@@ -15,7 +15,8 @@ enum class VideoQuality(val code: Int, val description: String) {
     SUPER_4K(120, "4K 超清"),
     HDR(125, "HDR 真彩色"),
     DOLBY_VISION(126, "杜比视界"),
-    SUPER_8K(127, "8K 超高清");
+    SUPER_8K(127, "8K 超高清"),
+    HDR_VIVID(129, "HDR Vivid");
 
     companion object {
         fun fromCode(code: Int): VideoQuality? = values().find { it.code == code }
@@ -41,6 +42,7 @@ enum class AudioQuality(val code: Int, val description: String) {
     K132(30232, "132K"),
     K192(30280, "192K"),
     DOLBY(30250, "杜比全景声"),
+    DOLBY_ATMOS(30255, "杜比全景声"),
     HI_RES(30251, "Hi-Res无损");
 
     companion object {
@@ -61,7 +63,7 @@ enum class VideoDecodeFormat(val codecs: String, val description: String) {
         fun fromCodecs(codecs: String): VideoDecodeFormat? {
             val normalized = codecs.trim().lowercase()
             return when {
-                normalized.startsWith("dvh1") -> DVH1
+                normalized.startsWith("dvh1") || normalized.startsWith("dvhe") -> DVH1
                 normalized.startsWith("av01") -> AV1
                 normalized.startsWith("hev") || normalized.startsWith("hvc") -> HEVC
                 normalized.startsWith("avc") -> AVC

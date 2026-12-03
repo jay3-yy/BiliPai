@@ -183,6 +183,7 @@ class PlaybackCdnFallbackPolicyTest {
         )
 
         assertFalse(state.usesCdnRewrite)
+        assertTrue(state.fallbackConsumed)
         assertFalse(shouldFallbackFromCdnRewrite(state, playbackReady = false))
     }
 

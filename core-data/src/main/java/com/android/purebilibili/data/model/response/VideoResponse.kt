@@ -197,14 +197,15 @@ fun Dash.getBestVideo(
     preferCodec: String = "hev1",
     secondPreferCodec: String = "avc1",
     isHevcSupported: Boolean = true,
-    isAv1Supported: Boolean = false
+    isAv1Supported: Boolean = false,
+    isDolbyVisionSupported: Boolean = true,
 ): DashVideo? {
     if (video.isEmpty()) {
         android.util.Log.w("VideoResponse", " getBestVideo: video list is empty!")
         return null
     }
     
-    com.android.purebilibili.core.network.CoreDataLog.d("VideoResponse", "🔍 getBestVideo: targetQn=$targetQn, preferCodec=$preferCodec, hevc=$isHevcSupported, av1=$isAv1Supported")
+    com.android.purebilibili.core.network.CoreDataLog.d("VideoResponse", "🔍 getBestVideo: targetQn=$targetQn, preferCodec=$preferCodec, hevc=$isHevcSupported, av1=$isAv1Supported, dovi=$isDolbyVisionSupported")
     
     val validVideos = video.filter { it.getValidUrl().isNotEmpty() }
     if (validVideos.isEmpty()) {
@@ -224,7 +225,7 @@ fun Dash.getBestVideo(
     // 2. 根据编码格式偏好进行排序选择
     // 权重策略：
     // - 优先匹配用户偏好且设备如果支持
-    // - 其次降级：AV1 -> HEVC -> AVC
+    // - 其次降级：AV1 -> HEVC -> AVC（杜比视界轨在设备支持时正常参与）
     // - 不支持的格式降权
     // - 同等可用性/编码偏好时，选择更低 bandwidth 的轨，避免同为 1080P 时吃到高码率源
     
@@ -235,7 +236,8 @@ fun Dash.getBestVideo(
                 preferCodec = preferCodec,
                 secondPreferCodec = secondPreferCodec,
                 isHevcSupported = isHevcSupported,
-                isAv1Supported = isAv1Supported
+                isAv1Supported = isAv1Supported,
+                isDolbyVisionSupported = isDolbyVisionSupported,
             )
         }.thenBy { video -> normalizedSelectionBandwidth(video.bandwidth) }
     ).firstOrNull()
@@ -252,7 +254,8 @@ private fun videoPlaybackSelectionScore(
     preferCodec: String,
     secondPreferCodec: String,
     isHevcSupported: Boolean,
-    isAv1Supported: Boolean
+    isAv1Supported: Boolean,
+    isDolbyVisionSupported: Boolean,
 ): Int {
     var score = 0
     val codecFormat = VideoDecodeFormat.fromCodecs(video.codecs)
@@ -262,11 +265,13 @@ private fun videoPlaybackSelectionScore(
     val isAvc = codecFormat == VideoDecodeFormat.AVC
     val isHevc = codecFormat == VideoDecodeFormat.HEVC
     val isAv1 = codecFormat == VideoDecodeFormat.AV1
+    val isDolbyVision = codecFormat == VideoDecodeFormat.DVH1
 
     val supported = when {
         isAvc -> true
         isHevc -> isHevcSupported
         isAv1 -> isAv1Supported
+        isDolbyVision -> isDolbyVisionSupported
         else -> false
     }
 
@@ -280,7 +285,8 @@ private fun videoPlaybackSelectionScore(
         score += 6
     }
 
-    if (isAv1) score += 3
+    if (isDolbyVision) score += 4
+    else if (isAv1) score += 3
     else if (isHevc) score += 2
     else if (isAvc) score += 1
 
@@ -292,25 +298,45 @@ private fun normalizedSelectionBandwidth(bandwidth: Int): Int {
 }
 
 //  扩展函数：获取最佳音频流
-fun Dash.getBestAudio(preferQuality: Int = -1): DashAudio? {
+fun Dash.getBestAudio(
+    preferQuality: Int = -1,
+    isDolbyAudioSupported: Boolean = true,
+): DashAudio? {
     val validBaseAudio = audio.orEmpty().filter { it.id > 0 && it.getValidUrl().isNotBlank() }
+    val validDolbyAudio = if (isDolbyAudioSupported) {
+        dolby?.takeIf { it.type > 0 }?.audio.orEmpty()
+            .filter { it.id > 0 && it.getValidUrl().isNotBlank() }
+    } else {
+        emptyList()
+    }
+    val validFlacAudio = listOfNotNull(flac?.audio?.takeIf { it.id > 0 && it.getValidUrl().isNotBlank() })
     if (preferQuality > 0) {
-        val returnedAudio = validBaseAudio +
-            dolby?.takeIf { it.type > 0 }?.audio.orEmpty()
-                .filter { it.id > 0 && it.getValidUrl().isNotBlank() } +
-            listOfNotNull(flac?.audio?.takeIf { it.id > 0 && it.getValidUrl().isNotBlank() })
+        val returnedAudio = validBaseAudio + validDolbyAudio + validFlacAudio
         returnedAudio.filter { it.id == preferQuality }
             .maxByOrNull { it.bandwidth }
             ?.let { return it }
+        if (preferQuality == 30250 || preferQuality == 30255 || preferQuality == 30251) {
+            val dolbyCandidates = validDolbyAudio + validBaseAudio.filter { it.isDolbyAudioTrack() }
+            dolbyCandidates.maxByOrNull { it.bandwidth }?.let { return it }
+        }
     }
     // AUTO and missing requests retain the best ordinary audio; never reinterpret a raw ID
     // as an ordinal quality or silently enable a premium stream.
     return validBaseAudio.filterNot { track ->
-        val codec = track.codecs.lowercase().replace("_", "-").replace(" ", "")
-        (codec.isBlank() && (track.id == 30250 || track.id == 30255 || track.id == 30251)) ||
-            codec == "flac" || codec.contains("ec-3") || codec.contains("e-ac-3") ||
-            codec.contains("eac3") || codec == "ec3"
+        track.isDolbyAudioTrack() || track.isHiResAudioTrack()
     }.maxByOrNull { it.bandwidth }
+}
+
+private fun DashAudio.isDolbyAudioTrack(): Boolean {
+    val codec = codecs.lowercase().replace("_", "-").replace(" ", "")
+    return (codec.isBlank() && (id == 30250 || id == 30255)) ||
+        codec.contains("ec-3") || codec.contains("e-ac-3") ||
+        codec.contains("eac3") || codec == "ec3"
+}
+
+private fun DashAudio.isHiResAudioTrack(): Boolean {
+    val codec = codecs.lowercase().replace("_", "-").replace(" ", "")
+    return (codec.isBlank() && id == 30251) || codec == "flac"
 }
 
 /**
@@ -353,19 +379,24 @@ private val pcdnHostSuffixes = listOf(
     "zhenidc.cn",
 )
 
+fun isAkamaiCdnHost(host: String): Boolean {
+    val domain = host.trimEnd('.')
+    return domain.equals("akamaized.net", ignoreCase = true) ||
+        domain.endsWith(".akamaized.net", ignoreCase = true)
+}
+
 /**
  * 选线：优先常规 CDN，全部候选都是 PCDN 时替换 host 兜底。
  *
  * 顺序保持稳定：按 baseUrl → backupUrl 的原始顺序挑第一个非 PCDN 的地址。
- * 若整份响应里只有 PCDN 地址，则将 host 换成常规 CDN；
- * upgcxcode 路径与签名在不同 host 之间通用，
- * 这样即便 PCDN 全被屏蔽也仍然能下载/播放，而不是直接失败。
+ * 普通媒体路径可以在仅有 PCDN 地址时换到常规 CDN。Akamai 使用原始地址。
  */
 internal fun preferredDashUrl(baseUrl: String, backupUrl: List<String>?): String {
     val candidates = (listOf(baseUrl) + backupUrl.orEmpty()).filter { it.isNotEmpty() }
     candidates.firstOrNull { !isPcdnUrl(it) }?.let { return it }
 
     val pcdnUrl = candidates.firstOrNull() ?: return ""
+    if (isAkamaiCdnHost(runCatching { URI(pcdnUrl).host.orEmpty() }.getOrDefault(""))) return pcdnUrl
     val path = pcdnUrl.substringAfter("://", "").substringAfter("/", "")
     if (path.isEmpty()) return pcdnUrl
     // /v1/resource 是 PCDN/BCache 专用路径，换 host 也不能保证可用。

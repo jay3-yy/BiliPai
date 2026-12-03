@@ -20,11 +20,46 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-internal suspend fun mergeDownloadTracks(video: File?, audio: File, output: File) =
+internal fun shouldKeepSplitDownloadTracks(
+    videoMime: String?,
+    audioMime: String?,
+): Boolean {
+    val normalizedAudio = audioMime?.trim()?.lowercase()
+    val nonStandardMp4Audio = normalizedAudio != null &&
+        normalizedAudio != MediaFormat.MIMETYPE_AUDIO_AAC
+    val isDolbyVisionVideo = videoMime?.trim()?.equals("video/dolby-vision", ignoreCase = true) == true
+    return nonStandardMp4Audio || isDolbyVisionVideo
+}
+
+internal suspend fun mergeDownloadTracks(
+    video: File?,
+    audio: File,
+    output: File,
+    splitAudioOutput: File? = null,
+): Boolean =
     withContext(Dispatchers.IO) {
         val checkActive = { ensureActive() }
         try {
             if (output.exists() && !output.delete()) throw IOException("无法清理旧的合成文件")
+            if (splitAudioOutput != null && splitAudioOutput.exists() && !splitAudioOutput.delete()) {
+                throw IOException("无法清理旧的分轨音频文件")
+            }
+            var useSplitAudio = false
+            withDownloadTracks(video, audio) { tracks ->
+                val videoMime = if (video != null) tracks.first().format.getString(MediaFormat.KEY_MIME) else null
+                val audioMime = tracks.last().format.getString(MediaFormat.KEY_MIME)
+                useSplitAudio = shouldKeepSplitDownloadTracks(videoMime, audioMime)
+            }
+            if (useSplitAudio) {
+                if (video == null) {
+                    copyDownloadFile(audio, output, checkActive)
+                    return@withContext false
+                }
+                val persistentAudio = requireNotNull(splitAudioOutput) { "缺少分轨音频输出路径" }
+                copyDownloadFile(video, output, checkActive)
+                copyDownloadFile(audio, persistentAudio, checkActive)
+                return@withContext true
+            }
             try {
                 withDownloadTracks(video, audio) { tracks ->
                     writePlatformMp4(tracks, output, checkActive)
@@ -40,12 +75,29 @@ internal suspend fun mergeDownloadTracks(video: File?, audio: File, output: File
                 requireReadableDownloadTrack(output, DownloadAssetKind.AUDIO)
             }
             checkActive()
+            false
         } catch (error: Exception) {
             output.delete()
+            splitAudioOutput?.delete()
             if (error is CancellationException) throw error
             throw IllegalStateException("音视频合成失败: ${error.message}", error)
         }
     }
+
+private fun copyDownloadFile(source: File, target: File, checkActive: () -> Unit) {
+    target.parentFile?.mkdirs()
+    source.inputStream().use { input ->
+        target.outputStream().use { output ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                checkActive()
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (read > 0) output.write(buffer, 0, read)
+            }
+        }
+    }
+}
 
 private class PlatformSampleWriteException(cause: IllegalStateException) :
     IllegalStateException(cause.message, cause)

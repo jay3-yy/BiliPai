@@ -40,6 +40,7 @@ import com.android.purebilibili.core.lifecycle.AbandonableResource
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.player.PlayerVolumeController
 import com.android.purebilibili.core.player.isInMultiWindowPlaybackMode
+import com.android.purebilibili.core.player.isNetworkPlaybackError
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.core.store.DataSaverState
@@ -67,7 +68,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -313,10 +313,11 @@ internal fun shouldReuseMiniPlayerAtEntry(
 internal fun shouldSuspendLocalPlaybackWhenSessionInactive(
     playbackSessionActive: Boolean,
     isOwnedByPlaybackHandoff: Boolean = false,
+    isOwnedByAudioMode: Boolean = false,
 ): Boolean {
     // Mini/audio handoff keeps the same ExoPlayer after the detail session ends.
     // Muting/pausing here would also clear the transferred session's playback intent.
-    if (isOwnedByPlaybackHandoff) return false
+    if (isOwnedByPlaybackHandoff || isOwnedByAudioMode) return false
     return !playbackSessionActive
 }
 
@@ -566,21 +567,6 @@ internal fun applyAudioEventDebugInfo(
     val normalizedEvent = eventSummary.trim()
     if (normalizedEvent.isBlank()) return current
     return current.copy(lastAudioEvent = normalizedEvent)
-}
-
-private val PLAYBACK_HTTP_STATUS_REGEX = Regex("""Response code:\s*(\d{3})""")
-
-private fun resolvePlaybackHttpStatus(error: Throwable): Int? {
-    var current: Throwable? = error
-    repeat(8) {
-        val status = PLAYBACK_HTTP_STATUS_REGEX.find(current?.message.orEmpty())
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
-        if (status != null) return status
-        current = current?.cause
-    }
-    return null
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -1458,13 +1444,8 @@ fun rememberVideoPlayerState(
     }
 
 
-    //  [修复3] 监听播放器错误，智能重试（网络错误 → CDN 切换 → 重试）
-    val retryCountRef = remember(player, viewModel, bvid, cid) { object {
-        var count = 0 
-        var cdnSwitchCount = 0  // 📡 [新增] CDN 切换计数
-    } }
-    val maxRetries = 3
-    val maxCdnSwitches = 2  // 📡 [新增] 最多尝试切换 2 次 CDN
+    // 媒体请求失败由 ViewModel 统一换线和刷新播放地址。
+    val retryCountRef = remember(player, viewModel, bvid, cid) { object { var count = 0 } }
     
     val recoverySessionActive by rememberUpdatedState(playbackSessionActive)
     DisposableEffect(player, viewModel, bvid, cid, playbackSessionActive) {
@@ -1475,14 +1456,12 @@ fun rememberVideoPlayerState(
         }
         fun scheduleRecovery(
             error: androidx.media3.common.PlaybackException,
-            delayMs: Long = 0L,
             recover: () -> Unit,
         ) {
             cancelRecovery()
             val ticket = viewModel.playbackRecoveryGeneration
             val mediaItem = player.currentMediaItem
             recoveryJob = scope.launch {
-                if (delayMs > 0L) delay(delayMs)
                 if (!recoverySessionActive ||
                     ticket != viewModel.playbackRecoveryGeneration ||
                     player.currentMediaItem !== mediaItem ||
@@ -1508,19 +1487,7 @@ fun rememberVideoPlayerState(
 
                 val currentState = viewModel.uiState.value
                 // A new load may still have the old media item's error attached.
-                if (currentState !is VideoPlaybackUiState.Success) return
-                val httpStatus = resolvePlaybackHttpStatus(error)
-                if (httpStatus == 403 && retryCountRef.count < maxRetries) {
-                    retryCountRef.count++
-                    cancelRecovery()
-                    com.android.purebilibili.core.util.Logger.d(
-                        "VideoPlayerState",
-                        "🔑 Playback URL rejected (HTTP 403), refreshing playurl (${retryCountRef.count}/$maxRetries)"
-                    )
-                    viewModel.retry()
-                    return
-                }
-                val hasCdnAlternatives = currentState.cdnCount > 1
+                if (currentState !is VideoPlaybackUiState.Success || isNetworkPlaybackError(error.errorCode)) return
                 val exoPlaybackError = error as? ExoPlaybackException
                 val isPremiumAudioFailure =
                     isPremiumAudioPlaybackFailure(
@@ -1534,11 +1501,11 @@ fun rememberVideoPlayerState(
 
                 val action = decidePlayerErrorRecovery(
                     errorCode = error.errorCode,
-                    hasCdnAlternatives = hasCdnAlternatives,
+                    hasCdnAlternatives = false,
                     retryCount = retryCountRef.count,
-                    maxRetries = maxRetries,
-                    cdnSwitchCount = retryCountRef.cdnSwitchCount,
-                    maxCdnSwitches = maxCdnSwitches,
+                    maxRetries = 0,
+                    cdnSwitchCount = 0,
+                    maxCdnSwitches = 0,
                     isDecoderLikeFailure = isDecoderLikeFailure(
                         errorMessage = error.message,
                         causeClassName = causeName,
@@ -1552,28 +1519,8 @@ fun rememberVideoPlayerState(
                         viewModel.fallbackFromPremiumAudioPlaybackError()
                     }
 
-                    PlayerErrorRecoveryAction.SWITCH_CDN -> {
-                        retryCountRef.cdnSwitchCount++
-                        com.android.purebilibili.core.util.Logger.d(
-                            "VideoPlayerState",
-                            "📡 Network error, switching CDN (${retryCountRef.cdnSwitchCount}/$maxCdnSwitches)"
-                        )
-                        scheduleRecovery(error, delayMs = 500L) {
-                            viewModel.switchCdn()
-                        }
-                    }
-
-                    PlayerErrorRecoveryAction.RETRY_NETWORK -> {
-                        retryCountRef.count++
-                        val delayMs = (1000L * (1 shl (retryCountRef.count - 1))).coerceAtMost(8000L)
-                        com.android.purebilibili.core.util.Logger.d(
-                            "VideoPlayerState",
-                            "🔄 Network error, retry ${retryCountRef.count}/$maxRetries in ${delayMs}ms"
-                        )
-                        scheduleRecovery(error, delayMs) {
-                            viewModel.retry()
-                        }
-                    }
+                    PlayerErrorRecoveryAction.SWITCH_CDN,
+                    PlayerErrorRecoveryAction.RETRY_NETWORK -> Unit
 
                     PlayerErrorRecoveryAction.RETRY_DECODER_FALLBACK -> {
                         retryCountRef.count++
@@ -1609,9 +1556,7 @@ fun rememberVideoPlayerState(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     cancelRecovery()
-                    // 播放成功，重置所有计数
                     retryCountRef.count = 0
-                    retryCountRef.cdnSwitchCount = 0
                 }
             }
         }
@@ -1634,11 +1579,15 @@ fun rememberVideoPlayerState(
         isLeavingByNavigation = miniPlayerManager.isLeavingByNavigation,
         isAudioNowPlayingActive = audioNowPlayingActive,
     )
-    LaunchedEffect(playbackSessionActive, player, ownedByPlaybackHandoff, entryTransitionFinished) {
+    // 听视频接管同一个播放器时，退场详情不能暂停它或清空播放意图。
+    val ownedByAudioMode = isInAudioMode && viewModel.currentPlayer === player
+    LaunchedEffect(playbackSessionActive, player, ownedByPlaybackHandoff, ownedByAudioMode, entryTransitionFinished) {
+        val audioModeOwnsPlayer = viewModel.isInAudioMode.value && viewModel.currentPlayer === player
         if (
             shouldSuspendLocalPlaybackWhenSessionInactive(
                 playbackSessionActive = playbackSessionActive,
                 isOwnedByPlaybackHandoff = ownedByPlaybackHandoff,
+                isOwnedByAudioMode = audioModeOwnsPlayer,
             )
         ) {
             val likelyActive = player.isPlaying ||
@@ -1670,10 +1619,11 @@ fun rememberVideoPlayerState(
             PlayerVolumeController.applyPreferredVolume(player)
             holder.recordDiagnosticEvent("playbackHandoffOwnsSession -> restoreVolume")
         }
-        if (playbackSessionActive && entryTransitionFinished) {
+        val playbackCanResume = audioModeOwnsPlayer || (playbackSessionActive && entryTransitionFinished)
+        if (playbackCanResume) {
             playbackReturnState.resume(PlaybackPauseOwner.NAVIGATION)
         }
-        if (suspendedByInactiveSession && playbackSessionActive && entryTransitionFinished) {
+        if (suspendedByInactiveSession && playbackCanResume) {
             com.android.purebilibili.core.player.PlayerVolumeController
                 .applyPreferredVolume(player)
             if (playbackReturnState.resolveAutoPlay(bvid, cid, false)) {
@@ -1690,19 +1640,19 @@ fun rememberVideoPlayerState(
     }
 
     // 先绑定当前播放器，再让活跃会话暂停准备媒体。
-    DisposableEffect(viewModel, player, playbackSessionActive) {
+    DisposableEffect(viewModel, player, playbackSessionActive, ownedByAudioMode) {
         if (playbackSessionActive) {
             viewModel.attachPlayer(player)
         }
-        viewModel.setPlaybackPreparationAllowed(playbackSessionActive)
-        if (!playbackSessionActive && !miniPlayerManager.isPlayerManaged(player)) {
+        viewModel.setPlaybackPreparationAllowed(playbackSessionActive || ownedByAudioMode)
+        if (!playbackSessionActive && !ownedByAudioMode && !miniPlayerManager.isPlayerManaged(player)) {
             viewModel.cancelPendingVideoLoad()
         }
         onDispose { }
     }
     SideEffect {
         viewModel.setRelatedPublicationAllowed(relatedPublicationAllowed)
-        viewModel.setPlaybackStartAllowed(playbackSessionActive && entryTransitionFinished)
+        viewModel.setPlaybackStartAllowed(ownedByAudioMode || (playbackSessionActive && entryTransitionFinished))
     }
     DisposableEffect(viewModel) {
         onDispose { viewModel.setRelatedPublicationAllowed(true) }

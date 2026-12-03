@@ -431,6 +431,42 @@ class AudioStreamSelectionPolicyTest {
         assertEquals(AudioFallbackReason.NO_PLAYABLE_AUDIO, decision.fallbackReason)
     }
 
+    @Test
+    fun `missing hi res falls back to dolby before standard when dolby is available`() {
+        val dashWithoutHiRes = Dash(
+            audio = listOf(standard64, standard192),
+            dolby = Dolby(type = 1, audio = listOf(dolby)),
+        )
+        val decision = resolveAudioStreamSelection(
+            dash = dashWithoutHiRes,
+            requestedAudioQuality = AUDIO_QUALITY_HI_RES,
+            isDolbyAudioSupported = true,
+        )
+
+        assertEquals(AUDIO_QUALITY_HI_RES, decision.requestedPreferenceId)
+        assertEquals(AUDIO_QUALITY_DOLBY, decision.selectedPreferenceId)
+        assertSame(dolby, decision.selected?.track)
+        assertEquals(AudioFallbackReason.REQUESTED_UNAVAILABLE, decision.fallbackReason)
+    }
+
+    @Test
+    fun `dolby preference matches equivalent 30250 and 30255 tracks without fallback warning`() {
+        val alternateDolby = dolby.copy(id = 30255, baseUrl = "https://example.com/dolby-30255.m4s")
+        val decision = resolveAudioStreamSelection(
+            dash = Dash(
+                audio = listOf(standard192),
+                dolby = Dolby(type = 1, audio = listOf(alternateDolby)),
+            ),
+            requestedAudioQuality = AUDIO_QUALITY_DOLBY,
+            isDolbyAudioSupported = true,
+        )
+
+        assertEquals(AUDIO_QUALITY_DOLBY, decision.requestedPreferenceId)
+        assertEquals(30255, decision.selectedPreferenceId)
+        assertSame(alternateDolby, decision.selected?.track)
+        assertNull(decision.fallbackReason)
+    }
+
     private fun fullDash(): Dash {
         return Dash(
             audio = listOf(standard192, standard64),

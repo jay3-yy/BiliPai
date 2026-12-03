@@ -2,6 +2,7 @@
 package com.android.purebilibili.feature.video.screen
 
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
+import com.android.purebilibili.feature.video.ui.components.rememberCommentDockBackdrop
 import com.android.purebilibili.feature.video.ui.components.commentSectionNotice
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
@@ -35,6 +36,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -115,7 +117,6 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.android.purebilibili.core.ui.AdaptivePullToRefreshBox
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import com.android.purebilibili.core.ui.adaptive.resolveDeviceUiProfile
-import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
 import com.android.purebilibili.core.ui.blur.rememberPagerChromeBackdropRecordingAllowed
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
@@ -1396,15 +1397,18 @@ internal fun TabletSecondaryContent(
                             replyButtonBottomInset = commentReplyButtonBottomInset(),
                             compactCommentButton = true,
                         )
+                        var showCommentSearchSheet by remember { mutableStateOf(false) }
+                        val commentDockVisibility = remember { MutableTransitionState(true) }
                         val commentChromeBackdropSource = if (commentGlassEnabled || commentBarGlassEnabled) {
-                            // 列表自身透明，父容器的底色需要显式纳入采样。
-                            rememberChromeBackdropSource(
+                            rememberCommentDockBackdrop(
+                                visibilityState = commentDockVisibility,
+                                contentReady = commentBarGlassEnabled,
+                                otherConsumerVisible = commentGlassEnabled && showCommentSearchSheet,
+                                recordingAllowed = rememberPagerChromeBackdropRecordingAllowed(pagerState, page),
                                 backdropBackground = paneBackground,
-                                recordingEnabled = rememberPagerChromeBackdropRecordingAllowed(pagerState, page),
                             )
                         } else null
                         val commentChromeBackdrop = commentChromeBackdropSource?.backdrop
-                        var showCommentSearchSheet by remember { mutableStateOf(false) }
                         Column(modifier = Modifier.fillMaxSize()) {
                             CommentSortHeader(
                                 count = commentState.replyCount,
@@ -1581,6 +1585,7 @@ internal fun TabletSecondaryContent(
                         BottomInputBar(
                             modifier = Modifier.align(Alignment.BottomCenter),
                             floatingLiquidGlass = commentBarGlassEnabled,
+                            glassVisibilityState = commentDockVisibility,
                             isLiked = engagementState.isLiked,
                             likeStatusKnown = engagementState.likeStatusKnown,
                             isFavorited = engagementState.isFavorited,
@@ -1699,6 +1704,7 @@ internal fun TabletSecondaryContent(
                                             val navOptions = buildVideoNavigationOptions(
                                                 targetCid = video.cid,
                                                 coverUrl = video.pic,
+                                                fromRecommendation = true,
                                             ) ?: android.os.Bundle.EMPTY
                                             onRelatedVideoClick(video.bvid, navOptions)
                                         },
@@ -2381,10 +2387,12 @@ private fun TabletIntroRelatedSection(
                                 val options = activity?.let {
                                     android.app.ActivityOptions.makeSceneTransitionAnimation(it).toBundle()
                                 }
-                                val navOptions = android.os.Bundle(options ?: android.os.Bundle.EMPTY)
-                                if (video.cid > 0L) {
-                                    navOptions.putLong(VIDEO_NAV_TARGET_CID_KEY, video.cid)
-                                }
+                                val navOptions = buildVideoNavigationOptions(
+                                    base = options,
+                                    targetCid = video.cid,
+                                    coverUrl = video.pic,
+                                    fromRecommendation = true,
+                                )
                                 onRelatedVideoClick(video.bvid, navOptions)
                             },
                     ) {

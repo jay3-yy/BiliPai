@@ -7,6 +7,7 @@ import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.util.isBilibiliMediaHost
 import com.android.purebilibili.feature.plugin.PlaybackCdnPreference
 import com.android.purebilibili.feature.plugin.rewriteBilivideoHost
+import com.android.purebilibili.feature.plugin.isAkamaiCdnUrl
 import com.android.purebilibili.data.repository.SubtitleContentRepository
 import com.android.purebilibili.feature.video.subtitle.SubtitleDocumentFormat
 import com.android.purebilibili.feature.video.subtitle.encodeSubtitleDocument
@@ -548,7 +549,7 @@ object DownloadManager {
             val exported = transferLock(target.id).withLock {
                 val task = _tasks.value[target.id]?.takeIf { it.isComplete }
                     ?: return@withLock null
-                val mediaUri = task.exportedFileUri?.takeIf { isSafExportedFilePresent(context, it) }
+                val mediaUri = task.exportedFileUri?.takeIf { task.hasCompleteExport && isSafExportedFilePresent(context, it) }
                 if (idFilter == null && mediaUri != null && !isExportClaimedByAnotherTask(task.id, mediaUri)) {
                     val needsSubtitles = task.localSubtitleManifestPath != null &&
                         (task.exportedSubtitleUris.distinct().size != task.localSubtitlePaths.size ||
@@ -571,7 +572,11 @@ object DownloadManager {
                         return@withContext false
                     }
                     val updated = updateTaskInMemory(task.id, checkPersistence = true) {
-                        it.copy(exportedFileUri = assets.mediaUri, exportedSubtitleUris = assets.subtitleUris)
+                        it.copy(
+                            exportedFileUri = assets.mediaUri,
+                            exportedAsSplitArchive = assets.isSplitArchive,
+                            exportedSubtitleUris = assets.subtitleUris,
+                        )
                     }
                     if (updated && saveTasks()) {
                         task.exportedFileUri?.takeIf {
@@ -582,7 +587,11 @@ object DownloadManager {
                     } else {
                         if (updated) {
                             updateTaskInMemory(task.id) {
-                                it.copy(exportedFileUri = task.exportedFileUri, exportedSubtitleUris = task.exportedSubtitleUris)
+                                it.copy(
+                                    exportedFileUri = task.exportedFileUri,
+                                    exportedAsSplitArchive = task.exportedAsSplitArchive,
+                                    exportedSubtitleUris = task.exportedSubtitleUris,
+                                )
                             }
                         }
                         deleteExportedFile(context, assets.mediaUri)
@@ -1000,14 +1009,24 @@ object DownloadManager {
         currentCoroutineContext().ensureActive()
         updateWorkerTask(task.id, workToken) { it.copy(status = DownloadStatus.MERGING, progress = 0.95f) }
         ensureTaskCanRun(task.id, workToken)
-        mergeDownloadTracks(videoFile.takeUnless { task.isAudioOnly }, audioFile, outputFile)
+        val splitAudioFile = getSplitAudioTrackFile(task.id)
+        val usesSplitAudio = mergeDownloadTracks(
+            video = videoFile.takeUnless { task.isAudioOnly },
+            audio = audioFile,
+            output = outputFile,
+            splitAudioOutput = splitAudioFile.takeUnless { task.isAudioOnly },
+        )
+        val localAudioTrackPath = if (usesSplitAudio) splitAudioFile.absolutePath else null
+        val totalOutputSize = outputFile.length() + (if (usesSplitAudio) splitAudioFile.length() else 0L)
 
         currentCoroutineContext().ensureActive()
         ensureTaskCanRun(task.id, workToken)
         onStage(DownloadStage.EXPORT)
         val exportedAssets = appContext?.let { context ->
             SettingsManager.getDownloadExportTreeUriSync(context)?.let { treeUri ->
-                exportToUserSelectedDirectory(context, outputFile, audioTask, Uri.parse(treeUri))
+                exportToUserSelectedDirectory(
+                    context, outputFile, audioTask.copy(localAudioTrackPath = localAudioTrackPath), Uri.parse(treeUri),
+                )
             }
         }
 
@@ -1017,9 +1036,11 @@ object DownloadManager {
                 status = DownloadStatus.COMPLETED, 
                 progress = 1f,
                 filePath = outputFile.absolutePath,
+                localAudioTrackPath = localAudioTrackPath,
                 exportedFileUri = exportedAssets?.mediaUri,
+                exportedAsSplitArchive = exportedAssets?.isSplitArchive == true,
                 exportedSubtitleUris = exportedAssets?.subtitleUris.orEmpty(),
-                fileSize = outputFile.length(),
+                fileSize = totalOutputSize,
                 localDanmakuSegmentPaths = localDanmakuSegmentPaths,
                 localDanmakuMetadataPath = localDanmakuMetadataPath,
             ) 
@@ -1180,16 +1201,18 @@ object DownloadManager {
     /**
      * 应用设置里的「播放 CDN 偏好」。
      *
-     * 这个设置原先只作用于播放器，下载链路完全没读：用户选了 ali / cos 之类线路，
-     * 下载仍然落在 mcdn（PCDN）上，屏蔽 mcdn 就直接失败。这里按设置把 host 改写过去；
-     * PCDN 域名同样参与改写（upgcxcode 路径与签名在 host 之间通用）。
+     * 常规线路沿用下载地址的改写策略，Akamai 从当前轨道的原始主备地址中选择。
      */
-    private suspend fun applyCdnPreference(url: String): String {
+    private suspend fun applyCdnPreference(url: String, backups: List<String>): String {
         if (url.isBlank()) return url
         val ctx = appContext ?: return url
         return try {
             val stored = SettingsManager.getPlaybackCdnPreference(ctx).first()
-            val host = PlaybackCdnPreference.fromStorageValue(stored).host ?: return url
+            val preference = PlaybackCdnPreference.fromStorageValue(stored)
+            if (preference == PlaybackCdnPreference.AKAMAI) {
+                return (sequenceOf(url) + backups.asSequence()).firstOrNull(::isAkamaiCdnUrl) ?: url
+            }
+            val host = preference.host ?: return url
             rewriteBilivideoHost(url, host) ?: url
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -1218,7 +1241,7 @@ object DownloadManager {
             for (round in 0..1) {
                 val primary = if (isVideoStream) activeTask.videoUrl else activeTask.audioUrl
                 val backups = if (isVideoStream) activeTask.videoBackupUrls else activeTask.audioBackupUrls
-                val candidates = downloadCdnCandidates(applyCdnPreference(primary), primary, backups)
+                val candidates = downloadCdnCandidates(applyCdnPreference(primary, backups), primary, backups)
                     .withIndex()
                     .filterNot { it.value in attempted }
                     .take(MAX_DOWNLOAD_CDN_CANDIDATES)
@@ -1285,6 +1308,7 @@ object DownloadManager {
 
     private fun getVideoFile(taskId: String) = File(getTaskDir(taskId), "${taskId}_video.m4s")
     private fun getAudioFile(taskId: String) = File(getTaskDir(taskId), "${taskId}_audio.m4s")
+    private fun getSplitAudioTrackFile(taskId: String) = File(getTaskDir(taskId), "${taskId}_audio_track.m4a")
     private fun getOutputFile(taskId: String): File {
         val task = _tasks.value[taskId]
         val extension = if (task?.isAudioOnly == true) "m4a" else "mp4"
@@ -1394,6 +1418,8 @@ object DownloadManager {
                     aid = task.aid,
                     isCourse = task.isCourse,
                 ).getOrThrow().takeUnless { it.isDrm || it.isPreview }?.dash
+            } else if (requestedQuality == 129) {
+                VideoRepository.getPlayUrlData(task.bvid, task.cid, requestedQuality, retainOriginalUrls = true)?.dash
             } else {
                 VideoRepository.getPlayUrlDataForDownload(task.bvid, task.cid, requestedQuality)?.dash
             }
@@ -1654,6 +1680,7 @@ object DownloadManager {
 
     private data class ExportedSafAssets(
         val mediaUri: String,
+        val isSplitArchive: Boolean,
         val subtitleUris: List<String>,
         val subtitlesComplete: Boolean,
     )
@@ -1678,7 +1705,7 @@ object DownloadManager {
     ): Boolean = withContext(NonCancellable) {
         if (_tasks.value[task.id] == null) return@withContext false
         try {
-            val exportedMediaUri = task.exportedFileUri ?: return@withContext false
+            val exportedMediaUri = task.exportedFileUri?.takeIf { task.hasCompleteExport } ?: return@withContext false
             if (isExportClaimedByAnotherTask(task.id, exportedMediaUri)) return@withContext false
             val mediaUri = Uri.parse(exportedMediaUri)
             val media = DocumentFile.fromSingleUri(context, mediaUri) ?: return@withContext false
@@ -1768,18 +1795,34 @@ object DownloadManager {
         val exportContext = currentCoroutineContext()
         val telemetry = DownloadTelemetry()
         return runCatching {
+            val splitAudioFile = task.localAudioTrackPath?.let { path ->
+                File(path).takeIf { it.isFile && it.length() > 0L }
+                    ?: throw IOException("分轨音频文件缺失，无法导出")
+            }
             val treeDoc = DocumentFile.fromTreeUri(context, treeUri)
                 ?: throw IOException("导出目录不可用")
             val targetDir = exportPublishMutex.withLock { resolveSafTargetDirectory(treeDoc, task) }
-            val extension = if (task.isAudioOnly) "m4a" else "mp4"
-            val mimeType = if (task.isAudioOnly) "audio/mp4" else "video/mp4"
+            val (extension, mimeType) = when {
+                splitAudioFile != null -> "zip" to "application/zip"
+                task.isAudioOnly -> "m4a" to "audio/mp4"
+                else -> "mp4" to "video/mp4"
+            }
             val baseName = buildStructuredExportBaseName(task)
+            suspend fun writeMedia(target: DocumentFile) {
+                if (splitAudioFile == null) {
+                    copyToSafExport(context, sourceFile, target)
+                } else {
+                    val output = context.contentResolver.openOutputStream(target.uri, "w")
+                        ?: throw IOException("无法打开导出文件")
+                    writeSplitDownloadArchive(sourceFile, splitAudioFile, output) { exportContext.ensureActive() }
+                }
+            }
             val temporary = targetDir.createFile(mimeType, ".${UUID.randomUUID()}.$extension")
                 ?: throw IOException("无法创建导出文件")
             var media = temporary
             var complete = false
             try {
-                copyToSafExport(context, sourceFile, temporary)
+                writeMedia(temporary)
                 exportContext.ensureActive()
                 exportPublishMutex.withLock {
                     val displayName = findAvailableExportName(targetDir, "$baseName.$extension")
@@ -1788,7 +1831,7 @@ object DownloadManager {
                             ?: throw IOException("无法发布导出文件")
                     }
                 }
-                if (media !== temporary) copyToSafExport(context, sourceFile, media)
+                if (media !== temporary) writeMedia(media)
                 exportContext.ensureActive()
 
                 val subtitles = if (task.localSubtitleManifestPath != null) {
@@ -1805,6 +1848,7 @@ object DownloadManager {
                 complete = true
                 ExportedSafAssets(
                     mediaUri = media.uri.toString(),
+                    isSplitArchive = splitAudioFile != null,
                     subtitleUris = subtitles?.uris.orEmpty(),
                     subtitlesComplete = subtitles != null || task.localSubtitleManifestPath == null,
                 )

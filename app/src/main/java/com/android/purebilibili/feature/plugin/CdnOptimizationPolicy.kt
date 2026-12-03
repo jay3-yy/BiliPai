@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.plugin
 
+import com.android.purebilibili.data.model.response.isAkamaiCdnHost
 import com.android.purebilibili.core.player.dash.AdaptiveDashPlaybackSource
 import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidate
 import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidateSource
@@ -140,18 +141,17 @@ internal fun rebindAdaptiveDashSourceForCdnSelection(
     }
 
     val targetVideoHost = hostFromCdnUrl(selectedVideoUrl).takeIf {
-        it.isNotBlank() &&
-            isHostPortableCdnUrl(selectedVideoUrl) &&
-            isHostPortableCdnUrl(originalVideoUrl) &&
-            !it.equals(hostFromCdnUrl(originalVideoUrl), ignoreCase = true)
+        it.isNotBlank() && it != hostFromCdnUrl(originalVideoUrl)
     }
+    val canRewriteVideoHost = isHostPortableCdnUrl(selectedVideoUrl) && isHostPortableCdnUrl(originalVideoUrl)
 
     val updatedVideoTracks = source.videoTracks.map { track ->
         val validUrl = track.getValidUrl()
         val rewrittenUrl = when {
             validUrl == originalVideoUrl -> selectedVideoUrl
-            targetVideoHost != null && isHostPortableCdnUrl(validUrl) ->
-                rewriteBilivideoHost(validUrl, targetVideoHost) ?: validUrl
+            targetVideoHost != null -> resolveSiblingCdnUrl(
+                validUrl, track.baseUrl, track.backupUrl.orEmpty(), targetVideoHost, canRewriteVideoHost,
+            )
             else -> validUrl
         }
         if (rewrittenUrl != validUrl && validUrl.isNotBlank()) {
@@ -178,21 +178,21 @@ internal fun rebindAdaptiveDashSourceForCdnSelection(
 
     val targetAudioHost = if (audioChanged) {
         hostFromCdnUrl(selectedAudioUrl!!).takeIf {
-            it.isNotBlank() &&
-                isHostPortableCdnUrl(selectedAudioUrl) &&
-                isHostPortableCdnUrl(originalAudioUrl!!) &&
-                !it.equals(hostFromCdnUrl(originalAudioUrl), ignoreCase = true)
+            it.isNotBlank() && it != hostFromCdnUrl(originalAudioUrl!!)
         }
     } else {
         null
     }
+    val canRewriteAudioHost = audioChanged &&
+        isHostPortableCdnUrl(selectedAudioUrl!!) && isHostPortableCdnUrl(originalAudioUrl!!)
 
     val updatedAudioTracks = source.audioTracks.map { track ->
         val validUrl = track.getValidUrl()
         val rewrittenUrl = when {
             audioChanged && validUrl == originalAudioUrl -> selectedAudioUrl!!
-            targetAudioHost != null && isHostPortableCdnUrl(validUrl) ->
-                rewriteBilivideoHost(validUrl, targetAudioHost) ?: validUrl
+            targetAudioHost != null -> resolveSiblingCdnUrl(
+                validUrl, track.baseUrl, track.backupUrl.orEmpty(), targetAudioHost, canRewriteAudioHost,
+            )
             else -> validUrl
         }
         if (rewrittenUrl != validUrl && validUrl.isNotBlank()) {
@@ -214,6 +214,25 @@ internal fun rebindAdaptiveDashSourceForCdnSelection(
     )
 }
 
+private fun resolveSiblingCdnUrl(
+    currentUrl: String,
+    baseUrl: String,
+    backups: List<String>,
+    host: String,
+    canRewriteHost: Boolean,
+): String {
+    if (hostFromCdnUrl(currentUrl) == host) return currentUrl
+    val nativeUrl = (sequenceOf(baseUrl) + backups.asSequence()).firstOrNull {
+        hostFromCdnUrl(it) == host && !isRiskyCdnUrl(it)
+    }
+    if (nativeUrl != null) return nativeUrl
+    return if (canRewriteHost && isHostPortableCdnUrl(currentUrl)) {
+        rewriteBilivideoHost(currentUrl, host) ?: currentUrl
+    } else {
+        currentUrl
+    }
+}
+
 /** 常规镜像也可能通过 os=mcdn 标记资源来源，只看域名会漏判。 */
 internal fun isRiskyCdnUrl(url: String): Boolean {
     val uri = runCatching { URI(url) }.getOrNull() ?: return true
@@ -222,10 +241,10 @@ internal fun isRiskyCdnUrl(url: String): Boolean {
         (uri.port != -1 && uri.port != 80 && uri.port != 443)
 }
 
-/** /upgcxcode 可跨 host 复用签名；/v1/resource 是 PCDN/BCache 专用路径。 */
+/** 支持换域名的普通 /upgcxcode 地址。 */
 internal fun isHostPortableCdnUrl(url: String): Boolean {
-    val path = runCatching { URI(url).rawPath.orEmpty() }.getOrDefault("")
-    return path.startsWith("/upgcxcode/") && !path.startsWith("/v1/resource/")
+    val uri = runCatching { URI(url) }.getOrNull() ?: return false
+    return uri.rawPath.orEmpty().startsWith("/upgcxcode/") && !isAkamaiCdnHost(uri.host.orEmpty())
 }
 
 internal fun isRiskyCdnHost(host: String): Boolean {

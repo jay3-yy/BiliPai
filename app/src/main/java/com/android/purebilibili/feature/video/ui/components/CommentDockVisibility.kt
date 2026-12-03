@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -24,6 +26,7 @@ import androidx.compose.ui.zIndex
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
 import com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed
+import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
 import com.android.purebilibili.core.ui.rememberVisualWorkActive
 import com.android.purebilibili.feature.home.components.glassDockHorizontalMorphSpring
 import com.android.purebilibili.feature.home.components.glassDockVerticalMorphSpring
@@ -41,8 +44,26 @@ internal fun resolveCommentDockExitProgress(vertical: Float): Float =
     ((vertical - COMMENT_DOCK_EXIT_START) / (1f - COMMENT_DOCK_EXIT_START)).coerceIn(0f, 1f)
 
 @Composable
+internal fun rememberCommentDockVisibilityState(visible: Boolean): MutableTransitionState<Boolean> =
+    remember { MutableTransitionState(visible) }.apply { targetState = visible }
+
+@Composable
+internal fun rememberCommentDockBackdrop(
+    visibilityState: MutableTransitionState<Boolean>,
+    contentReady: Boolean = true,
+    otherConsumerVisible: Boolean = false,
+    recordingAllowed: Boolean = LocalChromeBackdropRecordingAllowed.current,
+    backdropBackground: Color = Color.Unspecified,
+) = rememberChromeBackdropSource(
+    recordingEnabled = rememberVisualWorkActive() && recordingAllowed &&
+        resolveAndroidNativeBottomBarGlassEnabled(liquidGlassEnabled = true, blurEnabled = true) &&
+        (otherConsumerVisible || (contentReady && (visibilityState.targetState || !visibilityState.isIdle))),
+    backdropBackground = backdropBackground,
+)
+
+@Composable
 internal fun CommentDockVisibility(
-    visible: Boolean,
+    visibilityState: MutableTransitionState<Boolean>,
     glassEnabled: Boolean,
     mergeOnExit: Boolean,
     modifier: Modifier = Modifier,
@@ -59,7 +80,7 @@ internal fun CommentDockVisibility(
     val morphWhileVisible = canMorph && compact != null
     val dockMotionStyle = rememberGlassDockMotionStyle(enabled = morphOnExit || morphWhileVisible)
     AnimatedVisibility(
-        visible = visible,
+        visibleState = visibilityState,
         modifier = modifier,
         enter = if (motionAllowed && !morphOnExit) {
             slideInVertically(initialOffsetY = { it }) + fadeIn()
@@ -121,7 +142,7 @@ internal fun CommentDockVisibility(
             barModifier = Modifier
         }
         val primaryEnabled = if (morphOnExit || morphWhileVisible) {
-            visible && transition.currentState == EnterExitState.Visible && !transition.isRunning
+            visibilityState.targetState && transition.currentState == EnterExitState.Visible && !transition.isRunning
         } else true
         val actionsEnabled = primaryEnabled && (compactTransition == null ||
             (!compactTransition.currentState && !compactTransition.targetState && !compactTransition.isRunning))

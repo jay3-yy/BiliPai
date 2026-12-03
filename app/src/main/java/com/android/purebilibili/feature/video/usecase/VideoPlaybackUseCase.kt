@@ -621,11 +621,11 @@ class VideoPlaybackUseCase(
 
                     //  [网络感知] 使用 API 返回的画质或传入的默认画质
                     // 自动最高从实际可播放流中选择，避免声明画质或本地会员缓存影响结果。
+                    val isHdrSupported = isHdrSupportedOverride
+                        ?: com.android.purebilibili.core.util.MediaUtils.isHdrSupported(appContext ?: NetworkModule.appContext)
+                    val isDolbyVisionSupported = isDolbyVisionSupportedOverride
+                        ?: com.android.purebilibili.core.util.MediaUtils.isDolbyVisionSupported(appContext ?: NetworkModule.appContext)
                     val targetQn = if (defaultQuality >= 127) {
-                        val isHdrSupported = isHdrSupportedOverride
-                            ?: com.android.purebilibili.core.util.MediaUtils.isHdrSupported(appContext ?: NetworkModule.appContext)
-                        val isDolbyVisionSupported = isDolbyVisionSupportedOverride
-                            ?: com.android.purebilibili.core.util.MediaUtils.isDolbyVisionSupported(appContext ?: NetworkModule.appContext)
                         val maxAccept = resolveAutoHighestTargetQuality(
                             playableQualities = playData.playableVideoQualityIds()
                                 .ifEmpty { listOf(playData.quality) },
@@ -655,6 +655,7 @@ class VideoPlaybackUseCase(
                             isHevcSupported = com.android.purebilibili.core.util.MediaUtils.isHevcSupportedForPlayback(appContext),
                             isAv1Supported = isAv1SupportedOverride
                                 ?: com.android.purebilibili.core.util.MediaUtils.isAv1SupportedForPlayback(appContext),
+                            isDolbyVisionSupported = isDolbyVisionSupported,
                             isDolbyAudioSupported = com.android.purebilibili.core.util.MediaUtils.isDolbyAtmosAudioSupported(),
                             isDolbyAudioSoftwareDecoded = com.android.purebilibili.core.util.MediaUtils.isDolbySoftwareAudioDecoderRequired(),
                             allowPremiumApiOnlyQualities = allowPremiumApiOnlyQualities,
@@ -917,6 +918,9 @@ class VideoPlaybackUseCase(
         isAv1Supported: Boolean = com.android.purebilibili.core.util.MediaUtils.isAv1SupportedForPlayback(
             appContext ?: NetworkModule.appContext
         ),
+        isDolbyVisionSupported: Boolean = com.android.purebilibili.core.util.MediaUtils.isDolbyVisionSupported(
+            appContext ?: NetworkModule.appContext
+        ),
         isDolbyAudioSupported: Boolean =
             com.android.purebilibili.core.util.MediaUtils.isDolbyAtmosAudioSupported(),
         isDolbyAudioSoftwareDecoded: Boolean =
@@ -958,7 +962,8 @@ class VideoPlaybackUseCase(
             preferCodec = videoCodecPreference,
             secondPreferCodec = videoSecondCodecPreference,
             isHevcSupported = isHevcSupported,
-            isAv1Supported = isAv1Supported
+            isAv1Supported = isAv1Supported,
+            isDolbyVisionSupported = isDolbyVisionSupported,
         ) ?: run {
             Logger.d("VideoPlaybackUseCase", " Cache exact match has no playable URL for $qualityId")
             return null
@@ -992,6 +997,7 @@ class VideoPlaybackUseCase(
             playbackQualityMode = effectivePlaybackQualityMode,
             isHevcSupported = isHevcSupported,
             isAv1Supported = isAv1Supported,
+            isDolbyVisionSupported = isDolbyVisionSupported,
             isDolbyAudioSupported = isDolbyAudioSupported
         )
         if (videoUrl.isNotEmpty()) {
@@ -1049,6 +1055,9 @@ class VideoPlaybackUseCase(
         isAv1Supported: Boolean = com.android.purebilibili.core.util.MediaUtils.isAv1SupportedForPlayback(
             appContext ?: NetworkModule.appContext
         ),
+        isDolbyVisionSupported: Boolean = com.android.purebilibili.core.util.MediaUtils.isDolbyVisionSupported(
+            appContext ?: NetworkModule.appContext
+        ),
         isDolbyAudioSupported: Boolean =
             com.android.purebilibili.core.util.MediaUtils.isDolbyAtmosAudioSupported(),
         isDolbyAudioSoftwareDecoded: Boolean =
@@ -1087,6 +1096,7 @@ class VideoPlaybackUseCase(
             playbackQualityMode = effectivePlaybackQualityMode,
             isHevcSupported = isHevcSupported,
             isAv1Supported = isAv1Supported,
+            isDolbyVisionSupported = isDolbyVisionSupported,
             isDolbyAudioSupported = isDolbyAudioSupported,
             isDolbyAudioSoftwareDecoded = isDolbyAudioSoftwareDecoded
         ) ?: run {
@@ -1163,6 +1173,22 @@ class VideoPlaybackUseCase(
         }
     }
 
+    internal suspend fun resolveDownloadPlaybackSelection(
+        playUrlData: PlayUrlData,
+        targetQuality: Int,
+        audioQualityPreference: Int,
+    ): PlaybackSelectionResult? = withContext(Dispatchers.Default) {
+        val context = appContext ?: NetworkModule.appContext
+        val supportsDolbyVision = com.android.purebilibili.core.util.MediaUtils.isDolbyVisionSupported(context)
+        if (targetQuality == 126 && !supportsDolbyVision) return@withContext null
+        resolvePlaybackSelection(
+            playUrlData = playUrlData,
+            targetQuality = targetQuality,
+            audioQualityPreference = audioQualityPreference,
+            isDolbyVisionSupported = supportsDolbyVision,
+        )?.takeIf { it.isDashPlayback && it.actualQuality == targetQuality && !it.audioUrl.isNullOrBlank() }
+    }
+
     fun resolvePlaybackSelection(
         playUrlData: PlayUrlData,
         targetQuality: Int,
@@ -1175,6 +1201,9 @@ class VideoPlaybackUseCase(
             appContext ?: NetworkModule.appContext
         ),
         isAv1Supported: Boolean = com.android.purebilibili.core.util.MediaUtils.isAv1SupportedForPlayback(
+            appContext ?: NetworkModule.appContext
+        ),
+        isDolbyVisionSupported: Boolean = com.android.purebilibili.core.util.MediaUtils.isDolbyVisionSupported(
             appContext ?: NetworkModule.appContext
         ),
         isDolbyAudioSupported: Boolean =
@@ -1194,7 +1223,8 @@ class VideoPlaybackUseCase(
             preferCodec = videoCodecPreference,
             secondPreferCodec = videoSecondCodecPreference,
             isHevcSupported = isHevcSupported,
-            isAv1Supported = isAv1Supported
+            isAv1Supported = isAv1Supported,
+            isDolbyVisionSupported = isDolbyVisionSupported,
         )
         val audioSelection = playUrlData.dash?.let { dash ->
             resolveAudioStreamSelection(
@@ -1227,6 +1257,7 @@ class VideoPlaybackUseCase(
             } else playbackQualityMode,
             isHevcSupported = isHevcSupported,
             isAv1Supported = isAv1Supported,
+            isDolbyVisionSupported = isDolbyVisionSupported,
             isDolbyAudioSupported = isDolbyAudioSupported
         )
         return PlaybackSelectionResult(
@@ -1272,6 +1303,7 @@ class VideoPlaybackUseCase(
         playbackQualityMode: PlaybackQualityMode,
         isHevcSupported: Boolean,
         isAv1Supported: Boolean,
+        isDolbyVisionSupported: Boolean,
         isDolbyAudioSupported: Boolean
     ): AdaptiveDashPlaybackSource? {
         val adaptiveTrackSet = dash?.let { sourceDash ->
@@ -1284,6 +1316,7 @@ class VideoPlaybackUseCase(
                 secondaryVideoCodec = videoSecondCodecPreference,
                 isHevcSupported = isHevcSupported,
                 isAv1Supported = isAv1Supported,
+                isDolbyVisionSupported = isDolbyVisionSupported,
                 isDolbyAudioSupported = isDolbyAudioSupported
             )
         } ?: return null

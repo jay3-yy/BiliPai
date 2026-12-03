@@ -1,6 +1,11 @@
 package com.android.purebilibili.feature.plugin
 
+import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidate
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -11,6 +16,24 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 internal data class CdnRangeSample(val bytes: ByteArray, val firstByteMs: Long, val elapsedMs: Long)
+
+internal suspend fun measurePlaybackCdnFallback(
+    client: OkHttpClient,
+    candidates: List<Pair<PlaybackCdnCandidate, String>>,
+    range: CdnByteRange,
+): PlaybackCdnCandidate? = coroutineScope {
+    candidates.map { (candidate, url) ->
+        async {
+            withTimeoutOrNull(1_200L) {
+                try {
+                    candidate to readExactCdnRange(client, url, range).elapsedMs
+                } catch (_: IOException) {
+                    null
+                }
+            }
+        }
+    }.awaitAll().filterNotNull().minByOrNull { it.second }?.first
+}
 
 /** Strict, bounded range read with immediate socket cancellation when its caller is canceled. */
 internal suspend fun readExactCdnRange(

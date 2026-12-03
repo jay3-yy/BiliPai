@@ -1421,24 +1421,22 @@ object VideoRepository {
             ?.withPreferredCdnTracks()
     }
 
-    /** 自动升级只查询目标高级画质，沿用当前播放账号的 Web Cookie。 */
+    /** 自动升级复用当前播放账号的精确画质查询。 */
     suspend fun getExactPremiumPlayUrl(
         bvid: String,
         cid: Long,
         targetQn: Int,
         audioLang: String? = null
-    ): PlayUrlData? = withContext(Dispatchers.IO) {
-        if (targetQn !in 125..127 || isAppApiCoolingDown()) return@withContext null
-        val payload = try {
-            fetchPlayUrlWithWbiInternal(bvid, cid, targetQn, audioLang)
+    ): PlayUrlData? {
+        if (targetQn !in setOf(125, 126, 127, 129) || isAppApiCoolingDown()) return null
+        return try {
+            getPlayUrlData(bvid, cid, targetQn, audioLang)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             com.android.purebilibili.core.util.Logger.w("VideoRepo", " Exact quality lookup failed: ${error.message}")
             null
-        } ?: return@withContext null
-        payload.takeIf { hasExactPlayableRequestedTrack(targetQn, it.dash?.video.orEmpty()) }
-            ?.withPreferredCdnTracks()
+        }
     }
 
     /**
@@ -1459,14 +1457,22 @@ object VideoRepository {
                         backupUrl = retainReplacedCdnUrl(retainOriginalUrls, track.baseUrl, preferred, track.backupUrl),
                     )
                 },
-                audio = dash.audio?.map { track ->
-                    val preferred = pickNonPcdnUrl(track.baseUrl, track.backupUrl)
-                    track.copy(
-                        baseUrl = preferred,
-                        backupUrl = retainReplacedCdnUrl(retainOriginalUrls, track.baseUrl, preferred, track.backupUrl),
-                    )
+                audio = dash.audio?.map { rewriteDashAudioCdnTrack(it, retainOriginalUrls) },
+                dolby = dash.dolby?.let { dolby ->
+                    dolby.copy(audio = dolby.audio?.map { rewriteDashAudioCdnTrack(it, retainOriginalUrls) })
+                },
+                flac = dash.flac?.let { flac ->
+                    flac.copy(audio = flac.audio?.let { rewriteDashAudioCdnTrack(it, retainOriginalUrls) })
                 },
             )
+        )
+    }
+
+    private fun rewriteDashAudioCdnTrack(track: DashAudio, retainOriginalUrls: Boolean): DashAudio {
+        val preferred = pickNonPcdnUrl(track.baseUrl, track.backupUrl)
+        return track.copy(
+            baseUrl = preferred,
+            backupUrl = retainReplacedCdnUrl(retainOriginalUrls, track.baseUrl, preferred, track.backupUrl),
         )
     }
 
@@ -1565,6 +1571,22 @@ object VideoRepository {
         audioLang: String? = null,
         requestKind: PlayUrlRequestKind
     ): PlayUrlFetchResult? {
+        if (targetQn == 129 && requestKind == PlayUrlRequestKind.EXPLICIT) {
+            val scope = videoPlaybackAccountScope()
+            if (isAppApiCoolingDown(currentScope = scope)) return null
+            val token = playbackAccessToken()?.takeIf(String::isNotBlank) ?: return null
+            val response = PlaybackStreamDataSource.appPlayUrl(
+                bvid, cid, targetQn, token, playbackAccessTokenPlatform(), audioLang,
+            )
+            if (scope != videoPlaybackAccountScope()) throw CancellationException("Playback account changed")
+            if (isPlayUrlRiskControlResponse(response.code, !response.data?.vVoucher.isNullOrBlank())) {
+                recordPlayUrlRiskCooldown(currentScope = scope)
+                throw EmptyPlayUrlPayloadException(riskControl = true)
+            }
+            val data = response.data ?: return null
+            if (response.code != 0 || !hasExactPlayableRequestedTrack(targetQn, data.dash?.video.orEmpty())) return null
+            return PlayUrlFetchResult(data, PlayUrlSource.APP)
+        }
         // 激活属于尽力完成的设备预热，超时后沿用当前账号已有 Cookie 取流。
         // 不让预热请求或其互斥锁耗尽整个播放地址加载时限。
         kotlinx.coroutines.withTimeoutOrNull(1_000L) { ensurePlaybackBuvid() }

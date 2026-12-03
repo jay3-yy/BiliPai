@@ -28,8 +28,10 @@ internal fun shouldPauseAllInclude(task: DownloadTask): Boolean =
 internal fun shouldContinueAllInclude(task: DownloadTask): Boolean =
     task.status == DownloadStatus.PAUSED || task.status == DownloadStatus.FAILED
 
-internal fun isDownloadTaskPlayableOffline(task: DownloadTask): Boolean {
-    return task.isComplete &&
-        !task.filePath.isNullOrBlank() &&
-        File(task.filePath).exists()
+internal fun isDownloadTaskPlayableOffline(task: DownloadTask): Boolean =
+    resolveOfflineDownloadFile(task) != null
+
+internal fun resolveOfflineDownloadFile(task: DownloadTask): File? {
+    if (!task.isComplete || task.localAudioTrackPath?.let { !File(it).isFile } == true) return null
+    return task.filePath?.let(::File)?.takeIf(File::isFile)
 }

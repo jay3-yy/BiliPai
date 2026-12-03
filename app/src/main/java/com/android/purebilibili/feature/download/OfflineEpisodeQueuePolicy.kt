@@ -3,7 +3,6 @@ package com.android.purebilibili.feature.download
 import com.android.purebilibili.core.store.PlaybackCompletionBehavior
 import com.android.purebilibili.feature.video.viewmodel.PlaybackEndAction
 import com.android.purebilibili.feature.video.viewmodel.resolvePlaybackEndAction
-import java.io.File
 
 private val PAGE_LABEL_REGEX = Regex("""^\s*[Pp](\d+)\b""")
 private val CHINESE_EPISODE_REGEX = Regex("""第\s*(\d+)\s*[集话讲章回期]""")
@@ -16,10 +15,9 @@ internal fun resolveOfflineEpisodeQueue(
     val currentGroupKey = resolveDownloadGroupBucketKey(currentTask)
     return tasks
         .filter { candidate ->
-            candidate.isComplete &&
-                candidate.isAudioOnly == currentTask.isAudioOnly &&
-                candidate.filePath?.let { File(it).exists() } == true &&
-                resolveDownloadGroupBucketKey(candidate) == currentGroupKey
+            candidate.isAudioOnly == currentTask.isAudioOnly &&
+                resolveDownloadGroupBucketKey(candidate) == currentGroupKey &&
+                isDownloadTaskPlayableOffline(candidate)
         }
         .groupBy { it.bvid to it.cid }
         .values
@@ -43,9 +41,7 @@ internal fun resolveAllOfflinePlayableTasks(
 ): List<DownloadTask> {
     return tasks
         .filter { candidate ->
-            candidate.isComplete &&
-                candidate.isAudioOnly == isAudioOnly &&
-                candidate.filePath?.let { File(it).exists() } == true
+            candidate.isAudioOnly == isAudioOnly && isDownloadTaskPlayableOffline(candidate)
         }
         .groupBy { it.bvid to it.cid }
         .values

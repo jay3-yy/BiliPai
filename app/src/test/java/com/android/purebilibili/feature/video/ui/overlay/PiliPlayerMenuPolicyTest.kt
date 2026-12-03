@@ -80,6 +80,13 @@ class PiliPlayerMenuPolicyTest {
         assertEquals(backup.replace("upos-sz-mirrorhw.bilivideo.com", "upos-sz-mirrorcos.bilivideo.com"),
             selectPiliCdnUrl(listOf(base, backup), PiliCdnService.COS))
     }
+    @Test fun akamaiMenuUsesIssuedAddressOrKeepsTheAvailableSource() {
+        val ordinary = "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/11/video.m4s?sign=a"
+        val akamai = "https://upos-hz-mirrorakam.akamaized.net/upgcxcode/11/video.m4s?hdnts=b%2Fc"
+        assertEquals(ordinary, selectPiliCdnUrl(listOf(ordinary), PiliCdnService.AKAMAI))
+        assertEquals(akamai, selectPiliCdnUrl(listOf(ordinary, akamai), PiliCdnService.AKAMAI))
+        assertEquals(akamai, selectPiliCdnUrl(listOf(akamai), PiliCdnService.ALI))
+    }
     @Test fun backupSelectionKeepsResourcePathWhenNoPortableMirrorExists() {
         val source = "https://1.2.3.4:4483/v1/resource/abc?sign=x%2Fy"
         assertEquals(source, selectPiliCdnUrl(listOf(source), PiliCdnService.BACKUP))

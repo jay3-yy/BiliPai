@@ -35,13 +35,19 @@ class CdnMirrorPoolPolicyTest {
     }
 
     @Test
-    fun `akamai only overseas urls act as fallback donor in mainland mode`() {
-        val akamai = "https://upos-hz-mirrorakam.akamaized.net/upgcxcode/1/2/v.m4s?sig=a"
-        val urls = buildParallelMirrorUrls(listOf(akamai), CdnParallelMirrorMode.MAINLAND_UPOS)
-        val hosts = urls.map(::hostFromCdnUrl)
-
-        assertTrue(BTR_MAINLAND_UPOS_HOSTS.all { it in hosts })
-        assertFalse(akamai in urls)
+    fun `mirror modes use the exact Akamai address supplied for the media`() {
+        val akamaiHost = "upos-hz-mirrorakam.akamaized.net"
+        val akamai = "https://$akamaiHost:443/upgcxcode/1/2/v.m4s?hdnts=a%2Fb"
+        val ordinary = "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/1/2/v.m4s?sign=c"
+        assertEquals(listOf(akamai), buildParallelMirrorUrls(listOf(akamai), CdnParallelMirrorMode.MAINLAND_UPOS))
+        assertEquals(
+            listOf(ordinary),
+            buildParallelMirrorUrls(listOf(ordinary), CdnParallelMirrorMode.CUSTOM_HOSTS, listOf(akamaiHost)),
+        )
+        assertEquals(
+            listOf(akamai),
+            buildParallelMirrorUrls(listOf(ordinary, akamai), CdnParallelMirrorMode.CUSTOM_HOSTS, listOf(akamaiHost)),
+        )
     }
 
     @Test
@@ -159,9 +165,9 @@ class CdnMirrorPoolPolicyTest {
 
     @Test
     fun `rebindAdaptiveDashSourceForCdnSelection rewrites BaseURL without dropping DASH manifest`() {
-        val origVideo1080 = "https://upos-hz-mirrorakam.akamaized.net/upgcxcode/1/1080.m4s?sig=v1"
-        val origVideo720 = "https://upos-hz-mirrorakam.akamaized.net/upgcxcode/1/720.m4s?sig=v2"
-        val origAudio = "https://upos-hz-mirrorakam.akamaized.net/upgcxcode/1/audio.m4s?sig=a1"
+        val origVideo1080 = "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/1/1080.m4s?sig=v1"
+        val origVideo720 = "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/1/720.m4s?sig=v2"
+        val origAudio = "https://upos-sz-mirrorcosov.bilivideo.com/upgcxcode/1/audio.m4s?sig=a1"
         val newVideo1080 = "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/1/1080.m4s?sig=v1"
         val newAudio = "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/1/audio.m4s?sig=a1"
 
@@ -201,8 +207,40 @@ class CdnMirrorPoolPolicyTest {
         assertTrue(rebound.manifest.contains("<BaseURL>$newVideo1080</BaseURL>"))
         assertTrue(rebound.manifest.contains("<BaseURL>https://upos-sz-mirrorali.bilivideo.com/upgcxcode/1/720.m4s?sig=v2</BaseURL>"))
         assertTrue(rebound.manifest.contains("<BaseURL>$newAudio</BaseURL>"))
-        assertFalse(rebound.manifest.contains("akamaized.net"))
+        assertFalse(rebound.manifest.contains("mirrorcosov.bilivideo.com"))
         assertEquals(newVideo1080, rebound.videoTracks.first().getValidUrl())
+    }
+
+    @Test
+    fun `adaptive tracks use their own Akamai addresses when those are available`() {
+        val video1080 = DashVideo(
+            id = 80,
+            baseUrl = "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/1/1080.m4s?sig=v1",
+            backupUrl = listOf("https://upos-hz-mirrorakam.akamaized.net/upgcxcode/1/1080.m4s?hdnts=video-a"),
+            codecs = "avc1",
+            segmentBase = SegmentBase("0-900", "901-1200"),
+        )
+        val video720 = video1080.copy(
+            id = 64,
+            baseUrl = "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/1/720.m4s?sig=v2",
+            backupUrl = listOf("https://upos-hz-mirrorakam.akamaized.net/upgcxcode/1/720.m4s?hdnts=video-b"),
+        )
+        val video480 = video720.copy(
+            id = 32,
+            baseUrl = "https://upos-sz-mirrorcos.bilivideo.com/upgcxcode/1/480.m4s?sig=v3",
+            backupUrl = emptyList(),
+        )
+        val tracks = listOf(video1080, video720, video480)
+        val manifest = buildLocalDashManifest(60_000L, 1_500L, tracks, emptyList())
+        val source = AdaptiveDashPlaybackSource(manifest, tracks, emptyList(), PlaybackQualityMode.AUTO)
+
+        val rebound = assertNotNull(rebindAdaptiveDashSourceForCdnSelection(
+            source, video1080.baseUrl, null, video1080.backupUrl!!.single(), null,
+        ))
+
+        val expectedUrls = listOf(video1080.backupUrl!!.single(), video720.backupUrl!!.single(), video480.baseUrl)
+        assertEquals(expectedUrls, rebound.videoTracks.map { it.getValidUrl() })
+        expectedUrls.forEach { assertTrue(rebound.manifest.contains("<BaseURL>$it</BaseURL>")) }
     }
 
     @Test

@@ -24,8 +24,10 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.core.store.player.PlayerSettingsStore
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import com.android.purebilibili.core.util.MediaUtils
+import com.android.purebilibili.core.util.VideoTrackCapabilities
 import com.android.purebilibili.data.model.response.BangumiDetail
 import com.android.purebilibili.data.model.response.BangumiEpisode
 import com.android.purebilibili.data.model.response.PlayUrlData
@@ -37,6 +39,9 @@ import com.android.purebilibili.data.repository.VideoRepository
 import com.android.purebilibili.feature.bangumi.bangumiAllEpisodes
 import com.android.purebilibili.feature.bangumi.resolveBangumiQualityOptions
 import com.android.purebilibili.feature.bangumi.resolveBangumiPlaybackEpisodes
+import com.android.purebilibili.feature.video.playback.audio.collectAudioStreamCandidates
+import com.android.purebilibili.feature.video.playback.audio.resolveAudioStreamSelection
+import com.android.purebilibili.feature.video.playback.audio.resolveRequestedAudioQuality
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -322,28 +327,41 @@ internal suspend fun resolveBangumiEpisodeDownloadTask(
     val playData = playResult.getOrNull() ?: return null
     if (requireExactQuality && (playData.isDrm || playData.isPreview)) return null
     val dash = playData.dash ?: return null
-    val availableVideo = if (requireExactQuality) dash.copy(video = dash.video.filter { it.id == targetQn }) else dash
-    val preferCodec = if (isCourse) {
-        "avc1"
-    } else if (MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext)) {
-        "hev1"
-    } else {
-        "avc1"
+    val context = NetworkModule.appContext ?: return null
+    val supportsDolbyVision = MediaUtils.isDolbyVisionSupported(context)
+    val eligibleVideos = dash.video.filter { track ->
+        (!requireExactQuality || track.id == targetQn) && (track.id != 126 || supportsDolbyVision)
     }
+    val availableVideo = dash.copy(video = withContext(Dispatchers.Default) {
+        VideoTrackCapabilities.filterForPlayback(context, eligibleVideos)
+    })
+    val supportsHevc = MediaUtils.isHevcSupportedForPlayback(context)
+    val preferCodec = if (!isCourse && supportsHevc) "hev1" else "avc1"
     val videoTrack = availableVideo.getBestVideo(
         targetQn,
         preferCodec = preferCodec,
-        isHevcSupported = MediaUtils.isHevcSupportedForPlayback(NetworkModule.appContext),
+        isHevcSupported = supportsHevc,
+        isAv1Supported = MediaUtils.isAv1SupportedForPlayback(context),
+        isDolbyVisionSupported = supportsDolbyVision,
     ) ?: return null
     val videoUrl = videoTrack.getValidUrl().takeIf { it.isNotBlank() }
         ?: videoTrack.backupUrl?.firstOrNull { it.isNotBlank() }
         ?: return null
-    val allAudios = dash.allDownloadAudioTracks()
-    val audioTrack = allAudios.firstOrNull { it.getValidUrl().isNotBlank() }
-        ?: allAudios.firstOrNull { !it.backupUrl.isNullOrEmpty() }
-    val audioUrl = audioTrack?.getValidUrl().orEmpty()
-        .ifBlank { audioTrack?.backupUrl?.firstOrNull { it.isNotBlank() }.orEmpty() }
-    if (requireExactQuality && audioUrl.isBlank()) return null
+    val requestedAudioQuality = withContext(Dispatchers.IO) {
+        resolveRequestedAudioQuality(
+            defaultAudioQuality = PlayerSettingsStore.getCachedDefaultAudioQuality(context),
+            rememberedAudioQuality = PlayerSettingsStore.getCachedLastSelectedAudioQuality(context),
+        )
+    }
+    val supportsDolbyAudio = MediaUtils.isDolbyAtmosAudioSupported()
+    val audioTrack = resolveAudioStreamSelection(
+        dash = dash,
+        requestedAudioQuality = requestedAudioQuality,
+        isDolbyAudioSupported = supportsDolbyAudio,
+        isDolbyAudioSoftwareDecoded = MediaUtils.isDolbySoftwareAudioDecoderRequired(),
+    ).selected?.track ?: collectAudioStreamCandidates(dash, isDolbyAudioSupported = supportsDolbyAudio)
+        .firstOrNull()?.track ?: return null
+    val audioUrl = audioTrack.getValidUrl()
     val resolvedQuality = videoTrack.id
     val qualityIndex = playData.acceptQuality.orEmpty().indexOf(resolvedQuality)
     val qualityDesc = playData.acceptDescription.orEmpty().getOrNull(qualityIndex)
@@ -368,7 +386,7 @@ internal suspend fun resolveBangumiEpisodeDownloadTask(
         videoUrl = videoUrl,
         audioUrl = audioUrl,
         videoBackupUrls = dash.video.downloadVideoBackupUrls(videoUrl),
-        audioBackupUrls = allAudios.downloadAudioBackupUrls(audioUrl),
+        audioBackupUrls = audioTrack.downloadBackupUrls(audioUrl),
         pgcEpisodeId = episode.id,
         pgcSeasonId = detail.seasonId,
         isCourse = isCourse,

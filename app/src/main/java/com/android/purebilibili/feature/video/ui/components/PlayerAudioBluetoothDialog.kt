@@ -64,6 +64,7 @@ internal fun PlayerAudioBluetoothDialog(
     audioSyncOffsetMs: Int,
     onAudioSyncOffsetMsChange: ((Int) -> Unit)?,
     onDismiss: () -> Unit,
+    audioEffectUnavailableReason: String? = null,
 ) {
     val initialVolume = remember { playerVolume.coerceIn(1f, 3f) }
     val initialPreset = remember { audioEffectPreset }
@@ -134,6 +135,9 @@ internal fun PlayerAudioBluetoothDialog(
                             }
                         }
                     }
+                }
+                if (audioEffectUnavailableReason != null) {
+                    AppText(audioEffectUnavailableReason, style = MaterialTheme.typography.bodySmall)
                 }
                 if (onPlayerVolumeChange != null) {
                     AppText("音量增益 ${(draftVolume * 100).toInt()}%")

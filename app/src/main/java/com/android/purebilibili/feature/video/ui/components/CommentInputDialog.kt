@@ -193,34 +193,26 @@ internal fun resolveCommentEmojiPanelHeightDp(
     fallbackHeightDp: Int,
     keyboardHeightDp: Int,
     availableHeightDp: Int
-): Int {
-    return maxOf(fallbackHeightDp, keyboardHeightDp)
-        .coerceIn(0, availableHeightDp.coerceAtLeast(0))
-}
+): Int = com.android.purebilibili.core.ui.components.resolveImePanelHeightDp(
+    fallbackHeightDp = fallbackHeightDp,
+    keyboardHeightDp = keyboardHeightDp,
+    availableHeightDp = availableHeightDp,
+)
 
 /**
- * 底部键盘/表情共享槽位高度：
- * - 表情面板开启时取 `max(表情面板高度, 当前 IME 高度)`，键盘收起动画期间输入栏不抖动；
- * - 表情面板切回键盘时在 `handoffHoldHeightDp > 0` 期间锁住原高度，待 IME 升起接管后再释放，
- *   避免表情面板卸载瞬间输入栏先坠底再被键盘二次顶起。
+ * 底部键盘/表情共享槽位高度：复用 [com.android.purebilibili.core.ui.components.resolveImePanelSlotHeightDp]。
  */
 internal fun resolveCommentBottomSlotHeightDp(
     showEmojiPanel: Boolean,
     emojiPanelHeightDp: Int,
     imeHeightDp: Int,
     handoffHoldHeightDp: Int,
-): Int {
-    val safeIme = imeHeightDp.coerceAtLeast(0)
-    val safeEmoji = emojiPanelHeightDp.coerceAtLeast(0)
-    val safeHold = handoffHoldHeightDp.coerceAtLeast(0)
-    return when {
-        showEmojiPanel -> maxOf(safeEmoji, safeIme)
-        safeHold > 0 -> maxOf(safeHold, safeIme)
-        else -> safeIme
-    }
-}
-
-private const val COMMENT_EMOJI_TO_IME_HANDOFF_TIMEOUT_MS = 350L
+): Int = com.android.purebilibili.core.ui.components.resolveImePanelSlotHeightDp(
+    showPanel = showEmojiPanel,
+    panelHeightDp = emojiPanelHeightDp,
+    imeHeightDp = imeHeightDp,
+    handoffHoldHeightDp = handoffHoldHeightDp,
+)
 
 internal fun resolveCommentProgressInsertText(positionMs: Long): String {
     return " ${FormatUtils.formatDuration(positionMs.coerceAtLeast(0L))} "
@@ -320,9 +312,9 @@ fun CommentInputDialog(
             restore = { uris -> uris.map(Uri::parse) },
         )
     ) { mutableStateOf(initialImageUris) }
-    var lastKeyboardHeightDp by remember(configuration.orientation) { mutableIntStateOf(0) }
-    var currentKeyboardHeightDp by remember(configuration.orientation) { mutableIntStateOf(0) }
-    var handoffHoldHeightDp by remember(draftKey, configuration.orientation) { mutableIntStateOf(0) }
+    val imeHandoff = remember(configuration.orientation) {
+        com.android.purebilibili.core.ui.components.AppImePanelHandoffState()
+    }
     var inputWasVisible by rememberSaveable { mutableStateOf(false) }
     var restoredDraftKey by rememberSaveable { mutableStateOf<String?>(null) }
     var inputExpanded by rememberSaveable { mutableStateOf(false) }
@@ -343,7 +335,7 @@ fun CommentInputDialog(
     }
     val dismissDialog: () -> Unit = {
         if (visible && !dismissRequested) {
-            handoffHoldHeightDp = 0
+            imeHandoff.clearHandoff()
             keyboardController?.hide()
             focusManager.clearFocus(force = true)
             dismissRequested = true
@@ -412,7 +404,7 @@ fun CommentInputDialog(
         textFieldValue = commentDraftTextFieldValue(initialText)
         isForwardToDynamic = initialSyncToDynamic
         showEmojiPanel = false
-        handoffHoldHeightDp = 0
+        imeHandoff.clearHandoff()
         showMentionPanel = false
         mentionSearchText = ""
         selectedImageUris = if (allowImageAttachment) initialImageUris else emptyList()
@@ -442,35 +434,11 @@ fun CommentInputDialog(
             com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect(enabled = false)
             val density = LocalDensity.current
             val navigationBarsBottomPx = WindowInsets.navigationBars.getBottom(density)
-            val imeInsets = WindowInsets.ime
-            LaunchedEffect(density, imeInsets, navigationBarsBottomPx) {
-                snapshotFlow {
-                    with(density) {
-                        (imeInsets.getBottom(density) - navigationBarsBottomPx)
-                            .coerceAtLeast(0)
-                            .toDp()
-                            .value
-                            .roundToInt()
-                    }
-                }.collect { measuredHeightDp ->
-                    currentKeyboardHeightDp = measuredHeightDp
-                    if (!showEmojiPanel && measuredHeightDp > lastKeyboardHeightDp) {
-                        lastKeyboardHeightDp = measuredHeightDp
-                    }
-                    if (handoffHoldHeightDp > 0 && measuredHeightDp >= handoffHoldHeightDp) {
-                        handoffHoldHeightDp = 0
-                    }
-                }
-            }
-            LaunchedEffect(handoffHoldHeightDp, showEmojiPanel, inputActive) {
-                if (handoffHoldHeightDp <= 0) return@LaunchedEffect
-                if (showEmojiPanel || !inputActive) {
-                    handoffHoldHeightDp = 0
-                    return@LaunchedEffect
-                }
-                kotlinx.coroutines.delay(COMMENT_EMOJI_TO_IME_HANDOFF_TIMEOUT_MS)
-                handoffHoldHeightDp = 0
-            }
+            com.android.purebilibili.core.ui.components.BindImePanelHandoffObserver(
+                state = imeHandoff,
+                active = inputActive && canInputComment,
+                showPanel = showEmojiPanel,
+            )
             val availablePanelHeightDp = configuration.screenHeightDp -
                 layoutPolicy.inputBoxMaxHeightDp -
                 layoutPolicy.toolbarToolButtonSizeDp -
@@ -483,26 +451,23 @@ fun CommentInputDialog(
                 } -
                 // 已选图片的数量提示和缩略图也需要保留空间。
                 (if (selectedImageUris.isEmpty()) 0 else 112)
-            val emojiPanelHeightDp = resolveCommentEmojiPanelHeightDp(
+            val emojiPanelHeightDp = imeHandoff.resolvePanelHeightDp(
                 fallbackHeightDp = layoutPolicy.emojiPanelHeightDp,
-                keyboardHeightDp = lastKeyboardHeightDp,
                 availableHeightDp = availablePanelHeightDp,
             )
-            val bottomSlotHeightDp = resolveCommentBottomSlotHeightDp(
-                showEmojiPanel = showEmojiPanel,
-                emojiPanelHeightDp = emojiPanelHeightDp,
-                imeHeightDp = currentKeyboardHeightDp,
-                handoffHoldHeightDp = handoffHoldHeightDp,
+            val bottomSlotHeightDp = imeHandoff.resolveSlotHeightDp(
+                showPanel = showEmojiPanel,
+                panelHeightDp = emojiPanelHeightDp,
             )
             fun closeEmojiPanelForKeyboard() {
                 if (showEmojiPanel) {
-                    handoffHoldHeightDp = emojiPanelHeightDp
+                    imeHandoff.beginHandoffToKeyboard(emojiPanelHeightDp)
                     showEmojiPanel = false
                 }
             }
             LaunchedEffect(inputActive, canInputComment, draftKey) {
                 if (!inputActive || !canInputComment) {
-                    handoffHoldHeightDp = 0
+                    imeHandoff.clearHandoff()
                     keyboardController?.hide()
                     focusManager.clearFocus(force = true)
                 }
@@ -749,7 +714,7 @@ fun CommentInputDialog(
                                     AppIconButton(
                                         onClick = {
                                             if (!showEmojiPanel) {
-                                                handoffHoldHeightDp = 0
+                                                imeHandoff.clearHandoff()
                                                 focusManager.clearFocus(force = true)
                                                 keyboardController?.hide()
                                                 showMentionPanel = false

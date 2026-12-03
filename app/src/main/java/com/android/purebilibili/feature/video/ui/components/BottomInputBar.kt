@@ -17,6 +17,7 @@ import com.android.purebilibili.core.ui.BottomBarScrollHideTopRevealPx
 import com.android.purebilibili.core.ui.reduceBottomBarScrollHideDelta
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
@@ -226,6 +227,7 @@ internal fun BottomInputBar(
     scrollPositionProvider: () -> Pair<Int, Int>? = { null },
     showActionButtons: Boolean = true,
     compactCommentButton: Boolean = false,
+    glassVisibilityState: MutableTransitionState<Boolean>? = null,
 ) {
     val context = LocalContext.current
     val appNavigationSettings by SettingsManager
@@ -297,8 +299,10 @@ internal fun BottomInputBar(
         val compact = if (compactOnScroll) {
             !rememberCommentBarScrollVisible(true, scrollPositionProvider = scrollPositionProvider)
         } else null
+        val dockVisibility = glassVisibilityState?.apply { targetState = isVisible }
+            ?: rememberCommentDockVisibilityState(isVisible)
         CommentDockVisibility(
-            visible = isVisible,
+            visibilityState = dockVisibility,
             glassEnabled = true,
             mergeOnExit = autoHideOnScroll && effectiveShowActionButtons,
             compact = compact,

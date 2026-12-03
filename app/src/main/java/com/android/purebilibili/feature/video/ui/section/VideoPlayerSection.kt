@@ -25,6 +25,9 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import com.android.purebilibili.core.ui.components.AppContentStateAction
+import com.android.purebilibili.core.ui.components.AppContentStatePresentation
+import com.android.purebilibili.core.ui.components.AppErrorState
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 
@@ -287,6 +290,21 @@ import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.feature.video.ui.overlay.LocalPlayerLevelGestureActive
 import com.android.purebilibili.feature.video.ui.overlay.LocalPlayerPageBackdrop
 import top.yukonga.miuix.kmp.blur.Backdrop
+
+@Composable
+private fun PlaybackSourceError(onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+    AppSurface(
+        modifier = modifier.padding(horizontal = 12.dp).widthIn(max = 240.dp),
+        shape = AppShapes.container(ContainerLevel.Card),
+    ) {
+        AppErrorState(
+            title = "播放线路暂不可用",
+            presentation = AppContentStatePresentation.INLINE,
+            primaryAction = onRetry?.let { AppContentStateAction("重试", it) },
+            showIcon = false,
+        )
+    }
+}
 
 @Composable
 private fun VideoPlayerOverlayHost(
@@ -2003,6 +2021,7 @@ private fun VideoPlayerSectionContent(
     val animatedVisibilityScope = com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope.current
     val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
     val seekSceneHaptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_SEEK)
+    val playerRichHaptic = com.android.purebilibili.core.ui.rememberRichHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
     val lockHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES)
     //  共享弹幕管理器（用于所有 seek 路径的一致同步）
     val danmakuManager = rememberDanmakuManager(bvid)
@@ -2223,7 +2242,7 @@ private fun VideoPlayerSectionContent(
         longPressSpeedStartedAtMs = 0L
         longPressSpeedStartX = -1f
         longPressSpeedStartY = -1f
-        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
         if (currentLongPressSpeedLockFeedbackEnabled) {
             showPlayerFeedback("已解除倍速锁定")
         }
@@ -2568,7 +2587,7 @@ private fun VideoPlayerSectionContent(
                         getViewPoints = { currentViewPoints },
                         onChapterSeek = { positionMs, feedbackText ->
                             seekSceneHaptic.performHapticFeedback(
-                                androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+                                androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
                             )
                             commitExplicitSeek(positionMs)
                             seekFeedbackGeneration += 1L
@@ -2578,7 +2597,7 @@ private fun VideoPlayerSectionContent(
                         isPinchZoomSnapAndBadgeEnabled = { currentPinchZoomSnapAndBadgeEnabled },
                         onZoomSnappedToFill = {
                             haptic.performHapticFeedback(
-                                androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+                                androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
                             )
                             zoomSnapHintText = "已缩放至铺满画面"
                             zoomSnapHintGeneration += 1L
@@ -2793,7 +2812,7 @@ private fun VideoPlayerSectionContent(
                                         thresholdPx = PORTRAIT_SWIPE_DOWN_MINIMIZE_THRESHOLD_DP.dp.toPx(),
                                     )
                                 ) {
-                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
                                     latestOnBack()
                                 }
                             }
@@ -2862,7 +2881,7 @@ private fun VideoPlayerSectionContent(
                                     longPressSlideSession.flushPendingSpeedIfNeeded(effectiveLongPressSpeed) { speed ->
                                         applyLongPressPlaybackParameters(originalPlaybackParameters.withSpeed(speed))
                                     }
-                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                    playerRichHaptic(com.android.purebilibili.core.ui.AppRichHapticPattern.SPEED_LOCK)
                                     if (currentLongPressSpeedLockFeedbackEnabled) {
                                         showPlayerFeedback("已锁定 ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}")
                                     }
@@ -3209,7 +3228,7 @@ private fun VideoPlayerSectionContent(
                             longPressSlideSession.flushPendingSpeedIfNeeded(effectiveLongPressSpeed) { speed ->
                                 applyLongPressPlaybackParameters(originalPlaybackParameters.withSpeed(speed))
                             }
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            playerRichHaptic(com.android.purebilibili.core.ui.AppRichHapticPattern.SPEED_LOCK)
                             if (currentLongPressSpeedLockFeedbackEnabled) {
                                 showPlayerFeedback("已锁定 ${formatLongPressSpeedLabel(effectiveLongPressSpeed)}")
                             }
@@ -3337,7 +3356,7 @@ private fun VideoPlayerSectionContent(
                                 }
                             }
                             FullscreenDoubleTapAction.TogglePlayPause -> {
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.KeyboardTap)
                                 togglePlayerPlaybackFromUserAction(player)
                                 com.android.purebilibili.core.util.Logger.d("VideoPlayerSection") {
                                     "⏯️ DoubleTap: toggle play/pause"
@@ -3971,7 +3990,11 @@ private fun VideoPlayerSectionContent(
         var manualStartPending by remember(bvid, state.requestCid, playerState.player) {
             mutableStateOf(false)
         }
-        val loadFailed = uiState is VideoPlaybackUiState.Error
+        val sourceRefreshError = (uiState as? VideoPlaybackUiState.Error)
+            ?.takeIf { it.mediaSourceRefreshFailed }
+        val mediaSourceFailed = sourceRefreshError != null || (currentMediaPrepared &&
+            (uiState as? VideoPlaybackUiState.Success)?.mediaSourceFailed == true)
+        val loadFailed = uiState is VideoPlaybackUiState.Error || mediaSourceFailed
         val manualStartAvailable = !manualStartPending && !loadFailed
         val playFromManualStartCover: () -> Unit = {
             if (currentMediaPrepared) {
@@ -5512,9 +5535,17 @@ private fun VideoPlayerSectionContent(
         val showStartupLoadingIndicator = playerVisualWorkActive && !isInPipMode &&
             !hasPlayedCurrentMedia && !observedIsPlaying &&
             !(playerState.player.isPlaying && isFirstFrameRendered) &&
-            !state.forceCoverOnly && !state.liveBackPreview &&
+            !state.forceCoverOnly && !state.liveBackPreview && !mediaSourceFailed &&
             !suppressTransientOverlaysForTransition && waitingForStartup
-        if (showStartupLoadingIndicator) {
+        if (mediaSourceFailed && !isInPipMode && !state.forceCoverOnly && !state.liveBackPreview &&
+            !suppressTransientOverlaysForTransition
+        ) {
+            PlaybackSourceError(
+                onRetry = onReloadVideo.takeUnless { sourceRefreshError?.canRetry == false },
+                modifier = Modifier.align(Alignment.Center)
+                    .zIndex(coverLayerZIndex + 1f),
+            )
+        } else if (showStartupLoadingIndicator) {
             com.android.purebilibili.feature.video.ui.overlay.PlayerLoadingIndicator(
                 label = if (isBuffering) "正在缓冲" else "正在加载",
                 tint = Color.White,

@@ -442,6 +442,30 @@ class CdnRegionPolicyTest {
     }
 
     @Test
+    fun `Akamai selection keeps the issued video and audio signatures`() {
+        val ordinary = "upos-sz-mirrorcosov.bilivideo.com"
+        val akamai = "upos-hz-mirrorakam.akamaized.net"
+        val candidates = buildPlaybackCdnCandidates(
+            videoUrls = listOf(
+                "https://$ordinary/upgcxcode/1/v.m4s?sign=u",
+                "https://$akamai/upgcxcode/1/v.m4s?hdnts=a%2Fb",
+            ),
+            audioUrls = listOf(
+                "https://$ordinary/upgcxcode/1/a.m4s?sign=v",
+                "https://$akamai/upgcxcode/1/a.m4s?hdnts=c%2Fd",
+            ),
+        )
+
+        assertEquals(listOf(candidates[1], candidates[0]), applyPlaybackCdnPreference(candidates, PlaybackCdnPreference.AKAMAI))
+        assertEquals(listOf(candidates[0]), applyPlaybackCdnPreference(candidates.take(1), PlaybackCdnPreference.AKAMAI))
+        assertEquals(emptyList(), rewritePlaybackCdnCandidatesForRegion(candidates, listOf(akamai)))
+        assertEquals(
+            emptyList(),
+            rewritePlaybackCdnCandidatesForCustomRules(candidates, listOf(CdnCustomRule(Regex.escape(ordinary), akamai))),
+        )
+    }
+
+    @Test
     fun `base preference skips an mcdn-marked primary and keeps the normal backup`() {
         val original = buildPlaybackCdnCandidates(
             videoUrls = listOf(

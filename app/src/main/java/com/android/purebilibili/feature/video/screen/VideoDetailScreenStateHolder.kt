@@ -1091,7 +1091,8 @@ internal fun VideoDetailScreenStateHolder(
                 shouldSwitchCollectionVideoInsideCurrentDetailPage(
                     targetBvid = targetBvid,
                     currentBvid = success?.info?.bvid ?: currentBvid,
-                    ugcSeason = success?.info?.ugc_season
+                    ugcSeason = success?.info?.ugc_season,
+                    fromRecommendation = options?.getBoolean(VIDEO_NAV_FROM_RECOMMENDATION_KEY) == true,
                 )
             ) {
                 miniPlayerManager?.isNavigatingToVideo = false
@@ -4200,6 +4201,7 @@ internal fun VideoDetailScreenStateHolder(
                             onBack = handlePlayerBack,
                             onUpClick = navigateToUserSpaceFromVideo,
                             onNavigateToAudioMode = {
+                                viewModel.setAudioMode(true)
                                 presentationState.markNavigatingToAudioMode()
                                 onNavigateToAudioMode()
                             },

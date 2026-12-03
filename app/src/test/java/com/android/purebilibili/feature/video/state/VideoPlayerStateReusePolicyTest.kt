@@ -65,6 +65,22 @@ class VideoPlayerStateReusePolicyTest {
     }
 
     @Test
+    fun audioModeKeepsTheSharedPlayerWhenTheSourceDetailBecomesInactive() {
+        assertFalse(
+            shouldSuspendLocalPlaybackWhenSessionInactive(
+                playbackSessionActive = false,
+                isOwnedByAudioMode = true,
+            )
+        )
+        assertTrue(
+            shouldSuspendLocalPlaybackWhenSessionInactive(
+                playbackSessionActive = false,
+                isOwnedByAudioMode = false,
+            )
+        )
+    }
+
+    @Test
     fun audioSessionDoesNotKeepCoveredOrReplacedDetailPlaying() {
         assertFalse(
             shouldTreatPlayerAsOwnedByPlaybackHandoff(

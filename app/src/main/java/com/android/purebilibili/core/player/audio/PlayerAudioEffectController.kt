@@ -54,15 +54,13 @@ internal class PlayerAudioEffectController(
         sessionId: Int,
         preset: PlayerAudioEffectPreset,
         amplification: Float,
-        forceAttach: Boolean = false,
     ): Boolean {
         currentPreset = preset
         if (pendingSafetyResetSessionId != sessionId || amplification <= 1f) {
             pendingSafetyResetSessionId = null
         }
         currentAmplification = if (pendingSafetyResetSessionId != null) 1f else amplification.coerceIn(1f, 3f)
-        val needsEffect = forceAttach ||
-            currentPreset != PlayerAudioEffectPreset.OFF ||
+        val needsEffect = currentPreset != PlayerAudioEffectPreset.OFF ||
             currentAmplification > 1.001f
 
         if (!needsEffect || sessionId <= 0) {
