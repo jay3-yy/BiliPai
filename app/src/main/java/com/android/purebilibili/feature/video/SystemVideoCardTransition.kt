@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.video
 import com.android.purebilibili.navigation3.SystemWindowMotionPhase
 import android.app.Activity
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
@@ -51,7 +52,7 @@ internal data class SystemVideoCardCapability(
         get() = method != CardTransitionMethod.STANDARD && method != CardTransitionMethod.ANDROID_SHARED
 }
 
-/** 系统窗口转场调度：标准协议优先，再尝试旧无缝和 OneShot；不可用时回退普通页面转场。
+/** 系统窗口转场优先使用标准协议，其次使用设备兼容接口，再交还应用内导航。
  * 启动时校验来源卡片，返回沿用本次窗口已提交的卡片像素与落点。主线程访问。
  */
 internal object SystemVideoCardTransition {
@@ -171,9 +172,12 @@ internal object SystemVideoCardTransition {
             )
         }
         val automatic = method == CardTransitionMethod.AUTO
+        val vivoDevice = VivoVideoCardTransition.isVivoDevice
         val checksOfficial = automatic || method == CardTransitionMethod.OFFICIAL
-        val checksOplus = automatic || method == CardTransitionMethod.OPLUS_LEGACY
-        val oplusSystemManager = (checksOfficial || checksOplus) && OplusVideoCardTransition.hasSystemManager
+        val checksOtherLegacy = automatic && !vivoDevice
+        val checksOplus = checksOtherLegacy || method == CardTransitionMethod.OPLUS_LEGACY
+        val oplusSystemManager = (checksOplus || (checksOfficial && !vivoDevice)) &&
+            OplusVideoCardTransition.hasSystemManager
         val conditions = if (oplusSystemManager) OplusVideoCardTransition.conditions(activity) else null
         val summary = conditions?.toString()
         if (conditions?.blocked == true) {
@@ -208,7 +212,7 @@ internal object SystemVideoCardTransition {
             )
         }
         // 保留可用的系统卡片展开。旧圆角协议的背景效果由系统控制。
-        if ((automatic || method == CardTransitionMethod.XIAOMI_ROUNDED) && RoundedVideoCardTransition.available) {
+        if ((checksOtherLegacy || method == CardTransitionMethod.XIAOMI_ROUNDED) && RoundedVideoCardTransition.available) {
             return capability.copy(method = CardTransitionMethod.XIAOMI_ROUNDED)
         }
         if (automatic) {
@@ -307,7 +311,10 @@ internal object SystemVideoCardTransition {
         val configuration = Bundle().apply {
             if (canConfigureBlur) putBoolean(ViewAnimationExtras.EXTRA_BLUR, realtimeBlurEnabled)
             if (canConfigureBackgroundScale) putFloat(ViewAnimationExtras.EXTRA_BACKGROUND_SCALE, 1f)
-            if (capability.oplusSdkWindow && extras?.containsKey(ViewAnimationExtras.EXTRA_COLOR) == true) {
+            val hasVivoLandingColor = VivoVideoCardTransition.isVivoDevice && Color.alpha(sourceBackgroundColor) == 255
+            if ((capability.oplusSdkWindow || hasVivoLandingColor) &&
+                extras?.containsKey(ViewAnimationExtras.EXTRA_COLOR) == true
+            ) {
                 putInt(ViewAnimationExtras.EXTRA_COLOR, sourceBackgroundColor)
             }
         }
@@ -371,7 +378,6 @@ internal object SystemVideoCardTransition {
             "bitmap=${thumbnail.width}x${thumbnail.height} windowCoordinates=$windowCoordinates " +
             "blurRequested=$realtimeBlurEnabled blurSupported=$canConfigureBlur " +
             "backgroundScaleSupported=$canConfigureBackgroundScale extras=$extras")
-        latestWindowRequestToken = token
         val optionsBundle = when (capability.method) {
             CardTransitionMethod.VIVO_ONESHOT -> {
                 VivoVideoCardTransition.open(activity, thumbnail, bounds, radius, realtimeBlurEnabled, listener)
@@ -399,7 +405,20 @@ internal object SystemVideoCardTransition {
             CardTransitionMethod.ANDROID_SHARED,
             CardTransitionMethod.STANDARD,
             -> error("Expected a system card transition")
-        } ?: return rejected("system_options_null protocol=${capability.method}")
+        }
+        if (optionsBundle == null) {
+            if (method == CardTransitionMethod.AUTO && capability.method == CardTransitionMethod.OFFICIAL &&
+                VivoVideoCardTransition.isVivoDevice && VivoVideoCardTransition.available
+            ) {
+                Logger.i("SystemVideoCardTransition", "官方金标未生成启动参数，尝试 vivo OneShot")
+                return tryOpen(
+                    activity, request, source, realtimeBlurEnabled, sourceBackgroundColor,
+                    CardTransitionMethod.VIVO_ONESHOT, isCurrent, reportMethod, onReturn, profileAvatarEntrance,
+                )
+            }
+            return rejected("system_options_null protocol=${capability.method}")
+        }
+        latestWindowRequestToken = token
         sessions[token] = session
         var launched = false
         try {

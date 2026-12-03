@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityOptions
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +20,12 @@ import java.lang.reflect.Proxy
 /** OneShot 窗口协议；打开和返回使用窗口坐标，回调仅记录系统实际通知。 */
 internal object VivoVideoCardTransition {
     private const val TAG = "VivoVideoCardTransition"
+
+    val isVivoDevice: Boolean
+        get() = isVivoBrand(Build.MANUFACTURER) || isVivoBrand(Build.BRAND)
+
+    private fun isVivoBrand(value: String): Boolean =
+        value.equals("vivo", ignoreCase = true) || value.equals("iQOO", ignoreCase = true)
 
     private data class Protocol(
         val open: Method,
