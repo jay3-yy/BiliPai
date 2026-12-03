@@ -17,15 +17,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LookaheadScope
 import com.android.purebilibili.core.ui.components.AppAdaptiveSplitLayout
 import com.android.purebilibili.core.ui.foldable.FoldableHingePaneSide
 import com.android.purebilibili.core.ui.foldable.foldableHingePaneParallax
-import com.android.purebilibili.core.ui.motion.softLandingSpring
+import com.android.purebilibili.core.ui.motion.continuityTween
 import com.android.purebilibili.core.util.AppFoldPosture
 import com.android.purebilibili.core.util.AppHingeOrientation
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import com.android.purebilibili.core.util.LocalWindowSizeClass
+
+// 分栏区域可能缩至零。测量动画必须在起止边界内插值，避免尺寸越过零。
+internal val AppSplitPaneBoundsSpec = continuityTween<Rect>(280)
 
 enum class AppAdaptiveSceneLayout {
     SinglePane,
@@ -191,7 +195,7 @@ fun AppSplitLayout(
                 val boundsModifier = if (latestAnimatePaneBounds) {
                     Modifier.animateBounds(
                         lookaheadScope = this@LookaheadScope,
-                        boundsTransform = { _, _ -> softLandingSpring() },
+                        boundsTransform = { _, _ -> AppSplitPaneBoundsSpec },
                     )
                 } else {
                     Modifier
@@ -218,7 +222,7 @@ fun AppSplitLayout(
                 val boundsModifier = if (latestAnimatePaneBounds) {
                     Modifier.animateBounds(
                         lookaheadScope = this@LookaheadScope,
-                        boundsTransform = { _, _ -> softLandingSpring() },
+                        boundsTransform = { _, _ -> AppSplitPaneBoundsSpec },
                     )
                 } else {
                     Modifier
@@ -245,7 +249,7 @@ fun AppSplitLayout(
                 val boundsModifier = if (latestAnimatePaneBounds) {
                     Modifier.animateBounds(
                         lookaheadScope = this@LookaheadScope,
-                        boundsTransform = { _, _ -> softLandingSpring() },
+                        boundsTransform = { _, _ -> AppSplitPaneBoundsSpec },
                     )
                 } else {
                     Modifier
