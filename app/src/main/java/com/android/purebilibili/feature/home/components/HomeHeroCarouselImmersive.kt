@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -38,19 +37,15 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import coil3.request.ImageRequest
-import com.android.purebilibili.core.ui.components.AppText
-import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.VideoItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -95,9 +90,6 @@ internal fun HomeHeroCarouselImmersive(
         }
         dockSpace.width + VerticalPhoneDockEdgePadding + 8.dp + with(density) { safeEdge.toDp() }
     } else 0.dp
-    val dockStartInset = if (
-        dockSpace?.placement == com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Left
-    ) dockInset else 0.dp
     val dockEndInset = if (
         dockSpace?.placement == com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Right
     ) dockInset else 0.dp
@@ -148,7 +140,7 @@ internal fun HomeHeroCarouselImmersive(
                 HeroCarouselPage(item = item, onClick = { onVideoClick(item) })
             }
         }
-        //  文字可读性 scrim：亮色封面下保住白字对比，覆盖下方约一半高度。
+        // 为亮色封面上的轮播指示点保留底部对比。
         Box(
             Modifier
                 .matchParentSize()
@@ -157,7 +149,7 @@ internal fun HomeHeroCarouselImmersive(
                     1f to Color(0x99000000),
                 )),
         )
-        //  底缘融入信息流表面：窄带渐变，不侵蚀文字区的 scrim。
+        // 底缘渐变融入信息流背景。
         Box(
             Modifier
                 .matchParentSize()
@@ -166,50 +158,7 @@ internal fun HomeHeroCarouselImmersive(
                     1f to MaterialTheme.colorScheme.surface,
                 )),
         )
-        val current = videos.getOrNull(pagerState.currentPage)
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth(0.75f)
-                .padding(start = 24.dp + dockStartInset, bottom = 20.dp),
-        ) {
-            AppText(
-                text = current?.title.orEmpty(),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    shadow = Shadow(color = Color(0xB3000000), blurRadius = 16f),
-                ),
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val ownerName = current?.owner?.name.orEmpty()
-            if (ownerName.isNotBlank()) {
-                AppText(
-                    text = ownerName,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xE6FFFFFF),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 5.dp),
-                )
-            }
-            val meta = buildList {
-                if (current != null && current.duration > 0) add(FormatUtils.formatDuration(current.duration))
-                if (current != null && current.stat.view > 0) add(FormatUtils.formatStat(current.stat.view.toLong()) + "播放")
-                if (current != null && current.stat.danmaku > 0) add(FormatUtils.formatStat(current.stat.danmaku.toLong()) + "弹幕")
-            }.joinToString(" · ")
-            if (meta.isNotBlank()) {
-                AppText(
-                    text = meta,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xCCFFFFFF),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-            }
-        }
-        //  指示点移到右下角，与左侧文字错开，并避让右侧悬浮导航竖栏。
+        // 指示点放在右下角，避让右侧悬浮导航竖栏。
         Row(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier

@@ -27,15 +27,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import com.android.purebilibili.core.ui.components.AppHorizontalPager as HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -44,7 +41,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.material3.MaterialTheme
-import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -62,7 +58,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -76,8 +71,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -615,128 +608,22 @@ private fun HomeHeroCarouselCard(
                         .fillMaxSize()
                         .background(HeroCarouselBottomScrimBrush)
                 )
-                // 底部标题与统计（时长 · 播放 · 弹幕）
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(
-                            start = AppSpacingTokens.Large,
-                            end = AppSpacingTokens.Large,
-                            bottom = AppSpacingTokens.ExtraLarge,
-                        )
-                        .videoCardShellReturnChromeAlpha(
-                            enabled = useCardShellSharedBounds,
-                            bvid = video.bvid,
-                            sourceRoute = sourceRoute,
-                        )
-                ) {
-                    // 标题行（预览播放中显示播放图标）
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (activeForPlayback) {
-                            AppIcon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = MediaContrastPalette.Foreground.copy(alpha = 0.9f),
-                                modifier = Modifier.size(AppSpacingTokens.ExtraLarge - AppSpacingTokens.Micro)
-                            )
-                            Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall + AppSpacingTokens.Micro))
-                        }
-                        AppText(
-                            text = video.title,
-                            color = MediaContrastPalette.Foreground,
-                            // 背景图亮暗变化较大，给标题加柔和阴影保持可读性。
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                shadow = Shadow(
-                                    color = Color.Black.copy(alpha = 0.72f),
-                                    offset = androidx.compose.ui.geometry.Offset(0f, 2f),
-                                    blurRadius = 5f,
-                                )
+                if (activeForPlayback) {
+                    AppIcon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = MediaContrastPalette.Foreground.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = AppSpacingTokens.Large, bottom = AppSpacingTokens.ExtraLarge)
+                            .size(AppSpacingTokens.ExtraLarge - AppSpacingTokens.Micro)
+                            .videoCardShellReturnChromeAlpha(
+                                enabled = useCardShellSharedBounds,
+                                bvid = video.bvid,
+                                sourceRoute = sourceRoute,
                             ),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (video.owner.name.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
-                        AppText(
-                            text = video.owner.name,
-                            color = MediaContrastPalette.Foreground.copy(alpha = 0.78f),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                shadow = Shadow(
-                                    color = Color.Black.copy(alpha = 0.62f),
-                                    offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
-                                    blurRadius = 4f,
-                                )
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    // 统计信息：时长 · 播放量 · 弹幕
-                    if (video.duration > 0 || video.stat.view > 0 || video.stat.danmaku > 0) {
-                        Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Start
-                        ) {
-                        var separatorNeeded = false
-                        // 时长
-                        if (video.duration > 0) {
-                            AppText(
-                                text = FormatUtils.formatDuration(video.duration),
-                                color = MediaContrastPalette.Foreground.copy(alpha = 0.65f),
-                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    shadow = Shadow(Color.Black.copy(alpha = 0.58f), blurRadius = 3f)
-                                ),
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                modifier = Modifier.wrapContentSize()
-                            )
-                            separatorNeeded = true
-                        }
-                        // 播放量
-                        if (video.stat.view > 0) {
-                            if (separatorNeeded) AppText(
-                                " · ",
-                                color = MediaContrastPalette.Foreground.copy(alpha = 0.5f),
-                                fontSize = MaterialTheme.typography.labelSmall.fontSize
-                            )
-                            AppText(
-                                text = FormatUtils.formatStat(video.stat.view.toLong()) + "播放",
-                                color = MediaContrastPalette.Foreground.copy(alpha = 0.65f),
-                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                fontWeight = FontWeight.Normal,
-                                maxLines = 1,
-                                modifier = Modifier.wrapContentSize()
-                            )
-                            separatorNeeded = true
-                        }
-                        // 弹幕
-                        if (video.stat.danmaku > 0) {
-                            if (separatorNeeded) AppText(
-                                " · ",
-                                color = MediaContrastPalette.Foreground.copy(alpha = 0.5f),
-                                fontSize = MaterialTheme.typography.labelSmall.fontSize
-                            )
-                            AppText(
-                                text = FormatUtils.formatStat(video.stat.danmaku.toLong()) + "弹幕",
-                                color = MediaContrastPalette.Foreground.copy(alpha = 0.65f),
-                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                fontWeight = FontWeight.Normal,
-                                maxLines = 1,
-                                modifier = Modifier.wrapContentSize()
-                            )
-                        }
-                    }
+                    )
                 }
-            }
             }
         }
     }
