@@ -639,7 +639,7 @@ fun AppModalBottomSheet(
             return@popupScene
         }
         if (hingeSafeRegions != null || centered) {
-            // This branch already uses a plain centered/hinge-safe dialog, not a native sheet.
+            val hingeBottomSheet = presentationOverride == AppModalPresentation.BottomSheet
             LaunchedEffect(visible) { if (!visible) finishDismiss() }
             if (!visible) return@popupScene
             Dialog(
@@ -667,12 +667,14 @@ fun AppModalBottomSheet(
                                 }
                                 if (miuix || glassWindowMaterial) {
                                     val surfaceShape = shape ?: when {
+                                        hingeBottomSheet && miuix -> AppShapes.topRounded(MiuixBottomSheetDefaults.cornerRadius)
+                                        hingeBottomSheet -> BottomSheetDefaults.ExpandedShape
                                         nativeMiuix -> MiuixContainerShape(top.yukonga.miuix.kmp.layout.DialogDefaults.CornerRadius)
                                         miuix -> RoundedCornerShape(28.dp)
                                         else -> MaterialTheme.shapes.extraLarge
                                     }
                                     AppPopupSurface(
-                                        type = AppPopupSurfaceType.DIALOG,
+                                        type = if (hingeBottomSheet) AppPopupSurfaceType.SHEET else AppPopupSurfaceType.DIALOG,
                                         modifier = surfaceModifier,
                                         shape = surfaceShape,
                                         containerColor = resolvedColor,
@@ -683,7 +685,9 @@ fun AppModalBottomSheet(
                                 } else {
                                     Surface(
                                         modifier = surfaceModifier,
-                                        shape = shape ?: MaterialTheme.shapes.extraLarge,
+                                        shape = shape ?: if (hingeBottomSheet) {
+                                            BottomSheetDefaults.ExpandedShape
+                                        } else MaterialTheme.shapes.extraLarge,
                                         color = resolvedColor,
                                         contentColor = contentColor,
                                         tonalElevation = tonalElevation,
@@ -695,7 +699,10 @@ fun AppModalBottomSheet(
                         if (hingeSafeRegions != null) {
                             HingeSafeOverlayHost(
                                 regionProvider = hingeSafeRegions,
-                                modifier = Modifier.fillMaxSize().imePadding(),
+                                modifier = Modifier.fillMaxSize()
+                                    .then(if (hingeBottomSheet) Modifier.safeDrawingPadding() else Modifier)
+                                    .imePadding(),
+                                alignment = if (hingeBottomSheet) Alignment.BottomCenter else Alignment.Center,
                                 onDismissRequest = onDismissRequest,
                             ) { surface() }
                         } else {
