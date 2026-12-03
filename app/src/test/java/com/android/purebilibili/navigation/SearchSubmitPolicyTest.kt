@@ -65,4 +65,46 @@ class SearchSubmitPolicyTest {
         assertEquals(BilibiliNavigationTarget.Video("BV1xx411c7mD"), action.target)
     }
 
+    @Test
+    fun `search submit keeps codec keyword containing av1 as search text`() {
+        val action = assertIs<SearchSubmitAction.OpenSearch>(
+            resolveSearchSubmitAction("moonlight 编码 av1"),
+        )
+
+        assertEquals("moonlight 编码 av1", action.keyword)
+    }
+
+    @Test
+    fun `search submit keeps short av id jumping`() {
+        val action = resolveSearchSubmitAction("av50")
+
+        val target = assertIs<SearchSubmitAction.OpenNativeTarget>(action).target
+        assertEquals(BilibiliNavigationTarget.Video("av50"), target)
+    }
+
+    @Test
+    fun `search submit keeps bv id inside ordinary words as search text`() {
+        val action = assertIs<SearchSubmitAction.OpenSearch>(
+            resolveSearchSubmitAction("BV1xx411c7mD 的测评"),
+        )
+
+        assertEquals("BV1xx411c7mD 的测评", action.keyword)
+    }
+
+    @Test
+    fun `search submit opens native video for raw av id`() {
+        val action = resolveSearchSubmitAction("av170001")
+
+        val target = assertIs<SearchSubmitAction.OpenNativeTarget>(action).target
+        assertEquals(BilibiliNavigationTarget.Video("av170001"), target)
+    }
+
+    @Test
+    fun `search submit still resolves scheme-less bilibili link`() {
+        val action = resolveSearchSubmitAction("www.bilibili.com/video/BV1xx411c7mD")
+
+        val target = assertIs<SearchSubmitAction.OpenNativeTarget>(action).target
+        assertEquals(BilibiliNavigationTarget.Video("BV1xx411c7mD"), target)
+    }
+
 }

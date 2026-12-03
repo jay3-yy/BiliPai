@@ -16,6 +16,19 @@ private val sharedShortLink = Regex(
     RegexOption.IGNORE_CASE,
 )
 
+// 搜索框只有整条输入就是稿件号时才直接跳视频（官方 search2 也是全串锚定）：
+// 带空格的搜索词里出现的 av1 是 AV1 编码，不是 av1 号稿件，不能抠出来跳转。
+private val standaloneVideoId = Regex(
+    "(?:av[0-9]+|BV[0-9A-Za-z]{10})",
+    RegexOption.IGNORE_CASE,
+)
+
+// 无 scheme 的站内链接（www.bilibili.com/video/...）仍按链接处理，不吃上面的纯文本规则。
+private val bareLinkPrefix = Regex(
+    "(?:https?://)?(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,}[/?#]",
+    RegexOption.IGNORE_CASE,
+)
+
 internal fun resolveSearchSubmitAction(rawKeyword: String): SearchSubmitAction {
     val keyword = rawKeyword.trim()
     if (keyword.isEmpty()) return SearchSubmitAction.Ignore
@@ -31,9 +44,17 @@ internal fun resolveSearchSubmitAction(rawKeyword: String): SearchSubmitAction {
     if (linkAction is BilibiliLinkNavigationAction.InAppWeb && isBilibiliShortWebLink(linkAction.url)) {
         return SearchSubmitAction.OpenLink(linkAction.url)
     }
-    return when (val target = BilibiliNavigationTargetParser.parse(candidate)) {
-        null -> SearchSubmitAction.OpenSearch(keyword)
+    val target = BilibiliNavigationTargetParser.parse(candidate) ?: return SearchSubmitAction.OpenSearch(keyword)
+    return when (target) {
         is BilibiliNavigationTarget.Search -> SearchSubmitAction.OpenSearch(target.keyword)
+        is BilibiliNavigationTarget.Video -> {
+            val looksLikeLink = linkCandidate != null || bareLinkPrefix.containsMatchIn(keyword)
+            if (looksLikeLink || standaloneVideoId.matches(keyword)) {
+                SearchSubmitAction.OpenNativeTarget(target)
+            } else {
+                SearchSubmitAction.OpenSearch(keyword)
+            }
+        }
         else -> SearchSubmitAction.OpenNativeTarget(target)
     }
 }
