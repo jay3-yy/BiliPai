@@ -107,6 +107,25 @@ class UpdateHighlightPolicyTest {
     }
 
     @Test
+    fun build640OffersAllReleaseHighlightsAfterUpgradeFrom638Or639() {
+        val manual = latestReleaseHighlights(640)
+        assertEquals(9, manual.size)
+        assertTrue(manual.all { it.introducedVersionCode == 640 })
+        assertEquals(latestReleaseHighlights(638), latestReleaseHighlights(639))
+
+        val previousReleaseIds = manual.map { it.id.removeSuffix("_640") + "_639" }.toSet()
+        val histories = listOf(
+            UpdateHighlightHistory(lastVersionCode = 638),
+            UpdateHighlightHistory(lastVersionCode = 639, handledIds = previousReleaseIds),
+        )
+        for (history in histories) {
+            val upgraded = prepareUpdateHighlights(history, 640, isExistingInstall = true)
+            val automatic = resolveAutomaticReleaseHighlights(640, upgraded.pendingIds, AppThemeSettings())
+            assertEquals(manual, automatic)
+        }
+    }
+
+    @Test
     fun build634ShowsFullReleaseWhenEarlierHighlightsWereAlreadyRead() {
         val carriedOverIds = listOf(
             "foldable_hinge_frost_633",
