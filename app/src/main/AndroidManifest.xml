@@ -162,6 +162,13 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
 
+        <!-- Explicit component entry for gesture tools, regardless of their launch action. -->
+        <activity
+            android:name=".feature.search.SearchActivity"
+            android:exported="true"
+            android:label="@string/common_search"
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

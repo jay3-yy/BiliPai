@@ -116,6 +116,7 @@ class StartupSplashPolicyTest {
     fun launcherAndExternalTargetsHaveDifferentStartupPriority() {
         assertFalse(isExplicitNavigationEntry(Intent.ACTION_MAIN, false, false, false))
         assertTrue(isExplicitNavigationEntry(Intent.ACTION_MAIN, false, false, true))
+        assertTrue(isExplicitNavigationEntry(Intent.ACTION_SEARCH, false, false, false))
         assertTrue(isExplicitNavigationEntry(Intent.ACTION_VIEW, true, false, false))
         assertTrue(isExplicitNavigationEntry(Intent.ACTION_SEND, false, true, false))
         assertFalse(isExplicitNavigationEntry(Intent.ACTION_VIEW, false, false, false))

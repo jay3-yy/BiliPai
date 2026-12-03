@@ -1268,18 +1268,20 @@ fun SearchScreen(
 
     LaunchedEffect(initialKeyword) {
         val normalizedKeyword = initialKeyword.trim()
-        if (normalizedKeyword.isNotBlank()) {
-            if (consumedInitialKeyword != normalizedKeyword) {
-                consumedInitialKeyword = normalizedKeyword
-                val currentSearch = viewModel.uiState.value
-                if (shouldApplyInitialSearchKeyword(normalizedKeyword, currentSearch.query, currentSearch.showResults)) {
-                    searchInputState.setTextAndPlaceCursorAtEnd(normalizedKeyword)
-                    viewModel.onQueryChange(normalizedKeyword)
-                    submitSearch(normalizedKeyword)
-                }
-            }
-            onInitialKeywordConsumed(normalizedKeyword)
+        if (normalizedKeyword.isEmpty()) {
+            consumedInitialKeyword = null
+            return@LaunchedEffect
         }
+        if (consumedInitialKeyword != normalizedKeyword) {
+            consumedInitialKeyword = normalizedKeyword
+            val currentSearch = viewModel.uiState.value
+            if (shouldApplyInitialSearchKeyword(normalizedKeyword, currentSearch.query, currentSearch.showResults)) {
+                searchInputState.setTextAndPlaceCursorAtEnd(normalizedKeyword)
+                viewModel.onQueryChange(normalizedKeyword)
+                submitSearch(normalizedKeyword)
+            }
+        }
+        onInitialKeywordConsumed(normalizedKeyword)
     }
 
     val searchTopBarCallbacks = SearchTopBarCallbacks(

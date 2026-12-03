@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.app.PictureInPictureParams
+import android.app.SearchManager
 import android.app.HandoffActivityData
 import android.app.HandoffActivityDataRequestInfo
 import android.app.HandoffActivityParams
@@ -772,6 +773,7 @@ internal fun isExplicitNavigationEntry(
     hasSharedText: Boolean,
     hasDirectTarget: Boolean,
 ): Boolean = hasDirectTarget ||
+    action == Intent.ACTION_SEARCH ||
     (action == Intent.ACTION_VIEW && hasViewData) ||
     (action == Intent.ACTION_SEND && hasSharedText)
 
@@ -3041,6 +3043,10 @@ class MainActivity : AppCompatActivity() {
      */
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == Intent.ACTION_SEARCH) {
+            openExternalSearch(intent.getStringExtra(SearchManager.QUERY))
+            return
+        }
         if (intent.action == Intent.ACTION_VIEW || intent.action == Intent.ACTION_SEND) {
             cancelIntentLinkResolution()
         }
@@ -3119,7 +3125,11 @@ class MainActivity : AppCompatActivity() {
                     
                     // 🚀 App Shortcuts: bilipai:// scheme
                     if (scheme == "bilipai") {
-                        pendingRoute = host  // e.g., "search", "dynamic", "favorite", "history"
+                        if (host == "search") {
+                            openExternalSearch(uri.getQueryParameter("keyword"))
+                            return
+                        }
+                        pendingRoute = host  // e.g., "dynamic", "favorite", "history"
                         Logger.d(TAG, "🚀 App Shortcut detected: $host")
                     } else {
                         resolveIntentLinkAndNavigate(uri.toString())
@@ -3149,6 +3159,12 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun openExternalSearch(keyword: String?) {
+        cancelIntentLinkResolution()
+        pendingSearchKeyword = keyword?.trim()?.takeIf { it.isNotEmpty() }
+        pendingNavigationRoute = ScreenRoutes.Search.route
     }
     
     private fun resolveIntentLinkAndNavigate(rawInput: String) {
