@@ -197,54 +197,26 @@ fun DynamicPublishComposer(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val bodyFocus = remember { FocusRequester() }
-    val density = LocalDensity.current
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val imeInsets = WindowInsets.ime
-    val navigationBarsBottomPx = WindowInsets.navigationBars.getBottom(density)
-    var currentKeyboardHeightDp by remember { mutableIntStateOf(0) }
-    var lastKeyboardHeightDp by remember { mutableIntStateOf(0) }
-    var handoffHoldHeightDp by remember { mutableIntStateOf(0) }
     val customPanelVisible = showEmotePanel || showMorePanel
+    val imeHandoff = com.android.purebilibili.core.ui.components.rememberImePanelHandoffState(
+        active = !submitting,
+        showPanel = customPanelVisible,
+        orientationKey = configuration.orientation,
+    )
     val fallbackPanelHeightDp = if (configuration.screenWidthDp >= 600) 300 else 170
-    val panelHeightDp = maxOf(lastKeyboardHeightDp, fallbackPanelHeightDp)
-    val bottomSlotHeightDp = com.android.purebilibili.feature.video.ui.components.resolveCommentBottomSlotHeightDp(
-        showEmojiPanel = customPanelVisible,
-        emojiPanelHeightDp = panelHeightDp,
-        imeHeightDp = currentKeyboardHeightDp,
-        handoffHoldHeightDp = handoffHoldHeightDp,
+    val panelHeightDp = imeHandoff.resolvePanelHeightDp(
+        fallbackHeightDp = fallbackPanelHeightDp,
+        availableHeightDp = configuration.screenHeightDp,
+    )
+    val bottomSlotHeightDp = imeHandoff.resolveSlotHeightDp(
+        showPanel = customPanelVisible,
+        panelHeightDp = panelHeightDp,
     )
     var restoreKeyboard by remember { mutableStateOf(false) }
-    LaunchedEffect(density, imeInsets, navigationBarsBottomPx) {
-        snapshotFlow {
-            with(density) {
-                (imeInsets.getBottom(density) - navigationBarsBottomPx)
-                    .coerceAtLeast(0)
-                    .toDp()
-                    .value
-                    .roundToInt()
-            }
-        }.collect { measuredHeightDp ->
-            currentKeyboardHeightDp = measuredHeightDp
-            if (!customPanelVisible && measuredHeightDp > lastKeyboardHeightDp) {
-                lastKeyboardHeightDp = measuredHeightDp
-            }
-            if (handoffHoldHeightDp > 0 && measuredHeightDp >= handoffHoldHeightDp) {
-                handoffHoldHeightDp = 0
-            }
-        }
-    }
-    LaunchedEffect(handoffHoldHeightDp, customPanelVisible) {
-        if (handoffHoldHeightDp <= 0) return@LaunchedEffect
-        if (customPanelVisible) {
-            handoffHoldHeightDp = 0
-            return@LaunchedEffect
-        }
-        kotlinx.coroutines.delay(350L)
-        handoffHoldHeightDp = 0
-    }
     fun closeCustomPanelForKeyboard(requestFocusAndShow: Boolean = false) {
         if (customPanelVisible) {
-            handoffHoldHeightDp = panelHeightDp
+            imeHandoff.beginHandoffToKeyboard(panelHeightDp)
             showEmotePanel = false
             showMorePanel = false
             restoreKeyboard = requestFocusAndShow
@@ -255,7 +227,7 @@ fun DynamicPublishComposer(
         if (closing) {
             closeCustomPanelForKeyboard(requestFocusAndShow = true)
         } else {
-            handoffHoldHeightDp = 0
+            imeHandoff.clearHandoff()
             restoreKeyboard = false
             focusManager.clearFocus()
             keyboard?.hide()
@@ -312,7 +284,7 @@ fun DynamicPublishComposer(
     fun requestDismiss() {
         if (submitting || savingDraft) return
         if (customPanelVisible) {
-            handoffHoldHeightDp = 0
+            imeHandoff.clearHandoff()
             restoreKeyboard = false
             showEmotePanel = false
             showMorePanel = false

@@ -530,9 +530,18 @@ internal fun FavoriteCategoryRoute(
         com.android.purebilibili.core.ui.rememberCompatibleStaggeredGridState(),
 ) {
     val snackbarHostState = remember(viewModel) { SnackbarHostState() }
+    val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
     LaunchedEffect(viewModel, state.section) { viewModel.selectSection(state.section) }
-    LaunchedEffect(viewModel, pageActive) {
-        if (pageActive) viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    LaunchedEffect(viewModel, pageActive, bulletinController) {
+        if (pageActive) {
+            viewModel.messages.collect { message ->
+                if (bulletinController != null) {
+                    bulletinController.show(message = message)
+                } else {
+                    snackbarHostState.showSnackbar(message)
+                }
+            }
+        }
     }
     FavoriteCategoryContent(
         state = state,
@@ -679,12 +688,14 @@ private fun FavoriteCategoryContent(
                 AppTextButton(onClick = onClearSelection, enabled = !state.isUpdatingPgc) { AppText("取消选择") }
             }
         }
-        AppSnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(
-                bottom = contentPadding.calculateBottomPadding() + if (state.isSelecting) 80.dp else 0.dp,
-            ),
-        )
+        if (com.android.purebilibili.core.ui.components.LocalAppBulletinController.current == null) {
+            AppSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(
+                    bottom = contentPadding.calculateBottomPadding() + if (state.isSelecting) 80.dp else 0.dp,
+                ),
+            )
+        }
     }
 }
 

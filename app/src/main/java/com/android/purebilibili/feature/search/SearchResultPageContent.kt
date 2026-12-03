@@ -220,18 +220,22 @@ internal fun SearchResultPageContent(
         LaunchedEffect(activePageGridState, searchSessionId) {
             snapshotFlow {
                 val current = latestVideoPage
-                val itemCount = activePageGridState.layoutInfo.totalItemsCount
-                current.currentPage to shouldLoadMoreSearchVideos(
-                    itemCount = itemCount,
-                    lastVisibleItemIndex = activePageGridState.layoutInfo
-                        .visibleItemsInfo.maxOfOrNull { it.index } ?: -1,
+                val hasError = current.error != null || current.loadMoreError != null
+                if (!current.hasMoreResults || current.isSearching || current.isLoadingMore || hasError) {
+                    return@snapshotFlow null
+                }
+                val layoutInfo = activePageGridState.layoutInfo
+                val shouldLoad = shouldLoadMoreSearchVideos(
+                    itemCount = layoutInfo.totalItemsCount,
+                    lastVisibleItemIndex = layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1,
                     hasMoreResults = current.hasMoreResults,
                     isSearching = current.isSearching,
                     isLoadingMore = current.isLoadingMore,
-                    hasError = current.error != null || current.loadMoreError != null,
+                    hasError = hasError,
                 )
-            }.collect { (_, shouldLoad) ->
-                if (shouldLoad) onLoadMore()
+                current.currentPage.takeIf { shouldLoad }
+            }.collect { page ->
+                if (page != null) onLoadMore()
             }
         }
     }

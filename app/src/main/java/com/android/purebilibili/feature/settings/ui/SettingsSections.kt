@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.settings
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.AppSpacingTokens
 
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -293,6 +294,7 @@ internal fun SettingsRootCategoryListSection(
                         enabledSceneCount = com.android.purebilibili.core.ui.AppHapticScene.entries.count(themeConfig.hapticSettings::isEnabled),
                         totalSceneCount = com.android.purebilibili.core.ui.AppHapticScene.entries.size,
                         fallbackSubtitle = defaultSubtitle,
+                        hapticTextureLabel = themeConfig.hapticTexture.label,
                     )
                     SettingsRootCategory.PLAYBACK_QUALITY -> resolvePlaybackCategoryHighlightSubtitle(
                         sleepFadeEnabled = sleepFadeEnabled,
@@ -1155,6 +1157,9 @@ fun FeedApiSection(
     onDynamicTabOrderChange: (List<String>) -> Unit,
 ) {
     ContentDisplayPreferences()
+    if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
+        Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
+    }
     val siblingTints = rememberSettingsSiblingIconTints(10, paletteOffset = 1)
     val feedIcon = rememberSettingsSemanticIcon(SettingsIconRole.FEED_API)
     val refreshIcon = rememberSettingsSemanticIcon(SettingsIconRole.REFRESH_COUNT)

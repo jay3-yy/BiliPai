@@ -133,6 +133,7 @@ val LocalFloatingBottomBarTabScale = staticCompositionLocalOf { { 1f } }
 
 private val LocalFloatingBottomBarActionFeedback = staticCompositionLocalOf<(() -> Unit) -> Unit> { { action -> action() } }
 private val LocalFloatingBottomBarTapFeedback = staticCompositionLocalOf<(Int) -> Unit> { { _ -> } }
+internal val LocalFloatingBottomBarSingleDragRecoil = staticCompositionLocalOf { false }
 
 internal val LocalFloatingBottomBarIndicatorPosition = staticCompositionLocalOf { { 0f } }
 
@@ -438,8 +439,10 @@ internal fun shouldAnimateIndicatorToSelectedIndex(
     selectedIndex: Int,
     ownedTargetIndex: Int?,
     hasExternalPagerFollow: Boolean = false,
+    pendingDragSelectionOrigin: Int? = null,
 ): Boolean {
     if (isDragging || isPagerScrolling) return false
+    if (selectedIndex == pendingDragSelectionOrigin) return false
     // Continuous external pager follow already owns the pill. A second discrete spring on top of
     // it is what makes multi-page tab switches look stepped.
     if (hasExternalPagerFollow && ownedTargetIndex == null) return false
@@ -834,9 +837,11 @@ fun FloatingBottomBar(
     val pagerTargetPositionLatest by rememberUpdatedState(pagerTargetPositionProvider)
     val isPagerNavigatingLatest by rememberUpdatedState(isPagerNavigatingProvider)
     val externalPagerMotionEffectsLatest by rememberUpdatedState(externalPagerMotionEffectsEnabled)
+    val singleDragRecoil = isLiquidGlassMode && LocalFloatingBottomBarSingleDragRecoil.current
     val pagerFollowGate = remember { ExternalPagerIndicatorFollowGate() }
     var selectionTapFeedbackActive by remember { mutableStateOf(false) }
     var glassTapTarget by remember(isLiquidGlassMode, tabsCount) { mutableStateOf<Int?>(null) }
+    var pendingDragSelectionOrigin by remember(isLiquidGlassMode, safeTabsCount) { mutableStateOf<Int?>(null) }
     var indicatorHighlightFromDrag by remember { mutableStateOf(false) }
     val selectionTapFeedbackJob = remember {
         object {
@@ -881,6 +886,7 @@ fun FloatingBottomBar(
         isLtr,
         dragTrackingMode,
         isLiquidGlassMode,
+        singleDragRecoil,
         gestureHaptics,
         interactiveHighlight,
         gravityGate,
@@ -894,6 +900,7 @@ fun FloatingBottomBar(
             pressedScale = pressedScale,
             trackingMode = dragTrackingMode,
             useMiuixIndicatorMotion = isLiquidGlassMode,
+            dampDragReleaseScale = singleDragRecoil,
             canDrag = { offset ->
                 if (!interactionEnabled || !gravityGate.active) return@DampedDragAnimation false
                 val animation = holder.instance ?: return@DampedDragAnimation true
@@ -930,6 +937,7 @@ fun FloatingBottomBar(
                 selectionTapFeedbackJob.job?.cancel()
                 selectionTapFeedbackActive = false
                 glassTapTarget = null
+                pendingDragSelectionOrigin = null
                 val padding = with(density) { horizontalPaddingLatest.value.toPx() }
                 val slotStart = if (isLtr) {
                     padding + targetValue * tabWidthPx
@@ -956,6 +964,10 @@ fun FloatingBottomBar(
                 pagerFollowGate.previousExternalPosition = null
                 val hadGestureFeedback = gestureHaptics.finish()
                 if (targetIndex != selected && interactionEnabled) {
+                    if (singleDragRecoil && indicatorPositionLatest == null) {
+                        // 两格控件直接提交选中值，状态回写前保留松手落点。
+                        pendingDragSelectionOrigin = selected
+                    }
                     if (isLiquidGlassMode && hadGestureFeedback) {
                         AppActionHaptics.runWithoutAdditionalFeedback { onSelectedLatest.value(targetIndex) }
                     } else onSelectedLatest.value(targetIndex)
@@ -988,6 +1000,7 @@ fun FloatingBottomBar(
         if (isLiquidGlassMode) {
             indicatorHighlightFromDrag = false
             glassTapTarget = targetIndex.coerceIn(0, maxTabIndex)
+            pendingDragSelectionOrigin = null
             pagerFollowGate.ownedTargetIndex = null
             pagerFollowGate.previousExternalPosition = null
             // One spring owns the whole tap; pager traversal cannot restart its bloom.
@@ -1082,6 +1095,7 @@ fun FloatingBottomBar(
     val dragEdgeScrollActive = dragInteractionActive && !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current
     LaunchedEffect(dampedDragAnimation, dragInteractionActive) {
         if (!dragInteractionActive) {
+            pendingDragSelectionOrigin = null
             val wasDragging = dampedDragAnimation.isDragging
             dampedDragAnimation.cancelDrag()
             if (wasDragging) {
@@ -1208,7 +1222,7 @@ fun FloatingBottomBar(
         )
     }
     val indicatorWobble = rememberLiquidIndicatorWobble(
-        enabled = isLiquidGlassMode,
+        enabled = isLiquidGlassMode && (!singleDragRecoil || gravityGate.active),
         // Position is in slots: search/label width changes must not recreate the shape spring.
         geometryKey = safeTabsCount,
         canSettle = canRecoil,
@@ -1217,7 +1231,7 @@ fun FloatingBottomBar(
         interactionActive = wobbleManualInteraction,
         // 点按身份持续到收尾结束；是否进入回弹由接近落点与缩放收回共同决定。
         selectionMotionActive = {
-            (glassTapTarget != null && isScrollInProgressLatest()) || selectionTapFeedbackActive
+            (glassTapTarget != null && (singleDragRecoil || isScrollInProgressLatest())) || selectionTapFeedbackActive
         },
         position = rawIndicatorPositionProvider,
     )
@@ -1349,6 +1363,7 @@ fun FloatingBottomBar(
         }
             .collectLatest { (index, isDragging, isPagerScrolling) ->
                 if (isLiquidGlassMode && glassTapTarget != null) return@collectLatest
+                if (pendingDragSelectionOrigin != index) pendingDragSelectionOrigin = null
                 if (
                     shouldAnimateIndicatorToSelectedIndex(
                         isDragging = isDragging,
@@ -1358,6 +1373,7 @@ fun FloatingBottomBar(
                         ownedTargetIndex = pagerFollowGate.ownedTargetIndex,
                         hasExternalPagerFollow = externalPagerMotionEffectsEnabled &&
                             indicatorPositionLatest != null,
+                        pendingDragSelectionOrigin = pendingDragSelectionOrigin,
                     )
                 ) {
                     // Non-tap selection and native surfaces keep their existing settle motion.
@@ -1817,8 +1833,7 @@ fun FloatingBottomBar(
                         .floatingDockIndicatorOptics(
                             backdrop = combinedBackdrop,
                             shape = indicatorShape,
-                            width = fittedIndicatorWidth,
-                            height = fittedIndicatorHeight,
+                            thickness = fittedIndicatorHeight,
                             shellExtent = shellHeight,
                             // 玻璃指示器沿完整透镜边缘分色，不限制在壳体外溢缝隙。
                             gapOnlyDispersion = false,

@@ -925,6 +925,26 @@ class AppTopLevelNavigationPolicyTest {
     }
 
     @Test
+    fun homeForegroundRefreshRequiresTheHomeWindowEvenWhenHomeIsAtTheTopOfItsStack() {
+        assertFalse(
+            shouldAllowHomeForegroundRefreshForRoute(
+                topKey = BiliPaiNavKey.MainHost,
+                selectedItem = BottomNavItem.HOME,
+                feedPaneVisible = true,
+                officialVideoChildActive = true,
+            )
+        )
+        assertTrue(
+            shouldAllowHomeForegroundRefreshForRoute(
+                topKey = BiliPaiNavKey.MainHost,
+                selectedItem = BottomNavItem.HOME,
+                feedPaneVisible = true,
+                officialVideoChildActive = false,
+            )
+        )
+    }
+
+    @Test
     fun officialVideoChildActive_clearsOnlyWhenHostStaysFocusedAndResumed() {
         assertFalse(
             shouldClearOfficialVideoChildActiveOnWindowState(

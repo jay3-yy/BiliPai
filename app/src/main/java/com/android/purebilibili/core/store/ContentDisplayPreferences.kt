@@ -32,10 +32,13 @@ internal object ContentDisplayPreferences {
     val playerControlsTimeoutKey = intPreferencesKey("player_controls_timeout_seconds")
     val dynamicVisibilityCheckKey = booleanPreferencesKey("dynamic_auto_visibility_check")
     val keepRecommendKey = booleanPreferencesKey("recommend_keep_old_content")
+    val homeBackgroundAutoRefreshMinutesKey = intPreferencesKey("home_background_auto_refresh_minutes")
+    const val DEFAULT_HOME_BACKGROUND_AUTO_REFRESH_MINUTES = 30
     private val legacyIncremental = booleanPreferencesKey("incremental_timeline_refresh")
     private val legacyTip = booleanPreferencesKey("home_refresh_tip_visible")
     private val qualityValues = setOf(0, 40, 70, 90, 100)
     private val dimValues = setOf(0, 10, 20, 30)
+    private val backgroundAutoRefreshMinuteValues = setOf(0, 15, 30, 60)
 
     @Volatile var rememberAdjustmentsSnapshot: Boolean? = null
         private set
@@ -72,6 +75,22 @@ internal object ContentDisplayPreferences {
 
     suspend fun setKeepRecommend(context: Context, keep: Boolean) {
         context.settingsDataStore.edit { it[keepRecommendKey] = keep }
+    }
+
+    fun normalizeHomeBackgroundAutoRefreshMinutes(value: Int): Int =
+        value.takeIf { it in backgroundAutoRefreshMinuteValues }
+            ?: DEFAULT_HOME_BACKGROUND_AUTO_REFRESH_MINUTES
+
+    fun homeBackgroundAutoRefreshMinutes(context: Context) = context.settingsDataStore.data.map { prefs ->
+        normalizeHomeBackgroundAutoRefreshMinutes(
+            prefs[homeBackgroundAutoRefreshMinutesKey] ?: DEFAULT_HOME_BACKGROUND_AUTO_REFRESH_MINUTES
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setHomeBackgroundAutoRefreshMinutes(context: Context, minutes: Int) {
+        context.settingsDataStore.edit {
+            it[homeBackgroundAutoRefreshMinutesKey] = normalizeHomeBackgroundAutoRefreshMinutes(minutes)
+        }
     }
 
     suspend fun setImage(context: Context, key: Preferences.Key<Int>, value: Int) {
@@ -124,3 +143,8 @@ internal object ContentDisplayPreferences {
 
 internal fun resolveLegacyRecommendRetention(incremental: Boolean?, tip: Boolean?): Boolean =
     (incremental ?: false) || (tip ?: true)
+
+internal fun resolveHomeBackgroundAutoRefreshTimeoutMs(minutes: Int): Long? =
+    ContentDisplayPreferences.normalizeHomeBackgroundAutoRefreshMinutes(minutes)
+        .takeIf { it > 0 }
+        ?.let { it * 60_000L }

@@ -23,7 +23,7 @@ private data class HomeStartupFeedSnapshot(
     val videos: List<VideoItem>,
 )
 
-/** 只保留最近一次推荐首屏。分页、网络请求身份和临时反馈仍由正式请求维护。 */
+/** 仅保留最近一次推荐首屏，用于冷启动网络请求失败时的离线兜底。分页、网络请求身份和临时反馈仍由正式请求维护。 */
 internal object HomeStartupFeedStore {
     private const val TAG = "HomeStartupFeed"
     private const val MAX_CARDS = 12

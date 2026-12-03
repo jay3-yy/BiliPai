@@ -1731,7 +1731,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     var brandFeedbackBottomInset by remember { mutableStateOf(0.dp) }
-                    val appScreenshotSnackbarHostState = remember { SnackbarHostState() }
+                    val appBulletinController = com.android.purebilibili.core.ui.components.rememberAppBulletinController()
                     val isLandscapeAppScreenshot =
                         configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                     val showAppScreenshotSaveFeedback: suspend (AppScreenshotResult, Uri?) -> Unit = { result, uri ->
@@ -1741,17 +1741,24 @@ class MainActivity : AppCompatActivity() {
                             AppScreenshotResult.CaptureFailed,
                             AppScreenshotResult.SaveFailed -> "截图失败，请稍后重试"
                         }
-                        if (shouldOfferAppScreenshotShare(isLandscapeAppScreenshot, result, uri != null)) {
-                            val snackbarResult = appScreenshotSnackbarHostState.showSnackbar(
+                        val tone = when (result) {
+                            AppScreenshotResult.Success -> com.android.purebilibili.core.ui.components.AppBulletinTone.Success
+                            AppScreenshotResult.Blocked -> com.android.purebilibili.core.ui.components.AppBulletinTone.Neutral
+                            AppScreenshotResult.CaptureFailed,
+                            AppScreenshotResult.SaveFailed -> com.android.purebilibili.core.ui.components.AppBulletinTone.Warning
+                        }
+                        if (shouldOfferAppScreenshotShare(isLandscapeAppScreenshot, result, uri != null) && uri != null) {
+                            appBulletinController.show(
                                 message = message,
+                                tone = tone,
                                 actionLabel = "分享",
-                                duration = SnackbarDuration.Short
+                                onAction = { shareAppScreenshot(context, uri) },
                             )
-                            if (snackbarResult == SnackbarResult.ActionPerformed && uri != null) {
-                                shareAppScreenshot(context, uri)
-                            }
                         } else {
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            appBulletinController.show(
+                                message = message,
+                                tone = tone,
+                            )
                         }
                     }
                     FoldableUnfoldEffectHost(
@@ -1785,7 +1792,10 @@ class MainActivity : AppCompatActivity() {
                                                         null
                                                     }
                                                     if (bitmap == null) {
-                                                        Toast.makeText(context, "截图失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                                                        appBulletinController.show(
+                                                            message = "截图失败，请稍后重试",
+                                                            tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
+                                                        )
                                                     } else {
                                                         appScreenshotRegionBitmap?.recycle()
                                                         appScreenshotRegionBitmap = bitmap
@@ -1949,6 +1959,7 @@ class MainActivity : AppCompatActivity() {
                                 ) {
                                 AppNavigation(
                                 miniPlayerManager = miniPlayerManager,
+                                bulletinController = appBulletinController,
                                 isInPipMode = isPipRenderingActive,
                                 entryDialogsBlocked = !startupUpdateCheckFinished || startupUpdateCheckResult != null ||
                                     (pendingCrashSnapshotPath != null && !hasHandledCrashPrompt),
@@ -2434,7 +2445,10 @@ class MainActivity : AppCompatActivity() {
                                         globalScreenshotPromptContext = null
                                         shareAppScreenshot(context, shareUri)
                                     } else {
-                                        Toast.makeText(context, "生成水印截图失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                                        appBulletinController.show(
+                                            message = "生成水印截图失败，请稍后重试",
+                                            tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
+                                        )
                                     }
                                 } finally {
                                     isGlobalScreenshotPromptBusy = false
@@ -2464,9 +2478,17 @@ class MainActivity : AppCompatActivity() {
                                         globalScreenshotPromptBitmap?.recycle()
                                         globalScreenshotPromptBitmap = null
                                         globalScreenshotPromptContext = null
-                                        Toast.makeText(context, "已保存带 BiliPai 水印的截图", Toast.LENGTH_SHORT).show()
+                                        appBulletinController.show(
+                                            message = "已保存带 BiliPai 水印的截图",
+                                            tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
+                                            actionLabel = "分享",
+                                            onAction = { shareAppScreenshot(context, savedUri) },
+                                        )
                                     } else {
-                                        Toast.makeText(context, "保存失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                                        appBulletinController.show(
+                                            message = "保存失败，请稍后重试",
+                                            tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
+                                        )
                                     }
                                 } finally {
                                     isGlobalScreenshotPromptBusy = false
@@ -2480,14 +2502,6 @@ class MainActivity : AppCompatActivity() {
                                 globalScreenshotPromptContext = null
                             }
                         },
-                    )
-
-                    AppSnackbarHost(
-                        hostState = appScreenshotSnackbarHostState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(WindowInsets.safeDrawing.asPaddingValues())
-                            .padding(16.dp)
                     )
 
                     startupUpdateCheckResult?.let { info ->
@@ -2635,14 +2649,20 @@ class MainActivity : AppCompatActivity() {
                                             )
                                             val installAction = installDownloadedAppUpdate(context, file)
                                             if (installAction == AppUpdateInstallAction.OPEN_UNKNOWN_SOURCES_SETTINGS) {
-                                                Toast.makeText(context, "请先允许安装未知来源应用", Toast.LENGTH_SHORT).show()
+                                                appBulletinController.show(
+                                                    message = "请先允许安装未知来源应用",
+                                                    tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
+                                                )
                                             }
                                         }.onFailure { error ->
                                             startupUpdateDownloadState = failAppUpdateDownload(
                                                 current = startupUpdateDownloadState,
                                                 errorMessage = error.message ?: "更新下载失败"
                                             )
-                                            Toast.makeText(context, error.toUserFriendlyMessage("更新下载失败"), Toast.LENGTH_SHORT).show()
+                                            appBulletinController.show(
+                                                message = error.toUserFriendlyMessage("更新下载失败"),
+                                                tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
+                                            )
                                         }
                                     }
                                 }) {

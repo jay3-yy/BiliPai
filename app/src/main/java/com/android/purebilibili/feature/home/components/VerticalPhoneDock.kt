@@ -1495,8 +1495,7 @@ private fun VerticalDockEntries(
                     combinedBackdrop != null -> indicatorLayout.zIndex(2f).floatingDockIndicatorOptics(
                         backdrop = combinedBackdrop,
                         shape = indicatorShape,
-                        width = indicatorWidth,
-                        height = indicatorHeight,
+                        thickness = indicatorWidth,
                         shellExtent = dockWidth,
                         tuning = liquidGlassTuning,
                         darkTheme = darkTheme,

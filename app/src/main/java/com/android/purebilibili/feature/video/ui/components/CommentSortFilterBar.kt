@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.feature.home.components.BottomBarLiquidSegmentedControl
+import com.android.purebilibili.feature.home.components.LocalFloatingBottomBarSingleDragRecoil
 import com.android.purebilibili.feature.video.viewmodel.CommentSortMode
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 import kotlin.math.ceil
@@ -304,23 +305,27 @@ fun CommentSegmentedControl(
     val spec = remember(items.size, liquidGlassEnabled) {
         resolveCommentSortSegmentedControlSpec(items.size, liquidGlassEnabled)
     }
-    BottomBarLiquidSegmentedControl(
-        // Glass indicator fills the measured slot; native geometry keeps its defaults.
-        liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
-        items = items,
-        selectedIndex = selectedIndex,
-        onSelected = onScaleChange,
-        itemWidth = spec.itemWidthDp.dp,
-        height = spec.heightDp.dp,
-        indicatorHeight = spec.indicatorHeightDp.dp,
-        labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
-        modifier = modifier,
-        miuixBackdrop = miuixBackdrop,
-        liquidGlassEffectsEnabled = liquidGlassEffectsEnabled,
-        dragSelectionEnabled = items.size > 1,
-        tapPressRefractionEnabled = true,
-        // The header and child share this material-specific slot width. Keep native
-        // Miuix evenly divided in its original 66dp slots when the outer track is transparent.
-        forceEqualWidth = true,
-    )
+    // 两格排序指示器保留甩尾，拖动回缩只恢复尺寸。
+    val singleDragRecoil = LocalFloatingBottomBarSingleDragRecoil.current || (liquidGlassEnabled && items.size == 2)
+    CompositionLocalProvider(LocalFloatingBottomBarSingleDragRecoil provides singleDragRecoil) {
+        BottomBarLiquidSegmentedControl(
+            // Glass indicator fills the measured slot; native geometry keeps its defaults.
+            liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelected = onScaleChange,
+            itemWidth = spec.itemWidthDp.dp,
+            height = spec.heightDp.dp,
+            indicatorHeight = spec.indicatorHeightDp.dp,
+            labelFontSize = com.android.purebilibili.core.ui.appTabLabelFontSize(),
+            modifier = modifier,
+            miuixBackdrop = miuixBackdrop,
+            liquidGlassEffectsEnabled = liquidGlassEffectsEnabled,
+            dragSelectionEnabled = items.size > 1,
+            tapPressRefractionEnabled = true,
+            // The header and child share this material-specific slot width. Keep native
+            // Miuix evenly divided in its original 66dp slots when the outer track is transparent.
+            forceEqualWidth = true,
+        )
+    }
 }

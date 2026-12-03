@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import com.android.purebilibili.R
 import com.android.purebilibili.core.store.SettingsIconGlyphs
+import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppSemanticIconFamily
 import com.android.purebilibili.core.ui.rememberAppSemanticVisualPolicy
 
@@ -52,6 +53,7 @@ internal enum class SettingsIconRole(
     PLAYER_ROTATION_SENSITIVITY(R.drawable.ic_settings_rotation_sensitivity_24),
     DYNAMIC_VISIBILITY_CHECK(R.drawable.ic_settings_dynamic_visibility_check_24),
     RECOMMEND_RETENTION(R.drawable.ic_settings_recommend_retention_24),
+    HOME_BACKGROUND_AUTO_REFRESH(R.drawable.ms_update_24, R.drawable.ph_clock_countdown_24),
     CLEAR_CACHE(R.drawable.ms_delete_outline_24, R.drawable.ph_trash_24),
     AUTO_CLEAR_CACHE(R.drawable.ms_auto_delete_24),
     CACHE_CAPACITY_LIMIT(R.drawable.ms_storage_fill_24, R.drawable.ph_hard_drives_24),
@@ -290,6 +292,7 @@ internal enum class SettingsIconRole(
     AUTO_SKIP_OP_ED(R.drawable.ms_skip_next_24, R.drawable.ph_skip_forward_24),
     BLUR_INTENSITY(R.drawable.ms_flare_24),
     HAPTIC_FEEDBACK(R.drawable.ms_touch_app_fill_24, R.drawable.ph_vibrate_24),
+    HAPTIC_TEXTURE(R.drawable.ms_graphic_eq_24, R.drawable.ph_waveform_24),
     REMEMBER_PLAYBACK_SPEED(R.drawable.ms_history_fill_24, R.drawable.ph_clock_countdown_24),
     SPACE_PLAYED_VIDEO_LOCATE(R.drawable.ms_search_24, R.drawable.ph_file_magnifying_glass_24),
     IMAGE_LONG_PRESS_ACTION(R.drawable.ms_photo_library_24, R.drawable.ph_images_24),
@@ -364,7 +367,17 @@ internal enum class SettingsIconRole(
     WALLPAPER_SCOPE(R.drawable.ic_settings_wallpaper_scope_24),
     LIQUID_CONTROLS_THEME_COLOR(R.drawable.ic_settings_liquid_control_color_24),
     SWITCH_THUMB_MODE(R.drawable.ms_toggle_on_24, R.drawable.ph_toggle_right_24),
-    HAPTIC_SCENE_SWITCH(R.drawable.ms_vibration_24, R.drawable.ph_device_mobile_24),
+    HAPTIC_SCENE_CONTROLS(R.drawable.ms_toggle_on_24, R.drawable.ph_toggle_right_24),
+    HAPTIC_SCENE_NAVIGATION(R.drawable.ic_settings_glass_bottom_dock_24),
+    HAPTIC_SCENE_MENUS(R.drawable.ms_fact_check_24, R.drawable.ph_list_checks_24),
+    HAPTIC_SCENE_ADJUSTMENT(R.drawable.ms_tune_24, R.drawable.ph_sliders_24),
+    HAPTIC_SCENE_LONG_PRESS(R.drawable.ms_touch_app_24, R.drawable.ph_hand_tap_24),
+    HAPTIC_SCENE_TEXT(R.drawable.ms_text_fields_24, R.drawable.ph_text_t_24),
+    HAPTIC_SCENE_PLAYER_GESTURES(R.drawable.ms_swipe_24, R.drawable.ph_hand_swipe_right_24),
+    HAPTIC_SCENE_PLAYER_SEEK(R.drawable.ic_settings_bottom_progress_24),
+    HAPTIC_SCENE_VIDEO_ACTIONS(R.drawable.ms_thumb_up_off_alt_24, R.drawable.ph_thumbs_up_24),
+    HAPTIC_SCENE_REFRESH(R.drawable.ms_refresh_24, R.drawable.ph_arrows_clockwise_24),
+    HAPTIC_SCENE_RESULTS(R.drawable.ms_task_alt_24, R.drawable.ph_check_circle_24),
     GLASS_BOTTOM_DOCK(R.drawable.ic_settings_glass_bottom_dock_24),
     GLASS_GENERAL_COMPONENTS(R.drawable.ms_dashboard_24, R.drawable.ph_layout_24),
     SCHEDULED_DARK_MODE(R.drawable.ic_settings_scheduled_dark_mode_24),
@@ -380,6 +393,20 @@ internal enum class SettingsIconRole(
     TELEMETRY_PRIVACY(R.drawable.ms_shield_24, R.drawable.ph_shield_24),
     COMMENT_CHECK_HISTORY(R.drawable.ic_settings_comment_check_history_24),
     SETTINGS_ICON_GLYPHS(R.drawable.ph_shapes_24),
+}
+
+internal fun resolveHapticSceneIconRole(scene: AppHapticScene): SettingsIconRole = when (scene) {
+    AppHapticScene.CONTROLS -> SettingsIconRole.HAPTIC_SCENE_CONTROLS
+    AppHapticScene.NAVIGATION -> SettingsIconRole.HAPTIC_SCENE_NAVIGATION
+    AppHapticScene.MENUS -> SettingsIconRole.HAPTIC_SCENE_MENUS
+    AppHapticScene.ADJUSTMENT -> SettingsIconRole.HAPTIC_SCENE_ADJUSTMENT
+    AppHapticScene.LONG_PRESS -> SettingsIconRole.HAPTIC_SCENE_LONG_PRESS
+    AppHapticScene.TEXT -> SettingsIconRole.HAPTIC_SCENE_TEXT
+    AppHapticScene.PLAYER_GESTURES -> SettingsIconRole.HAPTIC_SCENE_PLAYER_GESTURES
+    AppHapticScene.PLAYER_SEEK -> SettingsIconRole.HAPTIC_SCENE_PLAYER_SEEK
+    AppHapticScene.VIDEO_ACTIONS -> SettingsIconRole.HAPTIC_SCENE_VIDEO_ACTIONS
+    AppHapticScene.REFRESH -> SettingsIconRole.HAPTIC_SCENE_REFRESH
+    AppHapticScene.RESULTS -> SettingsIconRole.HAPTIC_SCENE_RESULTS
 }
 
 @Composable

@@ -384,15 +384,20 @@ fun SpaceScreen(
     }
     LaunchedEffect(fanModel) { fanModel.load() }
     val spaceSnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
     val spaceFeedbackScope = rememberCoroutineScope()
     val showSpaceFeedback: (String) -> Unit = { feedbackMessage ->
         if (feedbackMessage.isNotBlank()) {
-            spaceFeedbackScope.launch {
-                spaceSnackbarHostState.currentSnackbarData?.dismiss()
-                spaceSnackbarHostState.showSnackbar(
-                    message = feedbackMessage,
-                    duration = androidx.compose.material3.SnackbarDuration.Short,
-                )
+            if (bulletinController != null) {
+                bulletinController.show(message = feedbackMessage)
+            } else {
+                spaceFeedbackScope.launch {
+                    spaceSnackbarHostState.currentSnackbarData?.dismiss()
+                    spaceSnackbarHostState.showSnackbar(
+                        message = feedbackMessage,
+                        duration = androidx.compose.material3.SnackbarDuration.Short,
+                    )
+                }
             }
         }
     }
@@ -623,7 +628,9 @@ fun SpaceScreen(
     AppScaffold(
         topBarIconBackdropSource = spaceChromeSource,
         snackbarHost = {
-            com.android.purebilibili.core.ui.components.AppSnackbarHost(hostState = spaceSnackbarHostState)
+            if (bulletinController == null) {
+                com.android.purebilibili.core.ui.components.AppSnackbarHost(hostState = spaceSnackbarHostState)
+            }
         },
         topBar = {
             BiliPaiImmersiveTopBar(
@@ -1642,14 +1649,15 @@ private fun SpaceContent(
         state.hasMoreVideos
     ) {
         derivedStateOf {
-            val lastVisible = gridState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: 0
-            val totalItems = gridState.layoutInfo.totalItemsCount
-            selectedMainTab == SpaceMainTab.CONTRIBUTION &&
-                selectedContributionTab.subTab in setOf(SpaceSubTab.VIDEO, SpaceSubTab.CHARGING_VIDEO) &&
-                state.hasMoreVideos &&
-                !state.isLoadingMore &&
-                totalItems > 0 &&
-                lastVisible >= totalItems - 6
+            val subTab = selectedContributionTab.subTab
+            if (selectedMainTab != SpaceMainTab.CONTRIBUTION ||
+                (subTab != SpaceSubTab.VIDEO && subTab != SpaceSubTab.CHARGING_VIDEO) ||
+                !state.hasMoreVideos || state.isLoadingMore
+            ) return@derivedStateOf false
+            val layoutInfo = gridState.layoutInfo
+            val totalItems = layoutInfo.totalItemsCount
+            val lastVisible = layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: 0
+            totalItems > 0 && lastVisible >= totalItems - 6
         }
     }
     val launchSpaceVideo: (String, List<SpaceVideoItem>?) -> Unit = { bvid, queueVideos ->

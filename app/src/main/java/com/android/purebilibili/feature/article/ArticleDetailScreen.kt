@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.android.purebilibili.core.ui.blur.hazeSourceCompat
 import com.android.purebilibili.core.ui.wallpaper.sharedGlobalWallpaperBackground
 import com.android.purebilibili.feature.video.ui.components.commentThreadNavigationBlur
+import com.android.purebilibili.feature.video.ui.components.rememberCommentDockBackdrop
+import com.android.purebilibili.feature.video.ui.components.rememberCommentDockVisibilityState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -134,8 +137,6 @@ fun ArticleDetailScreen(
     LaunchedEffect(bottomBarMode, compactBottomBar) { bottomBarScrollVisible = true }
     val bottomBarEnabled = bottomBarMode != com.android.purebilibili.core.store.SettingsManager.BottomBarVisibilityMode.ALWAYS_HIDDEN
     val bottomBarVisible = bottomBarEnabled && (!autoHideBottomBar || bottomBarScrollVisible)
-    // 背景只录制正文视口；底栏保持兄弟层，避免玻璃和磨砂采样到自身。
-    val bottomBarBackdrop = if (bottomBarEnabled && chromeConfig.liquidGlassEnabled) com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource() else null
     val bottomBarHaze = if (bottomBarEnabled && !chromeConfig.liquidGlassEnabled && chromeConfig.bottomBarBlurEnabled) {
         com.android.purebilibili.core.ui.blur.rememberRecoverableHazeState()
     } else null
@@ -182,6 +183,17 @@ fun ArticleDetailScreen(
     }
 
     val uiState = if (contentTransitionReady) loadedUiState else ArticleDetailUiState.Loading
+    val articleLoaded = uiState is ArticleDetailUiState.Success
+    val bottomBarVisibility = key(articleId, articleLoaded) {
+        rememberCommentDockVisibilityState(showArticleInteractionBar)
+    }
+    // The dock samples the reading viewport from a sibling layer until its exit completes.
+    val bottomBarBackdrop = if (bottomBarEnabled && chromeConfig.liquidGlassEnabled) {
+        rememberCommentDockBackdrop(
+            visibilityState = bottomBarVisibility,
+            contentReady = articleLoaded,
+        )
+    } else null
     val contentRevealAlpha = com.android.purebilibili.core.ui.transition.rememberSharedCardDetailRevealAlpha(
         entryKey = articleId,
         contentTransitionReady = contentTransitionReady,
@@ -239,7 +251,7 @@ fun ArticleDetailScreen(
                     onCoveredBlurProgressChange = { subReplyCoveredBlurProgress = it },
                     openCommentRootRpid = openCommentRootRpid,
                     openCommentTargetRpid = openCommentTargetRpid,
-                    visible = showArticleInteractionBar,
+                    visibilityState = bottomBarVisibility,
                     mergeOnScroll = autoHideBottomBar && !articleSubReplyState.visible,
                     compact = if (compactBottomBar) !bottomBarScrollVisible else null,
                     backdrop = bottomBarBackdrop?.backdrop,

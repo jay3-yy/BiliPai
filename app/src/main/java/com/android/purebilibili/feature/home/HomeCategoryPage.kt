@@ -392,12 +392,15 @@ internal fun HomeCategoryPageContent(
     val latestOnLoadMore by rememberUpdatedState(onLoadMore)
     val shouldLoadMore by remember(gridState, gridColumns) {
         derivedStateOf {
+            val current = latestCategoryState
+            if (!latestIsActive || current.loadMoreError != null || current.isLoading || !current.hasMore) {
+                return@derivedStateOf false
+            }
             val totalItems = gridState.totalItemsCount
             // Staggered lanes do not guarantee that the last visible entry has the greatest
             // adapter index. Use the maximum across lanes so pagination cannot stall.
             val lastVisibleItemIndex = gridState.lastVisibleItemIndex
-            val current = latestCategoryState
-            latestIsActive && current.loadMoreError == null && shouldRequestHomeCategoryLoadMore(
+            shouldRequestHomeCategoryLoadMore(
                 totalItems = totalItems,
                 lastVisibleItemIndex = lastVisibleItemIndex,
                 isLoading = current.isLoading,
@@ -1087,10 +1090,6 @@ internal fun HomeCategoryPageContent(
 
             if (visibleGridVideos.isNotEmpty()) {
                 val dividerIndex = alignedDividerIndex
-                val benchmarkAnchor = if (benchmarkFeedAnchorEnabled) {
-                    Modifier.testTag("home_pager_feed_card")
-                } else Modifier
-
                 fun addCards(startIndex: Int, endExclusive: Int) {
                     items(
                         count = endExclusive - startIndex,
@@ -1106,7 +1105,10 @@ internal fun HomeCategoryPageContent(
                                 dissolveReflowEnabled = dissolveReflowEnabled && isActive &&
                                     visualWorkActive && componentMotionEnabled && !reduceMotion,
                                 dissolveReflowActive = cardReflowActive,
-                            ).then(benchmarkAnchor),
+                            ).then(
+                                if (benchmarkFeedAnchorEnabled) Modifier.testTag("home_pager_feed_card_$index")
+                                else Modifier,
+                            ),
                             videoGridKeys[index],
                         )
                     }

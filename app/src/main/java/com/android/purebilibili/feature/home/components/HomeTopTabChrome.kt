@@ -22,7 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -55,9 +59,9 @@ import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 
 @Composable
 internal fun HomeTopTabChrome(
-    currentTabHeight: Dp,
-    tabAlpha: Float,
-    tabContentAlpha: Float,
+    tabHeightState: State<Dp>,
+    tabAlphaState: State<Float>,
+    tabContentAlphaState: State<Float>,
     containerZIndex: Float = -1f,
     tabHorizontalPadding: Dp,
     tabVerticalPadding: Dp,
@@ -111,25 +115,25 @@ internal fun HomeTopTabChrome(
         (AppSpacingTokens.DoubleExtraLarge + AppSpacingTokens.Small).toPx()
     }
     val showCollapsedHandle = gestureEnabled && isTabsCollapsed
-    val showTabContent = tabAlpha > 0f && tabContentAlpha > 0f
+    val showTabContent by remember(tabAlphaState, tabContentAlphaState) {
+        derivedStateOf(structuralEqualityPolicy()) { tabAlphaState.value > 0f && tabContentAlphaState.value > 0f }
+    }
     val safeTabHorizontalPadding = tabHorizontalPadding.coerceAtLeast(AppSpacingTokens.None)
     val safeTabVerticalPadding = tabVerticalPadding.coerceAtLeast(AppSpacingTokens.None)
-    val containerAlpha = if (showCollapsedHandle) {
-        tabAlpha
-    } else {
-        tabAlpha * tabContentAlpha
-    }
-    // Alpha is draw-only during scroll. Keep it out of the tab content's composition path.
-    val containerAlphaProvider = rememberUpdatedState(containerAlpha)
-    val tabContentAlphaProvider = rememberUpdatedState(tabContentAlpha)
     val hasSkinBackground = !skinBackgroundImagePath.isNullOrBlank()
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .zIndex(containerZIndex)
-            .height(currentTabHeight)
-            .graphicsLayer { alpha = containerAlphaProvider.value }
+            .homeHeaderDeferredHeight { tabHeightState.value }
+            .graphicsLayer {
+                alpha = if (showCollapsedHandle) {
+                    tabAlphaState.value
+                } else {
+                    tabAlphaState.value * tabContentAlphaState.value
+                }
+            }
             .offset { IntOffset(x = 0, y = tabVerticalOffset.roundToPx()) }
             .then(
                 if (gestureEnabled && onTabsCollapsedChange != null) {
@@ -285,7 +289,7 @@ internal fun HomeTopTabChrome(
                                 Modifier
                             }
                         )
-                        .graphicsLayer { alpha = tabContentAlphaProvider.value }
+                        .graphicsLayer { alpha = tabContentAlphaState.value }
                 ) {
                     if (drawChromeSurface && !hasSkinBackground) {
                         Box(
@@ -330,7 +334,7 @@ internal fun HomeTopTabChrome(
             Box(
                 modifier = dockModifier
                     .graphicsLayer {
-                        alpha = tabContentAlphaProvider.value
+                        alpha = tabContentAlphaState.value
                         clip = false
                     },
                 contentAlignment = Alignment.Center

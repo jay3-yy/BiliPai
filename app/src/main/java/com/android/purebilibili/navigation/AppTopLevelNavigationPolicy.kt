@@ -168,6 +168,14 @@ internal fun shouldPreferInAppBottomPagerOverSystemCardWindow(
     ) != null
 }
 
+internal fun shouldAllowHomeForegroundRefreshForRoute(
+    topKey: BiliPaiNavKey?,
+    selectedItem: BottomNavItem,
+    feedPaneVisible: Boolean,
+    officialVideoChildActive: Boolean,
+): Boolean = topKey == BiliPaiNavKey.MainHost && selectedItem == BottomNavItem.HOME &&
+    feedPaneVisible && !officialVideoChildActive
+
 internal fun resolveBottomPagerItemForPage(
     page: Int,
     visibleItems: List<BottomNavItem>

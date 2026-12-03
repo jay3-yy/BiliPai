@@ -520,4 +520,175 @@ class HomeRefreshPolicyTest {
         // 半透明是刻意的：让模糊壁纸背景透出，与毛玻璃卡片观感一致。
         assertTrue(color.alpha < 1f)
     }
+
+    @Test
+    fun foregroundReturnOnVideoDetailDoesNotScheduleHomeRefresh() {
+        assertFalse(
+            shouldMarkPendingForegroundAutoRefresh(
+                homeFeedActivated = true,
+                homeRouteActive = false,
+                enteredBackgroundAtElapsedMs = 1_000L,
+                nowElapsedMs = 1_000L + HOME_BACKGROUND_AUTO_REFRESH_TIMEOUT_MS,
+            )
+        )
+    }
+
+    @Test
+    fun foregroundRefreshUsesTheDisplayedFeedTab() {
+        assertEquals(
+            HomeCategory.POPULAR,
+            resolveForegroundAutoRefreshCategory(HomeTopTabEntry.Category(HomeCategory.POPULAR)),
+        )
+        assertEquals(null, resolveForegroundAutoRefreshCategory(HomeTopTabEntry.Subscriptions))
+        assertEquals(null, resolveForegroundAutoRefreshCategory(HomeTopTabEntry.Partition))
+        assertEquals(null, resolveForegroundAutoRefreshCategory(HomeTopTabEntry.Category(HomeCategory.ANIME)))
+        assertEquals(null, resolveForegroundAutoRefreshCategory(HomeTopTabEntry.Category(HomeCategory.LIVE)))
+    }
+
+    @Test
+    fun foregroundRefreshKeepsNextAppendPageAfterRefreshingFirstPage() {
+        val pageIndex = resolvePagedFeedPageIndexAfterFetch(
+            isLoadMore = false,
+            isManualRefresh = false,
+            advanceOnManualRefresh = true,
+            pageToFetch = 1,
+            incomingCount = 3,
+            previousPageIndex = 4,
+            preserveLoadedPages = true,
+        )
+        assertEquals(5, resolvePagedFeedPageToFetch(true, false, pageIndex, true))
+    }
+
+    @Test
+    fun shouldMarkPendingForegroundAutoRefresh_requiresActivatedFeedAndElapsedTimeout() {
+        assertFalse(
+            shouldMarkPendingForegroundAutoRefresh(
+                homeFeedActivated = false,
+                homeRouteActive = true,
+                enteredBackgroundAtElapsedMs = 1_000L,
+                nowElapsedMs = 1_000L + HOME_BACKGROUND_AUTO_REFRESH_TIMEOUT_MS,
+            )
+        )
+        assertFalse(
+            shouldMarkPendingForegroundAutoRefresh(
+                homeFeedActivated = true,
+                homeRouteActive = true,
+                enteredBackgroundAtElapsedMs = null,
+                nowElapsedMs = 1_000L + HOME_BACKGROUND_AUTO_REFRESH_TIMEOUT_MS,
+            )
+        )
+        assertFalse(
+            shouldMarkPendingForegroundAutoRefresh(
+                homeFeedActivated = true,
+                homeRouteActive = true,
+                enteredBackgroundAtElapsedMs = 1_000L,
+                nowElapsedMs = 1_000L + HOME_BACKGROUND_AUTO_REFRESH_TIMEOUT_MS - 1L,
+            )
+        )
+        assertTrue(
+            shouldMarkPendingForegroundAutoRefresh(
+                homeFeedActivated = true,
+                homeRouteActive = true,
+                enteredBackgroundAtElapsedMs = 1_000L,
+                nowElapsedMs = 1_000L + HOME_BACKGROUND_AUTO_REFRESH_TIMEOUT_MS,
+            )
+        )
+        assertFalse(
+            shouldMarkPendingForegroundAutoRefresh(
+                homeFeedActivated = true,
+                homeRouteActive = true,
+                enteredBackgroundAtElapsedMs = 1_000L,
+                nowElapsedMs = 1_000L + 60 * 60 * 1_000L,
+                timeoutMs = com.android.purebilibili.core.store.resolveHomeBackgroundAutoRefreshTimeoutMs(0),
+            )
+        )
+        assertTrue(
+            shouldMarkPendingForegroundAutoRefresh(
+                homeFeedActivated = true,
+                homeRouteActive = true,
+                enteredBackgroundAtElapsedMs = 1_000L,
+                nowElapsedMs = 1_000L + 15 * 60 * 1_000L,
+                timeoutMs = com.android.purebilibili.core.store.resolveHomeBackgroundAutoRefreshTimeoutMs(15),
+            )
+        )
+    }
+
+    @Test
+    fun shouldConsumePendingForegroundAutoRefresh_respectsWindowVisibilityReturnAndLoadingState() {
+        assertTrue(
+            shouldConsumePendingForegroundAutoRefresh(
+                pendingDeadlineElapsedMs = 10_000L,
+                nowElapsedMs = 9_500L,
+                homeFeedActivated = true,
+                isTopLevelActive = true,
+                pageOnScreen = true,
+                homeFeedWorkAllowed = true,
+                isReturningFromVideoDetail = false,
+                videoCardReturnGestureInProgress = false,
+                category = HomeCategory.RECOMMEND,
+                isLoading = false,
+                isRefreshing = false,
+            )
+        )
+        assertFalse(
+            shouldConsumePendingForegroundAutoRefresh(
+                pendingDeadlineElapsedMs = 10_000L,
+                nowElapsedMs = 10_001L,
+                homeFeedActivated = true,
+                isTopLevelActive = true,
+                pageOnScreen = true,
+                homeFeedWorkAllowed = true,
+                isReturningFromVideoDetail = false,
+                videoCardReturnGestureInProgress = false,
+                category = HomeCategory.RECOMMEND,
+                isLoading = false,
+                isRefreshing = false,
+            )
+        )
+        assertFalse(
+            shouldConsumePendingForegroundAutoRefresh(
+                pendingDeadlineElapsedMs = 10_000L,
+                nowElapsedMs = 9_500L,
+                homeFeedActivated = true,
+                isTopLevelActive = true,
+                pageOnScreen = true,
+                homeFeedWorkAllowed = true,
+                isReturningFromVideoDetail = true,
+                videoCardReturnGestureInProgress = false,
+                category = HomeCategory.RECOMMEND,
+                isLoading = false,
+                isRefreshing = false,
+            )
+        )
+        assertFalse(
+            shouldConsumePendingForegroundAutoRefresh(
+                pendingDeadlineElapsedMs = 10_000L,
+                nowElapsedMs = 9_500L,
+                homeFeedActivated = true,
+                isTopLevelActive = true,
+                pageOnScreen = true,
+                homeFeedWorkAllowed = true,
+                isReturningFromVideoDetail = false,
+                videoCardReturnGestureInProgress = false,
+                category = HomeCategory.LIVE,
+                isLoading = false,
+                isRefreshing = false,
+            )
+        )
+        assertFalse(
+            shouldConsumePendingForegroundAutoRefresh(
+                pendingDeadlineElapsedMs = 10_000L,
+                nowElapsedMs = 9_500L,
+                homeFeedActivated = true,
+                isTopLevelActive = true,
+                pageOnScreen = true,
+                homeFeedWorkAllowed = true,
+                isReturningFromVideoDetail = false,
+                videoCardReturnGestureInProgress = false,
+                category = HomeCategory.RECOMMEND,
+                isLoading = true,
+                isRefreshing = false,
+            )
+        )
+    }
 }

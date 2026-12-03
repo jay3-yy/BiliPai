@@ -559,6 +559,7 @@
     <string name="animation_title_foldable_unfold_diagnostics">折叠屏动效诊断</string>
     <string name="animation_title_drag_feedback">全局拖拽反馈</string>
     <string name="animation_title_haptic">触感反馈</string>
+    <string name="animation_title_haptic_texture">触感质感</string>
     <string name="animation_title_tap_copy">点按文字复制</string>
     <string name="animation_title_card_entrance">首页卡片淡入</string>
     <string name="animation_title_card_transition">一镜到底动画</string>

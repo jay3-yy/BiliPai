@@ -10,8 +10,10 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.components.AppBulletinController
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.components.LocalAppBulletinController
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -30,6 +32,7 @@ internal fun HomeRefreshFeedbackHost(
     easterEggEnabled: Boolean,
     refreshDeltaTipText: MutableState<String?>,
     easterEggDialogVisible: MutableState<Boolean>,
+    bulletinController: AppBulletinController? = LocalAppBulletinController.current,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -39,12 +42,16 @@ internal fun HomeRefreshFeedbackHost(
     val refreshNewItemsKey by viewModel.refreshNewItemsKey.collectAsStateWithLifecycle()
     val refreshNewItemsCount by viewModel.refreshNewItemsCount.collectAsStateWithLifecycle()
     val refreshNewItemsHandledKey by viewModel.refreshNewItemsHandledKey.collectAsStateWithLifecycle()
-    LaunchedEffect(viewModel, snackbarHostState) {
+    LaunchedEffect(viewModel, snackbarHostState, bulletinController) {
         viewModel.feedbackEvents.collect { message ->
-            snackbarHostState.showSnackbar(
-                message = message,
-                duration = SnackbarDuration.Short
-            )
+            if (bulletinController != null) {
+                bulletinController.show(message = message)
+            } else {
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    duration = SnackbarDuration.Short
+                )
+            }
         }
     }
     val effectMatchHintsEnabled by com.android.purebilibili.core.plugin.PluginStore
@@ -53,14 +60,19 @@ internal fun HomeRefreshFeedbackHost(
     val filterFeedbackEvent by com.android.purebilibili.core.plugin.json.JsonPluginManager.filterFeedbackEvent.collectAsStateWithLifecycle()
 
     //  当有视频被过滤时显示提示（受「显示插件生效提示」开关控制）
-    LaunchedEffect(filterFeedbackEvent?.id, effectMatchHintsEnabled) {
+    LaunchedEffect(filterFeedbackEvent?.id, effectMatchHintsEnabled, bulletinController) {
         val event = filterFeedbackEvent ?: return@LaunchedEffect
         try {
             if (effectMatchHintsEnabled && event.count > 0) {
-                snackbarHostState.showSnackbar(
-                    message = " 已过滤 ${event.count} 个视频",
-                    duration = SnackbarDuration.Short
-                )
+                val message = "已过滤 ${event.count} 个视频"
+                if (bulletinController != null) {
+                    bulletinController.show(message = message)
+                } else {
+                    snackbarHostState.showSnackbar(
+                        message = " $message",
+                        duration = SnackbarDuration.Short
+                    )
+                }
             }
         } finally {
             com.android.purebilibili.core.plugin.json.JsonPluginManager.consumeFilterFeedbackEvent(event.id)
@@ -70,7 +82,7 @@ internal fun HomeRefreshFeedbackHost(
     var showEasterEggDialog by easterEggDialogVisible
 
     //  [彩蛋] 下拉刷新成功后显示趣味提示（仅在开关开启时）
-    LaunchedEffect(refreshKey, easterEggEnabled) {
+    LaunchedEffect(refreshKey, easterEggEnabled, bulletinController) {
         val currentRefreshKey = refreshKey
         val message = refreshMessage
         if (
@@ -79,13 +91,21 @@ internal fun HomeRefreshFeedbackHost(
             easterEggEnabled
         ) {
             viewModel.markRefreshMessageHandled(currentRefreshKey)
-            val result = snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = "关闭彩蛋",
-                duration = SnackbarDuration.Short
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                showEasterEggDialog = true
+            if (bulletinController != null) {
+                bulletinController.show(
+                    message = message,
+                    actionLabel = "关闭彩蛋",
+                    onAction = { showEasterEggDialog = true },
+                )
+            } else {
+                val result = snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = "关闭彩蛋",
+                    duration = SnackbarDuration.Short
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    showEasterEggDialog = true
+                }
             }
         }
     }

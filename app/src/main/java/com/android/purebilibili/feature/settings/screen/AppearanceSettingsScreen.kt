@@ -2068,6 +2068,8 @@ fun AppearanceSettingsContent(
                 AppPreferenceGroup(segment = AppPreferenceGroupSegment.LAST) {
                     com.android.purebilibili.feature.settings.RecommendRetentionPreference()
                     AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
+                    com.android.purebilibili.feature.settings.HomeBackgroundAutoRefreshPreference()
+                    AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
                     SettingsItemAnchor("appearance.home_refresh_count") {
                         AppSliderDialogPreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.REFRESH_COUNT),

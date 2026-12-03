@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.article
 
 import android.widget.Toast
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -44,7 +45,7 @@ internal fun ArticleInteractionBar(
     modifier: Modifier = Modifier,
     openCommentRootRpid: Long = 0L,
     openCommentTargetRpid: Long = 0L,
-    visible: Boolean = true,
+    visibilityState: MutableTransitionState<Boolean>,
     mergeOnScroll: Boolean = false,
     compact: Boolean? = null,
     backdrop: Backdrop? = null,
@@ -63,7 +64,7 @@ internal fun ArticleInteractionBar(
             modifier = modifier,
             openCommentRootRpid = openCommentRootRpid,
             openCommentTargetRpid = openCommentTargetRpid,
-            visible = visible,
+            visibilityState = visibilityState,
             mergeOnScroll = mergeOnScroll,
             compact = compact,
             backdrop = backdrop,
@@ -83,7 +84,7 @@ private fun ArticleInteractionSession(
     modifier: Modifier = Modifier,
     openCommentRootRpid: Long = 0L,
     openCommentTargetRpid: Long = 0L,
-    visible: Boolean = true,
+    visibilityState: MutableTransitionState<Boolean>,
     mergeOnScroll: Boolean,
     compact: Boolean?,
     backdrop: Backdrop? = null,
@@ -204,7 +205,7 @@ private fun ArticleInteractionSession(
         onFavorite = ::onFavoriteClick,
         onComment = ::onCommentJump,
         onLike = ::onLikeClick,
-        visible = visible,
+        visibilityState = visibilityState,
         mergeOnScroll = mergeOnScroll,
         compact = compact,
         backdrop = backdrop,
@@ -255,7 +256,7 @@ private fun ArticleInteractionBarContent(
     onFavorite: () -> Unit,
     onComment: () -> Unit,
     onLike: () -> Unit,
-    visible: Boolean,
+    visibilityState: MutableTransitionState<Boolean>,
     mergeOnScroll: Boolean,
     compact: Boolean?,
     backdrop: Backdrop?,
@@ -264,7 +265,7 @@ private fun ArticleInteractionBarContent(
 ) {
     val config = LocalAppThemeConfig.current
     CommentDockVisibility(
-        visible = visible,
+        visibilityState = visibilityState,
         glassEnabled = config.liquidGlassEnabled,
         mergeOnExit = mergeOnScroll,
         compact = compact,

@@ -424,6 +424,23 @@ fun SubscriptionFeedPage(
             listState.scrollToItem(0)
         }
     }
+    suspend fun mergeAndPublishFeedItems(
+        cached: List<ParsedFeedItem>,
+        fresh: List<ParsedFeedItem>,
+        enabledIds: Set<String>,
+    ): List<ParsedFeedItem> {
+        val previous = items
+        val (sorted, stabilized) = withContext(Dispatchers.Default) {
+            val merged = mergeCachedFeedItems(cached, fresh, enabledIds)
+            merged to stabilizeFeedOrder(previous, merged, preserveVisibleOrder = true)
+        }
+        // The reader can cross the top while the background merge is running.
+        val preserveOrder = listState.isScrollInProgress ||
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        items = if (preserveOrder) stabilized else sorted
+        return sorted
+    }
+
     LaunchedEffect(reloadToken, subscriptionRevision, pageActive) {
         if (!pageActive) return@LaunchedEffect
         loading = true
@@ -443,9 +460,7 @@ fun SubscriptionFeedPage(
             readKeys = cache.readKeys.toSet()
             cachedBodies = cache.fullBodies
             val enabledIds = loadedSources.map { it.id }.toSet()
-            items = withContext(Dispatchers.Default) {
-                mergeCachedFeedItems(cache.items, emptyList(), enabledIds)
-            }
+            mergeAndPublishFeedItems(cache.items, emptyList(), enabledIds)
             // 手动下拉始终联网；revision 触发（如设置里切换开关）在最小间隔内只重读本地缓存，
             // 避免每次开关订阅都全量请求所有源。
             val manualRefresh = reloadToken != lastFetchReloadToken
@@ -459,27 +474,14 @@ fun SubscriptionFeedPage(
             val snapshot = loadFeedSources(loadedSources, FeedConditionalStore.load(context)) { update ->
                 refreshProgress = update.completedSources to update.totalSources
                 if (!update.itemsChanged) return@loadFeedSources
-                val currentItems = items
-                val preserveOrder = listState.firstVisibleItemIndex > 0 ||
-                    listState.firstVisibleItemScrollOffset > 0
                 incrementalMergeJob?.cancel()
-                incrementalMergeJob = launch(Dispatchers.Default) {
-                    val merged = mergeCachedFeedItems(cache.items, update.items, enabledIds)
-                    val stabilized = stabilizeFeedOrder(currentItems, merged, preserveOrder)
-                    withContext(Dispatchers.Main.immediate) {
-                        items = stabilized
-                    }
+                incrementalMergeJob = launch {
+                    mergeAndPublishFeedItems(cache.items, update.items, enabledIds)
                 }
             }
             incrementalMergeJob?.cancel()
             refreshProgress = snapshot.completedSources to snapshot.totalSources
-            val currentItems = items
-            val preserveOrder = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
-            val (merged, stabilized) = withContext(Dispatchers.Default) {
-                val m = mergeCachedFeedItems(cache.items, snapshot.items, enabledIds)
-                m to stabilizeFeedOrder(currentItems, m, preserveOrder)
-            }
-            items = stabilized
+            val merged = mergeAndPublishFeedItems(cache.items, snapshot.items, enabledIds)
             refreshErrors = snapshot.errors
             failedSourceErrors = snapshot.sourceErrors
             snapshot.errors.forEach { Logger.w("SubscriptionFeed", it) }
@@ -547,8 +549,7 @@ fun SubscriptionFeedPage(
                     val snapshot = loadFeedSources(targets, FeedConditionalStore.load(context)) { update ->
                         refreshProgress = update.completedSources to update.totalSources
                     }
-                    val merged = mergeCachedFeedItems(items, snapshot.items, enabledIds)
-                    items = stabilizeFeedOrder(items, merged, preserveVisibleOrder = false)
+                    val merged = mergeAndPublishFeedItems(items, snapshot.items, enabledIds)
                     refreshErrors = snapshot.errors
                     failedSourceErrors = snapshot.sourceErrors
                     runCatching { FeedReadingStore.saveItems(context, merged) }

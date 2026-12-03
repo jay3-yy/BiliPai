@@ -223,14 +223,19 @@ fun DynamicScreen(
     var pendingMessageShare by remember { mutableStateOf<com.android.purebilibili.data.model.response.DynamicItem?>(null) }
     val dynamicMenuScope = rememberCoroutineScope()
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
     val showFeedback: (String) -> Unit = { feedbackMessage ->
         if (feedbackMessage.isNotBlank()) {
-            dynamicMenuScope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(
-                    message = feedbackMessage,
-                    duration = androidx.compose.material3.SnackbarDuration.Short,
-                )
+            if (bulletinController != null) {
+                bulletinController.show(message = feedbackMessage)
+            } else {
+                dynamicMenuScope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(
+                        message = feedbackMessage,
+                        duration = androidx.compose.material3.SnackbarDuration.Short,
+                    )
+                }
             }
         }
     }
@@ -693,14 +698,14 @@ fun DynamicScreen(
     ) {
         derivedStateOf {
             val state = activeListState ?: return@derivedStateOf false
-            val layoutInfo = state.layoutInfo
-            val totalItems = layoutInfo.totalItemsCount
-            // Staggered-grid visible items are lane-oriented; their list order is not a
-            // pagination contract. Use the furthest adapter index across every visible lane.
-            val furthestVisibleItemIndex = layoutInfo.visibleItemsInfo.maxOfOrNull { it.index }
+            if (!allowAutomaticLoadMore || activeLoading || !currentHasMore || activeError != null) {
+                return@derivedStateOf false
+            }
+            val layoutInfo = if (isSelectedUserFeedEmpty) null else state.layoutInfo
+            // Find the furthest adapter index across all visible lanes.
             shouldLoadMoreDynamicFeed(
-                furthestVisibleItemIndex = furthestVisibleItemIndex,
-                totalItemsCount = totalItems,
+                furthestVisibleItemIndex = layoutInfo?.visibleItemsInfo?.maxOfOrNull { it.index },
+                totalItemsCount = layoutInfo?.totalItemsCount ?: 0,
                 allowAutomaticLoadMore = allowAutomaticLoadMore,
                 isLoading = activeLoading,
                 hasMore = currentHasMore,

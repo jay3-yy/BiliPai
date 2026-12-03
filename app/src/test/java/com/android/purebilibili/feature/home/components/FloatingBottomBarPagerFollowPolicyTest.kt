@@ -291,6 +291,30 @@ class FloatingBottomBarPagerFollowPolicyTest {
     }
 
     @Test
+    fun `compact control does not restart its press spring while the drag selection is acknowledged`() {
+        assertFalse(
+            shouldAnimateIndicatorToSelectedIndex(
+                isDragging = false,
+                isPagerScrolling = false,
+                indicatorTarget = 1f,
+                selectedIndex = 0,
+                ownedTargetIndex = null,
+                pendingDragSelectionOrigin = 0,
+            )
+        )
+        assertFalse(
+            shouldAnimateIndicatorToSelectedIndex(
+                isDragging = false,
+                isPagerScrolling = false,
+                indicatorTarget = 1f,
+                selectedIndex = 1,
+                ownedTargetIndex = null,
+                pendingDragSelectionOrigin = 0,
+            )
+        )
+    }
+
+    @Test
     fun `external pager follow suppresses the discrete settle spring`() {
         assertFalse(
             shouldAnimateIndicatorToSelectedIndex(

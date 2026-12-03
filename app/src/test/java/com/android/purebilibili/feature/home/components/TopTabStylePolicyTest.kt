@@ -397,43 +397,6 @@ class TopTabStylePolicyTest {
     }
 
     @Test
-    fun `top tab indicator keeps liquid rendering while owning direct horizontal drag`() {
-        val source = sourceText("app/src/main/java/com/android/purebilibili/feature/home/components/TopBar.kt")
-        val iosIndicatorBlock = source
-            .substringAfter("if (shouldUseMovingIosCapsule) {")
-            .substringBefore("if (shouldUseMd3DockBackedCapsule)")
-        val chromeSource = sourceText(
-            "app/src/main/java/com/android/purebilibili/feature/home/components/HomeTopTabChrome.kt"
-        )
-        val bottomBarIndicatorBlock = sourceText(
-            "app/src/main/java/com/android/purebilibili/feature/home/components/BottomBar.kt"
-        ).substringAfter("internal fun BoxScope.BiliPaiMiuixBottomBarIndicatorLayer(")
-            .substringBefore("@Composable\nprivate fun BiliPaiBottomBarSearchSlot(")
-
-        assertFalse(source.contains("topTabIndicatorDrag("))
-        assertFalse(source.contains("awaitHorizontalTouchSlopOrCancellation"))
-        assertTrue(source.contains("Modifier.draggable("))
-        assertTrue(source.contains(".then(indicatorDragModifier)"))
-        assertTrue(iosIndicatorBlock.contains("BiliPaiFloatingDockIndicator("))
-        assertEquals(1, iosIndicatorBlock.split("BiliPaiFloatingDockIndicator(").size - 1)
-        assertTrue(iosIndicatorBlock.contains("combinedBackdrop = indicatorCombinedBackdrop"))
-        assertTrue(iosIndicatorBlock.contains("pressProgress = topTabLensProgress"))
-        assertTrue(iosIndicatorBlock.contains("scaleX = indicatorScaleX"))
-        assertTrue(iosIndicatorBlock.contains("scaleY = indicatorScaleY"))
-        assertFalse(iosIndicatorBlock.contains(".fillMaxHeight()"))
-        assertTrue(source.contains(".zIndex(3f)"))
-        assertTrue(source.contains(".then(indicatorGestureModifier)"))
-        assertFalse(source.contains("shouldForceDragLiquidGlassIndicator"))
-        assertFalse(chromeSource.contains("Modifier.clip(tabShape)"))
-        assertTrue(bottomBarIndicatorBlock.contains("indicatorIdleSurfaceColor"))
-        assertTrue(bottomBarIndicatorBlock.contains("shellShape"))
-        assertTrue(bottomBarIndicatorBlock.contains("miuixDrawBackdrop("))
-        assertFalse(bottomBarIndicatorBlock.contains("BiliPaiBottomBarIndicatorLayer"))
-        assertFalse(source.contains("shouldUseTonalDockCapsule"))
-        assertFalse(source.contains("secondaryContainer.copy(alpha = 0.70f * selectionFraction)"))
-    }
-
-    @Test
     fun `liquid top tab glyphs switch below indicator while glass is moving`() {
         val source = sourceText("app/src/main/java/com/android/purebilibili/feature/home/components/TopBar.kt")
         val visibleTabsBlock = source

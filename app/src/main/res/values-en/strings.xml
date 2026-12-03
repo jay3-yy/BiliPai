@@ -556,6 +556,7 @@
     <string name="animation_title_foldable_unfold_diagnostics">Foldable unfold diagnostics</string>
     <string name="animation_title_drag_feedback">Global drag feedback</string>
     <string name="animation_title_haptic">Haptic feedback</string>
+    <string name="animation_title_haptic_texture">Haptic texture</string>
     <string name="animation_title_tap_copy">Tap text to copy</string>
     <string name="animation_title_card_entrance">Home card fade-in</string>
     <string name="animation_title_card_transition">One-take animation</string>

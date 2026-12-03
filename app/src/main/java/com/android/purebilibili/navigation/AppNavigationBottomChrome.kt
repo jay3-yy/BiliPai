@@ -496,6 +496,7 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
     driveBottomBarByProgress: Boolean,
     isReturningSameAudioVideo: Boolean,
     navigationContentWidthPx: Int,
+    isSidebarAtEnd: Boolean,
     isTabletLayout: Boolean,
     nowPlayingGlassEnabled: Boolean,
     bottomBarBackdrop: Backdrop?,
@@ -556,9 +557,10 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                 val placeable = measurable.measure(
                     constraints.copy(minWidth = barWidth, maxWidth = barWidth)
                 )
+                val contentStart = if (isSidebarAtEnd) 0 else windowWidth - contentWidth
                 layout(windowWidth, placeable.height) {
                     placeable.placeRelative(
-                        windowWidth - contentWidth + (contentWidth - barWidth) / 2,
+                        contentStart + (contentWidth - barWidth) / 2,
                         0,
                     )
                 }

@@ -57,6 +57,7 @@ internal fun ContentDynamicShareSheet(payload: ContentSharePayload, onDismiss: (
     var selectedTopic by remember(payload.key) { mutableStateOf<com.android.purebilibili.data.model.response.DynamicCreateTopic?>(null) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val bulletinController = LocalAppBulletinController.current
     val isSideSheet = presentationOverride == AppModalPresentation.SideSheet
     AppModalBottomSheet(
         modifier = modifier,
@@ -183,7 +184,11 @@ internal fun ContentDynamicShareSheet(payload: ContentSharePayload, onDismiss: (
                                 val response = NetworkModule.api.addReply(oid = payload.replyOid.takeIf { it > 0 } ?: resource, type = payload.replyType, message = text, csrf = csrf)
                                 check(response.code == 0) { "动态已发布，评论失败：${response.message}；可单独重试评论" }
                             }
-                            android.widget.Toast.makeText(context, if (alsoComment && text.isNotBlank()) "已分享到动态并同步评论" else "已分享到动态", android.widget.Toast.LENGTH_SHORT).show()
+                            bulletinController.showOrToast(
+                                context = context,
+                                message = if (alsoComment && text.isNotBlank()) "已分享到动态并同步评论" else "已分享到动态",
+                                tone = AppBulletinTone.Success,
+                            )
                             onDismiss()
                         } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message ?: "分享失败，请重试" } finally { posting = false }
                     }

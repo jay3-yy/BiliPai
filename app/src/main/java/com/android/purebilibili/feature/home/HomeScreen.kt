@@ -49,7 +49,9 @@ import com.android.purebilibili.core.ui.rememberVisualWorkActive
 import com.android.purebilibili.core.util.animateScrollWhileActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PlaylistPlay
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
@@ -627,16 +629,27 @@ internal fun HomeScreen(
 
     //  [新增] JSON 插件过滤提示
     val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(viewModel) {
+    val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
+    LaunchedEffect(viewModel, bulletinController) {
         viewModel.watchLaterAddedEvents.collect {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            val result = snackbarHostState.showSnackbar(
-                message = "已添加到稍后再看",
-                actionLabel = "去查看",
-                duration = SnackbarDuration.Short,
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                onWatchLaterClick()
+            if (bulletinController != null) {
+                bulletinController.show(
+                    message = "已添加到稍后再看",
+                    tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
+                    leadingIcon = Icons.Outlined.PlaylistPlay,
+                    actionLabel = "去查看",
+                    onAction = onWatchLaterClick,
+                )
+            } else {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result = snackbarHostState.showSnackbar(
+                    message = "已添加到稍后再看",
+                    actionLabel = "去查看",
+                    duration = SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    onWatchLaterClick()
+                }
             }
         }
     }
@@ -719,6 +732,52 @@ internal fun HomeScreen(
     // displayed feed data; pager synchronization and anchor recovery gate work below.
     val homeFeedWorkAllowed = homeFeedUpdatesAllowed &&
         pagerCoordinator.hasSynced && returnState.pendingAnchor == null
+    val settledRefreshEntry by remember(pagerCoordinator) {
+        derivedStateOf {
+            topTabEntries.getOrNull(pagerState.settledPage).takeUnless {
+                pagerState.isScrollInProgress || pagerCoordinator.isSwitching || !pagerCoordinator.hasSynced
+            }
+        }
+    }
+    LaunchedEffect(
+        viewModel,
+        isTopLevelActive,
+        pageOnScreen,
+        homeFeedWorkAllowed,
+        isReturningFromVideoDetail,
+        videoCardReturnGestureInProgress,
+        settledRefreshEntry,
+        displayedTabEntryFromState,
+        currentCategory,
+        popularSubCategory,
+    ) {
+        viewModel.foregroundAutoRefreshDeadlineElapsedMs.collect { deadline ->
+            if (deadline == null) return@collect
+            if (isReturningFromVideoDetail || videoCardReturnGestureInProgress) {
+                viewModel.clearPendingForegroundAutoRefresh()
+                return@collect
+            }
+            if (!isTopLevelActive || !pageOnScreen) return@collect
+            val entry = settledRefreshEntry ?: return@collect
+            if (entry != displayedTabEntryFromState) return@collect
+            val category = resolveForegroundAutoRefreshCategory(entry)
+            if (category == null) {
+                viewModel.clearPendingForegroundAutoRefresh()
+                return@collect
+            }
+            if (category != currentCategory) return@collect
+            viewModel.consumePendingForegroundAutoRefresh(
+                nowElapsedMs = android.os.SystemClock.elapsedRealtime(),
+                isTopLevelActive = isTopLevelActive,
+                pageOnScreen = pageOnScreen,
+                homeFeedWorkAllowed = homeFeedWorkAllowed,
+                isReturningFromVideoDetail = isReturningFromVideoDetail,
+                videoCardReturnGestureInProgress = videoCardReturnGestureInProgress,
+                category = category,
+                popularSubCategory = popularSubCategory,
+            )
+        }
+    }
     val foregroundSettling by com.android.purebilibili.core.lifecycle.ForegroundSettleBudget
         .isSettling
         .collectAsStateWithLifecycle()
@@ -770,6 +829,7 @@ internal fun HomeScreen(
         easterEggEnabled = homeSettings.easterEggEnabled,
         refreshDeltaTipText = refreshDeltaTipText,
         easterEggDialogVisible = easterEggDialogVisible,
+        bulletinController = bulletinController,
     )
 
     // 仅在推荐页检测“刷新后是否已下滑”，用于激活旧内容分割线
@@ -1768,9 +1828,20 @@ internal fun HomeScreen(
     val previewNeedsBackdrop = targetVideoItemState.value != null && homeChromeBlurEnabled &&
         shouldAllowRenderEffectBackedHazeEffect(Build.VERSION.SDK_INT) &&
         !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced()
+    val homeFeedUnobscured = targetVideoItemState.value == null && pendingVideoShare.value == null &&
+        downloadSelection.request == null &&
+        !easterEggDialogVisible.value && !(isHomeDrawerEnabled && shouldKeepDrawerBottomBarHidden)
+    val refreshDeltaTipVisible by remember { derivedStateOf { refreshDeltaTipText.value != null } }
+    val refreshDeltaTipVisibility = remember { MutableTransitionState(false) }
+    refreshDeltaTipVisibility.targetState = refreshDeltaTipVisible
+    val refreshDeltaTipNeedsBackdrop = refreshOverlayGlassEnabled() &&
+        isTopLevelActive && pageOnScreen && homeFeedUnobscured &&
+        (refreshDeltaTipVisibility.currentState || refreshDeltaTipVisibility.targetState)
+    val mountHomeChromeBackdrop = shouldCaptureHomeChromeBackdrop || refreshDeltaTipNeedsBackdrop
     val homeChromeRecordingAllowed = LocalChromeBackdropRecordingAllowed.current
-    val recordHomeChromeBackdrop = shouldCaptureHomeChromeBackdrop && homeChromeRecordingAllowed && (
-        headerNeedsBackdrop || (drawerMounted && isLiquidGlassEnabled) || previewNeedsBackdrop
+    val recordHomeChromeBackdrop = mountHomeChromeBackdrop && homeChromeRecordingAllowed && (
+        headerNeedsBackdrop || (drawerMounted && isLiquidGlassEnabled) || previewNeedsBackdrop ||
+            refreshDeltaTipNeedsBackdrop
         )
     val rasterizeHomeChromeBackdrop by remember(
         isLiquidGlassEnabled, cardTransitionEnabled, systemReduceMotion,
@@ -1786,8 +1857,8 @@ internal fun HomeScreen(
             )
         }
     }
-    val homeMiuixBackdropSource = if (shouldCaptureHomeChromeBackdrop) {
-        // 顶栏只采样变换前的 feed，外层导航源还包含顶栏本身。停录时保留源身份。
+    val homeMiuixBackdropSource = if (mountHomeChromeBackdrop) {
+        // 顶栏与新增提示在录制层外，只采样变换前的 feed。停录时保留源身份。
         rememberChromeBackdropSource(
             isolateContentDrawing = true,
             recordingEnabled = recordHomeChromeBackdrop,
@@ -1826,9 +1897,6 @@ internal fun HomeScreen(
         (headerMounted && headerUsesHomeHaze) || (drawerMounted && isHeaderBlurEnabled) || previewNeedsBackdrop
         )
     val readyHomeHaze = hazeState?.takeIf { recordHomeHaze && recoverableBlurEnabled(it) }
-    val homeFeedUnobscured = targetVideoItemState.value == null && pendingVideoShare.value == null &&
-        downloadSelection.request == null &&
-        !easterEggDialogVisible.value && !(isHomeDrawerEnabled && shouldKeepDrawerBottomBarHidden)
     val refreshUndoVisible = homeSettings.homeRefreshUndoVisible &&
         currentCategory == HomeCategory.RECOMMEND && viewModel.undoAvailable.collectAsStateWithLifecycle().value
     var refreshUndoDismissed by remember(refreshNewItemsKey, homeSettings.homeRefreshUndoVisible) {
@@ -2877,10 +2945,13 @@ internal fun HomeScreen(
 
         HomeRefreshDeltaTip(
             text = refreshDeltaTipText,
+            visibilityState = refreshDeltaTipVisibility,
             listTopPadding = listTopPadding,
             isLiquidGlassEnabled = isLiquidGlassEnabled,
             isHeaderBlurEnabled = isHeaderBlurEnabled,
             isBottomBarBlurEnabled = isBottomBarBlurEnabled,
+            backdrop = homeMiuixBackdropSource?.takeIf { refreshDeltaTipNeedsBackdrop && it.isReady }?.backdrop,
+            liquidGlassTuning = homeLiquidGlassTuning,
         )
 
         // [新增] 双指缩放切换网格列数 HUD 胶囊 (自适应 MD3 / MIUIX)
@@ -3054,14 +3125,16 @@ internal fun HomeScreen(
             onDismissEditor = { editingQuickFilterTarget = null },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
-        val homeSnackbarBottomPadding = com.android.purebilibili.core.ui.LocalBottomBarContentPadding.current
-        com.android.purebilibili.core.ui.components.AppSnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .padding(bottom = homeSnackbarBottomPadding),
-        )
+        if (bulletinController == null) {
+            val homeSnackbarBottomPadding = com.android.purebilibili.core.ui.LocalBottomBarContentPadding.current
+            com.android.purebilibili.core.ui.components.AppSnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(bottom = homeSnackbarBottomPadding),
+            )
+        }
     }
 }

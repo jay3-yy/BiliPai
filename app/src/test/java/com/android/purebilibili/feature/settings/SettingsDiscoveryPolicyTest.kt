@@ -81,6 +81,16 @@ class SettingsDiscoveryPolicyTest {
                 fallbackSubtitle = "默认",
             ),
         )
+        assertEquals(
+            "触感已开（柔和平衡 · 11/11 场景）· 卡片动效",
+            resolveAnimationCategoryHighlightSubtitle(
+                hapticEnabled = true,
+                enabledSceneCount = 11,
+                totalSceneCount = 11,
+                fallbackSubtitle = "默认",
+                hapticTextureLabel = "柔和平衡",
+            ),
+        )
     }
 
     @Test

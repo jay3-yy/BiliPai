@@ -59,6 +59,7 @@ import com.android.purebilibili.core.ui.components.AppOutlinedTextField
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.components.LocalAppBulletinController
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import com.android.purebilibili.data.repository.BlockedUpRepository
 import kotlinx.coroutines.delay
@@ -81,73 +82,99 @@ fun QuickContentFilterHost(
     onDismissEditor: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bottomInset = LocalBottomBarContentPadding.current
-
-    LaunchedEffect(pendingFeedback, editingTarget) {
-        if (pendingFeedback != null && editingTarget == null) {
-            delay(QUICK_HIDE_FEEDBACK_AUTO_DISMISS_MS)
-            onDismissFeedback()
+    val bulletinController = LocalAppBulletinController.current
+    if (bulletinController != null) {
+        androidx.compose.runtime.DisposableEffect(pendingFeedback, editingTarget, bulletinController) {
+            var postedId: Long? = null
+            if (pendingFeedback != null && editingTarget == null) {
+                postedId = bulletinController.show(
+                    message = pendingFeedback.sourceLabel,
+                    leadingIcon = Icons.Outlined.Tune,
+                    actionLabel = "精细屏蔽",
+                    durationMs = QUICK_HIDE_FEEDBACK_AUTO_DISMISS_MS,
+                    showUndoProgress = true,
+                    onAction = {
+                        onDismissFeedback()
+                        onOpenEditor(pendingFeedback)
+                    },
+                    onDismiss = onDismissFeedback,
+                )
+            }
+            onDispose {
+                postedId?.let { id ->
+                    bulletinController.dismiss(id = id, invokeOnDismiss = false)
+                }
+            }
         }
-    }
+    } else {
+        val bottomInset = LocalBottomBarContentPadding.current
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = bottomInset + 12.dp, start = 16.dp, end = 16.dp),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        AnimatedVisibility(
-            visible = pendingFeedback != null && editingTarget == null,
-            enter = fadeIn() + slideInVertically { it / 2 },
-            exit = fadeOut() + slideOutVertically { it / 2 },
+        LaunchedEffect(pendingFeedback, editingTarget) {
+            if (pendingFeedback != null && editingTarget == null) {
+                delay(QUICK_HIDE_FEEDBACK_AUTO_DISMISS_MS)
+                onDismissFeedback()
+            }
+        }
+
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(bottom = bottomInset + 12.dp, start = 16.dp, end = 16.dp),
+            contentAlignment = Alignment.BottomCenter,
         ) {
-            val target = pendingFeedback ?: return@AnimatedVisibility
-            AppSurface(
-                shape = AppShapes.container(ContainerLevel.Card),
-                color = AppSurfaceTokens.surfaceContainerHigh(),
-                tonalElevation = 4.dp,
-                shadowElevation = 6.dp,
-                modifier = Modifier.widthIn(max = 460.dp),
+            AnimatedVisibility(
+                visible = pendingFeedback != null && editingTarget == null,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 },
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                val target = pendingFeedback ?: return@AnimatedVisibility
+                AppSurface(
+                    shape = AppShapes.container(ContainerLevel.Card),
+                    color = AppSurfaceTokens.surfaceContainerHigh(),
+                    tonalElevation = 4.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.widthIn(max = 460.dp),
                 ) {
-                    AppIcon(
-                        imageVector = Icons.Outlined.Tune,
-                        contentDescription = null,
-                        tint = AppContentColors.accent(),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    AppText(
-                        text = target.sourceLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = AppContentColors.primaryText(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    AppTextButton(
-                        onClick = {
-                            onDismissFeedback()
-                            onOpenEditor(target)
-                        },
-                    ) {
-                        AppText("精细屏蔽", fontWeight = FontWeight.SemiBold)
-                    }
-                    AppIconButton(
-                        onClick = onDismissFeedback,
-                        modifier = Modifier.size(32.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         AppIcon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "关闭提示",
-                            tint = AppContentColors.secondaryText(),
-                            modifier = Modifier.size(16.dp),
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = null,
+                            tint = AppContentColors.accent(),
+                            modifier = Modifier.size(18.dp),
                         )
+                        AppText(
+                            text = target.sourceLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AppContentColors.primaryText(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppTextButton(
+                            onClick = {
+                                onDismissFeedback()
+                                onOpenEditor(target)
+                            },
+                        ) {
+                            AppText("精细屏蔽", fontWeight = FontWeight.SemiBold)
+                        }
+                        AppIconButton(
+                            onClick = onDismissFeedback,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            AppIcon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "关闭提示",
+                                tint = AppContentColors.secondaryText(),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
             }

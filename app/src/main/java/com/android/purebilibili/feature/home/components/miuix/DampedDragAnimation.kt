@@ -59,6 +59,7 @@ class DampedDragAnimation(
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
     val onDragCancelled: DampedDragAnimation.() -> Unit = onDragStopped,
     private val animateGestureFeedback: Boolean = true,
+    private val dampDragReleaseScale: Boolean = false,
 ) {
 
     private val valueAnimationSpec =
@@ -70,6 +71,7 @@ class DampedDragAnimation(
         LiquidIndicatorMotion.scaleXSpec()
     private val scaleYAnimationSpec =
         LiquidIndicatorMotion.scaleYSpec()
+    private val dragReleaseScaleSpec = spring(1f, scaleXAnimationSpec.stiffness, scaleXAnimationSpec.visibilityThreshold)
 
     private val valueAnimation =
         Animatable(initialValue, visibilityThreshold)
@@ -224,7 +226,7 @@ class DampedDragAnimation(
         // Publish the landing slot before pager-follow can resume.
         if (cancelled) onDragCancelled() else onDragStopped()
         isDragging = false
-        if (animateGestureFeedback) release()
+        if (animateGestureFeedback) release(fromDrag = true)
     }
 
     /** 隐藏或失活时终止手势，不提交选中回调，也不等待离屏弹簧收尾。 */
@@ -254,7 +256,7 @@ class DampedDragAnimation(
         }
     }
 
-    fun release(waitForBloom: Boolean = true) {
+    fun release(waitForBloom: Boolean = true, fromDrag: Boolean = false) {
         releaseJob?.cancel()
         releaseJob = animationScope.launch {
             if (useMiuixIndicatorMotion) {
@@ -267,8 +269,14 @@ class DampedDragAnimation(
                     snapshotFlow { abs(valueAnimation.value - targetValue) }.first { it < threshold }
                 }
                 launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
-                launch { scaleXAnimation.animateTo(initialScale, scaleXAnimationSpec) }
-                launch { scaleYAnimation.animateTo(initialScale, scaleYAnimationSpec) }
+                if (fromDrag && dampDragReleaseScale) {
+                    // 回缩只负责恢复尺寸，越界形变交给落位甩尾。
+                    launch { scaleXAnimation.animateTo(initialScale, dragReleaseScaleSpec, initialVelocity = 0f) }
+                    launch { scaleYAnimation.animateTo(initialScale, dragReleaseScaleSpec, initialVelocity = 0f) }
+                } else {
+                    launch { scaleXAnimation.animateTo(initialScale, scaleXAnimationSpec) }
+                    launch { scaleYAnimation.animateTo(initialScale, scaleYAnimationSpec) }
+                }
                 return@launch
             }
             if (waitForBloom && (pressJob?.isActive == true || pressProgressAnimation.value > 0f)) {

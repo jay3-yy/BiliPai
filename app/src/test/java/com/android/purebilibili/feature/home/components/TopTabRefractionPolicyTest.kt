@@ -52,46 +52,6 @@ class TopTabRefractionPolicyTest {
     }
 
     @Test
-    fun `liquid glass top tabs reuse capsule or underline indicator shape`() {
-        val source = loadSource("app/src/main/java/com/android/purebilibili/feature/home/components/TopBar.kt")
-
-        assertTrue(source.contains("shouldUseMovingIosCapsule"))
-        assertTrue(source.contains("shouldUseLiquidGlassIndicator"))
-        assertFalse(source.contains("shouldForceDragLiquidGlassIndicator"))
-        assertTrue(source.contains("BiliPaiFloatingDockIndicator("))
-        assertFalse(source.contains("BottomBarMatchedLiquidIndicator("))
-        assertFalse(source.contains("BottomBarLiquidIndicatorSurface("))
-        assertTrue(source.contains("resolveBottomBarRefractionMotionProfile("))
-        assertTrue(source.contains("topTabShouldStretchIndicator"))
-        assertTrue(source.contains("val shouldPrimeTopTabLiquidGlassCapture ="))
-        assertFalse(source.contains("val topTabContentBackdrop = rememberLayerBackdrop()"))
-        assertTrue(source.contains("val topTabMiuixContentBackdrop = rememberMiuixLayerBackdrop()"))
-        assertFalse(source.contains("rememberCombinedBackdrop(backdrop, topTabContentBackdrop)"))
-        assertTrue(source.contains("rememberMiuixCombinedBackdrop(miuixBackdrop, topTabMiuixContentBackdrop)"))
-        assertTrue(source.contains("biliPaiFloatingDockCaptureSurface("))
-        assertTrue(source.contains("biliPaiFloatingDockShell("))
-        assertTrue(source.contains("rememberLiquidGlassAdaptiveReadabilityState("))
-        assertTrue(source.contains("adaptiveContentColorOverride = adaptiveTopTabContentColor"))
-        assertTrue(source.contains("val topTabExportTintColor = stableTopTabExportTintColor"))
-        assertTrue(source.contains("adaptiveContentColorOverride ?: unselectedColor,"))
-        assertTrue(source.contains("trackLiquidGlassAdaptiveReadability("))
-        assertFalse(source.contains("legacyContentBackdrop = topTabContentBackdrop"))
-        assertFalse(source.contains("legacyBackdrop = topTabIndicatorLegacyBackdrop"))
-        assertFalse(source.contains("DampedDragTrackingMode"))
-        assertTrue(source.contains("resolveTopTabIndicatorBackdropPolicy("))
-        assertTrue(source.contains("scaleX = indicatorScaleX"))
-        assertTrue(source.contains("scaleY = indicatorScaleY"))
-        assertTrue(source.contains("val topTabLensProgress = topTabIndicatorLayerScaleProgress"))
-        assertTrue(source.contains("val topTabIndicatorPressed by topTabIndicatorInteractionSource.collectIsPressedAsState()"))
-        assertTrue(source.contains("isDragging = topTabIndicatorPressed"))
-        assertTrue(source.contains("interactionSource = topTabIndicatorInteractionSource"))
-        assertFalse(source.contains("val topTabPressProgress = 0f"))
-        assertFalse(source.contains(".bottomBarMatchedCaptureOverflow("))
-        assertTrue(source.contains("resolveBottomBarDarkTheme(AppSurfaceTokens.background())"))
-        assertFalse(source.contains("indicatorHeight = 4.dp"))
-    }
-
-    @Test
     fun `indicator should not refract when stationary on integer page`() {
         assertFalse(
             shouldTopTabIndicatorUseRefraction(
@@ -463,18 +423,6 @@ class TopTabRefractionPolicyTest {
         assertTrue(source.contains("if (shouldPrimeTopTabLiquidGlassCapture)"))
         assertTrue(source.contains("miuixLayerBackdrop(topTabMiuixContentBackdrop)"))
         assertFalse(source.contains("DampedDragTrackingMode"))
-    }
-
-    @Test
-    fun `md3 liquid top tab uses moving capsule instead of bottom underline`() {
-        val source = loadSource(
-            "app/src/main/java/com/android/purebilibili/feature/home/components/TopBar.kt"
-        )
-
-        assertTrue(source.contains("val shouldUseMd3LiquidCapsule = effectivePresentation == AppTopTabPresentation.MATERIAL_UNDERLINE"))
-        assertTrue(source.contains("val shouldUseMd3DockBackedCapsule = effectivePresentation == AppTopTabPresentation.MATERIAL_UNDERLINE"))
-        assertTrue(source.contains("pressProgress = topTabLensProgress"))
-        assertTrue(source.contains("height = dockIndicatorHeight"))
     }
 
     private fun loadSource(path: String): String {

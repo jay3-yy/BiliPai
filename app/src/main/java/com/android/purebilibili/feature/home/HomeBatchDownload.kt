@@ -80,13 +80,16 @@ internal fun HomeBatchDownloadHost(
 ) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
     var report by remember { mutableStateOf<FeedBatchDownloadReport?>(null) }
     val request = selection.request
     LocalNavigationBackHandler(enabled = pageActive && selection.active && request == null) {
         selection.clearSelection()
     }
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        AppSnackbarHost(hostState = snackbar, modifier = Modifier.fillMaxWidth())
+        if (bulletinController == null) {
+            AppSnackbarHost(hostState = snackbar, modifier = Modifier.fillMaxWidth())
+        }
         if (pageActive && selection.active) {
             AppFloatingToolbar {
                 AppText("已选 ${selection.count} 个", modifier = Modifier.padding(horizontal = 12.dp))
@@ -102,6 +105,13 @@ internal fun HomeBatchDownloadHost(
             selection.clearSelection()
             if (completed.failures.isNotEmpty()) {
                 report = completed
+            } else if (bulletinController != null) {
+                bulletinController.show(
+                    message = summarizeBatchDownloadQueueResult(completed.result),
+                    tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
+                    actionLabel = "查看下载",
+                    onAction = onOpenDownloads,
+                )
             } else {
                 scope.launch {
                     if (snackbar.showSnackbar(

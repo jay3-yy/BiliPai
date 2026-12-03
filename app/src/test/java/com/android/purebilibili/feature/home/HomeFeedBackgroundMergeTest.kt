@@ -49,6 +49,20 @@ class HomeFeedBackgroundMergeTest {
     }
 
     @Test
+    fun foregroundRefreshPrependsNewCardsWithoutReplacingLoadedPages() = runTest {
+        val result = prepareHomeFeedMerge(
+            currentVideos = videos("first-page", "second-page"),
+            responseVideos = videos("new", "first-page", "new", "dismissed"),
+            isLoadMore = false,
+            isIncrementalRefresh = false,
+            keySelector = VideoItem::bvid,
+            requestVideos = videos("first-page", "second-page", "dismissed"),
+            preserveLoadedPages = true,
+        )
+        assertEquals(listOf("new", "first-page", "second-page"), result.videos.map { it.bvid })
+    }
+
+    @Test
     fun incrementalRefreshAppliesTagRulesToRetainedCardsAndCountsOnlyNewCards() = runTest {
         val tagFilter = VideoTagFilter(loadTags = { id ->
             if (id == "blocked") listOf("剧透") else listOf("日常")

@@ -32,6 +32,7 @@ internal object ContentDisplaySetting {
     const val PLAYER_CONTROLS_TIMEOUT = "playback.controls_timeout"
     const val DYNAMIC_VISIBILITY_CHECK = "home.dynamic_visibility_check"
     const val KEEP_RECOMMEND = "home.recommend_keep_old_content"
+    const val HOME_BACKGROUND_AUTO_REFRESH = "home.background_auto_refresh_minutes"
 
     fun title(id: String): String = when (id) {
         LIST_QUALITY -> "列表图片质量"
@@ -39,6 +40,7 @@ internal object ContentDisplaySetting {
         DARK_DIM -> "深色模式图片减亮"
         SCROLL_FEEDBACK -> "滑动回弹手感"
         KEEP_RECOMMEND -> "刷新保留旧推荐"
+        HOME_BACKGROUND_AUTO_REFRESH -> "后台返回自动刷新"
         REMEMBER_PLAYER_ADJUSTMENTS -> "播放器内调整保存方式"
         ROTATION_SENSITIVITY -> "旋转灵敏度"
         PLAYER_CONTROLS_TIMEOUT -> "播放控件显示时长"
@@ -54,6 +56,13 @@ internal object ContentDisplaySetting {
         else -> "最高 · 100%"
     }
     fun dimLabel(value: Int) = if (value == 0) "关闭" else "减亮 $value%"
+    fun backgroundAutoRefreshLabel(minutes: Int): String = when (
+        ContentDisplayPreferences.normalizeHomeBackgroundAutoRefreshMinutes(minutes)
+    ) {
+        0 -> "关闭"
+        60 -> "1 小时"
+        else -> "$minutes 分钟"
+    }
 }
 
 @Composable
@@ -115,6 +124,30 @@ internal fun RecommendRetentionPreference(modifier: Modifier = Modifier) {
             icon = rememberSettingsSemanticIcon(SettingsIconRole.RECOMMEND_RETENTION),
             checked = keep,
             onCheckedChange = { scope.savePreference(context) { ContentDisplayPreferences.setKeepRecommend(context, it) } },
+        )
+    }
+}
+
+@Composable
+internal fun HomeBackgroundAutoRefreshPreference(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val minutes by remember(context) { ContentDisplayPreferences.homeBackgroundAutoRefreshMinutes(context) }
+        .collectAsStateWithLifecycle(initialValue = ContentDisplayPreferences.DEFAULT_HOME_BACKGROUND_AUTO_REFRESH_MINUTES)
+    SettingsItemAnchor(ContentDisplaySetting.HOME_BACKGROUND_AUTO_REFRESH, modifier) {
+        SettingsSingleChoicePreference(
+            title = ContentDisplaySetting.title(ContentDisplaySetting.HOME_BACKGROUND_AUTO_REFRESH),
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_BACKGROUND_AUTO_REFRESH),
+            subtitle = "应用在后台超过设定时长后，回到首页推荐等支持刷新的内容流时自动刷新。从视频详情页返回时保留浏览位置。",
+            selectedValue = minutes,
+            options = listOf(0, 15, 30, 60).map {
+                AppSegmentOption(it, ContentDisplaySetting.backgroundAutoRefreshLabel(it))
+            },
+            onSelectionChange = { selected ->
+                scope.savePreference(context) {
+                    ContentDisplayPreferences.setHomeBackgroundAutoRefreshMinutes(context, selected)
+                }
+            },
         )
     }
 }

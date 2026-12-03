@@ -1733,7 +1733,7 @@ internal fun resolveBottomBarIndicatorLayerTransform(
 @Composable
 internal fun rememberBottomBarIndicatorDragScaleProgress(
     isDragging: Boolean
-): Float {
+): androidx.compose.runtime.State<Float> {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(isDragging) {
         progress.animateTo(
@@ -1745,7 +1745,7 @@ internal fun rememberBottomBarIndicatorDragScaleProgress(
             )
         )
     }
-    return progress.value
+    return progress.asState()
 }
 
 /**
@@ -1760,7 +1760,7 @@ internal fun rememberBottomBarIndicatorDragScaleProgress(
 internal fun rememberBottomBarIndicatorLayerScaleTransform(
     active: Boolean,
     target: Float = BOTTOM_BAR_INDICATOR_DRAG_SCALE_TARGET
-): BottomBarIndicatorLayerTransform {
+): androidx.compose.runtime.State<BottomBarIndicatorLayerTransform> {
     val scaleX = remember { Animatable(1f) }
     val scaleY = remember { Animatable(1f) }
     LaunchedEffect(active, target) {
@@ -1768,7 +1768,9 @@ internal fun rememberBottomBarIndicatorLayerScaleTransform(
         launch { scaleX.animateTo(resolvedTarget, com.android.purebilibili.core.ui.animation.LiquidIndicatorMotion.scaleXSpec()) }
         launch { scaleY.animateTo(resolvedTarget, com.android.purebilibili.core.ui.animation.LiquidIndicatorMotion.scaleYSpec()) }
     }
-    return BottomBarIndicatorLayerTransform(scaleX = scaleX.value, scaleY = scaleY.value)
+    return remember(scaleX, scaleY) {
+        derivedStateOf { BottomBarIndicatorLayerTransform(scaleX = scaleX.value, scaleY = scaleY.value) }
+    }
 }
 
 internal fun resolveBottomBarVisualIndicatorPosition(
@@ -5156,8 +5158,7 @@ internal fun BoxScope.BiliPaiMiuixBottomBarIndicatorLayer(
                     floatingDockIndicatorOptics(
                         backdrop = indicatorBackdrop,
                         shape = shellShape,
-                        width = indicatorWidth,
-                        height = indicatorHeight,
+                        thickness = if (swapMotionAxes) indicatorWidth else indicatorHeight,
                         shellExtent = if (swapMotionAxes) {
                             (opticalShellExtentDp ?: (indicatorWidth.value * 64f / 56f)).dp
                         } else (indicatorHeight.value * 64f / 56f).dp,

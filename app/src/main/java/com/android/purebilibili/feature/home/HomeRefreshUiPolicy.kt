@@ -42,8 +42,10 @@ internal fun resolvePagedFeedPageIndexAfterFetch(
     advanceOnManualRefresh: Boolean,
     pageToFetch: Int,
     incomingCount: Int,
-    previousPageIndex: Int
+    previousPageIndex: Int,
+    preserveLoadedPages: Boolean = false,
 ): Int = when {
+    preserveLoadedPages -> previousPageIndex
     isLoadMore -> if (incomingCount > 0) previousPageIndex + 1 else previousPageIndex
     isManualRefresh && advanceOnManualRefresh -> {
         if (incomingCount > 0) pageToFetch else 0
@@ -109,3 +111,42 @@ internal fun resolveOldContentDividerContainerColor(colorScheme: ColorScheme): C
     colorScheme.primaryContainer.copy(alpha = OLD_CONTENT_DIVIDER_CONTAINER_ALPHA)
 
 internal const val OLD_CONTENT_DIVIDER_CONTAINER_ALPHA = 0.72f
+
+internal const val HOME_BACKGROUND_AUTO_REFRESH_TIMEOUT_MS = 30 * 60 * 1_000L
+internal const val HOME_FOREGROUND_AUTO_REFRESH_WINDOW_MS = 5_000L
+
+internal fun resolveForegroundAutoRefreshCategory(entry: HomeTopTabEntry): HomeCategory? =
+    (entry as? HomeTopTabEntry.Category)
+        ?.takeIf { resolveHomeTopTabScrollTarget(it) == HomeTopTabScrollTarget.FEED }
+        ?.category
+
+internal fun shouldMarkPendingForegroundAutoRefresh(
+    homeFeedActivated: Boolean,
+    homeRouteActive: Boolean,
+    enteredBackgroundAtElapsedMs: Long?,
+    nowElapsedMs: Long,
+    timeoutMs: Long? = HOME_BACKGROUND_AUTO_REFRESH_TIMEOUT_MS,
+): Boolean {
+    if (!homeFeedActivated || !homeRouteActive || enteredBackgroundAtElapsedMs == null || timeoutMs == null) return false
+    return (nowElapsedMs - enteredBackgroundAtElapsedMs) >= timeoutMs
+}
+
+internal fun shouldConsumePendingForegroundAutoRefresh(
+    pendingDeadlineElapsedMs: Long?,
+    nowElapsedMs: Long,
+    homeFeedActivated: Boolean,
+    isTopLevelActive: Boolean,
+    pageOnScreen: Boolean,
+    homeFeedWorkAllowed: Boolean,
+    isReturningFromVideoDetail: Boolean,
+    videoCardReturnGestureInProgress: Boolean,
+    category: HomeCategory,
+    isLoading: Boolean,
+    isRefreshing: Boolean,
+): Boolean {
+    if (pendingDeadlineElapsedMs == null || nowElapsedMs > pendingDeadlineElapsedMs) return false
+    if (!homeFeedActivated || !isTopLevelActive || !pageOnScreen || !homeFeedWorkAllowed) return false
+    if (isReturningFromVideoDetail || videoCardReturnGestureInProgress) return false
+    if (resolveForegroundAutoRefreshCategory(HomeTopTabEntry.Category(category)) == null) return false
+    return !isLoading && !isRefreshing
+}

@@ -30,6 +30,9 @@ internal fun homeCardBackgroundModeLabel(mode: HomeCardBackgroundMode): Int = wh
     HomeCardBackgroundMode.FIXED_BLUR -> R.string.appearance_card_background_fixed
 }
 
+internal const val HAPTIC_TEXTURE_SETTING_ID = "animation.haptic_texture"
+internal const val HAPTIC_TEXTURE_TITLE = "触感质感"
+
 internal val additionalSettingsDirectory = listOf(
     PlaybackSettingItem(
         settingId = PROCESS_MEMORY_SETTING_ID,
@@ -55,6 +58,18 @@ internal val additionalSettingsDirectory = listOf(
     PlaybackSettingItem(ContentDisplaySetting.DARK_DIM, ContentDisplaySetting.title(ContentDisplaySetting.DARK_DIM), SettingsRootCategory.APPEARANCE_THEME, "content_image_display", { context -> com.android.purebilibili.core.store.ContentDisplayPreferences.images(context).map { ContentDisplaySetting.dimLabel(it.darkDimPercent) } }, aliases = listOf("图片变暗", "深色图片", "夜间图片", "图片亮度"), target = SettingsSearchTarget.APPEARANCE),
     PlaybackSettingItem(ContentDisplaySetting.SCROLL_FEEDBACK, ContentDisplaySetting.title(ContentDisplaySetting.SCROLL_FEEDBACK), SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.ContentDisplayPreferences.spring(context).map { it.label } }, aliases = listOf("回弹", "弹簧", "滑动手感", "稳重", "灵动"), target = SettingsSearchTarget.ANIMATION),
     PlaybackSettingItem(ContentDisplaySetting.KEEP_RECOMMEND, ContentDisplaySetting.title(ContentDisplaySetting.KEEP_RECOMMEND), SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.ContentDisplayPreferences.keepRecommend(context).map { if (it) "开启" else "关闭" } }, aliases = listOf("推荐保留", "推荐增量刷新", "刷新保留内容"), target = SettingsSearchTarget.HOME_FEED),
+    PlaybackSettingItem(
+        ContentDisplaySetting.HOME_BACKGROUND_AUTO_REFRESH,
+        ContentDisplaySetting.title(ContentDisplaySetting.HOME_BACKGROUND_AUTO_REFRESH),
+        SettingsRootCategory.HOME_RECOMMENDATION,
+        "home_list",
+        { context ->
+            com.android.purebilibili.core.store.ContentDisplayPreferences.homeBackgroundAutoRefreshMinutes(context)
+                .map(ContentDisplaySetting::backgroundAutoRefreshLabel)
+        },
+        aliases = listOf("后台自动刷新", "切回前台刷新", "久置刷新", "自动刷新", "超时刷新"),
+        target = SettingsSearchTarget.HOME_FEED,
+    ),
 
     PlaybackSettingItem(PROGRESSIVE_BLUR_RENDERER_SETTING_ID, "渐进模糊方案", SettingsRootCategory.ANIMATION_HAPTICS, "animation_glass", { context -> com.android.purebilibili.core.store.home.LiquidGlassSettingsStore.observeProgressiveBlurRenderer(context).map { if (it == com.android.purebilibili.core.store.home.ProgressiveBlurRenderer.ANDROID) "Android 官方" else "Miuix" } }, aliases = listOf("官方渐进模糊", "Android 37.2", "Miuix", "背景模糊"), target = SettingsSearchTarget.ANIMATION),
     PlaybackSettingItem(com.android.purebilibili.core.store.ContentDisplaySettings.SHOW_MEMBER_SHOP, com.android.purebilibili.core.store.ContentDisplaySettings.title(com.android.purebilibili.core.store.ContentDisplaySettings.SHOW_MEMBER_SHOP), SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.ContentDisplaySettings.observe(context, com.android.purebilibili.core.store.ContentDisplaySettings.SHOW_MEMBER_SHOP).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED, openCategory = true),
@@ -146,6 +161,17 @@ internal val additionalSettingsDirectory = listOf(
         }
     }, target = SettingsSearchTarget.ANIMATION, aliases = listOf("单侧翻页", "对称双折", "智能单侧", "折叠屏模式")),
     PlaybackSettingItem("animation.haptic_feedback_enabled", "触感反馈", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", null, target = SettingsSearchTarget.ANIMATION, readState = { state -> if (state.hapticFeedbackEnabled) "开启" else "关闭" }),
+    PlaybackSettingItem(
+        settingId = HAPTIC_TEXTURE_SETTING_ID,
+        title = HAPTIC_TEXTURE_TITLE,
+        page = SettingsRootCategory.ANIMATION_HAPTICS,
+        sectionKey = "animation_page",
+        observeValue = { context ->
+            SettingsManager.getHapticTexture(context).map { it.label }
+        },
+        aliases = listOf("清脆紧致", "柔和平衡", "震动质感", "震动强度", "马达手感", "触感力度"),
+        target = SettingsSearchTarget.ANIMATION,
+    ),
     PlaybackSettingItem("animation.global_text_tap_copy_enabled", "点按文字复制", SettingsRootCategory.APPEARANCE_THEME, "appearance_text_size", { context -> com.android.purebilibili.core.store.SettingsManager.getGlobalTextTapCopyEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.APPEARANCE, aliases = listOf("文字复制", "点按正文复制")),
     PlaybackSettingItem("animation.card_animation_enabled", "首页卡片淡入", SettingsRootCategory.ANIMATION_HAPTICS, "animation_card", null, target = SettingsSearchTarget.ANIMATION, readState = { state -> if (state.cardAnimationEnabled) "开启" else "关闭" }),
     PlaybackSettingItem("animation.card_transition_enabled", "一镜到底动画", SettingsRootCategory.ANIMATION_HAPTICS, "animation_card", null, aliases = listOf("卡片展开动画", "卡片过渡", "系统一镜到底", "金标"), target = SettingsSearchTarget.ANIMATION, readState = { state -> if (state.cardTransitionEnabled) "开启" else "关闭" }),

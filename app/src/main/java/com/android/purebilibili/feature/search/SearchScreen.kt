@@ -1351,16 +1351,26 @@ fun SearchScreen(
     }
 
     val searchSnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
-    LaunchedEffect(viewModel) {
+    val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
+    LaunchedEffect(viewModel, bulletinController) {
         viewModel.watchLaterAddedEvents.collect {
-            searchSnackbarHostState.currentSnackbarData?.dismiss()
-            val result = searchSnackbarHostState.showSnackbar(
-                message = "已添加到稍后再看",
-                actionLabel = "去查看".takeIf { onWatchLaterClick != null },
-                duration = androidx.compose.material3.SnackbarDuration.Short,
-            )
-            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                onWatchLaterClick?.invoke()
+            if (bulletinController != null) {
+                bulletinController.show(
+                    message = "已添加到稍后再看",
+                    tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
+                    actionLabel = "去查看".takeIf { onWatchLaterClick != null },
+                    onAction = onWatchLaterClick,
+                )
+            } else {
+                searchSnackbarHostState.currentSnackbarData?.dismiss()
+                val result = searchSnackbarHostState.showSnackbar(
+                    message = "已添加到稍后再看",
+                    actionLabel = "去查看".takeIf { onWatchLaterClick != null },
+                    duration = androidx.compose.material3.SnackbarDuration.Short,
+                )
+                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    onWatchLaterClick?.invoke()
+                }
             }
         }
     }
@@ -1369,10 +1379,12 @@ fun SearchScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = Color.Transparent,
         snackbarHost = {
-            com.android.purebilibili.core.ui.components.AppSnackbarHost(
-                hostState = searchSnackbarHostState,
-                modifier = Modifier.padding(bottom = resultBottomPadding),
-            )
+            if (bulletinController == null) {
+                com.android.purebilibili.core.ui.components.AppSnackbarHost(
+                    hostState = searchSnackbarHostState,
+                    modifier = Modifier.padding(bottom = resultBottomPadding),
+                )
+            }
         },
         //  移除 bottomBar，搜索栏现在位于顶部 Box 中
     ) { padding ->

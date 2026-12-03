@@ -488,6 +488,7 @@ fun AppNavigation(
         onResult(PrivacyAuthenticationResult.Failure("请先设置系统锁屏后再解锁隐私内容"))
     },
     mainHazeState: dev.chrisbanes.haze.HazeState? = null, //  全局 Haze 状态
+    bulletinController: com.android.purebilibili.core.ui.components.AppBulletinController? = null,
     onBrandFeedbackBottomInsetChanged: (androidx.compose.ui.unit.Dp) -> Unit = {},
     entryDialogsBlocked: Boolean = false,
     initialVideoRoute: String? = null,
@@ -1199,6 +1200,21 @@ fun AppNavigation(
         // 窗口收窄时只调整面板测量和可见性，保留详情的播放会话及用户提交的分栏比例。
         val companionVideoFillsWindow = companionSessionVisible && companionVisibleMode == CompanionPaneMode.Video
         val feedPaneVisible = !companionVideoFillsWindow
+        val homeRefreshPaneVisible by rememberUpdatedState(feedPaneVisible)
+        DisposableEffect(homeViewModel, navigation3BackStack, mainBottomPagerState, visibleBottomBarItems) {
+            homeViewModel.isHomeForegroundRefreshRoute = {
+                shouldAllowHomeForegroundRefreshForRoute(
+                    topKey = navigation3BackStack.lastOrNull(),
+                    selectedItem = resolveBottomPagerItemForPage(
+                        page = mainBottomPagerState.selectedPage,
+                        visibleItems = visibleBottomBarItems,
+                    ),
+                    feedPaneVisible = homeRefreshPaneVisible,
+                    officialVideoChildActive = officialVideoChildActive,
+                )
+            }
+            onDispose { homeViewModel.isHomeForegroundRefreshRoute = null }
+        }
         // 组合只读取松手后的宽度；拖动中的连续值由下方测量修饰符读取。
         val companionPaneWidth = if (companionVideoDetailKey != null) {
             if (companionVideoFillsWindow) companionContentWidth else
@@ -3204,6 +3220,7 @@ fun AppNavigation(
                 !com.android.purebilibili.feature.web.shouldOpenWebUrlExternally(it.url)
         }
         val floatingBackdropDemand = remember { com.android.purebilibili.core.ui.blur.FloatingChromeBackdropDemand() }
+        val appBulletinController = bulletinController ?: com.android.purebilibili.core.ui.components.rememberAppBulletinController()
         val shouldCaptureBottomBarBackdrop = navigationBackdropCaptureEnabled &&
             (navigationGlassEnabled || isBottomBarBlurEnabled)
         // 各材质仅为实际挂载或正在进出的控件录制；保留源身份，恢复时重新挂回录制。
@@ -3271,6 +3288,8 @@ fun AppNavigation(
                 bottomBarBackdrop,
             com.android.purebilibili.core.ui.blur.LocalFloatingChromeBackdropDemand provides
                 floatingBackdropDemand,
+            com.android.purebilibili.core.ui.components.LocalAppBulletinController provides
+                appBulletinController,
             com.android.purebilibili.feature.aicu.LocalAicuNavigation provides { uid: Long? ->
                 pushNavigation3Key(BiliPaiNavKey.AicuQuery(uid = uid ?: 0L))
             },
@@ -6995,6 +7014,7 @@ fun AppNavigation(
                     driveBottomBarByProgress = driveBottomBarByProgress,
                     isReturningSameAudioVideo = isReturningSameAudioVideo,
                     navigationContentWidthPx = navigationContentWidthPx,
+                    isSidebarAtEnd = isRightSidebar,
                     isTabletLayout = isTabletLayout,
                     nowPlayingGlassEnabled = effectiveHomeSettings.nowPlayingGlassEnabled,
                     bottomBarBackdrop = bottomBarBackdrop,
@@ -7025,6 +7045,28 @@ fun AppNavigation(
             MainHostTabBackHandler(
                 enabled = shouldInterceptTabBack,
                 onReturnToRootTab = performSystemBackAction,
+            )
+
+            val bulletinBottomInset = if (
+                !bottomBarCanMount &&
+                audioNowPlayingItem != null &&
+                audioNowPlayingCover != null &&
+                showAudioNowPlayingIndependent
+            ) {
+                bottomBarContentPadding + 64.dp
+            } else {
+                bottomBarContentPadding
+            }
+            com.android.purebilibili.core.ui.components.AppFloatingBulletinHost(
+                controller = appBulletinController,
+                bottomInset = bulletinBottomInset,
+                backdrop = bottomBarBackdrop,
+                allowRealtimeBlur = !com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced(),
+                onAcquireBackdrop = { floatingBackdropDemand.acquire(it) },
+                onReleaseBackdrop = { floatingBackdropDemand.release(it) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(90f),
             )
 
             // 主宿主只有一个返回栈条目时，返回键优先关闭右侧面板。

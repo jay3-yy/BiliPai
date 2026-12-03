@@ -294,7 +294,9 @@ fun ChatScreen(
     }
 
     val chatWallpaperBackdropSource = if (chatThemeConfig.liquidGlassEnabled) {
-        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource()
+        com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+            rasterizeContent = !lowBlurBudget,
+        )
     } else {
         null
     }
@@ -309,8 +311,25 @@ fun ChatScreen(
         null
     }
     val miniPlayerBottomAvoidance = resolveChatMiniPlayerBottomAvoidance()
-    val emotePanelHeight = (LocalConfiguration.current.screenHeightDp * 0.36f).dp.coerceIn(140.dp, 260.dp)
-    val emoteBottomAvoidance = if (showEmotes) emotePanelHeight else 0.dp
+    val configuration = LocalConfiguration.current
+    val imeHandoff = com.android.purebilibili.core.ui.components.rememberImePanelHandoffState(
+        active = !showSettings,
+        showPanel = showEmotes,
+        orientationKey = configuration.orientation,
+        sessionKey = "${talkerId}_$sessionType",
+    )
+    val fallbackEmoteHeightDp = (configuration.screenHeightDp * 0.36f).toInt().coerceIn(140, 260)
+    val maxEmoteHeightDp = (configuration.screenHeightDp * 0.48f).toInt().coerceAtLeast(180)
+    val resolvedEmoteHeightDp = imeHandoff.resolvePanelHeightDp(
+        fallbackHeightDp = fallbackEmoteHeightDp,
+        availableHeightDp = maxEmoteHeightDp,
+    )
+    val bottomSlotHeightDp = imeHandoff.resolveSlotHeightDp(
+        showPanel = showEmotes,
+        panelHeightDp = resolvedEmoteHeightDp,
+    )
+    val emotePanelHeight = resolvedEmoteHeightDp.dp
+    val bottomSlotHeight = bottomSlotHeightDp.dp
 
     ChatWallpaperHost(
         wallpaperBackdropSource = chatWallpaperBackdropSource,
@@ -409,9 +428,6 @@ fun ChatScreen(
                         bottom = paddingValues.calculateBottomPadding(),
                     )
                     .consumeWindowInsets(paddingValues)
-                    // 消息列表和输入栏共同避让键盘，避免仅抬高输入栏后遮住消息；
-                    // 玻璃与原生样式共用此布局，已消费的导航栏高度不重复计入。
-                    .imePadding()
             ) {
                 Box(
                     modifier = Modifier
@@ -463,7 +479,7 @@ fun ChatScreen(
                                     top = paddingValues.calculateTopPadding() + 8.dp,
                                     end = 16.dp,
                                     bottom = CHAT_MESSAGE_LIST_BOTTOM_PADDING +
-                                        miniPlayerBottomAvoidance + emoteBottomAvoidance,
+                                        miniPlayerBottomAvoidance + bottomSlotHeight,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(
                                     8.dp,
@@ -539,7 +555,7 @@ fun ChatScreen(
                             },
                             modifier = Modifier.align(Alignment.BottomEnd).padding(
                                 end = 16.dp,
-                                bottom = CHAT_MESSAGE_LIST_BOTTOM_PADDING + miniPlayerBottomAvoidance + emoteBottomAvoidance,
+                                bottom = CHAT_MESSAGE_LIST_BOTTOM_PADDING + miniPlayerBottomAvoidance + bottomSlotHeight,
                             ),
                         ) {
                             AppText("回到最新消息")
@@ -556,7 +572,12 @@ fun ChatScreen(
                         AppSnackbar(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(16.dp),
+                                .padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 16.dp,
+                                    bottom = 16.dp + miniPlayerBottomAvoidance + bottomSlotHeight,
+                                ),
                             action = {
                                 AppTextButton(onClick = { viewModel.consumeChatFeedback(event.id) }) {
                                     AppText("知道了")
@@ -576,13 +597,28 @@ fun ChatScreen(
                     onTextChange = { inputValue = it },
                     showEmotes = showEmotes,
                     emotePanelHeight = emotePanelHeight,
-                    onInputFocus = { showEmotes = false },
+                    bottomSlotHeight = bottomSlotHeight,
+                    imeAnimating = imeHandoff.isImeAnimating,
+                    onInputFocus = {
+                        if (showEmotes) {
+                            imeHandoff.beginHandoffToKeyboard(resolvedEmoteHeightDp)
+                            showEmotes = false
+                        }
+                    },
                     emotePackages = uiState.emotePackages,
                     isEmoteLoading = uiState.isEmoteLoading,
                     emoteError = uiState.emoteError,
                     onToggleEmotes = {
-                        showEmotes = !showEmotes
-                        if (showEmotes) { keyboard?.hide(); focusManager.clearFocus(); viewModel.loadEmotes() }
+                        if (!showEmotes) {
+                            imeHandoff.clearHandoff()
+                            keyboard?.hide()
+                            focusManager.clearFocus()
+                            showEmotes = true
+                            viewModel.loadEmotes()
+                        } else {
+                            imeHandoff.beginHandoffToKeyboard(resolvedEmoteHeightDp)
+                            showEmotes = false
+                        }
                     },
                     onRetryEmotes = viewModel::loadEmotes,
                     onChooseEmote = { emote -> inputValue = insertChatEmote(inputValue, emote) },
@@ -782,6 +818,8 @@ fun ChatInputBar(
     modifier: Modifier = Modifier,
     showEmotes: Boolean = false,
     emotePanelHeight: Dp = 260.dp,
+    bottomSlotHeight: Dp = if (showEmotes) emotePanelHeight else 0.dp,
+    imeAnimating: Boolean = false,
     onInputFocus: () -> Unit = {},
     emotePackages: List<com.android.purebilibili.data.model.response.EmotePackage> = emptyList(),
     isEmoteLoading: Boolean = false,
@@ -800,6 +838,8 @@ fun ChatInputBar(
     // All materials use compact input geometry; multiline messages can grow on demand.
     val visibleDockHeight = 40.dp
     val shellLensIntensity = resolveFloatingDockGeometryScale(visibleDockHeight.value)
+    // IME 升降或交接期间暂压低边缘折射，避免 ColorOS 等系统窗口插入动效引起边缘重采样抖动。
+    val effectiveLensIntensity = if (imeAnimating) 0f else shellLensIntensity
     val panelColor = com.android.purebilibili.core.ui.globalWallpaperAwareChromeColor(
         AppSurfaceTokens.surface()
     )
@@ -815,8 +855,9 @@ fun ChatInputBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppIconButton(onClick = {
+            val wasShowingEmotes = showEmotes
             onToggleEmotes()
-            if (showEmotes) { inputFocus.requestFocus(); keyboard?.show() }
+            if (wasShowingEmotes) { inputFocus.requestFocus(); keyboard?.show() }
         }, enabled = !isBusy) {
             AppIcon(if (showEmotes) Icons.Outlined.Keyboard else Icons.Outlined.EmojiEmotions, if (showEmotes) "键盘" else "表情")
         }
@@ -828,7 +869,8 @@ fun ChatInputBar(
             backdrop = backdrop,
             reuseEnabled = liquidGlassEnabled,
             drawShellLens = true,
-            shellLensIntensity = shellLensIntensity,
+            shellLensIntensity = effectiveLensIntensity,
+            captureShellForContent = false,
         ) { liquidChromeActive ->
             val fieldColor = if (liquidChromeActive) Color.Transparent else panelColor
             val fieldTextColor = AppContentColors.primaryText()
@@ -938,7 +980,25 @@ fun ChatInputBar(
             }
         }
     }
-    if (showEmotes) ChatEmotePanel(panelHeight = emotePanelHeight, packages = emotePackages, loading = isEmoteLoading, error = emoteError, onRetry = onRetryEmotes, onChoose = onChooseEmote, modifier = Modifier.fillMaxWidth())
+    if (bottomSlotHeight > 0.dp) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(bottomSlotHeight),
+        ) {
+            if (showEmotes) {
+                ChatEmotePanel(
+                    panelHeight = emotePanelHeight,
+                    packages = emotePackages,
+                    loading = isEmoteLoading,
+                    error = emoteError,
+                    onRetry = onRetryEmotes,
+                    onChoose = onChooseEmote,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
     }
 }
 

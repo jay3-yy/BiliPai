@@ -1,6 +1,7 @@
 package com.android.purebilibili.core.ui.components
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -197,25 +198,27 @@ internal fun KeepLazyTabSelectionVisible(
                 itemCount = info.totalItemsCount,
             )
             val followsPager = continuousFollowLatest?.invoke() == true
-            val focus = focusPositionLatest?.invoke() ?: selectedIndexLatest.toFloat()
-            val continuous = followsPager && focus.isFinite()
-            val target = resolveLazyTabRailTarget(focus, selectedIndexLatest, continuous, geometry)
+            val focus = if (followsPager) focusPositionLatest?.invoke() else null
+            val continuous = focus?.isFinite() == true
+            val selected = selectedIndexLatest
+            val target = resolveLazyTabRailTarget(focus ?: selected.toFloat(), selected, continuous, geometry)
                 ?: return@snapshotFlow null
             LazyTabRailRequest(
                 target = target,
-                animated = animate && !continuous,
+                mode = resolveTabSelectionRailScrollMode(continuous, animate),
+                itemStridePx = geometry.itemWidthPx + geometry.itemSpacingPx,
             )
         }.collectLatest { request ->
-            val (target, animated) = request ?: return@collectLatest
-            if (listState.firstVisibleItemIndex == target.index &&
-                listState.firstVisibleItemScrollOffset == target.offsetPx
-            ) {
-                return@collectLatest
-            }
-            if (animated) {
-                listState.animateScrollToItem(target.index, target.offsetPx)
-            } else {
-                listState.scrollToItem(target.index, target.offsetPx)
+            val (target, mode, itemStridePx) = request ?: return@collectLatest
+            val indexDelta = target.index - listState.firstVisibleItemIndex
+            val offsetDelta = target.offsetPx - listState.firstVisibleItemScrollOffset
+            if (indexDelta == 0 && offsetDelta == 0) return@collectLatest
+            when (mode) {
+                // Small deltas can update placement without forcing a new list measure.
+                TabSelectionRailScrollMode.LOCK_STEP ->
+                    listState.scrollBy((indexDelta * itemStridePx + offsetDelta).toFloat())
+                TabSelectionRailScrollMode.ANIMATE -> listState.animateScrollToItem(target.index, target.offsetPx)
+                TabSelectionRailScrollMode.INSTANT -> listState.scrollToItem(target.index, target.offsetPx)
             }
         }
     }
@@ -223,7 +226,8 @@ internal fun KeepLazyTabSelectionVisible(
 
 private data class LazyTabRailRequest(
     val target: LazyTabRailTarget,
-    val animated: Boolean,
+    val mode: TabSelectionRailScrollMode,
+    val itemStridePx: Int,
 )
 
 internal data class LazyTabRailTarget(val index: Int, val offsetPx: Int)

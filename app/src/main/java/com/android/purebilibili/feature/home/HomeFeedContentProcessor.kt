@@ -47,6 +47,7 @@ internal suspend fun prepareHomeFeedMerge(
     isIncrementalRefresh: Boolean,
     keySelector: (VideoItem) -> String,
     requestVideos: List<VideoItem> = currentVideos,
+    preserveLoadedPages: Boolean = false,
     filterRetainedVideos: suspend (List<VideoItem>) -> List<VideoItem> = { it },
 ): PreparedHomeFeedMerge {
     val removedKeys = if (requestVideos === currentVideos) emptySet() else {
@@ -60,7 +61,7 @@ internal suspend fun prepareHomeFeedMerge(
     }
     val retainedVideos = if (isIncrementalRefresh) filterRetainedVideos(currentVideos) else currentVideos
     val incoming = selectHomeFeedIncomingVideos(
-        eligibleResponse, retainedVideos, isLoadMore, isIncrementalRefresh,
+        eligibleResponse, retainedVideos, isLoadMore || preserveLoadedPages, isIncrementalRefresh,
     )
     var addedCount = 0
     val merged = when {
@@ -71,6 +72,10 @@ internal suspend fun prepareHomeFeedMerge(
             val keptOldCount = resolveHomeRefreshKeptOldItemCount(retainedVideos.size)
             if (keptOldCount < retainedVideos.size) prepended.take(addedCount + keptOldCount)
             else prepended
+        }
+        preserveLoadedPages -> {
+            val remainingSlots = (HOME_FEED_MAX_CARDS - currentVideos.size).coerceAtLeast(0)
+            prependDistinctByKey(currentVideos, incoming.take(remainingSlots), keySelector)
         }
         else -> incoming
     }

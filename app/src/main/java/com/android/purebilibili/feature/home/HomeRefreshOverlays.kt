@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.home
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -21,24 +22,34 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
+import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.animation.DissolvableVideoCard
+import com.android.purebilibili.core.ui.blur.LocalAppGlassContainer
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.appActionClickable
+import com.android.purebilibili.feature.home.components.LiquidGlassTuning
+import com.android.purebilibili.feature.home.components.biliPaiFloatingDockShell
+import com.android.purebilibili.feature.home.components.resolveFloatingDockGeometryScale
 import top.yukonga.miuix.kmp.blur.Backdrop
 
 /** 首页仅传递提示状态句柄，显示和消失只更新提示本身。 */
 @Composable
 internal fun HomeRefreshDeltaTip(
     text: State<String?>,
+    visibilityState: MutableTransitionState<Boolean>,
     listTopPadding: Dp,
     isLiquidGlassEnabled: Boolean,
     isHeaderBlurEnabled: Boolean,
     isBottomBarBlurEnabled: Boolean,
+    backdrop: Backdrop?,
+    liquidGlassTuning: LiquidGlassTuning,
 ) {
     val refreshDeltaTipText = text.value
+    var lastTipText by remember { mutableStateOf<String?>(null) }
+    SideEffect { if (refreshDeltaTipText != null) lastTipText = refreshDeltaTipText }
     val overlayMotionSpec = remember { resolveHomeOverlayMotionSpec() }
     val overlayChromeColors = rememberHomeGlassChromeColors(
         glassEnabled = isLiquidGlassEnabled,
@@ -51,7 +62,7 @@ internal fun HomeRefreshDeltaTip(
         )
     }
     AnimatedVisibility(
-        visible = refreshDeltaTipText != null,
+        visibleState = visibilityState,
         enter = fadeIn(animationSpec = tween(overlayMotionSpec.refreshTipEnterFadeDurationMillis)) + slideInVertically(
             animationSpec = tween(overlayMotionSpec.refreshTipSlideDurationMillis),
             initialOffsetY = { -it / 2 }
@@ -69,29 +80,48 @@ internal fun HomeRefreshDeltaTip(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.TopCenter
         ) {
-            AppSurface(
-                shape = AppShapes.container(ContainerLevel.Pill),
-                color = if (refreshTipAppearance.surfaceStyle == HomeRefreshTipSurfaceStyle.PLAIN) {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                } else {
-                    overlayChromeColors.containerColor
-                },
-                border = if (refreshTipAppearance.borderWidthDp > 0f) {
-                    BorderStroke(
-                        refreshTipAppearance.borderWidthDp.dp,
-                        overlayChromeColors.borderColor
-                    )
-                } else {
-                    null
-                },
-                tonalElevation = refreshTipAppearance.tonalElevationDp.dp,
-                shadowElevation = refreshTipAppearance.shadowElevationDp.dp
-            ) {
+            val shape = AppShapes.container(ContainerLevel.Pill)
+            val label: @Composable () -> Unit = {
                 AppText(
-                    text = refreshDeltaTipText.orEmpty(),
+                    text = (refreshDeltaTipText ?: lastTipText).orEmpty(),
                     style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     color = AppContentColors.primaryText(),
                     modifier = Modifier.padding(horizontal = AppSpacingTokens.Medium + AppSpacingTokens.Micro, vertical = AppSpacingTokens.Small)
+                )
+            }
+            if (backdrop != null) {
+                // 确保玻璃外壳使用 feed 录制源，避免继承包含提示的外层容器。
+                CompositionLocalProvider(LocalAppGlassContainer provides null) {
+                    Box(
+                        modifier = Modifier.biliPaiFloatingDockShell(
+                            backdrop = backdrop,
+                            shape = shape,
+                            containerColor = AppSurfaceTokens.cardContainer(),
+                            pressProgress = 0f,
+                            lensIntensity = resolveFloatingDockGeometryScale(40f),
+                            liquidGlassTuning = liquidGlassTuning,
+                        ),
+                    ) { label() }
+                }
+            } else {
+                AppSurface(
+                    shape = shape,
+                    color = if (refreshTipAppearance.surfaceStyle == HomeRefreshTipSurfaceStyle.PLAIN) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        overlayChromeColors.containerColor
+                    },
+                    border = if (refreshTipAppearance.borderWidthDp > 0f) {
+                        BorderStroke(
+                            refreshTipAppearance.borderWidthDp.dp,
+                            overlayChromeColors.borderColor
+                        )
+                    } else {
+                        null
+                    },
+                    tonalElevation = refreshTipAppearance.tonalElevationDp.dp,
+                    shadowElevation = refreshTipAppearance.shadowElevationDp.dp,
+                    content = label,
                 )
             }
         }

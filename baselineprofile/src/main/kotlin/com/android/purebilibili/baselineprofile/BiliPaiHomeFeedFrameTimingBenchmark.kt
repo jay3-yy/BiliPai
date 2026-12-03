@@ -10,6 +10,7 @@ import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 import kotlin.math.abs
 import org.junit.Rule
 import org.junit.Test
@@ -31,23 +32,7 @@ class BiliPaiHomeFeedFrameTimingBenchmark {
     fun homeFeedScroll_compilationFull() = scrollFeed(CompilationMode.Full())
 
     @Test
-    fun homeFeedSlowScroll_compilationPartial() = benchmarkRule.measureRepeated(
-        packageName = TARGET_PACKAGE_NAME,
-        metrics = listOf(FrameTimingMetric()),
-        compilationMode = CompilationMode.Partial(),
-        iterations = FRAME_TIMING_BENCHMARK_ITERATIONS,
-        startupMode = WARM,
-        setupBlock = {
-            pressHome()
-            startActivityAndWait()
-            device.waitForIdle()
-        }
-    ) {
-        repeat(3) {
-            swipeVertical(down = true, steps = 120)
-            swipeVertical(down = false, steps = 120)
-        }
-    }
+    fun homeFeedSlowScroll_compilationPartial() = scrollFeed(CompilationMode.Partial(), steps = 120)
 
     @Test
     fun homeCategoryHorizontalDrag_compilationPartial() = benchmarkCategoryDrag(useNativePager = false)
@@ -80,31 +65,35 @@ class BiliPaiHomeFeedFrameTimingBenchmark {
         }
     }
 
-    private fun scrollFeed(compilationMode: CompilationMode) = benchmarkRule.measureRepeated(
-        packageName = TARGET_PACKAGE_NAME,
-        metrics = listOf(FrameTimingMetric()),
-        compilationMode = compilationMode,
-        iterations = FRAME_TIMING_BENCHMARK_ITERATIONS,
-        startupMode = WARM,
-        setupBlock = {
-            pressHome()
-            startActivityAndWait()
+    private fun scrollFeed(compilationMode: CompilationMode, steps: Int = 24) {
+        lateinit var pagerBounds: Rect
+        lateinit var before: List<FeedCardPosition>
+        benchmarkRule.measureRepeated(
+            packageName = TARGET_PACKAGE_NAME,
+            metrics = listOf(FrameTimingMetric()),
+            compilationMode = compilationMode,
+            iterations = FRAME_TIMING_BENCHMARK_ITERATIONS,
+            startupMode = WARM,
+            setupBlock = {
+                pressHome()
+                startActivityAndWait { it.putExtra("benchmark.homeNativePager", false) }
+                pagerBounds = awaitHomePagerTab(useNativePager = false, category = "RECOMMEND")
+                before = awaitRecommendedFeedCards(pagerBounds)
+            }
+        ) {
+            val start = recommendedFeedSwipeAnchor(pagerBounds, before)
+            val endY = (pagerBounds.top + pagerBounds.height() / 4).coerceAtMost(start.centerY() - 1)
+            check(device.swipe(start.centerX(), start.centerY(), start.centerX(), endY, steps)) {
+                "Could not swipe the recommendation grid"
+            }
             device.waitForIdle()
+            val after = awaitRecommendedFeedCards(pagerBounds)
+            val previousByIndex = before.associateBy { it.index }
+            check(after.maxOf { it.index } > before.maxOf { it.index } || after.any { card ->
+                val previous = previousByIndex[card.index]
+                previous != null && (card.bounds.top < previous.bounds.top || card.bounds.bottom < previous.bounds.bottom)
+            }) { "The recommendation grid did not scroll forward" }
         }
-    ) {
-        // Keep gesture pattern deterministic for better cross-run comparison.
-        repeat(3) {
-            swipeVertical(down = true)
-            swipeVertical(down = false)
-        }
-    }
-
-    private fun MacrobenchmarkScope.swipeVertical(down: Boolean, steps: Int = 24) {
-        val x = device.displayWidth / 2
-        val yFrom = if (down) (device.displayHeight * 3) / 4 else device.displayHeight / 3
-        val yTo = if (down) device.displayHeight / 3 else (device.displayHeight * 3) / 4
-        device.swipe(x, yFrom, x, yTo, steps)
-        device.waitForIdle()
     }
 
     private fun MacrobenchmarkScope.awaitHomePagerTab(useNativePager: Boolean, category: String): Rect {
@@ -115,16 +104,27 @@ class BiliPaiHomeFeedFrameTimingBenchmark {
         return pager.visibleBounds
     }
 
-    private fun MacrobenchmarkScope.recommendedFeedSwipeY(pagerBounds: Rect): Int {
-        val cards = device.wait(Until.findObjects(By.res("home_pager_feed_card")), UI_WAIT_MS).orEmpty()
-        val preferredY = pagerBounds.top + (pagerBounds.height() * 2) / 3
-        val anchor = cards.map { it.visibleBounds }
-            .filter { it.height() > 0 && it.centerY() in pagerBounds.top until pagerBounds.bottom }
-            .minByOrNull { abs(it.centerY() - preferredY) }
-        return requireNotNull(anchor) {
-            "No visible recommendation grid card available as a horizontal swipe anchor"
-        }.centerY()
+    private fun MacrobenchmarkScope.recommendedFeedSwipeY(pagerBounds: Rect): Int =
+        recommendedFeedSwipeAnchor(pagerBounds, awaitRecommendedFeedCards(pagerBounds)).centerY()
+
+    private fun MacrobenchmarkScope.awaitRecommendedFeedCards(pagerBounds: Rect): List<FeedCardPosition> {
+        val cards = device.wait(Until.findObjects(By.res(FEED_CARD_RESOURCE)), UI_WAIT_MS).orEmpty()
+        val visibleCards = cards.mapNotNull { card ->
+            val index = card.resourceName?.substringAfterLast('_')?.toIntOrNull() ?: return@mapNotNull null
+            val bounds = card.visibleBounds
+            if (!bounds.intersect(pagerBounds)) return@mapNotNull null
+            FeedCardPosition(index, bounds)
+        }
+        check(visibleCards.isNotEmpty()) { "No visible recommendation grid cards" }
+        return visibleCards
     }
+
+    private fun recommendedFeedSwipeAnchor(pagerBounds: Rect, cards: List<FeedCardPosition>): Rect {
+        val preferredY = pagerBounds.top + (pagerBounds.height() * 2) / 3
+        return cards.minBy { abs(it.bounds.centerY() - preferredY) }.bounds
+    }
+
+    private data class FeedCardPosition(val index: Int, val bounds: Rect)
 
     private fun MacrobenchmarkScope.swipeHorizontal(bounds: Rect, y: Int, left: Boolean) {
         val start = bounds.left + bounds.width() / 5
@@ -135,5 +135,6 @@ class BiliPaiHomeFeedFrameTimingBenchmark {
 
     private companion object {
         const val UI_WAIT_MS = 8_000L
+        val FEED_CARD_RESOURCE: Pattern = Pattern.compile("home_pager_feed_card_[0-9]+")
     }
 }

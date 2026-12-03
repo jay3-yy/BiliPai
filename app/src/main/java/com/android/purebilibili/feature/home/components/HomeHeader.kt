@@ -2103,7 +2103,7 @@ internal fun HomeHeader(
     } else {
         resolveHomeTopCollapsedHandleHeight()
     }
-    val currentTabHeight by animateDpAsState(
+    val currentTabHeightState = animateDpAsState(
         targetValue = if (hideTopTabs) {
             AppSpacingTokens.None
         } else if (topTabsVisible && returnTabRevealFraction != null) {
@@ -2118,13 +2118,15 @@ internal fun HomeHeader(
         animationSpec = if (returnTabRevealFraction != null) snap() else AppMotionTokens.standardSpec(),
         label = "currentTabHeight"
     )
-    val tabRowMounted by remember(density) {
+    val currentTabHeight by currentTabHeightState
+    val tabRowMounted by remember(currentTabHeightState, density) {
         derivedStateOf { with(density) { currentTabHeight.roundToPx() > 0 } }
     }
     val tabRowSavedState = rememberSaveableStateHolder()
-    val tabAlpha by remember(scrollLayout) {
+    val tabAlphaState = remember(scrollLayout) {
         derivedStateOf(structuralEqualityPolicy()) { scrollLayout.value.tabAlpha }
     }
+    val tabAlpha by tabAlphaState
     // 布局/绘制直接读取实时进度；模糊层几何仍由上面的 scrollLayout 驱动。
     val revealFractionProvider: () -> Float = remember(
         searchBarHeightPx,
@@ -2267,7 +2269,7 @@ internal fun HomeHeader(
         isTabFloating = isTabFloating,
         containerAlpha = tabChromeColors.containerColor.alpha
     )
-    val tabContentAlpha by animateFloatAsState(
+    val tabContentAlphaState = animateFloatAsState(
         targetValue = if (topTabsVisible) {
             returnTabRevealFraction ?: if (topTabsCollapsed) 0f else 1f
         } else {
@@ -2276,6 +2278,16 @@ internal fun HomeHeader(
         animationSpec = if (returnTabRevealFraction != null) snap() else AppMotionTokens.standardSpec(),
         label = "tabContentAlpha"
     )
+    val tabContentAlpha by tabContentAlphaState
+    val isTopTabViewportSyncEnabled by remember(currentTabHeightState, tabAlphaState, tabContentAlphaState) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            resolveHomeTopTabViewportSyncEnabled(
+                currentTabHeightDp = currentTabHeight.value,
+                tabAlpha = tabAlpha,
+                tabContentAlpha = tabContentAlpha,
+            )
+        }
+    }
     val effectiveContinuousSlabRenderMode = resolveEffectiveHomeTopContinuousSlabRenderMode(
         renderMode = continuousSlabRenderMode,
         liquidGlassEnabled = isGlassEnabled || topChromeLiquidGlassEnabled,
@@ -2600,12 +2612,6 @@ internal fun HomeHeader(
     val topTabsContent: @Composable (Dp) -> Unit = tabs@{ maxDockWidth ->
         // 高度与布局使用同一像素边界，退场仍可见时保留频道栏。
         if (!tabRowMounted) return@tabs
-        // 标签动画仅由标签与保护材质消费，不让每帧值回到整个顶栏的组合范围。
-        val isTopTabViewportSyncEnabled = resolveHomeTopTabViewportSyncEnabled(
-            currentTabHeightDp = currentTabHeight.value,
-            tabAlpha = tabAlpha,
-            tabContentAlpha = tabContentAlpha,
-        )
         val effectiveTabShadowElevation = if (interactionBudget == HomeInteractionMotionBudget.REDUCED) {
             AppSpacingTokens.None
         } else tabShadowElevation
@@ -2622,9 +2628,9 @@ internal fun HomeHeader(
                 )
             }
             HomeTopTabChrome(
-                currentTabHeight = currentTabHeight,
-                tabAlpha = tabAlpha,
-                tabContentAlpha = tabContentAlpha,
+                tabHeightState = currentTabHeightState,
+                tabAlphaState = tabAlphaState,
+                tabContentAlphaState = tabContentAlphaState,
                 // The illustrated tab background is a sibling behind this chrome.
                 containerZIndex = if (usePlainIllustratedTopTabs || useUnifiedTopPanel) 0f else -1f,
                 // 分栏 dock 最大宽度 = 顶部三控件合计宽度，保证左右对齐。
@@ -2755,7 +2761,7 @@ internal fun HomeHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(currentTabHeight)
+                    .homeHeaderDeferredHeight { currentTabHeight }
                     .padding(horizontal = AppSpacingTokens.Small),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -3389,10 +3395,10 @@ private fun Modifier.homeHeaderScrollWindowHeight(
  * 布局阶段读取实时高度的高度带（顶栏保护层 / 皮肤头）。与 `.height()` 约束语义
  * 一致（固定高、受父约束钳制），但高度逐帧变化只重排不重组。
  */
-private fun Modifier.homeHeaderDeferredHeight(
+internal fun Modifier.homeHeaderDeferredHeight(
     heightProvider: () -> Dp,
 ): Modifier = layout { measurable, constraints ->
-    val target = heightProvider().roundToPx().coerceIn(0, constraints.maxHeight)
+    val target = heightProvider().roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
     val placeable = measurable.measure(
         constraints.copy(minHeight = target, maxHeight = target)
     )

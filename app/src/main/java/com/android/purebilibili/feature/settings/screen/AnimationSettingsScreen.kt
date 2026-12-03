@@ -91,6 +91,7 @@ private fun localizedAnimationSettingTitle(settingId: String): String {
             "animation.foldable_unfold_diagnostics" -> R.string.animation_title_foldable_unfold_diagnostics
             "animation.global_drag_feedback_enabled" -> R.string.animation_title_drag_feedback
             "animation.haptic_feedback_enabled" -> R.string.animation_title_haptic
+            HAPTIC_TEXTURE_SETTING_ID -> R.string.animation_title_haptic_texture
             "animation.global_text_tap_copy_enabled" -> R.string.animation_title_tap_copy
             "animation.card_animation_enabled" -> R.string.animation_title_card_entrance
             "animation.card_transition_enabled" -> R.string.animation_title_card_transition
@@ -194,6 +195,7 @@ fun AnimationSettingsContent(
     LaunchedEffect(focusRequest?.token, state.hapticFeedbackEnabled) {
         val request = focusRequest ?: return@LaunchedEffect
         if (!state.hapticFeedbackEnabled && (request.settingId == HAPTIC_SCENES_SETTING_ID ||
+                request.settingId == HAPTIC_TEXTURE_SETTING_ID ||
                 request.settingId?.startsWith("animation.haptic_scene.") == true)) {
             SettingsSearchFocusController.submit(
                 target = SettingsSearchTarget.ANIMATION,
@@ -226,6 +228,9 @@ fun AnimationSettingsContent(
     }
     val homeConfiguration = rememberSettingsHomeConfiguration()
     val themeConfiguration = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
+    val previewView = androidx.compose.ui.platform.LocalView.current
+    val hapticTexture by remember(context) { SettingsManager.getHapticTexture(context) }
+        .collectAsStateWithLifecycle(initialValue = themeConfiguration.hapticTexture)
     val isLiquidGlassAvailable = shouldAllowHomeChromeLiquidGlass(Build.VERSION.SDK_INT)
     val liquidGlassPreviewImageUri by remember(context) { SettingsManager.getLiquidGlassPreviewImageUri(context) }
         .collectAsStateWithLifecycle(initialValue = null)
@@ -1163,6 +1168,33 @@ fun AnimationSettingsContent(
                             )
                         }
                         if (state.hapticFeedbackEnabled) {
+                            AppPreferenceDivider()
+                            SettingsItemAnchor(HAPTIC_TEXTURE_SETTING_ID) {
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.HAPTIC_TEXTURE),
+                                    title = localizedAnimationSettingTitle(HAPTIC_TEXTURE_SETTING_ID),
+                                    subtitle = hapticTexture.description,
+                                    options = com.android.purebilibili.core.ui.AppHapticTexture.entries.map { texture ->
+                                        AppSegmentOption(
+                                            value = texture,
+                                            label = texture.label,
+                                            description = texture.description,
+                                        )
+                                    },
+                                    selectedValue = hapticTexture,
+                                    onSelectionChange = { selected ->
+                                        com.android.purebilibili.core.ui.AppActionHaptics.dispatch {
+                                            com.android.purebilibili.core.ui.performRichHapticFeedback(
+                                                view = previewView,
+                                                pattern = com.android.purebilibili.core.ui.AppRichHapticPattern.ACTION_CONFIRM,
+                                                texture = selected,
+                                            )
+                                        }
+                                        scope.launch { SettingsManager.setHapticTexture(context, selected) }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
                             AppPreferenceDivider()
                             HapticScenePreference(enabled = true)
                         }

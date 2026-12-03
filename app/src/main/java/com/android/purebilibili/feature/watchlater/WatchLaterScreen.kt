@@ -1361,16 +1361,27 @@ fun WatchLaterScreen(
     }
 
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
-    LaunchedEffect(viewModel) {
+    val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
+    LaunchedEffect(viewModel, bulletinController) {
         viewModel.undoRemovedItem.collect { removedItem ->
-            snackbarHostState.currentSnackbarData?.dismiss()
-            val result = snackbarHostState.showSnackbar(
-                message = "已从稍后再看移除",
-                actionLabel = "撤销",
-                duration = androidx.compose.material3.SnackbarDuration.Short,
-            )
-            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                viewModel.restoreItem(removedItem)
+            if (bulletinController != null) {
+                bulletinController.show(
+                    message = "已从稍后再看移除",
+                    actionLabel = "撤销",
+                    durationMs = 4_000L,
+                    showUndoProgress = true,
+                    onAction = { viewModel.restoreItem(removedItem) },
+                )
+            } else {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val result = snackbarHostState.showSnackbar(
+                    message = "已从稍后再看移除",
+                    actionLabel = "撤销",
+                    duration = androidx.compose.material3.SnackbarDuration.Short,
+                )
+                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    viewModel.restoreItem(removedItem)
+                }
             }
         }
     }
@@ -1380,7 +1391,9 @@ fun WatchLaterScreen(
             .nestedScroll(bottomBarScrollHideConnection)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = {
-            com.android.purebilibili.core.ui.components.AppSnackbarHost(hostState = snackbarHostState)
+            if (bulletinController == null) {
+                com.android.purebilibili.core.ui.components.AppSnackbarHost(hostState = snackbarHostState)
+            }
         },
         topBar = {
             // 使用 Box 包裹实现毛玻璃背景

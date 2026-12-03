@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,13 +34,17 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.ui.AppActionHaptics
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppHapticScene
 import com.android.purebilibili.core.ui.AppHapticSettings
+import com.android.purebilibili.core.ui.AppRichHapticPattern
+import com.android.purebilibili.core.ui.components.AppAssistChip
 import com.android.purebilibili.core.ui.components.AppGlassMenu
 import com.android.purebilibili.core.ui.components.AppGlassMenuPlacement
 import com.android.purebilibili.core.ui.components.rememberAppGlassMenuSource
@@ -49,6 +55,7 @@ import com.android.purebilibili.core.ui.components.AppPreference
 import com.android.purebilibili.core.ui.components.AppPreferenceDivider
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.performRichHapticFeedback
 import kotlinx.coroutines.launch
 
 internal const val HAPTIC_SCENES_SETTING_ID = "animation.haptic_scenes"
@@ -165,7 +172,7 @@ internal fun HapticScenePreference(enabled: Boolean) {
     }
 }
 
-/** 原生对话框与玻璃面板仅分开外壳，开关状态、搜索锚点与保存行为共用。 */
+/** 原生对话框与玻璃面板仅分开外壳，开关状态、试振预览、搜索锚点与保存行为共用。 */
 @Composable
 private fun HapticSceneList(
     settings: AppHapticSettings,
@@ -173,10 +180,16 @@ private fun HapticSceneList(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
+        HapticScenePreviewBar(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        AppPreferenceDivider(startIndent = 0.dp)
         AppHapticScene.entries.forEachIndexed { index, scene ->
             SettingsItemAnchor(scene.settingId) {
                 AppSwitchPreference(
-                    icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.HAPTIC_SCENE_SWITCH),
+                    icon = rememberSettingsSemanticIcon(resolveHapticSceneIconRole(scene)),
                     title = scene.title,
                     subtitle = scene.description,
                     checked = settings.isEnabled(scene),
@@ -184,6 +197,53 @@ private fun HapticSceneList(
                 )
             }
             if (index < AppHapticScene.entries.lastIndex) AppPreferenceDivider(startIndent = 0.dp)
+        }
+    }
+}
+
+private data class HapticPreviewSample(
+    val label: String,
+    val pattern: AppRichHapticPattern,
+)
+
+private val HapticPreviewSamples = listOf(
+    HapticPreviewSample("轻点刻度", AppRichHapticPattern.NAVIGATION_TAP),
+    HapticPreviewSample("确认卡扣", AppRichHapticPattern.ACTION_CONFIRM),
+    HapticPreviewSample("倍速双脉冲", AppRichHapticPattern.SPEED_LOCK),
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HapticScenePreviewBar(modifier: Modifier = Modifier) {
+    val view = LocalView.current
+    val texture = LocalAppThemeConfig.current.hapticTexture
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        AppText(
+            text = "试振对比（当前：${texture.label}）",
+            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+            color = AppContentColors.secondaryText(),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            HapticPreviewSamples.forEach { sample ->
+                AppAssistChip(
+                    onClick = {
+                        AppActionHaptics.dispatch {
+                            performRichHapticFeedback(
+                                view = view,
+                                pattern = sample.pattern,
+                                texture = texture,
+                            )
+                        }
+                    },
+                    label = { AppText(sample.label) },
+                )
+            }
         }
     }
 }

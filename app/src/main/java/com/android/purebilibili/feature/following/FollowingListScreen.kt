@@ -750,7 +750,19 @@ fun FollowingListScreen(
     val userFollowGroupIds by viewModel.userFollowGroupIds.collectAsStateWithLifecycle()
     val isFollowGroupMetaLoading by viewModel.isFollowGroupMetaLoading.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
     val scope = rememberCoroutineScope()
+    fun showFollowingFeedback(
+        message: String,
+        tone: com.android.purebilibili.core.ui.components.AppBulletinTone =
+            com.android.purebilibili.core.ui.components.AppBulletinTone.Neutral,
+    ) {
+        if (bulletinController != null) {
+            bulletinController.show(message = message, tone = tone)
+        } else {
+            scope.launch { snackbarHostState.showSnackbar(message) }
+        }
+    }
     val pullRefreshState = rememberPullToRefreshState()
     var isPullRefreshing by remember { mutableStateOf(false) }
 
@@ -799,7 +811,11 @@ fun FollowingListScreen(
 
     AppScaffold(
         blurContentReady = uiState !is FollowingListUiState.Loading,
-        snackbarHost = { AppSnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            if (bulletinController == null) {
+                AppSnackbarHost(hostState = snackbarHostState)
+            }
+        },
         topBar = {
             Column {
             AppTopBar(
@@ -907,7 +923,10 @@ fun FollowingListScreen(
                                         groupDialogMixed = dialogData.hasMixedSelection
                                     }.onFailure {
                                         showBatchGroupDialog = false
-                                        snackbarHostState.showSnackbar("加载分组失败: ${it.message}")
+                                        showFollowingFeedback(
+                                            "加载分组失败: ${it.message}",
+                                            com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
+                                        )
                                     }
                                     groupDialogLoading = false
                                 }
@@ -1182,7 +1201,7 @@ fun FollowingListScreen(
                                             val targets = followedUsers.filter { selectedMids.contains(it.mid) }
                                             scope.launch {
                                                 val result = viewModel.batchUnfollow(targets)
-                                                snackbarHostState.showSnackbar(
+                                                showFollowingFeedback(
                                                     buildBatchUnfollowResultMessage(
                                                         successCount = result.successCount,
                                                         failedCount = result.failedCount
@@ -1301,9 +1320,15 @@ fun FollowingListScreen(
                                                 )
                                                 result.onSuccess {
                                                     showBatchGroupDialog = false
-                                                    snackbarHostState.showSnackbar("分组设置已保存")
+                                                    showFollowingFeedback(
+                                                        "分组设置已保存",
+                                                        com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
+                                                    )
                                                 }.onFailure {
-                                                    snackbarHostState.showSnackbar("分组设置失败: ${it.message}")
+                                                    showFollowingFeedback(
+                                                        "分组设置失败: ${it.message}",
+                                                        com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
+                                                    )
                                                 }
                                                 groupDialogSaving = false
                                             }
@@ -1343,7 +1368,10 @@ fun FollowingListScreen(
                 selectedGroupFilter?.takeIf { isSortableFollowGroup(it) }?.let { selected ->
                     if (ordered.none { it.tagid == selected }) selectedGroupFilter = null
                 }
-                scope.launch { snackbarHostState.showSnackbar("关注分组顺序已保存") }
+                showFollowingFeedback(
+                    "关注分组顺序已保存",
+                    com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
+                )
             },
         )
     }

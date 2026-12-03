@@ -160,8 +160,11 @@ internal fun resolveAnimationCategoryHighlightSubtitle(
     enabledSceneCount: Int,
     totalSceneCount: Int,
     fallbackSubtitle: String,
+    hapticTextureLabel: String? = null,
 ): String = when {
     !hapticEnabled -> "触感反馈已关闭 · 点击调整动效与振动"
+    totalSceneCount > 0 && !hapticTextureLabel.isNullOrBlank() ->
+        "触感已开（$hapticTextureLabel · $enabledSceneCount/$totalSceneCount 场景）· 卡片动效"
     totalSceneCount > 0 -> "触感已开（$enabledSceneCount/$totalSceneCount 场景）· 卡片动效"
     else -> fallbackSubtitle
 }
