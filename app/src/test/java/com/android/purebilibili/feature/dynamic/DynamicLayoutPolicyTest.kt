@@ -91,35 +91,16 @@ class DynamicLayoutPolicyTest {
     }
 
     @Test
-    fun `dynamic share and comment actions keep readable text labels`() {
-        assertEquals("转发", resolveDynamicActionButtonText(label = "转发", count = 0))
-        assertEquals("评论", resolveDynamicActionButtonText(label = "评论", count = 0))
-        assertEquals("9", resolveDynamicActionButtonText(label = "评论", count = 9))
-        assertEquals("1.2k", resolveDynamicActionButtonText(label = "评论", count = 1200))
-        assertEquals("85", resolveDynamicActionButtonText(label = "点赞", count = 85))
-        assertEquals("点赞", resolveDynamicActionButtonText(label = "点赞", count = 0))
+    fun `dynamic actions only show positive counts beside their icons`() {
+        assertNull(resolveDynamicActionButtonCountText(0))
+        assertEquals("9", resolveDynamicActionButtonCountText(9))
+        assertEquals("1200", resolveDynamicActionButtonCountText(1200))
     }
 
     @Test
-    fun `dynamic action row uses equal slots so like button is not starved by earlier labels`() {
+    fun `dynamic action row uses equal slots`() {
         assertEquals(1f, resolveDynamicActionButtonSlotWeight(), 0f)
         assertEquals(8.dp, resolveDynamicActionButtonSpacing())
-    }
-
-    @Test
-    fun `dynamic action text keeps share and comment counts when slot is narrow`() {
-        assertEquals(
-            "1.2k",
-            resolveDynamicActionButtonText(label = "评论", count = 1200, slotWidthDp = 96)
-        )
-        assertEquals(
-            "转发 3万",
-            resolveDynamicActionButtonText(label = "转发", count = 34000, slotWidthDp = 96)
-        )
-        assertEquals(
-            "1.2k",
-            resolveDynamicActionButtonText(label = "评论", count = 1200, slotWidthDp = 140)
-        )
     }
 
     @Test
