@@ -25,6 +25,7 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
+import com.android.purebilibili.core.ui.components.appTabularNumberTextStyle
 
 import android.content.Intent
 import android.graphics.Bitmap
@@ -75,7 +76,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.LinkInteractionListener
@@ -474,11 +474,11 @@ internal fun resolveReplyLikeCountSlot(
     displayLikeCount: Int,
     isLiked: Boolean,
 ): ReplyLikeCountSlot {
-    val display = displayLikeCount.coerceAtLeast(0)
-    val unliked = if (isLiked) (display - 1).coerceAtLeast(0) else display
+    val display = displayLikeCount.toLong().coerceAtLeast(0L)
+    val unliked = if (isLiked) (display - 1).coerceAtLeast(0L) else display
     val liked = unliked + 1
-    fun format(count: Int): String? =
-        count.takeIf { it > 0 }?.let { FormatUtils.formatStat(it.toLong()) }
+    fun format(count: Long): String? =
+        count.takeIf { it > 0L }?.let(FormatUtils::formatStat)
     return ReplyLikeCountSlot(
         shownText = format(display),
         reservedTexts = listOfNotNull(format(unliked), format(liked)).distinct(),
@@ -2228,10 +2228,26 @@ fun ReplyItemView(
                     val likeCountSlot = remember(displayLikeCount, effectiveIsLiked) {
                         resolveReplyLikeCountSlot(displayLikeCount, effectiveIsLiked)
                     }
+                    val likeCountStyle = appTabularNumberTextStyle().copy(
+                        fontSize = VideoCommentTypographyTokens.actionCount,
+                    )
+                    val countMeasurer = rememberTextMeasurer()
+                    val likeCountSize = remember(countMeasurer, likeCountStyle, likeCountSlot.reservedTexts) {
+                        likeCountSlot.reservedTexts.fold(IntSize.Zero) { size, text ->
+                            val measured = countMeasurer.measure(
+                                text = text,
+                                style = likeCountStyle,
+                                maxLines = 1,
+                                softWrap = false,
+                            ).size
+                            IntSize(maxOf(size.width, measured.width), maxOf(size.height, measured.height))
+                        }
+                    }
+                    val countSlotModifier = with(androidx.compose.ui.platform.LocalDensity.current) {
+                        Modifier.size(likeCountSize.width.toDp(), likeCountSize.height.toDp())
+                    }
 
-                    // Like：与视频简介页一致，未点赞空心、已点赞实心。
-                    // 数字槽位始终占位（0 赞时为不可见占位），并按点赞前后两种数字中较宽者占宽：
-                    // 点赞或取消点赞（含 0↔1）时操作栏的高度和宽度都不变，评论分割线不会跳动。
+                    // 点赞前后的数字共用同一槽位，0 赞时只保留尺寸。
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -2246,26 +2262,15 @@ fun ReplyItemView(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            likeCountSlot.reservedTexts.forEach { slotText ->
-                                key(slotText) {
-                                    val shown = slotText == likeCountSlot.shownText
-                                    AppText(
-                                        text = slotText,
-                                        fontSize = VideoCommentTypographyTokens.actionCount,
-                                        color = likeTint,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        tapToCopyEnabled = shown,
-                                        modifier = if (shown) {
-                                            Modifier
-                                        } else {
-                                            Modifier
-                                                .alpha(0f)
-                                                .clearAndSetSemantics {}
-                                        },
-                                    )
-                                }
+                        Box(modifier = countSlotModifier, contentAlignment = Alignment.CenterStart) {
+                            likeCountSlot.shownText?.let { text ->
+                                AppText(
+                                    text = text,
+                                    style = likeCountStyle,
+                                    color = likeTint,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
                         }
                     }
