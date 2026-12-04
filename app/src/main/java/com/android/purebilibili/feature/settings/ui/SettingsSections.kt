@@ -176,7 +176,7 @@ internal data class SettingsRootCategoryActions(
     val onEasterEggChange: (Boolean) -> Unit,
     val onAutoCheckUpdateChange: (Boolean) -> Unit,
     val onAppUpdateChannelChange: (com.android.purebilibili.core.store.SettingsManager.AppUpdateChannel) -> Unit,
-    val onFeedApiTypeChange: (com.android.purebilibili.core.store.SettingsManager.FeedApiType) -> Unit,
+    val onFeedSourcesChange: (List<com.android.purebilibili.core.store.SettingsManager.FeedSource>) -> Unit,
     val onIncrementalTimelineRefreshChange: (Boolean) -> Unit,
     val onDynamicImagePreviewTextVisibleChange: (Boolean) -> Unit,
     val onDynamicCommentPreviewVisibleChange: (Boolean) -> Unit,
@@ -216,7 +216,7 @@ internal data class SettingsRootCategoryState(
     val buildFingerprintSubtitle: String,
     val versionClickCount: Int,
     val versionClickThreshold: Int,
-    val feedApiType: com.android.purebilibili.core.store.SettingsManager.FeedApiType,
+    val feedSources: List<com.android.purebilibili.core.store.SettingsManager.FeedSource>,
     val incrementalTimelineRefreshEnabled: Boolean,
     val dynamicImagePreviewTextVisible: Boolean,
     val dynamicCommentPreviewVisible: Boolean,
@@ -706,8 +706,8 @@ internal fun SettingsRootCategoryContent(
                 SettingsRootCategoryEntranceSection {
                     SettingsDetailGroup(title = "推荐流与动态") {
                         FeedApiSection(
-                            feedApiType = state.feedApiType,
-                            onFeedApiTypeChange = actions.onFeedApiTypeChange,
+                            feedSources = state.feedSources,
+                            onFeedSourcesChange = actions.onFeedSourcesChange,
                             incrementalTimelineRefreshEnabled = state.incrementalTimelineRefreshEnabled,
                             onIncrementalTimelineRefreshChange = actions.onIncrementalTimelineRefreshChange,
                             dynamicImagePreviewTextVisible = state.dynamicImagePreviewTextVisible,
@@ -1137,8 +1137,8 @@ fun ReleaseChannelPinnedCard(
 
 @Composable
 fun FeedApiSection(
-    feedApiType: com.android.purebilibili.core.store.SettingsManager.FeedApiType,
-    onFeedApiTypeChange: (com.android.purebilibili.core.store.SettingsManager.FeedApiType) -> Unit,
+    feedSources: List<com.android.purebilibili.core.store.SettingsManager.FeedSource>,
+    onFeedSourcesChange: (List<com.android.purebilibili.core.store.SettingsManager.FeedSource>) -> Unit,
     incrementalTimelineRefreshEnabled: Boolean,
     onIncrementalTimelineRefreshChange: (Boolean) -> Unit,
     dynamicImagePreviewTextVisible: Boolean,
@@ -1169,14 +1169,11 @@ fun FeedApiSection(
     val topBarCollapseIcon = rememberSettingsSemanticIcon(SettingsIconRole.HEADER_COLLAPSE)
     val commentPreviewIcon = rememberSettingsSemanticIcon(SettingsIconRole.INTERACTION_COMMENT)
     SettingsCardGroup {
-        SettingsSingleChoicePreference(
-            title = "首页推荐来源",
-            subtitle = feedApiType.description,
-            options = resolveFeedApiSegmentOptions(),
-            selectedValue = feedApiType,
+        com.android.purebilibili.feature.settings.FeedSourcePreference(
+            feedSources = feedSources,
+            onFeedSourcesChange = onFeedSourcesChange,
             icon = feedIcon,
             iconTint = siblingTints[0],
-            onSelectionChange = onFeedApiTypeChange,
         )
         SettingsAdaptiveDivider()
         SettingsItemAnchor("home.incremental_timeline_refresh_enabled") {

@@ -255,6 +255,18 @@ internal val additionalSettingsDirectory = listOf(
     PlaybackSettingItem("appearance.is_splash_enabled", "使用开屏壁纸", SettingsRootCategory.APPEARANCE_THEME, "appearance_splash_icon", { context -> com.android.purebilibili.core.store.SettingsManager.isSplashEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.APPEARANCE),
     PlaybackSettingItem("appearance.back_to_top_button_enabled", "显示一键回顶", SettingsRootCategory.HOME_RECOMMENDATION, "home_browsing", { context -> com.android.purebilibili.core.store.BackToTopSettingsStore.isEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("animation.skeleton_breathing_enabled", "加载占位动画", SettingsRootCategory.ANIMATION_HAPTICS, "animation_page", { context -> com.android.purebilibili.core.store.SkeletonSettingsStore.breathingEnabled(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.ANIMATION),
+    PlaybackSettingItem(
+        settingId = HOME_FEED_SOURCES_SETTING_ID,
+        title = HOME_FEED_SOURCES_TITLE,
+        page = SettingsRootCategory.HOME_RECOMMENDATION,
+        sectionKey = "home_options",
+        observeValue = { context ->
+            com.android.purebilibili.core.store.SettingsManager.getFeedSources(context).map(::formatFeedSourcesSummary)
+        },
+        aliases = listOf("推荐来源", "推荐源", "网页端", "手机端", "PC端", "桌面端", "合并推荐", "混合推荐", "交错推荐"),
+        target = SettingsSearchTarget.HOME_FEED,
+        openCategory = true,
+    ),
     PlaybackSettingItem("home.incremental_timeline_refresh_enabled", "动态刷新保留当前列表", SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.SettingsManager.getIncrementalTimelineRefresh(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED, openCategory = true),
     PlaybackSettingItem("home.dynamic_image_preview_text_visible", "看动态图片时显示文字", SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.SettingsManager.getDynamicImagePreviewTextVisible(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED, openCategory = true),
     PlaybackSettingItem("home.dynamic_comment_preview_visible", "显示动态评论提示", SettingsRootCategory.HOME_RECOMMENDATION, "home_options", { context -> com.android.purebilibili.core.store.home.DynamicSettingsStore.observeCommentPreviewVisible(context).map { if (it) "开启" else "关闭" } }, target = SettingsSearchTarget.HOME_FEED, openCategory = true, aliases = listOf("动态评论摘要", "动态评论预览", "相关评论")),

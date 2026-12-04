@@ -15,7 +15,8 @@ import kotlinx.coroutines.launch
 internal fun HomeFeedSettingsSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val feedApiType by SettingsManager.getFeedApiType(context).collectAsStateWithLifecycle(initialValue = SettingsManager.FeedApiType.WEB
+    val feedSources by SettingsManager.getFeedSources(context).collectAsStateWithLifecycle(
+        initialValue = androidx.compose.runtime.remember(context) { SettingsManager.getFeedSourcesSync(context) }
     )
     val incrementalTimelineRefreshEnabled by SettingsManager.getIncrementalTimelineRefresh(context)
         .collectAsStateWithLifecycle(initialValue = false)
@@ -37,7 +38,7 @@ internal fun HomeFeedSettingsSection() {
         .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.SettingsManager.DynamicFeedLayoutMode.WATERFALL)
     
     FeedApiSection(
-        feedApiType = feedApiType,
+        feedSources = feedSources,
         incrementalTimelineRefreshEnabled = incrementalTimelineRefreshEnabled,
         dynamicImagePreviewTextVisible = dynamicImagePreviewTextVisible,
         dynamicCommentPreviewVisible = dynamicCommentPreviewVisible,
@@ -46,7 +47,19 @@ internal fun HomeFeedSettingsSection() {
         dynamicFeedLayoutMode = dynamicFeedLayoutMode,
         dynamicVisibleTabIds = dynamicVisibleTabIds,
         dynamicTabOrder = dynamicTabOrder,
-        onFeedApiTypeChange = { value -> scope.launch { SettingsManager.setFeedApiType(context, value); android.widget.Toast.makeText(context, "已切换为${value.label}，下拉刷新后生效", android.widget.Toast.LENGTH_SHORT).show() } },
+        onFeedSourcesChange = { sources ->
+            scope.launch {
+                SettingsManager.setFeedSources(context, sources)
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(
+                        com.android.purebilibili.R.string.settings_feed_api_changed,
+                        localizedFeedSourcesSummary(context, sources),
+                    ),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        },
         onIncrementalTimelineRefreshChange = { value -> scope.launch { SettingsManager.setIncrementalTimelineRefresh(context, value) } },
         onDynamicImagePreviewTextVisibleChange = { value -> scope.launch { SettingsManager.setDynamicImagePreviewTextVisible(context, value) } },
         onDynamicCommentPreviewVisibleChange = { value -> scope.launch { DynamicSettingsStore.setCommentPreviewVisible(context, value) } },

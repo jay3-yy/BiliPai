@@ -665,6 +665,7 @@
     <string name="settings_open_system_settings_failed">无法打开设置</string>
     <string name="settings_feed_api_web">网页端</string>
     <string name="settings_feed_api_mobile">手机端</string>
+    <string name="settings_feed_api_desktop">PC 端</string>
     <string name="settings_feed_api_merged">合并推荐</string>
     <string name="settings_feed_api_changed">已切换为%1$s，下拉刷新后生效</string>
     <string name="settings_donate_qr_description">打赏二维码</string>

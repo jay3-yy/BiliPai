@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.home
 
 import com.android.purebilibili.data.model.response.VideoItem
+import com.android.purebilibili.data.repository.HomeFeedSource
+import com.android.purebilibili.data.repository.HomeFeedSourceCursors
 import com.android.purebilibili.data.repository.HomeStartupFeedKey
 import com.android.purebilibili.data.repository.VideoRepository
 import com.android.purebilibili.plugin.sdk.FeedKind
@@ -9,6 +11,7 @@ internal data class HomeFeedVideoResponse(
     val videos: List<VideoItem>,
     val notice: String? = null,
     val startupFeedKey: HomeStartupFeedKey? = null,
+    val succeededSources: Set<HomeFeedSource> = emptySet(),
 )
 
 /** 仅选择视频信息流接口，不持有页面状态、请求协程或账号缓存。 */
@@ -17,17 +20,21 @@ internal suspend fun loadHomeFeedVideos(
     popularSubCategory: PopularSubCategory,
     pageToFetch: Int,
     recommendRequestIndex: Int,
+    recommendSourceCursors: HomeFeedSourceCursors = HomeFeedSourceCursors(),
     refreshCount: Int = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
     isLoadMore: Boolean,
     isManualRefresh: Boolean,
 ): Result<HomeFeedVideoResponse> {
     if (category == HomeCategory.RECOMMEND) {
+        val isInitialLoad = !isLoadMore && !isManualRefresh
         return VideoRepository.getHomeFeed(
             idx = recommendRequestIndex,
             refreshCount = com.android.purebilibili.core.store.normalizeHomeRefreshCount(refreshCount),
             flush = resolveHomeFeedFlush(isLoadMore, isManualRefresh),
             hdFeedIndex = pageToFetch - 1,
-        ).map { HomeFeedVideoResponse(it.videos, it.notice, it.startupFeedKey) }
+            sourceCursors = if (isInitialLoad) HomeFeedSourceCursors() else recommendSourceCursors,
+            allowPreload = isInitialLoad,
+        ).map { HomeFeedVideoResponse(it.videos, it.notice, it.startupFeedKey, it.succeededSources) }
     }
     val videos = if (category == HomeCategory.POPULAR) {
         when (popularSubCategory) {

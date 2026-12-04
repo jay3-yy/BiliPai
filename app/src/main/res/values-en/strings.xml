@@ -662,6 +662,7 @@
     <string name="settings_open_system_settings_failed">Could not open Settings</string>
     <string name="settings_feed_api_web">Web</string>
     <string name="settings_feed_api_mobile">Mobile</string>
+    <string name="settings_feed_api_desktop">Desktop / PC</string>
     <string name="settings_feed_api_merged">Merged</string>
     <string name="settings_feed_api_changed">Switched to %1$s. Pull to refresh to apply.</string>
     <string name="settings_donate_qr_description">Donation QR code</string>

@@ -7047,13 +7047,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     // ==========  推荐流 API 类型 ==========
     
     private val KEY_FEED_API_TYPE = intPreferencesKey("feed_api_type")
+    private val KEY_FEED_SOURCES = stringPreferencesKey("feed_sources")
     private val KEY_INCREMENTAL_TIMELINE_REFRESH = booleanPreferencesKey("incremental_timeline_refresh")
     private val KEY_HOME_REFRESH_COUNT = intPreferencesKey("home_refresh_count")
     
     /**
-     *  推荐流 API 类型
-     * - WEB: 平板端/Web API (x/web-interface/wbi/index/top/feed/rcmd)，使用 WBI 签名
-     * - MOBILE: 移动端 API (x/v2/feed/index)，按登录凭证选择签名，也支持匿名请求
+     *  推荐流 API 类型（旧版三选一兼容层）
      */
     enum class FeedApiType(val value: Int, val label: String, val description: String) {
         WEB(0, "网页端", "使用 B 站网页端的推荐内容"),
@@ -7064,28 +7063,97 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             fun fromValue(value: Int): FeedApiType = entries.find { it.value == value } ?: WEB
         }
     }
-    
-    // --- 推荐流类型设置 ---
-    fun getFeedApiType(context: Context): Flow<FeedApiType> = context.settingsDataStore.data
-        .map { preferences -> 
-            FeedApiType.fromValue(preferences[KEY_FEED_API_TYPE] ?: FeedApiType.WEB.value)
+
+    /**
+     * 首页推荐来源（支持按顺序多选混排）
+     */
+    enum class FeedSource(
+        val storageKey: String,
+        val label: String,
+        val description: String,
+    ) {
+        WEB("web", "网页端", "使用网页端首页推荐接口"),
+        MOBILE("mobile", "手机端", "使用手机端推荐接口，缺少移动端登录凭证时允许匿名推荐"),
+        DESKTOP("desktop", "PC 端", "使用官方 Windows 客户端推荐参数，每次请求约 30 条");
+
+        companion object {
+            fun fromStorageKey(value: String?): FeedSource? =
+                entries.firstOrNull { it.storageKey.equals(value?.trim(), ignoreCase = true) }
+        }
+    }
+
+    internal fun resolveFeedSourcesFromLegacyType(legacyType: FeedApiType): List<FeedSource> = when (legacyType) {
+        FeedApiType.WEB -> listOf(FeedSource.WEB)
+        FeedApiType.MOBILE -> listOf(FeedSource.MOBILE)
+        FeedApiType.MERGED -> listOf(FeedSource.MOBILE, FeedSource.WEB)
+    }
+
+    internal fun normalizeFeedSources(sources: List<FeedSource>): List<FeedSource> {
+        val distinct = sources.distinct()
+        return if (distinct.isNotEmpty()) distinct else listOf(FeedSource.WEB)
+    }
+
+    internal fun encodeFeedSources(sources: List<FeedSource>): String =
+        normalizeFeedSources(sources).joinToString(",") { it.storageKey }
+
+    internal fun decodeFeedSources(raw: String?, legacyType: FeedApiType? = null): List<FeedSource> {
+        val parsed = raw
+            ?.split(',')
+            ?.mapNotNull(FeedSource::fromStorageKey)
+            ?.distinct()
+            .orEmpty()
+        if (parsed.isNotEmpty()) return parsed
+        return legacyType?.let(::resolveFeedSourcesFromLegacyType) ?: listOf(FeedSource.WEB)
+    }
+
+    internal fun deriveLegacyFeedApiType(sources: List<FeedSource>): FeedApiType {
+        val normalized = normalizeFeedSources(sources)
+        return when {
+            normalized == listOf(FeedSource.WEB) -> FeedApiType.WEB
+            normalized == listOf(FeedSource.MOBILE) -> FeedApiType.MOBILE
+            else -> FeedApiType.MERGED
+        }
+    }
+
+    fun getFeedSources(context: Context): Flow<List<FeedSource>> = context.settingsDataStore.data
+        .map { preferences ->
+            val legacy = preferences[KEY_FEED_API_TYPE]?.let(FeedApiType::fromValue)
+            decodeFeedSources(preferences[KEY_FEED_SOURCES], legacy)
         }
 
-    suspend fun setFeedApiType(context: Context, type: FeedApiType) {
-        context.settingsDataStore.edit { preferences -> 
-            preferences[KEY_FEED_API_TYPE] = type.value 
+    suspend fun setFeedSources(context: Context, sources: List<FeedSource>) {
+        val normalized = normalizeFeedSources(sources)
+        val encoded = encodeFeedSources(normalized)
+        val legacy = deriveLegacyFeedApiType(normalized)
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_FEED_SOURCES] = encoded
+            preferences[KEY_FEED_API_TYPE] = legacy.value
         }
-        //  同步到 SharedPreferences，供 VideoRepository 同步读取
         context.getSharedPreferences("feed_api", Context.MODE_PRIVATE)
-            .edit().putInt("type", type.value).apply()
+            .edit()
+            .putString("sources", encoded)
+            .putInt("type", legacy.value)
+            .apply()
+    }
+
+    fun getFeedSourcesSync(context: Context): List<FeedSource> {
+        val prefs = context.getSharedPreferences("feed_api", Context.MODE_PRIVATE)
+        val raw = prefs.getString("sources", null)
+        val legacyValue = if (prefs.contains("type")) prefs.getInt("type", FeedApiType.WEB.value) else null
+        return decodeFeedSources(raw, legacyValue?.let(FeedApiType::fromValue))
     }
     
-    //  同步读取推荐流类型（用于 VideoRepository）
-    fun getFeedApiTypeSync(context: Context): FeedApiType {
-        val value = context.getSharedPreferences("feed_api", Context.MODE_PRIVATE)
-            .getInt("type", FeedApiType.WEB.value)
-        return FeedApiType.fromValue(value)
+    // --- 推荐流类型设置（兼容旧调用方） ---
+    fun getFeedApiType(context: Context): Flow<FeedApiType> =
+        getFeedSources(context).map(::deriveLegacyFeedApiType)
+
+    suspend fun setFeedApiType(context: Context, type: FeedApiType) {
+        setFeedSources(context, resolveFeedSourcesFromLegacyType(type))
     }
+    
+    //  同步读取推荐流类型（兼容旧调用方）
+    fun getFeedApiTypeSync(context: Context): FeedApiType =
+        deriveLegacyFeedApiType(getFeedSourcesSync(context))
 
     // --- 时间线增量刷新开关 ---
     fun getIncrementalTimelineRefresh(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -10844,6 +10912,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             ),
             IntShareablePreferenceDefinition(KEY_DYNAMIC_PAGE_LAYOUT_DIRECTION, SettingsShareSection.NAVIGATION),
             IntShareablePreferenceDefinition(KEY_FEED_API_TYPE, SettingsShareSection.NAVIGATION),
+            StringShareablePreferenceDefinition(KEY_FEED_SOURCES, SettingsShareSection.NAVIGATION),
             IntShareablePreferenceDefinition(KEY_HOME_REFRESH_COUNT, SettingsShareSection.NAVIGATION),
             BooleanShareablePreferenceDefinition(KEY_INCREMENTAL_TIMELINE_REFRESH, SettingsShareSection.NAVIGATION),
             BooleanShareablePreferenceDefinition(
@@ -11037,6 +11106,19 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     preferences[KEY_END_SCREEN_NEXT_COUNTDOWN_ENABLED] = legacyFlags.endScreenNextCountdownEnabled
                 }
             }
+            when {
+                KEY_FEED_SOURCES.name in appliedKeys -> {
+                    val resolved = decodeFeedSources(preferences[KEY_FEED_SOURCES])
+                    preferences[KEY_FEED_SOURCES] = encodeFeedSources(resolved)
+                    preferences[KEY_FEED_API_TYPE] = deriveLegacyFeedApiType(resolved).value
+                }
+                KEY_FEED_API_TYPE.name in appliedKeys -> {
+                    val legacy = FeedApiType.fromValue(preferences[KEY_FEED_API_TYPE] ?: FeedApiType.WEB.value)
+                    val resolved = resolveFeedSourcesFromLegacyType(legacy)
+                    preferences[KEY_FEED_SOURCES] = encodeFeedSources(resolved)
+                    preferences[KEY_FEED_API_TYPE] = deriveLegacyFeedApiType(resolved).value
+                }
+            }
         }
         ContentDisplayPreferences.syncRememberPlayerAdjustments(updated)
         if (playbackSpeedChanged) {
@@ -11129,5 +11211,24 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             imported(KEY_VIDEO_NOTE_ENABLED, true)?.let { putBoolean(CACHE_KEY_VIDEO_NOTE_ENABLED, it) }
             imported(KEY_VIDEO_NOTE_DEFAULT_COLLAPSED, true)?.let { putBoolean(CACHE_KEY_VIDEO_NOTE_DEFAULT_COLLAPSED, it) }
         }.apply()
+        if (appliedKeys == null ||
+            KEY_FEED_SOURCES.name in appliedKeys ||
+            KEY_FEED_API_TYPE.name in appliedKeys ||
+            KEY_HOME_REFRESH_COUNT.name in appliedKeys
+        ) {
+            val legacy = preferences[KEY_FEED_API_TYPE]?.let(FeedApiType::fromValue)
+            val resolvedSources = decodeFeedSources(preferences[KEY_FEED_SOURCES], legacy)
+            val encodedSources = encodeFeedSources(resolvedSources)
+            val derivedLegacy = deriveLegacyFeedApiType(resolvedSources)
+            context.getSharedPreferences("feed_api", Context.MODE_PRIVATE).edit().apply {
+                if (appliedKeys == null || KEY_FEED_SOURCES.name in appliedKeys || KEY_FEED_API_TYPE.name in appliedKeys) {
+                    putString("sources", encodedSources)
+                    putInt("type", derivedLegacy.value)
+                }
+                imported(KEY_HOME_REFRESH_COUNT, DEFAULT_HOME_REFRESH_COUNT)?.let {
+                    putInt("home_refresh_count", normalizeHomeRefreshCount(it))
+                }
+            }.apply()
+        }
     }
 }

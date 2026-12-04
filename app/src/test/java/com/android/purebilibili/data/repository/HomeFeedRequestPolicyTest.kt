@@ -149,4 +149,51 @@ class HomeFeedRequestPolicyTest {
         assertFailsWith<CancellationException> { mergeHomeFeedResults(videos, cancelled) }
         assertFailsWith<CancellationException> { mergeHomeFeedResults(cancelled, videos) }
     }
+
+    @Test
+    fun desktopFeedParamsMatchOfficialWindowsFeedContract() {
+        val initial = buildHomeDesktopFeedParams(idx = 0)
+        val next = buildHomeDesktopFeedParams(idx = 2)
+
+        assertEquals("1", initial["plat"])
+        assertEquals("V1", initial["feed_version"])
+        assertEquals("30", initial["ps"])
+        assertEquals("0", initial["fresh_idx"])
+        assertEquals("0", initial["fresh_type"])
+        assertEquals("3", initial["x_num"])
+        assertEquals("4", initial["y_num"])
+        assertEquals("2", next["fresh_idx"])
+        assertEquals("4", next["fresh_type"])
+    }
+
+    @Test
+    fun sourceCursorsAdvanceOnlySucceededSources() {
+        val initial = HomeFeedSourceCursors()
+        assertEquals(0, initial.indexFor(HomeFeedSource.WEB))
+        assertEquals(0, initial.indexFor(HomeFeedSource.DESKTOP))
+
+        val afterPartial = initial.advance(setOf(HomeFeedSource.WEB, HomeFeedSource.DESKTOP))
+        assertEquals(1, afterPartial.indexFor(HomeFeedSource.WEB))
+        assertEquals(1, afterPartial.indexFor(HomeFeedSource.DESKTOP))
+        assertEquals(0, afterPartial.indexFor(HomeFeedSource.MOBILE))
+
+        val restored = HomeFeedSourceCursors.fromStorageMap(afterPartial.toStorageMap())
+        assertEquals(afterPartial, restored)
+    }
+
+    @Test
+    fun orderedMergeHonorsUserOrderAndProducesMultiSourceFallbackNotice() {
+        val merged = mergeOrderedHomeFeedResults(
+            listOf(
+                HomeFeedSource.DESKTOP to Result.success(listOf(VideoItem(bvid = "D1"))),
+                HomeFeedSource.MOBILE to Result.failure(IllegalStateException("mobile down")),
+                HomeFeedSource.WEB to Result.success(listOf(VideoItem(bvid = "W1"))),
+            )
+        ).getOrThrow()
+
+        assertEquals(listOf("D1", "W1"), merged.videos.map { it.bvid })
+        assertEquals(setOf(HomeFeedSource.DESKTOP, HomeFeedSource.WEB), merged.sources)
+        assertEquals(setOf(HomeFeedSource.DESKTOP, HomeFeedSource.WEB), merged.succeededSources)
+        assertTrue(merged.notice.orEmpty().contains("手机端推荐不可用"))
+    }
 }

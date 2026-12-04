@@ -35,6 +35,12 @@ class HomePreloadPolicyTest {
 
         for (changed in listOf(
             session.copy(feedApiType = SettingsManager.FeedApiType.MERGED),
+            session.copy(
+                feedSources = listOf(
+                    SettingsManager.FeedSource.WEB,
+                    SettingsManager.FeedSource.DESKTOP,
+                )
+            ),
             session.copy(refreshCount = session.refreshCount + 1),
             session.copy(anonymousWeb = true),
         )) {
@@ -74,6 +80,16 @@ class HomePreloadPolicyTest {
     fun primesBuvidOnlyForMobileFeedApi() {
         assertFalse(shouldPrimeBuvidForHomePreload(SettingsManager.FeedApiType.WEB))
         assertTrue(shouldPrimeBuvidForHomePreload(SettingsManager.FeedApiType.MOBILE))
+        assertFalse(
+            shouldPrimeBuvidForHomePreload(
+                listOf(SettingsManager.FeedSource.WEB, SettingsManager.FeedSource.DESKTOP)
+            )
+        )
+        assertTrue(
+            shouldPrimeBuvidForHomePreload(
+                listOf(SettingsManager.FeedSource.DESKTOP, SettingsManager.FeedSource.MOBILE)
+            )
+        )
     }
 
 
