@@ -893,7 +893,8 @@ fun CommentInputDialog(
                                             onSelectionChange = { currentTab = it },
                                             height = 48.dp,
                                             scrollable = true,
-                                            dragSelectionEnabled = false,
+                                            liquidGlassAllowHorizontalOverflow = false,
+                                            dragSelectionEnabled = true,
                                         )
                                     }
 

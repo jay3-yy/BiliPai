@@ -312,14 +312,16 @@ internal fun resolveFloatingDockViewportIndicatorPosition(
     viewportWidthPx: Float,
     horizontalPaddingPx: Float,
     clampToViewport: Boolean = true,
+    shellLeadingInsetPx: Float = 0f,
+    shellTrailingInsetPx: Float = 0f,
 ): Float {
     // A browse-only rail owns selection by identity. Moving its viewport must not relocate
     // that selection onto a different visible label when the selected tab scrolls offscreen.
     if (!clampToViewport) return position
     if (tabWidthPx <= 0f || indicatorWidthPx <= 0f || viewportWidthPx <= 0f) return position
     val maxOffset = (tabWidthPx * tabsCount.coerceAtLeast(1) - indicatorWidthPx).coerceAtLeast(0f)
-    val viewportStart = scrollOffsetPx.coerceIn(0f, maxOffset)
-    val viewportEnd = (scrollOffsetPx + viewportWidthPx -
+    val viewportStart = (scrollOffsetPx + shellLeadingInsetPx).coerceIn(0f, maxOffset)
+    val viewportEnd = (scrollOffsetPx + viewportWidthPx - shellTrailingInsetPx -
         horizontalPaddingPx.coerceAtLeast(0f) * 2f - indicatorWidthPx)
         .coerceIn(viewportStart, maxOffset)
     val offset = resolveFloatingDockIndicatorOffsetPx(

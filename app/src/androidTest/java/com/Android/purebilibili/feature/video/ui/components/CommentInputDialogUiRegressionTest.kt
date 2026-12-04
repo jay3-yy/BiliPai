@@ -233,7 +233,7 @@ class CommentInputDialogUiRegressionTest {
 
     @Test
     @SdkSuppress(minSdkVersion = 33)
-    fun glassEmoteRail_scrollsFromSelectedTabAndSwitchesPackageWithOneTap() {
+    fun glassEmoteRail_dragsSelectedCapsuleAndScrollsFromAnUnselectedTab() {
         val packs = listOf(
             emotePackage(1L, "小黄脸", listOf("[doge]")),
             emotePackage(2L, "小电视", listOf("[tv_doge]")),
@@ -261,17 +261,19 @@ class CommentInputDialogUiRegressionTest {
                 hasAnyAncestor(hasTestTag("comment_emote_panel")),
             useUnmergedTree = true,
         )
-        val selectedCenter = composeRule.onNodeWithText("小黄脸").fetchSemanticsNode().boundsInRoot.center
-        val railBounds = rail.fetchSemanticsNode().boundsInRoot
-        val start = selectedCenter - railBounds.topLeft
-        rail.performTouchInput { swipe(start, Offset(2f, start.y), durationMillis = 500) }
-        val scrollAxis = rail.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
-        assertTrue(scrollAxis.value() > 0f)
-        composeRule.onNodeWithContentDescription("[doge]").assertIsDisplayed()
-
-        composeRule.onNodeWithText("小电视").performTouchInput { click() }
+        val railOrigin = rail.fetchSemanticsNode().boundsInRoot.topLeft
+        val first = composeRule.onNodeWithText("小黄脸").fetchSemanticsNode().boundsInRoot.center - railOrigin
+        val second = composeRule.onNodeWithText("小电视").fetchSemanticsNode().boundsInRoot.center - railOrigin
+        rail.performTouchInput { swipe(first, second, durationMillis = 500) }
         composeRule.onNodeWithContentDescription("[tv_doge]").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("[doge]").assertDoesNotExist()
+
+        val unselected = composeRule.onNodeWithText("小黄脸").fetchSemanticsNode().boundsInRoot.center -
+            rail.fetchSemanticsNode().boundsInRoot.topLeft
+        rail.performTouchInput { swipe(unselected, Offset(2f, unselected.y), durationMillis = 500) }
+        val scrollAxis = rail.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+        assertTrue(scrollAxis.value() > 0f)
+        composeRule.onNodeWithContentDescription("[tv_doge]").assertIsDisplayed()
     }
 
     @Test

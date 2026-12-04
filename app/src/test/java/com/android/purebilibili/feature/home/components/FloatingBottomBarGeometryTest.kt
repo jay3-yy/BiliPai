@@ -199,6 +199,27 @@ class FloatingBottomBarGeometryTest {
     }
 
     @Test
+    fun `viewport drag clamp keeps capsule inside trimmed endpoints`() {
+        val tabWidth = 100f
+        val indicatorWidth = 80f
+        val scroll = 200f
+        val viewport = 308f
+        val padding = 4f
+        val leading = 20f
+        val trailing = 32f
+        fun viewportLeft(position: Float): Float {
+            val visual = resolveFloatingDockViewportIndicatorPosition(
+                position, tabWidth, 8, indicatorWidth, scroll, viewport, padding,
+                shellLeadingInsetPx = leading,
+                shellTrailingInsetPx = trailing,
+            )
+            return padding + resolveFloatingDockIndicatorOffsetPx(visual, tabWidth, 8, indicatorWidth) - scroll
+        }
+        assertEquals(padding + leading, viewportLeft(0f), 0.001f)
+        assertEquals(viewport - padding - trailing, viewportLeft(7f) + indicatorWidth, 0.001f)
+    }
+
+    @Test
     fun `chromatic gap stays outside the track at each indicator size`() {
         for ((indicatorHeight, shellHeight, pressedHeight) in listOf(
             Triple(56f, 64f, 78f),

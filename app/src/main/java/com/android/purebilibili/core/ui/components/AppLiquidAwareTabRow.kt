@@ -183,6 +183,7 @@ fun <T> AppThemeAdaptiveTabRow(
     liquidGlassAnimateLabelWidthChanges: Boolean = false,
     // Explicit fixed slots; callers can disable rail scrolling without losing indicator gestures.
     forceEqualWidth: Boolean = false,
+    liquidGlassAllowHorizontalOverflow: Boolean = true,
 ) {
     AppLiquidAwareTabRow(
         options = options,
@@ -195,6 +196,7 @@ fun <T> AppThemeAdaptiveTabRow(
         liquidGlassLabelHorizontalPadding = liquidGlassLabelHorizontalPadding,
         liquidGlassAdaptIndicatorToLabel = liquidGlassAdaptIndicatorToLabel,
         liquidGlassAlignShellStart = liquidGlassAlignShellStart,
+        liquidGlassAllowHorizontalOverflow = liquidGlassAllowHorizontalOverflow,
         compactMiuixWhenTwoOptions = compactMiuixWhenTwoOptions,
         height = height,
         indicatorHeight = indicatorHeight,
@@ -251,6 +253,7 @@ fun <T> AppLiquidAwareTabRow(
     forceEqualWidth: Boolean = false,
     // Applies only to the glass shell, independently of the native tab container.
     glassContainerColor: Color? = null,
+    liquidGlassAllowHorizontalOverflow: Boolean = true,
 ) {
     if (options.isEmpty()) return
     // Material boundary: glass-only spacing, wrapping and typography must never change
@@ -390,7 +393,9 @@ fun <T> AppLiquidAwareTabRow(
                 modifier = Modifier.liquidDockScrollViewport(
                     scrollState = scrollState,
                     verticalOverflow = indicatorOverflow,
-                    horizontalBloomOverflow = indicatorCaptureInsets.horizontalDp.dp,
+                    horizontalBloomOverflow = if (liquidGlassAllowHorizontalOverflow) {
+                        indicatorCaptureInsets.horizontalDp.dp
+                    } else 0.dp,
                 ),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -422,6 +427,7 @@ fun <T> AppLiquidAwareTabRow(
                     liquidGlassLabelHorizontalPadding = resolvedGlassLabelHorizontalPadding,
                     liquidGlassAdaptIndicatorToLabel = liquidGlassAdaptIndicatorToLabel,
                     liquidGlassAlignShellStart = liquidGlassAlignShellStart,
+                    liquidGlassAllowHorizontalOverflow = liquidGlassAllowHorizontalOverflow,
                     selectedIndex = selectedIndex,
                     onSelected = { index ->
                         options.getOrNull(index)?.let { onSelectionChange(it.value) }
@@ -499,6 +505,7 @@ fun <T> AppLiquidAwareTabRow(
                 liquidGlassLabelHorizontalPadding = resolvedGlassLabelHorizontalPadding,
                 liquidGlassAdaptIndicatorToLabel = liquidGlassAdaptIndicatorToLabel,
                 liquidGlassAlignShellStart = liquidGlassAlignShellStart,
+                liquidGlassAllowHorizontalOverflow = liquidGlassAllowHorizontalOverflow,
                 selectedIndex = selectedIndex,
                 onSelected = { index ->
                     options.getOrNull(index)?.let { onSelectionChange(it.value) }

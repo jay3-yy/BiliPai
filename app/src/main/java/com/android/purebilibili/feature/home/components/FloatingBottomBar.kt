@@ -1199,6 +1199,8 @@ fun FloatingBottomBar(
             horizontalPaddingPx = with(density) { horizontalPaddingLatest.value.toPx() },
             clampToViewport = dampedDragAnimation.isDragging &&
                 (dragSelectionEnabled || longPressDragSelectionEnabled),
+            shellLeadingInsetPx = dragScrollShellLeadingInsetLatest.value(),
+            shellTrailingInsetPx = dragScrollShellTrailingInsetLatest.value(),
         )
     }
     // Glass-only policy: real pointers hold the tail; all released paths use the final target.
