@@ -111,6 +111,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.ui.transition.LocalDynamicImagePreviewTextVisible
@@ -204,6 +205,10 @@ import com.android.purebilibili.core.ui.components.UserLevelBadge
 import com.android.purebilibili.core.ui.rememberAppWarningIcon
 import com.android.purebilibili.core.ui.rememberAppWatchLaterIcon
 import com.android.purebilibili.core.ui.wallpaper.ProfileWallpaperTransform
+import com.android.purebilibili.core.ui.wallpaper.WallpaperLuminanceBand
+import com.android.purebilibili.core.ui.wallpaper.WallpaperTransform
+import com.android.purebilibili.feature.home.components.cards.WallpaperPaletteRequest
+import com.android.purebilibili.feature.home.components.cards.WallpaperPaletteStore
 import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.core.util.WindowWidthSizeClass
 import com.android.purebilibili.core.ui.components.AppPreference
@@ -927,6 +932,25 @@ private fun ProfileScreenContent(
                         ownerMid = currentUiState.user.mid
                     )
                 }
+                val bannerDensity = LocalDensity.current
+                val bannerConfiguration = LocalConfiguration.current
+                val profileBannerViewport = remember(
+                    bannerConfiguration.screenWidthDp,
+                    tabletBannerRevealDp,
+                    bannerDensity,
+                ) {
+                    IntSize(
+                        width = with(bannerDensity) { bannerConfiguration.screenWidthDp.dp.roundToPx() },
+                        height = with(bannerDensity) { tabletBannerRevealDp.dp.roundToPx() },
+                    )
+                }
+                val profileBannerTopBand = rememberProfileBannerTopBand(
+                    imageModel = displayedTopPhoto.takeIf {
+                        windowSizeClass.shouldUseSplitLayout &&
+                            it.isNotBlank() && selectedSkinVideoPath.isNullOrBlank()
+                    },
+                    viewport = profileBannerViewport,
+                )
 
                 AppScaffold(
                     topBarIconBackdropSource = profileProgressiveChrome.source,
@@ -937,14 +961,23 @@ private fun ProfileScreenContent(
                     // [Immersive] Mobile hides default TopBar, Tablet keeps a compact single-row TopBar
                     topBar = {
                         if (windowSizeClass.shouldUseSplitLayout) {
+                            val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+                            // 亮头图或被浅色主题提亮的账号头图必须换深色，否则白字消失。
+                            val bannerBaseColor = when {
+                                !hasTabletBanner -> onSurfaceColor
+                                !selectedSkinVideoPath.isNullOrBlank() -> Color.White
+                                accountHeaderPhoto?.filterForTheme == true && !isDarkTheme -> Color.Black
+                                else -> resolveProfileBannerTopBarContentColor(profileBannerTopBand)
+                                    ?: if (isDarkTheme) Color.White else onSurfaceColor
+                            }
                             val topContentColor = if (hasTabletBanner) {
                                 androidx.compose.ui.graphics.lerp(
-                                    Color.White,
-                                    MaterialTheme.colorScheme.onSurface,
+                                    bannerBaseColor,
+                                    onSurfaceColor,
                                     tabletTopBarScrimProgress,
                                 )
                             } else {
-                                MaterialTheme.colorScheme.onSurface
+                                onSurfaceColor
                             }
                             BiliPaiImmersiveTopBar(
                                 backdrop = profileProgressiveChrome.backdrop,
@@ -4619,6 +4652,31 @@ private fun rememberProfileProgressiveTopChrome(): ProfileProgressiveTopChrome {
     ) && !isLowBlurBudgetForced()
     val source = if (enabled || themeConfig.liquidGlassEnabled) rememberChromeBackdropSource() else null
     return remember(source, enabled) { ProfileProgressiveTopChrome(source, enabled) }
+}
+
+/** 采样头图顶部亮度；视频头图或读不到的 URI 返回 null。 */
+@Composable
+private fun rememberProfileBannerTopBand(
+    imageModel: Any?,
+    viewport: IntSize,
+): WallpaperLuminanceBand? {
+    val context = LocalContext.current
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    var topBand by remember(imageModel, viewport) { mutableStateOf<WallpaperLuminanceBand?>(null) }
+    LaunchedEffect(imageModel, viewport) {
+        topBand = null
+        if (imageModel == null || viewport.width <= 0 || viewport.height <= 0) return@LaunchedEffect
+        topBand = WallpaperPaletteStore.loadWallpaperPalette(
+            context = context,
+            request = WallpaperPaletteRequest(
+                uri = imageModel.toString(),
+                viewport = viewport,
+                transform = WallpaperTransform(),
+                baseColor = surfaceColor,
+            ),
+        )?.readability?.top
+    }
+    return topBand
 }
 
 private fun Modifier.profileProgressiveBackdrop(chrome: ProfileProgressiveTopChrome): Modifier {
