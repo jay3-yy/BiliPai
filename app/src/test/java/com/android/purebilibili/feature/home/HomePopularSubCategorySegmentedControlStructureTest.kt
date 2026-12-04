@@ -9,29 +9,28 @@ class HomePopularSubCategorySegmentedControlStructureTest {
 
     @Test
     fun `popular subcategory row delegates to bottom bar liquid segmented control`() {
-        val source = loadSource(
+        val pageSource = loadSource(
             "app/src/main/java/com/android/purebilibili/feature/home/HomeCategoryPage.kt"
         )
-
-        assertTrue(source.contains("BottomBarLiquidSegmentedControl("))
-        assertTrue(source.contains("PopularSubCategorySegmentedControl("))
-        assertTrue(source.contains("dragSelectionEnabled = labels.size > 1"))
-        assertTrue(source.contains("liquidGlassEffectsEnabled = true"))
-        assertTrue(source.contains("tapPressRefractionEnabled = true"))
-        assertTrue(source.contains("miuixBackdrop = popularBackdrop"))
-        assertTrue(source.contains("preferInlineContentStyle = true"))
-        assertTrue(source.contains("height = AppSpacingTokens.TripleExtraLarge"))
-        assertTrue(source.contains("roundMatchedLiquidIndicatorHeightDp("))
-        assertTrue(
-            source.contains(
-                ".padding(horizontal = AppSpacingTokens.Small, vertical = AppSpacingTokens.None)"
-            )
+        val screenSource = loadSource(
+            "app/src/main/java/com/android/purebilibili/feature/home/HomeScreen.kt"
         )
-        assertFalse(source.contains("PopularSubCategory.entries.forEach { subCategory ->\n                            FilterChip("))
+
+        assertTrue(pageSource.contains("BottomBarLiquidSegmentedControl("))
+        assertTrue(pageSource.contains("internal fun PopularSubCategorySegmentedControl("))
+        assertTrue(pageSource.contains("dragSelectionEnabled = labels.size > 1"))
+        assertTrue(pageSource.contains("liquidGlassEffectsEnabled = true"))
+        assertTrue(pageSource.contains("tapPressRefractionEnabled = true"))
+        assertTrue(pageSource.contains("preferInlineContentStyle = true"))
+        assertTrue(pageSource.contains("height = AppSpacingTokens.TripleExtraLarge"))
+        assertTrue(pageSource.contains("roundMatchedLiquidIndicatorHeightDp("))
+        assertTrue(screenSource.contains("PopularSubCategorySegmentedControl("))
+        assertTrue(screenSource.contains("indicatorPositionProvider = popularIndicatorPositionProvider"))
+        assertFalse(pageSource.contains("PopularSubCategory.entries.forEach { subCategory ->\n                            FilterChip("))
     }
 
     @Test
-    fun `popular subcategory content switches by click without nested pager`() {
+    fun `popular subcategory pager hosts shared bar outside pager pages`() {
         val screenSource = loadSource(
             "app/src/main/java/com/android/purebilibili/feature/home/HomeScreen.kt"
         )
@@ -42,8 +41,9 @@ class HomePopularSubCategorySegmentedControlStructureTest {
             .substringAfter("fun switchPopularSubCategory")
             .substringBefore("//  [新增] 添加到稍后再看")
 
-        assertFalse(screenSource.contains("val popularPagerState = rememberPagerState("))
-        assertTrue(screenSource.contains(".getPopularCategoryState(popularSubCategory)"))
+        assertTrue(screenSource.contains("val popularPager = rememberPagerState("))
+        assertTrue(screenSource.contains("pageSpacing = AppSpacingTokens.Medium"))
+        assertTrue(screenSource.contains(".getPopularCategoryState(subCategory)"))
         assertTrue(viewModelSource.contains("popularCategoryStates = PopularSubCategory.entries.associateWith"))
         assertTrue(viewModelSource.contains("private fun updatePopularCategoryState("))
         assertTrue(viewModelSource.contains("fun getPopularCategoryState(subCategory: PopularSubCategory)"))

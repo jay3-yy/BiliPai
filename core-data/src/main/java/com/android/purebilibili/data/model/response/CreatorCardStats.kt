@@ -8,4 +8,5 @@ data class CreatorCardStats(
     val vipType: Int = 0,
     val officialType: Int = -1,
     val pendantImage: String = "",
+    val face: String = "",
 )

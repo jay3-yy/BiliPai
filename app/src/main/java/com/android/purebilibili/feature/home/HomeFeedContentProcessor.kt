@@ -48,6 +48,7 @@ internal suspend fun prepareHomeFeedMerge(
     keySelector: (VideoItem) -> String,
     requestVideos: List<VideoItem> = currentVideos,
     preserveLoadedPages: Boolean = false,
+    reuseRecommendationAvatars: Boolean = false,
     filterRetainedVideos: suspend (List<VideoItem>) -> List<VideoItem> = { it },
 ): PreparedHomeFeedMerge {
     val removedKeys = if (requestVideos === currentVideos) emptySet() else {
@@ -79,7 +80,79 @@ internal suspend fun prepareHomeFeedMerge(
         }
         else -> incoming
     }
-    return PreparedHomeFeedMerge(incoming, merged.toImmutableList(), addedCount)
+    val visible = if (reuseRecommendationAvatars) {
+        fillHomeRecommendationAvatars(merged.ifEmpty { retainedVideos }, eligibleResponse, retainedVideos)
+    } else {
+        merged
+    }
+    return PreparedHomeFeedMerge(incoming, visible.toImmutableList(), addedCount)
+}
+
+internal fun fillHomeRecommendationAvatars(
+    videos: List<VideoItem>,
+    recentVideos: List<VideoItem> = videos,
+    retainedVideos: List<VideoItem> = emptyList(),
+): List<VideoItem> {
+    val missingMids = videos.asSequence()
+        .filter { it.owner.mid > 0L && it.owner.face.isBlank() }
+        .map { it.owner.mid }
+        .toSet()
+    if (missingMids.isEmpty()) return videos
+
+    val knownFaces = HashMap<Long, String>()
+    for (source in listOf(recentVideos, retainedVideos)) {
+        for (video in source) {
+            val owner = video.owner
+            if (owner.mid in missingMids && owner.face.isNotBlank()) {
+                knownFaces.getOrPut(owner.mid) { owner.face }
+            }
+        }
+    }
+    if (knownFaces.isEmpty()) return videos
+    return videos.map { video ->
+        val face = knownFaces[video.owner.mid]
+        if (face != null && video.owner.face.isBlank()) {
+            video.copy(owner = video.owner.copy(face = face))
+        } else {
+            video
+        }
+    }
+}
+
+internal fun collectMissingHomeAvatarMids(
+    videos: List<VideoItem>,
+    attemptedMids: Set<Long> = emptySet(),
+    maxCount: Int = 24,
+): List<Long> {
+    if (videos.isEmpty() || maxCount <= 0) return emptyList()
+    val result = ArrayList<Long>(minOf(videos.size, maxCount))
+    val seen = HashSet<Long>()
+    for (video in videos) {
+        val mid = video.owner.mid
+        if (mid > 0L && video.owner.face.isBlank() && mid !in attemptedMids && seen.add(mid)) {
+            result.add(mid)
+            if (result.size >= maxCount) break
+        }
+    }
+    return result
+}
+
+internal fun applyResolvedHomeAvatars(
+    videos: List<VideoItem>,
+    resolvedFaces: Map<Long, String>,
+): List<VideoItem> {
+    if (videos.isEmpty() || resolvedFaces.isEmpty()) return videos
+    var changed = false
+    val updated = videos.map { video ->
+        val face = resolvedFaces[video.owner.mid]?.takeIf { it.isNotBlank() }
+        if (face != null && video.owner.face.isBlank()) {
+            changed = true
+            video.copy(owner = video.owner.copy(face = face))
+        } else {
+            video
+        }
+    }
+    return if (changed) updated else videos
 }
 
 internal data class PreparedHomeFeedVideos(

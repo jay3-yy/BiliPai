@@ -325,6 +325,7 @@ object VideoCatalogRepository {
                             vipType = data.card?.vip?.type ?: 0,
                             officialType = data.card?.Official?.type ?: -1,
                             pendantImage = data.card?.pendant?.image.orEmpty(),
+                            face = data.card?.face.orEmpty(),
                         )
                     )
                 } else {

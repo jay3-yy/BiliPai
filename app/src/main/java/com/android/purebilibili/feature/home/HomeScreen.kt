@@ -35,6 +35,8 @@ import com.android.purebilibili.core.ui.blur.rememberPagerChromeBackdropRecordin
 import com.android.purebilibili.core.ui.common.HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER
 import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSwipe
 import androidx.compose.foundation.pager.rememberPagerState
+import com.android.purebilibili.core.ui.components.AppHorizontalPager
+import com.android.purebilibili.navigation.animatePagerSelection
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -55,10 +57,14 @@ import androidx.compose.material.icons.outlined.PlaylistPlay
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.graphicsLayer
+import com.android.purebilibili.navigation3.LocalNavigationControlMotionGroup
+import com.android.purebilibili.navigation3.rememberNavigationControlMotionGroup
+import com.android.purebilibili.navigation3.rememberSystemWindowControlNeighborModifier
 import androidx.compose.ui.zIndex
 import androidx.compose.material3.DrawerValue
 import com.android.purebilibili.core.ui.components.AppModalNavigationDrawer
@@ -182,6 +188,8 @@ import com.android.purebilibili.feature.home.components.cards.WallpaperPaletteRe
 import com.android.purebilibili.feature.home.components.cards.WallpaperPaletteStore
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged  //  性能优化：防止重复触发
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map as mapFlow
 import kotlinx.coroutines.delay
@@ -2528,7 +2536,7 @@ internal fun HomeScreen(
                                   }
                               }
                               val categoryError = categoryState.error
-                                 if (categoryError != null && categoryState.videos.isEmpty()) {
+                                 if (category != HomeCategory.POPULAR && categoryError != null && categoryState.videos.isEmpty()) {
                                  // Error State per page
                                  Box(
                                      Modifier
@@ -2595,8 +2603,11 @@ internal fun HomeScreen(
                                      CategoryContent,
                                      HomeFeedGridState,
                                      PopularSubCategory,
-                                     () -> Unit
-                                 ) -> Unit = { pageCategoryState, contentGridState, selectedPopularSubCategory, onPageLoadMore ->
+                                     () -> Unit,
+                                     Boolean,
+                                     Dp,
+                                 ) -> Unit = { pageCategoryState, contentGridState, selectedPopularSubCategory, onPageLoadMore, activeSubPage, extraTopPadding ->
+                                 val activeContent = pageWork.runActiveWork && activeSubPage
                                  val pageShowsHeroCarousel = shouldShowHomeHeroCarousel(
                                      enabled = homeSettings.homeHeroCarouselEnabled,
                                      category = category,
@@ -2609,7 +2620,7 @@ internal fun HomeScreen(
                                      top = resolveHomeFeedTopPaddingDp(
                                          reservedTopPaddingDp = listTopPadding.value,
                                          showHeroCarousel = pageShowsHeroCarousel
-                                     ).dp
+                                     ).dp + extraTopPadding
                                  )
                                  var guestLoginBannerDismissed by rememberSaveable { mutableStateOf(false) }
                                  HomeTodayWatchContentHost(viewModel, category, pageWork.collectUpdates) { todayWatch ->
@@ -2641,7 +2652,7 @@ internal fun HomeScreen(
                                              }
                                              viewModel.consumeMemoryRecovery(id)
                                          },
-                                         isActive = pageWork.runActiveWork,
+                                         isActive = activeContent,
                                          pageOnScreen = pageOnScreen && pageWork.visible,
                                          coverRequestsAllowed = homeNavigationReady,
                                          visibleDuringNavigation = visibleDuringNavigation && pageWork.visible &&
@@ -2658,10 +2669,10 @@ internal fun HomeScreen(
                                          followingMids = followingMids,
                                          showOnlineCount = showOnlineCount,
                                          coverRequestSpec = homeCoverRequestSpec,
-                                         coverPreloadAllowed = pageWork.runActiveWork && homeCoverPreloadAllowed && !foregroundSettling,
+                                         coverPreloadAllowed = activeContent && homeCoverPreloadAllowed && !foregroundSettling,
                                          coverPreloadAheadCount = preloadAheadCount,
                                          prewarmStartupVideo = prewarmStartupVideo.takeIf {
-                                             pageWork.runActiveWork && pageOnScreen && homeFeedWorkAllowed &&
+                                             activeContent && pageOnScreen && homeFeedWorkAllowed &&
                                                  homeVisualWorkActive && homeFeedUnobscured &&
                                                  !foregroundSettling && !isDataSaverActive
                                          },
@@ -2754,7 +2765,7 @@ internal fun HomeScreen(
                                          onTodayWatchUndoVideo = onTodayWatchUndoVideo,
                                          onTodayWatchUndoKeyword = onTodayWatchUndoKeyword,
                                          onTodayWatchClearFeedback = onTodayWatchClearFeedback,
-                                         firstGridItemModifier = if (pageWork.runActiveWork) reportFirstCardDraw else Modifier,
+                                         firstGridItemModifier = if (activeContent) reportFirstCardDraw else Modifier,
                                          // 首屏骨架作为内容网格的首批 item 铺进去：同一个 LazyLayout、
                                          // 同一种 contentType，数据到达时原地替换 + animateItem 交叉淡入。
                                          initialSkeletonContent = initialSkeletonContent
@@ -2762,20 +2773,99 @@ internal fun HomeScreen(
                                  }
                                  }
                                  if (category == HomeCategory.POPULAR) {
-                                     val subCategoryGridState =
-                                         popularGridStates.getValue(popularSubCategory)
-                                     renderHomeCategoryPage(
-                                         categoryState,
-                                         subCategoryGridState,
-                                         popularSubCategory,
-                                         onLoadMoreCallback
-                                     )
+                                     val subCategories = PopularSubCategory.entries
+                                     val popularPager = rememberPagerState(initialPage = popularSubCategory.ordinal) {
+                                         subCategories.size
+                                     }
+                                     LaunchedEffect(popularPager, popularSubCategory) {
+                                         if (popularPager.settledPage != popularSubCategory.ordinal ||
+                                             popularPager.currentPageOffsetFraction != 0f
+                                         ) {
+                                             animatePagerSelection(popularPager, popularSubCategory.ordinal)
+                                         }
+                                     }
+                                     LaunchedEffect(popularPager, viewModel) {
+                                         snapshotFlow { popularPager.settledPage.takeUnless { popularPager.isScrollInProgress } }
+                                             .filterNotNull()
+                                             .distinctUntilChanged()
+                                             .drop(1)
+                                             .collect { viewModel.switchPopularSubCategory(subCategories[it]) }
+                                     }
+                                     val popularMotionGroup = rememberNavigationControlMotionGroup()
+                                     val subBarHorizontalPadding = homeFeedCardLayout.outerPaddingDp.dp + AppSpacingTokens.Small
+                                     var popularSubBarHeightPx by remember { mutableIntStateOf(0) }
+                                     val popularSubBarExtraTopPadding = with(density) {
+                                         if (popularSubBarHeightPx > 0) {
+                                             popularSubBarHeightPx.toDp() + AppSpacingTokens.ExtraSmall
+                                         } else {
+                                             AppSpacingTokens.TripleExtraLarge + AppSpacingTokens.Small
+                                         }
+                                     }
+                                     val popularIndicatorPositionProvider = remember(popularPager) {
+                                         { popularPager.currentPage + popularPager.currentPageOffsetFraction }
+                                     }
+                                     val popularScrollInProgressProvider = remember(popularPager) {
+                                         { popularPager.isScrollInProgress }
+                                     }
+                                     CompositionLocalProvider(LocalNavigationControlMotionGroup provides popularMotionGroup) {
+                                         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+                                             AppHorizontalPager(
+                                                 state = popularPager,
+                                                 pageSpacing = AppSpacingTokens.Medium,
+                                                 userScrollEnabled = false,
+                                                 modifier = Modifier.fillMaxSize().verticalPriorityHorizontalPagerSwipe(
+                                                     state = popularPager,
+                                                     enabled = pageWork.runActiveWork && !downloadSelection.active,
+                                                 ),
+                                                 key = { subCategories[it].name },
+                                             ) { subPage ->
+                                                 val subCategory = subCategories[subPage]
+                                                 val subCategoryStateFlow = remember(viewModel, subCategory) {
+                                                     viewModel.getPopularCategoryState(subCategory)
+                                                 }
+                                                 val visible = rememberHomePagerPageVisible(popularPager, subPage)
+                                                 val subCategoryState by subCategoryStateFlow.collectAsHomeFeedState(pageWork.collectUpdates && visible)
+                                                 renderHomeCategoryPage(
+                                                     subCategoryState,
+                                                     popularGridStates.getValue(subCategory),
+                                                     subCategory,
+                                                     onLoadMoreCallback,
+                                                     subCategory == popularSubCategory && popularPager.settledPage == subPage &&
+                                                         !popularPager.isScrollInProgress,
+                                                     popularSubBarExtraTopPadding,
+                                                 )
+                                             }
+                                             val categoryMotion = if (popularSubCategory == PopularSubCategory.WEEKLY) {
+                                                 rememberSystemWindowControlNeighborModifier()
+                                             } else Modifier
+                                             PopularSubCategorySegmentedControl(
+                                                 selectedSubCategory = popularSubCategory,
+                                                 onSubCategoryChange = onPopularSubCategoryChange,
+                                                 indicatorPositionProvider = popularIndicatorPositionProvider,
+                                                 isScrollInProgressProvider = popularScrollInProgressProvider,
+                                                 modifier = Modifier
+                                                     .align(Alignment.TopCenter)
+                                                     .fillMaxWidth()
+                                                     .padding(top = listTopPadding)
+                                                     .graphicsLayer {
+                                                         translationY = with(density) {
+                                                             (embeddedPageTopPadding.value - listTopPadding).toPx()
+                                                         }
+                                                     }
+                                                     .onSizeChanged { popularSubBarHeightPx = it.height }
+                                                     .then(categoryMotion)
+                                                     .padding(horizontal = subBarHorizontalPadding, vertical = AppSpacingTokens.None),
+                                             )
+                                         }
+                                     }
                                  } else {
                                      renderHomeCategoryPage(
                                          categoryState,
                                          pageGridState,
                                          popularSubCategory,
-                                         onLoadMoreCallback
+                                         onLoadMoreCallback,
+                                         true,
+                                         0.dp,
                                      )
                                  }
                              }

@@ -53,7 +53,7 @@ class HomeFeedScrollStatePersistenceStructureTest {
             .substringBefore("firstGridItemModifier =")
         val pageFunctionSource = pageSource
             .substringAfter("internal fun HomeCategoryPageContent(")
-            .substringBefore("@Composable\nprivate fun PopularSubCategorySegmentedControl")
+            .substringBefore("@Composable\ninternal fun PopularSubCategorySegmentedControl")
         assertFalse(pageCallSource.contains("uiSkinDecoration = homeUiSkinDecoration"))
         assertFalse(pageFunctionSource.contains("uiSkinDecoration: HomeUiSkinDecoration? = null"))
         assertFalse(pageSource.contains("resolveHomeFeedSkinAtmosphereImagePath"))
@@ -81,7 +81,7 @@ class HomeFeedScrollStatePersistenceStructureTest {
         val source = loadSource("app/src/main/java/com/android/purebilibili/feature/home/HomeCategoryPage.kt")
         val pageFunctionSource = source
             .substringAfter("internal fun HomeCategoryPageContent(")
-            .substringBefore("@Composable\nprivate fun PopularSubCategorySegmentedControl")
+            .substringBefore("@Composable\ninternal fun PopularSubCategorySegmentedControl")
 
         assertTrue(pageFunctionSource.contains("Snapshot.withoutReadObservation"))
         assertTrue(pageFunctionSource.contains("gridState.isScrollInProgress"))

@@ -503,7 +503,6 @@ internal fun HomeCategoryPageContent(
         (if (categoryState.refreshError != null) 1 else 0) +
         (if (category == HomeCategory.RECOMMEND && showHeroCarousel) 1 else 0) +
         (if (category == HomeCategory.RECOMMEND && todayWatchEnabled) 1 else 0) +
-        (if (category == HomeCategory.POPULAR) 1 else 0) +
         (if (category == HomeCategory.POPULAR && popularSubCategory == PopularSubCategory.WEEKLY) 1 else 0)
     LaunchedEffect(memoryRecovery?.id, videoGridKeys, memoryHeaderItemCount, gridState, pageOnScreen) {
         val saved = memoryRecovery ?: return@LaunchedEffect
@@ -836,7 +835,8 @@ internal fun HomeCategoryPageContent(
     }
 
     Box(modifier = modifier) {
-        val popularMotionGroup = if (category == HomeCategory.POPULAR) rememberNavigationControlMotionGroup() else null
+        val popularMotionGroup = LocalNavigationControlMotionGroup.current
+            ?: if (category == HomeCategory.POPULAR) rememberNavigationControlMotionGroup() else null
         CompositionLocalProvider(
             LocalVideoCardSharedElementSourceRoute provides sourceRoute,
             LocalHomeScrollTickProvider provides homeScrollTickProvider,
@@ -1055,22 +1055,6 @@ internal fun HomeCategoryPageContent(
                     }
                 }
             }
-            if (category == HomeCategory.POPULAR) {
-                item(fullLine = true) {
-                    val categoryMotion = if (popularSubCategory == PopularSubCategory.WEEKLY) {
-                        rememberSystemWindowControlNeighborModifier()
-                    } else Modifier
-                    PopularSubCategorySegmentedControl(
-                        selectedSubCategory = popularSubCategory,
-                        onSubCategoryChange = onPopularSubCategoryChange,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(categoryMotion)
-                            .padding(horizontal = AppSpacingTokens.Small, vertical = AppSpacingTokens.None)
-                    )
-                }
-            }
-
             if (category == HomeCategory.POPULAR && popularSubCategory == PopularSubCategory.WEEKLY) {
                 item(fullLine = true) {
                     val archive = rememberSystemWindowNavigationControl(
@@ -1084,6 +1068,18 @@ internal fun HomeCategoryPageContent(
                             .then(archive.modifier),
                     ) {
                         AppText("查看往期每周必看")
+                    }
+                }
+            }
+
+            if (category == HomeCategory.POPULAR && categoryState.videos.isEmpty()) {
+                categoryState.error?.let { message ->
+                    item(key = "popular_category_error", contentType = "popular_category_error", fullLine = true) {
+                        ListLoadError(
+                            message = message,
+                            onRetry = onRetryRefresh,
+                            modifier = Modifier.fillMaxWidth().padding(AppSpacingTokens.Medium),
+                        )
                     }
                 }
             }
@@ -1193,10 +1189,12 @@ internal fun HomeCategoryPageContent(
 }
 
 @Composable
-private fun PopularSubCategorySegmentedControl(
+internal fun PopularSubCategorySegmentedControl(
     selectedSubCategory: PopularSubCategory,
     onSubCategoryChange: (PopularSubCategory) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    indicatorPositionProvider: (() -> Float)? = null,
+    isScrollInProgressProvider: () -> Boolean = { false },
 ) {
     val subCategories = PopularSubCategory.entries
     val selectedIndex = subCategories.indexOf(selectedSubCategory).coerceAtLeast(0)
@@ -1238,6 +1236,8 @@ private fun PopularSubCategorySegmentedControl(
                 role = com.android.purebilibili.core.ui.components.AppTabRowRole.SECONDARY,
                 miuixBackdrop = wallpaperBackdrop,
                 glassContainerColor = glassContainerColor,
+                indicatorPositionProvider = indicatorPositionProvider,
+                isScrollInProgressProvider = isScrollInProgressProvider,
                 // 仅玻璃热门子分类上移，原生槽位及列表卡片位置保持原参数。
                 modifier = Modifier
                     .widthIn(max = 400.dp)
@@ -1279,6 +1279,8 @@ private fun PopularSubCategorySegmentedControl(
             tapPressRefractionEnabled = true,
             dragSelectionEnabled = labels.size > 1,
             preferInlineContentStyle = true,
+            indicatorPositionProvider = indicatorPositionProvider,
+            isScrollInProgressProvider = isScrollInProgressProvider,
         )
     }
 }
