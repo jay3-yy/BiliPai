@@ -145,8 +145,8 @@ android {
         targetSdk = 37
         // 版本名按发行计划确定；versionCode 每次发布单调 +1
         // 规范：docs/wiki/VERSIONING.md · 更新日志：CHANGELOG.md
-        versionCode = 640
-        versionName = "0.11.6"
+        versionCode = 641
+        versionName = "0.11.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -613,7 +613,10 @@ dependencies {
     // --- 11. Firebase (崩溃追踪、分析与可选 FCM 自建推送通道) ---
     implementation(platform("com.google.firebase:firebase-bom:34.12.0"))
     implementation("com.google.firebase:firebase-crashlytics")
-    implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.firebase:firebase-analytics") {
+        // 避免启动时连接 Play 服务并在服务停用的设备上触发启用通知。
+        version { strictly("23.0.0") }
+    }
     implementation("com.google.firebase:firebase-messaging")
 
     // --- 11. Debug (调试工具) ---

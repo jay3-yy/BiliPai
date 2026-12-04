@@ -252,4 +252,28 @@ class UpdateHighlightPolicyTest {
         assertEquals("0.10.6", formatDisplayVersionName("0.10.6-dev"))
         assertEquals("0.10.6", formatDisplayVersionName("0.10.6"))
     }
+
+    @Test
+    fun build641OffersReleaseHighlightsWithDistinctIconsAndNoCdnTopics() {
+        val highlights = latestReleaseHighlights(641)
+        assertEquals(7, highlights.size)
+        assertTrue(highlights.all { it.introducedVersionCode == 641 })
+        val icons = highlights.map { it.icon }
+        assertTrue(icons.all { it != null })
+        assertEquals(highlights.size, icons.toSet().size)
+        assertTrue(
+            highlights.none {
+                it.title.contains("cdn", ignoreCase = true) ||
+                    it.description.contains("cdn", ignoreCase = true)
+            }
+        )
+
+        val upgraded = prepareUpdateHighlights(
+            history = UpdateHighlightHistory(lastVersionCode = 640),
+            currentVersionCode = 641,
+            isExistingInstall = true,
+        )
+        val automatic = resolveAutomaticReleaseHighlights(641, upgraded.pendingIds, AppThemeSettings())
+        assertEquals(highlights, automatic)
+    }
 }
