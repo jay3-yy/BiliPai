@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import com.android.purebilibili.MainActivity
 import com.android.purebilibili.R
 import com.android.purebilibili.app.JSON_PLUGIN_STATS_NOTIFICATION_CHANNEL_ID
+import com.android.purebilibili.core.notification.resolveAppNotificationSmallIconRes
 import com.android.purebilibili.core.util.Logger
 import java.util.concurrent.TimeUnit
 
@@ -83,7 +84,7 @@ private fun postJsonPluginStatsNotification(
     val manager = NotificationManagerCompat.from(context)
     if (!manager.areNotificationsEnabled()) return false
     val notification = NotificationCompat.Builder(context, JSON_PLUGIN_STATS_NOTIFICATION_CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_notification)
+        .setSmallIcon(resolveAppNotificationSmallIconRes(context))
         .setContentTitle(content.title)
         .setContentText(content.body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(content.body))

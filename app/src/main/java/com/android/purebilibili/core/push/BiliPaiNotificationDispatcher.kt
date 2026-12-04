@@ -19,6 +19,7 @@ import com.android.purebilibili.app.CUSTOM_PUSH_MESSAGE_CHANNEL_ID
 import com.android.purebilibili.app.CUSTOM_PUSH_TEST_CHANNEL_ID
 import com.android.purebilibili.app.CUSTOM_PUSH_VIDEO_CHANNEL_ID
 import com.android.purebilibili.app.resolveAppNotificationChannels
+import com.android.purebilibili.core.notification.resolveCurrentAppNotificationSmallIconRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -87,8 +88,9 @@ object BiliPaiNotificationDispatcher {
             else -> NotificationCompat.CATEGORY_SOCIAL
         }
 
+        val smallIconRes = resolveCurrentAppNotificationSmallIconRes(appContext)
         val builder = NotificationCompat.Builder(appContext, payload.type.channelId)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(smallIconRes)
             .setContentTitle(payload.title)
             .setContentText(payload.body)
             .setAutoCancel(true)

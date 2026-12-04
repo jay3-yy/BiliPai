@@ -199,6 +199,7 @@ internal class SuperIslandDecoratingMediaNotificationProvider(
     private val context: Context,
     private val delegate: MediaNotification.Provider,
     private val shareDataProvider: (MediaSession) -> PlaybackSuperIslandShareData?,
+    private val smallIconResProvider: (() -> Int)? = null,
 ) : MediaNotification.Provider {
 
     override fun createNotification(
@@ -221,15 +222,23 @@ internal class SuperIslandDecoratingMediaNotificationProvider(
         mediaSession: MediaSession,
         mediaNotification: MediaNotification,
     ): MediaNotification {
-        val decorated = attachSuperIslandMediaShareExtra(
+        val smallIconRes = smallIconResProvider?.invoke()
+        var current = if (smallIconRes != null) {
+            Notification.Builder.recoverBuilder(context, mediaNotification.notification)
+                .setSmallIcon(smallIconRes)
+                .build()
+        } else {
+            mediaNotification.notification
+        }
+        current = attachSuperIslandMediaShareExtra(
             context = context,
-            notification = mediaNotification.notification,
+            notification = current,
             shareData = shareDataProvider(mediaSession),
         )
-        return if (decorated === mediaNotification.notification) {
+        return if (current === mediaNotification.notification) {
             mediaNotification
         } else {
-            MediaNotification(mediaNotification.notificationId, decorated)
+            MediaNotification(mediaNotification.notificationId, current)
         }
     }
 

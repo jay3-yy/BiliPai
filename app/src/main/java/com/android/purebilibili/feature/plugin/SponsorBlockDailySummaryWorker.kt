@@ -17,6 +17,7 @@ import androidx.work.WorkerParameters
 import com.android.purebilibili.MainActivity
 import com.android.purebilibili.R
 import com.android.purebilibili.app.SPONSOR_BLOCK_NOTIFICATION_CHANNEL_ID
+import com.android.purebilibili.core.notification.resolveAppNotificationSmallIconRes
 import com.android.purebilibili.core.plugin.PluginStore
 import com.android.purebilibili.core.util.Logger
 import kotlinx.serialization.decodeFromString
@@ -87,7 +88,7 @@ private fun postSponsorBlockSummaryNotification(
         context,
         SPONSOR_BLOCK_NOTIFICATION_CHANNEL_ID
     )
-        .setSmallIcon(R.drawable.ic_notification)
+        .setSmallIcon(resolveAppNotificationSmallIconRes(context))
         .setContentTitle(content.title)
         .setContentText(content.body)
         .setStyle(NotificationCompat.BigTextStyle().bigText(content.body))

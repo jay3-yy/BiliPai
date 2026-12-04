@@ -486,7 +486,8 @@ internal class MessageNotificationChecker(private val context: Context) {
         if (!isSameSession() || MessageNotificationSettingsStore.getSettings(context).first() != settings ||
             !MessageNotificationNotifier.canPost(context)) return@withLock true
         MessageNotificationStateStore.putState(context, mid, result.state)
-        MessageNotificationNotifier.postAll(context, mid, result, ::isSameSession)
+        val smallIconRes = com.android.purebilibili.core.notification.resolveCurrentAppNotificationSmallIconRes(context)
+        MessageNotificationNotifier.postAll(context, mid, result, ::isSameSession, smallIconRes)
         if (!result.shouldRetry) MessageNotificationStateStore.markChecked(context, mid)
         !result.shouldRetry
     }

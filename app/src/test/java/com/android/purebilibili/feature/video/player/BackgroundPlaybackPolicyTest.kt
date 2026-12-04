@@ -1048,6 +1048,8 @@ class BackgroundPlaybackPolicyTest {
     @Test
     fun notificationIconShouldFollowSelectedAppIconKey() {
         assertEquals(R.mipmap.ic_launcher_blue_snow_maid_monochrome, resolveNotificationSmallIconRes("icon_blue_snow_maid"))
+        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_announcement_monochrome, resolveNotificationSmallIconRes("icon_blue_snow_maid_announcement"))
+        assertEquals(R.mipmap.ic_launcher_blue_snow_maid_announcement_monochrome, resolveNotificationSmallIconRes("蓝雪女仆·喇叭"))
         assertEquals(R.mipmap.ic_launcher_blue_snow_maid_front_monochrome, resolveNotificationSmallIconRes("icon_blue_snow_maid_front"))
         assertEquals(R.mipmap.ic_launcher_blue_snow_maid_monochrome, resolveNotificationSmallIconRes("icon_telegram_blue"))
         assertEquals(R.mipmap.ic_launcher_blue_snow_maid_monochrome, resolveNotificationSmallIconRes("Dark"))
@@ -1070,7 +1072,7 @@ class BackgroundPlaybackPolicyTest {
             resolveNotificationIconRes("icon_bilipai")
         )
         assertEquals(
-            R.drawable.ic_launcher_foreground_flat,
+            R.drawable.ic_launcher_play_window_monochrome,
             resolveNotificationIconRes("icon_3d")
         )
     }

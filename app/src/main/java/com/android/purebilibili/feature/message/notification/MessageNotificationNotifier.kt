@@ -15,6 +15,7 @@ import com.android.purebilibili.R
 import com.android.purebilibili.app.MESSAGE_NOTIFICATION_CHANNEL_ID
 import com.android.purebilibili.app.MESSAGE_NOTIFICATION_SERVICE_CHANNEL_ID
 import com.android.purebilibili.app.resolveAppNotificationChannels
+import com.android.purebilibili.core.notification.resolveAppNotificationSmallIconRes
 import com.android.purebilibili.navigation.ScreenRoutes
 
 internal object MessageNotificationNotifier {
@@ -48,7 +49,13 @@ internal object MessageNotificationNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    fun postAll(context: Context, mid: Long, result: MessageNotificationCheckResult, isCurrentSession: () -> Boolean) {
+    fun postAll(
+        context: Context,
+        mid: Long,
+        result: MessageNotificationCheckResult,
+        isCurrentSession: () -> Boolean,
+        smallIconRes: Int = resolveAppNotificationSmallIconRes(context),
+    ) {
         val items = result.notifications
         if ((items.isEmpty() && result.cancelNotificationKeys.isEmpty()) || !canPost(context)) return
         ensureChannels(context)
@@ -74,7 +81,7 @@ internal object MessageNotificationNotifier {
         val replacedKeys = items.mapTo(hashSetOf()) { it.key }
         for (item in items) {
             if (!isCurrentSession()) return
-            if (!item.isGroupSummary) post(context, mid, item)
+            if (!item.isGroupSummary) post(context, mid, item, smallIconRes)
         }
         for (group in affectedGroups) {
             if (!isCurrentSession()) return
@@ -120,15 +127,15 @@ internal object MessageNotificationNotifier {
                 "$group:summary", id, route, title,
                 if ((group == "dynamic" || group == "dm") && previews.isNotBlank()) "$text\n$previews" else text,
                 group, isGroupSummary = true,
-            ))
+            ), smallIconRes)
         }
     }
 
-    private fun post(context: Context, mid: Long, item: PendingMessageNotification) {
+    private fun post(context: Context, mid: Long, item: PendingMessageNotification, smallIconRes: Int) {
         if (!canPost(context)) return
         val key = "message:$mid:${item.key}"
         val notification = NotificationCompat.Builder(context, MESSAGE_NOTIFICATION_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(smallIconRes)
             .setContentTitle(item.title)
             .setContentText(item.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(item.text))

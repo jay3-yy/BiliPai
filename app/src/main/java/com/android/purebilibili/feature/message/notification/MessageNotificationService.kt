@@ -16,6 +16,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.android.purebilibili.R
 import com.android.purebilibili.app.MESSAGE_NOTIFICATION_SERVICE_CHANNEL_ID
+import com.android.purebilibili.core.notification.resolveAppNotificationSmallIconRes
 import com.android.purebilibili.core.util.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -77,7 +78,7 @@ class MessageNotificationService : Service() {
             val stop = PendingIntent.getService(this, NOTIFICATION_ID, stopIntent(this),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val notification = NotificationCompat.Builder(this, MESSAGE_NOTIFICATION_SERVICE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification)
+                .setSmallIcon(resolveAppNotificationSmallIconRes(this))
                 .setContentTitle("BiliPai 消息通知")
                 .setContentText("后台消息监测运行中")
                 .setOngoing(true)

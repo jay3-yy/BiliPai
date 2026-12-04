@@ -523,8 +523,6 @@ internal fun <T> resolveEffectiveNotificationArtwork(
     return incomingArtwork ?: cachedArtwork
 }
 
-// 通知 small icon 必须是单色透明底图形：自适应启动图标自带彩色背景层，在部分系统上
-// 会被直接渲染成纯色圆形，因此无论启动器图标能否解析，都使用所选图标变体配套的单色资源。
 internal fun resolveNotificationIconRes(iconKey: String): Int =
     resolveNotificationSmallIconRes(iconKey)
 
@@ -553,22 +551,8 @@ internal fun shouldRebindMediaSessionPlayer(
     return playbackPlayer != null && unwrappedSessionPlayer !== playbackPlayer
 }
 
-internal fun resolveNotificationSmallIconRes(iconKey: String): Int {
-    val normalizedKey = normalizeAppIconKey(iconKey)
-    return when (normalizedKey) {
-        "icon_blue_snow_maid" -> R.mipmap.ic_launcher_blue_snow_maid_monochrome
-        "icon_blue_snow_maid_front" -> R.mipmap.ic_launcher_blue_snow_maid_front_monochrome
-        // BiliPai 各变体的自适应启动图标与彩色前景图都不能作为 small icon，
-        // 与它们 monochrome 层共用同一白色字形资源。
-        "icon_bilipai" -> R.mipmap.ic_launcher_bilipai_monet_foreground
-        "icon_bilipai_pink" -> R.mipmap.ic_launcher_bilipai_monet_foreground
-        "icon_bilipai_white" -> R.mipmap.ic_launcher_bilipai_monet_foreground
-        "icon_bilipai_theme" -> R.mipmap.ic_launcher_bilipai_monet_foreground
-        "icon_bilipai_monet" -> R.mipmap.ic_launcher_bilipai_monet_foreground
-        "icon_3d" -> R.drawable.ic_launcher_play_window_monochrome
-        else -> R.mipmap.ic_launcher_blue_snow_maid_monochrome
-    }
-}
+internal fun resolveNotificationSmallIconRes(iconKey: String): Int =
+    com.android.purebilibili.core.notification.resolveAppNotificationSmallIconRes(iconKey)
 
 internal enum class MediaControlType {
     PREVIOUS,

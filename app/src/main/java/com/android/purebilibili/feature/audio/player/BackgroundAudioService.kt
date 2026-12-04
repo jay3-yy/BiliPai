@@ -50,6 +50,7 @@ import com.android.purebilibili.feature.video.playback.audio.isPremiumAudioPlayb
 import com.android.purebilibili.feature.video.playback.audio.resolveAudioStreamSelection
 import com.android.purebilibili.feature.video.player.PlayMode
 import com.android.purebilibili.feature.video.player.PlaylistItem
+import com.android.purebilibili.core.notification.resolveAppNotificationSmallIconRes
 import com.android.purebilibili.feature.video.player.SuperIslandDecoratingMediaNotificationProvider
 import com.android.purebilibili.feature.video.player.resolveActivePlaybackLaunchIntent
 import com.android.purebilibili.feature.video.player.resolveMediaItemSuperIslandShareData
@@ -178,6 +179,7 @@ class BackgroundAudioService : MediaLibraryService() {
                         )
                     }
                 },
+                smallIconResProvider = { resolveAppNotificationSmallIconRes(this) },
             )
         )
         scope.launch {
@@ -285,7 +287,7 @@ class BackgroundAudioService : MediaLibraryService() {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "后台音频", NotificationManager.IMPORTANCE_LOW))
             ServiceCompat.startForeground(this, NOTIFICATION_ID,
-                NotificationCompat.Builder(this, CHANNEL_ID).setSmallIcon(R.drawable.ic_notification)
+                NotificationCompat.Builder(this, CHANNEL_ID).setSmallIcon(resolveAppNotificationSmallIconRes(this))
                     .setContentTitle("BiliPai").setContentText("正在准备后台音频")
                     .setSilent(true).setOngoing(true).build(),
                 if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0)
