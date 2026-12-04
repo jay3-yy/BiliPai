@@ -37,6 +37,22 @@ class AppImePanelHandoffTest {
     }
 
     @Test
+    fun hostThatAlreadyAvoidsImeOnlyReservesTheRemainingPanelHeight() {
+        val state = AppImePanelHandoffState()
+        val panelHeight = 240
+        state.currentKeyboardHeightDp = 280
+        assertEquals(0, state.resolveSlotHeightDp(false, panelHeight, imeSpaceReservedByHost = true))
+
+        state.currentKeyboardHeightDp = 80
+        assertEquals(160, state.resolveSlotHeightDp(true, panelHeight, imeSpaceReservedByHost = true))
+
+        state.beginHandoffToKeyboard(panelHeight)
+        assertEquals(160, state.resolveSlotHeightDp(false, panelHeight, imeSpaceReservedByHost = true))
+        state.currentKeyboardHeightDp = panelHeight
+        assertEquals(0, state.resolveSlotHeightDp(false, panelHeight, imeSpaceReservedByHost = true))
+    }
+
+    @Test
     fun panelHeightRespectsAvailableHeightCeiling() {
         val state = AppImePanelHandoffState()
         state.lastKeyboardHeightDp = 340

@@ -377,6 +377,7 @@ fun AppModalBottomSheet(
     onDismissStarted: () -> Unit = {},
     useTimedSlideMotion: Boolean = false,
     useWindowPredictiveBack: Boolean = true,
+    sheetGesturesEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val sceneConfig = LocalAppThemeConfig.current
@@ -619,7 +620,7 @@ fun AppModalBottomSheet(
                     largeScreen = true,
                     cornerRadius = if (glassWindowMaterial) 0.dp else nativeRadius,
                     insideMargin = DpSize(0.dp, 0.dp),
-                    onDismissRequest = requestNativeDismiss,
+                    onDismissRequest = if (sheetGesturesEnabled) requestNativeDismiss else onDismissRequest,
                     onDismissFinished = { if (!show) finishDismiss() },
                     content = body,
                 )
@@ -631,6 +632,7 @@ fun AppModalBottomSheet(
                     cornerRadius = if (glassWindowMaterial) 0.dp else (nativeRadius ?: MiuixBottomSheetDefaults.cornerRadius),
                     insideMargin = DpSize(0.dp, 0.dp),
                     dragHandleColor = if (glassWindowMaterial) Color.Transparent else MiuixBottomSheetDefaults.dragHandleColor(),
+                    allowDismiss = sheetGesturesEnabled,
                     onDismissRequest = requestNativeDismiss,
                     onDismissFinished = { if (!show) finishDismiss() },
                     content = body,
@@ -754,6 +756,7 @@ fun AppModalBottomSheet(
             onDismissRequest = finishDismiss,
             modifier = modifier.then(windowBackModifier),
             sheetState = sheetState,
+            sheetGesturesEnabled = sheetGesturesEnabled,
             // 默认保留 MD3 手势；显式启用窗口导航的入口自行接收进度，仍使用原生 hide。
             properties = ModalBottomSheetProperties(
                 shouldDismissOnBackPress = dismissOnBackPress && !windowHandlesBack,

@@ -70,13 +70,20 @@ class AppImePanelHandoffState {
             availableHeightDp = availableHeightDp,
         )
 
-    fun resolveSlotHeightDp(showPanel: Boolean, panelHeightDp: Int): Int =
-        resolveImePanelSlotHeightDp(
+    fun resolveSlotHeightDp(
+        showPanel: Boolean,
+        panelHeightDp: Int,
+        imeSpaceReservedByHost: Boolean = false,
+    ): Int {
+        val imeHeightDp = currentKeyboardHeightDp
+        val slotHeightDp = resolveImePanelSlotHeightDp(
             showPanel = showPanel,
             panelHeightDp = panelHeightDp,
-            imeHeightDp = currentKeyboardHeightDp,
+            imeHeightDp = imeHeightDp,
             handoffHoldHeightDp = handoffHoldHeightDp,
         )
+        return if (imeSpaceReservedByHost) slotHeightDp - imeHeightDp else slotHeightDp
+    }
 
     fun beginHandoffToKeyboard(panelHeightDp: Int) {
         handoffHoldHeightDp = panelHeightDp.coerceAtLeast(0)
