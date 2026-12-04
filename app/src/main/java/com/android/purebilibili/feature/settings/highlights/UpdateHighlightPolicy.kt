@@ -975,8 +975,8 @@ internal val updateHighlightCatalog = listOf(
     UpdateHighlight(
         id = "glass_tab_edges_642",
         introducedVersionCode = 642,
-        title = "修复液态玻璃标签栏首尾裁切",
-        description = "改善窄窗口里的标签排列和边缘裁切，为按压放大的指示器保留空间。",
+        title = "修复动态输入和评论表情切换",
+        description = "动态编辑时正文会留在键盘上方。评论表情的玻璃胶囊可拖动切组，列表首尾也会正确收住。",
         icon = UpdateHighlightIcon.TUNE,
     ),
     UpdateHighlight(
