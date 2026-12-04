@@ -9,6 +9,23 @@ import kotlin.test.assertTrue
 
 class WebViewNavigationPolicyTest {
     @Test
+    fun creatorWeeklyReportKeepsAutomaticNavigationInItsWebView() {
+        val report = "https://member.bilibili.com/york/up-report-weekly?msource=videoDesc&navhide=0"
+        val profile = "https://space.bilibili.com/42"
+        assertTrue(isCreatorWeeklyReportUrl(report))
+        assertEquals(WebViewNavigationAction.AllowWebLoad, resolveWebViewNavigationAction(report, false))
+        assertEquals(WebViewNavigationAction.AllowWebLoad, resolveWebViewNavigationAction(profile, false, true))
+        assertEquals(
+            WebViewNavigationAction.Block,
+            resolveWebViewNavigationAction("https://member.bilibili.com.example.org/york/up-report-weekly", false, true),
+        )
+        assertEquals(
+            WebViewNavigationAction.DispatchTarget(BilibiliNavigationTarget.Space(42L)),
+            resolveWebViewNavigationAction(profile, true, true),
+        )
+    }
+
+    @Test
     fun spaceSubpagesKeepTheirWebPathWhileRootProfilesStillOpenNatively() {
         listOf("upload/video", "upower/rank", "favlist").forEach { path ->
             listOf(false, true).forEach { gesture ->

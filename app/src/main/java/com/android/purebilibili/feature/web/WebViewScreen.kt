@@ -90,6 +90,7 @@ fun WebViewScreen(
     val scrollHaptics = rememberAppHapticFeedback(AppHapticScene.REFRESH)
     // 组合期读取明暗主题，factory 里不能再调用 @Composable。
     val shortReviewReport = remember(url) { isShortReviewReportUrl(url) }
+    val creatorWeeklyReport = remember(url) { isCreatorWeeklyReportUrl(url) }
     val darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme()
     val webViewBackground = if (darkTheme) 0xFF101010.toInt() else 0xFFFFFFFF.toInt()
     val browserSession = remember(url) { BrowserPageSession() }
@@ -212,11 +213,13 @@ fun WebViewScreen(
                                 if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING)) {
                                     androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, darkTheme && !shortReviewReport)
                                 }
-                                if (mobileUserAgent || shortReviewReport) {
+                                if (mobileUserAgent || shortReviewReport || creatorWeeklyReport) {
                                     settings.userAgentString = MOBILE_USER_AGENT
                                 }
-                                if (shortReviewReport) {
+                                if (shortReviewReport || creatorWeeklyReport) {
                                     settings.useWideViewPort = true
+                                }
+                                if (shortReviewReport) {
                                     settings.loadWithOverviewMode = true
                                 }
 
@@ -392,7 +395,12 @@ fun WebViewScreen(
                                                 }
                                             }
 
-                                            when (val action = resolveWebViewNavigationAction(urlString, hasUserGesture)) {
+                                            when (val action = resolveWebViewNavigationAction(
+                                                urlString = urlString,
+                                                hasUserGesture = hasUserGesture,
+                                                fromCreatorWeeklyReport = creatorWeeklyReport ||
+                                                    isCreatorWeeklyReportUrl(webView?.url.orEmpty()),
+                                            )) {
                                                 is WebViewNavigationAction.OpenExternal -> {
                                                     openExternal(action.url)
                                                     return true

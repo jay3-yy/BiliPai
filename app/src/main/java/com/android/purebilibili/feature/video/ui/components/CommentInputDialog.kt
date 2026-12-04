@@ -8,6 +8,8 @@ import com.android.purebilibili.core.ui.resolveFilledButtonContainerColor
 import com.android.purebilibili.core.ui.resolveFilledButtonContentColor
 import com.android.purebilibili.core.ui.components.AppSegmentOption
 import com.android.purebilibili.core.ui.components.AppThemeAdaptiveTabRow
+import com.android.purebilibili.core.ui.components.AppTabRowRole
+import androidx.compose.foundation.text.selection.DisableSelection
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
@@ -882,17 +884,18 @@ fun CommentInputDialog(
                                         .testTag("comment_emote_panel")
                                         .padding(top = 8.dp)
                                 ) {
-                                    AppThemeAdaptiveTabRow(
-                                        // Glass indicator fills the measured slot; native geometry keeps its defaults.
-                                        liquidGlassAdaptIndicatorToLabel = !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
-                                        role = com.android.purebilibili.core.ui.components.AppTabRowRole.SECONDARY,
-                                        centerContent = false,
-                                        options = emoteTabOptions,
-                                        selectedValue = selectedEmoteTab,
-                                        onSelectionChange = { currentTab = it },
-                                        height = 48.dp,
-                                        scrollable = true,
-                                    )
+                                    DisableSelection {
+                                        AppThemeAdaptiveTabRow(
+                                            role = AppTabRowRole.SECONDARY,
+                                            centerContent = false,
+                                            options = emoteTabOptions,
+                                            selectedValue = selectedEmoteTab,
+                                            onSelectionChange = { currentTab = it },
+                                            height = 48.dp,
+                                            scrollable = true,
+                                            dragSelectionEnabled = false,
+                                        )
+                                    }
 
                                     // 内容区域
                                     Box(

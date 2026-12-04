@@ -2,7 +2,9 @@ package com.android.purebilibili.feature.video.ui.components
 
 import android.widget.EditText
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.test.*
@@ -13,6 +15,9 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
+import com.android.purebilibili.core.ui.AppThemeConfig
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.data.model.response.EmoteItem
 import com.android.purebilibili.data.model.response.EmotePackage
 import com.android.purebilibili.feature.video.viewmodel.CommentComposerDraft
@@ -224,6 +229,49 @@ class CommentInputDialogUiRegressionTest {
         composeRule.onNodeWithText("小黄脸").performTouchInput { click() }
         assertChooserMode()
         composeRule.onNodeWithContentDescription("[doge]").assertIsDisplayed()
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 33)
+    fun glassEmoteRail_scrollsFromSelectedTabAndSwitchesPackageWithOneTap() {
+        val packs = listOf(
+            emotePackage(1L, "小黄脸", listOf("[doge]")),
+            emotePackage(2L, "小电视", listOf("[tv_doge]")),
+        ) + List(16) { index ->
+            emotePackage(100L + index, "年度表情${index + 1}", listOf("[emote_$index]"))
+        }
+        composeRule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalAppThemeConfig provides AppThemeConfig(liquidGlassEnabled = true),
+                ) {
+                    CommentInputDialog(
+                        visible = true,
+                        draftKey = "glass-emote-scroll",
+                        emotePackages = packs,
+                        onDismiss = {},
+                        onSend = { _, _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription("表情").performTouchInput { click() }
+        val rail = composeRule.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
+                hasAnyAncestor(hasTestTag("comment_emote_panel")),
+            useUnmergedTree = true,
+        )
+        val selectedCenter = composeRule.onNodeWithText("小黄脸").fetchSemanticsNode().boundsInRoot.center
+        val railBounds = rail.fetchSemanticsNode().boundsInRoot
+        val start = selectedCenter - railBounds.topLeft
+        rail.performTouchInput { swipe(start, Offset(2f, start.y), durationMillis = 500) }
+        val scrollAxis = rail.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange]
+        assertTrue(scrollAxis.value() > 0f)
+        composeRule.onNodeWithContentDescription("[doge]").assertIsDisplayed()
+
+        composeRule.onNodeWithText("小电视").performTouchInput { click() }
+        composeRule.onNodeWithContentDescription("[tv_doge]").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("[doge]").assertDoesNotExist()
     }
 
     @Test

@@ -344,13 +344,24 @@ private fun ChatMessageItem(
                     }
                     resources.forEach { (key, emote) -> addEmote("emote:$key", emote, false) }
                     if (direct != null) addEmote("direct-emote", direct, true)
-                    if (medal != null && medalSize != null) put("sender-medal", androidx.compose.foundation.text.InlineTextContent(
-                        androidx.compose.ui.text.Placeholder(
-                            width = ((medalSize.width.value + 4f) / density.fontScale).sp,
-                            height = (medalSize.height.value / density.fontScale).sp,
-                            placeholderVerticalAlign = androidx.compose.ui.text.PlaceholderVerticalAlign.Center,
+                    if (medal != null && medalSize != null) {
+                        val placeholder = with(density) {
+                            androidx.compose.ui.text.Placeholder(
+                                width = (medalSize.width + 4.dp.roundToPx()).toDp().toSp(),
+                                height = medalSize.height.toDp().toSp(),
+                                placeholderVerticalAlign = androidx.compose.ui.text.PlaceholderVerticalAlign.Center,
+                            )
+                        }
+                        put(
+                            "sender-medal",
+                            androidx.compose.foundation.text.InlineTextContent(placeholder) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize().padding(end = 4.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) { LiveMedalBadge(medal) }
+                            },
                         )
-                    ) { Box(Modifier.fillMaxSize().padding(end = 4.dp), contentAlignment = Alignment.CenterStart) { LiveMedalBadge(medal) } })
+                    }
                 }
             }
             androidx.compose.foundation.text.BasicText(

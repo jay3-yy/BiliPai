@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
@@ -19,6 +20,8 @@ import com.android.purebilibili.core.ui.ProvideAppThemeConfig
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppWindowAction
 import com.android.purebilibili.core.ui.components.AppWindowActionMenu
+import com.android.purebilibili.core.ui.popup.AppGlassPopupHost
+import com.android.purebilibili.feature.home.components.resolveLiquidGlassTuning
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -29,6 +32,46 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 class AppWindowActionMenuUiRegressionTest {
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @Test
+    @SdkSuppress(minSdkVersion = 33)
+    fun glassMenu_replacesOutgoingItemsBeforeTheSurfaceFinishesResizing() {
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalAppUiStyle provides AppUiStyle.MATERIAL3) {
+                ProvideAppThemeConfig(AppThemeConfig(liquidGlassEnabled = true)) {
+                    MaterialTheme {
+                        AppGlassPopupHost(glassAvailable = true, tuning = resolveLiquidGlassTuning(0.5f)) {
+                            AppWindowActionMenu(
+                                groups = listOf(listOf(
+                                    AppWindowAction(label = "搜索"),
+                                    AppWindowAction(label = "消息"),
+                                    AppWindowAction(label = "主题与背景", children = listOf(
+                                        AppWindowAction(label = "切换主题"),
+                                        AppWindowAction(label = "更换背景"),
+                                    )),
+                                    AppWindowAction(label = "设置"),
+                                )),
+                            ) { AppText("更多") }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("更多").performClick()
+        composeTestRule.onNodeWithText("主题与背景").assertIsDisplayed()
+        composeTestRule.mainClock.autoAdvance = false
+
+        composeTestRule.onNodeWithText("主题与背景").performClick()
+        composeTestRule.mainClock.advanceTimeBy(32)
+        composeTestRule.onNodeWithText("切换主题").assertExists()
+        composeTestRule.onNodeWithText("主题与背景").assertDoesNotExist()
+
+        composeTestRule.onNodeWithText("返回").performClick()
+        composeTestRule.mainClock.advanceTimeBy(32)
+        composeTestRule.onNodeWithText("主题与背景").assertExists()
+        composeTestRule.onNodeWithText("切换主题").assertDoesNotExist()
+    }
 
     @Test
     fun miuixWithoutNativePopup_opensNestedMenuAndDispatchesAction() {

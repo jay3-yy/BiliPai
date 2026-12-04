@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -207,7 +208,7 @@ private fun AppStandardWindowActionMenu(
                     parentActions = parentActions,
                     compact = false,
                     scrollable = false,
-                    animateContainerSize = !glassMenuAvailable,
+                    glassMenuAvailable = glassMenuAvailable,
                     onPopLevel = {
                         if (parentActions.isNotEmpty()) parentActions = parentActions.dropLast(1)
                     },
@@ -302,7 +303,7 @@ private fun AppCompactWindowActionMenu(
             parentActions = parentActions,
             compact = true,
             scrollable = scrollable,
-            animateContainerSize = !glassMenuAvailable,
+            glassMenuAvailable = glassMenuAvailable,
             onPopLevel = {
                 if (parentActions.isNotEmpty()) parentActions = parentActions.dropLast(1)
             },
@@ -362,34 +363,12 @@ private fun AppCascadingActionMenuBody(
     parentActions: List<AppWindowAction>,
     compact: Boolean,
     scrollable: Boolean,
-    animateContainerSize: Boolean,
+    glassMenuAvailable: Boolean,
     onPopLevel: () -> Unit,
     onPushLevel: (AppWindowAction) -> Unit,
     onLeafAction: (AppWindowAction) -> Unit,
 ) {
-    val reduceMotion = LocalSystemReduceMotion.current || !LocalComponentMotionEnabled.current
-    val cascadingSizeSpec = AppMotionTokens.standardSpec<IntSize>()
-    AnimatedContent(
-        targetState = parentActions,
-        transitionSpec = {
-            val sizeTransform = if (animateContainerSize && !reduceMotion) {
-                SizeTransform(clip = false) { _, _ -> cascadingSizeSpec }
-            } else {
-                // 玻璃菜单由外层 PopupMorphState 驱动连续轮廓插值，内部立即切到目标测量尺寸避免逐帧重触发。
-                SizeTransform(clip = false) { _, _ -> snap() }
-            }
-            if (reduceMotion) {
-                EnterTransition.None togetherWith ExitTransition.None using sizeTransform
-            } else if (targetState.size >= initialState.size) {
-                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
-                    (slideOutHorizontally { -it / 4 } + fadeOut()) using sizeTransform
-            } else {
-                (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith
-                    (slideOutHorizontally { it / 4 } + fadeOut()) using sizeTransform
-            }
-        },
-        label = "AppWindowActionCascadingMenu",
-    ) { levelStack ->
+    val levelContent: @Composable (List<AppWindowAction>) -> Unit = { levelStack ->
         val visibleGroups = resolveCascadingWindowActionGroups(groups, levelStack)
         if (compact) {
             AppCompactMenuColumn(scrollable = scrollable) {
@@ -488,6 +467,34 @@ private fun AppCascadingActionMenuBody(
             }
         }
     }
+    if (glassMenuAvailable) {
+        // 玻璃宿主按目标层级的尺寸变形。切换时卸载旧层级及其命中项，避免两层内容同时绘制。
+        key(parentActions) { levelContent(parentActions) }
+        return
+    }
+
+    val reduceMotion = LocalSystemReduceMotion.current || !LocalComponentMotionEnabled.current
+    val cascadingSizeSpec = AppMotionTokens.standardSpec<IntSize>()
+    AnimatedContent(
+        targetState = parentActions,
+        transitionSpec = {
+            val sizeTransform = if (reduceMotion) {
+                SizeTransform(clip = false) { _, _ -> snap() }
+            } else {
+                SizeTransform(clip = false) { _, _ -> cascadingSizeSpec }
+            }
+            if (reduceMotion) {
+                EnterTransition.None togetherWith ExitTransition.None using sizeTransform
+            } else if (targetState.size >= initialState.size) {
+                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
+                    (slideOutHorizontally { -it / 4 } + fadeOut()) using sizeTransform
+            } else {
+                (slideInHorizontally { -it / 3 } + fadeIn()) togetherWith
+                    (slideOutHorizontally { it / 4 } + fadeOut()) using sizeTransform
+            }
+        },
+        label = "AppWindowActionCascadingMenu",
+    ) { levelStack -> levelContent(levelStack) }
 }
 
 private fun AppWindowAction.toDropdownItem(onSelected: (AppWindowAction) -> Unit): DropdownItem = DropdownItem(
