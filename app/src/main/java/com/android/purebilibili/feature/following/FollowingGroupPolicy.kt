@@ -2,39 +2,6 @@ package com.android.purebilibili.feature.following
 
 import com.android.purebilibili.data.model.response.FollowingUser
 
-internal fun isUserInDefaultFollowGroup(
-    userMid: Long,
-    userFollowGroupIds: Map<Long, Set<Long>>
-): Boolean {
-    if (!userFollowGroupIds.containsKey(userMid)) return false
-    return userFollowGroupIds[userMid].isNullOrEmpty()
-}
-
-internal fun countUsersInDefaultFollowGroup(
-    users: List<FollowingUser>,
-    userFollowGroupIds: Map<Long, Set<Long>>
-): Int {
-    return users.count { user -> isUserInDefaultFollowGroup(user.mid, userFollowGroupIds) }
-}
-
-internal fun filterUsersBySelectedFollowGroup(
-    users: List<FollowingUser>,
-    selectedGroupFilter: Long?,
-    userFollowGroupIds: Map<Long, Set<Long>>,
-    defaultGroupTagId: Long,
-    allGroupTagId: Long
-): List<FollowingUser> {
-    return when (selectedGroupFilter) {
-        null, allGroupTagId -> users
-        defaultGroupTagId -> users.filter { user ->
-            isUserInDefaultFollowGroup(user.mid, userFollowGroupIds)
-        }
-        else -> users.filter { user ->
-            userFollowGroupIds[user.mid]?.contains(selectedGroupFilter) == true
-        }
-    }
-}
-
 internal fun mergeFollowingUsersDistinct(
     currentUsers: List<FollowingUser>,
     incomingUsers: List<FollowingUser>,
@@ -79,16 +46,12 @@ internal fun shouldPublishFollowingLoadBatch(
     return pagesSinceLastPublish >= publishIntervalPages
 }
 
-internal fun addFollowGroupMappingIfSuccess(
-    target: MutableMap<Long, Set<Long>>,
-    userMid: Long,
-    result: Result<Set<Long>>
-): Throwable? {
-    return result.fold(
-        onSuccess = { groupIds ->
-            target[userMid] = groupIds
-            null
-        },
-        onFailure = { error -> error }
-    )
+internal fun canReuseFollowingPages(
+    cachedUsers: List<FollowingUser>,
+    cachedTotal: Int,
+    firstPage: List<FollowingUser>,
+    serverTotal: Int,
+): Boolean {
+    if (firstPage.isEmpty() || cachedTotal != serverTotal || cachedUsers.size < firstPage.size) return false
+    return firstPage.indices.all { index -> cachedUsers[index].mid == firstPage[index].mid }
 }

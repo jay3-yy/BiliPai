@@ -1,5 +1,6 @@
 package com.android.purebilibili.data.repository
 
+import com.android.purebilibili.core.network.AccountCookieSession
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.network.AppSignUtils
 import com.android.purebilibili.core.refresh.WatchLaterRefreshBus
@@ -883,38 +884,57 @@ object ActionRepository {
         return getFollowGroupUsers(tagId = ALL_FOLLOW_TAG_ID)
     }
 
-    private suspend fun getFollowGroupUsers(tagId: Long): Result<List<FollowingUser>> {
-        return withContext(Dispatchers.IO) {
+    internal const val FOLLOW_GROUP_USERS_PAGE_SIZE = 50
+
+    private data class FollowGroupUsersKey(val session: Any, val tagId: Long, val page: Int)
+
+    private val followGroupUsersRequests = OnDemandRequestCache<FollowGroupUsersKey, Result<List<FollowingUser>>>(
+        maxEntries = 16,
+        maxAgeMs = 0L,
+    )
+
+    suspend fun getFollowGroupUsersPage(tagId: Long, page: Int): Result<List<FollowingUser>> {
+        val session = interactionSession()
+        return followGroupUsersRequests.getOrLoad(FollowGroupUsersKey(session, tagId, page)) {
             try {
-                val result = linkedMapOf<Long, FollowingUser>()
-                var page = 1
-
-                while (page <= FOLLOW_GROUP_TAG_MEMBERS_MAX_PAGES) {
-                    val response = api.getRelationTagFollowingUsers(
-                        tagId = tagId,
-                        pageSize = FOLLOW_GROUP_TAG_MEMBERS_PAGE_SIZE,
-                        page = page
-                    )
-                    if (response.code != 0) {
-                        return@withContext Result.failure(
-                            Exception(response.message.ifEmpty { "获取分组成员失败: ${response.code}" })
-                        )
-                    }
-
-                    val users = response.data.filter { it.mid > 0L }
-                    users.forEach { user -> result[user.mid] = user }
-
-                    if (users.size < FOLLOW_GROUP_TAG_MEMBERS_PAGE_SIZE) break
-                    page += 1
-                    delay(FOLLOW_GROUP_REQUEST_INTERVAL_MS)
+                val account = AccountCookieSession.main()
+                check(session == interactionSession()) { "交互账号已变更" }
+                val response = api.getRelationTagFollowingUsers(
+                    tagId = tagId,
+                    pageSize = FOLLOW_GROUP_USERS_PAGE_SIZE,
+                    page = page,
+                    accountSession = account,
+                )
+                check(session == interactionSession()) { "交互账号已变更" }
+                check(response.code == 0) {
+                    response.message.ifEmpty { "获取分组成员失败: ${response.code}" }
                 }
-
-                Result.success(result.values.toList())
+                Result.success(response.data)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
                 Result.failure(e)
             }
         }
+    }
+
+    private suspend fun getFollowGroupUsers(tagId: Long): Result<List<FollowingUser>> {
+        val session = interactionSession()
+        val users = linkedMapOf<Long, FollowingUser>()
+        for (page in 1..FOLLOW_GROUP_TAG_MEMBERS_MAX_PAGES) {
+            if (session != interactionSession()) {
+                return Result.failure(IllegalStateException("交互账号已变更"))
+            }
+            val pageResult = getFollowGroupUsersPage(tagId, page)
+            val incoming = pageResult.getOrElse { return Result.failure(it) }
+            val previousSize = users.size
+            incoming.forEach { user ->
+                if (user.mid > 0L) users.putIfAbsent(user.mid, user)
+            }
+            if (incoming.size < FOLLOW_GROUP_USERS_PAGE_SIZE || users.size == previousSize) break
+            if (page < FOLLOW_GROUP_TAG_MEMBERS_MAX_PAGES) delay(FOLLOW_GROUP_REQUEST_INTERVAL_MS)
+        }
+        return Result.success(users.values.toList())
     }
 
     suspend fun overwriteFollowGroupIds(

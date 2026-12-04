@@ -1465,12 +1465,14 @@ interface BilibiliApi {
         @Query("pn") page: Int = 1
     ): com.android.purebilibili.data.model.response.RelationTagMembersResponse
 
+    @retrofit2.http.Headers("Cache-Control: no-cache, no-store")
     @GET("x/relation/tag")
     suspend fun getRelationTagFollowingUsers(
         @Query("tagid") tagId: Long,
         @Query("order_type") orderType: String = "",
         @Query("ps") pageSize: Int = 100,
-        @Query("pn") page: Int = 1
+        @Query("pn") page: Int = 1,
+        @retrofit2.http.Tag accountSession: AccountCookieSession? = null,
     ): com.android.purebilibili.data.model.response.RelationTagFollowingsResponse
     
     //  [新增] 查询视频是否已收藏
@@ -1591,7 +1593,8 @@ interface BilibiliApi {
         @Query("vmid") vmid: Long,        // 用户 mid
         @Query("pn") pn: Int = 1,         // 页码
         @Query("ps") ps: Int = 50,        // 每页数量（最大 50）
-        @Query("order_type") orderType: String = ""  // 按关注顺序
+        @Query("order_type") orderType: String = "", // 按关注顺序
+        @Header("Cache-Control") cacheControl: String? = null,
     ): FollowingsResponse
     
     // 对齐桌面 PiliPlus FanHttp.fans / Api.fans。
