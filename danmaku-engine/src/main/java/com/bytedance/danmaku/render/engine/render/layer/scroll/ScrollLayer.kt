@@ -115,6 +115,13 @@ class ScrollLayer : IRenderLayer, ITouchDelegate, ConfigChangeListener {
         return mPreDrawItems
     }
 
+    override fun forEachActiveData(action: (DanmakuData) -> Unit) {
+        mBuffer.forEachItem { it.data?.let(action) }
+        mLines.forEach { line ->
+            line.getPreDrawItems().forEach { it.data?.let(action) }
+        }
+    }
+
     override fun clear() {
         mLines.forEach { line ->
             line.clearRender()

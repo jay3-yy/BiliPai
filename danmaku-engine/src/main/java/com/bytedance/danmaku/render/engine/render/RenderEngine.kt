@@ -119,6 +119,12 @@ class RenderEngine(private val mController: DanmakuController) : ITouchDelegate 
         return onDrawingDanmakuCount
     }
 
+    internal fun forEachActiveData(action: (DanmakuData) -> Unit) {
+        mRenderLayers.forEach { layer ->
+            layer.forEachActiveData(action)
+        }
+    }
+
     fun draw(canvas: Canvas, contentAlpha: Int = 255) {
         if (contentAlpha == 0) return
         if (mController.config.debug.showBounds) {

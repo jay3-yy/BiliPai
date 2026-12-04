@@ -86,6 +86,13 @@ internal class ReverseScrollLayer : IRenderLayer, ITouchDelegate, ConfigChangeLi
         return preDrawItems
     }
 
+    override fun forEachActiveData(action: (DanmakuData) -> Unit) {
+        buffer.forEachItem { it.data?.let(action) }
+        lines.forEach { line ->
+            line.getPreDrawItems().forEach { it.data?.let(action) }
+        }
+    }
+
     override fun clear() {
         lines.forEach { it.clearRender() }
         buffer.clear()

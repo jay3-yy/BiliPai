@@ -113,6 +113,7 @@ data class DanmakuRenderConfig(
     val playSpeedPercent: Int = 100,
     val maskEnabled: Boolean = false,
     val maskScaleMode: DanmakuMaskScaleMode = DanmakuMaskScaleMode.FIT_CENTER,
+    val textColorOverride: Int = 0,
 )
 
 data class DanmakuEngineDiagnostics(

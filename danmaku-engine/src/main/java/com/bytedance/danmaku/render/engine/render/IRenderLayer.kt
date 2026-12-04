@@ -62,6 +62,8 @@ interface IRenderLayer {
 
     fun getPreDrawItems(): List<DrawItem<DanmakuData>>
 
+    fun forEachActiveData(action: (DanmakuData) -> Unit) {}
+
     fun clear()
 
 }

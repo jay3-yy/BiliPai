@@ -115,6 +115,10 @@ class LayerBuffer(private val mConfig: DanmakuConfig,
         scoreAt = { mConfig.common.bufferDiscardRule(dataAt(it)) },
     )
 
+    fun forEachItem(action: (DrawItem<DanmakuData>) -> Unit) {
+        mBufferItems.forEach(action)
+    }
+
     /**
      * When need to measure (config changed, or measure items manually),
      * items in the buffer should be measured too.

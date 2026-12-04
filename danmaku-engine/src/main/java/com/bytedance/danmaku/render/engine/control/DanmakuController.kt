@@ -256,6 +256,8 @@ class DanmakuController(private var mDanmakuView: View): ConfigChangeListener, I
     fun remeasureData(update: (DanmakuData) -> Unit) {
         synchronized(renderLock) {
             mDataManager.getData().forEach(update)
+            mDataManager.getFakeData().forEach(update)
+            mRenderEngine.forEachActiveData(update)
             mRenderEngine.typesetting(mDataManager.queryPlayTime(), false, true)
         }
         mDanmakuView.postInvalidateCompat()

@@ -56,7 +56,8 @@ internal class ByteDanceDanmakuEngine(
         if (closed) return
         if (configApplied && currentConfig == config) return
         val remeasureText = !configApplied || currentConfig.textSizePx != config.textSizePx ||
-            currentConfig.typeface != config.typeface
+            currentConfig.typeface != config.typeface ||
+            currentConfig.textColorOverride != config.textColorOverride
         configApplied = true
         currentConfig = config
         val pinnedLineCount = if (config.lineCount <= 4) 0 else (config.lineCount / 2).coerceAtLeast(1)
@@ -102,10 +103,16 @@ internal class ByteDanceDanmakuEngine(
             when (data) {
                 is EngineTextData -> {
                     val item = data.sourceItem
-                    data.textSize = item.textSize ?: (config.textSizePx * item.textSizeScale)
+                    val overrideColor = config.textColorOverride
+                    data.textSize = item.textSize ?: item.textSizeScale
+                        .takeUnless { it == 1f }
+                        ?.let { scale -> config.textSizePx * scale }
+                    data.textColor = if (overrideColor != 0) overrideColor else item.textColor
+                    data.isVipGradualColor = overrideColor == 0 && item.isVipGradualColor
                     data.textStrokeWidth = item.textStrokeWidth
                 }
                 is EngineBitmapData -> {
+                    data.bitmap = data.sourceItem.bitmap
                     data.width = data.sourceItem.bitmapWidth
                     data.height = data.sourceItem.bitmapHeight
                 }
@@ -284,6 +291,21 @@ internal class ByteDanceDanmakuEngine(
         if (!closed) controller.invalidateView()
     }
 
+    override fun updateBitmapItems(replacements: Map<DanmakuItem, DanmakuItem>) {
+        if (closed || replacements.isEmpty()) return
+        controller.remeasureData { data ->
+            if (data is EngineBitmapData) {
+                val updated = replacements[data.sourceItem] ?: return@remeasureData
+                data.sourceItem.bitmap = updated.bitmap
+                data.sourceItem.bitmapWidth = updated.bitmapWidth
+                data.sourceItem.bitmapHeight = updated.bitmapHeight
+                data.bitmap = updated.bitmap
+                data.width = updated.bitmapWidth
+                data.height = updated.bitmapHeight
+            }
+        }
+    }
+
     private var clickSelection: DanmakuClickCapture? = null
 
     override fun clearClickSelection() {
@@ -342,12 +364,13 @@ internal class ByteDanceDanmakuEngine(
             }
         } else {
             EngineTextData(item, visibility).apply {
+                val overrideColor = currentConfig.textColorOverride
                 text = item.text
                 textSize = item.textSize ?: item.textSizeScale
                     .takeUnless { it == 1f }
                     ?.let { scale -> currentConfig.textSizePx * scale }
-                textColor = item.textColor
-                isVipGradualColor = item.isVipGradualColor
+                textColor = if (overrideColor != 0) overrideColor else item.textColor
+                isVipGradualColor = overrideColor == 0 && item.isVipGradualColor
                 isUpOwner = upOwnerUserHash != null && item.userHash == upOwnerUserHash
                 typeface = item.typeface
                 textStrokeWidth = item.textStrokeWidth

@@ -188,6 +188,9 @@ class DataManager(
     }
 
     @UiThread
+    internal fun getFakeData(): List<DanmakuData> = mFakeList
+
+    @UiThread
     fun onPlay(playTime: Long) {
         mIsPlaying = true
         seekTo(playTime)

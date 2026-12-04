@@ -64,6 +64,9 @@ interface DanmakuEngine : AutoCloseable {
 
     fun invalidate()
 
+    /** Atomically swaps rasterized bitmap payloads for active items under the render lock. */
+    fun updateBitmapItems(replacements: Map<DanmakuItem, DanmakuItem>) = Unit
+
     /** Capture a tap in renderer-local pixels; invoke only after single-tap confirmation. */
     fun captureClick(x: Float, y: Float): DanmakuClickCapture?
 
