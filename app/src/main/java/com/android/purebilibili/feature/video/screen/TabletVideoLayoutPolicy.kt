@@ -175,8 +175,10 @@ internal fun resolveTabletCommentTabIndex(tabs: List<TabletSecondaryTab>): Int =
 internal fun resolveTabletCinemaDefaultTab(tab: TabletSecondaryDefaultTab): Int =
     if (tab == TabletSecondaryDefaultTab.RELATED) 1 else 0
 
-/** Always-visible 发弹幕 / toggle next to 评论, matching the phone content tab bar. */
-internal fun shouldShowTabletSecondaryDanmakuActions(): Boolean = true
+/** 发弹幕 / 弹幕开关跟随设置项；默认开启以对齐手机详情页。 */
+internal fun shouldShowTabletSecondaryDanmakuActions(
+    enabled: Boolean = true,
+): Boolean = enabled
 
 internal fun shouldShowTabletCinemaDanmakuActions(
     curtainState: TabletSideCurtainState
@@ -189,6 +191,13 @@ internal fun resolveCinemaPlayerViewportWidthDp(
     availableWidthDp.coerceAtLeast(1),
     playerMaxWidthDp.coerceAtLeast(1),
 )
+
+internal fun TabletCommentPanelWidthPreset.scaleWidth(widthDp: Float): Float = when (this) {
+    TabletCommentPanelWidthPreset.COMPACT -> widthDp * 0.85f
+    TabletCommentPanelWidthPreset.STANDARD -> widthDp
+    TabletCommentPanelWidthPreset.WIDE -> widthDp * 1.15f
+    TabletCommentPanelWidthPreset.ULTRA_WIDE -> widthDp * 1.30f
+}
 
 fun resolveTabletCinemaLayoutPolicy(
     widthDp: Int,
@@ -232,12 +241,7 @@ fun resolveTabletCinemaLayoutPolicy(
         minValue = 600,
         maxValue = 960
     )
-    val targetCurtainOpenWidthDp = when (commentWidthPreset) {
-        TabletCommentPanelWidthPreset.COMPACT -> (baseCurtainOpenWidthDp * 0.85f).toInt()
-        TabletCommentPanelWidthPreset.STANDARD -> baseCurtainOpenWidthDp
-        TabletCommentPanelWidthPreset.WIDE -> (baseCurtainOpenWidthDp * 1.15f).toInt()
-        TabletCommentPanelWidthPreset.ULTRA_WIDE -> (baseCurtainOpenWidthDp * 1.30f).toInt()
-    }
+    val targetCurtainOpenWidthDp = commentWidthPreset.scaleWidth(baseCurtainOpenWidthDp.toFloat()).toInt()
     val maxCurtainWidthWithPlayerGuard =
         widthDp - horizontalPaddingDp * 2 - minimumPlayerWidthDp - 4
     val curtainOpenWidthDp = if (useTabletopLayout) {

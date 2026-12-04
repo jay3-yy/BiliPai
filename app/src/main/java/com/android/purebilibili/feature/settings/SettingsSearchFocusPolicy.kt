@@ -94,6 +94,7 @@ internal fun resolveSettingsSectionFocusIndex(
             ContentDisplaySetting.HOME_BACKGROUND_AUTO_REFRESH,
             "appearance.home_refresh_count",
             "appearance.home_refresh_tip_visible",
+            "appearance.refresh_locator_button_visible",
             "appearance.refresh_locator_duration",
             "appearance.home_refresh_undo_visible",
             "appearance.show_online_count" -> HOME_LIST_REFRESH_ITEMS

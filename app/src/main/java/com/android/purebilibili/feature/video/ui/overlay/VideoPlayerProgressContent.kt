@@ -2,6 +2,7 @@ package com.android.purebilibili.feature.video.ui.overlay
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Spacer
@@ -64,6 +65,7 @@ internal fun PlayerControlProgressBar(
     seekAreaHeight: Dp? = null,
     verticalHeightScale: Float = 1f,
     horizontalSeekOnly: Boolean = false,
+    chapterBar: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val progress = progressProvider()
     VideoProgressBar(
@@ -91,6 +93,7 @@ internal fun PlayerControlProgressBar(
         seekAreaHeight = seekAreaHeight,
         verticalHeightScale = verticalHeightScale,
         horizontalSeekOnly = horizontalSeekOnly,
+        chapterBar = chapterBar,
     )
 }
 

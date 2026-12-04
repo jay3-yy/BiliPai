@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -57,9 +59,11 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.components.AppLazyRow as LazyRow
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.core.ui.AppSplitLayout
@@ -209,15 +213,19 @@ internal fun TabletSecondaryLiquidTabRow(
         options = labels.mapIndexed { index, label -> AppSegmentOption(index, label) },
         selectedValue = selectedIndex,
         onSelectionChange = onSelected,
-        // The weighted slot is the right pane's real viewport, after reserving
-        // the danmaku actions. Glass capture/press overflow must not escape it
-        // into the player or adjacent buttons. Keep native MD3/Miuix unchanged.
+        // The weighted slot sits inside 16dp pane padding and beside danmaku actions;
+        // allow end-tab bloom inside that safe margin without leaking into the player or buttons.
         modifier = modifier.then(
             if (liquidGlassEnabled) {
                 Modifier.drawWithContent {
+                    val isLtr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
+                    val startMarginPx = 16.dp.toPx()
+                    val endMarginPx = 12.dp.toPx()
+                    val leftOverflow = if (isLtr) startMarginPx else endMarginPx
+                    val rightOverflow = if (isLtr) endMarginPx else startMarginPx
                     clipRect(
-                        left = 0f,
-                        right = size.width,
+                        left = -leftOverflow,
+                        right = size.width + rightOverflow,
                         top = -size.height,
                         bottom = size.height * 2f,
                     ) { this@drawWithContent.drawContent() }
@@ -356,6 +364,9 @@ internal fun TabletVideoLayout(
     val secondaryDefaultTab by SettingsManager
         .getTabletSecondaryDefaultTab(context)
         .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.TabletSecondaryDefaultTab.RELATED)
+    val secondaryDanmakuActionsEnabled by SettingsManager
+        .getTabletSecondaryDanmakuActionsEnabled(context)
+        .collectAsStateWithLifecycle(initialValue = true)
     val theaterModePreferred by SettingsManager
         .getTabletTheaterModeEnabled(context)
         .collectAsStateWithLifecycle(initialValue = false)
@@ -788,6 +799,7 @@ internal fun TabletVideoLayout(
                                 requestedTabName = requestedSecondaryTabName,
                                 onRequestedTabConsumed = { requestedSecondaryTabName = null },
                                 danmakuEnabled = danmakuChrome.enabled,
+                                showDanmakuActions = secondaryDanmakuActionsEnabled,
                                 onDanmakuSendClick = playbackActions.showDanmakuSendDialog,
                                 onDanmakuToggle = danmakuChrome.onToggle,
                                 fixedTab = if (useThreePaneLayout) TabletSecondaryTab.COMMENTS else null,
@@ -863,6 +875,7 @@ internal fun TabletVideoLayout(
                                 requestedTabName = null,
                                 onRequestedTabConsumed = {},
                                 fixedTab = TabletSecondaryTab.RELATED,
+                                showDanmakuActions = false,
                                 introContent = null,
                             )
                         }
@@ -1063,6 +1076,7 @@ internal fun TabletSecondaryContent(
     includeOwnerUploadsTab: Boolean = true,
     relatedTabFirst: Boolean = false,
     danmakuEnabled: Boolean = true,
+    showDanmakuActions: Boolean = true,
     onDanmakuSendClick: () -> Unit = {},
     onDanmakuToggle: () -> Unit = {},
 ) {
@@ -1268,7 +1282,7 @@ internal fun TabletSecondaryContent(
                     isScrollInProgressProvider = { pagerState.isScrollInProgress },
                     modifier = Modifier.weight(1f),
                 )
-                if (shouldShowTabletSecondaryDanmakuActions()) {
+                if (shouldShowTabletSecondaryDanmakuActions(showDanmakuActions)) {
                     Spacer(modifier = Modifier.width(8.dp))
                     TabletSecondaryDanmakuActions(
                         danmakuEnabled = danmakuEnabled,
@@ -1290,7 +1304,7 @@ internal fun TabletSecondaryContent(
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
-                if (shouldShowTabletSecondaryDanmakuActions()) {
+                if (shouldShowTabletSecondaryDanmakuActions(showDanmakuActions)) {
                     Spacer(modifier = Modifier.width(8.dp))
                     TabletSecondaryDanmakuActions(
                         danmakuEnabled = danmakuEnabled,
@@ -1409,6 +1423,18 @@ internal fun TabletSecondaryContent(
                             )
                         } else null
                         val commentChromeBackdrop = commentChromeBackdropSource?.backdrop
+                        val hideSortHeader by remember(context) {
+                            SettingsManager.getVideoDetailChromeScrollHideEnabled(context)
+                        }.collectAsStateWithLifecycle(initialValue = false)
+                        val sortHeaderHeightPx = remember { mutableFloatStateOf(0f) }
+                        val sortHeaderCollapsePx = remember(listState) { mutableFloatStateOf(0f) }
+                        val sortHeaderScroll = rememberVideoCommentHeaderScrollConnection(
+                            listState = listState,
+                            collapsePx = sortHeaderCollapsePx,
+                            maxCollapsePx = { sortHeaderHeightPx.floatValue },
+                            enabled = hideSortHeader,
+                            pagerScrolling = { pagerState.isScrollInProgress },
+                        )
                         Column(modifier = Modifier.fillMaxSize()) {
                             CommentSortHeader(
                                 count = commentState.replyCount,
@@ -1422,6 +1448,23 @@ internal fun TabletSecondaryContent(
                                 },
                                 onSearchClick = { showCommentSearchSheet = true },
                                 compactTypography = true,
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        clip = hideSortHeader && sortHeaderCollapsePx.floatValue > 0f
+                                    }
+                                    .layout { measurable, constraints ->
+                                        val header = measurable.measure(constraints)
+                                        val height = if (hideSortHeader) {
+                                            (header.height - sortHeaderCollapsePx.floatValue)
+                                                .roundToInt().coerceAtLeast(0)
+                                        } else {
+                                            header.height
+                                        }
+                                        layout(header.width, height) {
+                                            header.placeRelative(0, 0)
+                                        }
+                                    }
+                                    .onSizeChanged { sortHeaderHeightPx.floatValue = it.height.toFloat() },
                             )
                             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             AdaptivePullToRefreshBox(
@@ -1433,6 +1476,7 @@ internal fun TabletSecondaryContent(
                                 state = listState,
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .nestedScroll(sortHeaderScroll)
                                     .then(commentChromeBackdropSource?.modifier ?: Modifier),
                                 contentPadding = PaddingValues(
                                     start = 8.dp,

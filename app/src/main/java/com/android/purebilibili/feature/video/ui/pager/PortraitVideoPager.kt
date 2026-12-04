@@ -4103,6 +4103,7 @@ private fun VideoPageItem(
                 danmakuSpeed = portraitDanmakuSettings.speed,
                 danmakuDisplayArea = portraitDanmakuSettings.displayArea,
                 danmakuStrokeWidth = portraitDanmakuSettings.strokeWidth,
+                danmakuTextColor = portraitDanmakuSettings.textColor,
                 danmakuLineHeight = portraitDanmakuSettings.lineHeight,
                 danmakuScrollDurationSeconds = portraitDanmakuSettings.scrollDurationSeconds,
                 danmakuStaticDurationSeconds = portraitDanmakuSettings.staticDurationSeconds,
@@ -4308,6 +4309,7 @@ private fun VideoPageItem(
                 onDanmakuSpeedChange = { scope.launch { SettingsManager.setDanmakuSpeed(context, it, portraitDanmakuScope) } },
                 onDanmakuDisplayAreaChange = { scope.launch { SettingsManager.setDanmakuArea(context, it, portraitDanmakuScope) } },
                 onDanmakuStrokeWidthChange = { scope.launch { SettingsManager.setDanmakuStrokeWidth(context, it, portraitDanmakuScope) } },
+                onDanmakuTextColorChange = { scope.launch { SettingsManager.setDanmakuTextColor(context, it, portraitDanmakuScope) } },
                 onDanmakuLineHeightChange = { scope.launch { SettingsManager.setDanmakuLineHeight(context, it, portraitDanmakuScope) } },
                 onDanmakuScrollDurationSecondsChange = {
                     scope.launch { SettingsManager.setDanmakuScrollDurationSeconds(context, it, portraitDanmakuScope) }

@@ -753,6 +753,7 @@ data class HomeSettings(
     val homeHeroCarouselAutoplayEnabled: Boolean = false,
     val homeRefreshTipVisible: Boolean = true, // 推荐流刷新后在旧内容分界处显示提示
     val homeRefreshCount: Int = DEFAULT_HOME_REFRESH_COUNT,
+    val refreshLocatorButtonVisible: Boolean = true,
     val refreshLocatorDurationSeconds: Int = 3, // 0 表示不自动收起
     val refreshLocatorPositionX: Float = 1f,
     val refreshLocatorPositionY: Float = 1f,
@@ -1134,6 +1135,7 @@ data class DanmakuSettings(
     val displayArea: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_DISPLAY_AREA,
     val fontWeight: Int = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_FONT_WEIGHT,
     val strokeWidth: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_STROKE_WIDTH,
+    val textColor: Int = 0, // 0=保持原色；非 0=统一覆盖弹幕颜色并关闭渐变
     val lineHeight: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_LINE_HEIGHT,
     val scrollDurationSeconds: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_SCROLL_DURATION_SECONDS,
     val staticDurationSeconds: Float = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_STATIC_DURATION_SECONDS,
@@ -1184,6 +1186,7 @@ data class AppNavigationSettings(
         com.android.purebilibili.core.store.navigation.PhoneDockPlacement.Horizontal,
     val sidebarPlacement: com.android.purebilibili.core.store.navigation.SidebarPlacement =
         com.android.purebilibili.core.store.navigation.SidebarPlacement.Left,
+    val startupBottomTabId: String = "",
 )
 
 internal data class BottomTabMigrationResult(
@@ -1929,6 +1932,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_HOME_WALLPAPER_EFFECT_SCOPE = intPreferencesKey("home_wallpaper_effect_scope")
     private val KEY_HOME_UP_BADGES_VISIBLE = booleanPreferencesKey("home_up_badges_visible")
     private val KEY_HOME_REFRESH_TIP_VISIBLE = booleanPreferencesKey("home_refresh_tip_visible")
+    private val KEY_REFRESH_LOCATOR_BUTTON_VISIBLE = booleanPreferencesKey("refresh_locator_button_visible")
     private val KEY_REFRESH_LOCATOR_DURATION = intPreferencesKey("refresh_locator_duration_seconds")
     private val KEY_REFRESH_LOCATOR_POSITION_X = floatPreferencesKey("refresh_locator_position_x")
     private val KEY_REFRESH_LOCATOR_POSITION_Y = floatPreferencesKey("refresh_locator_position_y")
@@ -2169,6 +2173,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             homeRefreshCount = normalizeHomeRefreshCount(
                 preferences[KEY_HOME_REFRESH_COUNT] ?: DEFAULT_HOME_REFRESH_COUNT
             ),
+            refreshLocatorButtonVisible = preferences[KEY_REFRESH_LOCATOR_BUTTON_VISIBLE] ?: true,
             refreshLocatorDurationSeconds = preferences[KEY_REFRESH_LOCATOR_DURATION] ?: 3,
             refreshLocatorPositionX = preferences[KEY_REFRESH_LOCATOR_POSITION_X] ?: 1f,
             refreshLocatorPositionY = preferences[KEY_REFRESH_LOCATOR_POSITION_Y] ?: 1f,
@@ -4608,6 +4613,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHomeRefreshTipVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_HOME_REFRESH_TIP_VISIBLE] ?: true }
 
+    fun getRefreshLocatorButtonVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_REFRESH_LOCATOR_BUTTON_VISIBLE] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setRefreshLocatorButtonVisible(context: Context, visible: Boolean) {
+        context.settingsDataStore.edit { it[KEY_REFRESH_LOCATOR_BUTTON_VISIBLE] = visible }
+    }
+
     suspend fun setRefreshLocatorDurationSeconds(context: Context, seconds: Int) {
         require(seconds in listOf(0, 3, 5, 10, 30, 60))
         context.settingsDataStore.edit { it[KEY_REFRESH_LOCATOR_DURATION] = seconds }
@@ -4764,7 +4777,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             editSettings = { this[KEY_APP_ICON] = normalizedKey },
             editPrefs = { putString("current_icon", normalizedKey) },
         )
-            
+        com.android.purebilibili.core.notification.syncMultiProcessAppIconKey(context, normalizedKey)
+
         com.android.purebilibili.core.util.Logger.d("SettingsManager", "App icon saved: $iconKey -> $normalizedKey, persisted to prefs: $success")
     }
 
@@ -5920,6 +5934,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         return raw.coerceIn(0f, 5f)
     }
 
+    private fun normalizeDanmakuTextColor(value: Int?): Int {
+        return if (value == null || value == 0) 0 else (value or 0xFF000000.toInt())
+    }
+
     private fun normalizeDanmakuLineHeight(value: Float?): Float {
         val raw = value ?: DEFAULT_DANMAKU_LINE_HEIGHT
         if (!raw.isFinite()) return DEFAULT_DANMAKU_LINE_HEIGHT
@@ -5966,6 +5984,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_DANMAKU_AREA = floatPreferencesKey("danmaku_area")
     private val KEY_DANMAKU_FONT_WEIGHT = intPreferencesKey("danmaku_font_weight")
     private val KEY_DANMAKU_STROKE_WIDTH = floatPreferencesKey("danmaku_stroke_width")
+    private val KEY_DANMAKU_TEXT_COLOR = intPreferencesKey("danmaku_text_color")
     private val KEY_DANMAKU_LINE_HEIGHT = floatPreferencesKey("danmaku_line_height")
     private val KEY_DANMAKU_SCROLL_DURATION_SECONDS =
         floatPreferencesKey("danmaku_scroll_duration_seconds")
@@ -6018,6 +6037,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         intPreferencesKey(buildScopedDanmakuKeyName(scope, "font_weight"))
     private fun keyDanmakuStrokeWidth(scope: DanmakuSettingsScope) =
         floatPreferencesKey(buildScopedDanmakuKeyName(scope, "stroke_width"))
+    private fun keyDanmakuTextColor(scope: DanmakuSettingsScope) =
+        intPreferencesKey(buildScopedDanmakuKeyName(scope, "text_color"))
     private fun keyDanmakuLineHeight(scope: DanmakuSettingsScope) =
         floatPreferencesKey(buildScopedDanmakuKeyName(scope, "line_height"))
     private fun keyDanmakuScrollDurationSeconds(scope: DanmakuSettingsScope) =
@@ -6173,6 +6194,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     scopeKey = keyDanmakuStrokeWidth(scope),
                     legacyKey = KEY_DANMAKU_STROKE_WIDTH,
                     defaultValue = DEFAULT_DANMAKU_STROKE_WIDTH
+                )
+            ),
+            textColor = normalizeDanmakuTextColor(
+                readScopedDanmakuPreference(
+                    preferences = preferences,
+                    scopeKey = keyDanmakuTextColor(scope),
+                    legacyKey = KEY_DANMAKU_TEXT_COLOR,
+                    defaultValue = 0
                 )
             ),
             lineHeight = normalizeDanmakuLineHeight(
@@ -6478,6 +6507,31 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     ) {
         context.settingsDataStore.edit { preferences ->
             preferences[keyDanmakuStrokeWidth(scope)] = normalizeDanmakuStrokeWidth(value)
+        }
+    }
+
+    fun getDanmakuTextColor(
+        context: Context,
+        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
+    ): Flow<Int> = context.settingsDataStore.data
+        .map { preferences ->
+            normalizeDanmakuTextColor(
+                readScopedDanmakuPreference(
+                    preferences = preferences,
+                    scopeKey = keyDanmakuTextColor(scope),
+                    legacyKey = KEY_DANMAKU_TEXT_COLOR,
+                    defaultValue = 0
+                )
+            )
+        }
+
+    suspend fun setDanmakuTextColor(
+        context: Context,
+        value: Int,
+        scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[keyDanmakuTextColor(scope)] = normalizeDanmakuTextColor(value)
         }
     }
 
@@ -9258,6 +9312,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_TABLET_COMMENT_PANEL_WIDTH_PRESET =
         intPreferencesKey("tablet_comment_panel_width_preset")
     private val KEY_TABLET_SECONDARY_DEFAULT_TAB = intPreferencesKey("tablet_secondary_default_tab")
+    private val KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED =
+        booleanPreferencesKey("tablet_secondary_danmaku_actions_enabled")
     private val KEY_AUTO_ENTER_FULLSCREEN = booleanPreferencesKey("auto_enter_fullscreen")
     private val KEY_AUTO_EXIT_FULLSCREEN = booleanPreferencesKey("auto_exit_fullscreen")
     private val KEY_AUTO_EXIT_FULLSCREEN_MODE = intPreferencesKey("auto_exit_fullscreen_mode")
@@ -9581,6 +9637,21 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     ) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_TABLET_SECONDARY_DEFAULT_TAB] = tab.value
+        }
+    }
+
+    fun getTabletSecondaryDanmakuActionsEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data
+            .map { preferences ->
+                preferences[KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED] ?: true
+            }
+
+    suspend fun setTabletSecondaryDanmakuActionsEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED] = enabled
         }
     }
 
@@ -10192,6 +10263,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     .coerceIn(0, 100),
             settingsContainerMorphEnabled =
                 preferences[booleanPreferencesKey("settings_container_morph_enabled")] ?: true,
+            startupBottomTabId =
+                preferences[com.android.purebilibili.core.store.navigation.startupBottomTabIdPreferencesKey].orEmpty(),
         )
     }
 
@@ -10683,6 +10756,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             BooleanShareablePreferenceDefinition(ContentDisplayPreferences.keepRecommendKey, SettingsShareSection.NAVIGATION),
             IntShareablePreferenceDefinition(ContentDisplayPreferences.homeBackgroundAutoRefreshMinutesKey, SettingsShareSection.NAVIGATION),
             BooleanShareablePreferenceDefinition(KEY_HOME_REFRESH_TIP_VISIBLE, SettingsShareSection.APPEARANCE),
+            BooleanShareablePreferenceDefinition(KEY_REFRESH_LOCATOR_BUTTON_VISIBLE, SettingsShareSection.APPEARANCE),
             IntShareablePreferenceDefinition(KEY_REFRESH_LOCATOR_DURATION, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_HOME_REFRESH_UNDO_VISIBLE, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_HOME_UP_AVATARS_VISIBLE, SettingsShareSection.APPEARANCE),
@@ -10780,6 +10854,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             BooleanShareablePreferenceDefinition(KEY_HIDE_VIDEO_PAGE_STATUS_BAR, SettingsShareSection.PLAYBACK),
             IntShareablePreferenceDefinition(KEY_TABLET_COMMENT_PANEL_WIDTH_PRESET, SettingsShareSection.PLAYBACK),
             IntShareablePreferenceDefinition(KEY_TABLET_SECONDARY_DEFAULT_TAB, SettingsShareSection.PLAYBACK),
+            BooleanShareablePreferenceDefinition(
+                KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED,
+                SettingsShareSection.PLAYBACK,
+            ),
             BooleanShareablePreferenceDefinition(KEY_SHOW_CARD_ONLINE_COUNT, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_SHOW_ONLINE_COUNT, SettingsShareSection.PLAYBACK),
             BooleanShareablePreferenceDefinition(

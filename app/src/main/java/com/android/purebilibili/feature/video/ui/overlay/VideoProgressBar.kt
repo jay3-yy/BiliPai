@@ -85,6 +85,7 @@ fun VideoProgressBar(
     seekAreaHeight: Dp? = null,
     verticalHeightScale: Float = 1f,
     horizontalSeekOnly: Boolean = false,
+    chapterBar: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     var containerWidthPx by remember { mutableFloatStateOf(0f) }
     var dragTargetPositionMs by remember { mutableLongStateOf(displayPositionMs.coerceAtLeast(0L)) }
@@ -581,6 +582,8 @@ fun VideoProgressBar(
                     }
                 }
             }
+            // 子章节只接收点按，拖动仍由外层统一识别。
+            chapterBar?.invoke(this)
         }
     }
 }

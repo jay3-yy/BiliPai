@@ -151,7 +151,8 @@ internal fun resolveVideoDetailSystemBarsApplySpec(
     backgroundColor: Int,
     transparentColor: Int,
     blackColor: Int,
-    transientBarsBehavior: Int
+    transientBarsBehavior: Int,
+    useTabletPlayerStatusBarBackdrop: Boolean = false,
 ): VideoDetailSystemBarsApplySpec {
     if (visibilityPolicy.hideNavigationBars) {
         return VideoDetailSystemBarsApplySpec(
@@ -173,9 +174,9 @@ internal fun resolveVideoDetailSystemBarsApplySpec(
         VideoDetailSystemBarsApplySpec(
             hiddenBars = hiddenBars,
             systemBarsBehavior = transientBarsBehavior,
-            statusBarColor = backgroundColor,
+            statusBarColor = if (useTabletPlayerStatusBarBackdrop) transparentColor else backgroundColor,
             navigationBarColor = backgroundColor,
-            lightStatusBars = isLightBackground,
+            lightStatusBars = isLightBackground && !useTabletPlayerStatusBarBackdrop,
             lightNavigationBars = isLightBackground
         )
     } else {

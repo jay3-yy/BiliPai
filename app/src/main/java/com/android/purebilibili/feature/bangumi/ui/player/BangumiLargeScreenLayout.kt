@@ -17,11 +17,14 @@ import com.android.purebilibili.core.ui.foldable.foldableHingePaneParallax
 import com.android.purebilibili.core.ui.foldable.foldablePaneFallbackFrostedEffect
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.android.purebilibili.feature.video.screen.LargeScreenVideoLayoutMode
+import com.android.purebilibili.feature.video.screen.rememberTabletCommentPanelWidthPreset
 import com.android.purebilibili.feature.video.screen.resolveLargeScreenVideoMetrics
 import com.android.purebilibili.feature.video.screen.videoDetailTransitionChrome
 
@@ -37,11 +40,13 @@ internal fun BangumiLargeScreenLayout(
     supportingContent: @Composable (BangumiPlayerContentMode) -> Unit,
 ) {
     Box(modifier = modifier) {
-        val metrics = remember(windowWidthDp, windowHeightDp) {
+        val commentWidthPreset by rememberTabletCommentPanelWidthPreset(LocalContext.current)
+        val metrics = remember(windowWidthDp, windowHeightDp, commentWidthPreset) {
             resolveLargeScreenVideoMetrics(
                 windowWidthDp = windowWidthDp,
                 windowHeightDp = windowHeightDp,
                 isVerticalVideo = false,
+                commentWidthPreset = commentWidthPreset,
             )
         }
         val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
@@ -118,7 +123,7 @@ internal fun BangumiLargeScreenLayout(
                     ) {
                         Box(
                             Modifier
-                                .weight(1f)
+                                .weight(windowWidthDp - metrics.sidePaneWidthDp)
                                 .fillMaxHeight()
                                 .foldableHingePaneParallax(
                                     side = FoldableHingePaneSide.Start,
@@ -135,7 +140,7 @@ internal fun BangumiLargeScreenLayout(
                         AppVerticalDivider(color = dividerColor)
                         Box(
                             Modifier
-                                .weight(1f)
+                                .weight(metrics.sidePaneWidthDp)
                                 .fillMaxHeight()
                                 .foldableHingePaneParallax(
                                     side = FoldableHingePaneSide.End,

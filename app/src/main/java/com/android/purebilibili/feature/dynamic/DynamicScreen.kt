@@ -53,7 +53,6 @@ import com.android.purebilibili.feature.dynamic.components.DynamicSelfAvatar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.material3.MaterialTheme
-import com.android.purebilibili.core.ui.components.AppSurface
 import androidx.compose.material3.Button
 import com.android.purebilibili.core.ui.components.AppListItem
 import com.android.purebilibili.core.ui.components.AppRadioButton
@@ -88,8 +87,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.ImageLoader
@@ -139,7 +136,7 @@ import com.android.purebilibili.feature.dynamic.components.isDrawer
 import com.android.purebilibili.feature.dynamic.components.resolveDynamicReportReasons
 import com.android.purebilibili.feature.dynamic.components.RepostDialog
 import com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress
-import com.android.purebilibili.feature.home.resolveOldContentDividerContainerColor
+import com.android.purebilibili.feature.home.components.FeedRefreshDivider
 import com.android.purebilibili.feature.home.LocalHomeScrollOffset
 import com.android.purebilibili.feature.home.components.BottomBarMatchedDockEdge
 import com.android.purebilibili.feature.home.components.BottomBarMatchedDockVisibility
@@ -419,6 +416,8 @@ fun DynamicScreen(
         )
     }
     //  [新增] 动态 Feed 布局模式（瀑布流 / 列表）
+    val refreshLocatorButtonVisible by remember(context) { SettingsManager.getRefreshLocatorButtonVisible(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
     val dynamicFeedLayoutMode by remember(context) { SettingsManager.getDynamicFeedLayoutMode(context) }
         .collectAsStateWithLifecycle(initialValue = SettingsManager.DynamicFeedLayoutMode.WATERFALL)
 
@@ -1483,7 +1482,7 @@ fun DynamicScreen(
             var oldContentLocatorDismissed by rememberSaveable(locatorRefreshKey) {
                 mutableStateOf(false)
             }
-            if (oldContentDividerIndex >= 0 && !oldContentLocatorDismissed) {
+            if (refreshLocatorButtonVisible && oldContentDividerIndex >= 0 && !oldContentLocatorDismissed) {
                 com.android.purebilibili.feature.home.components.LastPositionPill(
                     refreshKey = locatorRefreshKey,
                     visible = isCurrentPage,
@@ -2099,36 +2098,13 @@ private fun DynamicEmptyState(
 
 @Composable
 private fun OldContentDivider(label: String) {
-    AppSurface(
+    FeedRefreshDivider(
+        title = "上次刷新到这里",
+        summary = label,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = AppSpacingTokens.Large, vertical = AppSpacingTokens.Small),
-        shape = RoundedCornerShape(10.dp),
-        // 半透明主色容器：让模糊壁纸背景透出，与毛玻璃卡片的观感一致。
-        color = resolveOldContentDividerContainerColor(MaterialTheme.colorScheme),
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        tonalElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppSpacingTokens.Medium, vertical = AppSpacingTokens.Small),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            AppText(
-                text = "上次刷新到这里",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-            )
-            AppText(
-                text = label,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                style = MaterialTheme.typography.labelSmall,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+    )
 }
 
 /**

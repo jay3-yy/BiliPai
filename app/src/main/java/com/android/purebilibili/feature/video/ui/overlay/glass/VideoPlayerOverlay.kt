@@ -500,6 +500,7 @@ private fun VideoPlayerOverlayContent(
     val danmakuSpeed = state.danmakuSpeed
     val danmakuDisplayArea = state.danmakuDisplayArea
     val danmakuStrokeWidth = state.danmakuStrokeWidth
+    val danmakuTextColor = state.danmakuTextColor
     val danmakuLineHeight = state.danmakuLineHeight
     val danmakuScrollDurationSeconds = state.danmakuScrollDurationSeconds
     val danmakuStaticDurationSeconds = state.danmakuStaticDurationSeconds
@@ -527,6 +528,7 @@ private fun VideoPlayerOverlayContent(
     val onDanmakuSpeedChange = actions.onDanmakuSpeedChange
     val onDanmakuDisplayAreaChange = actions.onDanmakuDisplayAreaChange
     val onDanmakuStrokeWidthChange = actions.onDanmakuStrokeWidthChange
+    val onDanmakuTextColorChange = actions.onDanmakuTextColorChange
     val onDanmakuLineHeightChange = actions.onDanmakuLineHeightChange
     val onDanmakuScrollDurationSecondsChange = actions.onDanmakuScrollDurationSecondsChange
     val onDanmakuStaticDurationSecondsChange = actions.onDanmakuStaticDurationSecondsChange
@@ -1338,6 +1340,15 @@ private fun VideoPlayerOverlayContent(
             onSeekTo?.invoke(safePosition) ?: seekPlayerFromUserAction(player, safePosition)
         }
     }
+    val commitChapterSeek: (Long) -> Unit = { position ->
+        val chapterSeek = actions.onChapterSeekTo
+        if (chapterSeek == null || (activeCastPlugin != null && pluginPlaybackState.value.isActive)) {
+            commitSeek(position)
+        } else {
+            chapterSeek(position.coerceAtLeast(0L))
+        }
+    }
+
 
     Box(
         modifier = Modifier
@@ -1566,6 +1577,7 @@ private fun VideoPlayerOverlayContent(
                         togglePlayPause()
                     },
                     onSeek = commitSeek,
+                    onChapterSeek = commitChapterSeek,
                     onSeekStart = onSeekStart,  //  拖动进度条开始时清除弹幕
                     onSeekDragStart = onSeekDragStart,
                     onSeekDragUpdate = onSeekDragUpdate,
@@ -2200,6 +2212,7 @@ private fun VideoPlayerOverlayContent(
                 onExportDanmaku = actions.onExportDanmaku,
                 displayArea = danmakuDisplayArea,
                 strokeWidth = danmakuStrokeWidth,
+                textColor = danmakuTextColor,
                 lineHeight = danmakuLineHeight,
                 scrollDurationSeconds = danmakuScrollDurationSeconds,
                 staticDurationSeconds = danmakuStaticDurationSeconds,
@@ -2229,6 +2242,7 @@ private fun VideoPlayerOverlayContent(
                 onSpeedChange = onDanmakuSpeedChange,
                 onDisplayAreaChange = onDanmakuDisplayAreaChange,
                 onStrokeWidthChange = onDanmakuStrokeWidthChange,
+                onTextColorChange = onDanmakuTextColorChange,
                 onLineHeightChange = onDanmakuLineHeightChange,
                 onScrollDurationSecondsChange = onDanmakuScrollDurationSecondsChange,
                 onStaticDurationSecondsChange = onDanmakuStaticDurationSecondsChange,
@@ -2438,7 +2452,7 @@ private fun VideoPlayerOverlayContent(
                 isFullscreen = isFullscreen,
                 viewPoints = viewPoints,
                 progressProvider = displayedProgressProvider,
-                onSeek = commitSeek,
+                onSeek = commitChapterSeek,
                 onDismiss = { showChapterList = false },
                 showViewPoints = showViewPointMarkers,
                 onShowViewPointsChange = onChapterVisibilityChange,

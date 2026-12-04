@@ -1027,6 +1027,9 @@ fun AppNavigation(
                     recoveredBottomRoute = recoveredNavigation?.bottomRoute,
                     windowInitialRoute = windowInitialKey?.toLegacyRoute(),
                     visibleItems = visibleBottomBarItems,
+                    startupBottomRoute = resolveStartupBottomTabRoute(
+                        appNavigationSettings.startupBottomTabId
+                    ),
                 ),
                 reduceMotion = systemReduceMotion,
             )

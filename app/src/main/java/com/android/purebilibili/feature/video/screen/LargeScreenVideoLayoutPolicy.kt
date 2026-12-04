@@ -1,11 +1,12 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.store.TabletCommentPanelWidthPreset
 import com.android.purebilibili.core.store.TabletSecondaryDefaultTab
 import com.android.purebilibili.data.model.response.ViewInfo
 
 /**
  * Large-screen video geometry for the current application window.
- * Landscape uses a left player column and a 280–425dp side pane.
+ * Landscape uses a left player column and a 280–425dp side pane at the standard width.
  */
 internal const val LARGE_SCREEN_VIDEO_LANDSCAPE_RATIO = 1.2f
 internal const val LARGE_SCREEN_VIDEO_ASPECT_16_9 = 16f / 9f
@@ -123,6 +124,62 @@ internal fun resolveLargeScreenVideoMetrics(
     windowHeightDp: Float,
     isVerticalVideo: Boolean,
     enableVerticalExpand: Boolean = false,
+    commentWidthPreset: TabletCommentPanelWidthPreset = TabletCommentPanelWidthPreset.STANDARD,
+): LargeScreenVideoMetrics {
+    val base = resolveStandardLargeScreenVideoMetrics(
+        windowWidthDp, windowHeightDp, isVerticalVideo, enableVerticalExpand,
+    )
+    if (base.mode == LargeScreenVideoLayoutMode.Phone) return base
+    if (base.mode == LargeScreenVideoLayoutMode.AlmostSquare ||
+        base.mode == LargeScreenVideoLayoutMode.VerticalThreePane
+    ) {
+        val sideSpace = if (base.mode == LargeScreenVideoLayoutMode.AlmostSquare) {
+            windowWidthDp
+        } else {
+            windowWidthDp - base.playerWidthDp
+        }
+        val sideWidth = resolveLargeScreenCommentPaneWidthDp(sideSpace / 2f, sideSpace, commentWidthPreset)
+        return base.copy(sidePaneWidthDp = sideWidth)
+    }
+    if (commentWidthPreset == TabletCommentPanelWidthPreset.STANDARD) return base
+    val sideWidth = resolveLargeScreenCommentPaneWidthDp(base.sidePaneWidthDp, windowWidthDp, commentWidthPreset)
+    val playerWidth = windowWidthDp - sideWidth
+    val playerAspect = if (isVerticalVideo && base.mode == LargeScreenVideoLayoutMode.Split) {
+        1f / LARGE_SCREEN_VIDEO_ASPECT_16_9
+    } else {
+        LARGE_SCREEN_VIDEO_ASPECT_16_9
+    }
+    val playerHeight = playerWidth / playerAspect
+    val introBelow = base.introBelowPlayer && playerHeight < windowHeightDp
+    return base.copy(
+        mode = if (introBelow) LargeScreenVideoLayoutMode.Landscape else LargeScreenVideoLayoutMode.Split,
+        playerWidthDp = playerWidth,
+        playerHeightDp = minOf(playerHeight, windowHeightDp),
+        sidePaneWidthDp = sideWidth,
+        introBelowPlayer = introBelow,
+    )
+}
+
+internal fun resolveLargeScreenCommentPaneWidthDp(
+    standardWidthDp: Float,
+    availableWidthDp: Float,
+    preset: TabletCommentPanelWidthPreset,
+): Float {
+    val minPaneWidth = minOf(
+        TabletCommentPanelWidthPreset.COMPACT.scaleWidth(LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP),
+        availableWidthDp * 0.3f,
+    )
+    return preset.scaleWidth(standardWidthDp).coerceIn(
+        minOf(standardWidthDp, minPaneWidth),
+        maxOf(standardWidthDp, availableWidthDp - minPaneWidth),
+    )
+}
+
+private fun resolveStandardLargeScreenVideoMetrics(
+    windowWidthDp: Float,
+    windowHeightDp: Float,
+    isVerticalVideo: Boolean,
+    enableVerticalExpand: Boolean,
 ): LargeScreenVideoMetrics {
     if (windowWidthDp <= 0f || windowHeightDp <= 0f) {
         return LargeScreenVideoMetrics(

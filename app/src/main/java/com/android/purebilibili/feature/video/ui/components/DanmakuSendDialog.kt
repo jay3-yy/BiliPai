@@ -394,7 +394,7 @@ private fun RowScope.DanmakuCompactOption(label: String, selected: Boolean, onCl
 }
 
 /**
- * 自定义弹幕颜色：Miuix HSV 取色器 / Material 原生滑杆，确认时保存 RGB。
+ * 自定义弹幕颜色：Miuix HSV 取色器 / Material 原生滑杆 + #RRGGBB 输入，确认时保存 RGB。
  */
 @Composable
 internal fun DanmakuCustomColorPickerDialog(
@@ -402,28 +402,57 @@ internal fun DanmakuCustomColorPickerDialog(
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var pendingColor by remember(initialColor) { mutableStateOf(Color(initialColor or 0xFF000000.toInt())) }
+    val initialOpaque = initialColor or 0xFF000000.toInt()
+    var pendingColor by remember(initialOpaque) { mutableStateOf(Color(initialOpaque)) }
+    var hexInput by remember(initialOpaque) { mutableStateOf("#%06X".format(initialOpaque and 0xFFFFFF)) }
+    val parsedColorArgb = com.android.purebilibili.core.store.AudioLyricsSettingsStore.parseHexColorArgb(hexInput)
     val pickerRgb = pendingColor.toArgb() and 0xFFFFFF
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { AppText("自定义弹幕颜色") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 AppColorPicker(
                     color = pendingColor,
-                    onColorChanged = { pendingColor = it },
+                    onColorChanged = { picked ->
+                        pendingColor = picked
+                        hexInput = "#%06X".format(picked.toArgb() and 0xFFFFFF)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                AppText(
-                    text = "#%06X".format(pickerRgb),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = AppContentColors.secondaryText()
+                com.android.purebilibili.core.ui.components.AppTextField(
+                    value = hexInput,
+                    onValueChange = { raw ->
+                        hexInput = raw
+                        com.android.purebilibili.core.store.AudioLyricsSettingsStore
+                            .parseHexColorArgb(raw)
+                            ?.let { pendingColor = Color(it.toInt()) }
+                    },
+                    label = "颜色代码（#RRGGBB）",
+                    placeholder = "#FFFFFF",
+                    singleLine = true,
+                    isError = parsedColorArgb == null,
+                    supportingText = if (parsedColorArgb == null) {
+                        { AppText("请输入 6 位十六进制颜色，例如 #7FD6FF", color = MaterialTheme.colorScheme.error) }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
         confirmButton = {
-            AppTextButton(onClick = { onConfirm(pickerRgb) }) {
+            AppTextButton(
+                enabled = parsedColorArgb != null,
+                onClick = {
+                    val confirmedRgb = (parsedColorArgb?.toInt() ?: pickerRgb) and 0xFFFFFF
+                    onConfirm(confirmedRgb)
+                }
+            ) {
                 AppText("确定")
             }
         },

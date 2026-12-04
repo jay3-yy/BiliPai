@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.core.store.TabletCommentPanelWidthPreset
 import com.android.purebilibili.core.store.TabletSecondaryDefaultTab
 import com.android.purebilibili.data.model.response.Dimension
 import com.android.purebilibili.data.model.response.Page
@@ -121,6 +122,41 @@ class LargeScreenVideoLayoutPolicyTest {
         assertTrue(metrics.sidePaneWidthDp in 280f..425f)
         assertEquals(1280f - metrics.sidePaneWidthDp, metrics.playerWidthDp, 0.5f)
         assertEquals(metrics.playerWidthDp / (16f / 9f), metrics.playerHeightDp, 1f)
+    }
+
+    @Test
+    fun commentWidthPresetsResizeLandscapeSidePaneAndPlayer() {
+        val metrics = TabletCommentPanelWidthPreset.entries.map { preset ->
+            resolveLargeScreenVideoMetrics(
+                windowWidthDp = 1280f,
+                windowHeightDp = 800f,
+                isVerticalVideo = false,
+                commentWidthPreset = preset,
+            )
+        }
+        assertTrue(metrics.zipWithNext().all { (narrower, wider) ->
+            narrower.sidePaneWidthDp < wider.sidePaneWidthDp
+        })
+        metrics.forEach {
+            assertEquals(LargeScreenVideoLayoutMode.Landscape, it.mode)
+            assertEquals(1280f, it.sidePaneWidthDp + it.playerWidthDp, 0.01f)
+            assertEquals(it.playerWidthDp / LARGE_SCREEN_VIDEO_ASPECT_16_9, it.playerHeightDp, 0.01f)
+        }
+    }
+
+    @Test
+    fun widerCommentPaneKeepsFullHeightVerticalPlayerBetweenSidePanes() {
+        val standard = resolveLargeScreenVideoMetrics(1280f, 800f, true, enableVerticalExpand = true)
+        val wide = resolveLargeScreenVideoMetrics(
+            1280f, 800f, true,
+            enableVerticalExpand = true,
+            commentWidthPreset = TabletCommentPanelWidthPreset.ULTRA_WIDE,
+        )
+        assertEquals(LargeScreenVideoLayoutMode.VerticalThreePane, wide.mode)
+        assertEquals(standard.playerWidthDp, wide.playerWidthDp)
+        assertEquals(standard.playerHeightDp, wide.playerHeightDp)
+        assertTrue(wide.sidePaneWidthDp > standard.sidePaneWidthDp)
+        assertTrue(1280f - wide.playerWidthDp - wide.sidePaneWidthDp >= LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP)
     }
 
     @Test

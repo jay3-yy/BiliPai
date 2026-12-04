@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -21,6 +22,7 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.data.model.response.ViewPoint
 import com.android.purebilibili.feature.video.ui.overlay.BottomControlBar
 import com.android.purebilibili.feature.video.ui.overlay.CenterPlaybackControl
 import com.android.purebilibili.feature.video.ui.overlay.PlayerProgress
@@ -78,6 +80,46 @@ class PlayerControlsUiRegressionTest {
                     assertTrue(seek.right <= controls.right - 10f * pxPerDp + 1f)
                 }
             }
+        }
+    }
+
+    @Test
+    fun chapterTapUsesTheDisplayedChipAndDraggingStillScrubs() {
+        val chapterSeeks = mutableListOf<Long>()
+        val trackSeeks = mutableListOf<Long>()
+        rule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(320.dp)) {
+                    BottomControlBar(
+                        progress = PlayerProgress(30_000, 120_000),
+                        isFullscreen = false,
+                        viewportWidthDpOverride = 320,
+                        currentQualityLabel = "1080P",
+                        viewPoints = listOf(
+                            ViewPoint(from = 1, to = 3, content = "短章节"),
+                            ViewPoint(from = 3, to = 120, content = "后续章节"),
+                        ),
+                        onSeek = { trackSeeks.add(it) },
+                        onChapterSeek = { chapterSeeks.add(it) },
+                        onToggleFullscreen = {},
+                    )
+                }
+            }
+        }
+
+        val shortChapter = rule.onNodeWithText("短章节").assertIsDisplayed()
+        shortChapter.performTouchInput { click(center) }
+        rule.runOnIdle {
+            assertEquals(listOf(1_000L), chapterSeeks)
+            assertTrue(trackSeeks.isEmpty())
+        }
+
+        shortChapter.performTouchInput {
+            swipe(center, Offset(center.x + width * 2f, center.y))
+        }
+        rule.runOnIdle {
+            assertEquals(listOf(1_000L), chapterSeeks)
+            assertEquals(1, trackSeeks.size)
         }
     }
 

@@ -277,4 +277,17 @@ class DanmakuConfigPolicyTest {
             0f,
         )
     }
+
+    @Test
+    fun `resolveRenderConfig propagates uniform textColor override`() {
+        val viewport = DanmakuViewport(1920, 1080, 3f)
+        val defaultConfig = DanmakuConfig().resolveRenderConfig(viewport, isFullscreen = false)
+        assertEquals(0, defaultConfig.textColorOverride)
+
+        val customColor = 0xFF7FD6FF.toInt()
+        val overriddenConfig = DanmakuConfig().apply {
+            textColor = customColor
+        }.resolveRenderConfig(viewport, isFullscreen = true)
+        assertEquals(customColor, overriddenConfig.textColorOverride)
+    }
 }

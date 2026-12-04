@@ -328,6 +328,62 @@ class AppTopLevelNavigationPolicyTest {
     }
 
     @Test
+    fun bottomBarInitialPage_usesStartupBottomRouteOnColdStartAndFallsBackWhenHidden() {
+        val visibleItems = listOf(
+            BottomNavItem.HOME,
+            BottomNavItem.DYNAMIC,
+            BottomNavItem.HISTORY,
+            BottomNavItem.PROFILE
+        )
+
+        assertEquals(
+            ScreenRoutes.Dynamic.route,
+            resolveStartupBottomTabRoute(BottomNavItem.DYNAMIC.name)
+        )
+        assertEquals(null, resolveStartupBottomTabRoute(""))
+        assertEquals(null, resolveStartupBottomTabRoute("UNKNOWN_TAB"))
+
+        // 冷启动时生效：优先级低于 recoveredBottomRoute 与 windowInitialRoute
+        assertEquals(
+            1,
+            resolveBottomBarInitialPage(
+                recoveredBottomRoute = null,
+                windowInitialRoute = null,
+                visibleItems = visibleItems,
+                startupBottomRoute = ScreenRoutes.Dynamic.route
+            )
+        )
+        assertEquals(
+            3,
+            resolveBottomBarInitialPage(
+                recoveredBottomRoute = null,
+                windowInitialRoute = ScreenRoutes.Profile.route,
+                visibleItems = visibleItems,
+                startupBottomRoute = ScreenRoutes.Dynamic.route
+            )
+        )
+        assertEquals(
+            2,
+            resolveBottomBarInitialPage(
+                recoveredBottomRoute = ScreenRoutes.History.route,
+                windowInitialRoute = null,
+                visibleItems = visibleItems,
+                startupBottomRoute = ScreenRoutes.Dynamic.route
+            )
+        )
+        // 所选启动页若已被隐藏，回退到底栏首位
+        assertEquals(
+            0,
+            resolveBottomBarInitialPage(
+                recoveredBottomRoute = null,
+                windowInitialRoute = null,
+                visibleItems = visibleItems,
+                startupBottomRoute = ScreenRoutes.Favorite.route
+            )
+        )
+    }
+
+    @Test
     fun bottomPagerSwitch_restoresNavigation3MainHostFromSecondaryDestination() {
         assertTrue(
             shouldResetNavigation3BackStackForBottomPager(

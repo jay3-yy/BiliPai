@@ -2840,6 +2840,7 @@ internal enum class PlaybackFullscreenGroup(private vararg val settingIds: Strin
     LAYOUT(
         "playback.tablet_comment_panel_width_preset",
         "playback.tablet_secondary_default_tab",
+        "playback.tablet_secondary_danmaku_actions_enabled",
         "playback.fullscreen_mode",
         "playback.fullscreen_aspect_ratio",
         "playback.fullscreen_gesture_reverse",
@@ -3688,6 +3689,9 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         val tabletCommentPanelWidthPreset = playerConfiguration.tabletCommentPanelWidthPreset
         val tabletSecondaryDefaultTab by remember(context) { com.android.purebilibili.core.store.SettingsManager.getTabletSecondaryDefaultTab(context) }
             .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.TabletSecondaryDefaultTab.RELATED)
+        val tabletSecondaryDanmakuActionsEnabled by remember(context) {
+            com.android.purebilibili.core.store.SettingsManager.getTabletSecondaryDanmakuActionsEnabled(context)
+        }.collectAsStateWithLifecycle(initialValue = true)
         val fullscreenMode by remember(context) { com.android.purebilibili.core.store.SettingsManager.getFullscreenMode(context) }
             .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.FullscreenMode.AUTO)
         val fullscreenAspectRatio = playerConfiguration.fixedFullscreenAspectRatio
@@ -3737,6 +3741,26 @@ SettingsItemAnchor("playback.tablet_secondary_default_tab") {
                 scope.launch {
                     com.android.purebilibili.core.store.SettingsManager
                         .setTabletSecondaryDefaultTab(context, tab)
+                }
+            }
+        )
+}
+        AppPreferenceDivider()
+SettingsItemAnchor("playback.tablet_secondary_danmaku_actions_enabled") {
+        AppSwitchPreference(
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.TABLET_SECONDARY_DANMAKU_ACTIONS),
+            title = settingItemTitle("playback.tablet_secondary_danmaku_actions_enabled"),
+            subtitle = if (horizontalAdaptationEnabled) {
+                "关闭后隐藏分栏右侧发弹幕与弹幕开关，腾出更多标签宽度"
+            } else {
+                "开启横屏适配后生效"
+            },
+            checked = tabletSecondaryDanmakuActionsEnabled,
+            enabled = horizontalAdaptationEnabled,
+            onCheckedChange = { enabled ->
+                scope.launch {
+                    com.android.purebilibili.core.store.SettingsManager
+                        .setTabletSecondaryDanmakuActionsEnabled(context, enabled)
                 }
             }
         )

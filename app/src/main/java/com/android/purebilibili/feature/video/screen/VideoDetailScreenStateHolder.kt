@@ -1379,12 +1379,6 @@ internal fun VideoDetailScreenStateHolder(
             },
             lifecycle = lifecycleOwner.lifecycle
         )
-    val tabletCommentPanelWidthPreset by remember(context) {
-        com.android.purebilibili.core.store.SettingsManager.getTabletCommentPanelWidthPreset(context)
-    }.collectAsStateWithLifecycle(
-            initialValue = com.android.purebilibili.core.store.TabletCommentPanelWidthPreset.STANDARD,
-            lifecycle = lifecycleOwner.lifecycle
-        )
     val videoAiSummaryEntryEnabled by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getVideoAiSummaryEntryEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true, lifecycle = lifecycleOwner.lifecycle)
@@ -3733,8 +3727,11 @@ internal fun VideoDetailScreenStateHolder(
             isPortraitFullscreen = isPortraitFullscreen
         )
     }
+    val useTabletPlayerStatusBarBackdrop = immersiveVideoPageStatusBar && useTabletLayout &&
+        isScreenActive && !isFullscreenMode && !isPortraitFullscreen && !isPipMode
     val systemBarsApplySpec = remember(
         systemBarsVisibilityPolicy,
+        useTabletPlayerStatusBarBackdrop,
         useTabletLayout,
         isLightBackground,
         backgroundColor,
@@ -3748,7 +3745,8 @@ internal fun VideoDetailScreenStateHolder(
             backgroundColor = backgroundColor.toArgb(),
             transparentColor = Color.Transparent.toArgb(),
             blackColor = Color.Black.toArgb(),
-            transientBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            transientBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE,
+            useTabletPlayerStatusBarBackdrop = useTabletPlayerStatusBarBackdrop,
         )
     }
 
@@ -4028,6 +4026,16 @@ internal fun VideoDetailScreenStateHolder(
         // 竖屏全屏由 PortraitVideoPager 持有播放面，保持挂载、由 pager 自己隐藏装饰层。
         val pipPlayerOnlyLayer = isPipMode && !isPortraitFullscreen
         val largeScreenGeometry = remember(currentBvid) { LargeScreenVideoTransitionGeometry() }
+        val tabletStatusBarBackdrop = if (useTabletPlayerStatusBarBackdrop) {
+            rememberInlineVideoStatusBarState(
+                enabled = true,
+                height = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                bvid = currentBvid,
+                cid = statusBarCid,
+                player = playerState.player,
+                collapseProgress = remember { mutableFloatStateOf(0f) },
+            )
+        } else null
         val largeScreenInWindowFullscreenMotion = rememberLargeScreenInWindowFullscreenMotionState(
             enabled = useTabletLayout && usesInWindowFullscreen && !isPipMode && !isPortraitFullscreen,
             isFullscreenMode = isFullscreenMode,
@@ -4139,7 +4147,7 @@ internal fun VideoDetailScreenStateHolder(
                         returnMediaGeometry, largeScreenInWindowFullscreenMotion,
                         entryOwnsMiuixCardTransition, isCommittedCardReturn, residentCoverSource,
                         uiState is VideoPlaybackUiState.Loading, hasRenderedFirstFrameForReturn,
-                        entryFirstFrameReveal,
+                        entryFirstFrameReveal, tabletStatusBarBackdrop,
                     ) {
                         { playerModifier ->
                             LargeScreenVideoPlayerTransitionHost(
@@ -4170,6 +4178,7 @@ internal fun VideoDetailScreenStateHolder(
                                         scale = continuousPlayerUnitState,
                                         isFullscreen = false,
                                         contentTopInset = 0.dp,
+                                        statusBarBackdrop = tabletStatusBarBackdrop,
                                     )
                                 )
                             }
@@ -4255,6 +4264,15 @@ internal fun VideoDetailScreenStateHolder(
                             },
                             wallpaperCardBackingAlpha = wallpaperCardBackingAlpha,
                         )
+                        if (tabletStatusBarBackdrop != null) {
+                            LargeScreenVideoStatusBarBackdrop(
+                                state = tabletStatusBarBackdrop,
+                                geometry = largeScreenGeometry,
+                                bvid = currentBvid,
+                                modifier = Modifier.align(Alignment.TopCenter)
+                                    .videoDetailTransitionChrome(videoCardDetailChromeAlphaProvider),
+                            )
+                        }
                     } else {
                         // 📱 手机竖屏：原有单列布局
                         // 详情页的系统栏显隐策略先于系统 inset 回调生效，几何使用稳定高度。
@@ -4909,6 +4927,7 @@ internal fun VideoDetailScreenStateHolder(
                         }
                         val statusBarBackdrop = rememberInlineVideoStatusBarState(
                             enabled = immersiveVideoPageStatusBar,
+                            height = playerTopInset,
                             bvid = currentBvid,
                             cid = statusBarCid,
                             player = playerState.player,
@@ -5354,7 +5373,6 @@ internal fun VideoDetailScreenStateHolder(
                                     residentCover = residentStatusBarCover,
                                     openingCover = statusBarOpeningCover,
                                     darkStatusBarIcons = darkStatusBarIcons,
-                                    height = playerTopInset,
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
                                         .drawWithContent {

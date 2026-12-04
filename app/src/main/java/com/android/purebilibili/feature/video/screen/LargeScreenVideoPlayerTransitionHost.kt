@@ -1,11 +1,16 @@
 package com.android.purebilibili.feature.video.screen
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -30,6 +35,9 @@ import androidx.compose.ui.zIndex
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.android.purebilibili.core.ui.AppShapes
+import com.android.purebilibili.feature.video.ui.overlay.InlineVideoStatusBarBackdrop
+import com.android.purebilibili.feature.video.ui.overlay.InlineVideoStatusBarState
+import com.android.purebilibili.feature.video.ui.overlay.rememberVideoDetailOpeningCoverImage
 import com.android.purebilibili.core.ui.transition.MiuixVideoCardTransitionState
 import com.android.purebilibili.core.ui.transition.VideoCardTransitionBackgroundPhase
 import com.android.purebilibili.core.util.CardPositionManager
@@ -55,7 +63,7 @@ internal class LargeScreenVideoTransitionGeometry {
     private var root: LayoutCoordinates? = null
     private var player: LayoutCoordinates? = null
     val playerOrigin = mutableStateOf(Offset.Zero)
-    var playerBoundsInRoot: Rect? = null
+    var playerBoundsInRoot by mutableStateOf<Rect?>(null)
         private set
     var rootSize: Size = Size.Zero
         private set
@@ -81,6 +89,38 @@ internal class LargeScreenVideoTransitionGeometry {
         if (abs(previous.x - next.x) > 0.5f || abs(previous.y - next.y) > 0.5f) {
             playerOrigin.value = next
         }
+    }
+}
+
+// The player and side pane share one system icon appearance, so both need a dark backdrop.
+private const val LargeScreenStatusBarScrimAlpha = 0.55f
+
+@Composable
+internal fun LargeScreenVideoStatusBarBackdrop(
+    state: InlineVideoStatusBarState,
+    geometry: LargeScreenVideoTransitionGeometry,
+    bvid: String,
+    modifier: Modifier = Modifier,
+) {
+    if (!state.enabled || state.height <= 0.dp) return
+    val openingCover = rememberVideoDetailOpeningCoverImage(bvid)
+    Box(
+        modifier.fillMaxWidth().height(state.height).background(Color.Black),
+    ) {
+        InlineVideoStatusBarBackdrop(
+            state = state,
+            residentCover = state.coverImage,
+            openingCover = openingCover,
+            darkStatusBarIcons = null,
+            scrimAlpha = LargeScreenStatusBarScrimAlpha,
+            modifier = Modifier.layout { measurable, constraints ->
+                val bounds = geometry.playerBoundsInRoot
+                val left = bounds?.left?.roundToInt()?.coerceIn(0, constraints.maxWidth) ?: 0
+                val right = bounds?.right?.roundToInt()?.coerceIn(left, constraints.maxWidth) ?: left
+                val placeable = measurable.measure(Constraints.fixed(right - left, constraints.maxHeight))
+                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(left, 0) }
+            },
+        )
     }
 }
 

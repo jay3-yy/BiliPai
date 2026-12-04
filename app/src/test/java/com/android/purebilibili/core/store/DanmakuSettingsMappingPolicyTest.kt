@@ -55,6 +55,7 @@ class DanmakuSettingsMappingPolicyTest {
             floatPreferencesKey("danmaku_area") to 0.75f,
             intPreferencesKey("danmaku_font_weight") to 8,
             floatPreferencesKey("danmaku_stroke_width") to 4.2f,
+            intPreferencesKey("danmaku_text_color") to 0x00FFD86F,
             floatPreferencesKey("danmaku_line_height") to 2.1f,
             floatPreferencesKey("danmaku_scroll_duration_seconds") to 12.5f,
             floatPreferencesKey("danmaku_static_duration_seconds") to 9.5f,
@@ -96,6 +97,7 @@ class DanmakuSettingsMappingPolicyTest {
         assertEquals(listOf("剧透", "广告", "测试"), result.blockRules)
         assertEquals(8, propertyValue<Int>(result, "fontWeight"))
         assertEquals(4.2f, propertyValue<Float>(result, "strokeWidth"))
+        assertEquals(0xFFFFD86F.toInt(), propertyValue<Int>(result, "textColor"))
         assertEquals(2.1f, propertyValue<Float>(result, "lineHeight"))
         assertEquals(12.5f, propertyValue<Float>(result, "scrollDurationSeconds"))
         assertEquals(9.5f, propertyValue<Float>(result, "staticDurationSeconds"))
@@ -403,6 +405,7 @@ class DanmakuSettingsMappingPolicyTest {
         assertEquals(0.5f, mapped.displayArea)
         assertEquals(5, mapped.fontWeight)
         assertEquals(1.0f, mapped.strokeWidth)
+        assertEquals(0, mapped.textColor)
         assertEquals(1.2f, mapped.lineHeight)
         assertEquals(8.0f, mapped.scrollDurationSeconds)
         assertEquals(4.0f, mapped.staticDurationSeconds)
@@ -414,6 +417,7 @@ class DanmakuSettingsMappingPolicyTest {
         assertEquals(mapped.displayArea, engineDefaults.displayAreaRatio)
         assertEquals(mapped.fontWeight, engineDefaults.fontWeight)
         assertEquals(mapped.strokeWidth, engineDefaults.strokeWidth)
+        assertEquals(mapped.textColor, engineDefaults.textColor)
         assertEquals(mapped.lineHeight, engineDefaults.lineHeight)
         assertEquals(mapped.scrollDurationSeconds, engineDefaults.scrollDurationSeconds)
         assertEquals(mapped.staticDurationSeconds, engineDefaults.staticDurationSeconds)

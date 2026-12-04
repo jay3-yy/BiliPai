@@ -486,6 +486,7 @@ fun BottomControlBar(
     abLoopPointBMs: Long? = null,
     currentChapter: String? = null,
     onChapterClick: () -> Unit = {},
+    onChapterSeek: (Long) -> Unit = onSeek,
 
     // Portrait controls (kept for compatibility, though less used in new design)
     isVerticalVideo: Boolean = false,
@@ -862,9 +863,9 @@ fun BottomControlBar(
             progressBarContent()
             PlayerControlViewPointSegments(
                 progressProvider = progressProvider,
-                    positionProvider = displayedPositionProvider,
+                positionProvider = displayedPositionProvider,
                 viewPoints = visibleViewPoints,
-                onSeek = onSeek,
+                onSeek = onChapterSeek,
                 spacing = layoutPolicy.progressSpacingDp.dp,
                 modifier = Modifier
                     .padding(horizontal = if (isFullscreen) layoutPolicy.horizontalPaddingDp.dp else 0.dp)

@@ -24,6 +24,7 @@ internal fun LiveDanmakuAdvancedSettings(
     settings: DanmakuSettings,
     onStyleChanged: (LiveDanmakuStyleOption, Float) -> Unit,
     onStylePreview: (LiveDanmakuStyleOption, Float) -> Unit,
+    onTextColorChanged: (Int) -> Unit = {},
     onMassiveModeChanged: (Boolean) -> Unit,
     onStaticToScrollChanged: (Boolean) -> Unit,
     onFixedVelocityChanged: (Boolean) -> Unit,
@@ -54,6 +55,10 @@ internal fun LiveDanmakuAdvancedSettings(
             defaultValue = DanmakuSettings().strokeWidth,
             onValuePreview = { onStylePreview(LiveDanmakuStyleOption.StrokeWidth, it) },
             onValueChangeFinished = { onStyleChanged(LiveDanmakuStyleOption.StrokeWidth, it) },
+        )
+        com.android.purebilibili.feature.video.ui.components.DanmakuTextColorSelector(
+            selectedColor = settings.textColor,
+            onColorSelected = onTextColorChanged,
         )
         LiveDanmakuStyleSliderRow(
             label = "弹幕行高", valueText = { "${(it * 10).roundToInt() / 10f} 倍" },

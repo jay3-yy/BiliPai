@@ -38,7 +38,7 @@ class ViewPointSegmentBarPolicyTest {
     }
 
     @Test
-    fun normalize_sorts_clampsAndDropsInvalidSegments() {
+    fun normalize_clipsVisibleOverlapButKeepsTheOriginalChapterStarts() {
         val segments = normalizeViewPointSegments(
             viewPoints = listOf(
                 point(from = 60, to = 30, content = "倒序"),   // 非法：to <= from
@@ -50,10 +50,10 @@ class ViewPointSegmentBarPolicyTest {
             durationMs = 250_000L
         )
 
-        assertEquals(2, segments.size)
-        assertEquals(0L to 50_000L, segments[0].fromMs to segments[0].toMs)
-        // 40s 起点被前段截断到 50s；重叠部分被吸收
-        assertEquals(50_000L to 200_000L, segments[1].fromMs to segments[1].toMs)
+        assertEquals(listOf("A", "B", "重叠段"), segments.map { it.content })
+        assertEquals(listOf(0L, 50_000L, 120_000L), segments.map { it.fromMs })
+        assertEquals(listOf(50_000L, 120_000L, 200_000L), segments.map { it.toMs })
+        assertEquals(listOf(0L, 40_000L, 100_000L), segments.map { it.seekStartMs })
     }
 
     @Test

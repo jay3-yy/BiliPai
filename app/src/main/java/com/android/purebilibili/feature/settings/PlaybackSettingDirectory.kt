@@ -44,6 +44,7 @@ internal fun settingItemTitle(settingId: String, context: Context): String = whe
     "appearance.grid_column_count" -> context.getString(com.android.purebilibili.R.string.home_settings_grid_columns_title)
     "appearance.pinch_to_change_grid_columns_enabled" -> context.getString(com.android.purebilibili.R.string.home_settings_pinch_columns_title)
     "appearance.video_card_open_up_space" -> context.getString(R.string.appearance_card_open_up_space_title)
+    "appearance.refresh_locator_button_visible" -> context.getString(R.string.appearance_refresh_locator_button_title)
     else -> settingItemTitle(settingId)
 }
 

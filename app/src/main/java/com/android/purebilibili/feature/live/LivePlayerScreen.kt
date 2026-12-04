@@ -2058,6 +2058,9 @@ private fun LiveRoomScreen(
             onMassiveModeChanged = { value ->
                 coroutineScope.launch { SettingsManager.setDanmakuMassiveMode(context, value, liveDanmakuSettingsScope) }
             },
+            onTextColorChanged = { color ->
+                coroutineScope.launch { SettingsManager.setDanmakuTextColor(context, color, liveDanmakuSettingsScope) }
+            },
             onStaticToScrollChanged = { value ->
                 coroutineScope.launch { SettingsManager.setDanmakuStaticToScroll(context, value, liveDanmakuSettingsScope) }
             },
@@ -2554,6 +2557,7 @@ private fun LiveDanmakuSettingsDialog(
     onDisplayAreaSelected: (Float) -> Unit,
     onStylePreview: (LiveDanmakuStyleOption, Float) -> Unit,
     onStyleChanged: (LiveDanmakuStyleOption, Float) -> Unit,
+    onTextColorChanged: (Int) -> Unit = {},
     onMassiveModeChanged: (Boolean) -> Unit,
     onStaticToScrollChanged: (Boolean) -> Unit,
     onFixedVelocityChanged: (Boolean) -> Unit,
@@ -2673,6 +2677,7 @@ private fun LiveDanmakuSettingsDialog(
                         scrollEnabled = false,
                         onStyleChanged = onStyleChanged,
                         onStylePreview = onStylePreview,
+                        onTextColorChanged = onTextColorChanged,
                         onMassiveModeChanged = onMassiveModeChanged,
                         onStaticToScrollChanged = onStaticToScrollChanged,
                         onFixedVelocityChanged = onFixedVelocityChanged,

@@ -58,7 +58,6 @@ import com.android.purebilibili.feature.video.viewmodel.SponsorContributionUiSta
 import com.android.purebilibili.feature.video.ui.components.TwoFingerSpeedFeedbackOverlay
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import com.android.purebilibili.feature.video.ui.components.applyPlayerViewResizeMode
-import com.android.purebilibili.feature.video.ui.components.resolveExpectedPlayerViewportSize
 import com.android.purebilibili.feature.video.ui.components.resolvePlayerHandoffContentScale
 import com.android.purebilibili.feature.video.ui.components.resolvePlayerViewportAspectRatio
 import com.android.purebilibili.feature.video.ui.components.resolveSafeVideoAspectRatio
@@ -1642,7 +1641,7 @@ private fun VideoPlayerSectionContent(
     }
 
     val shouldCaptureStatusBarAmbientFrame = shouldCaptureInlineStatusBarAmbientFrame(
-        contentTopInsetPx = contentTopInset.value,
+        contentTopInsetPx = (statusBarBackdrop?.height ?: 0.dp).value,
         isFullscreen = isFullscreen,
         isPortraitFullscreen = isPortraitFullscreen,
         isInPipMode = isInPipMode,
@@ -2109,7 +2108,7 @@ private fun VideoPlayerSectionContent(
         }
     }
 
-    fun commitExplicitSeek(positionMs: Long) {
+    fun commitExplicitSeek(positionMs: Long, seekExactly: Boolean = false) {
         val commitResult = commitPlaybackSeekInteraction(
             state = sharedSeekSession,
             player = playerState.player,
@@ -2119,7 +2118,8 @@ private fun VideoPlayerSectionContent(
         seekPlayerFromUserAction(
             player = playerState.player,
             positionMs = commitResult.committedPositionMs,
-            shouldResumePlaybackOverride = commitResult.shouldResumePlayback
+            shouldResumePlaybackOverride = commitResult.shouldResumePlayback,
+            seekExactly = seekExactly,
         )
         danmakuManager.seekTo(commitResult.committedPositionMs)
         onUserSeek(commitResult.committedPositionMs)
@@ -2566,7 +2566,7 @@ private fun VideoPlayerSectionContent(
                             seekSceneHaptic.performHapticFeedback(
                                 androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
                             )
-                            commitExplicitSeek(positionMs)
+                            commitExplicitSeek(positionMs, seekExactly = true)
                             seekFeedbackGeneration += 1L
                             seekFeedbackText = feedbackText
                             seekFeedbackVisible = true
@@ -3430,6 +3430,7 @@ private fun VideoPlayerSectionContent(
         val danmakuSpeed = danmakuSettings.speed
         val danmakuDisplayArea = danmakuSettings.displayArea
         val danmakuStrokeWidth = danmakuSettings.strokeWidth
+        val danmakuTextColor = danmakuSettings.textColor
         val danmakuLineHeight = danmakuSettings.lineHeight
         val danmakuScrollDurationSeconds = danmakuSettings.scrollDurationSeconds
         val danmakuStaticDurationSeconds = danmakuSettings.staticDurationSeconds
@@ -4227,20 +4228,12 @@ private fun VideoPlayerSectionContent(
                         cancelPlayerViewViewportRefresh(playerView)
                         return@LaunchedEffect
                     }
-                    // 尺寸由布局回调发布，只在副作用中观察；不要把实测尺寸作为
-                    // 组合阶段的 effect key，让 PlayerView 每次测量后再重组整块播放视口。
-                    snapshotFlow { measuredPlayerViewportSize.value }.collect { viewportSize ->
-                        val expectedViewport = resolveExpectedPlayerViewportSize(
-                            measuredWidth = viewportSize.width,
-                            measuredHeight = viewportSize.height,
-                            layoutWidth = viewportLayout.width,
-                            layoutHeight = viewportLayout.height,
-                        )
+                    // AndroidView 决定 PlayerView 的实际边界。竖屏先进入全屏、窗口再旋转时，
+                    // 旧 Compose 尺寸只用于触发补测，不得再写回已按横屏布局的原生视图。
+                    snapshotFlow { measuredPlayerViewportSize.value }.collect {
                         schedulePlayerViewViewportRefresh(
                             playerView = playerView,
                             resizeMode = targetResizeMode,
-                            expectedWidth = expectedViewport.width,
-                            expectedHeight = expectedViewport.height,
                             videoWidth = playerVideoSize.width,
                             videoHeight = playerVideoSize.height,
                         )
@@ -5623,6 +5616,7 @@ private fun VideoPlayerSectionContent(
                     danmakuSpeed = danmakuSpeed,
                     danmakuDisplayArea = danmakuDisplayArea,
                     danmakuStrokeWidth = danmakuStrokeWidth,
+                    danmakuTextColor = danmakuTextColor,
                     danmakuLineHeight = danmakuLineHeight,
                     danmakuScrollDurationSeconds = danmakuScrollDurationSeconds,
                     danmakuStaticDurationSeconds = danmakuStaticDurationSeconds,
@@ -5895,21 +5889,8 @@ private fun VideoPlayerSectionContent(
                         danmakuManager.cancelSeekScrub()
                     },
                     //  [加固] 显式同步弹幕到新进度，避免某些设备 seek 回调时机差导致短暂不同步
-                    onSeekTo = { position ->
-                        val commitResult = commitPlaybackSeekInteraction(
-                            state = sharedSeekSession,
-                            player = playerState.player,
-                            positionMs = position
-                        )
-                        sharedSeekSession = commitResult.state
-                        seekPlayerFromUserAction(
-                            player = playerState.player,
-                            positionMs = commitResult.committedPositionMs,
-                            shouldResumePlaybackOverride = commitResult.shouldResumePlayback
-                        )
-                        danmakuManager.seekTo(commitResult.committedPositionMs)
-                        onUserSeek(commitResult.committedPositionMs)
-                    },
+                    onSeekTo = { commitExplicitSeek(it) },
+                    onChapterSeekTo = { commitExplicitSeek(it, seekExactly = true) },
                     progressDisplayOverridePositionProvider = { resolveProgressDisplayOverridePositionMs(
                         seekSession = sharedSeekSession,
                         pendingPlaybackTransitionPositionMs = uiState.pendingPlaybackTransitionPositionMs,
@@ -6053,7 +6034,7 @@ private fun VideoPlayerSectionContent(
                 miniPlayerManagerForOverlay = miniPlayerManagerForOverlay,
                 showDanmakuPoolSheet = showDanmakuPoolSheet,
                 likedDanmakuIdsFlow = actions.likedDanmakuIds,
-                onSeekTo = ::commitExplicitSeek,
+                onSeekTo = { commitExplicitSeek(it) },
                 onLikeDanmaku = actions.onLikeDanmakuToggle,
                 onRecallDanmaku = onRecallDanmaku,
                 onReportDanmaku = actions.onReportDanmaku,

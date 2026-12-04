@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
@@ -25,12 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import com.android.purebilibili.core.lifecycle.PendingResource
 import com.android.purebilibili.core.store.SettingsManager
+import com.android.purebilibili.core.store.TabletCommentPanelWidthPreset
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
@@ -81,6 +84,12 @@ internal fun rememberVideoDetailHorizontalAdaptation(context: Context): State<Bo
     )
 }
 
+@Composable
+internal fun rememberTabletCommentPanelWidthPreset(context: Context): State<TabletCommentPanelWidthPreset> =
+    remember(context) {
+        SettingsManager.getTabletCommentPanelWidthPreset(context)
+    }.collectAsStateWithLifecycle(initialValue = TabletCommentPanelWidthPreset.STANDARD)
+
 /** 播放器准备期间只绘制来源封面，玻璃与原生详情共用入场占位。 */
 @Composable
 internal fun VideoDetailOpeningPreview(
@@ -102,7 +111,13 @@ internal fun VideoDetailOpeningPreview(
             isFoldableCoverWindow = display.isFoldableCoverWindow,
         )
         val metrics = if (useLargeLayout) {
-            resolveLargeScreenVideoMetrics(width.value, height.value, isVertical, enableVerticalExpand = true)
+            resolveLargeScreenVideoMetrics(
+                windowWidthDp = width.value,
+                windowHeightDp = height.value,
+                isVerticalVideo = isVertical,
+                enableVerticalExpand = true,
+                commentWidthPreset = rememberTabletCommentPanelWidthPreset(LocalContext.current).value,
+            )
         } else null
         val insets = if (fullscreen || metrics != null) 0.dp else maxOf(
             WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),
@@ -116,11 +131,16 @@ internal fun VideoDetailOpeningPreview(
                 width.value, height.value, display.isFoldableCoverWindow,
             ).dp
         }
-        val alignment = if (metrics?.mode == LargeScreenVideoLayoutMode.VerticalThreePane) {
-            Alignment.TopCenter
-        } else Alignment.TopStart
+        val start = if (metrics?.mode == LargeScreenVideoLayoutMode.VerticalThreePane) {
+            width - coverWidth - metrics.sidePaneWidthDp.dp
+        } else 0.dp
         Box(
-            Modifier.align(alignment).width(coverWidth).background(Color.Black).padding(top = insets)
+            Modifier
+                .align(Alignment.TopStart)
+                .offset(x = start)
+                .width(coverWidth)
+                .background(Color.Black)
+                .padding(top = insets)
                 .height(coverHeight),
         ) {
             if (openingCover != null) {

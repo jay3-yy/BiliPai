@@ -60,6 +60,7 @@ internal class InlineStatusBarImage(
 @Stable
 internal class InlineVideoStatusBarState(
     val enabled: Boolean,
+    val height: Dp,
     val collapseProgress: State<Float>,
     val targetCid: Long,
     val coverImage: MutableState<InlineStatusBarImage?>,
@@ -71,6 +72,7 @@ internal class InlineVideoStatusBarState(
 @Composable
 internal fun rememberInlineVideoStatusBarState(
     enabled: Boolean,
+    height: Dp,
     bvid: String,
     cid: Long,
     player: Player,
@@ -79,8 +81,8 @@ internal fun rememberInlineVideoStatusBarState(
     val cover = remember(bvid) { mutableStateOf<InlineStatusBarImage?>(null) }
     // 重测可以替换进度对象，同一媒体仍保留最后一次有效采样。
     val frame = remember(bvid, cid, player) { mutableStateOf<ImageBitmap?>(null) }
-    return remember(enabled, cid, collapseProgress, cover, frame) {
-        InlineVideoStatusBarState(enabled, collapseProgress, cid, cover, frame)
+    return remember(enabled, height, cid, collapseProgress, cover, frame) {
+        InlineVideoStatusBarState(enabled, height, collapseProgress, cid, cover, frame)
     }
 }
 
@@ -105,15 +107,15 @@ internal fun InlineVideoStatusBarBackdrop(
     residentCover: State<InlineStatusBarImage?>,
     openingCover: InlineStatusBarImage?,
     darkStatusBarIcons: MutableState<Boolean>?,
-    height: Dp,
     modifier: Modifier = Modifier,
+    scrimAlpha: Float = InlineStatusBarScrimAlpha,
 ) {
-    if (!state.enabled || height.value <= 0f) return
+    if (!state.enabled || state.height.value <= 0f) return
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(height)
+            .height(state.height)
             .background(Color.Black),
     ) {
         val cover = remember(state.coverImage, residentCover, openingCover) {
@@ -185,7 +187,7 @@ internal fun InlineVideoStatusBarBackdrop(
                         surfaceType = BlurSurfaceType.GENERIC,
                         blurStyleOverride = hazeStyle,
                     )
-                    .background(Color.Black.copy(alpha = InlineStatusBarScrimAlpha)),
+                    .background(Color.Black.copy(alpha = scrimAlpha)),
             )
         }
     }

@@ -391,6 +391,36 @@ fun BottomBarSettingsContent(
                             )
                         }
                         AppPreferenceDivider()
+                        run {
+                            val visibleStartupIds = navigationConfiguration.orderedVisibleTabIds
+                            val startupOptions = buildList {
+                                add(AppSegmentOption("", "跟随底栏首位"))
+                                visibleStartupIds.forEach { tabId ->
+                                    val tab = allBottomBarTabs.firstOrNull { it.id == tabId }
+                                    if (tab != null) {
+                                        val label = itemLabels[tabId]?.takeIf { it.isNotBlank() } ?: tab.label
+                                        add(AppSegmentOption(tabId, label))
+                                    }
+                                }
+                            }
+                            val selectedStartupId = navigationConfiguration.startupBottomTabId
+                                .takeIf { id -> id.isNotBlank() && startupOptions.any { it.value == id } }
+                                .orEmpty()
+                            SettingsItemAnchor("navigation.startup_bottom_tab_id") {
+                                SettingsSingleChoicePreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_FEED),
+                                    title = "冷启动默认页",
+                                    subtitle = "冷启动后显示的底栏页面；打乱底栏排序后仍优先打开所选页面",
+                                    options = startupOptions,
+                                    selectedValue = selectedStartupId,
+                                    onSelectionChange = { tabId ->
+                                        scope.launch { NavigationSettingsStore.setStartupBottomTabId(context, tabId) }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
+                        }
+                        AppPreferenceDivider()
                         SettingsItemAnchor("navigation.is_bottom_bar_floating") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FLOATING_BOTTOM_BAR),

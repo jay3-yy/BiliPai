@@ -2813,7 +2813,6 @@ private fun SpaceContent(
                                 ),
                             ),
                             presentation = DynamicCardPresentation(
-                                isDetail = true,
                                 isLiked = likedDynamics.contains(dynamic.id_str),
                                 likeOverride = likeOverrides[dynamic.id_str],
                                 forwardCountDelta = forwardCountDeltas[dynamic.id_str] ?: 0,

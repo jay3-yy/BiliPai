@@ -267,6 +267,7 @@ fun DanmakuSettingsPanel(
     onExportDanmaku: ((com.android.purebilibili.feature.video.danmaku.DanmakuExportFormat) -> Unit)? = null,
     displayArea: Float = 0.5f,
     strokeWidth: Float = 1.5f,
+    textColor: Int = 0,
     lineHeight: Float = 1.6f,
     scrollDurationSeconds: Float = 7.0f,
     staticDurationSeconds: Float = 4.0f,
@@ -297,6 +298,7 @@ fun DanmakuSettingsPanel(
     onSpeedChange: (Float) -> Unit,
     onDisplayAreaChange: (Float) -> Unit = {},
     onStrokeWidthChange: (Float) -> Unit = {},
+    onTextColorChange: (Int) -> Unit = {},
     onLineHeightChange: (Float) -> Unit = {},
     onScrollDurationSecondsChange: (Float) -> Unit = {},
     onStaticDurationSecondsChange: (Float) -> Unit = {},
@@ -421,6 +423,12 @@ fun DanmakuSettingsPanel(
                         )
                         DanmakuSliderItem("字体粗细", fontWeight.toFloat(), 1f..9f, displayValue = { "${it.roundToInt()}" }, onValueChange = { onFontWeightChange(it.roundToInt()) }, colors = panelColors, resetValue = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_FONT_WEIGHT.toFloat(), steps = 7, onValuePreview = onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.FONT_WEIGHT, next) } })
                         DanmakuSliderItem("描边粗细", strokeWidth, 0f..5f, displayValue = { "$it" }, onValueChange = onStrokeWidthChange, colors = panelColors, resetValue = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_STROKE_WIDTH, steps = 9, onValuePreview = onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.STROKE_WIDTH, next) } })
+                        DanmakuTextColorSelector(
+                            selectedColor = textColor,
+                            onColorSelected = onTextColorChange,
+                            titleColor = panelColors.titleColor,
+                            supportingColor = panelColors.supportingColor,
+                        )
                         DanmakuSliderItem("字体大小", inlineFontScale, 0.5f..2.5f, displayValue = { "${(it * 100).roundToInt()}%" }, onValueChange = onInlineFontScaleChange ?: onFontScaleChange, colors = panelColors, resetValue = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_FONT_SCALE,
                             onValuePreview = if (onInlineFontScaleChange == null) onSliderPreview?.let { preview -> { next -> preview(DanmakuSliderParameter.FONT_SCALE, next) } } else null)
                         onFullscreenFontScaleChange?.let { change ->
@@ -763,6 +771,12 @@ fun DanmakuSettingsPanel(
                                     fullscreenStyle = isFullscreenStyle,
                                     resetValue = com.android.purebilibili.feature.video.danmaku.DANMAKU_DEFAULT_STROKE_WIDTH,
                                     tickCount = 12
+                                )
+                                DanmakuTextColorSelector(
+                                    selectedColor = textColor,
+                                    onColorSelected = onTextColorChange,
+                                    titleColor = panelColors.titleColor,
+                                    supportingColor = panelColors.supportingColor,
                                 )
                                 if (!isFullscreenStyle) {
                                     DanmakuSliderItem(
@@ -1886,4 +1900,131 @@ private fun DanmakuSliderItem(
         onValueChangeFinished = onValueChange,
         commitOnDispose = true,
     )
+}
+
+@Composable
+internal fun DanmakuTextColorSelector(
+    selectedColor: Int,
+    onColorSelected: (Int) -> Unit,
+    titleColor: Color = AppContentColors.primaryText(),
+    supportingColor: Color = AppContentColors.secondaryText(),
+) {
+    val presetOptions = remember { danmakuSendColorOptions() }
+    var showCustomColorPicker by remember { mutableStateOf(false) }
+    val isOriginal = selectedColor == 0
+    val selectedRgb = if (isOriginal) -1 else (selectedColor and 0xFFFFFF)
+    val isCustomColor = !isOriginal && presetOptions.none { it.value == selectedRgb }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            AppText(
+                text = "字体颜色",
+                color = titleColor,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (isOriginal) {
+                AppText(
+                    text = "原色（含彩色）",
+                    color = supportingColor,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(Color(selectedColor))
+                            .border(1.dp, supportingColor.copy(alpha = 0.45f), CircleShape)
+                    )
+                    AppText(
+                        text = "统一 · #%06X".format(selectedRgb),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            com.android.purebilibili.core.ui.components.AppFilterChip(
+                selected = isOriginal,
+                onClick = { onColorSelected(0) },
+                label = { AppText("原色") },
+            )
+            com.android.purebilibili.core.ui.components.AppFilterChip(
+                selected = isCustomColor,
+                onClick = { showCustomColorPicker = true },
+                leadingIcon = if (isCustomColor) {
+                    {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(Color(selectedColor))
+                                .border(1.dp, supportingColor.copy(alpha = 0.45f), CircleShape)
+                        )
+                    }
+                } else {
+                    {
+                        AppIcon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                },
+                label = {
+                    AppText(
+                        if (isCustomColor) "自定义 #%06X".format(selectedRgb) else "自定义色盘"
+                    )
+                },
+            )
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            presetOptions.forEach { option ->
+                DanmakuColorSwatchItem(
+                    colorInt = option.value,
+                    label = option.label,
+                    selected = !isOriginal && selectedRgb == option.value,
+                    onClick = { onColorSelected(option.value or 0xFF000000.toInt()) },
+                    swatchSize = 36.dp,
+                    unselectedBorderColor = supportingColor.copy(alpha = 0.28f),
+                )
+            }
+        }
+        AppText(
+            text = "选择预设色块或自定义取色后，将关闭彩色与渐变并统一覆盖全部弹幕颜色",
+            color = supportingColor,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+
+    if (showCustomColorPicker) {
+        DanmakuCustomColorPickerDialog(
+            initialColor = if (!isOriginal) selectedRgb else 0xFFFFFF,
+            onConfirm = { rgb ->
+                onColorSelected(rgb or 0xFF000000.toInt())
+                showCustomColorPicker = false
+            },
+            onDismiss = { showCustomColorPicker = false },
+        )
+    }
 }

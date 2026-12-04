@@ -2107,6 +2107,20 @@ fun AppearanceSettingsContent(
                     }
 
                     AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
+                    SettingsItemAnchor("appearance.refresh_locator_button_visible") {
+                        AppSwitchPreference(
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.REFRESH_LOCATOR_BUTTON),
+                            title = settingItemTitle("appearance.refresh_locator_button_visible", context),
+                            subtitle = context.getString(R.string.appearance_refresh_locator_button_description),
+                            checked = homeConfiguration.refreshLocatorButtonVisible,
+                            onCheckedChange = { visible ->
+                                scope.launch { SettingsManager.setRefreshLocatorButtonVisible(context, visible) }
+                            },
+                            iconTint = AppContentColors.secondaryText(),
+                        )
+                    }
+
+                    AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
                     SettingsItemAnchor("appearance.refresh_locator_duration") {
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.REFRESH_LOCATOR_DURATION),

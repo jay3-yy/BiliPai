@@ -1620,6 +1620,9 @@ private fun FullscreenPlayerOverlayContent(
             var localStrokeWidth by remember(danmakuSettings.strokeWidth) {
                 mutableFloatStateOf(danmakuSettings.strokeWidth)
             }
+            var localTextColor by remember(danmakuSettings.textColor) {
+                mutableIntStateOf(danmakuSettings.textColor)
+            }
             var localLineHeight by remember(danmakuSettings.lineHeight) {
                 mutableFloatStateOf(danmakuSettings.lineHeight)
             }
@@ -1678,6 +1681,7 @@ private fun FullscreenPlayerOverlayContent(
                 speed = localSpeed,
                 displayArea = localDisplayArea,
                 strokeWidth = localStrokeWidth,
+                textColor = localTextColor,
                 lineHeight = localLineHeight,
                 scrollDurationSeconds = localScrollDurationSeconds,
                 staticDurationSeconds = localStaticDurationSeconds,
@@ -1729,6 +1733,11 @@ private fun FullscreenPlayerOverlayContent(
                     localStrokeWidth = it
                     danmakuManager.strokeWidth = it
                     scope.launch { SettingsManager.setDanmakuStrokeWidth(context, it, danmakuScope) }
+                },
+                onTextColorChange = {
+                    localTextColor = it
+                    danmakuManager.textColor = it
+                    scope.launch { SettingsManager.setDanmakuTextColor(context, it, danmakuScope) }
                 },
                 onLineHeightChange = {
                     localLineHeight = it

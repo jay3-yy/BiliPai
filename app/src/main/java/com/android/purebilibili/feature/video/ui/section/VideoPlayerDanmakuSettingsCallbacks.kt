@@ -87,6 +87,16 @@ internal fun VideoPlayerOverlayActions.withPlayerDanmakuSettingsCallbacks(
             )
         }
     },
+    onDanmakuTextColorChange = { value ->
+        danmakuManager.textColor = value
+        launchSettingsWrite {
+            SettingsManager.setDanmakuTextColor(
+                context,
+                value,
+                activeDanmakuScope
+            )
+        }
+    },
     onDanmakuLineHeightChange = { value ->
         danmakuManager.lineHeight = value
         launchSettingsWrite {

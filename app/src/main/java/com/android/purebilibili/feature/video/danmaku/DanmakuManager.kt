@@ -363,6 +363,13 @@ class DanmakuManager private constructor(
             applyConfigToController("strokeWidth")
         }
 
+    var textColor: Int
+        get() = config.textColor
+        set(value) {
+            config.textColor = value
+            applyConfigToController("textColor")
+        }
+
     var lineHeight: Float
         get() = config.lineHeight
         set(value) {
@@ -1139,6 +1146,7 @@ class DanmakuManager private constructor(
             scrollDurationSeconds = settings.scrollDurationSeconds,
             displayArea = settings.displayArea,
             strokeWidth = settings.strokeWidth,
+            textColor = settings.textColor,
             lineHeight = settings.lineHeight,
             staticDurationSeconds = settings.staticDurationSeconds,
             scrollFixedVelocity = settings.scrollFixedVelocity,
@@ -1167,6 +1175,7 @@ class DanmakuManager private constructor(
         scrollDurationSeconds: Float = this.scrollDurationSeconds,
         displayArea: Float = this.displayArea,
         strokeWidth: Float = this.strokeWidth,
+        textColor: Int = this.textColor,
         lineHeight: Float = this.lineHeight,
         staticDurationSeconds: Float = this.staticDurationSeconds,
         scrollFixedVelocity: Boolean = this.scrollFixedVelocity,
@@ -1209,6 +1218,7 @@ class DanmakuManager private constructor(
         config.scrollDurationSeconds = scrollDurationSeconds
         config.displayAreaRatio = displayArea
         config.strokeWidth = strokeWidth
+        config.textColor = textColor
         config.lineHeight = lineHeight
         config.staticDurationSeconds = staticDurationSeconds
         config.scrollFixedVelocity = scrollFixedVelocity

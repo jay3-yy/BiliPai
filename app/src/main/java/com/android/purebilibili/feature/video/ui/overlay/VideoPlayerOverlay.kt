@@ -558,59 +558,6 @@ private fun VideoPlayerOverlayContent(
     val danmakuComposerInitialFontSize = state.danmakuComposerInitialFontSize
     val onDanmakuComposerDraftChange = actions.onDanmakuComposerDraftChange
     val onDanmakuComposerSelectionChange = actions.onDanmakuComposerSelectionChange
-    val danmakuOpacity = state.danmakuOpacity
-    val danmakuFontScale = state.danmakuFontScale
-    val danmakuFontWeight = state.danmakuFontWeight
-    val danmakuSpeed = state.danmakuSpeed
-    val danmakuDisplayArea = state.danmakuDisplayArea
-    val danmakuStrokeWidth = state.danmakuStrokeWidth
-    val danmakuLineHeight = state.danmakuLineHeight
-    val danmakuScrollDurationSeconds = state.danmakuScrollDurationSeconds
-    val danmakuStaticDurationSeconds = state.danmakuStaticDurationSeconds
-    val danmakuScrollFixedVelocity = state.danmakuScrollFixedVelocity
-    val danmakuStaticToScroll = state.danmakuStaticToScroll
-    val danmakuMassiveMode = state.danmakuMassiveMode
-    val danmakuMergeDuplicates = state.danmakuMergeDuplicates
-    val danmakuDuplicateMergeWindowMs = state.danmakuDuplicateMergeWindowMs
-    val danmakuDuplicateMergeCountThreshold = state.danmakuDuplicateMergeCountThreshold
-    val danmakuAllowScroll = state.danmakuAllowScroll
-    val danmakuAllowTop = state.danmakuAllowTop
-    val danmakuAllowBottom = state.danmakuAllowBottom
-    val danmakuAllowColorful = state.danmakuAllowColorful
-    val danmakuAllowSpecial = state.danmakuAllowSpecial
-    val danmakuWeightFilterLevel = state.danmakuWeightFilterLevel
-    val danmakuHideInteractiveCommands = state.danmakuHideInteractiveCommands
-    val danmakuBlockRulesRaw = state.danmakuBlockRulesRaw
-    val danmakuSmartOcclusion = state.danmakuSmartOcclusion
-    val danmakuFullscreenPanelWidthMode = state.danmakuFullscreenPanelWidthMode
-    val portraitDanmakuDisplayAreaMode = state.portraitDanmakuDisplayAreaMode
-    val danmakuSettingsScope = state.danmakuSettingsScope
-    val onDanmakuOpacityChange = actions.onDanmakuOpacityChange
-    val onDanmakuFontScaleChange = actions.onDanmakuFontScaleChange
-    val onDanmakuFontWeightChange = actions.onDanmakuFontWeightChange
-    val onDanmakuSpeedChange = actions.onDanmakuSpeedChange
-    val onDanmakuDisplayAreaChange = actions.onDanmakuDisplayAreaChange
-    val onDanmakuStrokeWidthChange = actions.onDanmakuStrokeWidthChange
-    val onDanmakuLineHeightChange = actions.onDanmakuLineHeightChange
-    val onDanmakuScrollDurationSecondsChange = actions.onDanmakuScrollDurationSecondsChange
-    val onDanmakuStaticDurationSecondsChange = actions.onDanmakuStaticDurationSecondsChange
-    val onDanmakuScrollFixedVelocityChange = actions.onDanmakuScrollFixedVelocityChange
-    val onDanmakuStaticToScrollChange = actions.onDanmakuStaticToScrollChange
-    val onDanmakuMassiveModeChange = actions.onDanmakuMassiveModeChange
-    val onDanmakuMergeDuplicatesChange = actions.onDanmakuMergeDuplicatesChange
-    val onDanmakuDuplicateMergeWindowMsChange = actions.onDanmakuDuplicateMergeWindowMsChange
-    val onDanmakuDuplicateMergeCountThresholdChange = actions.onDanmakuDuplicateMergeCountThresholdChange
-    val onDanmakuAllowScrollChange = actions.onDanmakuAllowScrollChange
-    val onDanmakuAllowTopChange = actions.onDanmakuAllowTopChange
-    val onDanmakuAllowBottomChange = actions.onDanmakuAllowBottomChange
-    val onDanmakuAllowColorfulChange = actions.onDanmakuAllowColorfulChange
-    val onDanmakuAllowSpecialChange = actions.onDanmakuAllowSpecialChange
-    val onDanmakuWeightFilterLevelChange = actions.onDanmakuWeightFilterLevelChange
-    val onDanmakuHideInteractiveCommandsChange = actions.onDanmakuHideInteractiveCommandsChange
-    val onDanmakuBlockRulesRawChange = actions.onDanmakuBlockRulesRawChange
-    val onDanmakuSmartOcclusionChange = actions.onDanmakuSmartOcclusionChange
-    val onDanmakuFullscreenPanelWidthModeChange = actions.onDanmakuFullscreenPanelWidthModeChange
-    val onPortraitDanmakuDisplayAreaModeChange = actions.onPortraitDanmakuDisplayAreaModeChange
     val subtitleTools = rememberPiliSubtitleTools(
         bvid, cid, player, state.subtitleControlState, actions.subtitleControlCallbacks,
         nativeTracks = state.subtitleTracks, isFullscreen = isFullscreen,
@@ -887,24 +834,6 @@ private fun VideoPlayerOverlayContent(
         )
         sort == com.android.purebilibili.feature.video.ui.components.CollectionSortMode.DESCENDING
     } else collectionSession.isReversed
-    val useTabletDanmakuStyle =
-        com.android.purebilibili.feature.video.ui.section.LocalUseTabletDanmakuStyle.current
-    val inlineDanmakuFontScale = if (useTabletDanmakuStyle) {
-        danmakuFontScale
-    } else {
-        val value by remember(context) {
-            SettingsManager.getDanmakuFontScale(context, DanmakuSettingsScope.PORTRAIT)
-        }.collectAsStateWithLifecycle(initialValue = 1f)
-        value
-    }
-    val fullscreenDanmakuFontScale = if (useTabletDanmakuStyle) {
-        danmakuFontScale
-    } else {
-        val value by remember(context) {
-            SettingsManager.getDanmakuFontScale(context, DanmakuSettingsScope.LANDSCAPE)
-        }.collectAsStateWithLifecycle(initialValue = 1.2f)
-        value
-    }
     val fullscreenLockButtonState = remember(isScreenLocked) {
         resolveFullscreenLockButtonVisualState(isScreenLocked = isScreenLocked)
     }
@@ -1557,6 +1486,15 @@ private fun VideoPlayerOverlayContent(
             onSeekTo?.invoke(safePosition) ?: seekPlayerFromUserAction(player, safePosition)
         }
     }
+    val commitChapterSeek: (Long) -> Unit = { position ->
+        val chapterSeek = actions.onChapterSeekTo
+        if (chapterSeek == null || (activeCastPlugin != null && pluginPlaybackState.value.isActive)) {
+            commitSeek(position)
+        } else {
+            chapterSeek(position.coerceAtLeast(0L))
+        }
+    }
+
     fun navigateEpisode(forward: Boolean) {
         val target = resolvePiliEpisodeNavigation(
             pages = navigationPages,
@@ -1957,6 +1895,7 @@ private fun VideoPlayerOverlayContent(
                             currentSpeed = currentSpeed,
                             currentRatio = currentAspectRatio,
                             onSeek = commitSeek,
+                            onChapterSeek = commitChapterSeek,
                             onSeekStart = onSeekStart,
                             onSeekDragStart = onSeekDragStart,
                             onSeekDragUpdate = onSeekDragUpdate,
@@ -2475,86 +2414,19 @@ private fun VideoPlayerOverlayContent(
 
         // --- 8.  [新增] 弹幕设置面板 ---
         if (showDanmakuSettings) {
-            CompositionLocalProvider(com.android.purebilibili.core.ui.components.LocalAppGlassMenuSource provides danmakuSource) {
-                DanmakuSettingsPanel(
-                    isFullscreen = isFullscreen,
-                    settingsScope = danmakuSettingsScope,
-                    opacity = danmakuOpacity,
-                    fontScale = danmakuFontScale,
-                    inlineFontScale = inlineDanmakuFontScale,
-                    fullscreenFontScale = fullscreenDanmakuFontScale,
-                    onInlineFontScaleChange = if (useTabletDanmakuStyle) null else { value ->
-                        scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.PORTRAIT) }
-                    },
-                    onFullscreenFontScaleChange = if (useTabletDanmakuStyle) null else { value ->
-                        scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.LANDSCAPE) }
-                    },
-                    showAdvancedSection = true,
-                    fontWeight = danmakuFontWeight,
-                    speed = danmakuSpeed,
-                    timeOffsetMs = state.danmakuTimeOffsetMs,
-                    onTimeOffsetMsChange = actions.onDanmakuTimeOffsetMsChange,
-                    onExportDanmaku = actions.onExportDanmaku,
-                    displayArea = danmakuDisplayArea,
-                    strokeWidth = danmakuStrokeWidth,
-                    lineHeight = danmakuLineHeight,
-                    scrollDurationSeconds = danmakuScrollDurationSeconds,
-                    staticDurationSeconds = danmakuStaticDurationSeconds,
-                    scrollFixedVelocity = danmakuScrollFixedVelocity,
-                    staticDanmakuToScroll = danmakuStaticToScroll,
-                    massiveMode = danmakuMassiveMode,
-                    mergeDuplicates = danmakuMergeDuplicates,
-                    duplicateMergeWindowMs = danmakuDuplicateMergeWindowMs,
-                    duplicateMergeCountThreshold = danmakuDuplicateMergeCountThreshold,
-                    allowScroll = danmakuAllowScroll,
-                    allowTop = danmakuAllowTop,
-                    allowBottom = danmakuAllowBottom,
-                    allowColorful = danmakuAllowColorful,
-                    allowSpecial = danmakuAllowSpecial,
-                    weightFilterLevel = danmakuWeightFilterLevel,
-                    hideInteractiveCommands = danmakuHideInteractiveCommands,
-                    showBlockRuleEditor = true,
-                    showSmartOcclusionSection = true,
-                    blockRulesRaw = danmakuBlockRulesRaw,
-                    smartOcclusion = danmakuSmartOcclusion,
-                    fullscreenWidthMode = danmakuFullscreenPanelWidthMode,
-                    portraitDisplayAreaMode = portraitDanmakuDisplayAreaMode,
-                    onSliderPreview = actions.onDanmakuSliderPreview,
-                    onOpacityChange = onDanmakuOpacityChange,
-                    onFontScaleChange = onDanmakuFontScaleChange,
-                    onFontWeightChange = onDanmakuFontWeightChange,
-                    onSpeedChange = onDanmakuSpeedChange,
-                    onDisplayAreaChange = onDanmakuDisplayAreaChange,
-                    onStrokeWidthChange = onDanmakuStrokeWidthChange,
-                    onLineHeightChange = onDanmakuLineHeightChange,
-                    onScrollDurationSecondsChange = onDanmakuScrollDurationSecondsChange,
-                    onStaticDurationSecondsChange = onDanmakuStaticDurationSecondsChange,
-                    onScrollFixedVelocityChange = onDanmakuScrollFixedVelocityChange,
-                    onStaticDanmakuToScrollChange = onDanmakuStaticToScrollChange,
-                    onMassiveModeChange = onDanmakuMassiveModeChange,
-                    onMergeDuplicatesChange = onDanmakuMergeDuplicatesChange,
-                    onDuplicateMergeWindowMsChange = onDanmakuDuplicateMergeWindowMsChange,
-                    onDuplicateMergeCountThresholdChange = onDanmakuDuplicateMergeCountThresholdChange,
-                    onAllowScrollChange = onDanmakuAllowScrollChange,
-                    onAllowTopChange = onDanmakuAllowTopChange,
-                    onAllowBottomChange = onDanmakuAllowBottomChange,
-                    onAllowColorfulChange = onDanmakuAllowColorfulChange,
-                    onAllowSpecialChange = onDanmakuAllowSpecialChange,
-                    onWeightFilterLevelChange = onDanmakuWeightFilterLevelChange,
-                    onHideInteractiveCommandsChange = onDanmakuHideInteractiveCommandsChange,
-                    onBlockRulesRawChange = onDanmakuBlockRulesRawChange,
-                    onSmartOcclusionChange = onDanmakuSmartOcclusionChange,
-                    onFullscreenWidthModeChange = onDanmakuFullscreenPanelWidthModeChange,
-                    onPortraitDisplayAreaModeChange = onPortraitDanmakuDisplayAreaModeChange,
-                    onShowDanmakuPool = onShowDanmakuPool?.let { action ->
-                        {
-                            showDanmakuSettings = false
-                            action()
-                        }
-                    },
-                    onDismiss = { showDanmakuSettings = false }
-                )
-            }
+            OverlayDanmakuSettingsHost(
+                isFullscreen = isFullscreen,
+                state = state,
+                actions = actions,
+                danmakuSource = danmakuSource,
+                onShowDanmakuPool = onShowDanmakuPool?.let { action ->
+                    {
+                        showDanmakuSettings = false
+                        action()
+                    }
+                },
+                onDismiss = { showDanmakuSettings = false },
+            )
         }
 
         // --- 9.  [新增] 视频设置面板 ---
@@ -3005,7 +2877,7 @@ private fun VideoPlayerOverlayContent(
             OverlayChapterListPanel(
                 viewPoints = viewPoints,
                 progressProvider = displayedProgressProvider,
-                onSeek = commitSeek,
+                onSeek = commitChapterSeek,
                 onDismiss = { showChapterList = false },
                 isFullscreen = isFullscreen,
                 playerBounds = playerBoundsInWindow,
@@ -3117,6 +2989,7 @@ private fun VideoPlayerOverlayContent(
                 onDismiss = { showSponsorSegments = false },
             )
         }
+        }
 
         if (shouldConsumeBackgroundGesturesForEndDrawer(endDrawerVisible)) {
             Box(
@@ -3200,6 +3073,7 @@ private fun VideoPlayerOverlayContent(
             buildCastMediaSourceSignature(currentAid, cid, currentQuality, currentVideoUrl, currentAudioUrl)
         }
         if (showCastDialog) {
+            com.android.purebilibili.feature.video.ui.components.PlayerNativeMenuTheme {
             DeviceListDialog(
                 onDismissRequest = { showCastDialog = false },
                 onPluginCastDeviceSelected = { plugin, route ->
@@ -3252,6 +3126,7 @@ private fun VideoPlayerOverlayContent(
                     }
                 }
             )
+            }
         }
 
         // --- 13. 🔄 Active Cast quality/source reload ---
@@ -3308,7 +3183,115 @@ private fun VideoPlayerOverlayContent(
                 ).show()
             }
         }
-        }
+    }
+}
+
+/** 独立宿主避免在 PlayerNativeMenuTheme lambda 内捕获数十个弹幕状态而触发 DEX 255 参数上限。 */
+@Composable
+private fun OverlayDanmakuSettingsHost(
+    isFullscreen: Boolean,
+    state: VideoPlayerOverlayState,
+    actions: VideoPlayerOverlayActions,
+    danmakuSource: com.android.purebilibili.core.ui.components.AppGlassMenuSource,
+    onShowDanmakuPool: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val useTabletDanmakuStyle =
+        com.android.purebilibili.feature.video.ui.section.LocalUseTabletDanmakuStyle.current
+    val inlineDanmakuFontScale = if (useTabletDanmakuStyle) {
+        state.danmakuFontScale
+    } else {
+        val value by remember(context) {
+            SettingsManager.getDanmakuFontScale(context, DanmakuSettingsScope.PORTRAIT)
+        }.collectAsStateWithLifecycle(initialValue = 1f)
+        value
+    }
+    val fullscreenDanmakuFontScale = if (useTabletDanmakuStyle) {
+        state.danmakuFontScale
+    } else {
+        val value by remember(context) {
+            SettingsManager.getDanmakuFontScale(context, DanmakuSettingsScope.LANDSCAPE)
+        }.collectAsStateWithLifecycle(initialValue = 1.2f)
+        value
+    }
+    CompositionLocalProvider(com.android.purebilibili.core.ui.components.LocalAppGlassMenuSource provides danmakuSource) {
+        DanmakuSettingsPanel(
+            isFullscreen = isFullscreen,
+            settingsScope = state.danmakuSettingsScope,
+            opacity = state.danmakuOpacity,
+            fontScale = state.danmakuFontScale,
+            inlineFontScale = inlineDanmakuFontScale,
+            fullscreenFontScale = fullscreenDanmakuFontScale,
+            onInlineFontScaleChange = if (useTabletDanmakuStyle) null else { value ->
+                scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.PORTRAIT) }
+            },
+            onFullscreenFontScaleChange = if (useTabletDanmakuStyle) null else { value ->
+                scope.launch { SettingsManager.setDanmakuFontScale(context, value, DanmakuSettingsScope.LANDSCAPE) }
+            },
+            showAdvancedSection = true,
+            fontWeight = state.danmakuFontWeight,
+            speed = state.danmakuSpeed,
+            timeOffsetMs = state.danmakuTimeOffsetMs,
+            onTimeOffsetMsChange = actions.onDanmakuTimeOffsetMsChange,
+            onExportDanmaku = actions.onExportDanmaku,
+            displayArea = state.danmakuDisplayArea,
+            strokeWidth = state.danmakuStrokeWidth,
+            textColor = state.danmakuTextColor,
+            lineHeight = state.danmakuLineHeight,
+            scrollDurationSeconds = state.danmakuScrollDurationSeconds,
+            staticDurationSeconds = state.danmakuStaticDurationSeconds,
+            scrollFixedVelocity = state.danmakuScrollFixedVelocity,
+            staticDanmakuToScroll = state.danmakuStaticToScroll,
+            massiveMode = state.danmakuMassiveMode,
+            mergeDuplicates = state.danmakuMergeDuplicates,
+            duplicateMergeWindowMs = state.danmakuDuplicateMergeWindowMs,
+            duplicateMergeCountThreshold = state.danmakuDuplicateMergeCountThreshold,
+            allowScroll = state.danmakuAllowScroll,
+            allowTop = state.danmakuAllowTop,
+            allowBottom = state.danmakuAllowBottom,
+            allowColorful = state.danmakuAllowColorful,
+            allowSpecial = state.danmakuAllowSpecial,
+            weightFilterLevel = state.danmakuWeightFilterLevel,
+            hideInteractiveCommands = state.danmakuHideInteractiveCommands,
+            showBlockRuleEditor = true,
+            showSmartOcclusionSection = true,
+            blockRulesRaw = state.danmakuBlockRulesRaw,
+            smartOcclusion = state.danmakuSmartOcclusion,
+            fullscreenWidthMode = state.danmakuFullscreenPanelWidthMode,
+            portraitDisplayAreaMode = state.portraitDanmakuDisplayAreaMode,
+            onSliderPreview = actions.onDanmakuSliderPreview,
+            onOpacityChange = actions.onDanmakuOpacityChange,
+            onFontScaleChange = actions.onDanmakuFontScaleChange,
+            onFontWeightChange = actions.onDanmakuFontWeightChange,
+            onSpeedChange = actions.onDanmakuSpeedChange,
+            onDisplayAreaChange = actions.onDanmakuDisplayAreaChange,
+            onStrokeWidthChange = actions.onDanmakuStrokeWidthChange,
+            onTextColorChange = actions.onDanmakuTextColorChange,
+            onLineHeightChange = actions.onDanmakuLineHeightChange,
+            onScrollDurationSecondsChange = actions.onDanmakuScrollDurationSecondsChange,
+            onStaticDurationSecondsChange = actions.onDanmakuStaticDurationSecondsChange,
+            onScrollFixedVelocityChange = actions.onDanmakuScrollFixedVelocityChange,
+            onStaticDanmakuToScrollChange = actions.onDanmakuStaticToScrollChange,
+            onMassiveModeChange = actions.onDanmakuMassiveModeChange,
+            onMergeDuplicatesChange = actions.onDanmakuMergeDuplicatesChange,
+            onDuplicateMergeWindowMsChange = actions.onDanmakuDuplicateMergeWindowMsChange,
+            onDuplicateMergeCountThresholdChange = actions.onDanmakuDuplicateMergeCountThresholdChange,
+            onAllowScrollChange = actions.onDanmakuAllowScrollChange,
+            onAllowTopChange = actions.onDanmakuAllowTopChange,
+            onAllowBottomChange = actions.onDanmakuAllowBottomChange,
+            onAllowColorfulChange = actions.onDanmakuAllowColorfulChange,
+            onAllowSpecialChange = actions.onDanmakuAllowSpecialChange,
+            onWeightFilterLevelChange = actions.onDanmakuWeightFilterLevelChange,
+            onHideInteractiveCommandsChange = actions.onDanmakuHideInteractiveCommandsChange,
+            onBlockRulesRawChange = actions.onDanmakuBlockRulesRawChange,
+            onSmartOcclusionChange = actions.onDanmakuSmartOcclusionChange,
+            onFullscreenWidthModeChange = actions.onDanmakuFullscreenPanelWidthModeChange,
+            onPortraitDisplayAreaModeChange = actions.onPortraitDanmakuDisplayAreaModeChange,
+            onShowDanmakuPool = onShowDanmakuPool,
+            onDismiss = onDismiss,
+        )
     }
 }
 

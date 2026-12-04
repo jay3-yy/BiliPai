@@ -214,6 +214,7 @@ fun BottomControlBar(
     abLoopPointAMs: Long? = null,
     abLoopPointBMs: Long? = null,
     onChapterClick: () -> Unit = {},
+    onChapterSeek: (Long) -> Unit = onSeek,
     onSeekStart: () -> Unit = {},
     onSeekDragStart: (Long) -> Unit = {},
     onSeekDragUpdate: (Long) -> Unit = {},
@@ -363,8 +364,14 @@ fun BottomControlBar(
                     WindowInsets(left = 20.dp, right = 20.dp),
                 )
                 val hasSegments = showViewPoints && viewPoints.isNotEmpty()
-                Box(Modifier.windowInsetsPadding(seekInsets).padding(bottom = (if (compactInline) 2 else PILI_PLAYER_PROGRESS_GAP_DP).dp)
-                    .height((if (hasSegments) PILI_PLAYER_CHAPTER_PROGRESS_HEIGHT_DP else PILI_PLAYER_PROGRESS_HEIGHT_DP).dp)) {
+                val progressSlotHeight = if (hasSegments) PILI_PLAYER_CHAPTER_PROGRESS_HEIGHT_DP
+                    else PILI_PLAYER_PROGRESS_HEIGHT_DP
+                val chapterTop = PILI_PLAYER_PROGRESS_TOUCH_HEIGHT_DP - progressSlotHeight
+                Box(
+                    Modifier.windowInsetsPadding(seekInsets)
+                        .padding(bottom = (if (compactInline) 2 else PILI_PLAYER_PROGRESS_GAP_DP).dp)
+                        .height(progressSlotHeight.dp),
+                ) {
                     PlayerControlProgressBar(
                         progressProvider = progressProvider,
                         displayPositionProvider = displayPosition,
@@ -384,21 +391,25 @@ fun BottomControlBar(
                         abLoopPointBMs = abLoopPointBMs,
                         currentChapterProvider = { null },
                         onChapterClick = onChapterClick,
+                        chapterBar = if (hasSegments) ({
+                            PlayerControlViewPointSegments(
+                                progressProvider = progressProvider,
+                                positionProvider = displayPosition,
+                                viewPoints = viewPoints,
+                                onSeek = onChapterSeek,
+                                spacing = 0.dp,
+                                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                                    .padding(top = chapterTop.dp)
+                                    .height(PILI_PLAYER_PROGRESS_HEIGHT_DP.dp)
+                                    .testTag("player_viewpoint_segments"),
+                            )
+                        }) else null,
                         // 进度条槽位固定为 14dp；预览按完整高度向上展开，不能被槽位压缩到按钮区。
                         // 横竖屏与玻璃开关共用该槽位，控件行的位置不随拖动改变。
                         modifier = Modifier
                             .align(androidx.compose.ui.Alignment.BottomCenter)
                             .testTag("player_progress")
                             .wrapContentHeight(androidx.compose.ui.Alignment.Bottom, unbounded = true),
-                    )
-                    PlayerControlViewPointSegments(
-                        progressProvider = progressProvider,
-                        positionProvider = displayPosition,
-                        viewPoints = if (showViewPoints) viewPoints else emptyList(),
-                        onSeek = onSeek,
-                        spacing = 0.dp,
-                        interactive = false,
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).height(PILI_PLAYER_PROGRESS_HEIGHT_DP.dp).testTag("player_viewpoint_segments"),
                     )
                 }
                 PiliPlayerBar(

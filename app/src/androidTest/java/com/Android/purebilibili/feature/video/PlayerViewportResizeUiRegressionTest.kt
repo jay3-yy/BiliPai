@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.feature.video
 
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.LayoutInflater
@@ -113,7 +114,17 @@ class PlayerViewportResizeUiRegressionTest {
 
     @Test
     fun splitPlayerExpandsAndReturnsWithoutRotatingOrReplacingPlayback() {
+        checkSplitPlayerFullscreenResize(useTexture = true, resizeWindowAfterEntering = false)
+    }
+
+    @Test
+    fun nativeSurfaceUsesLandscapeViewportWhenTheWindowRotatesAfterFullscreenEntry() {
+        checkSplitPlayerFullscreenResize(useTexture = false, resizeWindowAfterEntering = true)
+    }
+
+    private fun checkSplitPlayerFullscreenResize(useTexture: Boolean, resizeWindowAfterEntering: Boolean) {
         val fullscreen = mutableStateOf(false)
+        val landscapeWindow = mutableStateOf(false)
         val frames = AtomicLong()
         lateinit var player: ExoPlayer
         lateinit var state: VideoPlayerState
@@ -156,7 +167,7 @@ class PlayerViewportResizeUiRegressionTest {
                                                     isFollowSubmitting = false,
                                                     likeStatusKnown = false,
                                                     isTripleSubmitting = false,
-                                                    useTextureSurfaceForNavigation = true,
+                                                    useTextureSurfaceForNavigation = useTexture,
                                                     allowLivePlayerSharedElement = false,
                                                     danmakuHostActive = false,
                                                 ),
@@ -168,11 +179,18 @@ class PlayerViewportResizeUiRegressionTest {
                                             )
                                         }
                                     }
-                                    Box(Modifier.fillMaxSize().background(Color.Black)) {
-                                        if (fullscreen.value) content(true)
-                                        else Row(Modifier.fillMaxSize()) {
-                                            Box(Modifier.weight(0.7f).aspectRatio(16f / 9f)) { content(false) }
-                                            Box(Modifier.weight(0.3f).fillMaxHeight())
+                                    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+                                        val windowModifier = if (resizeWindowAfterEntering) {
+                                            val unit = minOf(maxWidth, maxHeight) / 5
+                                            if (landscapeWindow.value) Modifier.size(unit * 5, unit * 3)
+                                            else Modifier.size(unit * 3, unit * 5)
+                                        } else Modifier.fillMaxSize()
+                                        Box(windowModifier) {
+                                            if (fullscreen.value) content(true)
+                                            else Row(Modifier.fillMaxSize()) {
+                                                Box(Modifier.weight(0.7f).aspectRatio(16f / 9f)) { content(false) }
+                                                Box(Modifier.weight(0.3f).fillMaxHeight())
+                                            }
                                         }
                                     }
                                 }
@@ -188,6 +206,12 @@ class PlayerViewportResizeUiRegressionTest {
             repeat(2) {
                 val before = frames.get()
                 rule.runOnIdle { fullscreen.value = true }
+                if (resizeWindowAfterEntering) {
+                    rule.runOnIdle {
+                        assertTrue("Fullscreen first lays out in the portrait window", viewport.width < viewport.height)
+                        landscapeWindow.value = true
+                    }
+                }
                 rule.waitForIdle()
                 rule.waitUntil(10_000) { frames.get() > before + 2 }
                 rule.runOnIdle {
@@ -197,6 +221,10 @@ class PlayerViewportResizeUiRegressionTest {
                     assertEquals(viewport.width, view.width)
                     assertEquals(viewport.height, view.height)
                     val surface = requireNotNull(view.videoSurfaceView)
+                    if (resizeWindowAfterEntering) {
+                        assertTrue("The landscape case must exercise the native SurfaceView", surface is SurfaceView)
+                        assertTrue("Fullscreen must relayout after rotation", viewport.width > viewport.height)
+                    }
                     val expectedWidth = minOf(viewport.width, (viewport.height * 16f / 9f).toInt())
                     val expectedHeight = minOf(viewport.height, (viewport.width * 9f / 16f).toInt())
                     assertEquals("Video must fill the available FIT width", expectedWidth.toFloat(), surface.width.toFloat(), 2f)
@@ -209,7 +237,10 @@ class PlayerViewportResizeUiRegressionTest {
                         (viewport.height - surface.height) / 2f,
                         (location[1] - parentLocation[1]).toFloat(), 2f)
                 }
-                rule.runOnIdle { fullscreen.value = false }
+                rule.runOnIdle {
+                    fullscreen.value = false
+                    landscapeWindow.value = false
+                }
                 rule.waitForIdle()
                 rule.runOnIdle {
                     assertEquals(inline, viewport)

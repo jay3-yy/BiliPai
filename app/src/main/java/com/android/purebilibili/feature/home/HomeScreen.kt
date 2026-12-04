@@ -1910,7 +1910,7 @@ internal fun HomeScreen(
     var refreshUndoDismissed by remember(refreshNewItemsKey, homeSettings.homeRefreshUndoVisible) {
         mutableStateOf(false)
     }
-    val hasRefreshLocator = shouldShowRecommendOldContentDivider(
+    val hasRefreshDivider = shouldShowRecommendOldContentDivider(
         currentCategory = HomeCategory.RECOMMEND,
         refreshNewItemsKey = refreshNewItemsKey,
         revealedRefreshKey = recommendOldContentRevealKey,
@@ -1919,7 +1919,8 @@ internal fun HomeScreen(
         refreshTipVisible = homeSettings.homeRefreshTipVisible,
     )
     var refreshLocatorDismissed by rememberSaveable(refreshNewItemsKey) { mutableStateOf(false) }
-    val refreshLocatorVisible = hasRefreshLocator && !refreshLocatorDismissed
+    val refreshLocatorVisible = homeSettings.refreshLocatorButtonVisible &&
+        hasRefreshDivider && !refreshLocatorDismissed
     val refreshPillCaptureNeeded = currentCategory == HomeCategory.RECOMMEND &&
         ((refreshUndoVisible && !refreshUndoDismissed) || refreshLocatorVisible)
     // 此源只挂在推荐网格。撤销胶囊和定位胶囊都在它的录制子树之外。
@@ -2721,13 +2722,13 @@ internal fun HomeScreen(
                                          onHeroCarouselGestureActiveChange = onHeroCarouselGestureActiveChange,
                                          onGetPreviewUrl = { bvid, cid -> viewModel.getPreviewVideoUrl(bvid, cid) },
                                          oldContentAnchorBvid = recommendOldContentAnchorBvid.takeIf {
-                                             hasRefreshLocator && category == HomeCategory.RECOMMEND
+                                             hasRefreshDivider && category == HomeCategory.RECOMMEND
                                          },
                                          oldContentStartIndex = recommendOldContentStartIndex.takeIf {
-                                             hasRefreshLocator && category == HomeCategory.RECOMMEND
+                                             hasRefreshDivider && category == HomeCategory.RECOMMEND
                                          },
                                          oldContentLocatorRefreshKey = refreshNewItemsKey,
-                                         oldContentLocatorDismissed = refreshLocatorDismissed,
+                                         oldContentLocatorVisible = refreshLocatorVisible && category == HomeCategory.RECOMMEND,
                                          onOldContentLocatorDismiss = { refreshLocatorDismissed = true },
                                          refreshPillBackdropSource = refreshPillBackdropSource.takeIf {
                                              category == HomeCategory.RECOMMEND
@@ -3059,7 +3060,7 @@ internal fun HomeScreen(
                 undoDismissed = refreshUndoDismissed,
                 refreshNewItemsKey = refreshNewItemsKey,
                 homeListBottomPadding = homeListBottomPadding,
-                oldContentLocatorVisible = hasRefreshLocator && currentCategory == HomeCategory.RECOMMEND,
+                oldContentLocatorVisible = refreshLocatorVisible && currentCategory == HomeCategory.RECOMMEND,
                 backdrop = refreshPillBackdropSource?.takeIf { it.isReady }?.backdrop,
                 onUndo = viewModel::undoRefresh,
                 onUndoDismiss = { refreshUndoDismissed = true },

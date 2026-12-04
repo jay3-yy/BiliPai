@@ -65,4 +65,21 @@ class VideoPlayerOverlayDexContractTest {
             }
         }
     }
+
+    @Test
+    fun compiledOverlayLambdasAndHelpers_fitDexInvokeRange() {
+        val owner = Class.forName(
+            "com.android.purebilibili.feature.video.ui.overlay.VideoPlayerOverlayKt",
+            false,
+            javaClass.classLoader,
+        )
+        for (method in owner.declaredMethods) {
+            val receiver = if (java.lang.reflect.Modifier.isStatic(method.modifiers)) 0 else 1
+            val slots = registerSlots(method.parameterTypes) + receiver
+            assertTrue(
+                slots <= 255,
+                "${owner.simpleName}.${method.name} uses $slots argument registers; DEX invoke-*/range permits at most 255",
+            )
+        }
+    }
 }

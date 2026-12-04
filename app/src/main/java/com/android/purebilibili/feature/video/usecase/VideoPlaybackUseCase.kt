@@ -9,6 +9,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.dash.DefaultDashChunkSource
 import androidx.media3.exoplayer.dash.DashMediaSource
@@ -323,7 +324,8 @@ internal fun shouldResumePlaybackAfterUserSeek(
 internal fun seekPlayerFromUserAction(
     player: Player,
     positionMs: Long,
-    shouldResumePlaybackOverride: Boolean? = null
+    shouldResumePlaybackOverride: Boolean? = null,
+    seekExactly: Boolean = false,
 ) {
     val shouldResume = shouldResumePlaybackOverride ?: shouldResumePlaybackAfterUserSeek(
         playWhenReadyBeforeSeek = player.playWhenReady,
@@ -343,7 +345,18 @@ internal fun seekPlayerFromUserAction(
     if (shouldResume) {
         player.playWhenReady = true
     }
-    player.seekTo(positionMs)
+    val exactPlayer = (player as? ExoPlayer).takeIf { seekExactly }
+    if (exactPlayer == null) {
+        player.seekTo(positionMs)
+    } else {
+        val previous = exactPlayer.seekParameters
+        exactPlayer.setSeekParameters(SeekParameters.EXACT)
+        try {
+            exactPlayer.seekTo(positionMs)
+        } finally {
+            exactPlayer.setSeekParameters(previous)
+        }
+    }
     if (shouldResume) {
         playPlayerForUserIntent(
             player = player,

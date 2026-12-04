@@ -2211,6 +2211,30 @@ internal fun ElegantVideoCard(
             }
         }
 
+        // 鼠标右键与长按共用同一入口（预览/操作菜单），触屏路径不受影响。
+        val handleInfoLongPress: (Offset) -> Unit = { pressOffset ->
+            val hasPreviewAction = isLongPressEnabled && onLongClick != null
+            val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
+            if (hasPreviewAction) {
+                longPressHaptic(HapticType.HEAVY)
+                onLongClick(video)
+            } else if (shouldOpenLongPressMenu(hasPreviewAction, hasLongPressMenu)) {
+                longPressHaptic(HapticType.HEAVY)
+                if (onUnfavorite != null && onDismiss == null && onWatchLater == null) {
+                    showUnfavoriteDialog = true
+                } else {
+                    openDismissMenu(infoLayoutCoordinates.value ?: titleCoordsRef.value, pressOffset)
+                }
+            }
+        }
+        val infoSecondaryClickModifier = if (
+            isLongPressEnabled && (onLongClick != null || onDismiss != null || onWatchLater != null || onUnfavorite != null)
+        ) {
+            Modifier.onSecondaryClick(handleInfoLongPress)
+        } else {
+            Modifier
+        }
+
         Box(
             modifier = infoContainerModifier
                 .then(if (bottomAlignedMetadata) Modifier.weight(1f) else Modifier)
@@ -2223,6 +2247,27 @@ internal fun ElegantVideoCard(
                 isReturningFromDetail = isReturningFromVideoDetail,
                 isQuickReturnFromDetail = isQuickReturningFromVideoDetail,
             )
+                .then(infoSecondaryClickModifier)
+                .pointerInput(isLongPressEnabled, onLongClick, onDismiss, onWatchLater, onUnfavorite, sourceEnabled, sourceInteraction) {
+                    val hasPreviewAction = isLongPressEnabled && onLongClick != null
+                    val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
+                    detectTapGestures(
+                        onPress = {
+                            if (sourceEnabled && sourcePreparationAllowed) sourceInteraction.press()
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                sourceInteraction.release()
+                            }
+                        },
+                        onLongPress = if (isLongPressEnabled && (hasPreviewAction || hasLongPressMenu)) {
+                            { pressOffset -> handleInfoLongPress(pressOffset) }
+                        } else null,
+                        onTap = {
+                            requestCardClick()
+                        }
+                    )
+                }
         ) {
         // Text keeps its inset; the trailing action aligns to the full info surface.
         Column(
@@ -2237,30 +2282,6 @@ internal fun ElegantVideoCard(
         ) {
         if (!useCardEffectSurface) {
             Spacer(modifier = Modifier.height(infoTopPadding))
-        }
-
-        // 鼠标右键与长按共用同一入口（预览/操作菜单），触屏路径不受影响。
-        val handleTitleLongPress: (Offset) -> Unit = { pressOffset ->
-            val hasPreviewAction = isLongPressEnabled && onLongClick != null
-            val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
-            if (hasPreviewAction) {
-                longPressHaptic(HapticType.HEAVY)
-                onLongClick(video)
-            } else if (shouldOpenLongPressMenu(hasPreviewAction, hasLongPressMenu)) {
-                longPressHaptic(HapticType.HEAVY)
-                if (onUnfavorite != null && onDismiss == null && onWatchLater == null) {
-                    showUnfavoriteDialog = true
-                } else {
-                    openDismissMenu(titleCoordsRef.value, pressOffset)
-                }
-            }
-        }
-        val titleSecondaryClickModifier = if (
-            isLongPressEnabled && (onLongClick != null || onDismiss != null || onWatchLater != null || onUnfavorite != null)
-        ) {
-            Modifier.onSecondaryClick(handleTitleLongPress)
-        } else {
-            Modifier
         }
 
         AppText(
@@ -2279,28 +2300,6 @@ internal fun ElegantVideoCard(
                 }
                 .onPlaced { coordinates ->
                     titleCoordsRef.value = coordinates
-                }
-                //  [交互优化] 标题区域：长按弹出菜单，点击跳转，右键复用同一菜单
-                .then(titleSecondaryClickModifier)
-                .pointerInput(isLongPressEnabled, onLongClick, onDismiss, onWatchLater, onUnfavorite, sourceEnabled, sourceInteraction) {
-                    val hasPreviewAction = isLongPressEnabled && onLongClick != null
-                    val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
-                    detectTapGestures(
-                        onPress = {
-                            if (sourceEnabled && sourcePreparationAllowed) sourceInteraction.press()
-                            try {
-                                tryAwaitRelease()
-                            } finally {
-                                sourceInteraction.release()
-                            }
-                        },
-                        onLongPress = if (isLongPressEnabled && (hasPreviewAction || hasLongPressMenu)) {
-                            { pressOffset -> handleTitleLongPress(pressOffset) }
-                        } else null,
-                        onTap = {
-                            requestCardClick()
-                        }
-                    )
                 }
         )
 

@@ -1853,10 +1853,15 @@ fun DynamicCardV2(
                         gifImageLoader = gifImageLoader,
                         maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
                         onImagePreviewClick = { index, anchor ->
-                            val action = resolveDynamicCardMediaAction(item, index)
-                            if (action is DynamicCardMediaAction.PreviewImages) {
-                                selectedImageIndex = action.initialIndex
-                                sourceAnchor = anchor
+                            when (val action = resolveDynamicCardMediaAction(item, index, isDetail = isDetail)) {
+                                is DynamicCardMediaAction.PreviewImages -> {
+                                    selectedImageIndex = action.initialIndex
+                                    sourceAnchor = anchor
+                                }
+                                is DynamicCardMediaAction.OpenDynamicDetail -> {
+                                    openDynamicDetail?.invoke(action.dynamicId)
+                                }
+                                DynamicCardMediaAction.None -> Unit
                             }
                         }
                     )

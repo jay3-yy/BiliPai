@@ -176,12 +176,14 @@ internal fun LargeScreenVideoLayout(
         val stageBackdropOutlet = remember { PlayerPageBackdropOutlet() }
         val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
         CompositionLocalProvider(LocalStagePageBackdropOutlet provides stageBackdropOutlet) {
-        val metrics = remember(windowWidthDp, windowHeightDp, isVerticalVideo) {
+        val commentWidthPreset by rememberTabletCommentPanelWidthPreset(context)
+        val metrics = remember(windowWidthDp, windowHeightDp, isVerticalVideo, commentWidthPreset) {
             resolveLargeScreenVideoMetrics(
                 windowWidthDp = windowWidthDp,
                 windowHeightDp = windowHeightDp,
                 isVerticalVideo = isVerticalVideo,
                 enableVerticalExpand = true,
+                commentWidthPreset = commentWidthPreset,
             )
         }
         val companionPane = LocalVideoCompanionPane.current
@@ -196,6 +198,27 @@ internal fun LargeScreenVideoLayout(
             mode = metrics.mode,
         )
         val isTheaterMode = canUseTheater && theaterModePreferred
+        val curtainWidthDp = if (isTheaterMode && theaterSideCurtainOpen) {
+            val standardWidth = resolveLargeScreenVideoMetrics(
+                windowWidthDp = windowWidthDp,
+                windowHeightDp = windowHeightDp,
+                isVerticalVideo = isVerticalVideo,
+                enableVerticalExpand = true,
+            ).sidePaneWidthDp.coerceIn(LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP, LARGE_SCREEN_VIDEO_MAX_SIDE_PANE_DP)
+            resolveLargeScreenCommentPaneWidthDp(standardWidth, windowWidthDp, commentWidthPreset)
+        } else {
+            0f
+        }
+        val theaterPlayerSize = if (isTheaterMode) {
+            val stageWidthDp = (windowWidthDp - curtainWidthDp).coerceAtLeast(1f)
+            resolveTabletTheaterPlayerSizeDp(
+                availableWidthDp = stageWidthDp,
+                screenHeightDp = windowHeightDp.toInt(),
+                isTheaterMode = true,
+                useTabletopLayout = false,
+                policyMaxWidthDp = stageWidthDp.toInt(),
+            )
+        } else null
         LaunchedEffect(isTheaterMode) {
             if (!isTheaterMode) theaterSideCurtainOpen = false
         }
@@ -283,23 +306,7 @@ internal fun LargeScreenVideoLayout(
                 onSecondCodecChange = onSecondCodecChange,
                 onAudioQualityChange = onAudioQualityChange,
                 onPlayModeClick = onPlayModeClick,
-                viewportWidthDpOverride = (if (isTheaterMode) {
-                    val curtain = if (theaterSideCurtainOpen) {
-                        metrics.sidePaneWidthDp.coerceIn(
-                            LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP,
-                            LARGE_SCREEN_VIDEO_MAX_SIDE_PANE_DP,
-                        )
-                    } else 0f
-                    resolveTabletTheaterPlayerSizeDp(
-                        availableWidthDp = (windowWidthDp - curtain).coerceAtLeast(1f),
-                        screenHeightDp = windowHeightDp.toInt(),
-                        isTheaterMode = true,
-                        useTabletopLayout = false,
-                        policyMaxWidthDp = (windowWidthDp - curtain).coerceAtLeast(1f).toInt(),
-                    ).first
-                } else {
-                    metrics.playerWidthDp
-                }).toInt(),
+                viewportWidthDpOverride = (theaterPlayerSize?.first ?: metrics.playerWidthDp).toInt(),
             )
         }
         val intro: @Composable (Modifier) -> Unit = { modifier ->
@@ -407,20 +414,8 @@ internal fun LargeScreenVideoLayout(
         CompositionLocalProvider(LocalTabletTheaterModeController provides theaterController) {
         val sidePaneSurfaceColor = AppSurfaceTokens.surface()
         val splitDividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
-        if (isTheaterMode) {
-            val curtainWidthDp = if (theaterSideCurtainOpen) {
-                metrics.sidePaneWidthDp.coerceIn(LARGE_SCREEN_VIDEO_MIN_SIDE_PANE_DP, LARGE_SCREEN_VIDEO_MAX_SIDE_PANE_DP)
-            } else {
-                0f
-            }
-            val stageColumnWidthDp = (windowWidthDp - curtainWidthDp).coerceAtLeast(1f)
-            val (theaterPlayerWidthDp, theaterPlayerHeightDp) = resolveTabletTheaterPlayerSizeDp(
-                availableWidthDp = stageColumnWidthDp,
-                screenHeightDp = windowHeightDp.toInt(),
-                isTheaterMode = true,
-                useTabletopLayout = false,
-                policyMaxWidthDp = stageColumnWidthDp.toInt(),
-            )
+        if (theaterPlayerSize != null) {
+            val (theaterPlayerWidthDp, theaterPlayerHeightDp) = theaterPlayerSize
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
@@ -514,7 +509,7 @@ internal fun LargeScreenVideoLayout(
                 Row(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
-                            .width(metrics.sidePaneWidthDp.dp)
+                            .width((windowWidthDp - metrics.playerWidthDp - metrics.sidePaneWidthDp).dp)
                             .fillMaxHeight()
                             .videoDetailTransitionSurface(sidePaneSurfaceColor, transitionChromeAlphaProvider)
                             .statusBarsPadding(),
@@ -682,7 +677,7 @@ internal fun LargeScreenVideoLayout(
                     ) {
                         Box(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(windowWidthDp - metrics.sidePaneWidthDp)
                                 .fillMaxHeight()
                                 .foldableHingePaneParallax(
                                     side = FoldableHingePaneSide.Start,
@@ -704,7 +699,7 @@ internal fun LargeScreenVideoLayout(
                         )
                         Box(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(metrics.sidePaneWidthDp)
                                 .fillMaxHeight()
                                 .foldableHingePaneParallax(
                                     side = FoldableHingePaneSide.End,

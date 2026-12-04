@@ -12,7 +12,8 @@ import com.android.purebilibili.data.model.response.ViewPoint
 internal data class NormalizedViewPointSegment(
     val fromMs: Long,
     val toMs: Long,
-    val content: String
+    val content: String,
+    val seekStartMs: Long = fromMs,
 )
 
 internal fun normalizeViewPointSegments(
@@ -25,11 +26,16 @@ internal fun normalizeViewPointSegments(
         .filter { it.content.isNotBlank() && it.toMs > it.fromMs }
         .sortedBy { it.fromMs }
         .fold(mutableListOf<NormalizedViewPointSegment>()) { acc, point ->
-            val from = maxOf(point.fromMs, acc.lastOrNull()?.toMs ?: 0L)
-                .coerceIn(0L, durationMs)
+            val seekStart = point.fromMs.coerceIn(0L, durationMs)
+            val from = maxOf(seekStart, acc.lastOrNull()?.toMs ?: 0L)
             val to = point.toMs.coerceIn(0L, durationMs)
             if (to > from) {
-                acc += NormalizedViewPointSegment(fromMs = from, toMs = to, content = point.content)
+                acc += NormalizedViewPointSegment(
+                    fromMs = from,
+                    toMs = to,
+                    content = point.content,
+                    seekStartMs = seekStart,
+                )
             }
             acc
         }

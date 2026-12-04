@@ -201,6 +201,30 @@ class VideoDetailSystemBarsPolicyTest {
     }
 
     @Test
+    fun applySpec_tabletPlayerBackdropMakesOnlyTheStatusBarTransparent() {
+        val background = 0x12345678
+        val spec = resolveVideoDetailSystemBarsApplySpec(
+            visibilityPolicy = VideoDetailSystemBarsVisibilityPolicy(
+                hideStatusBars = false,
+                hideNavigationBars = false,
+            ),
+            useTabletLayout = true,
+            isLightBackground = true,
+            backgroundColor = background,
+            transparentColor = 0,
+            blackColor = 0xFF000000.toInt(),
+            transientBarsBehavior = 2,
+            useTabletPlayerStatusBarBackdrop = true,
+        )
+
+        assertEquals(VideoDetailHiddenSystemBars.NONE, spec.hiddenBars)
+        assertEquals(0, spec.statusBarColor)
+        assertEquals(background, spec.navigationBarColor)
+        assertFalse(spec.lightStatusBars)
+        assertTrue(spec.lightNavigationBars)
+    }
+
+    @Test
     fun applySpec_sameInputsProduceEqualStableSpec() {
         val first = resolveVideoDetailSystemBarsApplySpec(
             visibilityPolicy = VideoDetailSystemBarsVisibilityPolicy(
