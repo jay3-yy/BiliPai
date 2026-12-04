@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.profile
 
 import androidx.compose.ui.graphics.Color
+import com.android.purebilibili.core.ui.wallpaper.WallpaperLuminanceBand
 
 data class ProfileHeroChrome(
     val textColor: Color,
@@ -106,3 +107,14 @@ fun resolveProfileTabletHeaderSurfaceChrome(
     onSurfaceColor = onSurfaceColor,
     onSurfaceVariantColor = onSurfaceVariantColor,
 )
+
+/** 头图顶部偏亮时白字会消失，改用深色；亮度未知返回 null。 */
+fun resolveProfileBannerTopBarContentColor(
+    topBand: WallpaperLuminanceBand?,
+): Color? {
+    val mean = topBand?.mean?.takeIf(Float::isFinite) ?: return null
+    return if (mean >= PROFILE_BANNER_LIGHT_LUMINANCE) Color.Black else Color.White
+}
+
+// 只把明显偏亮的头图判为浅色，避免中等亮度图频繁翻转。
+internal const val PROFILE_BANNER_LIGHT_LUMINANCE = 0.6f
