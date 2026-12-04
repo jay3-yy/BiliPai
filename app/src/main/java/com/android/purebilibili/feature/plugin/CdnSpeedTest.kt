@@ -164,9 +164,7 @@ internal object CdnSpeedTest {
             send(CdnSpeedTestUpdate.Failed("测速视频没有可用线路"))
             return
         }
-        val client = NetworkModule.playbackOkHttpClient.newBuilder()
-            .cache(null)
-            .followRedirects(false)
+        val client = CdnPlaybackDataSource.rangeClient.newBuilder()
             .retryOnConnectionFailure(false)
             .callTimeout(4, TimeUnit.SECONDS)
             .build()

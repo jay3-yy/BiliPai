@@ -9,18 +9,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.plugin.sdk.CdnLineDiagnostic
 import com.android.purebilibili.feature.plugin.CdnTransferControls
 import com.android.purebilibili.feature.plugin.CdnTransferPanel
 import com.android.purebilibili.feature.plugin.CdnTransferRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.feature.video.viewmodel.PlaybackRecoveryUpdate
+
+internal val LocalPlaybackRecoveryUpdate = compositionLocalOf<PlaybackRecoveryUpdate?> { null }
+internal val LocalCopyPlaybackRecoveryReport = compositionLocalOf<(() -> Unit)?> { null }
 
 /** Wiring for the native player settings sheet; the shared diagnostics panel renders plain state. */
 @Composable
@@ -33,6 +39,8 @@ internal fun PlaybackCdnDiagnostics(
     modifier: Modifier = Modifier
 ) {
     val state by CdnTransferRuntime.state.collectAsStateWithLifecycle()
+    val playbackRecovery = LocalPlaybackRecoveryUpdate.current
+    val copyRecoveryReport = LocalCopyPlaybackRecoveryReport.current
     val plugin = PluginManager.getEnabledPlugin(CdnTransferControls::class)
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
@@ -40,6 +48,12 @@ internal fun PlaybackCdnDiagnostics(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        playbackRecovery?.let { AppText(it.message) }
+        if (copyRecoveryReport != null) {
+            AppTextButton(onClick = copyRecoveryReport) {
+                AppText(if (playbackRecovery != null) "复制恢复时间线" else "复制播放诊断")
+            }
+        }
         AppButton(
             modifier = Modifier.fillMaxWidth(),
             enabled = canCheck,

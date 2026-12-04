@@ -1750,23 +1750,32 @@ object LiveRepository {
      */
     suspend fun clickLike(
         roomId: Long,
-        uid: Long,
+        account: AccountSessionIdentity,
         anchorId: Long,
-        clickTime: Int = 1
+        clickTime: Int,
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
+            val uid = account.mid?.toString()
+                ?: return@withContext Result.failure(IllegalStateException("请先登录"))
+            val session = AccountCookieSession.main()
+            if (TokenManager.accountIdentity.value != account || session.seed["DedeUserID"] != uid) {
+                throw CancellationException("Live account changed")
+            }
+            val csrf = session.seed["bili_jct"]
+                ?: return@withContext Result.failure(IllegalStateException("请先登录"))
             val realRoomId = resolveRealRoomId(roomId)
-            val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache ?: ""
-            
-            val resp = api.clickLikeLiveRoom(
-                clickTime = clickTime.coerceAtLeast(1),
-                roomId = realRoomId,
-                uid = uid,
-                anchorId = anchorId,
-                csrf = csrf,
-                csrfToken = csrf
-            )
-            
+            val params = signWithWbi(buildMap {
+                put("click_time", clickTime.toString())
+                put("room_id", realRoomId.toString())
+                put("uid", uid)
+                if (anchorId > 0L) put("anchor_id", anchorId.toString())
+                put("web_location", "444.8")
+                put("csrf", csrf)
+            })
+            if ("w_rid" !in params) return@withContext Result.failure(IllegalStateException("获取点赞签名失败"))
+            if (TokenManager.accountIdentity.value != account) throw CancellationException("Live account changed")
+            val resp = api.clickLikeLiveRoom(params, session)
+
             if (resp.code == 0) {
                 Result.success(true)
             } else {
@@ -1774,8 +1783,6 @@ object LiveRepository {
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-
-            // 点赞失败静默处理
             Result.failure(e)
         }
     }

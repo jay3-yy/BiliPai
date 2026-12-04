@@ -73,6 +73,11 @@ internal fun CdnTransferPanel(
     AppCard(modifier = modifier) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppText("播放加速", style = MaterialTheme.typography.titleSmall)
+            if (checking) {
+                AppText("正在检测候选线路", style = MaterialTheme.typography.bodySmall)
+            } else {
+                state.latestTransferEvent?.let { AppText(it, style = MaterialTheme.typography.bodySmall) }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 CdnMetric("活动请求", "$active", Modifier.weight(1f))
                 CdnMetric("前方缓冲", "${state.bufferMs / 1_000} 秒", Modifier.weight(1f))

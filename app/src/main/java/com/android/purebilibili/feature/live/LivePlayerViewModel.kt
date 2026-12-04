@@ -1307,16 +1307,21 @@ class LivePlayerViewModel : ViewModel() {
     fun clickLike(clickTime: Int = 1) {
         val currentState = _uiState.value as? LivePlayerState.Success ?: return
         val roomId = currentRoomId
-        val uid = TokenManager.midCache ?: 0L
-        if (uid <= 0L) {
+        val account = TokenManager.accountIdentity.value
+        if ((account.mid ?: 0L) <= 0L) {
             _events.tryEmit(LivePlayerEvent.Toast("账号未登录"))
             return
         }
         if (roomId <= 0L || clickTime <= 0) return
         viewModelScope.launch {
-            LiveRepository.clickLike(roomId, uid, currentState.anchorInfo.uid, clickTime)
-                .onSuccess { if (currentRoomId == roomId) _events.tryEmit(LivePlayerEvent.Toast("点赞成功")) }
-                .onFailure { if (currentRoomId == roomId) _events.tryEmit(LivePlayerEvent.Toast(it.message ?: "点赞失败")) }
+            val result = LiveRepository.clickLike(roomId, account, currentState.anchorInfo.uid, clickTime)
+            if (currentRoomId == roomId && TokenManager.accountIdentity.value == account) {
+                val message = result.fold(
+                    onSuccess = { "点赞成功" },
+                    onFailure = { it.message ?: "点赞失败" },
+                )
+                _events.tryEmit(LivePlayerEvent.Toast(message))
+            }
         }
     }
 

@@ -3,11 +3,32 @@
 package com.android.purebilibili.core.player
 
 import androidx.media3.datasource.DataSpec
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.ProtocolException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 
 class PlaybackHttpDataSourcePolicyTest {
+    @Test
+    fun `wrapped connection failures qualify but interruption and protocol errors do not`() {
+        assertEquals("DNS", cronetOpenFallbackReason(IOException(UnknownHostException())))
+        assertEquals("TLS", cronetOpenFallbackReason(IOException(SSLHandshakeException("handshake failed"))))
+        assertEquals("timeout", cronetOpenFallbackReason(IOException(SocketTimeoutException())))
+        assertEquals("connect", cronetOpenFallbackReason(IOException(ConnectException())))
+        assertNull(cronetOpenFallbackReason(IOException(InterruptedIOException().apply {
+            initCause(ConnectException())
+        })))
+        assertNull(cronetOpenFallbackReason(IOException(ProtocolException())))
+    }
+
     @Test
     fun `only a negotiated HTTP3 protocol qualifies for the playback notice`() {
         assertTrue(isNegotiatedHttp3("h3"))

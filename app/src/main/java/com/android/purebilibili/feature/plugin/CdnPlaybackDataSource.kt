@@ -8,6 +8,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
+import com.android.purebilibili.core.network.FORCE_COOKIE_HEADER
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.util.NetworkUtils
 import okhttp3.Call
@@ -15,7 +17,6 @@ import okhttp3.Callback
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
@@ -29,11 +30,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+internal class BoundedCdnRangeFailure(val status: Int?) : IOException("Bounded CDN read failed")
+
 /**
  * Media3 synchronous [DataSource] boundary with BTR-inspired parallel multi-node range scheduling:
  * finite ranges and (when enhanced mode is active) probeable open-ended streams use an HTTP/1.1
  * sliding-window scheduler with ordered streaming delivery, speed-weighted host assignment,
- * pace-aware hedging, and partial-prefix retries; failures fall back seamlessly to [upstream].
+ * pace-aware hedging, and partial-prefix retries; failures fall back to [upstream].
+ * An Akamai address that rejects an unbounded read can also be read in sequential bounded ranges.
  */
 @UnstableApi
 internal class CdnPlaybackDataSource(
@@ -49,6 +53,7 @@ internal class CdnPlaybackDataSource(
     private var window = ByteArray(0)
     private var windowOffset = 0
     private var session: StreamingRangeSession? = null
+    private var boundedRead: BoundedRead? = null
     private var delegateOpen = false
     private var started = false
     private var parallel = false
@@ -70,6 +75,7 @@ internal class CdnPlaybackDataSource(
         window = ByteArray(0)
         windowOffset = 0
         session = null
+        boundedRead = null
         wakeSignal.set(CompletableFuture())
 
         if (CdnTransferRuntime.enabled) {
@@ -147,7 +153,18 @@ internal class CdnPlaybackDataSource(
         }
 
         val count: Int
-        if (!parallel) {
+        val compatibleRead = boundedRead
+        if (compatibleRead != null) {
+            if (windowOffset == window.size) {
+                val position = current.position + consumed
+                if (position == compatibleRead.total.get()) return C.RESULT_END_OF_INPUT
+                window = compatibleRead.readNext(position, CDN_WINDOW_BYTES)
+                windowOffset = 0
+            }
+            count = minOf(length, window.size - windowOffset)
+            window.copyInto(buffer, offset, windowOffset, windowOffset + count)
+            windowOffset += count
+        } else if (!parallel) {
             try {
                 count = upstream.read(buffer, offset, length)
             } catch (error: IOException) {
@@ -229,6 +246,7 @@ internal class CdnPlaybackDataSource(
             if (monitored) finishDelegate(complete, canceled = true)
             delegateOpen = false
             session = null
+            boundedRead = null
             window = ByteArray(0)
             windowOffset = 0
             spec = null
@@ -264,8 +282,84 @@ internal class CdnPlaybackDataSource(
         return try {
             upstream.open(dataSpec)
         } catch (error: IOException) {
-            if (monitored) finishDelegate(false, closed)
-            throw error
+            val rejection = error as? HttpDataSource.InvalidResponseCodeException
+            if (closed || Thread.currentThread().isInterrupted || background ||
+                rejection?.responseCode != 403 || !dataSpec.allowsBoundedAkamaiRead()
+            ) {
+                if (monitored) finishDelegate(false, closed)
+                throw error
+            }
+            if (monitored) finishDelegate(false, canceled = true)
+            delegateOpen = false
+            upstream.close()
+            val compatibleRead = BoundedRead(dataSpec, rejection)
+            val url = dataSpec.uri.toString()
+            CdnTransferRuntime.recordBoundedRead(url, "Akamai 返回 HTTP 403，正在尝试按字节范围读取")
+            try {
+                window = compatibleRead.readNext(dataSpec.position, CDN_HEAD_PROBE_BYTES)
+            } catch (failure: HttpDataSource.InvalidResponseCodeException) {
+                CdnTransferRuntime.recordBoundedRead(url, "Akamai 字节范围读取失败")
+                throw failure
+            }
+            CdnTransferRuntime.recordBoundedRead(url, "Akamai 字节范围可读，正在分块读取")
+            windowOffset = 0
+            boundedRead = compatibleRead
+            compatibleRead.total.get() - dataSpec.position
+        }
+    }
+
+    private fun DataSpec.allowsBoundedAkamaiRead(): Boolean {
+        if (httpMethod != DataSpec.HTTP_METHOD_GET || httpBody != null ||
+            length != C.LENGTH_UNSET.toLong() || position == Long.MAX_VALUE ||
+            uri.scheme != "https" || uri.userInfo != null ||
+            !PlaybackCdnPreference.AKAMAI.host.equals(uri.host, ignoreCase = true)
+        ) return false
+        return httpRequestHeaders.none { (name, value) ->
+            name.equals("Cookie", ignoreCase = true) ||
+                name.equals(FORCE_COOKIE_HEADER, ignoreCase = true) ||
+                name.equals("Authorization", ignoreCase = true) ||
+                name.equals("Proxy-Authorization", ignoreCase = true) ||
+                (name.equals("Range", ignoreCase = true) && value != "bytes=$position-")
+        }
+    }
+
+    private inner class BoundedRead(
+        private val dataSpec: DataSpec,
+        private val rejection: HttpDataSource.InvalidResponseCodeException,
+    ) {
+        val total = AtomicLong(-1L)
+
+        fun readNext(position: Long, windowSize: Long): ByteArray {
+            if (closed) throw IOException("CDN read canceled")
+            val knownTotal = total.get()
+            val lastByte = if (knownTotal < 0L) Long.MAX_VALUE - 1L else knownTotal - 1L
+            val end = position + minOf(windowSize - 1L, lastByte - position)
+            val attempt = launchAttempt(
+                dataSpec = dataSpec,
+                range = CdnByteRange(position, end),
+                url = dataSpec.uri.toString(),
+                total = total,
+                allowClampedEof = knownTotal < 0L,
+                recordTransfer = CdnTransferRuntime.enabled,
+            )
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+            val bytes = try {
+                while (!attempt.result.isDone && !closed && System.nanoTime() < deadline) {
+                    awaitSignal(listOf(attempt.result), 100L)
+                }
+                if (closed) throw IOException("CDN read canceled")
+                if (attempt.result.isDone) attempt.result.get() else null
+            } catch (error: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IOException("CDN read interrupted", error)
+            } catch (_: ExecutionException) {
+                null
+            } finally {
+                if (!attempt.result.isDone) attempt.call?.cancel()
+            }
+            if (bytes != null) return bytes
+            rejection.addSuppressed(BoundedCdnRangeFailure(attempt.status))
+            throw rejection
         }
     }
 
@@ -722,6 +816,7 @@ internal class CdnPlaybackDataSource(
         prefix: ByteArray = ByteArray(0),
         reservedPool: Semaphore? = null,
         allowClampedEof: Boolean = false,
+        recordTransfer: Boolean = true,
     ): Attempt {
         val pool = reservedPool ?: CdnTransferRuntime.permits.also { sem ->
             if (!sem.tryAcquire()) {
@@ -762,7 +857,7 @@ internal class CdnPlaybackDataSource(
         calls += call
         val host = hostFromCdnUrl(url)
         val startedNs = attempt.startedNs
-        CdnTransferRuntime.start(host)
+        if (recordTransfer) CdnTransferRuntime.start(host)
 
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
@@ -782,6 +877,7 @@ internal class CdnPlaybackDataSource(
                         attempt.status = it.code
                         val contentRange = it.header("Content-Range")
                         val actual = parseCdnContentRange(contentRange)
+                        val encoding = it.header("Content-Encoding")
                         val validRange = if (allowClampedEof && actual != null) {
                             it.code == 206 &&
                                 actual.start == requested.start &&
@@ -790,7 +886,9 @@ internal class CdnPlaybackDataSource(
                         } else {
                             isExactCdnRange(it.code, contentRange, requested)
                         }
-                        if (!validRange || actual == null) throw IOException("CDN invalid range")
+                        if (!validRange || actual == null ||
+                            (encoding != null && !encoding.equals("identity", ignoreCase = true))
+                        ) throw IOException("CDN invalid range")
                         total.compareAndSet(-1, actual.total)
                         if (total.get() != actual.total) throw IOException("CDN mirrors disagree on length")
 
@@ -813,13 +911,15 @@ internal class CdnPlaybackDataSource(
                                 transferredFromNetwork = (attempt.received - prefix.size).toLong()
                                 elapsedMs = ((attempt.lastProgressNs - startedNs) / 1_000_000).coerceAtLeast(1L)
                                 if (firstByteMs == null) firstByteMs = elapsedMs
-                                CdnTransferRuntime.progress(
-                                    host = host,
-                                    bytes = read,
-                                    speedBps = transferredFromNetwork * 1_000L / elapsedMs,
-                                    firstByteMs = firstByteMs,
-                                    sampleBytes = transferredFromNetwork.toInt(),
-                                )
+                                if (recordTransfer) {
+                                    CdnTransferRuntime.progress(
+                                        host = host,
+                                        bytes = read,
+                                        speedBps = transferredFromNetwork * 1_000L / elapsedMs,
+                                        firstByteMs = firstByteMs,
+                                        sampleBytes = transferredFromNetwork.toInt(),
+                                    )
+                                }
                             }
                             if (input.read() != -1) throw IOException("CDN oversized range")
                         }
@@ -858,6 +958,7 @@ internal class CdnPlaybackDataSource(
             ) {
                 calls -= call
                 attempt.releasePermitOnce()
+                if (!recordTransfer) return
                 CdnTransferRuntime.finish(
                     host = host,
                     success = success,
@@ -901,9 +1002,9 @@ internal class CdnPlaybackDataSource(
 
     companion object {
         // Dedicated HTTP/1.1 client so multi-range chunks do not serialize over one HTTP/2 TCP stream.
-        private val rangeClient: OkHttpClient by lazy {
+        internal val rangeClient: OkHttpClient by lazy {
             NetworkModule.playbackOkHttpClient.newBuilder()
-                .protocols(listOf(Protocol.HTTP_1_1))
+                .useCdnRangePolicy()
                 .dispatcher(
                     Dispatcher().apply {
                         maxRequests = 64
@@ -911,9 +1012,6 @@ internal class CdnPlaybackDataSource(
                     }
                 )
                 .connectionPool(ConnectionPool(32, 3, TimeUnit.MINUTES))
-                .cache(null)
-                .followRedirects(false)
-                .followSslRedirects(false)
                 .connectTimeout(6, TimeUnit.SECONDS)
                 .readTimeout(5, TimeUnit.SECONDS)
                 .callTimeout(15, TimeUnit.SECONDS)

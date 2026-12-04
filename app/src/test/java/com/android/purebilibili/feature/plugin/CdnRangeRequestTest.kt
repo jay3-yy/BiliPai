@@ -43,6 +43,29 @@ class CdnRangeRequestTest {
     }
 
     @Test
+    fun `range policy rejects a redirect even when its destination can serve the requested bytes`() = runTest {
+        withServer { socket -> respond(socket, 206, "bytes 10-13/100", "abcd") }.use { destination ->
+            fun redirect(socket: Socket) {
+                socket.getOutputStream().write(
+                    "HTTP/1.1 302 Found\r\nLocation: ${destination.url}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .encodeToByteArray()
+                )
+            }
+            withServer(::redirect).use { source ->
+                val rangeClient = client.newBuilder().useCdnRangePolicy().build()
+                val error = assertFailsWith<IOException> {
+                    readExactCdnRange(rangeClient, source.url, CdnByteRange(10, 13))
+                }
+                assertTrue(error.message.orEmpty().contains("HTTP 302"))
+            }
+            withServer(::redirect).use { source ->
+                val sample = readExactCdnRange(client, source.url, CdnByteRange(10, 13))
+                assertContentEquals("abcd".encodeToByteArray(), sample.bytes)
+            }
+        }
+    }
+
+    @Test
     fun `fallback measurement selects a valid range over a rejected request`() = runTest {
         withServer { socket -> respond(socket, 403, "bytes 10-13/100", "") }.use { rejected ->
             withServer { socket -> respond(socket, 206, "bytes 10-13/100", "abcd") }.use { available ->

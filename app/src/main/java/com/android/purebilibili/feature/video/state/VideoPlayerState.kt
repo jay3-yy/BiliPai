@@ -8,6 +8,7 @@ import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.VideoActivity
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
+import com.android.purebilibili.feature.video.viewmodel.PlaybackRecoveryUpdate
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -28,6 +29,8 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.analytics.PlayerId
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.TrackGroupArray
 import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import coil3.imageLoader
@@ -43,6 +46,9 @@ import com.android.purebilibili.core.player.isInMultiWindowPlaybackMode
 import com.android.purebilibili.core.player.isNetworkPlaybackError
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.Logger
+import com.android.purebilibili.core.util.NetworkUtils
+import com.android.purebilibili.data.model.VideoLoadError
+import com.android.purebilibili.feature.video.playback.session.PlayerHistorySessions
 import com.android.purebilibili.core.store.DataSaverState
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.PlaybackCompletionBehavior
@@ -576,6 +582,8 @@ class VideoPlayerState(
     //  性能优化：传入受管理的 CoroutineScope，避免内存泄漏
     private val scope: CoroutineScope
 ) {
+    internal var playbackRecoveryUpdates: StateFlow<PlaybackRecoveryUpdate?> = MutableStateFlow(null)
+
     // 🎯 [修复] 使用 MiniPlayerManager 管理的全局 MediaSession
     private val miniPlayerManager = MiniPlayerManager.getInstance(context)
     // 📱 竖屏视频状态 - 双重验证机制
@@ -615,6 +623,9 @@ class VideoPlayerState(
     val videoInputFormat: StateFlow<Format?> = _videoInputFormat.asStateFlow()
     private val _diagnosticEvents = MutableStateFlow<List<String>>(emptyList())
     val diagnosticEvents: StateFlow<List<String>> = _diagnosticEvents.asStateFlow()
+    private var networkFailureMedia: Triple<String, Long, String>? = null
+    private val networkFailures = ArrayDeque<Pair<Long, PlaybackHttpLoadFailure>>()
+    private var terminalFailureAccount: String? = null
     val pendingUserAction: StateFlow<PendingPlaybackUserAction?> =
         PlaybackUserActionTracker.stateFor(player)
     private var pendingResumeIntentAfterBuffering = false
@@ -654,6 +665,54 @@ class VideoPlayerState(
 
     fun recordDiagnosticEvent(event: String) {
         appendDiagnosticEvent(event)
+    }
+
+    internal fun playbackNetworkReport(
+        bvid: String,
+        cid: Long,
+        quality: Int?,
+        videoUrl: String,
+        audioUrl: String?,
+        refreshError: VideoLoadError?,
+    ): String {
+        val activeMedia = PlayerHistorySessions.forPlayer(player).boundMedia()
+        val reportCid = cid.takeIf { it > 0L } ?: activeMedia?.takeIf { it.first == bvid }?.second ?: 0L
+        val reportMedia = bvid to reportCid
+        val account = com.android.purebilibili.data.repository.videoPlaybackAccountScope()
+        val currentError = player.playerError.takeIf { activeMedia == reportMedia && terminalFailureAccount == account }
+        val recentRequests = if (networkFailureMedia == Triple(bvid, reportCid, account)) {
+            networkFailures.map { (time, failure) ->
+                PlaybackDiagnosticEvent(time, failure.describe(videoUrl, audioUrl))
+            }
+        } else {
+            emptyList()
+        }
+        val terminalRequest = currentError?.playbackHttpLoadFailure()?.describe(videoUrl, audioUrl)
+        val recoverySteps = playbackRecoveryUpdates.value?.takeIf {
+            it.bvid == bvid && it.cid == reportCid && it.accountScope == account
+        }?.steps.orEmpty()
+        val timeline = mergePlaybackRecoveryTimeline(recoverySteps, recentRequests)
+        return buildPlaybackNetworkReport(
+            bvid = bvid,
+            cid = reportCid,
+            quality = quality,
+            networkType = NetworkUtils.getNetworkTypeLabel(context),
+            playerErrorCode = currentError?.errorCodeName,
+            refreshError = refreshError,
+            requests = listOfNotNull(terminalRequest).filter { request -> timeline.none { it.message == request } },
+            timeline = timeline,
+            apiTransport = com.android.purebilibili.core.network.PlaybackApiTransportDiagnostics.recent(bvid, reportCid, account),
+            transportRecoveries = listOfNotNull(
+                videoUrl.takeIf { it.isNotBlank() }?.let {
+                    com.android.purebilibili.core.network.PlaybackTransportRecoveryDiagnostics.recent(it, account)
+                        ?.let { result -> "视频轨道 ${result.describe()}" }
+                },
+                audioUrl?.let {
+                    com.android.purebilibili.core.network.PlaybackTransportRecoveryDiagnostics.recent(it, account)
+                        ?.let { result -> "音频轨道 ${result.describe()}" }
+                },
+            ),
+        )
     }
 
     private val playerListener = object : Player.Listener {
@@ -829,6 +888,13 @@ class VideoPlayerState(
         }
 
         override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            networkFailureMedia?.let { history ->
+                val media = PlayerHistorySessions.forPlayer(player).boundMedia()
+                if (media == null || history.first != media.first || history.second != media.second) {
+                    networkFailureMedia = null
+                    networkFailures.clear()
+                }
+            }
             // 单曲重播也会回调到这里，但它没有换媒体源。若清掉首帧标志，封面状态机
             // 会重新盖住仍在输出的视频画面，而重复播放不一定再次派发首帧事件。
             if (shouldResetFirstFrameForMediaItemTransition(reason)) {
@@ -845,8 +911,9 @@ class VideoPlayerState(
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            terminalFailureAccount = com.android.purebilibili.data.repository.videoPlaybackAccountScope()
             val errorCodeName = error.errorCodeName
-            val errorMessage = error.message
+            val errorMessage = error.playbackHttpLoadFailure()?.describe()
             _debugInfo.update { current ->
                 applyPlaybackLoadErrorDebugInfo(
                     current = current,
@@ -859,6 +926,28 @@ class VideoPlayerState(
     }
 
     private val analyticsListener = object : AnalyticsListener {
+        override fun onLoadError(
+            eventTime: AnalyticsListener.EventTime,
+            loadEventInfo: LoadEventInfo,
+            mediaLoadData: MediaLoadData,
+            error: java.io.IOException,
+            wasCanceled: Boolean,
+        ) {
+            if (eventTime.timeline != eventTime.currentTimeline ||
+                eventTime.windowIndex != eventTime.currentWindowIndex
+            ) return
+            val media = PlayerHistorySessions.forPlayer(player).boundMedia() ?: return
+            val failure = error.playbackHttpLoadFailure(mediaLoadData.trackType, loadEventInfo.uri) ?: return
+            val key = Triple(media.first, media.second, com.android.purebilibili.data.repository.videoPlaybackAccountScope())
+            if (key != networkFailureMedia) {
+                networkFailureMedia = key
+                networkFailures.clear()
+            }
+            if (networkFailures.size == 16) networkFailures.removeFirst()
+            networkFailures.addLast(eventTime.realtimeMs to failure)
+            appendDiagnosticEvent("mediaLoadError ${failure.describe()}")
+        }
+
         override fun onVideoInputFormatChanged(
             eventTime: AnalyticsListener.EventTime,
             format: Format,
@@ -1235,8 +1324,10 @@ fun rememberVideoPlayerState(
 
     val scope = rememberCoroutineScope()
 
-    val holder = remember(player) {
-        VideoPlayerState(context, player, scope)
+    val holder = remember(player, viewModel) {
+        VideoPlayerState(context, player, scope).apply {
+            playbackRecoveryUpdates = viewModel.playbackRecoveryUpdate
+        }
     }
 
     val metadataInfo by remember(viewModel) { viewModel.uiState.playerMetadataUpdates() }
@@ -1249,7 +1340,7 @@ fun rememberVideoPlayerState(
         }
     }
 
-    DisposableEffect(player) {
+    DisposableEffect(player, holder) {
         miniPlayerManager.retainPlayerForPage(player)
         holder.attachPlayerListeners()
         onDispose {

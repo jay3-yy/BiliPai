@@ -5,7 +5,9 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import io.mockk.every
 import io.mockk.mockk
 import okhttp3.Call
@@ -36,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.reflect.KClass
 
@@ -76,6 +79,76 @@ class CdnPlaybackDataSourceTest {
             fixture.source.open(fixture.spec.buildUpon().setLength(C.LENGTH_UNSET.toLong()).build())
             assertContentEquals(bytes.copyOfRange(137, bytes.size), readAll(fixture.source))
             assertEquals(1, fixture.upstream.opens)
+        }
+    }
+
+    @Test
+    fun `Akamai open-ended 403 resumes at the same offset with the plugin disabled`() {
+        val signedUrl = "https://upos-hz-mirrorakam.akamaized.net/video.m4s?sig=a"
+        val requests = mutableListOf<Request>()
+        val client = mockk<OkHttpClient>()
+        every { client.newCall(any()) } answers {
+            FakeCall(firstArg(), { request ->
+                requests.add(request)
+                val range = request.header("Range")
+                if (range == "bytes=137-") {
+                    response(request, 403, "", ByteArray(0))
+                } else {
+                    val bounds = requireNotNull(range).substringAfter("bytes=")
+                    val first = bounds.substringBefore('-').toInt()
+                    val last = minOf(bounds.substringAfter('-').toInt(), bytes.lastIndex)
+                    response(request, 206, "bytes $first-$last/${bytes.size}", bytes.copyOfRange(first, last + 1))
+                }
+            })
+        }
+        CdnTransferRuntime.configure(false, false)
+        val source = CdnPlaybackDataSource(
+            upstream = OkHttpDataSource.Factory(client).createDataSource(),
+            client = client,
+            isWifi = { false },
+        )
+        try {
+            val spec = DataSpec.Builder().setUri(Uri.parse(signedUrl)).setPosition(137).build()
+            assertEquals((bytes.size - 137).toLong(), source.open(spec))
+            assertContentEquals(bytes.copyOfRange(137, bytes.size), readAll(source))
+            assertEquals(listOf("bytes=137-", "bytes=137-65672", "bytes=65673-799999"), requests.map { it.header("Range") })
+            assertTrue(requests.all { it.url.toString() == signedUrl })
+        } finally {
+            source.close()
+        }
+    }
+
+    @Test
+    fun `Akamai fallback keeps original HTTP error if the partial response starts at the wrong byte`() {
+        val signedUrl = "https://upos-hz-mirrorakam.akamaized.net/video.m4s?sig=a"
+        val ranges = mutableListOf<String?>()
+        val client = mockk<OkHttpClient>()
+        every { client.newCall(any()) } answers {
+            FakeCall(firstArg(), { request ->
+                val range = request.header("Range")
+                ranges.add(range)
+                if (range == null) {
+                    response(request, 403, "", ByteArray(0))
+                } else {
+                    response(request, 206, "bytes 1-65536/${bytes.size}", bytes.copyOfRange(1, 65537))
+                }
+            })
+        }
+        CdnTransferRuntime.configure(false, false)
+        val source = CdnPlaybackDataSource(
+            upstream = OkHttpDataSource.Factory(client).createDataSource(),
+            client = client,
+            isWifi = { false },
+        )
+        try {
+            val error = assertFailsWith<HttpDataSource.InvalidResponseCodeException> {
+                source.open(DataSpec.Builder().setUri(Uri.parse(signedUrl)).build())
+            }
+            assertEquals(403, error.responseCode)
+            assertEquals(206, error.suppressed.filterIsInstance<BoundedCdnRangeFailure>().single().status)
+            assertEquals(listOf(null, "bytes=0-65535"), ranges)
+        } finally {
+            source.close()
         }
     }
 

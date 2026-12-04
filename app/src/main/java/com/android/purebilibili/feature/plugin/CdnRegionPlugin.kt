@@ -862,7 +862,7 @@ class CdnRegionPlugin : BuiltinPlugin, PlaybackCdnPlugin, CdnTransferControls {
     private suspend fun probePlaybackUrl(url: String): CdnProbeMeasure {
         return try {
             val sample = readExactCdnRange(
-                NetworkModule.playbackOkHttpClient, url, CdnByteRange(0, CDN_PROBE_SAMPLE_BYTES - 1L)
+                CdnPlaybackDataSource.rangeClient, url, CdnByteRange(0, CDN_PROBE_SAMPLE_BYTES - 1L)
             )
             CdnProbeMeasure(
                 success = true,

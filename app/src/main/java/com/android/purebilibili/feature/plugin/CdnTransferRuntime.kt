@@ -39,6 +39,7 @@ internal data class CdnTransferSnapshot(
     val allowCellular: Boolean = false,
     val autoConcurrencyReason: String = "",
     val bannedHostCount: Int = 0,
+    val latestTransferEvent: String? = null,
 )
 
 /** Process-local, bounded diagnostics. URLs/signatures never enter the observable state or disk. */
@@ -127,6 +128,7 @@ internal object CdnTransferRuntime {
                 preferredHost = null,
                 bannedHostCount = 0,
                 autoConcurrencyReason = "",
+                latestTransferEvent = null,
             )
         } else if (previousConfig.mirrorMode != config.mirrorMode || previousConfig.customHosts != config.customHosts) {
             rebuildRoutePools()
@@ -141,6 +143,7 @@ internal object CdnTransferRuntime {
         val videoSignature = video.firstOrNull { it.isNotBlank() }?.let(::path).orEmpty()
         if (videoSignature.isNotBlank() && videoSignature != activeVideoPathSignature) {
             activeVideoPathSignature = videoSignature
+            snapshot = snapshot.copy(latestTransferEvent = null)
             banList.reset()
             autoConcurrency.onNewSession(parallelConfig.maxConnections)
             exploreCursor = 0
@@ -419,6 +422,9 @@ internal object CdnTransferRuntime {
             )
         }
         snapshot = snapshot.copy(bannedHostCount = bannedHosts.size)
+        if (enabled && !success && !canceled && status != null && status !in 200..299) {
+            snapshot = snapshot.copy(latestTransferEvent = "$host 返回 HTTP $status")
+        }
         publish(true)
     }
 
@@ -432,7 +438,17 @@ internal object CdnTransferRuntime {
 
     @Synchronized
     fun fallback() {
-        snapshot = snapshot.copy(fallbackCount = snapshot.fallbackCount + 1)
+        snapshot = snapshot.copy(
+            fallbackCount = snapshot.fallbackCount + 1,
+            latestTransferEvent = "并行读取失败，正在使用单连接继续读取",
+        )
+        publish(true)
+    }
+
+    @Synchronized
+    fun recordBoundedRead(url: String, message: String) {
+        if (!enabled || path(url) !in routes) return
+        snapshot = snapshot.copy(latestTransferEvent = message)
         publish(true)
     }
 

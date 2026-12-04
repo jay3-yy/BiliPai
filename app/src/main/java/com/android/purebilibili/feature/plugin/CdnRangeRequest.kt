@@ -9,6 +9,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
@@ -16,6 +17,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 internal data class CdnRangeSample(val bytes: ByteArray, val firstByteMs: Long, val elapsedMs: Long)
+
+internal fun OkHttpClient.Builder.useCdnRangePolicy(): OkHttpClient.Builder =
+    protocols(listOf(Protocol.HTTP_1_1))
+        .cache(null)
+        .followRedirects(false)
+        .followSslRedirects(false)
 
 internal suspend fun measurePlaybackCdnFallback(
     client: OkHttpClient,
@@ -61,7 +68,12 @@ internal suspend fun readExactCdnRange(
                 try {
                     val firstByteMs = ((System.nanoTime() - startedAt) / 1_000_000).coerceAtLeast(1)
                     val bytes = response.use {
-                        if (!isExactCdnRange(it.code, it.header("Content-Range"), range)) throw IOException("CDN invalid range: HTTP ${it.code}")
+                        val encoding = it.header("Content-Encoding")
+                        if (!isExactCdnRange(it.code, it.header("Content-Range"), range) ||
+                            (encoding != null && !encoding.equals("identity", ignoreCase = true))
+                        ) {
+                            throw IOException("CDN invalid range: HTTP ${it.code}")
+                        }
                         val input = it.body?.byteStream() ?: throw IOException("CDN empty body")
                         input.use {
                             val data = ByteArray(range.length.toInt())

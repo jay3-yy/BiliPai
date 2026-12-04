@@ -8,6 +8,8 @@ import okhttp3.Protocol
 import okhttp3.Response
 import java.io.IOException
 import java.net.InetAddress
+import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetSocketAddress
 import java.net.Proxy
 
@@ -28,8 +30,12 @@ internal class NetworkFailureEventListener : EventListener() {
     override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) =
         record("dnsEnd $domainName addresses=${inetAddressList.size}")
 
-    override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) =
+    override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
+        call.request().tag(PlaybackTransportTrace::class.java)?.onRoute(
+            proxy.type().name, null, inetSocketAddress.address.playbackAddressFamily(),
+        )
         record("connectStart ${inetSocketAddress.address?.hostAddress}:${inetSocketAddress.port} proxy=${proxy.type()}")
+    }
 
     override fun secureConnectStart(call: Call) = record("tlsStart")
 
@@ -43,13 +49,22 @@ internal class NetworkFailureEventListener : EventListener() {
         ioe: IOException,
     ) = record("connectFailed ${inetSocketAddress.address?.hostAddress} ${ioe.javaClass.simpleName}")
 
-    override fun connectionAcquired(call: Call, connection: Connection) =
+    override fun connectionAcquired(call: Call, connection: Connection) {
+        call.request().tag(PlaybackTransportTrace::class.java)?.onRoute(
+            connection.route().proxy.type().name, connection.protocol().toString(),
+            connection.route().socketAddress.address.playbackAddressFamily(),
+        )
         record("connectionAcquired ${connection.protocol()}")
+    }
 
     override fun requestHeadersEnd(call: Call, request: okhttp3.Request) = record("requestHeadersEnd")
 
-    override fun responseHeadersEnd(call: Call, response: Response) =
+    override fun responseHeadersEnd(call: Call, response: Response) {
+        call.request().tag(PlaybackTransportTrace::class.java)?.onResponse(
+            response.request.url.host, response.protocol.toString(), response.code,
+        )
         record("responseHeadersEnd status=${response.code}")
+    }
 
     override fun responseBodyStart(call: Call) = record("responseBodyStart")
 
@@ -59,4 +74,10 @@ internal class NetworkFailureEventListener : EventListener() {
         val trace = synchronized(this) { events.joinToString("; ") }
         CoreDataLog.w("NetworkFailure", "host=${call.request().url.host}; $trace")
     }
+}
+
+private fun InetAddress?.playbackAddressFamily(): String? = when (this) {
+    is Inet4Address -> "IPv4"
+    is Inet6Address -> "IPv6"
+    else -> null
 }

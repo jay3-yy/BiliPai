@@ -999,8 +999,7 @@ private fun VideoPlayerOverlayContent(
         cdnCount,
         player.playbackState,
         player.currentPosition,
-        player.bufferedPosition,
-        player.playerError
+        player.bufferedPosition
     ) {
         val viewport = playerViewportSize
             .takeIf { it.width > 0 && it.height > 0 }
@@ -1015,11 +1014,6 @@ private fun VideoPlayerOverlayContent(
             cdnIndex = "${currentCdnIndex + 1}/${cdnCount.coerceAtLeast(1)}",
             networkType = NetworkUtils.getNetworkTypeLabel(context),
             forwardBuffer = "${(player.bufferedPosition - player.currentPosition).coerceAtLeast(0L)} ms",
-            lastLoadError = player.playerError?.let { error ->
-                listOf(error.errorCodeName, error.message.orEmpty())
-                    .filter { it.isNotBlank() }
-                    .joinToString(": ")
-            } ?: debugInfo.lastLoadError
         )
     }
     val panelFrameRateLabel = rememberPanelFrameRateLabel(active = sampleInsightDetails)
@@ -1078,11 +1072,6 @@ private fun VideoPlayerOverlayContent(
                 cdnIndex = "${currentCdnIndex + 1}/${cdnCount.coerceAtLeast(1)}",
                 networkType = NetworkUtils.getNetworkTypeLabel(context),
                 forwardBuffer = "${(player.bufferedPosition - player.currentPosition).coerceAtLeast(0L)} ms",
-                lastLoadError = player.playerError?.let { error ->
-                    listOf(error.errorCodeName, error.message.orEmpty())
-                        .filter { it.isNotBlank() }
-                        .joinToString(": ")
-                } ?: effectiveDebugInfo.lastLoadError
             )
             buildPlaybackDiagnosticReport(
                 title = videoTitle.ifBlank { title },
