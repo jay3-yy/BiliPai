@@ -430,3 +430,60 @@ internal fun resolveFloatingDockIndicatorCornerRadiusDp(
     return (shellThicknessDp / 2f - inset)
         .coerceIn(0f, minOf(indicatorThicknessDp, indicatorSlotExtentDp).coerceAtLeast(0f) / 2f)
 }
+
+internal data class FloatingDockScrollLabelClipBounds(
+    val leftPx: Float,
+    val topPx: Float,
+    val rightPx: Float,
+    val bottomPx: Float,
+    val cornerRadiusPx: Float,
+)
+
+/**
+ * 可滚动玻璃标签行按可见外壳的内缩胶囊轮廓裁剪，避免标签文字越出外壳两端圆弧。
+ * 指示器光学层仍保留外层纵向形变余量，不受此文字裁剪约束。
+ */
+internal fun resolveFloatingDockScrollLabelClipBounds(
+    contentWidthPx: Float,
+    rowHeightPx: Float,
+    shellHeightPx: Float,
+    viewportWidthPx: Float,
+    scrollOffsetPx: Float,
+    leadingInsetPx: Float,
+    trailingInsetPx: Float,
+    borderInsetPx: Float,
+    isLtr: Boolean,
+): FloatingDockScrollLabelClipBounds {
+    if (contentWidthPx <= 0f || rowHeightPx <= 0f || shellHeightPx <= 0f || viewportWidthPx <= 0f) {
+        return FloatingDockScrollLabelClipBounds(0f, 0f, 0f, 0f, 0f)
+    }
+    val viewportStart = if (isLtr) {
+        scrollOffsetPx
+    } else {
+        (contentWidthPx - viewportWidthPx - scrollOffsetPx).coerceAtLeast(0f)
+    }
+    val startInset = (if (isLtr) leadingInsetPx else trailingInsetPx).coerceAtLeast(0f)
+    val endInset = (if (isLtr) trailingInsetPx else leadingInsetPx).coerceAtLeast(0f)
+    val safeBorderInset = borderInsetPx.coerceAtLeast(0f)
+    val left = viewportStart + startInset + safeBorderInset
+    val right = (viewportStart + viewportWidthPx - endInset - safeBorderInset).coerceAtLeast(left)
+    val innerHeight = (shellHeightPx - safeBorderInset * 2f).coerceAtLeast(0f)
+    val verticalInset = ((rowHeightPx - innerHeight) / 2f).coerceAtLeast(0f)
+    val top = verticalInset
+    val bottom = (rowHeightPx - verticalInset).coerceAtLeast(top)
+    val cornerRadius = minOf(right - left, innerHeight) / 2f
+    return FloatingDockScrollLabelClipBounds(
+        leftPx = left,
+        topPx = top,
+        rightPx = right,
+        bottomPx = bottom,
+        cornerRadiusPx = cornerRadius.coerceAtLeast(0f),
+    )
+}
+
+/** 首尾边界附近保留指示器按压/拖拽横向膨胀余量，离开边界后回落到零以免切出壳外。 */
+internal fun resolveFloatingDockScrollEndBloomOverflowPx(
+    distanceFromContentEdgePx: Float,
+    maxBloomOverflowPx: Float,
+): Float = (maxBloomOverflowPx.coerceAtLeast(0f) - distanceFromContentEdgePx.coerceAtLeast(0f))
+    .coerceAtLeast(0f)

@@ -708,4 +708,79 @@ class FloatingBottomBarGeometryTest {
         assertEquals(0f, resolveFloatingDockScrollableShellInsetPx(100f, 160f, 0f))
     }
 
+    @Test
+    fun `scrollable glass label clip follows concentric shell capsule in both dynamic-length modes`() {
+        val dynamicLeading = resolveFloatingDockScrollLabelClipBounds(
+            contentWidthPx = 260f,
+            rowHeightPx = 40f,
+            shellHeightPx = 40f,
+            viewportWidthPx = 165f,
+            scrollOffsetPx = 0f,
+            leadingInsetPx = 16f,
+            trailingInsetPx = 0f,
+            borderInsetPx = 4f,
+            isLtr = true,
+        )
+        assertEquals(20f, dynamicLeading.leftPx, 0.001f)
+        assertEquals(161f, dynamicLeading.rightPx, 0.001f)
+        assertEquals(4f, dynamicLeading.topPx, 0.001f)
+        assertEquals(36f, dynamicLeading.bottomPx, 0.001f)
+        assertEquals(16f, dynamicLeading.cornerRadiusPx, 0.001f)
+
+        // Captured label row is shorter than shellHeight; clip remains centered on the same 32px inner capsule.
+        val capturedRow = resolveFloatingDockScrollLabelClipBounds(
+            contentWidthPx = 260f,
+            rowHeightPx = 35f,
+            shellHeightPx = 40f,
+            viewportWidthPx = 165f,
+            scrollOffsetPx = 0f,
+            leadingInsetPx = 16f,
+            trailingInsetPx = 0f,
+            borderInsetPx = 4f,
+            isLtr = true,
+        )
+        assertEquals(1.5f, capturedRow.topPx, 0.001f)
+        assertEquals(33.5f, capturedRow.bottomPx, 0.001f)
+        assertEquals(16f, capturedRow.cornerRadiusPx, 0.001f)
+
+        // Dynamic length disabled: no shell end insets, still clips inside the 4px concentric rim.
+        val fixedLength = resolveFloatingDockScrollLabelClipBounds(
+            contentWidthPx = 260f,
+            rowHeightPx = 40f,
+            shellHeightPx = 40f,
+            viewportWidthPx = 165f,
+            scrollOffsetPx = 30f,
+            leadingInsetPx = 0f,
+            trailingInsetPx = 0f,
+            borderInsetPx = 4f,
+            isLtr = true,
+        )
+        assertEquals(34f, fixedLength.leftPx, 0.001f)
+        assertEquals(191f, fixedLength.rightPx, 0.001f)
+        assertEquals(16f, fixedLength.cornerRadiusPx, 0.001f)
+
+        // RTL mirrors scroll origin and swaps leading/trailing end insets.
+        val rtlBounds = resolveFloatingDockScrollLabelClipBounds(
+            contentWidthPx = 260f,
+            rowHeightPx = 40f,
+            shellHeightPx = 40f,
+            viewportWidthPx = 165f,
+            scrollOffsetPx = 0f,
+            leadingInsetPx = 16f,
+            trailingInsetPx = 0f,
+            borderInsetPx = 4f,
+            isLtr = false,
+        )
+        assertEquals(99f, rtlBounds.leftPx, 0.001f)
+        assertEquals(240f, rtlBounds.rightPx, 0.001f)
+    }
+
+    @Test
+    fun `scroll end bloom overflow permits resting edge bloom and tapers to zero when scrolled`() {
+        assertEquals(18f, resolveFloatingDockScrollEndBloomOverflowPx(0f, 18f), 0.001f)
+        assertEquals(8f, resolveFloatingDockScrollEndBloomOverflowPx(10f, 18f), 0.001f)
+        assertEquals(0f, resolveFloatingDockScrollEndBloomOverflowPx(18f, 18f), 0.001f)
+        assertEquals(0f, resolveFloatingDockScrollEndBloomOverflowPx(64f, 18f), 0.001f)
+    }
+
 }

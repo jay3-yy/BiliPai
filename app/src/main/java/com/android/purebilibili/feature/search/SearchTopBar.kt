@@ -77,15 +77,14 @@ fun SearchTopBar(
     miuixBackdrop: MiuixBackdrop? = null,
     includeStatusBarPadding: Boolean = true,
     trailingActions: (@Composable RowScope.() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    verticalPaddingDp: Int = SEARCH_TOP_BAR_VERTICAL_PADDING_DP,
 ) {
     val componentSpacing = resolveSearchComponentSpacingSpec(LocalAppUiStyle.current)
     val topChromePolicy = rememberAppTopChromePolicy()
     val chromeSpec = remember(topChromePolicy) { resolveSearchChromeVisualSpec(topChromePolicy) }
     val inputHeightDp = rememberSearchInputHeightDp(chromeSpec.inputHeightDp)
-    val topBarRowMinHeightDp = remember(inputHeightDp) {
-        resolveSearchTopBarRowMinHeightDp(inputHeightDp)
-    }
+    val topBarRowMinHeightDp = resolveSearchTopBarRowMinHeightDp(inputHeightDp, verticalPaddingDp)
     val searchInteractionSource = remember { MutableInteractionSource() }
     val inputText = textFieldState.text.toString()
     val backIcon = rememberAppBackIcon()
@@ -202,7 +201,10 @@ fun SearchTopBar(
                 modifier = Modifier
                     .responsiveContentWidth()
                     .heightIn(min = topBarRowMinHeightDp.dp)
-                    .padding(horizontal = componentSpacing.horizontalPaddingDp.dp, vertical = (SEARCH_TOP_BAR_VERTICAL_PADDING_DP / 2).dp)
+                    .padding(
+                        horizontal = componentSpacing.horizontalPaddingDp.dp,
+                        vertical = (verticalPaddingDp / 2f).dp,
+                    )
                     .padding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal).asPaddingValues())
                     .then(entryMotionModifier),
                 verticalAlignment = Alignment.CenterVertically

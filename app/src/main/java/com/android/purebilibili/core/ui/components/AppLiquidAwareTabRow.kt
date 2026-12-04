@@ -35,6 +35,113 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 internal fun resolveAppAdaptiveTabMinWidth(requestedMinTabWidth: Dp): Dp =
     if (requestedMinTabWidth.isSpecified) requestedMinTabWidth else AppChromeSizeTokens.CompactTabMinWidth
 
+internal data class LiquidGlassTabRowScrollSpec(
+    val needsHorizontalScroll: Boolean,
+    val slotWidthDp: Float,
+    val slotHorizontalPaddingDp: Float,
+)
+
+private const val LIQUID_GLASS_COMPACT_SLOT_HORIZONTAL_PADDING_DP = 6f
+private const val LIQUID_GLASS_COMPACT_SCROLL_SNAP_MAX_WIDTH_DP = 280f
+
+/**
+ * 液态玻璃可滚动标签栏的槽位与溢出裁决：
+ * 1) 默认间距溢出时先在安全最小内边距内紧凑排布，尽量整条放下避免无谓裁剪；
+ * 2) 仍需滚动时优先按整数个完整槽位收口视口，避免右侧露半个标签；
+ * 3) 原生 MD3 / Miuix 与非玻璃路径保持原有默认几何。
+ */
+internal fun resolveLiquidGlassTabRowScrollSpec(
+    liquidGlassEnabled: Boolean,
+    contentSizedRail: Boolean,
+    forceEqualWidth: Boolean,
+    scrollable: Boolean,
+    hasBoundedWidth: Boolean,
+    maxWidthDp: Float,
+    optionCount: Int,
+    preferredTabWidthDp: Float,
+    requestedMinSlotWidthDp: Float,
+    preferredSlotHorizontalPaddingDp: Float,
+    chromeHorizontalPaddingDp: Float,
+): LiquidGlassTabRowScrollSpec {
+    if (optionCount <= 0) {
+        return LiquidGlassTabRowScrollSpec(
+            needsHorizontalScroll = false,
+            slotWidthDp = preferredTabWidthDp,
+            slotHorizontalPaddingDp = preferredSlotHorizontalPaddingDp,
+        )
+    }
+    val preferredContentWidth = preferredTabWidthDp * optionCount + chromeHorizontalPaddingDp
+    val canScrollRail = !forceEqualWidth &&
+        (if (liquidGlassEnabled) contentSizedRail else scrollable) &&
+        hasBoundedWidth
+    if (!canScrollRail || preferredContentWidth <= maxWidthDp) {
+        return LiquidGlassTabRowScrollSpec(
+            needsHorizontalScroll = false,
+            slotWidthDp = preferredTabWidthDp,
+            slotHorizontalPaddingDp = preferredSlotHorizontalPaddingDp,
+        )
+    }
+    if (!liquidGlassEnabled) {
+        return LiquidGlassTabRowScrollSpec(
+            needsHorizontalScroll = true,
+            slotWidthDp = preferredTabWidthDp,
+            slotHorizontalPaddingDp = preferredSlotHorizontalPaddingDp,
+        )
+    }
+    val availableTrackDp = (maxWidthDp - chromeHorizontalPaddingDp).coerceAtLeast(0f)
+    val compactPaddingDp = minOf(
+        preferredSlotHorizontalPaddingDp,
+        LIQUID_GLASS_COMPACT_SLOT_HORIZONTAL_PADDING_DP,
+    )
+    val compactTabWidthDp = maxOf(
+        requestedMinSlotWidthDp,
+        preferredTabWidthDp - (preferredSlotHorizontalPaddingDp - compactPaddingDp) * 2f,
+    )
+    if (compactTabWidthDp * optionCount <= availableTrackDp) {
+        val fittedSlotWidthDp = (availableTrackDp / optionCount).coerceAtMost(preferredTabWidthDp)
+        val fittedPaddingDp = (
+            preferredSlotHorizontalPaddingDp - (preferredTabWidthDp - fittedSlotWidthDp) / 2f
+            ).coerceIn(compactPaddingDp, preferredSlotHorizontalPaddingDp)
+        return LiquidGlassTabRowScrollSpec(
+            needsHorizontalScroll = false,
+            slotWidthDp = fittedSlotWidthDp,
+            slotHorizontalPaddingDp = fittedPaddingDp,
+        )
+    }
+    val preferredVisibleSlots = kotlin.math.floor(
+        (availableTrackDp / preferredTabWidthDp.coerceAtLeast(1f)).toDouble(),
+    ).toInt()
+    val compactVisibleSlots = kotlin.math.floor(
+        (availableTrackDp / compactTabWidthDp.coerceAtLeast(1f)).toDouble(),
+    ).toInt()
+    val maxSnappedSlots = (optionCount - 1).coerceAtLeast(1)
+    return when {
+        preferredVisibleSlots >= 2 &&
+            (maxWidthDp >= LIQUID_GLASS_COMPACT_SCROLL_SNAP_MAX_WIDTH_DP ||
+                compactVisibleSlots <= preferredVisibleSlots) -> {
+            val snappedSlots = preferredVisibleSlots.coerceAtMost(maxSnappedSlots)
+            LiquidGlassTabRowScrollSpec(
+                needsHorizontalScroll = true,
+                slotWidthDp = (availableTrackDp / snappedSlots).coerceAtLeast(preferredTabWidthDp),
+                slotHorizontalPaddingDp = preferredSlotHorizontalPaddingDp,
+            )
+        }
+        compactVisibleSlots >= 2 -> {
+            val snappedSlots = compactVisibleSlots.coerceAtMost(maxSnappedSlots)
+            LiquidGlassTabRowScrollSpec(
+                needsHorizontalScroll = true,
+                slotWidthDp = (availableTrackDp / snappedSlots).coerceAtLeast(compactTabWidthDp),
+                slotHorizontalPaddingDp = compactPaddingDp,
+            )
+        }
+        else -> LiquidGlassTabRowScrollSpec(
+            needsHorizontalScroll = true,
+            slotWidthDp = compactTabWidthDp,
+            slotHorizontalPaddingDp = compactPaddingDp,
+        )
+    }
+}
+
 /** Required intent for MD3 tabs when glass is disabled; never inferred from row order. */
 enum class AppTabRowRole {
     PRIMARY,
@@ -201,23 +308,25 @@ fun <T> AppLiquidAwareTabRow(
     val labels = remember(options) { options.map { it.label } }
     val measurementLabels = remember(options) { options.map { it.measurementLabel ?: it.label } }
     val resolvedMinTabWidth = resolveAppAdaptiveTabMinWidth(minTabWidth)
+    val requestedMinSlotWidth = resolveHomeTopDockMinimumSlotWidth(
+        shellHeight = height,
+        contentMinWidth = resolvedMinTabWidth,
+        liquidGlassEnabled = liquidGlassEnabled && com.android.purebilibili.core.ui.animation.LocalLiquidIndicatorDynamicLengthEnabled.current,
+    )
+    val preferredSlotHorizontalPadding = if (liquidGlassEnabled) {
+        liquidGlassLabelHorizontalPadding ?: resolveLiquidGlassTabSlotHorizontalPadding(options.size)
+    } else 12.dp
     // Measure once before choosing the material. Glass and native renderers own
     // the same slots, including font scaling and long labels.
     val measuredTabWidth = rememberMeasuredTabMinWidth(
         // 动态胶囊的槽位也须预留最小宽高比，避免短标签被槽宽上限压回圆形。
-        requestedMinWidth = resolveHomeTopDockMinimumSlotWidth(
-            shellHeight = height,
-            contentMinWidth = resolvedMinTabWidth,
-            liquidGlassEnabled = liquidGlassEnabled && com.android.purebilibili.core.ui.animation.LocalLiquidIndicatorDynamicLengthEnabled.current,
-        ),
+        requestedMinWidth = requestedMinSlotWidth,
         labels = measurementLabels,
         textStyle = MaterialTheme.typography.labelLarge.copy(
             fontSize = resolvedLabelFontSize,
             fontWeight = FontWeight.SemiBold,
         ),
-        horizontalPadding = if (liquidGlassEnabled) {
-            liquidGlassLabelHorizontalPadding ?: resolveLiquidGlassTabSlotHorizontalPadding(options.size)
-        } else 12.dp,
+        horizontalPadding = preferredSlotHorizontalPadding,
     )
     val selectedIndex = options.indexOfFirst { it.value == selectedValue }.coerceAtLeast(0)
     val resolvedDragSelectionEnabled = dragSelectionEnabled ?: (enabled && options.size > 1)
@@ -245,29 +354,48 @@ fun <T> AppLiquidAwareTabRow(
     val contentSizedRail = !forceEqualWidth && (isCompact || scrollable ||
         (liquidGlassEnabled && role != AppTabRowRole.PRIMARY))
     BoxWithConstraints(modifier = modifier, contentAlignment = if (centerContent) Alignment.Center else Alignment.CenterStart) {
-        val contentWidth = readableTabWidth * options.size + AppSpacingTokens.ExtraSmall * 2
+        val scrollSpec = resolveLiquidGlassTabRowScrollSpec(
+            liquidGlassEnabled = liquidGlassEnabled,
+            contentSizedRail = contentSizedRail,
+            forceEqualWidth = forceEqualWidth,
+            scrollable = scrollable,
+            hasBoundedWidth = constraints.hasBoundedWidth,
+            maxWidthDp = maxWidth.value,
+            optionCount = options.size,
+            preferredTabWidthDp = readableTabWidth.value,
+            requestedMinSlotWidthDp = requestedMinSlotWidth.value,
+            preferredSlotHorizontalPaddingDp = preferredSlotHorizontalPadding.value,
+            chromeHorizontalPaddingDp = (AppSpacingTokens.ExtraSmall * 2).value,
+        )
+        val resolvedTabWidth = scrollSpec.slotWidthDp.dp
+        val resolvedGlassLabelHorizontalPadding = if (liquidGlassEnabled) {
+            scrollSpec.slotHorizontalPaddingDp.dp
+        } else {
+            liquidGlassLabelHorizontalPadding
+        }
         // A wide label is not itself overflow. Fitting rails must stay outside
         // the rounded scroll viewport so a pressed glass lens can bloom freely.
-        val needsHorizontalScroll = !forceEqualWidth && (if (liquidGlassEnabled) contentSizedRail else scrollable) &&
-            constraints.hasBoundedWidth && contentWidth > maxWidth
+        val needsHorizontalScroll = scrollSpec.needsHorizontalScroll
         if (needsHorizontalScroll) {
             val indicatorCaptureInsets = resolveFloatingDockCaptureInsets(
                 shellHeightDp = height.value,
                 requestedIndicatorHeightDp = indicatorHeight.value,
-                indicatorWidthDp = readableTabWidth.value,
+                indicatorWidthDp = resolvedTabWidth.value,
                 geometryMode = FloatingBottomBarGeometryMode.Segmented,
             )
             val indicatorOverflow = indicatorCaptureInsets.verticalDp.dp
             val scrollState = rememberScrollState()
             val density = LocalDensity.current
             BoxWithConstraints(
-                modifier = Modifier.liquidDockViewport(
+                modifier = Modifier.liquidDockScrollViewport(
+                    scrollState = scrollState,
                     verticalOverflow = indicatorOverflow,
+                    horizontalBloomOverflow = indicatorCaptureInsets.horizontalDp.dp,
                 ),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 val viewportWidthPx = with(density) { maxWidth.toPx() }
-                val itemWidthPx = with(density) { readableTabWidth.toPx() }
+                val itemWidthPx = with(density) { resolvedTabWidth.toPx() }
                 val dragFollowEdgePaddingPx = with(density) { AppSpacingTokens.Medium.toPx() }
                 val pagerPositionProvider = indicatorPositionProvider
                 val pagerMotionActiveProvider = isScrollInProgressProvider
@@ -291,19 +419,17 @@ fun <T> AppLiquidAwareTabRow(
                     items = labels,
                     liquidGlassMeasurementLabels = measurementLabels,
                     liquidGlassAnimateLabelWidthChanges = animateLabelWidths,
-                    liquidGlassLabelHorizontalPadding = liquidGlassLabelHorizontalPadding,
+                    liquidGlassLabelHorizontalPadding = resolvedGlassLabelHorizontalPadding,
                     liquidGlassAdaptIndicatorToLabel = liquidGlassAdaptIndicatorToLabel,
                     liquidGlassAlignShellStart = liquidGlassAlignShellStart,
                     selectedIndex = selectedIndex,
                     onSelected = { index ->
                         options.getOrNull(index)?.let { onSelectionChange(it.value) }
                     },
-                    modifier = Modifier.liquidDockViewport(
-                        verticalOverflow = indicatorOverflow,
-                    ),
+                    modifier = Modifier,
                     scrollState = scrollState,
                     enabled = enabled,
-                    itemWidth = readableTabWidth,
+                    itemWidth = resolvedTabWidth,
                     height = height,
                     indicatorHeight = indicatorHeight,
                     labelFontSize = resolvedLabelFontSize,
@@ -362,15 +488,15 @@ fun <T> AppLiquidAwareTabRow(
             // 玻璃等宽槽位按实测最宽标签定宽，不再把整条胶囊拉满视口，
             // 避免少选项时长胶囊内出现大片空隙；原生 MD3/Miuix 保持填满默认。
             val rowItemWidth = when {
-                contentSizedRail -> readableTabWidth
-                forceEqualWidth && liquidGlassEnabled -> readableTabWidth
+                contentSizedRail -> resolvedTabWidth
+                forceEqualWidth && liquidGlassEnabled -> resolvedTabWidth
                 else -> null
             }
             BottomBarLiquidSegmentedControl(
                 items = labels,
                 liquidGlassMeasurementLabels = measurementLabels,
                 liquidGlassAnimateLabelWidthChanges = animateLabelWidths,
-                liquidGlassLabelHorizontalPadding = liquidGlassLabelHorizontalPadding,
+                liquidGlassLabelHorizontalPadding = resolvedGlassLabelHorizontalPadding,
                 liquidGlassAdaptIndicatorToLabel = liquidGlassAdaptIndicatorToLabel,
                 liquidGlassAlignShellStart = liquidGlassAlignShellStart,
                 selectedIndex = selectedIndex,

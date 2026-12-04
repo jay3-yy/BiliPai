@@ -70,11 +70,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -650,6 +655,8 @@ fun FloatingBottomBar(
     onDockTranslationProviderChanged: (((() -> Float)) -> Unit)? = null,
     dragScrollState: ScrollState? = null,
     dragScrollViewportWidthPx: () -> Float = { 0f },
+    dragScrollShellLeadingInsetPx: () -> Float = { 0f },
+    dragScrollShellTrailingInsetPx: () -> Float = { 0f },
     isPagerDraggingProvider: (() -> Boolean)? = null,
     pagerTargetPositionProvider: (() -> Float)? = null,
     isPagerNavigatingProvider: (() -> Boolean)? = null,
@@ -831,6 +838,8 @@ fun FloatingBottomBar(
     val onIndicatorPositionChangedLatest = rememberUpdatedState(onIndicatorPositionChanged)
     val onIndicatorDragStateChangedLatest = rememberUpdatedState(onIndicatorDragStateChanged)
     val dragScrollViewportWidthLatest = rememberUpdatedState(dragScrollViewportWidthPx)
+    val dragScrollShellLeadingInsetLatest = rememberUpdatedState(dragScrollShellLeadingInsetPx)
+    val dragScrollShellTrailingInsetLatest = rememberUpdatedState(dragScrollShellTrailingInsetPx)
     val indicatorPositionLatest by rememberUpdatedState(indicatorPositionProvider)
     val isScrollInProgressLatest by rememberUpdatedState(isScrollInProgressProvider)
     val isPagerDraggingLatest by rememberUpdatedState(isPagerDraggingProvider)
@@ -1664,27 +1673,16 @@ fun FloatingBottomBar(
                             clip = false
                         }
                     }
-                    .drawWithContent {
-                        val scroll = dragScrollState
-                        val viewportWidth = dragScrollViewportWidthLatest.value()
-                        if (scroll == null || viewportWidth <= 0f) {
-                            drawContent()
-                        } else {
-                            // The scroll viewport has lens overflow padding. Only the
-                            // optical layers may use it; ordinary labels stay in the dock.
-                            val left = if (isLtr) {
-                                scroll.value.toFloat()
-                            } else {
-                                (size.width - viewportWidth - scroll.value).coerceAtLeast(0f)
-                            }
-                            clipRect(
-                                left = left,
-                                right = left + viewportWidth,
-                                top = -size.height,
-                                bottom = size.height * 2f,
-                            ) { this@drawWithContent.drawContent() }
-                        }
-                    }
+                    .clipFloatingDockScrollableLabelRow(
+                        dragScrollState = dragScrollState,
+                        viewportWidthPx = { dragScrollViewportWidthLatest.value() },
+                        leadingInsetPx = { dragScrollShellLeadingInsetLatest.value() },
+                        trailingInsetPx = { dragScrollShellTrailingInsetLatest.value() },
+                        shellHeightPx = with(density) { shellHeight.toPx() },
+                        borderInsetPx = with(density) { horizontalPadding.toPx() },
+                        isLiquidGlassMode = isLiquidGlassMode,
+                        isLtr = isLtr,
+                    )
                     .height(shellHeight)
                     .padding(horizontal = horizontalPadding),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1788,6 +1786,16 @@ fun FloatingBottomBar(
                             // 玻璃背景或高光刷新时复用文字指令，内容自身失效仍实时更新。
                             // 保留徽标溢出，不把文字行强制栅格化为离屏纹理。
                             .graphicsLayer { clip = false }
+                            .clipFloatingDockScrollableLabelRow(
+                                dragScrollState = dragScrollState,
+                                viewportWidthPx = { dragScrollViewportWidthLatest.value() },
+                                leadingInsetPx = { dragScrollShellLeadingInsetLatest.value() },
+                                trailingInsetPx = { dragScrollShellTrailingInsetLatest.value() },
+                                shellHeightPx = with(density) { shellHeight.toPx() },
+                                borderInsetPx = with(density) { horizontalPadding.toPx() },
+                                isLiquidGlassMode = isLiquidGlassMode,
+                                isLtr = isLtr,
+                            )
                             .padding(horizontal = horizontalPadding),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1997,4 +2005,71 @@ private fun Modifier.liquidIndicatorWidth(widthPx: () -> Int): Modifier = layout
     val width = widthPx().coerceIn(constraints.minWidth, constraints.maxWidth)
     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
     layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+}
+
+private fun Modifier.clipFloatingDockScrollableLabelRow(
+    dragScrollState: ScrollState?,
+    viewportWidthPx: () -> Float,
+    leadingInsetPx: () -> Float,
+    trailingInsetPx: () -> Float,
+    shellHeightPx: Float,
+    borderInsetPx: Float,
+    isLiquidGlassMode: Boolean,
+    isLtr: Boolean,
+): Modifier {
+    val scroll = dragScrollState ?: return this
+    if (!isLiquidGlassMode) {
+        return this.drawWithContent {
+            val viewportWidth = viewportWidthPx()
+            if (viewportWidth <= 0f) {
+                drawContent()
+            } else {
+                val left = if (isLtr) {
+                    scroll.value.toFloat()
+                } else {
+                    (size.width - viewportWidth - scroll.value).coerceAtLeast(0f)
+                }
+                clipRect(
+                    left = left,
+                    right = left + viewportWidth,
+                    top = -size.height,
+                    bottom = size.height * 2f,
+                ) { this@drawWithContent.drawContent() }
+            }
+        }
+    }
+    return this.drawWithCache {
+        val path = Path()
+        onDrawWithContent {
+            val viewportWidth = viewportWidthPx()
+            if (viewportWidth <= 0f) {
+                drawContent()
+            } else {
+                val bounds = resolveFloatingDockScrollLabelClipBounds(
+                    contentWidthPx = size.width,
+                    rowHeightPx = size.height,
+                    shellHeightPx = shellHeightPx,
+                    viewportWidthPx = viewportWidth,
+                    scrollOffsetPx = scroll.value.toFloat(),
+                    leadingInsetPx = leadingInsetPx(),
+                    trailingInsetPx = trailingInsetPx(),
+                    borderInsetPx = borderInsetPx,
+                    isLtr = isLtr,
+                )
+                if (bounds.rightPx > bounds.leftPx && bounds.bottomPx > bounds.topPx) {
+                    path.rewind()
+                    path.addRoundRect(
+                        RoundRect(
+                            left = bounds.leftPx,
+                            top = bounds.topPx,
+                            right = bounds.rightPx,
+                            bottom = bounds.bottomPx,
+                            cornerRadius = CornerRadius(bounds.cornerRadiusPx),
+                        )
+                    )
+                    clipPath(path) { this@onDrawWithContent.drawContent() }
+                }
+            }
+        }
+    }
 }

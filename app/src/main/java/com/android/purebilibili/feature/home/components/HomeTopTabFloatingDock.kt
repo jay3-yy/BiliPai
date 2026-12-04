@@ -1,7 +1,7 @@
 package com.android.purebilibili.feature.home.components
 
 import com.android.purebilibili.core.ui.AppContentColors
-import com.android.purebilibili.core.ui.components.liquidDockViewport
+import com.android.purebilibili.core.ui.components.liquidDockScrollViewport
 
 
 import androidx.compose.foundation.layout.Box
@@ -333,8 +333,10 @@ internal fun HomeTopTabFloatingDock(
             indicatorWidthDp = (itemWidth ?: dockHeight).value,
             geometryMode = geometryMode,
         )
-        Modifier.liquidDockViewport(
+        Modifier.liquidDockScrollViewport(
+            scrollState = scrollState,
             verticalOverflow = captureInsets.verticalDp.dp,
+            horizontalBloomOverflow = captureInsets.horizontalDp.dp,
         )
     } else Modifier
     BottomBarFloatingSegmentedControl(

@@ -33,7 +33,7 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.KeepScrollableTabSelectionVisible
-import com.android.purebilibili.core.ui.components.liquidDockViewport
+import com.android.purebilibili.core.ui.components.liquidDockScrollViewport
 import com.android.purebilibili.navigation.animatePagerSelection
 import com.android.purebilibili.core.util.BilibiliNavigationTarget
 import com.android.purebilibili.data.model.response.MatchContestInfo
@@ -227,6 +227,9 @@ internal const val SEARCH_INPUT_LINE_HEIGHT_SP = 20
 
 /** Total vertical padding around the search controls. */
 internal const val SEARCH_TOP_BAR_VERTICAL_PADDING_DP = 4
+
+internal fun resolveSearchTopBarVerticalPaddingDp(liquidGlassEnabled: Boolean, showResults: Boolean): Int =
+    if (liquidGlassEnabled && showResults) 0 else SEARCH_TOP_BAR_VERTICAL_PADDING_DP
 
 internal fun resolveSearchTopBarRowMinHeightDp(
     inputHeightDp: Int,
@@ -735,8 +738,6 @@ fun SearchScreen(
     val density = LocalDensity.current
     val statusBarHeight = WindowInsets.statusBars.getTop(density).let { with(density) { it.toDp() } }
     val inputHeightDp = rememberSearchInputHeightDp(searchChromeSpec.inputHeightDp)
-    val topBarHeight = resolveSearchTopBarRowMinHeightDp(inputHeightDp).dp
-    val contentTopPadding = statusBarHeight + topBarHeight
 
     //  读取动画设置开关
     val context = LocalContext.current
@@ -780,6 +781,9 @@ fun SearchScreen(
     val effectiveLiquidGlassEnabled = rememberAppChromeLiquidGlassEnabled(
         androidNativeEnabled = androidNativeLiquidGlassEnabled,
     )
+    val topBarVerticalPaddingDp = resolveSearchTopBarVerticalPaddingDp(effectiveLiquidGlassEnabled, state.showResults)
+    val topBarHeight = resolveSearchTopBarRowMinHeightDp(inputHeightDp, topBarVerticalPaddingDp).dp
+    val contentTopPadding = statusBarHeight + topBarHeight
     val headerBlurEnabled = appThemeConfig.headerBlurEnabled
     val progressiveTopBlurEnabled = appThemeConfig.progressiveTopBlurEnabled
     val bottomBarBlurEnabled = appThemeConfig.bottomBarBlurEnabled
@@ -1331,6 +1335,7 @@ fun SearchScreen(
                 liquidGlassEnabled = placement.liquidGlassEnabled,
                 miuixBackdrop = placement.miuixBackdrop,
                 includeStatusBarPadding = placement.includeStatusBarPadding,
+                verticalPaddingDp = placement.verticalPaddingDp,
                 trailingActions = trailingActions,
                 modifier = placement.modifier,
             )
@@ -1513,6 +1518,7 @@ fun SearchScreen(
                                                     liquidGlassEnabled = effectiveLiquidGlassEnabled,
                                                     miuixBackdrop = topControlBackdrop,
                                                     includeStatusBarPadding = false,
+                                                    verticalPaddingDp = topBarVerticalPaddingDp,
                                                     // 返回、输入框和筛选共用前景层，拖拽越过行高时绘制在分类 dock 上方。
                                                     // 只调整兄弟节点绘制顺序，玻璃、MD3 与 Miuix 均保留原有布局和触摸区域。
                                                     modifier = Modifier.zIndex(1f),
@@ -1858,6 +1864,7 @@ fun SearchScreen(
                     liquidGlassEnabled = effectiveLiquidGlassEnabled,
                     miuixBackdrop = searchChromeBackdrop,
                     includeStatusBarPadding = true,
+                    verticalPaddingDp = topBarVerticalPaddingDp,
                     modifier = Modifier
                         .then(
                             if (!immersiveSearchChrome && shouldUseSearchTopBarBlur) {
@@ -1934,6 +1941,7 @@ private class SearchTopBarPlacement(
     val liquidGlassEnabled: Boolean,
     val miuixBackdrop: MiuixBackdrop?,
     val includeStatusBarPadding: Boolean,
+    val verticalPaddingDp: Int,
     val modifier: Modifier,
 )
 
@@ -2312,8 +2320,17 @@ private fun SearchResultTypeTabRow(
                 }
             },
             modifier = if (useScrollableRail) {
-                Modifier.liquidDockViewport(
+                val horizontalBloom = com.android.purebilibili.feature.home.components
+                    .resolveFloatingDockCaptureInsets(
+                        shellHeightDp = AppChromeSizeTokens.BottomBarMatchedSegmentedControlHeightDp.toFloat(),
+                        requestedIndicatorHeightDp = AppChromeSizeTokens.BottomBarMatchedSegmentedIndicatorHeightDp.toFloat(),
+                        indicatorWidthDp = itemWidth.value,
+                        geometryMode = com.android.purebilibili.feature.home.components.FloatingBottomBarGeometryMode.Segmented,
+                    ).horizontalDp.dp
+                Modifier.liquidDockScrollViewport(
+                    scrollState = scrollState,
                     verticalOverflow = AppChromeSizeTokens.MinimumTouchTarget,
+                    horizontalBloomOverflow = horizontalBloom,
                     allowNativeOverflow = true,
                 )
             } else {
