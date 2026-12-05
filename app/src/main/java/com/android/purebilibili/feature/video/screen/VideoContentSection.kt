@@ -751,6 +751,7 @@ internal fun VideoContentSection(
         !themeConfig.headerBlurEnabled
     val immersiveVideoContentChromeEnabled = progressiveCommentHeaderEnabled ||
         solidProgressiveCommentHeaderEnabled
+    val showFloatingCommentHeader = liquidGlassEnabled || immersiveVideoContentChromeEnabled
     val showVideoDetailCommentCount by remember(context) {
         SettingsManager.getShowVideoDetailCommentCount(context)
     }.collectAsStateWithLifecycle(initialValue = true)
@@ -835,8 +836,7 @@ internal fun VideoContentSection(
     var lastTabTapIndex by remember { mutableIntStateOf(-1) }
     var lastTabTapAtMs by remember { mutableLongStateOf(0L) }
 
-    // 评论 Tab：「简介|评论」分段 nestedScroll 跟手折叠/展开，反向滑动立即打断。
-    // 「最热评论」标题文字仅在液态玻璃开启时随下滑隐藏，关闭液态玻璃时保持常显；排序/搜索行由设置开关控制。
+    // 排序/搜索栏随滚动收起时，记录实际折叠的高度。
     val commentHeaderCollapseState = remember(commentListState) { mutableFloatStateOf(0f) }
     var commentHeaderCollapsePx by commentHeaderCollapseState
 
@@ -908,7 +908,6 @@ internal fun VideoContentSection(
             }
     }
 
-    // 评论 Tab：「简介|评论」分段 nestedScroll 跟手折叠/展开，反向滑动立即打断。
     val density = LocalDensity.current
     val chromeMeasurements = remember { VideoContentChromeMeasurements() }
     val commentHeaderHeightProvider = remember(chromeMeasurements) {
@@ -942,10 +941,10 @@ internal fun VideoContentSection(
     val tabBarScrollHideEnabled by SettingsManager
         .getVideoDetailChromeScrollHideEnabled(context)
         .collectAsStateWithLifecycle(initialValue = false)
-    val commentHeaderCollapseEnabled by remember(pagerState, liquidGlassEnabled, tabBarScrollHideEnabled) {
+    val commentHeaderCollapseEnabled by remember(pagerState, showFloatingCommentHeader, tabBarScrollHideEnabled) {
         derivedStateOf {
             shouldKeepVideoContentTabBarCollapse(
-                settingEnabled = liquidGlassEnabled || tabBarScrollHideEnabled,
+                settingEnabled = showFloatingCommentHeader && tabBarScrollHideEnabled,
                 selectedTabIndex = pagerState.currentPage,
             )
         }
@@ -957,15 +956,19 @@ internal fun VideoContentSection(
         enabled = commentHeaderCollapseEnabled,
         pagerScrolling = { pagerState.isScrollInProgress },
     )
-    // Read the scroll-driven collapse only in measure/draw, not while composing the pages.
     val commentHeaderCollapseProgress = {
-        resolveVideoContentTabBarCollapseProgress(
-            collapsePx = commentHeaderCollapsePx,
-            maxCollapsePx = commentHeaderHeightProvider(),
-            selectedTabIndex = pagerState.currentPage,
-            listAtTop = commentListAtTop,
-            enabled = liquidGlassEnabled,
-        )
+        val selectedTabIndex = pagerState.currentPage
+        when {
+            !liquidGlassEnabled -> 0f
+            tabBarScrollHideEnabled -> resolveVideoContentTabBarCollapseProgress(
+                collapsePx = commentHeaderCollapsePx,
+                maxCollapsePx = commentHeaderHeightProvider(),
+                selectedTabIndex = selectedTabIndex,
+                listAtTop = commentListAtTop,
+            )
+            selectedTabIndex == 1 -> commentListState.commentTitleScrollProgress(commentHeaderHeightProvider())
+            else -> 0f
+        }
     }
     // 标签栏始终按完整测量高度占位，不再消费折叠位移。
     val tabBarVisibleHeightPx = { chromeMeasurements.tabHeightPx.toFloat() }
@@ -1157,8 +1160,8 @@ internal fun VideoContentSection(
                                 compactSortHeader = true,
                                 // Glass title and sort share the sibling overlay. Keep its space as list
                                 // padding so hiding chrome cannot resize the list or move its anchors.
-                                showHeader = !immersiveVideoContentChromeEnabled && !liquidGlassEnabled,
-                                floatingHeaderContentPaddingPx = if (immersiveVideoContentChromeEnabled || liquidGlassEnabled) {
+                                showHeader = !showFloatingCommentHeader,
+                                floatingHeaderContentPaddingPx = if (showFloatingCommentHeader) {
                                     commentHeaderHeightProvider
                                 } else null,
                                 onSearchClick = { showCommentSearchSheet = true },
@@ -1258,7 +1261,7 @@ internal fun VideoContentSection(
 
             // Keep the glass dock outside the backdrop capture subtree to avoid recursive RenderNode
             // sampling, while translating it with the comment page's actual pager position.
-            if (liquidGlassEnabled || immersiveVideoContentChromeEnabled) {
+            if (showFloatingCommentHeader) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -45,6 +45,7 @@ import com.android.purebilibili.feature.dynamic.components.ImagePreviewSourceAnc
 import com.android.purebilibili.feature.dynamic.components.ImagePreviewTextContent
 import com.android.purebilibili.feature.home.components.biliPaiProgressiveTopBlur
 import com.android.purebilibili.feature.video.screen.VideoCommentTab
+import com.android.purebilibili.feature.video.screen.commentTitleScrollProgress
 import com.android.purebilibili.feature.video.screen.isVideoContentCommentListAtTop
 import com.android.purebilibili.feature.video.screen.rememberVideoCommentHeaderScrollConnection
 import com.android.purebilibili.feature.video.screen.resolveVideoContentTabBarCollapseProgress
@@ -124,17 +125,22 @@ internal fun BangumiCommentPanel(
         listState = listState,
         collapsePx = headerCollapsePx,
         maxCollapsePx = commentHeaderHeightProvider,
-        enabled = true,
+        enabled = hideSortDock,
     )
     val titleCollapseProgress = {
-        resolveVideoContentTabBarCollapseProgress(
-            collapsePx = headerCollapsePx.floatValue,
-            maxCollapsePx = commentHeaderHeightPx.floatValue,
-            selectedTabIndex = 1,
-            listAtTop = isVideoContentCommentListAtTop(
-                listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset,
-            ),
-        )
+        val headerHeight = commentHeaderHeightProvider()
+        if (hideSortDock) {
+            resolveVideoContentTabBarCollapseProgress(
+                collapsePx = headerCollapsePx.floatValue,
+                maxCollapsePx = headerHeight,
+                selectedTabIndex = 1,
+                listAtTop = isVideoContentCommentListAtTop(
+                    listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset,
+                ),
+            )
+        } else {
+            listState.commentTitleScrollProgress(headerHeight)
+        }
     }
     val visibleHeaderHeight = {
         val height = commentHeaderHeightPx.floatValue

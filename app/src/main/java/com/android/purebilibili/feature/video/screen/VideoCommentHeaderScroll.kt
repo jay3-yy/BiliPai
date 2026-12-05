@@ -6,6 +6,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 
+/** 顶部栏保留时，标题淡出由列表实际滚动驱动。 */
+internal fun LazyListState.commentTitleScrollProgress(headerHeightPx: Float): Float {
+    if (headerHeightPx <= 0f) return 0f
+    if (firstVisibleItemIndex > 0) return 1f
+    return (firstVisibleItemScrollOffset / headerHeightPx).coerceIn(0f, 1f)
+}
+
 /** 普通视频与番剧共用标题折叠手势；排序 dock 是否保留由宿主设置决定。 */
 @Composable
 internal fun rememberVideoCommentHeaderScrollConnection(

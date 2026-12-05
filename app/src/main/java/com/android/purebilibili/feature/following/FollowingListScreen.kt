@@ -76,10 +76,12 @@ import com.android.purebilibili.core.ui.components.AppCheckbox
 import com.android.purebilibili.core.ui.components.AppCircularProgressIndicator
 import com.android.purebilibili.core.ui.components.AppFilterChip
 import com.android.purebilibili.core.ui.components.AppIconButton
+import com.android.purebilibili.core.ui.components.AppLiquidAwareSearchField
 import com.android.purebilibili.core.ui.components.AppOutlinedButton
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppSnackbarHost
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.components.LocalAppTopBarIconBackdrop
 import com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock
 import com.android.purebilibili.core.ui.skeleton.rememberStaticSkeletonBlockColor
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
@@ -855,11 +857,13 @@ fun FollowingListScreen(
                     .fillMaxWidth()
                     .padding(horizontal = AppSpacingTokens.Large, vertical = AppSpacingTokens.Small)
             ) {
-                com.android.purebilibili.core.ui.components.AppLiquidAwareSearchField(
+                AppLiquidAwareSearchField(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
                     placeholder = "搜索已加载 UP 主",
                     modifier = Modifier.fillMaxWidth(),
+                    backdrop = LocalAppTopBarIconBackdrop.current,
+                    isScrollInProgressProvider = { listState.isScrollInProgress },
                 )
             }
 

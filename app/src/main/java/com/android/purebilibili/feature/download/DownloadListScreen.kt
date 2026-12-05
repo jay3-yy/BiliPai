@@ -88,6 +88,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.AppSurface
+import com.android.purebilibili.core.ui.components.LocalAppTopBarIconBackdrop
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.LocalNavigationControlMotionGroup
@@ -687,6 +688,7 @@ fun DownloadListScreen(
                             onQueryChange = { searchQuery = it },
                             placeholder = "搜索标题、合集、UP 主、BV 号或画质",
                             modifier = Modifier.fillMaxWidth(),
+                            backdrop = LocalAppTopBarIconBackdrop.current,
                             isScrollInProgressProvider = { gridState.isScrollInProgress },
                         )
                         com.android.purebilibili.core.ui.components.AppLazyRow(
