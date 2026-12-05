@@ -7650,7 +7650,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 🚀 自动最高画质 (开启后忽略上方设置，始终选择最高可用画质) ---
     private val KEY_AUTO_HIGHEST_QUALITY = booleanPreferencesKey("auto_highest_quality")
-    private val KEY_BILI_DIRECTED_TRAFFIC = booleanPreferencesKey("bili_directed_traffic")
     
     fun getAutoHighestQuality(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_AUTO_HIGHEST_QUALITY] ?: false }  // 默认关闭
@@ -7667,24 +7666,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getAutoHighestQualitySync(context: Context): Boolean {
         return context.getSharedPreferences("quality_settings", Context.MODE_PRIVATE)
             .getBoolean("auto_highest_quality", false)
-    }
-
-    // --- B站定向流量支持（实验性）---
-    fun getBiliDirectedTrafficEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_BILI_DIRECTED_TRAFFIC] ?: false }
-
-    suspend fun setBiliDirectedTrafficEnabled(context: Context, value: Boolean) {
-        editSettingsAndCommitPrefs(
-            context, "quality_settings",
-            editSettings = { this[KEY_BILI_DIRECTED_TRAFFIC] = value },
-            editPrefs = { putBoolean("bili_directed_traffic", value) },
-        )
-        com.android.purebilibili.core.util.Logger.d("SettingsManager", "📶 B站定向流量支持: $value")
-    }
-
-    fun getBiliDirectedTrafficEnabledSync(context: Context): Boolean {
-        return context.getSharedPreferences("quality_settings", Context.MODE_PRIVATE)
-            .getBoolean("bili_directed_traffic", false)
     }
 
     // --- Video Codec Preference (Default: HEVC/hev1) ---
@@ -8450,7 +8431,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             wifiQuality = preferences[KEY_WIFI_QUALITY] ?: 80,
             mobileQuality = preferences[KEY_MOBILE_QUALITY] ?: 64,
             autoHighestQualityEnabled = preferences[KEY_AUTO_HIGHEST_QUALITY] ?: false,
-            directedTrafficEnabled = preferences[KEY_BILI_DIRECTED_TRAFFIC] ?: false,
             videoCodecPreference = preferences[KEY_VIDEO_CODEC] ?: "hev1",
             videoSecondCodecPreference = preferences[KEY_VIDEO_SECOND_CODEC] ?: "avc1",
             dataSaverMode = DataSaverMode.fromValue(preferences[KEY_DATA_SAVER_MODE] ?: DataSaverMode.MOBILE_ONLY.value),
@@ -11257,7 +11237,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             imported(defaultAudioQualityPreferenceKey, com.android.purebilibili.core.store.player.DEFAULT_AUDIO_QUALITY_FOLLOW_LAST)
                 ?.let { putInt("default_audio_quality", it) }
             imported(KEY_AUTO_HIGHEST_QUALITY, false)?.let { putBoolean("auto_highest_quality", it) }
-            imported(KEY_BILI_DIRECTED_TRAFFIC, false)?.let { putBoolean("bili_directed_traffic", it) }
         }.apply()
         context.getSharedPreferences("mini_player", Context.MODE_PRIVATE).edit().apply {
             imported(KEY_MINI_PLAYER_MODE, MiniPlayerMode.OFF.value)?.let { putInt("mode", it) }

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.plugin
 
+import com.android.purebilibili.data.model.response.biliMediaResourcePath
 import com.android.purebilibili.data.model.response.isAkamaiCdnHost
 import java.net.URI
 
@@ -183,7 +184,7 @@ internal fun buildParallelMirrorUrls(
                 val uri = URI(url)
                 uri.scheme.equals("https", ignoreCase = true) &&
                     !uri.host.isNullOrBlank() &&
-                    !uri.rawPath.isNullOrBlank()
+                    (!uri.rawPath.isNullOrBlank() || !biliMediaResourcePath(url).isNullOrBlank())
             }.getOrDefault(false)
         }
         .distinct()

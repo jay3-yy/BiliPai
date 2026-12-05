@@ -18,7 +18,6 @@ internal data class PlaybackPreferencesSettings(
     val wifiQuality: Int,
     val mobileQuality: Int,
     val autoHighestQualityEnabled: Boolean,
-    val directedTrafficEnabled: Boolean,
     val videoCodecPreference: String,
     val videoSecondCodecPreference: String,
     val defaultAudioQuality: Int,

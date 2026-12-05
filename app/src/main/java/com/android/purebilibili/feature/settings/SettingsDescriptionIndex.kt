@@ -136,7 +136,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String> = mapOf(
     "playback.comment_sex_enabled" to "在评论和 UP 主页的 IP 归属地后显示性别；未公开性别的用户不显示",
     "playback.detailed_comment_time_enabled" to "显示年月日和时分秒；关闭后显示“多久前”",
     "playback.direct_portrait_story_entry" to "点开竖屏视频即全屏播放，可上下滑动切换；先进入视频页，再点“竖屏”进入刷视频",
-    "playback.directed_traffic_enabled" to "移动网络下尝试使用套餐内定向流量（实验性）；若套餐含 B 站定向流量，建议开启",
+    "playback.directed_traffic_enabled" to "支持套餐定向流量，实际用量可在运营商流量记录中查看",
     "playback.double_tap_like" to "双击视频画面快捷点赞",
     "playback.external_playlist_auto_continue_enabled" to "“自动”策略下，当前视频最后一 P 播完后，控制稍后再看、收藏夹等队列是否播放下一视频",
     "playback.favorite_quick_save_default_folder" to "点按直接收藏到默认收藏夹，长按可选择收藏夹；点按打开收藏夹选择",

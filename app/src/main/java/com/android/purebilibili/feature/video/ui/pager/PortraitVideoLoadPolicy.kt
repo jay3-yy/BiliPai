@@ -300,7 +300,7 @@ internal fun resolvePortraitPlaybackStreamUrls(
         )
         val dashAudio = audioSelection.selected?.track
         val videoUrl = dashVideo?.getValidUrl()?.takeIf { it.isNotEmpty() }
-            ?: playData.durl?.firstOrNull()?.url?.takeIf { it.isNotEmpty() }
+            ?: playData.durl?.firstOrNull()?.getValidUrl()?.takeIf { it.isNotEmpty() }
         if (videoUrl.isNullOrEmpty()) return null
         val audioUrl = dashAudio?.getValidUrl()?.takeIf { it.isNotEmpty() }
         return PortraitPlaybackStreamUrls(
@@ -311,7 +311,7 @@ internal fun resolvePortraitPlaybackStreamUrls(
         )
     }
 
-    val progressiveUrl = playData.durl?.firstOrNull()?.url?.takeIf { it.isNotEmpty() }
+    val progressiveUrl = playData.durl?.firstOrNull()?.getValidUrl()?.takeIf { it.isNotEmpty() }
         ?: return null
     return PortraitPlaybackStreamUrls(
         videoUrl = progressiveUrl,

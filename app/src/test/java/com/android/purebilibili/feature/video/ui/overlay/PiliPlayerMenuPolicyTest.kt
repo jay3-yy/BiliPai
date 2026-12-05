@@ -87,9 +87,10 @@ class PiliPlayerMenuPolicyTest {
         assertEquals(akamai, selectPiliCdnUrl(listOf(ordinary, akamai), PiliCdnService.AKAMAI))
         assertEquals(akamai, selectPiliCdnUrl(listOf(akamai), PiliCdnService.ALI))
     }
-    @Test fun backupSelectionKeepsResourcePathWhenNoPortableMirrorExists() {
+    @Test fun backupSelectionUsesTfProxyWhenNoPortableMirrorExists() {
         val source = "https://1.2.3.4:4483/v1/resource/abc?sign=x%2Fy"
-        assertEquals(source, selectPiliCdnUrl(listOf(source), PiliCdnService.BACKUP))
+        val proxy = "https://proxy-tf-all-ws.bilivideo.com?url=https%3A%2F%2F1.2.3.4%3A4483%2Fv1%2Fresource%2Fabc%3Fsign%3Dx%252Fy"
+        assertEquals(proxy, selectPiliCdnUrl(listOf(source), PiliCdnService.BACKUP))
     }
     @Test fun mcdnOnlySourceUsesReferenceProxyRatherThanInventedMirrorPath() {
         val source = "https://1.2.3.4:4483/v1/resource/abc?sign=x"

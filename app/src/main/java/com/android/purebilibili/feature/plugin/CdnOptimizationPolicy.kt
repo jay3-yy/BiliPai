@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.plugin
 
+import com.android.purebilibili.data.model.response.biliMediaResourcePath
 import com.android.purebilibili.data.model.response.isAkamaiCdnHost
 import com.android.purebilibili.core.player.dash.AdaptiveDashPlaybackSource
 import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidate
@@ -279,7 +280,7 @@ internal fun resolveCdnPrefetchSegmentCount(bufferedDurationMs: Long): Int {
  * is intentionally part of the key so video and audio paths can never share cache spans.
  */
 internal fun buildCdnTrackCacheKey(trackId: String, url: String): String {
-    val path = runCatching { URI(url).rawPath.orEmpty() }.getOrDefault("")
+    val path = biliMediaResourcePath(url) ?: url
     val digest = MessageDigest.getInstance("SHA-256")
         .digest((trackId + '\u0000' + path).toByteArray())
         .take(12)

@@ -20,8 +20,11 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import com.android.purebilibili.data.model.response.biliMediaResourcePath
 import com.android.purebilibili.data.model.response.getBestAudio
 import com.android.purebilibili.data.model.response.getBestVideo
+import com.android.purebilibili.data.model.response.isBiliMcdnTfResource
+import com.android.purebilibili.data.model.response.preferredBiliMediaUrl
 import com.android.purebilibili.data.repository.VideoRepository
 import com.android.purebilibili.data.repository.BangumiRepository
 import kotlinx.coroutines.*
@@ -1233,19 +1236,20 @@ object DownloadManager {
      */
     private suspend fun applyCdnPreference(url: String, backups: List<String>): String {
         if (url.isBlank()) return url
-        val ctx = appContext ?: return url
+        val preferred = if (isBiliMcdnTfResource(url)) preferredBiliMediaUrl(url, backups) else url
+        val ctx = appContext ?: return preferred
         return try {
             val stored = SettingsManager.getPlaybackCdnPreference(ctx).first()
             val preference = PlaybackCdnPreference.fromStorageValue(stored)
             if (preference == PlaybackCdnPreference.AKAMAI) {
-                return (sequenceOf(url) + backups.asSequence()).firstOrNull(::isAkamaiCdnUrl) ?: url
+                return (sequenceOf(url) + backups.asSequence()).firstOrNull(::isAkamaiCdnUrl) ?: preferred
             }
-            val host = preference.host ?: return url
-            rewriteBilivideoHost(url, host) ?: url
+            val host = preference.host ?: return preferred
+            rewriteBilivideoHost(preferred, host) ?: preferred
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            url
+            preferred
         }
     }
 
@@ -1456,20 +1460,20 @@ object DownloadManager {
                 return task
             }
             val video = if (isVideoStream != false && !task.isAudioOnly) {
-                val paths = (listOf(task.videoUrl) + task.videoBackupUrls).map { Uri.parse(it).encodedPath }
+                val paths = (listOf(task.videoUrl) + task.videoBackupUrls).mapNotNull(::biliMediaResourcePath)
                 val exactTracks = dash.video.filter { it.id == task.quality && it.getValidUrl().isNotBlank() }
                 exactTracks.firstOrNull {
                     (listOf(it.getValidUrl()) + it.downloadBackupUrls()).any { url ->
-                        Uri.parse(url).encodedPath in paths
+                        biliMediaResourcePath(url)?.let(paths::contains) == true
                     }
                 } ?: dash.copy(video = exactTracks).getBestVideo(task.quality)
             } else null
             val audio = if (isVideoStream != true) {
-                val paths = (listOf(task.audioUrl) + task.audioBackupUrls).map { Uri.parse(it).encodedPath }
+                val paths = (listOf(task.audioUrl) + task.audioBackupUrls).mapNotNull(::biliMediaResourcePath)
                 dash.allDownloadAudioTracks().firstOrNull {
                     it.getValidUrl().isNotBlank() &&
                         (listOf(it.getValidUrl()) + it.downloadBackupUrls()).any { url ->
-                            Uri.parse(url).encodedPath in paths
+                            biliMediaResourcePath(url)?.let(paths::contains) == true
                         }
                 } ?: dash.getBestAudio()
             } else null

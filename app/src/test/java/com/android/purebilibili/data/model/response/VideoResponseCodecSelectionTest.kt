@@ -98,6 +98,19 @@ class VideoResponseCodecSelectionTest {
     }
 
     @Test
+    fun `dash and progressive streams use the same tf fallback and preserve signed query bytes`() {
+        val relay = "https://edge.mcdn.bilivideo.cn:8082/v1/resource/video?sign=a%2Fb%2Bc"
+        val proxy = "https://proxy-tf-all-ws.bilivideo.com?url=https%3A%2F%2Fedge.mcdn.bilivideo.cn%3A8082%2Fv1%2Fresource%2Fvideo%3Fsign%3Da%252Fb%252Bc"
+        val mirror = "https://upos-sz-mirrorali.bilivideo.com/upgcxcode/video.m4s?sign=d"
+
+        assertEquals(proxy, DashVideo(baseUrl = relay).getValidUrl())
+        assertEquals(proxy, DashAudio(baseUrl = relay).getValidUrl())
+        assertEquals(proxy, Durl(url = relay).getValidUrl())
+        assertEquals(proxy, DashVideo(baseUrl = proxy, backupUrl = listOf(relay)).getValidUrl())
+        assertEquals(mirror, DashVideo(baseUrl = relay, backupUrl = listOf(mirror)).getValidUrl())
+    }
+
+    @Test
     fun `getBestVideo keeps codec preference ahead of bitrate when codecs differ`() {
         val dash = Dash(
             video = listOf(

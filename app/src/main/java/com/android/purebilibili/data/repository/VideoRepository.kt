@@ -1453,7 +1453,7 @@ object VideoRepository {
         return copy(
             dash = dash.copy(
                 video = dash.video.map { track ->
-                    val preferred = pickNonPcdnUrl(track.baseUrl, track.backupUrl)
+                    val preferred = track.getValidUrl()
                     track.copy(
                         baseUrl = preferred,
                         backupUrl = retainReplacedCdnUrl(retainOriginalUrls, track.baseUrl, preferred, track.backupUrl),
@@ -1471,7 +1471,7 @@ object VideoRepository {
     }
 
     private fun rewriteDashAudioCdnTrack(track: DashAudio, retainOriginalUrls: Boolean): DashAudio {
-        val preferred = pickNonPcdnUrl(track.baseUrl, track.backupUrl)
+        val preferred = track.getValidUrl()
         return track.copy(
             baseUrl = preferred,
             backupUrl = retainReplacedCdnUrl(retainOriginalUrls, track.baseUrl, preferred, track.backupUrl),
@@ -1484,28 +1484,11 @@ object VideoRepository {
         preferred: String,
         backups: List<String>?,
     ): List<String>? =
-        if (retainOriginalUrls && original.isNotBlank() && original != preferred) {
+        if ((retainOriginalUrls || isBiliMcdnTfResource(original)) && original.isNotBlank() && original != preferred) {
             (backups.orEmpty() + original).distinct()
         } else {
             backups
         }
-
-    /** 从 baseUrl + backupUrl 里挑一个可用的地址，全 PCDN 时换成常规 CDN 域名。 */
-    private fun pickNonPcdnUrl(baseUrl: String, backupUrl: List<String>?): String {
-        val candidates = (listOf(baseUrl) + backupUrl.orEmpty()).filter { it.isNotEmpty() }
-        candidates.firstOrNull { candidate ->
-            !com.android.purebilibili.feature.plugin.isRiskyCdnHost(
-                com.android.purebilibili.feature.plugin.hostFromCdnUrl(candidate)
-            )
-        }?.let { return it }
-        val pcdn = candidates.firstOrNull() ?: return baseUrl
-        return com.android.purebilibili.feature.plugin.rewriteBilivideoHost(
-            pcdn,
-            PREMIUM_UPGRADE_FALLBACK_CDN_HOST,
-        ) ?: pcdn
-    }
-
-    private const val PREMIUM_UPGRADE_FALLBACK_CDN_HOST = "upos-sz-mirrorali.bilivideo.com"
 
     suspend fun getTvCastPlayData(
         aid: Long,
@@ -1637,9 +1620,7 @@ object VideoRepository {
         val resolvedCid = if (cid > 0L) cid else getVideoInfoOnly(bvid).getOrThrow().cid
         if (resolvedCid <= 0L) return null
         val data = fetchAsGuestFallback(bvid, resolvedCid, qualities = listOf(16, 32))
-        return data?.durl?.firstOrNull()?.let { segment ->
-            (listOf(segment.url) + segment.backupUrl.orEmpty()).firstOrNull { it.isNotBlank() }
-        }
+        return data?.durl?.firstOrNull()?.getValidUrl()?.takeIf { it.isNotBlank() }
     }
     
     //  [新增] 以游客身份获取视频（忽略登录凭证）

@@ -1,10 +1,11 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.data.model.response.biliMcdnTfProxyUrl
 import com.android.purebilibili.data.model.response.isAkamaiCdnHost
+import com.android.purebilibili.data.model.response.isBiliMcdnTfResource
 import com.android.purebilibili.feature.plugin.isAkamaiCdnUrl
 import java.net.URI
 import java.net.URLDecoder
-import java.net.URLEncoder
 
 /** PiliPlus CDNService order, labels and host policies, not aliases for current candidates. */
 enum class PiliCdnService(val label: String, val host: String? = null) {
@@ -32,7 +33,6 @@ enum class PiliCdnService(val label: String, val host: String? = null) {
 }
 
 private val mirrorPattern = Regex("^https?://(?:upos-\\w+-(?!302)\\w+|(?:upos|proxy)-tf-[^/]+)\\.bilivideo\\.(?:com|net)/upgcxcode")
-private val mcdnPattern = Regex("^https?://(?:(?:(?:\\d{1,3}\\.){3}\\d{1,3}|[^/]+\\.mcdn\\.bilivideo\\.(?:com|cn|net))(?::\\d{1,5})?/v\\d/resource)")
 
 /** Keeps signed path/query bytes intact while replacing only the authority's host. */
 private fun replaceCdnHost(url: String, host: String, forceHttps: Boolean = false): String {
@@ -86,7 +86,7 @@ internal fun selectPiliCdnUrl(urls: List<String>, service: PiliCdnService): Stri
             if (query["os"] == "mcdn") mcdnUpgcxcode = url
             else return if (service == PiliCdnService.BACKUP) url else replaceCdnHost(url, requireNotNull(service.host))
         }
-        if (mcdnPattern.containsMatchIn(url)) { mcdnTf = url; continue }
+        if (isBiliMcdnTfResource(url)) { mcdnTf = url; continue }
         if (url.contains("/upgcxcode/") &&
             com.android.purebilibili.feature.plugin.isHostPortableCdnUrl(url)
         ) {
@@ -99,6 +99,6 @@ internal fun selectPiliCdnUrl(urls: List<String>, service: PiliCdnService): Stri
         }
     }
     return mcdnUpgcxcode?.let { replaceCdnHost(it, service.host ?: requireNotNull(PiliCdnService.ALI.host)) }
-        ?: mcdnTf?.let { "https://proxy-tf-all-ws.bilivideo.com?url=" + URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+        ?: mcdnTf?.let(::biliMcdnTfProxyUrl)
         ?: candidates.last()
 }

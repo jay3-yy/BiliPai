@@ -1518,7 +1518,6 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                     val mobileQuality = playbackPreferences.mobileQuality
                     val defaultAudioQuality = playbackPreferences.defaultAudioQuality
                     val autoHighestQualityEnabled = playbackPreferences.autoHighestQualityEnabled
-                    val directedTrafficEnabled = playbackPreferences.directedTrafficEnabled
                     val resilientVideoBuffer by remember(context) { SettingsManager.getResilientVideoBuffer(context) }
                         .collectAsStateWithLifecycle(
                             initialValue = remember(context) { SettingsManager.getResilientVideoBufferSync(context) }
@@ -1627,25 +1626,15 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                         }
                         AppPreferenceDivider()
 
-                                SettingsItemAnchor("playback.directed_traffic_enabled") {
-                                    AppSwitchPreference(
-                                        icon = rememberSettingsSemanticIcon(SettingsIconRole.DIRECTED_TRAFFIC),
+                        SettingsItemAnchor("playback.directed_traffic_enabled") {
+                            AppPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.DIRECTED_TRAFFIC),
                                 title = playbackSettingTitle("playback.directed_traffic_enabled"),
-                                subtitle = if (directedTrafficEnabled) {
-                                    "移动网络下尝试使用套餐内定向流量（实验性）"
-                                } else {
-                                    "若套餐含 B 站定向流量，建议开启"
-                                },
-                                checked = directedTrafficEnabled,
-                                onCheckedChange = {
-                                    scope.launch {
-                                        com.android.purebilibili.core.store.SettingsManager
-                                            .setBiliDirectedTrafficEnabled(context, it)
-                                    }
-                                },
-                                iconTint = AppContentColors.secondaryText()
+                                subtitle = "支持套餐定向流量，实际用量可在运营商流量记录中查看",
+                                value = "自动",
+                                showChevron = false,
                             )
-                                }
+                        }
 
                         AppPreferenceDivider()
 

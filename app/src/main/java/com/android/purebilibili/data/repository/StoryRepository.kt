@@ -122,7 +122,7 @@ object StoryRepository {
         if (playData == null) return null
         
         // 优先取 durl (MP4) - 音视频合一，无需单独音频流
-        val durlUrl = playData.durl?.firstOrNull()?.url
+        val durlUrl = playData.durl?.firstOrNull()?.getValidUrl()
         if (!durlUrl.isNullOrEmpty()) {
             Logger.d(TAG, " durl URL (音视频合一): ${durlUrl.take(50)}...")
             return StoryPlayUrls(videoUrl = durlUrl, audioUrl = null)
@@ -131,7 +131,7 @@ object StoryRepository {
         // 降级到 DASH 格式 - 需要分别获取视频和音频流
         val dash = playData.dash
         if (dash != null) {
-            val videoUrl = dash.video.firstOrNull()?.baseUrl
+            val videoUrl = dash.video.firstOrNull()?.getValidUrl()
             val audioUrl = dash.getBestAudio()?.getValidUrl()
             
             if (!videoUrl.isNullOrEmpty()) {

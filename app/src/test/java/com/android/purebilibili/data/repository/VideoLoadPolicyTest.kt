@@ -174,13 +174,6 @@ class VideoLoadPolicyTest {
         assertFalse(shouldTryAppApiForTargetQuality(64))
         assertFalse(shouldTryAppApiForTargetQuality(112))
         assertFalse(shouldTryAppApiForTargetQuality(120))
-        assertFalse(
-            shouldTryAppApiForTargetQuality(
-                targetQn = 64,
-                hasSessionCookie = true,
-                directedTrafficMode = true
-            )
-        )
     }
 
     @Test
@@ -226,44 +219,6 @@ class VideoLoadPolicyTest {
                 returnedQuality = 64,
                 dashVideoIds = listOf(80, 64, 32)
             )
-        )
-    }
-
-    @Test
-    fun `shouldEnableDirectedTrafficMode only when enabled on mobile network`() {
-        assertTrue(
-            shouldEnableDirectedTrafficMode(
-                directedTrafficEnabled = true,
-                isOnMobileData = true
-            )
-        )
-        assertFalse(
-            shouldEnableDirectedTrafficMode(
-                directedTrafficEnabled = true,
-                isOnMobileData = false
-            )
-        )
-        assertFalse(
-            shouldEnableDirectedTrafficMode(
-                directedTrafficEnabled = false,
-                isOnMobileData = true
-            )
-        )
-    }
-
-    @Test
-    fun `directed traffic never changes the web request platform`() {
-        val overrides = buildDirectedTrafficWbiOverrides(
-            directedTrafficEnabled = true,
-            isOnMobileData = true
-        )
-        assertTrue(overrides.isEmpty())
-
-        assertTrue(
-            buildDirectedTrafficWbiOverrides(
-                directedTrafficEnabled = false,
-                isOnMobileData = true
-            ).isEmpty()
         )
     }
 

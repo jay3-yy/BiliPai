@@ -97,6 +97,18 @@ class CdnOptimizationPolicyTest {
     }
 
     @Test
+    fun `tf proxy cache keys use the original media paths`() {
+        val first = "https://1.2.3.4/v1/resource/first?sign=one"
+        val second = "https://1.2.3.4/v1/resource/second?sign=two"
+        val firstProxy = "https://proxy-tf-all-ws.bilivideo.com?url=https%3A%2F%2F1.2.3.4%2Fv1%2Fresource%2Ffirst%3Fsign%3Done"
+        val secondProxy = "https://proxy-tf-all-ws.bilivideo.com?url=https%3A%2F%2F1.2.3.4%2Fv1%2Fresource%2Fsecond%3Fsign%3Dtwo"
+
+        assertEquals(buildCdnTrackCacheKey("video", first), buildCdnTrackCacheKey("video", firstProxy))
+        assertEquals(buildCdnTrackCacheKey("video", second), buildCdnTrackCacheKey("video", secondProxy))
+        assertNotEquals(buildCdnTrackCacheKey("video", firstProxy), buildCdnTrackCacheKey("video", secondProxy))
+    }
+
+    @Test
     fun `parses finite media segments from sidx`() {
         val bytes = ByteBuffer.allocate(44).order(ByteOrder.BIG_ENDIAN).apply {
             putInt(44)

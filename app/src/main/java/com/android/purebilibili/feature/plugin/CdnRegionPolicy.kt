@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.plugin
 
+import com.android.purebilibili.data.model.response.biliMcdnTfProxyUrl
 import com.android.purebilibili.data.model.response.isAkamaiCdnHost
+import com.android.purebilibili.data.model.response.isBiliMcdnTfResource
 import kotlinx.serialization.Serializable
 import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidate
 import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidateSource
@@ -128,34 +130,28 @@ internal fun applyPlaybackCdnPreference(
     }
 }
 
-/** 为可移植的高风险候选补常规 CDN 副本；原地址保留在后方回退。 */
+/** 优先保留常规线路，为需要兜底的轨道补充可用地址。 */
 internal fun normalizePlaybackCdnCandidates(
     candidates: List<PlaybackCdnCandidate>
 ): List<PlaybackCdnCandidate> {
+    val needsVideoProxy = candidates.none { !isRiskyCdnUrl(it.videoUrl) || isHostPortableCdnUrl(it.videoUrl) }
+    val needsAudioProxy = candidates.none {
+        it.audioUrl?.let { url -> !isRiskyCdnUrl(url) || isHostPortableCdnUrl(url) } == true
+    }
     val normalized = candidates.mapNotNull { candidate ->
-        val videoRisky = isRiskyCdnUrl(candidate.videoUrl)
-        val audioRisky = candidate.audioUrl?.let(::isRiskyCdnUrl) == true
-        val videoPortable = isHostPortableCdnUrl(candidate.videoUrl)
-        val audioPortable = candidate.audioUrl?.let(::isHostPortableCdnUrl) ?: true
-        if ((!videoRisky || !videoPortable) && (!audioRisky || !audioPortable)) return@mapNotNull null
-        val copy = candidate.copy(
-            videoUrl = if (videoRisky && videoPortable) {
-                rewriteBilivideoHost(candidate.videoUrl, FALLBACK_CDN_HOST) ?: candidate.videoUrl
-            } else {
-                candidate.videoUrl
-            },
-            audioUrl = candidate.audioUrl?.let { audioUrl ->
-                if (audioRisky && audioPortable) {
-                    rewriteBilivideoHost(audioUrl, FALLBACK_CDN_HOST) ?: audioUrl
-                } else {
-                    audioUrl
-                }
-            },
-        )
-        copy.takeIf { it.videoUrl != candidate.videoUrl || it.audioUrl != candidate.audioUrl }
+        val video = fallbackPlaybackCdnUrl(candidate.videoUrl, needsVideoProxy)
+        val audio = candidate.audioUrl?.let { fallbackPlaybackCdnUrl(it, needsAudioProxy) }
+        if (video == candidate.videoUrl && audio == candidate.audioUrl) null
+        else candidate.copy(videoUrl = video, audioUrl = audio)
     }
     // 高风险的原始候选保留在后面；即使插件给出了顺序，也不能让 mcdn 排在前面。
     return (normalized + candidates).distinctBy { it.videoUrl to it.audioUrl }
+}
+
+private fun fallbackPlaybackCdnUrl(url: String, needsProxy: Boolean): String = when {
+    needsProxy -> biliMcdnTfProxyUrl(url) ?: url
+    isRiskyCdnUrl(url) && isHostPortableCdnUrl(url) -> rewriteBilivideoHost(url, FALLBACK_CDN_HOST) ?: url
+    else -> url
 }
 
 /** 整批候选都是 PCDN 时改写的目标线路。 */
@@ -767,6 +763,7 @@ private fun normalizeRegionName(value: String): String {
 }
 
 internal fun rewriteBilivideoHost(url: String, newHost: String): String? {
+    if (isBiliMcdnTfResource(url)) return null
     val uri = runCatching { URI(url) }.getOrNull() ?: return null
     val originalHost = uri.host ?: return null
     if (newHost.isBlank() || isAkamaiCdnHost(originalHost) || isAkamaiCdnHost(newHost.substringBefore(':'))) return null

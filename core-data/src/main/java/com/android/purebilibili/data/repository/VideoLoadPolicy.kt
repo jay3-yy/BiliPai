@@ -161,27 +161,11 @@ fun shouldCallAccessTokenApi(
 
 fun shouldTryAppApiForTargetQuality(
     targetQn: Int,
-    hasSessionCookie: Boolean = true,
-    directedTrafficMode: Boolean = false
+    hasSessionCookie: Boolean = true
 ): Boolean {
     // BiliPai parity: playback stays on the Web/WBI playurl path instead of
     // prioritizing the APP access_token endpoint for 1080P and premium tiers.
     return false
-}
-
-fun shouldEnableDirectedTrafficMode(
-    directedTrafficEnabled: Boolean,
-    isOnMobileData: Boolean
-): Boolean {
-    return directedTrafficEnabled && isOnMobileData
-}
-
-fun buildDirectedTrafficWbiOverrides(
-    directedTrafficEnabled: Boolean,
-    isOnMobileData: Boolean
-): Map<String, String> {
-    // 定向流量设置只影响媒体地址处理，不能改变 Web 签名请求的平台身份。
-    return emptyMap()
 }
 
 fun buildPlayUrlWbiBaseParams(

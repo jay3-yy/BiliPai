@@ -82,6 +82,8 @@ data class Durl(
     val backupUrl: List<String>? = null
 ) {
     val backup_url: List<String>? get() = backupUrl
+
+    fun getValidUrl(): String = preferredBiliMediaUrl(url, backupUrl)
 }
 
 @Serializable
@@ -119,7 +121,7 @@ data class DashVideo(
     val segmentBase: SegmentBase? = null,
     val codecid: Int? = null
 ) {
-    fun getValidUrl(): String = preferredDashUrl(baseUrl, backupUrl)
+    fun getValidUrl(): String = preferredBiliMediaUrl(baseUrl, backupUrl)
     
     val decodeFormat: VideoDecodeFormat?
         get() = VideoDecodeFormat.fromCodecs(codecs)
@@ -149,7 +151,7 @@ data class DashAudio(
     val segmentBase: SegmentBase? = null,
     val codecid: Int? = null
 ) {
-    fun getValidUrl(): String = preferredDashUrl(baseUrl, backupUrl)
+    fun getValidUrl(): String = preferredBiliMediaUrl(baseUrl, backupUrl)
 }
 
 @Serializable
@@ -353,14 +355,12 @@ private fun DashAudio.isHiResAudioTrack(): Boolean {
  *  - 其它带 pcdn / gotcha 字样的主机
  */
 internal fun isPcdnUrl(url: String): Boolean {
-    val lower = url.lowercase()
-    if (lower.contains("mcdn") || lower.contains("pcdn") || lower.contains("gotcha")) return true
-    if (lower.contains("os=mcdn")) return true
-    if (lower.contains("szbdyd.com")) return true
-    // 已知的第三方 PCDN 域名（B 站会动态下发，逐个补齐）
-    pcdnHostSuffixes.forEach { if (lower.contains(it)) return true }
     val uri = runCatching { URI(url) }.getOrNull()
-    val host = uri?.host ?: url.substringAfter("://", "").substringBefore("/").substringBefore(":")
+    val host = (uri?.host ?: url.substringAfter("://", "").substringBefore("/").substringBefore(":")).lowercase()
+    if (host.contains("mcdn") || host.contains("pcdn") || host.contains("gotcha")) return true
+    if (uri?.rawQuery.orEmpty().split('&').any { it == "os=mcdn" }) return true
+    // 已知的第三方 PCDN 域名（B 站会动态下发，逐个补齐）
+    if (pcdnHostSuffixes.any { host == it || host.endsWith(".$it") }) return true
     if (host.matches(Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}$"))) return true
     // 常规镜像也可能下发 :8082/:4483 的 bcache 地址；这些端口在部分网络不可达。
     return uri?.port?.let { it != -1 && it != 80 && it != 443 } == true
@@ -389,13 +389,21 @@ fun isAkamaiCdnHost(host: String): Boolean {
  * 选线：优先常规 CDN，全部候选都是 PCDN 时替换 host 兜底。
  *
  * 顺序保持稳定：按 baseUrl → backupUrl 的原始顺序挑第一个非 PCDN 的地址。
- * 普通媒体路径可以在仅有 PCDN 地址时换到常规 CDN。Akamai 使用原始地址。
+ * 普通媒体路径可换到常规 CDN；仅剩可代理的 MCDN 资源时走 TF。Akamai 使用原始地址。
  */
-internal fun preferredDashUrl(baseUrl: String, backupUrl: List<String>?): String {
-    val candidates = (listOf(baseUrl) + backupUrl.orEmpty()).filter { it.isNotEmpty() }
+fun preferredBiliMediaUrl(baseUrl: String, backupUrl: List<String>?): String {
+    val candidates = (listOf(baseUrl) + backupUrl.orEmpty()).filter { it.isNotBlank() }
     candidates.firstOrNull { !isPcdnUrl(it) }?.let { return it }
 
-    val pcdnUrl = candidates.firstOrNull() ?: return ""
+    val tfProxyUrl = candidates.asReversed().firstNotNullOfOrNull(::biliMcdnTfProxyUrl)
+    val pcdnUrl = if (tfProxyUrl != null) {
+        candidates.lastOrNull { url ->
+            val uri = runCatching { URI(url) }.getOrNull()
+            uri?.rawPath.orEmpty().startsWith("/upgcxcode/") && !isAkamaiCdnHost(uri?.host.orEmpty())
+        } ?: return tfProxyUrl
+    } else {
+        candidates.firstOrNull() ?: return ""
+    }
     if (isAkamaiCdnHost(runCatching { URI(pcdnUrl).host.orEmpty() }.getOrDefault(""))) return pcdnUrl
     val path = pcdnUrl.substringAfter("://", "").substringAfter("/", "")
     if (path.isEmpty()) return pcdnUrl
