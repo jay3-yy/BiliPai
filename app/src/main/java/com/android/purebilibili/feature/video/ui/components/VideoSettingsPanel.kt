@@ -388,7 +388,8 @@ internal fun VideoSettingsPanel(
 ) {
     PlayerNativeMenuTheme(uiStyle) {
     var page by remember(customizeFullscreenMoreMenu) { mutableStateOf("main") }
-    val editorExitGuard = remember(page) { PlayerMenuEditorExitGuard() }
+    // 编辑页与普通页切换时不能重建退出守卫，否则未保存修改会被静默丢弃。
+    val editorExitGuard = remember { PlayerMenuEditorExitGuard() }
     var showPlayerVolumeDialog by remember(initialOpenAudioDialog) { mutableStateOf(initialOpenAudioDialog) }
     val controlCenterMotion: VideoControlCenterMotion? = null
     val useMiuixNonGlassPresentation = isMiuixNonGlassEnabled()
@@ -712,7 +713,8 @@ internal fun VideoSettingsPanel(
             return@PlayerNativeSettingsHost
         }
         val visibleEntries = if (customizeFullscreenMoreMenu) {
-            menuConfiguration.visibleEntries(fullscreenMoreMenuEntries, mainRows.keys, bottomControlOverflowEntries)
+            (menuConfiguration?.visibleEntries(fullscreenMoreMenuEntries, mainRows.keys, bottomControlOverflowEntries)
+                ?: emptyList())
                 .filterNot { it == topShortcutOnBar }
         } else emptyList()
         val playbackSettingsEntries = visibleEntries.filter { it in fullscreenPlaybackSettingsEntries }

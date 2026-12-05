@@ -32,7 +32,6 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.LocalAppGlassMenuSource
 import com.android.purebilibili.core.ui.components.LocalAppGlassPanelDismissAction
-import java.io.IOException
 import kotlinx.coroutines.launch
 
 internal const val PLAYER_MENU_EDITOR_TITLE = "自定义菜单"
@@ -69,27 +68,27 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuConfiguration.orderedEntries(
     return (order.mapNotNull(byId::get) + defaultEntries).distinct()
 }
 
-internal fun <Entry : PlayerMenuEntry> PlayerMenuConfiguration?.visibleEntries(
+internal fun <Entry : PlayerMenuEntry> PlayerMenuConfiguration.visibleEntries(
     defaultEntries: List<Entry>,
     available: Set<Entry>,
     overflowEntries: Set<Entry> = emptySet(),
-): List<Entry> = if (this == null) {
-    defaultEntries.filter { it in available }
-} else {
-    orderedEntries(defaultEntries).filter { entry ->
-        entry in available && (entry in overflowEntries || when (bottomControlPlacements[entry.id]) {
-            PlayerBottomControlPlacement.BOTTOM_BAR -> false
-            PlayerBottomControlPlacement.MORE_MENU -> true
-            null -> entry.id !in hidden
-        })
-    }
+): List<Entry> = orderedEntries(defaultEntries).filter { entry ->
+    entry in available && (entry in overflowEntries || when (bottomControlPlacements[entry.id]) {
+        PlayerBottomControlPlacement.BOTTOM_BAR -> false
+        PlayerBottomControlPlacement.MORE_MENU -> true
+        null -> entry.id !in hidden
+    })
 }
 
+/** 加载态直接使用该菜单的默认配置，不再让 null 被误判为「配置未就绪 / 不可编辑」。 */
 @Composable
-internal fun rememberPlayerMenuConfiguration(store: PlayerMenuStore): PlayerMenuConfiguration? {
+internal fun rememberPlayerMenuConfiguration(store: PlayerMenuStore): PlayerMenuConfiguration {
     val context = LocalContext.current
+    val initialConfiguration = remember(store) {
+        PlayerMenuConfiguration(hidden = store.defaultHidden)
+    }
     return remember(context, store) { store.configuration(context) }
-        .collectAsStateWithLifecycle(initialValue = null).value
+        .collectAsStateWithLifecycle(initialValue = initialConfiguration).value
 }
 
 internal class PlayerMenuEditorExitGuard {
@@ -132,6 +131,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
     topShortcutEntries: List<Entry> = emptyList(),
     bottomControlOptions: Map<Entry, PlayerBottomControlOption> = emptyMap(),
     playbackSettingsEntries: Set<Entry> = emptySet(),
+    defaultHiddenIds: Set<String> = emptySet(),
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -141,15 +141,30 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
         mutableStateOf(topShortcutEntries.firstOrNull { it.id == configuration.topShortcutId })
     }
     var bottomPlacements by remember { mutableStateOf(configuration.bottomControlPlacements) }
+    var originalOrder by remember { mutableStateOf(order) }
+    var originalHidden by remember { mutableStateOf(hidden) }
+    var originalTopShortcut by remember { mutableStateOf(topShortcut) }
+    var originalPlacements by remember { mutableStateOf(bottomPlacements) }
     val saving = exitGuard.saving
     var saveFailed by remember { mutableStateOf(false) }
     var draggedEntry by remember { mutableStateOf<Entry?>(null) }
     val dragCenter = remember { mutableFloatStateOf(0f) }
     val canEdit = !saving && draggedEntry == null
-    val originalOrder = remember { order }
-    val originalHidden = remember { hidden }
-    val originalTopShortcut = remember { topShortcut }
-    val originalPlacements = remember { bottomPlacements }
+    // 偏好是异步读取的：配置真正到达时若用户尚未改动草稿，同步一次，避免用默认值覆盖已保存配置。
+    LaunchedEffect(configuration) {
+        if (!exitGuard.dirty && !exitGuard.saving) {
+            val loadedOrder = configuration.orderedEntries(defaultEntries)
+            val loadedShortcut = topShortcutEntries.firstOrNull { it.id == configuration.topShortcutId }
+            order = loadedOrder
+            hidden = configuration.hidden
+            topShortcut = loadedShortcut
+            bottomPlacements = configuration.bottomControlPlacements
+            originalOrder = loadedOrder
+            originalHidden = configuration.hidden
+            originalTopShortcut = loadedShortcut
+            originalPlacements = configuration.bottomControlPlacements
+        }
+    }
     SideEffect {
         exitGuard.dirty = order != originalOrder || hidden != originalHidden ||
             topShortcut != originalTopShortcut || bottomPlacements != originalPlacements
@@ -181,7 +196,8 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
             item {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     AppText(PLAYER_MENU_EDITOR_TITLE)
-                    AppText("关闭开关可隐藏条目，长按右侧手柄可排序。部分条目仅在支持时显示。")
+                    AppText("关闭开关可隐藏条目，长按右侧手柄可排序。修改仅保存在草稿中，点击底部「保存」后生效。")
+                    AppText("预览播放设置等被固定位置的条目不适用显示开关，请用上方的位置选项调整。")
                     if (playbackSettingsEntries.isNotEmpty()) {
                         AppText("「${PLAYER_PLAYBACK_SETTINGS_TITLE}」入口随组内第一个可见条目排序。")
                     }
@@ -257,18 +273,24 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                             AppText("当前不可用", color = AppContentColors.secondaryText())
                         }
                     }
-                    AppSwitch(
-                        checked = when (placement) {
-                            PlayerBottomControlPlacement.BOTTOM_BAR -> false
-                            PlayerBottomControlPlacement.MORE_MENU -> true
-                            null -> entry.id !in hidden
-                        },
-                        onCheckedChange = { checked ->
-                            hidden = if (checked) hidden - entry.id else hidden + entry.id
-                        },
-                        enabled = canEdit && entry != topShortcut && placement == null,
-                        modifier = Modifier.semantics { contentDescription = "在更多中显示$title" },
-                    )
+                    if (placement != null || entry == topShortcut) {
+                        // 固定位置的条目永远无法用「显示 / 隐藏」开关改变，
+                        // 渲染成永远不可点的开关会让用户误以为开关失灵。
+                        AppText(
+                            text = if (entry == topShortcut) "置顶操作始终显示" else "由位置选项控制",
+                            color = AppContentColors.secondaryText(),
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    } else {
+                        AppSwitch(
+                            checked = entry.id !in hidden,
+                            onCheckedChange = { checked ->
+                                hidden = if (checked) hidden - entry.id else hidden + entry.id
+                            },
+                            enabled = canEdit,
+                            modifier = Modifier.semantics { contentDescription = "在更多中显示$title" },
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -329,7 +351,16 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                 }
             }
         }
-        if (saveFailed) AppText("菜单配置保存失败，请重试。", Modifier.padding(horizontal = 16.dp))
+        if (saveFailed) {
+            AppAlertDialog(
+                onDismissRequest = { saveFailed = false },
+                title = { AppText("保存失败") },
+                text = { AppText("菜单配置未能保存，当前草稿仍在。请重试；持续失败时检查应用存储权限。") },
+                confirmButton = {
+                    AppTextButton(onClick = { saveFailed = false }) { AppText("知道了") }
+                },
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -337,7 +368,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
             AppTextButton(
                 onClick = {
                     order = defaultEntries
-                    hidden = emptySet()
+                    hidden = defaultHiddenIds
                     topShortcut = null
                     bottomPlacements = emptyMap()
                 },
@@ -356,9 +387,14 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditor(
                     scope.launch {
                         try {
                             onSave(draft)
+                            // 保存成功后同步基线，避免玻璃弹层延迟返回时又被判定为「有未保存修改」。
+                            originalOrder = order
+                            originalHidden = hidden
+                            originalTopShortcut = topShortcut
+                            originalPlacements = bottomPlacements
                             exitGuard.dirty = false
                             onSaved()
-                        } catch (_: IOException) {
+                        } catch (_: Exception) {
                             saveFailed = true
                         } finally {
                             exitGuard.saving = false
@@ -402,6 +438,7 @@ internal fun <Entry : PlayerMenuEntry> PlayerMenuEditorPanel(
                 onSave = { store.save(context, it) },
                 onSaved = returnToMenu,
                 exitGuard = exitGuard,
+                defaultHiddenIds = store.defaultHidden,
                 modifier = Modifier.fillMaxWidth().then(
                     if (LocalPlayerGlassSettingsSurface.current) Modifier else Modifier.navigationBarsPadding()
                 ),

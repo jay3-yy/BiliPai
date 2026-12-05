@@ -2542,7 +2542,7 @@ private fun VideoPlayerOverlayContent(
                 if (sponsorSegmentInfo.isNotEmpty()) add(PortraitMoreMenuEntry.SPONSOR_SEGMENTS) { showSponsorSegments = true }
                 add(PortraitMoreMenuEntry.HOME, action = actions.onHomeClick)
             }
-            if (showPortraitMoreEditor && menuConfiguration != null) {
+            if (showPortraitMoreEditor) {
                 com.android.purebilibili.feature.video.ui.components.PlayerNativeMenuTheme(settingsUiStyle) {
                     PlayerMenuEditorPanel(
                         store = PlayerMenuStore.PORTRAIT,
@@ -2561,6 +2561,7 @@ private fun VideoPlayerOverlayContent(
                 val optionCount = entries.size + 1
                 com.android.purebilibili.feature.video.ui.components.PlayerSelectionPopup(
                     title = "更多",
+                    showTitle = false,
                     source = activeMoreSource,
                     placement = PlayerListPopupPlacement.ANCHOR_END,
                     anchorBounds = activeMoreSource.anchorBounds?.let { bounds ->
@@ -2573,7 +2574,6 @@ private fun VideoPlayerOverlayContent(
                 ) {
                     com.android.purebilibili.feature.video.ui.components.PlayerSelectionItem(
                         text = PLAYER_MENU_EDITOR_TITLE,
-                        enabled = menuConfiguration != null,
                         index = 0,
                         optionCount = optionCount,
                         onClick = {
