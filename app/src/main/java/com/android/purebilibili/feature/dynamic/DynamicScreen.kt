@@ -1,6 +1,8 @@
 // 文件路径: feature/dynamic/DynamicScreen.kt
 package com.android.purebilibili.feature.dynamic
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.feature.dynamic.components.DynamicUserMenuAnchor
 
 import com.android.purebilibili.navigation.isTabSelectionInProgress
@@ -244,7 +246,7 @@ fun DynamicScreen(
     val saveDynamicFallback: (com.android.purebilibili.data.model.response.DynamicItem) -> Unit = { item ->
         dynamicMenuScope.launch {
             val saved = saveDynamicImageToGallery(context, item)
-            showFeedback(if (saved) "已保存动态图片" else "保存动态失败")
+            showFeedback(context.getString(if (saved) R.string.sm_dyn_image_saved else R.string.sm_dyn_image_save_failed))
         }
     }
     val checkDynamicFallback: (String, String?) -> Unit = { id, text ->
@@ -772,13 +774,12 @@ fun DynamicScreen(
         resolveDynamicPagePresentation(state, displayedLogicalTab, selectedUserId)
     }
     val filteredItems = activePresentation.items
-    val oldContentDividerLabel = remember(displayedLogicalTab, visibleTabs) {
-        if (displayedLogicalTab == 0) {
-            "以下是之前的动态"
-        } else {
-            val tabTitle = visibleTabs.firstOrNull { it.logicalIndex == displayedLogicalTab }?.title ?: "内容"
-            "以下是之前的${tabTitle}"
-        }
+    val prevAllLabel = stringResource(R.string.sm_dyn_prev_all)
+    val tabFallbackLabel = stringResource(R.string.sm_dyn_tab_fallback)
+    val selectedTabTitle = visibleTabs.firstOrNull { it.logicalIndex == displayedLogicalTab }?.title ?: tabFallbackLabel
+    val prevTabLabel = stringResource(R.string.sm_dyn_prev_tab, selectedTabTitle)
+    val oldContentDividerLabel = remember(displayedLogicalTab, prevAllLabel, prevTabLabel) {
+        if (displayedLogicalTab == 0) prevAllLabel else prevTabLabel
     }
     val oldContentDividerIndex = remember(
         filteredItems,
@@ -1179,9 +1180,9 @@ fun DynamicScreen(
                                     }
                                 }
                                 val pageDividerLabel = if (tab.logicalIndex == 0) {
-                                    "以下是之前的动态"
+                                    stringResource(R.string.sm_dyn_prev_all)
                                 } else {
-                                    "以下是之前的${tab.title}"
+                                    stringResource(R.string.sm_dyn_prev_tab, tab.title)
                                 }
                                 val pageListTopExtra = resolveDynamicListTopPaddingExtraDp(
                                     isHorizontalMode = false,
@@ -1417,9 +1418,9 @@ fun DynamicScreen(
                                 }
                             }
                             val pageDividerLabel = if (tab.logicalIndex == 0) {
-                                "以下是之前的动态"
+                                stringResource(R.string.sm_dyn_prev_all)
                             } else {
-                                "以下是之前的${tab.title}"
+                                stringResource(R.string.sm_dyn_prev_tab, tab.title)
                             }
                             val pageListTopExtra = resolveDynamicListTopPaddingExtraDp(
                                 isHorizontalMode = true,
@@ -1658,7 +1659,7 @@ fun DynamicScreen(
         expanded = showAuthorSearch,
         onDismissRequest = dismissAuthorSearch,
         source = authorSearchSource,
-        title = "搜索 UP 主",
+        title = stringResource(R.string.sm_dyn_search_up),
         placement = if (authorSearchSource.isAvailable)
             com.android.purebilibili.core.ui.components.AppGlassMenuPlacement.ANCHOR_END
         else com.android.purebilibili.core.ui.components.AppGlassMenuPlacement.CENTER,
@@ -1683,7 +1684,7 @@ fun DynamicScreen(
             )
             AppTextButton(onClick = {
                 if (dismissAfterAnimation != null) dismissAfterAnimation {} else showAuthorSearch = false
-            }) { AppText("关闭") }
+            }) { AppText(stringResource(R.string.common_close)) }
         }
     }
     LaunchedEffect(showAuthorSearch, pendingAuthorQuery, authorSearchGlassHandled) {
@@ -1764,7 +1765,7 @@ fun DynamicScreen(
                         if (success) {
                             dynamicMenuScope.launch {
                                 val clearResult = com.android.purebilibili.feature.dynamic.components.DynamicDraftStore.clear(context, selfUid)
-                                if (clearResult.isFailure) showFeedback("发布成功，但草稿清除失败")
+                                if (clearResult.isFailure) showFeedback(context.getString(R.string.sm_dyn_publish_clear_failed))
                                 submitting = false
                                 showPublishDialog = false
                                 editingDraft = com.android.purebilibili.data.model.response.DynamicPublishDraft(text = "")
@@ -1796,12 +1797,12 @@ fun DynamicScreen(
         var otherDesc by remember { mutableStateOf("") }
         AppAlertDialog(
             onDismissRequest = { pendingReport = null },
-            title = { AppText("举报动态") },
+            title = { AppText(stringResource(R.string.sm_dyn_report_title)) },
             text = {
                 Column {
                     resolveDynamicReportReasons().forEach { reason ->
                         AppListItem(
-                            headlineContent = { AppText(reason.label) },
+                            headlineContent = { AppText(localizedDynamicReportReasonLabel(reason.type, reason.label)) },
                             trailingContent = {
                                 AppRadioButton(
                                     selected = reason.type == selectedReason.type,
@@ -1815,7 +1816,7 @@ fun DynamicScreen(
                         AppTextField(
                             value = otherDesc,
                             onValueChange = { otherDesc = it },
-                            placeholder = "补充详细说明",
+                            placeholder = stringResource(R.string.sm_dyn_report_other_hint),
                             singleLine = false,
                             minLines = 2
                         )
@@ -1835,12 +1836,12 @@ fun DynamicScreen(
                         }
                     }
                 ) {
-                    AppText("提交")
+                    AppText(stringResource(R.string.common_submit))
                 }
             },
             dismissButton = {
                 AppDialogAction(onClick = { pendingReport = null }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -2043,10 +2044,11 @@ internal fun DynamicList(
                 key = { index -> "dynamic_skeleton_$index" },
                 contentType = { "dynamic_skeleton" }
             ) { index ->
+                val dynLoadingUserDesc = stringResource(R.string.sm_dyn_loading_user_desc)
                 com.android.purebilibili.feature.dynamic.components.DynamicFeedSkeletonCard(
                     modifier = when {
                         !isSelectedUserTabActive -> Modifier.animateItem()
-                        index == 0 -> Modifier.semantics { contentDescription = "正在加载该 UP 的动态" }
+                        index == 0 -> Modifier.semantics { contentDescription = dynLoadingUserDesc }
                         else -> Modifier
                     },
                     blockColor = skeletonBlockColor,
@@ -2062,11 +2064,11 @@ internal fun DynamicList(
                 span = StaggeredGridItemSpan.FullLine
             ) {
                 DynamicEmptyState(
-                    title = if (isSelectedUserTabActive) "该 UP 暂无动态" else "暂无动态",
+                    title = stringResource(if (isSelectedUserTabActive) R.string.sm_dyn_user_empty_title else R.string.sm_dyn_empty_title),
                     subtitle = if (isSelectedUserTabActive) {
-                        "仅显示当前分类的内容"
+                        stringResource(R.string.sm_dyn_empty_cat_hint)
                     } else {
-                        "登录后即可查看关注 UP 主的最新动态"
+                        stringResource(R.string.sm_dyn_empty_login_hint)
                     },
                     modifier = Modifier.height(AppSpacingTokens.TripleExtraLarge * 6 + AppSpacingTokens.Medium)
                 )
@@ -2147,9 +2149,9 @@ internal fun DynamicList(
                     AppText(activeError, color = AppContentColors.error())
                     Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
                     if (activeError.contains("未登录")) {
-                        AppPrimaryButton(text = "去登录", onClick = onLoginClick)
+                        AppPrimaryButton(text = stringResource(R.string.sm_dyn_go_login), onClick = onLoginClick)
                     } else {
-                        AppPrimaryButton(text = "重试", onClick = onRetry)
+                        AppPrimaryButton(text = stringResource(R.string.common_retry), onClick = onRetry)
                     }
                 }
             }
@@ -2163,7 +2165,7 @@ internal fun DynamicList(
                 span = StaggeredGridItemSpan.FullLine
             ) {
                 AppText(
-                    "没有更多了",
+                    stringResource(R.string.sm_dyn_no_more),
                     modifier = Modifier.fillMaxWidth().padding(AppSpacingTokens.Large),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = AppContentColors.secondaryText().copy(0.5f),
@@ -2183,9 +2185,9 @@ private fun DynamicSelectedUserFeedHeader(
     onOpenUser: () -> Unit,
 ) {
     val contentName = when (logicalTab) {
-        1 -> "投稿"
-        3 -> "专栏"
-        else -> "动态"
+        1 -> stringResource(R.string.sm_dyn_type_uploads)
+        3 -> stringResource(R.string.sm_dyn_type_articles)
+        else -> stringResource(R.string.sm_dyn_type_dynamics)
     }
     Column(
         modifier = Modifier
@@ -2199,16 +2201,16 @@ private fun DynamicSelectedUserFeedHeader(
         ) {
             AppText(
                 text = when {
-                    userName == "我" -> "我的$contentName"
-                    userName.isNotBlank() -> "${userName}的$contentName"
-                    else -> "UP的$contentName"
+                    userName == "我" -> stringResource(R.string.sm_dyn_header_mine, contentName)
+                    userName.isNotBlank() -> stringResource(R.string.sm_dyn_header_user, userName, contentName)
+                    else -> stringResource(R.string.sm_dyn_header_up, contentName)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             com.android.purebilibili.core.ui.components.AppTextButton(onClick = onOpenUser) {
-                AppText("查看主页")
+                AppText(stringResource(R.string.sm_dyn_view_space))
             }
         }
     }
@@ -2260,7 +2262,7 @@ private fun DynamicEmptyState(
 @Composable
 private fun OldContentDivider(label: String) {
     FeedRefreshDivider(
-        title = "上次刷新到这里",
+        title = stringResource(R.string.sm_dyn_last_refresh_here),
         summary = label,
         modifier = Modifier
             .fillMaxWidth()
@@ -2310,7 +2312,7 @@ private fun HorizontalUserList(
                 var showMenu by remember { mutableStateOf(false) }
                 val glassMenuAvailable = com.android.purebilibili.core.ui.components.appGlassMenuAvailable()
                 val displayName = if (user.isHidden) {
-                    "${user.name}(隐)"
+                    stringResource(R.string.sm_dyn_user_hidden_tag, user.name)
                 } else {
                     user.name
                 }
@@ -2424,14 +2426,14 @@ private fun HorizontalUserList(
                         glassSource = menuSource,
                     ) {
                         AppDropdownMenuItem(
-                            text = { AppText(if (user.isPinned) "取消置顶" else "置顶") },
+                            text = { AppText(stringResource(if (user.isPinned) R.string.sm_dyn_unpin else R.string.sm_dyn_pin)) },
                             onClick = {
                                 showMenu = false
                                 onTogglePin(user.uid)
                             }
                         )
                         AppDropdownMenuItem(
-                            text = { AppText(if (user.isHidden) "取消隐藏" else "隐藏") },
+                            text = { AppText(stringResource(if (user.isHidden) R.string.sm_dyn_unhide else R.string.sm_dyn_hide)) },
                             onClick = {
                                 showMenu = false
                                 onToggleHidden(user.uid)
@@ -2470,7 +2472,7 @@ private fun HorizontalUserList(
                         }
                         Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                         AppText(
-                            text = if (showHiddenUsers) "隐藏中" else "显示隐藏",
+                            text = stringResource(if (showHiddenUsers) R.string.sm_dyn_showing_hidden else R.string.sm_dyn_show_hidden),
                             style = MaterialTheme.typography.labelSmall,
                             color = AppContentColors.secondaryText(),
                             maxLines = 1
@@ -2521,10 +2523,26 @@ private fun ErrorOverlay(
             AppText(error.orEmpty(), color = AppContentColors.error())
             Spacer(modifier = Modifier.height(AppSpacingTokens.Large))
             if (error?.contains("未登录") == true) {
-                AppPrimaryButton(text = "去登录", onClick = onLoginClick)
+                AppPrimaryButton(text = stringResource(R.string.sm_dyn_go_login), onClick = onLoginClick)
             } else {
-                AppPrimaryButton(text = "重试", onClick = onRetry)
+                AppPrimaryButton(text = stringResource(R.string.common_retry), onClick = onRetry)
             }
         }
     }
+}
+
+
+@Composable
+private fun localizedDynamicReportReasonLabel(type: Int, fallback: String): String = when (type) {
+    4 -> stringResource(R.string.sm_dyn_report_reason_spam)
+    8 -> stringResource(R.string.sm_dyn_report_reason_bait)
+    1 -> stringResource(R.string.sm_dyn_report_reason_nsfw)
+    5 -> stringResource(R.string.sm_dyn_report_reason_abuse)
+    3 -> stringResource(R.string.sm_dyn_report_reason_illegal)
+    9 -> stringResource(R.string.sm_dyn_report_reason_pol_rumor)
+    10 -> stringResource(R.string.sm_dyn_report_reason_soc_rumor)
+    12 -> stringResource(R.string.sm_dyn_report_reason_fake)
+    13 -> stringResource(R.string.sm_dyn_report_reason_illegal_link)
+    0 -> stringResource(R.string.sm_dyn_report_reason_other)
+    else -> fallback
 }
