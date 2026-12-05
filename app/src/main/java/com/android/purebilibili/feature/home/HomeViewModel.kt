@@ -502,6 +502,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
+            com.android.purebilibili.core.store.MessageBadgeCleanState.cleanEvents.collect {
+                val mid = accountRequests.awaitCurrentIdentity().mid ?: 0L
+                if (com.android.purebilibili.core.store.MessageBadgeCleanState.isCleaned(mid)) {
+                    _uiState.update { it.copy(messageUnreadCount = 0) }
+                }
+            }
+        }
+        viewModelScope.launch {
             MessageRepository.readEvents.collect {
                 messageUnreadRefreshJob?.cancel()
                 refreshMessageUnreadInBackground(afterCurrentFetch = true)
@@ -1853,9 +1861,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             )
         ) {
             // 原始未读相同不会再次发布 StateFlow；本地清理状态仍须立即应用。
-            com.android.purebilibili.feature.message.ForegroundMessageSync.snapshot.value
+            val snapshot = com.android.purebilibili.feature.message.ForegroundMessageSync.snapshot.value
                 ?.takeIf { it.identity == accountRequests.identity }
-                ?.let(::applyForegroundMessageUnread)
+            if (snapshot != null) {
+                applyForegroundMessageUnread(snapshot)
+            } else if (com.android.purebilibili.core.store.MessageBadgeCleanState.isCleaned(
+                    accountRequests.identity.mid ?: 0L
+                )
+            ) {
+                _uiState.update { it.copy(messageUnreadCount = 0) }
+            }
             return
         }
         if (messageUnreadRefreshJob?.isActive == true) return

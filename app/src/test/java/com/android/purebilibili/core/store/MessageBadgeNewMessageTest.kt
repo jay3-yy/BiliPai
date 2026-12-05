@@ -19,4 +19,15 @@ class MessageBadgeNewMessageTest {
         MessageBadgeCleanState.onNewMessage(100L)
         assertEquals(0, MessageBadgeCleanState.resolve(200L, 3))
     }
+
+    @Test
+    fun cleanEmitsSignalAndTracksCleanedAccountState() {
+        val before = MessageBadgeCleanState.cleanEvents.value
+        MessageBadgeCleanState.clean(300L)
+        assertEquals(before + 1L, MessageBadgeCleanState.cleanEvents.value)
+        kotlin.test.assertTrue(MessageBadgeCleanState.isCleaned(300L))
+        kotlin.test.assertFalse(MessageBadgeCleanState.isCleaned(301L))
+        MessageBadgeCleanState.onNewMessage(300L)
+        kotlin.test.assertFalse(MessageBadgeCleanState.isCleaned(300L))
+    }
 }

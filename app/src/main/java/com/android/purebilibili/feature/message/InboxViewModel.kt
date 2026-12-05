@@ -257,9 +257,20 @@ class InboxViewModel : ViewModel() {
     fun markRead(session: SessionItem) {
         val entry = entry(session) ?: return
         val page = _uiState.value.pageType
-        operate { MessageImRepository.clearUnread(page, entry) }
+        operate {
+            MessageImRepository.clearUnread(page, entry).onSuccess {
+                com.android.purebilibili.core.store.MessageBadgeCleanState.clean(requests.identity.mid ?: 0L)
+            }
+        }
     }
-    fun markAllRead() { val page = _uiState.value.pageType; operate { MessageImRepository.clearUnread(page) } }
+    fun markAllRead() {
+        val page = _uiState.value.pageType
+        operate {
+            MessageImRepository.clearUnread(page).onSuccess {
+                com.android.purebilibili.core.store.MessageBadgeCleanState.clean(requests.identity.mid ?: 0L)
+            }
+        }
+    }
     fun clearSessions() { val page = _uiState.value.pageType; operate { MessageImRepository.clearList(page) } }
     fun removeSession(session: SessionItem) = operate { MessageRepository.removeSession(session.talker_id, session.session_type) }
     fun toggleTop(session: SessionItem) { val entry = entry(session) ?: return; operate { MessageImRepository.pin(entry) } }

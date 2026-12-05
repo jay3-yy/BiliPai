@@ -1,5 +1,10 @@
 package com.android.purebilibili.core.store
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
 /**
  * 首页消息角标的「已清理」状态，对齐官方 cleanUnread：
  * 进消息中心置位，退出不复位；有新消息或冷启动才恢复显示。
@@ -13,13 +18,18 @@ internal object MessageBadgeCleanState {
     @Volatile private var accountMid: Long = 0L
     @Volatile private var cleaned = false
     @Volatile private var lastTotal = UNKNOWN
+    private val _cleanEvents = MutableStateFlow(0L)
+    val cleanEvents: StateFlow<Long> = _cleanEvents.asStateFlow()
 
-    /** 进消息中心：只置位，不请求、不记数字。 */
+    /** 进/出消息中心：只置位，不请求、不记数字，并通知角标持有方立即收敛为 0。 */
     fun clean(mid: Long) {
         accountMid = mid
         cleaned = true
         lastTotal = UNKNOWN
+        _cleanEvents.update { it + 1L }
     }
+
+    fun isCleaned(mid: Long): Boolean = accountMid == mid && cleaned
 
     /** 新消息已由会话身份确认，即使总数因其他消息已读而未增长也恢复显示。 */
     fun onNewMessage(mid: Long) {

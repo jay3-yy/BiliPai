@@ -140,7 +140,7 @@ internal fun ForegroundMessageSyncHost(
                             }
                         }.toMap()
                     }
-                    if (newMessage) {
+                    if (newMessage && !latestMessagePageOpen) {
                         com.android.purebilibili.core.store.MessageBadgeCleanState.onNewMessage(checkNotNull(identity.mid))
                     }
                     previous?.let { ForegroundMessageSync.publish(identity, it, sessionMessageKeys) }

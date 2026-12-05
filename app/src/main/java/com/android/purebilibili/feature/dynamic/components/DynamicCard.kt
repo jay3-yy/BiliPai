@@ -1853,15 +1853,10 @@ fun DynamicCardV2(
                         gifImageLoader = gifImageLoader,
                         maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
                         onImagePreviewClick = { index, anchor ->
-                            when (val action = resolveDynamicCardMediaAction(item, index, isDetail = isDetail)) {
-                                is DynamicCardMediaAction.PreviewImages -> {
-                                    selectedImageIndex = action.initialIndex
-                                    sourceAnchor = anchor
-                                }
-                                is DynamicCardMediaAction.OpenDynamicDetail -> {
-                                    openDynamicDetail?.invoke(action.dynamicId)
-                                }
-                                DynamicCardMediaAction.None -> Unit
+                            val action = resolveDynamicCardMediaAction(item, index)
+                            if (action is DynamicCardMediaAction.PreviewImages) {
+                                selectedImageIndex = action.initialIndex
+                                sourceAnchor = anchor
                             }
                         }
                     )
@@ -1923,15 +1918,10 @@ fun DynamicCardV2(
                     gifImageLoader = gifImageLoader,
                     maxDisplayImages = resolveDynamicOpusPreviewImageLimit(isDetail),
                     onImagePreviewClick = { index, anchor ->
-                        when (val action = resolveDynamicCardMediaAction(item, index, isDetail = isDetail)) {
-                            is DynamicCardMediaAction.PreviewImages -> {
-                                selectedImageIndex = action.initialIndex
-                                sourceAnchor = anchor
-                            }
-                            is DynamicCardMediaAction.OpenDynamicDetail -> {
-                                openDynamicDetail?.invoke(action.dynamicId)
-                            }
-                            DynamicCardMediaAction.None -> Unit
+                        val action = resolveDynamicCardMediaAction(item, index)
+                        if (action is DynamicCardMediaAction.PreviewImages) {
+                            selectedImageIndex = action.initialIndex
+                            sourceAnchor = anchor
                         }
                     }
                 )
