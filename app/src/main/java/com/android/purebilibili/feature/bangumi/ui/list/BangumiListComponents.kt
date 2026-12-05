@@ -8,6 +8,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.TextAutoSize
 import com.android.purebilibili.core.ui.components.AppLazyVerticalGrid as LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.*
 import com.android.purebilibili.core.ui.AppShapes
@@ -335,7 +336,8 @@ fun BangumiSearchCardGrid(
 fun BangumiBadge(
     text: String,
     modifier: Modifier = Modifier,
-    containerColor: Color = AppContentColors.accent()
+    containerColor: Color = AppContentColors.accent(),
+    singleLine: Boolean = false,
 ) {
     val brandColors = when (text.trim()) {
         "限免", "免费" -> com.android.purebilibili.feature.bangumi.bangumiBrandBadgeColors(text)
@@ -361,11 +363,23 @@ fun BangumiBadge(
         color = brandColors?.backgroundColor ?: badgeColors.containerColor,
         shape = AppShapes.container(ContainerLevel.Tag)
     ) {
+        val labelStyle = MaterialTheme.typography.labelSmall
         AppText(
             text = text,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             color = brandColors?.contentColor ?: badgeColors.contentColor,
-            style = MaterialTheme.typography.labelSmall
+            style = labelStyle,
+            autoSize = if (singleLine) {
+                TextAutoSize.StepBased(
+                    minFontSize = labelStyle.fontSize * 0.85f,
+                    maxFontSize = labelStyle.fontSize,
+                )
+            } else {
+                null
+            },
+            softWrap = !singleLine,
+            maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+            overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
         )
     }
 }

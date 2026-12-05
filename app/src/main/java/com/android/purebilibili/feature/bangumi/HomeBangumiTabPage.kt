@@ -53,6 +53,7 @@ fun HomeBangumiTabPage(
     contentPadding: PaddingValues,
     onBangumiClick: (Long) -> Unit,
     onBangumiEpisodeClick: (Long, Long) -> Unit,
+    homeTopPagerSwipeEnabled: Boolean,
     initialType: Int = 1,
     scrollToTopRequestId: Int = 0,
     viewModel: BangumiHubViewModel = viewModel(),
@@ -121,6 +122,7 @@ fun HomeBangumiTabPage(
                 BangumiHubContent(
                     state = state,
                     channelPagerState = channelPager,
+                    channelPageSwipeEnabled = !homeTopPagerSwipeEnabled,
                     onPrepareChannel = viewModel::prepareHomeChannel,
                     onBangumiClick = onBangumiClick,
                     onEpisodeClick = onBangumiEpisodeClick,

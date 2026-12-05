@@ -158,6 +158,7 @@ internal fun resolvePagerReleaseTargetPage(
  *
  * [shouldYield] aborts this detector without consuming the pointer stream, so a nested
  * horizontal pager (such as the home hero carousel) can own the same gesture.
+ * [yieldAtPageBoundary] leaves outward swipes available to an enclosing pager.
  */
 internal fun shouldTriggerPagerBackwardEdgeSwipe(
     canScrollBackward: Boolean,
@@ -174,6 +175,7 @@ internal fun Modifier.verticalPriorityHorizontalPagerSwipe(
     shouldYield: () -> Boolean = { false },
     settleAnimationSpec: AnimationSpec<Float>? = null,
     exposePageActions: Boolean = true,
+    yieldAtPageBoundary: Boolean = false,
     onEdgeBackwardSwipe: (() -> Unit)? = null,
 ): Modifier = composed {
     if (!enabled || (state.pageCount < 2 && onEdgeBackwardSwipe == null)) return@composed this
@@ -245,6 +247,7 @@ internal fun Modifier.verticalPriorityHorizontalPagerSwipe(
         minimumFlingVelocityPx,
         maximumPositionThresholdPx,
         horizontalLockSlopMultiplier,
+        yieldAtPageBoundary,
     ) {
         val dragCoroutineScope = CoroutineScope(currentCoroutineContext())
         val velocityTracker = VelocityTracker()
@@ -295,6 +298,14 @@ internal fun Modifier.verticalPriorityHorizontalPagerSwipe(
             }
 
             if (direction != PagerGestureDirection.HORIZONTAL) return@gesture
+            val scrollDirectionMultiplier = if (reverseDirection) -1f else 1f
+            val scrollDirection = totalDrag.x * scrollDirectionMultiplier
+            val backwardEdgeSwipe = latestOnEdgeBackwardSwipe.value
+            if (yieldAtPageBoundary &&
+                (scrollDirection < 0f && !state.canScrollBackward && backwardEdgeSwipe == null ||
+                    scrollDirection > 0f && !state.canScrollForward)
+            ) return@gesture
+
             horizontalLockChange?.consume()
             val gestureStartPage = state.currentPage
             val initialPageOffsetPx = state.currentPageOffsetFraction * state.layoutInfo.pageSize
@@ -303,9 +314,7 @@ internal fun Modifier.verticalPriorityHorizontalPagerSwipe(
                 totalX = totalDrag.x,
                 touchSlop = viewConfiguration.touchSlop,
             )
-            val scrollDirectionMultiplier = if (reverseDirection) -1f else 1f
             val initialScrollDelta = initialHorizontalDelta * scrollDirectionMultiplier
-            val backwardEdgeSwipe = latestOnEdgeBackwardSwipe.value
             if (backwardEdgeSwipe != null &&
                 shouldTriggerPagerBackwardEdgeSwipe(
                     canScrollBackward = state.canScrollBackward,

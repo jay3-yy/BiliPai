@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
+import com.android.purebilibili.core.ui.AppThemeConfig
+import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.components.AppHorizontalPager
 import com.android.purebilibili.feature.home.homeNativePagerDrawerGesture
 import com.android.purebilibili.feature.home.HomeCategoryPager
@@ -58,6 +60,65 @@ class HomeNestedPagerGestureTest {
 
     @Test
     fun nativePagerKeepsMiuixCarouselGestures() = checkNestedPaging(AppUiStyle.MIUIX, nativeHome = true)
+
+    @Test
+    fun materialPopularPagerHandsEdgeSwipesToHome() =
+        checkPopularPagerBoundaries(AppUiStyle.MATERIAL3, glassEnabled = false)
+
+    @Test
+    fun glassPopularPagerHandsEdgeSwipesToHomeOnMiuix() =
+        checkPopularPagerBoundaries(AppUiStyle.MIUIX, glassEnabled = true)
+
+    private fun checkPopularPagerBoundaries(style: AppUiStyle, glassEnabled: Boolean) {
+        lateinit var home: PagerState
+        lateinit var popular: PagerState
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalAppUiStyle provides style,
+                LocalAppThemeConfig provides AppThemeConfig(liquidGlassEnabled = glassEnabled),
+            ) {
+                home = rememberPagerState(initialPage = 1) { 3 }
+                popular = rememberPagerState { 2 }
+                HomeCategoryPager(
+                    state = home,
+                    userScrollEnabled = false,
+                    useNativeGestures = false,
+                    modifier = Modifier.fillMaxSize().verticalPriorityHorizontalPagerSwipe(
+                        state = home,
+                        horizontalLockSlopMultiplier = HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER,
+                    ),
+                ) { page ->
+                    if (page == 1) {
+                        AppHorizontalPager(
+                            state = popular,
+                            userScrollEnabled = false,
+                            modifier = Modifier.fillMaxSize().verticalPriorityHorizontalPagerSwipe(
+                                state = popular,
+                                yieldAtPageBoundary = true,
+                            ),
+                        ) { subPage ->
+                            Box(Modifier.fillMaxSize().testTag("popular_$subPage"))
+                        }
+                    } else {
+                        Box(Modifier.fillMaxSize().testTag("home_$page"))
+                    }
+                }
+            }
+        }
+
+        rule.onNodeWithTag("popular_0").performTouchInput { swipeRight() }
+        rule.runOnIdle { assertEquals(0, home.settledPage) }
+
+        rule.onNodeWithTag("home_0").performTouchInput { swipeLeft() }
+        rule.onNodeWithTag("popular_0").performTouchInput { swipeLeft() }
+        rule.runOnIdle {
+            assertEquals(1, home.settledPage)
+            assertEquals(1, popular.settledPage)
+        }
+
+        rule.onNodeWithTag("popular_1").performTouchInput { swipeLeft() }
+        rule.runOnIdle { assertEquals(2, home.settledPage) }
+    }
 
     private fun checkNestedPaging(style: AppUiStyle, nativeHome: Boolean = false) {
         lateinit var home: PagerState

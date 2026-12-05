@@ -2276,6 +2276,7 @@ internal fun HomeScreen(
                                 )
                             }
                         } else {
+                                    homeTopPagerSwipeEnabled = homeTopPagerSwipeEnabled,
                         val categoryStateFlow = remember(viewModel, category, popularSubCategory) {
                             if (category == HomeCategory.POPULAR) {
                                 viewModel.getPopularCategoryState(popularSubCategory)
@@ -2830,6 +2831,7 @@ internal fun HomeScreen(
                                                      subCategoryState,
                                                      popularGridStates.getValue(subCategory),
                                                      subCategory,
+                                                     yieldAtPageBoundary = homeTopPagerSwipeEnabled,
                                                      onLoadMoreCallback,
                                                      subCategory == popularSubCategory && popularPager.settledPage == subPage &&
                                                          !popularPager.isScrollInProgress,

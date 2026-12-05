@@ -63,6 +63,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -199,6 +200,7 @@ internal fun BangumiHubContent(
     listTopPadding: Dp = 0.dp,
     tabBackdrop: Backdrop? = null,
     showFollowStatusTabs: Boolean = true,
+    channelPageSwipeEnabled: Boolean = true,
 ) {
     val pageWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
     var coverPreview by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -251,12 +253,12 @@ internal fun BangumiHubContent(
         BangumiHubPage.HOME -> {
             val channels = BangumiChannel.entries
             val pager = channelPagerState
-            // 频道滑动复用主题手势策略；各频道的列表状态仍按频道身份独立保存。
+            // 首页外层分页启用时，由外层处理内容区横滑，频道仍可通过标签切换。
             AppHorizontalPager(
                 state = pager,
                 userScrollEnabled = false,
                 modifier = Modifier.fillMaxSize()
-                    .verticalPriorityHorizontalPagerSwipe(pager),
+                    .verticalPriorityHorizontalPagerSwipe(pager, enabled = channelPageSwipeEnabled),
                 key = { channels[it].name },
             ) { page ->
                 val channel = channels[page]
@@ -415,6 +417,9 @@ private fun BangumiHomeContent(
 ) {
     val pageWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
     val followRowState = rememberLazyListState()
+    val followRowCanScroll by remember(followRowState) {
+        derivedStateOf { followRowState.canScrollForward || followRowState.canScrollBackward }
+    }
     val refreshFollows = {
         followRowState.requestScrollToItem(0)
         onRefreshFollows()
@@ -455,6 +460,7 @@ private fun BangumiHomeContent(
                         state.follows.items.isEmpty() -> InlineNotice("这里还没有内容")
                         else -> LazyRow(
                             state = followRowState,
+                            userScrollEnabled = followRowCanScroll,
                             contentPadding = PaddingValues(horizontal = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -611,8 +617,14 @@ private fun TimelineSection(
                 ) { targetDay ->
                     val episodes = state.days.firstOrNull { it.date == targetDay }?.episodes.orEmpty()
                     if (episodes.isNotEmpty()) {
+                        val episodeRowState = rememberLazyListState()
+                        val episodeRowCanScroll by remember(episodeRowState) {
+                            derivedStateOf { episodeRowState.canScrollForward || episodeRowState.canScrollBackward }
+                        }
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
+                            state = episodeRowState,
+                            userScrollEnabled = episodeRowCanScroll,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             itemsIndexed(
@@ -1286,6 +1298,7 @@ private fun PosterImage(
             BangumiBadge(
                 text = bottomBadge,
                 modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                singleLine = true,
             )
         }
     }
