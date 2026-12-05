@@ -200,7 +200,7 @@ internal fun BangumiHubContent(
     listTopPadding: Dp = 0.dp,
     tabBackdrop: Backdrop? = null,
     showFollowStatusTabs: Boolean = true,
-    channelPageSwipeEnabled: Boolean = true,
+    yieldChannelSwipeAtBoundary: Boolean = false,
 ) {
     val pageWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
     var coverPreview by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -253,12 +253,15 @@ internal fun BangumiHubContent(
         BangumiHubPage.HOME -> {
             val channels = BangumiChannel.entries
             val pager = channelPagerState
-            // 首页外层分页启用时，由外层处理内容区横滑，频道仍可通过标签切换。
+            // 频道先处理可切页的横滑，只有越过首尾频道时才交给首页分页。
             AppHorizontalPager(
                 state = pager,
                 userScrollEnabled = false,
                 modifier = Modifier.fillMaxSize()
-                    .verticalPriorityHorizontalPagerSwipe(pager, enabled = channelPageSwipeEnabled),
+                    .verticalPriorityHorizontalPagerSwipe(
+                        state = pager,
+                        yieldAtPageBoundary = yieldChannelSwipeAtBoundary,
+                    ),
                 key = { channels[it].name },
             ) { page ->
                 val channel = channels[page]

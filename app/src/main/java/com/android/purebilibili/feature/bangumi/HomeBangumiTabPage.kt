@@ -122,7 +122,7 @@ fun HomeBangumiTabPage(
                 BangumiHubContent(
                     state = state,
                     channelPagerState = channelPager,
-                    channelPageSwipeEnabled = !homeTopPagerSwipeEnabled,
+                    yieldChannelSwipeAtBoundary = homeTopPagerSwipeEnabled,
                     onPrepareChannel = viewModel::prepareHomeChannel,
                     onBangumiClick = onBangumiClick,
                     onEpisodeClick = onBangumiEpisodeClick,
