@@ -51,12 +51,15 @@ internal fun SearchSuggestionsHost(
     darkTheme: Boolean = false,
     anchorBounds: Rect? = null,
     onDismiss: () -> Unit = {},
+    enabled: Boolean = true,
 ) {
+    if (!enabled) return
     val state by remember(source) {
         derivedStateOf(structuralEqualityPolicy()) {
             val current = source.value
             SearchSuggestionsState(
-                visible = current.query.isNotEmpty() && !current.showResults,
+                visible = current.query.isNotBlank() &&
+                    (!current.showResults || current.query.trim() != current.submittedQuery),
                 suggestions = current.suggestions,
             )
         }

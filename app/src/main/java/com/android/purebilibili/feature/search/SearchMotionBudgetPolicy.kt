@@ -95,7 +95,7 @@ internal fun shouldClearSearchFocusWhenShowingResults(
 /** Editing the draft, including clearing it, never changes the active search surface. */
 internal fun SearchUiState.withEditedSearchQuery(newQuery: String): SearchUiState = copy(
     query = newQuery,
-    suggestions = if (newQuery.isBlank()) emptyList() else suggestions,
+    suggestions = if (newQuery.trim() == query.trim()) suggestions else emptyList(),
 )
 
 /**

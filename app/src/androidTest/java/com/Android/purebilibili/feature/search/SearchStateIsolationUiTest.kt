@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.android.purebilibili.data.model.response.SearchType
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -22,7 +21,9 @@ class SearchStateIsolationUiTest {
 
     @Test
     fun editingAndReceivingSuggestionsUpdatesTheDropdownWithoutRecomposingTheShell() {
-        val source = mutableStateOf(SearchUiState(query = "动"))
+        val source = mutableStateOf(
+            SearchUiState(query = "动", submittedQuery = "动", showResults = true),
+        )
         var shellCompositions = 0
         var submitted = ""
         rule.setContent {
@@ -46,11 +47,10 @@ class SearchStateIsolationUiTest {
         rule.runOnIdle {
             assertEquals("动画教程", submitted)
             assertEquals(initialCompositions, shellCompositions)
-            source.value = source.value.copy(showResults = true)
+            source.value = source.value.copy(submittedQuery = "动画")
         }
         rule.onNodeWithText("动画教程").assertDoesNotExist()
         rule.onNodeWithText("搜索结果页").assertIsDisplayed()
-        rule.runOnIdle { assertTrue(shellCompositions > initialCompositions) }
     }
 
     @Test

@@ -1098,10 +1098,6 @@ fun SearchScreen(
             retainSearchImeAfterClear = true
             searchQueryClearedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
         }
-        if (viewModel.uiState.value.showResults && query != viewModel.uiState.value.query) {
-            pendingLandingFocusRestore = searchFieldFocused
-            viewModel.exitResultsToLanding()
-        }
         viewModel.onQueryChange(query)
     }
     val latestUpdateSearchQuery by rememberUpdatedState(updateSearchQuery)
@@ -1112,9 +1108,8 @@ fun SearchScreen(
     }
     // Clear is an edit action, including when invoked from an unfocused result field.
     val clearSearchQuery = {
-        pendingLandingFocusRestore = true
+        retainSearchImeAfterClear = true
         searchQueryClearedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
-        if (state.showResults) viewModel.exitResultsToLanding()
         searchInputState.setTextAndPlaceCursorAtEnd("")
         updateSearchQuery("")
     }
@@ -1920,6 +1915,7 @@ fun SearchScreen(
 
             SearchSuggestionsHost(
                 source = searchState,
+                enabled = searchFieldFocused,
                 onSuggestionClick = submitSearch,
                 modifier = Modifier
                     .fillMaxWidth()
