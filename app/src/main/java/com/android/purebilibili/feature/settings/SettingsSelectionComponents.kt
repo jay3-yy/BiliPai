@@ -15,7 +15,7 @@ import com.android.purebilibili.core.ui.components.AppSingleChoicePreference
 internal fun <T> SettingsSingleChoicePreference(
     title: String,
     options: List<AppSegmentOption<T>>,
-    selectedValue: T,
+    selectedValue: T?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     enabled: Boolean = true,

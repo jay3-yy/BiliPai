@@ -411,7 +411,13 @@ internal val additionalSettingsDirectory = listOf(
     PlaybackSettingItem("appearance.md3_color_source", "主题颜色来源", SettingsRootCategory.APPEARANCE_THEME, "appearance_theme_color", null, target = SettingsSearchTarget.APPEARANCE, readState = { state -> state.md3ColorSource.label }),
     PlaybackSettingItem("appearance.app_font_size_preset", "字体大小", SettingsRootCategory.APPEARANCE_THEME, "appearance_text_size", null, target = SettingsSearchTarget.APPEARANCE, readState = { state -> state.appFontSizePreset.label }),
     PlaybackSettingItem("appearance.app_font_weight_preset", "文字粗细", SettingsRootCategory.APPEARANCE_THEME, "appearance_text_size", null, target = SettingsSearchTarget.APPEARANCE, readState = { state -> state.appFontWeightPreset.label }),
-    PlaybackSettingItem("appearance.app_ui_scale_preset", "界面缩放", SettingsRootCategory.APPEARANCE_THEME, "appearance_text_size", null, target = SettingsSearchTarget.APPEARANCE, readState = { state -> state.appUiScalePreset.label }),
+    PlaybackSettingItem(
+        "appearance.app_ui_scale_preset", "界面缩放", SettingsRootCategory.APPEARANCE_THEME, "appearance_text_size", null,
+        target = SettingsSearchTarget.APPEARANCE,
+        readState = { state ->
+            if (state.appDpiOverridePercent > 0) "${state.appDpiOverridePercent}%" else state.appUiScalePreset.label
+        },
+    ),
     PlaybackSettingItem(GRID_WIDE_PORTRAIT_SETTING_ID, "宽屏竖屏列数", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeSettings(context).map { if (it.gridColumnCountWidePortrait == 0) "自动" else "${it.gridColumnCountWidePortrait} 列" } }, aliases = listOf("平板竖屏", "竖屏三列", "内屏竖屏"), target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("appearance.grid_column_count", "宽屏横屏列数", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", { context -> com.android.purebilibili.core.store.SettingsManager.getHomeSettings(context).map { if (it.gridColumnCount == 0) "自动" else "${it.gridColumnCount} 列" } }, aliases = listOf("网格列数", "平板列数", "内屏列数", "横屏四列"), target = SettingsSearchTarget.HOME_FEED),
     PlaybackSettingItem("appearance.home_feed_card_width_preset", "推荐卡片宽度", SettingsRootCategory.HOME_RECOMMENDATION, "home_list", null, target = SettingsSearchTarget.HOME_FEED, readState = { state -> state.homeFeedCardWidthPreset.toString() }),

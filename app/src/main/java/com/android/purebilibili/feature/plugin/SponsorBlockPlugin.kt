@@ -266,7 +266,7 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
     override val description = "自动跳过视频中的广告、赞助、片头片尾等片段"
     override val version = "1.1.1"
     override val author = "BiliPai项目组"
-    override val icon: ImageVector = Icons.Outlined.Send
+    override val icon: ImageVector = SponsorBlockEntryIcon
     override val capabilityManifest: PluginCapabilityManifest = PluginCapabilityManifest(
         pluginId = id,
         displayName = name,

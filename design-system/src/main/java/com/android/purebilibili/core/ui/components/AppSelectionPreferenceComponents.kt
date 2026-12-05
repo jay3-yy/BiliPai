@@ -128,7 +128,7 @@ data class AppChoiceOption<T>(
 @Composable
 fun <T> AppSingleChoicePreference(
     title: String,
-    selectedValue: T,
+    selectedValue: T?,
     options: List<AppChoiceOption<T>>,
     onValueChange: (T) -> Unit,
     modifier: Modifier = Modifier,
@@ -250,7 +250,7 @@ fun <T> AppSingleChoicePreference(
     if (presentation == AppSingleChoicePresentation.WINDOW_POPUP &&
         LocalAppUiStyle.current == AppUiStyle.MIUIX
     ) {
-        val selectedIndex = options.indexOfFirst { it.value == selectedValue }.coerceAtLeast(0)
+        val selectedIndex = options.indexOfFirst { it.value == selectedValue }
         val dropdownItems = remember(options, optionLeading) {
             options.map { option ->
                 DropdownItem(
@@ -399,7 +399,7 @@ fun <T> AppSingleChoicePreference(
 @Composable
 fun <T> AppSingleChoiceDialog(
     title: String,
-    selectedValue: T,
+    selectedValue: T?,
     options: List<AppChoiceOption<T>>,
     onValueSelected: (T) -> Unit,
     onDismissRequest: () -> Unit,
@@ -647,7 +647,7 @@ private fun PreferenceGlassDialog(
 }
 
 fun <T> shouldDispatchAppChoiceSelection(
-    selectedValue: T,
+    selectedValue: T?,
     requestedValue: T,
 ): Boolean = selectedValue != requestedValue
 

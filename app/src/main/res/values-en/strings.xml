@@ -879,9 +879,10 @@
     <string name="appearance_font_reset_toast">Default font restored.</string>
     <string name="appearance_font_import_failed">Could not import font. Choose a .ttf, .otf, or .ttc file.</string>
     <string name="appearance_ui_scale_summary">Scale lists, cards, and buttons up or down.</string>
+    <string name="appearance_ui_scale_fine_tuning_active">Fine-tuning is active. Choose a preset to switch.</string>
     <string name="appearance_display_scale_title">Fine-tune display size</string>
     <string name="appearance_display_scale_current">Current: %1$d%%</string>
-    <string name="appearance_display_scale_follow_system">Following system settings</string>
+    <string name="appearance_display_scale_use_preset">Using the interface scale preset</string>
     <string name="appearance_display_scale_summary">Affects BiliPai only; system display settings are unchanged.</string>
     <string name="appearance_display_metrics_system">System: %1$d dpi / smallest width %2$d dp, %3$s</string>
     <string name="appearance_display_metrics_applied">After applying: about %1$d dpi / %2$d dp%3$s%4$s</string>

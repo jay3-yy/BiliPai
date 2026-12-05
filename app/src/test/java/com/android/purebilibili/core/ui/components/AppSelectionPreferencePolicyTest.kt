@@ -11,6 +11,7 @@ class AppSelectionPreferencePolicyTest {
     fun `single choice only dispatches a changed value`() {
         assertFalse(shouldDispatchAppChoiceSelection("current", "current"))
         assertTrue(shouldDispatchAppChoiceSelection("current", "next"))
+        assertTrue(shouldDispatchAppChoiceSelection(null, "first"))
     }
 
     @Test

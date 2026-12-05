@@ -65,7 +65,7 @@ class LocalSponsorCommunityBackupTest {
         try {
             SQLiteDatabase.openOrCreateDatabase(sqlite, null).use { db ->
                 db.execSQL("CREATE TABLE sponsorTimes (videoID TEXT, UUID TEXT, startTime REAL, endTime REAL, category TEXT)")
-                db.execSQL("INSERT INTO sponsorTimes VALUES (?, ?, ?, ?, ?)", arrayOf(bvid, "legacy", 15.5, 20.0, "sponsor"))
+                db.execSQL("INSERT INTO sponsorTimes VALUES (?, ?, ?, ?, ?)", arrayOf<Any>(bvid, "legacy", 15.5, 20.0, "sponsor"))
             }
             assertEquals(1L, sqlite.inputStream().use { LocalSponsorCommunityBackup.importDatabase(context, it) })
             val legacy = LocalSponsorCommunityBackup.query(context, bvid, 101L, includeUnscoped = true).single()

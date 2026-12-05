@@ -3,11 +3,16 @@ package com.android.purebilibili.core.plugin.skin
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
 private const val UI_SKIN_PREFS = "ui_skin_settings"
 private const val KEY_ENABLED = "enabled"
@@ -30,22 +35,22 @@ object UiSkinSettingsStore {
 
     fun observe(context: Context): Flow<UiSkinState> {
         val appContext = context.applicationContext
-        return callbackFlow {
+        return callbackFlow<Unit> {
             val prefs = appContext.getSharedPreferences(UI_SKIN_PREFS, Context.MODE_PRIVATE)
-            fun sendLatest() {
-                trySend(readState(appContext))
-            }
             val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                 if (key == null || key in watchedKeys) {
-                    sendLatest()
+                    trySend(Unit)
                 }
             }
-            sendLatest()
             prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(Unit)
             awaitClose {
                 prefs.unregisterOnSharedPreferenceChangeListener(listener)
             }
-        }.distinctUntilChanged()
+        }.conflate()
+            .map { readState(appContext) }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
     }
 
     fun readSelection(context: Context): UiSkinSelection {
@@ -137,5 +142,6 @@ object UiSkinSettingsStore {
 
 @Composable
 fun rememberUiSkinState(context: Context): State<UiSkinState> {
-    return UiSkinSettingsStore.observe(context).collectAsStateWithLifecycle(initialValue = UiSkinState())
+    val selection = remember(context) { UiSkinSettingsStore.observe(context) }
+    return selection.collectAsStateWithLifecycle(initialValue = UiSkinState())
 }

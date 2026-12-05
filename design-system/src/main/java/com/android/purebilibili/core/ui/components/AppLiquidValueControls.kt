@@ -55,7 +55,9 @@ import com.android.purebilibili.core.theme.calculateContrastRatio
 import com.android.purebilibili.core.theme.opaqueCompositeOver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
@@ -177,12 +179,18 @@ private class LiquidValueMotion(private val scope: CoroutineScope, initial: Floa
 
     fun synchronize(next: Float) {
         if (pointerValue != null || abs(target - next) < 0.001f) return
+        snapSelection(next)
+    }
+
+    fun snapSelection(next: Float) {
         target = next.coerceIn(0f, 1f)
         valueJob?.cancel()
         releaseJob?.cancel()
         pressJob?.cancel()
-        valueJob = scope.launch {
+        pointerValue = target
+        valueJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             value.snapTo(target)
+            pointerValue = null
             velocity.snapTo(0f)
             press.snapTo(0f)
             scaleX.snapTo(1f)
@@ -211,6 +219,7 @@ private class LiquidValueMotion(private val scope: CoroutineScope, initial: Floa
         if (active) {
             animatePress(true)
         } else {
+            if (press.value == 0f && pressJob?.isActive != true) return
             // Let a short tap expose the lens before taking over its expansion job.
             // A new pointer cancels this waiter, so release cannot interrupt a new hold.
             releaseJob = scope.launch {
@@ -258,11 +267,12 @@ private fun Modifier.liquidValueGesture(
         val pressInteraction = PressInteraction.Press(down.position)
         interactionSource?.tryEmit(pressInteraction)
         motion.beginGesture()
-        motion.pressed(true)
+        if (absoluteDrag) motion.pressed(true)
         try {
             val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
                 if (currentEvent.changes.count { it.pressed } > 1) throw CancellationException("Multiple pointers")
                 change.consume()
+                if (!absoluteDrag) motion.pressed(true)
                 latestDrag.update(if (absoluteDrag) change.position.x else over, size.width.toFloat())
             }
             if (drag != null) {
@@ -410,6 +420,8 @@ internal fun AppLiquidSwitch(
     val interactive = enabled && onCheckedChange != null
     val latestChecked by rememberUpdatedState(checked)
     val latestChange by rememberUpdatedState(onCheckedChange)
+    var requestedChecked by remember(motion, interactive) { mutableStateOf<Boolean?>(null) }
+    val displayedChecked = requestedChecked ?: checked
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val latestLtr by rememberUpdatedState(isLtr)
     val opticsActive by remember(motion) { derivedStateOf { motion.press.value > 0.001f } }
@@ -430,7 +442,7 @@ internal fun AppLiquidSwitch(
     ) Color.Black else Color.White
     val switchThumbColor = when (com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidSwitchThumbMode) {
         com.android.purebilibili.core.ui.LiquidSwitchThumbMode.THEME ->
-            if (checked) activeThumbColor else appControlThumbColor()
+            if (displayedChecked) activeThumbColor else appControlThumbColor()
         com.android.purebilibili.core.ui.LiquidSwitchThumbMode.DARK -> Color(0xFF202124)
         com.android.purebilibili.core.ui.LiquidSwitchThumbMode.LIGHT -> Color.White
     }
@@ -438,43 +450,48 @@ internal fun AppLiquidSwitch(
         LiquidValueBackdrop(track, background, { motion.press.value }, compressTrack = true)
     }
     val rowActivation = LocalLiquidSwitchActivation.current
-    LaunchedEffect(checked, motion) {
-        motion.synchronize(if (checked) 1f else 0f)
-    }
     var previewJob by remember(motion) { mutableStateOf<Job?>(null) }
-    fun select(next: Boolean) {
-        if (next != latestChecked) {
-            haptic.performHapticFeedback(if (next) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-        }
-        motion.finishGesture(if (next) 1f else 0f)
+    LaunchedEffect(checked, motion) {
+        if (requestedChecked == null) motion.synchronize(if (checked) 1f else 0f)
+    }
+    fun currentSelection() = requestedChecked ?: latestChecked
+    fun select(next: Boolean, dragged: Boolean) {
+        val position = if (next) 1f else 0f
+        if (dragged) motion.finishGesture(position) else motion.snapSelection(position)
+        if (next == currentSelection()) return
+
+        haptic.performHapticFeedback(if (next) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+        val alreadyChecked = next == latestChecked
+        requestedChecked = next
+        previewJob?.cancel()
         latestChange?.invoke(next)
-        if (rowActivation != null) {
-            previewJob?.cancel()
-            if (next != latestChecked) {
-                previewJob = scope.launch {
-                    // 需要授权的设置可能不接受切换请求，短暂反馈结束后以调用方状态为准。
-                    withTimeoutOrNull(LiquidSwitchPreviewMillis) {
-                        snapshotFlow { latestChecked }.first { it == next }
-                    }
-                    motion.synchronize(if (latestChecked) 1f else 0f)
+        previewJob = scope.launch {
+            if (alreadyChecked) {
+                // A rapid reversal can match the old value before either request is confirmed.
+                delay(LiquidSwitchPreviewMillis)
+            } else {
+                withTimeoutOrNull(LiquidSwitchPreviewMillis) {
+                    snapshotFlow { latestChecked }.first { it == next }
                 }
             }
+            requestedChecked = null
+            motion.synchronize(if (latestChecked) 1f else 0f)
         }
     }
     fun activate() {
-        motion.beginGesture()
-        motion.pressed(true)
-        select(!latestChecked)
-        motion.pressed(false)
+        select(!currentSelection(), dragged = false)
     }
     if (rowActivation != null && interactive) {
         val latestActivate by rememberUpdatedState(::activate)
         DisposableEffect(rowActivation, motion) {
             rowActivation.activate = { latestActivate() }
-            onDispose {
-                rowActivation.activate = null
-                previewJob?.cancel()
-            }
+            onDispose { rowActivation.activate = null }
+        }
+    }
+    LaunchedEffect(motion, interactive) {
+        if (!interactive) {
+            previewJob?.cancel()
+            motion.snapSelection(if (latestChecked) 1f else 0f)
         }
     }
     Box(modifier
@@ -482,7 +499,7 @@ internal fun AppLiquidSwitch(
         .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
         .semantics {
             role = Role.Switch
-            toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+            toggleableState = if (displayedChecked) ToggleableState.On else ToggleableState.Off
             if (!enabled) disabled()
             if (interactive) onClick { activate(); true }
         }
@@ -499,8 +516,8 @@ internal fun AppLiquidSwitch(
                 val travel = switchTravel()
                 if (travel > 0f) motion.trackPointer(motion.target + delta / travel * if (latestLtr) 1f else -1f)
             },
-            onFinish = { dragged, _, _ -> select(if (dragged) motion.target >= 0.5f else !latestChecked) },
-            onCancel = { motion.finishGesture(if (latestChecked) 1f else 0f) },
+            onFinish = { dragged, _, _ -> select(if (dragged) motion.target >= 0.5f else !currentSelection(), dragged) },
+            onCancel = { motion.finishGesture(if (currentSelection()) 1f else 0f) },
             interactionSource = interactionSource,
         ) else Modifier), contentAlignment = Alignment.CenterStart) {
         Box(Modifier.align(Alignment.CenterStart).size(geometry.switchTrack)

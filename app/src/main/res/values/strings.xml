@@ -882,9 +882,10 @@
     <string name="appearance_font_reset_toast">已恢复默认字体</string>
     <string name="appearance_font_import_failed">字体导入失败，请选择 .ttf / .otf / .ttc 文件</string>
     <string name="appearance_ui_scale_summary">整体放大或缩小列表、卡片和按钮</string>
+    <string name="appearance_ui_scale_fine_tuning_active">当前使用显示大小微调，选择档位即可切换</string>
     <string name="appearance_display_scale_title">显示大小微调</string>
     <string name="appearance_display_scale_current">当前 %1$d%%</string>
-    <string name="appearance_display_scale_follow_system">当前跟随系统</string>
+    <string name="appearance_display_scale_use_preset">当前使用界面缩放档位</string>
     <string name="appearance_display_scale_summary">只影响 BiliPai，不改变系统显示设置</string>
     <string name="appearance_display_metrics_system">系统 %1$d dpi / 最小宽度 %2$d dp，%3$s</string>
     <string name="appearance_display_metrics_applied">应用生效后约 %1$d dpi / %2$d dp%3$s%4$s</string>

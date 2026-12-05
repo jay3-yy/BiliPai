@@ -1426,17 +1426,22 @@ fun AppearanceSettingsContent(
                         AppPreferenceDivider()
 
                         SettingsItemAnchor("appearance.app_ui_scale_preset") {
+                            val useFineTuning = state.appDpiOverridePercent > 0
                             SettingsSingleChoicePreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.DISPLAY_SCALE),
                                 title = context.getString(R.string.appearance_setting_ui_scale_title),
-                                subtitle = context.getString(R.string.appearance_ui_scale_summary),
+                                subtitle = if (useFineTuning) {
+                                    context.getString(R.string.appearance_ui_scale_fine_tuning_active)
+                                } else {
+                                    context.getString(R.string.appearance_ui_scale_summary)
+                                },
                                 options = resolveAppUiScaleSegmentOptions().map { it.copy(label = context.getString(when (it.value) {
                                     AppUiScalePreset.COMPACT -> R.string.appearance_ui_scale_compact
                                     AppUiScalePreset.STANDARD -> R.string.appearance_ui_scale_standard
                                     AppUiScalePreset.COMFORTABLE -> R.string.appearance_ui_scale_comfortable
                                     AppUiScalePreset.LARGE -> R.string.appearance_ui_scale_large
                                 })) },
-                                selectedValue = state.appUiScalePreset,
+                                selectedValue = state.appUiScalePreset.takeUnless { useFineTuning },
                                 optionLeading = { value -> SettingsOptionPreviewThumb(SettingsOptionPreview.Density(value.densityMultiplier)) },
                                 onSelectionChange = { preset ->
                                     viewModel.setAppUiScalePreset(preset)
@@ -3103,7 +3108,7 @@ private fun resolveDpiOverrideSubtitle(
     val modeLabel = if (currentOverridePercent > 0) {
         context.getString(R.string.appearance_display_scale_current, currentOverridePercent)
     } else {
-        context.getString(R.string.appearance_display_scale_follow_system)
+        context.getString(R.string.appearance_display_scale_use_preset)
     }
     return context.getString(
         R.string.appearance_display_metrics_system,

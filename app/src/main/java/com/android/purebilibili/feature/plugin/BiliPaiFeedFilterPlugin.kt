@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppSurface
 import androidx.compose.runtime.Composable
@@ -64,7 +62,7 @@ class BiliPaiFeedFilterPlugin : BuiltinPlugin, FeedPlugin<VideoItem> {
     override val description = "管理视频、评论、弹幕、动态共享屏蔽词，以及视频时长、播放量、点赞率与过滤范围"
     override val version = "1.0.0"
     override val author = "qyo123oyq"
-    override val icon: ImageVector = Icons.Outlined.FilterList
+    override val icon: ImageVector = ContentFilterEntryIcon
 
     private var config = BiliPaiFeedFilterConfig()
 

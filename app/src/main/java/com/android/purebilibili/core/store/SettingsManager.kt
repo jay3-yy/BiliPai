@@ -3455,6 +3455,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setAppUiScalePreset(context: Context, preset: AppUiScalePreset) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_APP_UI_SCALE_PRESET] = preset.value
+            preferences.remove(KEY_APP_DPI_OVERRIDE_PERCENT)
         }
     }
 
