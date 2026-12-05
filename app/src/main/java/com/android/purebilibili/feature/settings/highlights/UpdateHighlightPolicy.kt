@@ -1061,7 +1061,7 @@ internal val updateHighlightCatalog = listOf(
         id = "glass_switch_tap_644",
         introducedVersionCode = 644,
         title = "玻璃开关点按即切换",
-        description = "点按开关，松手即切换。横向拖动滑块时仍可看到透镜形变。",
+        description = "点按设置行或开关，松手即切换。横向拖动滑块时，透镜和轨道同步过渡。",
         icon = UpdateHighlightIcon.TOGGLE_SWITCH,
     ),
     UpdateHighlight(

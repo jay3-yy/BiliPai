@@ -256,6 +256,13 @@ menu renderer, frame adapter and presentation lifecycle are implemented for Bili
 No Glasmio runtime dependency or bundled Apple assets are included.
 Apache-2.0 license text: design-system/src/main/assets/licenses/AndroidLiquidGlass.LICENSE.
 
+Liquid glass value controls:
+AndroidLiquidGlass, Copyright 2025 Kyant, Apache-2.0.
+https://github.com/Kyant0/AndroidLiquidGlass/tree/kmp
+Adapted the catalog's LiquidToggle, LiquidSlider and DampedDragAnimation for
+the application's theme, gesture arbitration, and backdrop recording controls.
+Apache-2.0 license text: design-system/src/main/assets/licenses/AndroidLiquidGlass.LICENSE.
+
 Adjacent navigation/search glass contact reference:
 Glasmio, Copyright 2026 NEORUAA, Apache-2.0.
 https://github.com/NEORUAA/Glasmio/blob/main/glasmio-glass/src/main/java/io/github/neoruaa/glasmio/glass/NavigationNativeUnion.kt

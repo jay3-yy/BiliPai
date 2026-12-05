@@ -2,6 +2,7 @@ package com.android.purebilibili.core.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -33,6 +35,7 @@ import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +46,7 @@ class LiquidSwitchPreferenceUiRegressionTest {
     @get:Rule val rule = createComposeRule()
 
     @Test
-    fun standaloneSwitchTapsImmediatelyAlternateWhileSettingsConfirmationIsPending() {
+    fun tappingEitherEndOfTheTrackAlternatesPendingChanges() {
         val changes = mutableListOf<Boolean>()
         rule.setContent {
             MaterialTheme {
@@ -63,13 +66,58 @@ class LiquidSwitchPreferenceUiRegressionTest {
 
         rule.mainClock.autoAdvance = false
         val control = rule.onNodeWithTag("standalone-switch")
-        control.performTouchInput { click() }
+        control.performTouchInput { click(Offset(width - 4.dp.toPx(), center.y)) }
         rule.mainClock.advanceTimeByFrame()
         control.assertIsOn()
-        control.performTouchInput { click() }
+        control.performTouchInput { click(Offset(4.dp.toPx(), center.y)) }
         rule.mainClock.advanceTimeByFrame()
         control.assertIsOff()
         rule.runOnIdle { assertEquals(listOf(true, false), changes) }
+    }
+
+    @Test
+    fun tapCommitsOnBeforeTheThumbFinishesTravelling() {
+        val checked = mutableStateOf(false)
+        rule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalAppUiStyle provides AppUiStyle.MATERIAL3,
+                    LocalAppThemeConfig provides AppThemeConfig(liquidGlassEnabled = true),
+                    LocalComponentMotionEnabled provides true,
+                ) {
+                    AppSwitch(
+                        checked = checked.value,
+                        onCheckedChange = { checked.value = it },
+                        modifier = Modifier.testTag("animated-switch"),
+                        thumbContent = { Box(Modifier.size(4.dp).testTag("moving-thumb")) },
+                    )
+                }
+            }
+        }
+
+        val control = rule.onNodeWithTag("animated-switch")
+        val thumb = rule.onNodeWithTag("moving-thumb", useUnmergedTree = true)
+        rule.mainClock.autoAdvance = false
+        val offPosition = thumb.getBoundsInRoot().left
+        control.performTouchInput { click() }
+        rule.mainClock.advanceTimeByFrame()
+        control.assertIsOn()
+
+        rule.mainClock.advanceTimeBy(80)
+        val movingPosition = thumb.getBoundsInRoot().left
+        val activeLens = control.captureToImage().toPixelMap()
+        rule.mainClock.advanceTimeBy(850)
+        control.assertIsOn()
+        val onPosition = thumb.getBoundsInRoot().left
+        assertTrue("The thumb should be visibly travelling after the toggle", movingPosition > offPosition)
+        assertTrue("The thumb should arrive continuously at the on position", movingPosition < onPosition)
+        val restingThumb = control.captureToImage().toPixelMap()
+        assertTrue(
+            "The lens should still be visible after the switch has reached its on position",
+            (0 until activeLens.height).any { y ->
+                (0 until activeLens.width).any { x -> activeLens[x, y] != restingThumb[x, y] }
+            },
+        )
     }
 
     @Test
@@ -123,7 +171,7 @@ class LiquidSwitchPreferenceUiRegressionTest {
     }
 
     @Test
-    fun tapWithSmallMovementAcrossSwitchEdgeTogglesOnce() {
+    fun tapWithSmallHorizontalDriftAcrossTrackEdgeTogglesOnce() {
         val checked = mutableStateOf(false)
         val changes = mutableListOf<Boolean>()
         rule.setContent {
@@ -151,11 +199,10 @@ class LiquidSwitchPreferenceUiRegressionTest {
 
         val preference = rule.onNodeWithText("定时深色模式")
         preference.performTouchInput {
-            // The trailing control ends at the row's 16dp inset.
-            val edge = width - 16.dp.roundToPx()
+            val trackEnd = width - 16.dp.roundToPx()
             val drift = viewConfiguration.touchSlop / 4f
-            down(Offset(edge - drift, center.y))
-            moveTo(Offset(edge + drift, center.y))
+            down(Offset(trackEnd - drift, center.y))
+            moveTo(Offset(trackEnd + drift, center.y))
             up()
         }
         preference.assertIsOn()
