@@ -21,10 +21,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -77,6 +80,7 @@ fun SearchTopBar(
     miuixBackdrop: MiuixBackdrop? = null,
     includeStatusBarPadding: Boolean = true,
     trailingActions: (@Composable RowScope.() -> Unit)? = null,
+    onInputBoundsChanged: ((Rect) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val componentSpacing = resolveSearchComponentSpacingSpec(LocalAppUiStyle.current)
@@ -253,6 +257,10 @@ fun SearchTopBar(
                         // 编辑区保持固定坐标，点按定位光标不触发整框回弹和按压叠光。
                         .searchTopChromeGlass(inputShape, inputHeightDp)
                         .onFocusChanged { onFocusChanged(it.isFocused) }
+                        // 联想框以输入框为锚点定位到其下方，与视频卡片更多弹窗共用宿主。
+                        .onGloballyPositioned { coordinates ->
+                            onInputBoundsChanged?.invoke(coordinates.boundsInWindow())
+                        }
                 )
 
                 if (trailingActions != null) {

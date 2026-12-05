@@ -29,6 +29,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -38,6 +41,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.collectAsState
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.appElasticPress
 import com.android.purebilibili.core.ui.components.rememberAppElasticPressState
@@ -45,10 +50,15 @@ import androidx.compose.animation.core.EaseInCubic
 import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.ui.graphics.TransformOrigin
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
+import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
+import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.feature.audio.screen.AUDIO_NOW_PLAYING_PRESENCE_ENTER_SLIDE_DP
 import com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingPresenceAlpha
 import com.android.purebilibili.feature.home.LocalHomeScrollOffset
 import com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress
+import com.android.purebilibili.feature.search.BOTTOM_SUGGEST_DIAG_TAG
+import com.android.purebilibili.feature.search.BottomBarSearchPanelViewModel
+import com.android.purebilibili.feature.search.resolveSearchSuggestionSurfaceMode
 import dev.chrisbanes.haze.HazeState
 import top.yukonga.miuix.kmp.blur.Backdrop
 import kotlin.math.roundToInt
@@ -57,6 +67,8 @@ import kotlin.math.roundToInt
 internal fun LinkedBottomDock(
     currentItem: BottomNavItem,
     searchEnabled: Boolean,
+    /** 「底栏搜索联想」开关。首页胶囊由本组件渲染，必须在这里接联想数据而非 Chrome。 */
+    bottomBarSearchSuggestionEnabled: Boolean = false,
     searchInsideDock: Boolean = false,
     collapseRequested: Boolean,
     onSearchClick: () -> Unit,
@@ -155,6 +167,26 @@ internal fun LinkedBottomDock(
         LaunchedEffect(phase) {
             if (shouldResetLinkedDockSearchQuery(phase)) {
                 query = ""
+            }
+        }
+        // 首页搜索开启时胶囊实际由本组件渲染（BiliPaiFloatingBottomBar 把搜索交给
+        // LinkedBottomDock，Chrome 里的 BiliPaiBottomBarSearchSlot 不会组合），
+        // 联想 ViewModel 必须在这里持有并随输入更新，否则永远不会发 main/suggest。
+        val suggestionViewModel: BottomBarSearchPanelViewModel = viewModel()
+        val suggestions by suggestionViewModel.suggestions.collectAsState()
+        var suggestionDismissed by remember { mutableStateOf(false) }
+        var capsuleBounds by remember { mutableStateOf<Rect?>(null) }
+        val lowBlurBudgetForced = isLowBlurBudgetForced()
+        val suggestionSurfaceMode = resolveSearchSuggestionSurfaceMode(
+            glassEnabled = glassEnabled,
+            hasBackdrop = backdrop != null,
+            sdkInt = android.os.Build.VERSION.SDK_INT,
+            lowBlurBudgetForced = lowBlurBudgetForced,
+        )
+        LaunchedEffect(phase, bottomBarSearchSuggestionEnabled) {
+            if (phase != LinkedDockPhase.Search || !bottomBarSearchSuggestionEnabled) {
+                suggestionDismissed = false
+                suggestionViewModel.clear()
             }
         }
         var pendingUserImeRequest by remember { mutableStateOf(false) }
@@ -887,6 +919,7 @@ internal fun LinkedBottomDock(
                             Box(
                                 Modifier
                                     .fillMaxSize()
+                                    .onGloballyPositioned { capsuleBounds = it.boundsInWindow() }
                                     .then(if (searchGlassMotion) Modifier.graphicsLayer(searchElasticState.layerBlock) else Modifier)
                                     .clip(shape)
                                     .then(
@@ -906,10 +939,25 @@ internal fun LinkedBottomDock(
                                     expanded = phase == LinkedDockPhase.Search ||
                                         phase == LinkedDockPhase.Compact,
                                     query = query,
-                                    onQueryChange = { query = it },
+                                    onQueryChange = { next ->
+                                        query = next
+                                        suggestionDismissed = false
+                                        if (bottomBarSearchSuggestionEnabled) {
+                                            suggestionViewModel.updateQuery(next)
+                                        } else {
+                                            suggestionViewModel.clear()
+                                        }
+                                        Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
+                                            "stage=input, linked=true, enabled=$bottomBarSearchSuggestionEnabled, " +
+                                                "qLen=${next.length}, qBlank=${next.isBlank()}, " +
+                                                "phase=$phase, surface=$suggestionSurfaceMode"
+                                        }
+                                    },
                                     onSubmit = {
                                         focusManager.clearFocus()
                                         keyboardController?.hide()
+                                        suggestionViewModel.clear()
+                                        suggestionDismissed = true
                                         val keyword = query.trim()
                                         query = ""
                                         if (keyword.isBlank()) {
@@ -942,5 +990,38 @@ internal fun LinkedBottomDock(
                 }
             }
         }
+        // 胶囊上方联想浮层：与 Chrome 内嵌胶囊共用同一套玻璃/兜底弹层。
+        // show 只在胶囊真实输入展开态（phase == Search）且词非空时通过。
+        BottomBarSuggestionOverlay(
+            suggestions = suggestions,
+            capsuleBounds = capsuleBounds,
+            show = shouldShowBottomBarSuggestions(
+                suggestionEnabled = bottomBarSearchSuggestionEnabled,
+                expanded = phase == LinkedDockPhase.Search,
+                query = query,
+                dismissed = suggestionDismissed,
+            ) && suggestions.isNotEmpty(),
+            containerColor = containerColor,
+            liquidGlassTuning = liquidGlassTuning,
+            surfaceMode = suggestionSurfaceMode,
+            lowBlurBudgetForced = lowBlurBudgetForced,
+            onDismiss = { suggestionDismissed = true },
+            onSuggestionSubmit = { keyword ->
+                suggestionViewModel.clear()
+                suggestionDismissed = true
+                focusManager.clearFocus()
+                keyboardController?.hide()
+                query = ""
+                onSearchKeywordSubmit(keyword)
+                pendingUserImeRequest = false
+                updatePhase(
+                    resolveLinkedDockPhaseOnSearchDismiss(
+                        hasAudio = hasAudio,
+                        previousPhase = phaseBeforeSearch,
+                        searchMergeEnabled = searchMergeEnabled,
+                    )
+                )
+            },
+        )
     }
 }

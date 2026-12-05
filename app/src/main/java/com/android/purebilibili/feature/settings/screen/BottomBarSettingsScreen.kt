@@ -249,6 +249,9 @@ fun BottomBarSettingsContent(
     val isBottomBarFloating = homeConfiguration.isBottomBarFloating
     val navigationIconCrossScaleEnabled = homeConfiguration.navigationIconCrossScaleEnabled
     val bottomBarSearchEnabled = homeConfiguration.isBottomBarSearchEnabled
+    val bottomBarSearchPanelEnabled by remember(context) {
+        SettingsManager.getBottomBarSearchPanelEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val bottomBarSearchInsideDock = homeConfiguration.bottomBarSearchInsideDock
     val keepHomeTopSearch = homeConfiguration.keepHomeTopSearchWithBottomSearch
     val bottomBarScrollCompactEnabled = homeConfiguration.bottomBarScrollCompactEnabled
@@ -474,6 +477,21 @@ fun BottomBarSettingsContent(
                                     checked = bottomBarSearchInsideDock,
                                     onCheckedChange = { enabled ->
                                         scope.launch { SettingsManager.setBottomBarSearchInsideDock(context, enabled) }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("navigation.bottom_bar_search_open_panel_enabled") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_BAR_SEARCH),
+                                    title = settingItemTitle("navigation.bottom_bar_search_open_panel_enabled"),
+                                    subtitle = "开启后，点击底栏搜索并输入内容后会弹出搜索联想框",
+                                    checked = bottomBarSearchPanelEnabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch {
+                                            SettingsManager.setBottomBarSearchPanelEnabled(context, enabled)
+                                        }
                                     },
                                     iconTint = AppContentColors.secondaryText(),
                                 )

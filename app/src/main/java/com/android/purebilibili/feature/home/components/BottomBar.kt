@@ -31,6 +31,13 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -44,6 +51,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi // [新增]
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.border
@@ -118,6 +127,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.ColorFilter
@@ -127,6 +137,9 @@ import androidx.compose.ui.graphics.shadow.Shadow as ComposeShadow
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -140,6 +153,22 @@ import com.android.purebilibili.navigation.ScreenRoutes
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import com.android.purebilibili.core.ui.rememberDecorativeAnimationGate
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.android.purebilibili.core.ui.ProvideAppGlassPopupContentColors
+import com.android.purebilibili.core.ui.components.AppGlassMenu
+import com.android.purebilibili.core.ui.components.AppGlassMenuPlacement
+import com.android.purebilibili.core.ui.components.appGlassMenuAvailable
+import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
+import com.android.purebilibili.core.ui.popup.PopupAnchorOverlap
+import com.android.purebilibili.core.ui.popup.resolveAppGlassSurfaceColor
+import com.android.purebilibili.core.util.Logger
+import com.android.purebilibili.feature.search.BOTTOM_SUGGEST_DIAG_TAG
+import com.android.purebilibili.feature.search.BottomBarSearchPanelViewModel
+import com.android.purebilibili.feature.search.SearchSuggestionList
+import com.android.purebilibili.feature.search.SearchSuggestionUiModel
+import com.android.purebilibili.feature.search.SearchSuggestionSurfaceMode
+import com.android.purebilibili.feature.search.resolveSearchSuggestionMenuPolicy
+import com.android.purebilibili.feature.search.resolveSearchSuggestionSurfaceMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -548,6 +577,36 @@ internal fun resolveBiliPaiBottomBarSearchFieldExpanded(
     return searchExpanded && searchLayoutMode == BottomBarSearchLayoutMode.HOME_AND_SEARCH
 }
 
+/**
+ * 「底栏搜索联想」开启后，点底栏搜索必须在原位展开胶囊输入框，而不是跳搜索页。
+ *
+ * 真机日志佐证：旧逻辑在默认 FULL_DOCK 模式下让点击走 `onSearchClick()` 进入
+ * SearchScreen，输入发生在搜索页顶层输入框，底栏胶囊从未进入输入态，
+ * 因此 BottomSuggestDiag 的 input/gate/path 链路一条都不会出现。
+ */
+internal fun resolveBottomBarSearchExpansionOverrideOnSuggestionClick(
+    suggestionEnabled: Boolean,
+    currentItem: BottomNavItem,
+    searchEnabled: Boolean,
+): BottomBarSearchExpansionOverride? = if (
+    suggestionEnabled && searchEnabled && currentItem == BottomNavItem.HOME
+) {
+    BottomBarSearchExpansionOverride.EXPANDED
+} else {
+    null
+}
+
+/**
+ * 视觉展开态：布局模式原有判据之外，联想开关开启时真实输入展开态也要展开输入框。
+ * FULL_DOCK 默认不会把胶囊变成输入框，单靠 [resolveBottomBarSuggestionGateExpanded]
+ * 只放开数据门控，用户仍然看不到可输入的胶囊。
+ */
+internal fun resolveBottomBarInlineSearchFieldExpanded(
+    layoutAwareExpanded: Boolean,
+    inlineSuggestionActive: Boolean,
+    effectiveExpanded: Boolean,
+): Boolean = layoutAwareExpanded || (inlineSuggestionActive && effectiveExpanded)
+
 internal fun resolveBiliPaiBottomBarSearchLayout(
     containerWidth: Dp,
     itemCount: Int,
@@ -556,7 +615,9 @@ internal fun resolveBiliPaiBottomBarSearchLayout(
     searchExpanded: Boolean,
     labelMode: Int = 0,
     cornerRadius: Dp = AppSpacingTokens.DoubleExtraLarge,
-    searchLayoutMode: BottomBarSearchLayoutMode = BottomBarSearchLayoutMode.FULL_DOCK
+    searchLayoutMode: BottomBarSearchLayoutMode = BottomBarSearchLayoutMode.FULL_DOCK,
+    /** 联想开关开启时，FULL_DOCK 也需要给原位展开的输入框分配展开宽度。 */
+    forceExpandedSearchWidth: Boolean = false
 ): BiliPaiBottomBarSearchLayout {
     val baseDockWidth = resolveBiliPaiFloatingBottomBarWidth(
         containerWidth = containerWidth,
@@ -592,7 +653,8 @@ internal fun resolveBiliPaiBottomBarSearchLayout(
         )
     )
     val useCompactLayout = searchLayoutMode == BottomBarSearchLayoutMode.HOME_AND_SEARCH
-    val targetSearchWidth = if (useCompactLayout && searchExpanded) {
+    val useExpandedSearchWidth = searchExpanded && (useCompactLayout || forceExpandedSearchWidth)
+    val targetSearchWidth = if (useExpandedSearchWidth) {
         expandedSearchWidth
     } else {
         collapsedSearchWidth
@@ -782,8 +844,12 @@ internal fun shouldResetBottomBarSearchExpansionOverride(
     currentItem: BottomNavItem,
     bottomBarSearchEnabled: Boolean,
     shouldAutoExpand: Boolean,
-    isPastTopThreshold: Boolean
+    isPastTopThreshold: Boolean,
+    inlineSuggestionActive: Boolean = false
 ): Boolean {
+    // 联想开关开启且用户主动点开内联胶囊时，不能被滚动阈值重置回 FOLLOW_AUTO，
+    // 否则下滑后点按会瞬间收起，输入框和联想框都来不及出现。
+    if (inlineSuggestionActive) return false
     return !bottomBarSearchEnabled ||
         currentItem != BottomNavItem.HOME ||
         (currentItem == BottomNavItem.HOME && !shouldAutoExpand && isPastTopThreshold)
@@ -815,6 +881,58 @@ internal fun shouldDismissBottomBarSearchImeOnScroll(
     isScrolling: Boolean,
     isSearchExpanded: Boolean
 ): Boolean = isScrolling && isSearchExpanded
+
+/** 胶囊上沿到联想框下沿的间距。 */
+internal val BottomBarSuggestionGap = 12.dp
+
+/**
+ * 联想框显示条件：开关开启 + 胶囊展开 + 有输入 + 未被用户关闭。
+ * 与联想数据加载解耦，便于开关关闭时完全不弹。
+ */
+internal fun shouldShowBottomBarSuggestions(
+    suggestionEnabled: Boolean,
+    expanded: Boolean,
+    query: String,
+    dismissed: Boolean,
+): Boolean = suggestionEnabled && expanded && query.isNotBlank() && !dismissed
+
+/**
+ * 联想显示用的“展开”判据只能认胶囊真实输入展开态（effectiveExpanded）。
+ *
+ * 历史 bug：调用点把 visualSearchExpanded 传给联想门控，而 visualSearchExpanded
+ * 还额外要求 searchLayoutMode == HOME_AND_SEARCH；FULL_DOCK（默认模式）下即使
+ * 胶囊已展开、正在输入，联想显示判据也恒为 false，真机表现为“能输入但上方
+ * 永远不弹联想”。[searchLayoutMode] 保留为显式策略契约，便于单测逐模式覆盖。
+ */
+@Suppress("UNUSED_PARAMETER")
+internal fun resolveBottomBarSuggestionGateExpanded(
+    effectiveExpanded: Boolean,
+    searchLayoutMode: BottomBarSearchLayoutMode,
+): Boolean = effectiveExpanded
+
+/**
+ * 同窗菜单按 ANCHOR_END 定位：x = anchor.right - width，y = anchor.top - overlap。
+ * 注意 y 是弹窗「上沿」，要让弹窗下沿悬于胶囊上方，必须减去弹窗高度：
+ *   anchor.top - overlap + popupHeight = capsule.top - gap
+ * 实际内容高度由宿主按 maxHeight 收紧，取 maxHeight 作为上界可保证任何内容量
+ * 都不会向下盖住胶囊；内容不足时弹窗下沿离胶囊更远一点。
+ */
+internal fun resolveBottomBarSuggestionAnchor(
+    capsuleLeft: Float,
+    capsuleTop: Float,
+    capsuleRight: Float,
+    gapPx: Float,
+    overlapPx: Float,
+    popupHeightPx: Float,
+): Rect {
+    val anchorTop = capsuleTop - gapPx + overlapPx - popupHeightPx
+    return Rect(
+        left = capsuleLeft,
+        top = anchorTop,
+        right = capsuleRight,
+        bottom = anchorTop,
+    )
+}
 
 internal fun shouldRenderBottomBarRefractionCapture(
     glassEnabled: Boolean,
@@ -2201,6 +2319,7 @@ fun FrostedBottomBar(
     onDynamicDoubleTap: () -> Unit = {},
     onSearchClick: () -> Unit = {},
     onSearchKeywordSubmit: (String) -> Unit = {},
+    bottomBarSearchSuggestionEnabled: Boolean = false,
     searchLaunchKey: Int = 0,
     onSearchLaunchTransitionFinished: (Int) -> Unit = {},
     visibleItems: List<BottomNavItem> = listOf(
@@ -2343,6 +2462,7 @@ fun FrostedBottomBar(
                     homeSettings = homeSettings,
                     onSearchClick = onSearchClick,
                     onSearchKeywordSubmit = onSearchKeywordSubmit,
+                    bottomBarSearchSuggestionEnabled = bottomBarSearchSuggestionEnabled,
                     motionTier = motionTier,
                     isTransitionRunning = isTransitionRunning,
                     forceLowBlurBudget = forceLowBlurBudget,
@@ -2388,6 +2508,7 @@ fun FrostedBottomBar(
                     homeSettings = homeSettings,
                     onSearchClick = onSearchClick,
                     onSearchKeywordSubmit = onSearchKeywordSubmit,
+                    bottomBarSearchSuggestionEnabled = bottomBarSearchSuggestionEnabled,
                     searchLaunchKey = searchLaunchKey,
                     onSearchLaunchTransitionFinished = onSearchLaunchTransitionFinished,
                     motionTier = motionTier,
@@ -2432,6 +2553,7 @@ private fun MaterialBottomBar(
     homeSettings: com.android.purebilibili.core.store.HomeSettings,
     onSearchClick: () -> Unit,
     onSearchKeywordSubmit: (String) -> Unit,
+    bottomBarSearchSuggestionEnabled: Boolean = false,
     searchLaunchKey: Int = 0,
     onSearchLaunchTransitionFinished: (Int) -> Unit = {},
     motionTier: MotionTier,
@@ -2559,6 +2681,7 @@ private fun MaterialBottomBar(
             LinkedBottomDock(
                 currentItem = currentItem,
                 searchEnabled = searchEnabled,
+                bottomBarSearchSuggestionEnabled = bottomBarSearchSuggestionEnabled,
                 searchInsideDock = searchInsideDock,
                 collapseRequested = collapseLinkedDock,
                 onSearchClick = onSearchClick,
@@ -2674,6 +2797,7 @@ private fun MaterialBottomBar(
             bottomBarSearchLayoutMode = homeSettings.bottomBarSearchLayoutMode,
             onSearchClick = onSearchClick,
             onSearchKeywordSubmit = onSearchKeywordSubmit,
+            bottomBarSearchSuggestionEnabled = bottomBarSearchSuggestionEnabled,
             searchLaunchKey = searchLaunchKey,
             onSearchLaunchTransitionFinished = onSearchLaunchTransitionFinished,
             isFeedScrollInProgress = isFeedScrollInProgress,
@@ -3251,6 +3375,7 @@ private fun MiuixBottomBar(
     homeSettings: com.android.purebilibili.core.store.HomeSettings,
     onSearchClick: () -> Unit,
     onSearchKeywordSubmit: (String) -> Unit,
+    bottomBarSearchSuggestionEnabled: Boolean = false,
     searchLaunchKey: Int = 0,
     onSearchLaunchTransitionFinished: (Int) -> Unit = {},
     motionTier: MotionTier,
@@ -3368,6 +3493,7 @@ private fun MiuixBottomBar(
             bottomBarSearchLayoutMode = homeSettings.bottomBarSearchLayoutMode,
             onSearchClick = onSearchClick,
             onSearchKeywordSubmit = onSearchKeywordSubmit,
+            bottomBarSearchSuggestionEnabled = bottomBarSearchSuggestionEnabled,
             searchLaunchKey = searchLaunchKey,
             onSearchLaunchTransitionFinished = onSearchLaunchTransitionFinished,
             isFeedScrollInProgress = isFeedScrollInProgress,
@@ -3969,6 +4095,7 @@ private fun BiliPaiFloatingBottomBar(
         BottomBarSearchLayoutMode.FULL_DOCK,
     onSearchClick: () -> Unit = {},
     onSearchKeywordSubmit: (String) -> Unit = {},
+    bottomBarSearchSuggestionEnabled: Boolean = false,
     searchLaunchKey: Int = 0,
     onSearchLaunchTransitionFinished: (Int) -> Unit = {},
     isFeedScrollInProgress: Boolean = false,
@@ -4003,6 +4130,7 @@ private fun BiliPaiFloatingBottomBar(
             currentLabel = resolveBottomNavItemLabel(currentItem, itemLabels),
             animateNowPlayingPresence = animateNowPlayingPresence,
             searchEnabled = bottomBarSearchEnabled,
+            bottomBarSearchSuggestionEnabled = bottomBarSearchSuggestionEnabled,
             searchInsideDock = searchInsideDock,
             collapseRequested = collapseLinkedDock,
             onSearchClick = onSearchClick,
@@ -4059,6 +4187,7 @@ private fun BiliPaiFloatingBottomBar(
                     bottomBarSearchLayoutMode = bottomBarSearchLayoutMode,
                     onSearchClick = onSearchClick,
                     onSearchKeywordSubmit = onSearchKeywordSubmit,
+                    bottomBarSearchSuggestionEnabled = bottomBarSearchSuggestionEnabled,
                     searchLaunchKey = searchLaunchKey,
                     onSearchLaunchTransitionFinished = onSearchLaunchTransitionFinished,
                     isFeedScrollInProgress = isFeedScrollInProgress,
@@ -4156,6 +4285,7 @@ private fun BiliPaiFloatingBottomBarChrome(
         BottomBarSearchLayoutMode.FULL_DOCK,
     onSearchClick: () -> Unit = {},
     onSearchKeywordSubmit: (String) -> Unit = {},
+    bottomBarSearchSuggestionEnabled: Boolean = false,
     searchLaunchKey: Int = 0,
     onSearchLaunchTransitionFinished: (Int) -> Unit = {},
     isFeedScrollInProgress: Boolean = false,
@@ -4247,6 +4377,8 @@ private fun BiliPaiFloatingBottomBarChrome(
     val searchLayoutReserved = shouldReserveBottomBarSearchLayout(
         bottomBarSearchEnabled = bottomBarSearchEnabled
     )
+    val inlineSuggestionSearch =
+        bottomBarSearchSuggestionEnabled && searchEnabled && currentItem == BottomNavItem.HOME
     val homeScrollOffset = LocalHomeScrollOffset.current
     val isPastSearchAutoExpandTopThreshold by remember(homeScrollOffset) {
         derivedStateOf {
@@ -4289,7 +4421,8 @@ private fun BiliPaiFloatingBottomBarChrome(
             currentItem = currentItem,
             bottomBarSearchEnabled = searchEnabled,
             shouldAutoExpand = shouldAutoExpandSearch,
-            isPastTopThreshold = isPastSearchAutoExpandTopThreshold
+            isPastTopThreshold = isPastSearchAutoExpandTopThreshold,
+            inlineSuggestionActive = inlineSuggestionSearch
         )
         if (shouldResetSearchOverride) {
             searchExpansionOverride = BottomBarSearchExpansionOverride.FOLLOW_AUTO
@@ -4394,6 +4527,7 @@ private fun BiliPaiFloatingBottomBarChrome(
                 searchExpanded = effectiveSearchExpanded,
                 labelMode = labelMode,
                 searchLayoutMode = bottomBarSearchLayoutMode,
+                forceExpandedSearchWidth = inlineSuggestionSearch,
                 hasUiSkinDecoration = uiSkinDecoration != null,
                 fillAllocatedDockWidth = embeddedDockWidth != null,
                 nativeMiuixNavigation = useNativeMiuixNavigation,
@@ -4401,9 +4535,18 @@ private fun BiliPaiFloatingBottomBarChrome(
             )
             val compactSearchLayout =
                 bottomBarSearchLayoutMode == BottomBarSearchLayoutMode.HOME_AND_SEARCH
-            val visualSearchExpanded = resolveBiliPaiBottomBarSearchFieldExpanded(
-                searchExpanded = effectiveSearchExpanded,
-                searchLayoutMode = bottomBarSearchLayoutMode
+            val visualSearchExpanded = resolveBottomBarInlineSearchFieldExpanded(
+                layoutAwareExpanded = resolveBiliPaiBottomBarSearchFieldExpanded(
+                    searchExpanded = effectiveSearchExpanded,
+                    searchLayoutMode = bottomBarSearchLayoutMode
+                ),
+                inlineSuggestionActive = inlineSuggestionSearch,
+                effectiveExpanded = effectiveSearchExpanded,
+            )
+            // 联想门控用真实输入展开态；胶囊视觉仍用 visualSearchExpanded，保持 FULL_DOCK 外形不变。
+            val suggestionExpanded = resolveBottomBarSuggestionGateExpanded(
+                effectiveExpanded = effectiveSearchExpanded,
+                searchLayoutMode = bottomBarSearchLayoutMode,
             )
             val animatedDockContentAlpha = animateFloatAsState(
                 targetValue = if (compactSearchLayout && effectiveSearchExpanded) 0f else 1f,
@@ -4741,15 +4884,30 @@ private fun BiliPaiFloatingBottomBarChrome(
                     visible = searchLayoutReserved,
                     layoutState = searchLayoutState,
                     expanded = visualSearchExpanded,
+                    suggestionExpanded = suggestionExpanded,
+                    searchLayoutMode = bottomBarSearchLayoutMode,
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
                     onCompactClick = {
-                        val searchOverride = resolveBottomBarSearchExpansionOverrideOnSearchClick(
-                            currentItem = currentItem,
-                            bottomBarSearchEnabled = searchEnabled,
-                            effectiveSearchExpanded = effectiveSearchExpanded,
-                            searchLayoutMode = bottomBarSearchLayoutMode
-                        )
+                        Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
+                            "stage=click, enabled=$bottomBarSearchSuggestionEnabled, " +
+                                "inline=$inlineSuggestionSearch, " +
+                                "effExpanded=$effectiveSearchExpanded, " +
+                                "mode=$bottomBarSearchLayoutMode"
+                        }
+                        val suggestionOverride =
+                            resolveBottomBarSearchExpansionOverrideOnSuggestionClick(
+                                suggestionEnabled = bottomBarSearchSuggestionEnabled,
+                                currentItem = currentItem,
+                                searchEnabled = searchEnabled,
+                            )
+                        val searchOverride = suggestionOverride
+                            ?: resolveBottomBarSearchExpansionOverrideOnSearchClick(
+                                currentItem = currentItem,
+                                bottomBarSearchEnabled = searchEnabled,
+                                effectiveSearchExpanded = effectiveSearchExpanded,
+                                searchLayoutMode = bottomBarSearchLayoutMode
+                            )
                         if (searchOverride != null) {
                             searchExpansionOverride = searchOverride
                         } else {
@@ -4760,13 +4918,27 @@ private fun BiliPaiFloatingBottomBarChrome(
                         val keyword = searchQuery.trim()
                         searchQuery = ""
                         if (keyword.isEmpty()) {
-                            onSearchClick()
+                            // 联想模式下空词提交只收起内联胶囊，不再跳搜索页。
+                            if (inlineSuggestionSearch) {
+                                searchExpansionOverride =
+                                    BottomBarSearchExpansionOverride.COLLAPSED
+                            } else {
+                                onSearchClick()
+                            }
                         } else {
                             onSearchKeywordSubmit(keyword)
                             resolveBottomBarSearchExpansionOverrideAfterSubmit(
                                 hasKeyword = true
                             )?.let { searchExpansionOverride = it }
                         }
+                    },
+                    suggestionEnabled = bottomBarSearchSuggestionEnabled,
+                    onSuggestionSubmit = { keyword ->
+                        searchQuery = ""
+                        onSearchKeywordSubmit(keyword)
+                        resolveBottomBarSearchExpansionOverrideAfterSubmit(
+                            hasKeyword = true
+                        )?.let { searchExpansionOverride = it }
                     },
                     shape = resolveSharedBottomBarCapsuleShape(),
                     miuixBackdrop = miuixBackdrop,
@@ -5189,7 +5361,11 @@ internal fun BoxScope.BiliPaiMiuixBottomBarIndicatorLayer(
 private fun BiliPaiBottomBarSearchSlot(
     visible: Boolean,
     layoutState: BiliPaiBottomBarSearchLayoutState,
+    /** 胶囊视觉展开态（受布局模式约束），只驱动输入框/图标外观。 */
     expanded: Boolean,
+    /** 联想门控展开态（胶囊真实输入展开态），与布局模式无关。 */
+    suggestionExpanded: Boolean,
+    searchLayoutMode: BottomBarSearchLayoutMode,
     query: String,
     onQueryChange: (String) -> Unit,
     onCompactClick: () -> Unit,
@@ -5213,9 +5389,66 @@ private fun BiliPaiBottomBarSearchSlot(
     materialMotionProgress: Float,
     materialPressProgress: Float,
     liquidGlassTuning: LiquidGlassTuning,
-    iconStyle: SharedFloatingBottomBarIconStyle
+    iconStyle: SharedFloatingBottomBarIconStyle,
+    suggestionEnabled: Boolean = false,
+    onSuggestionSubmit: (String) -> Unit = {}
 ) {
     if (!visible) return
+    val viewModel: BottomBarSearchPanelViewModel = viewModel()
+    val suggestions by viewModel.suggestions.collectAsState()
+    var capsuleBounds by remember { mutableStateOf<Rect?>(null) }
+    var suggestionDismissed by remember { mutableStateOf(false) }
+    val lowBlurBudgetForced = isLowBlurBudgetForced()
+    val surfaceMode = resolveSearchSuggestionSurfaceMode(
+        glassEnabled = glassEnabled,
+        hasBackdrop = miuixBackdrop != null,
+        sdkInt = Build.VERSION.SDK_INT,
+        lowBlurBudgetForced = lowBlurBudgetForced,
+    )
+    val glassActive = surfaceMode == SearchSuggestionSurfaceMode.LIQUID_GLASS
+    val glassMenuAvailable = appGlassMenuAvailable()
+    val shouldShow = shouldShowBottomBarSuggestions(
+        suggestionEnabled = suggestionEnabled,
+        expanded = suggestionExpanded,
+        query = query,
+        dismissed = suggestionDismissed,
+    )
+    val hasSuggestions = suggestions.isNotEmpty()
+    val showSuggestions = shouldShow && hasSuggestions
+
+    // 临时真机诊断：门控四个入参 + 数据态 + 最终判据。不要在日志里写 query 原文。
+    LaunchedEffect(
+        suggestionEnabled,
+        suggestionExpanded,
+        expanded,
+        query,
+        suggestionDismissed,
+        hasSuggestions,
+        suggestions.size,
+        surfaceMode,
+        glassActive,
+        glassMenuAvailable,
+        searchLayoutMode,
+    ) {
+        Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
+            "stage=gate, enabled=$suggestionEnabled, effExpanded=$suggestionExpanded, " +
+                "visExpanded=$expanded, mode=$searchLayoutMode, " +
+                "qLen=${query.length}, qBlank=${query.isBlank()}, dismissed=$suggestionDismissed, " +
+                "hasSuggestions=$hasSuggestions, size=${suggestions.size}, show=$showSuggestions, " +
+                "surface=$surfaceMode, glassActive=$glassActive, menuAvail=$glassMenuAvailable"
+        }
+    }
+
+    LaunchedEffect(suggestionExpanded, suggestionEnabled) {
+        if (!suggestionExpanded || !suggestionEnabled) {
+            suggestionDismissed = false
+            viewModel.clear()
+        }
+    }
+    LaunchedEffect(query) {
+        suggestionDismissed = false
+    }
+
     Spacer(modifier = Modifier.bottomBarAnimatedSize(width = layoutState.launchAdjustedSearchGap))
     Box(
         modifier = Modifier
@@ -5224,9 +5457,24 @@ private fun BiliPaiBottomBarSearchSlot(
         BiliPaiBottomBarSearchCapsule(
             expanded = expanded,
             query = query,
-            onQueryChange = onQueryChange,
+            onQueryChange = { next ->
+                // 临时真机诊断：输入到达 + 此刻各门控量的快照。
+                Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
+                    "stage=input, enabled=$suggestionEnabled, qLen=${next.length}, " +
+                        "qBlank=${next.isBlank()}, effExpanded=$suggestionExpanded, " +
+                        "visExpanded=$expanded, mode=$searchLayoutMode, surface=$surfaceMode"
+                }
+                onQueryChange(next)
+                suggestionDismissed = false
+                if (suggestionEnabled) viewModel.updateQuery(next) else viewModel.clear()
+            },
             onCompactClick = onCompactClick,
-            onSubmit = onSubmit,
+            onSubmit = {
+                viewModel.clear()
+                suggestionDismissed = true
+                onSubmit()
+            },
+            onBoundsChanged = { capsuleBounds = it },
             shape = shape,
             miuixBackdrop = miuixBackdrop,
             containerColor = containerColor,
@@ -5248,6 +5496,209 @@ private fun BiliPaiBottomBarSearchSlot(
             liquidGlassTuning = liquidGlassTuning,
             iconStyle = iconStyle
         )
+        BottomBarSuggestionOverlay(
+            suggestions = suggestions,
+            capsuleBounds = capsuleBounds,
+            show = showSuggestions,
+            containerColor = containerColor,
+            liquidGlassTuning = liquidGlassTuning,
+            surfaceMode = surfaceMode,
+            lowBlurBudgetForced = lowBlurBudgetForced,
+            onDismiss = { suggestionDismissed = true },
+            onSuggestionSubmit = { keyword ->
+                viewModel.clear()
+                suggestionDismissed = true
+                onSuggestionSubmit(keyword)
+            },
+        )
+    }
+}
+
+/**
+ * 底栏胶囊联想浮层：玻璃场景交给 AppGlassMenu 同窗宿主，其余走独立窗口 Popup，
+ * 两种路径都把内容锚在胶囊上方。
+ *
+ * Chrome 内嵌胶囊与 LinkedBottomDock 胶囊共用本组件：首页搜索开启时胶囊实际由
+ * LinkedBottomDock 渲染，Chrome 里的 [BiliPaiBottomBarSearchSlot] 不会组合，
+ * 两条实现必须都接同一套弹层，避免“能输入但上方永远不弹联想”。
+ */
+@Composable
+internal fun BottomBarSuggestionOverlay(
+    suggestions: List<SearchSuggestionUiModel>,
+    capsuleBounds: Rect?,
+    show: Boolean,
+    containerColor: Color,
+    liquidGlassTuning: LiquidGlassTuning,
+    surfaceMode: SearchSuggestionSurfaceMode,
+    lowBlurBudgetForced: Boolean,
+    onDismiss: () -> Unit,
+    onSuggestionSubmit: (String) -> Unit,
+) {
+    val density = LocalDensity.current
+    val bounds = capsuleBounds
+    if (show && (bounds == null || bounds.width <= 0f || bounds.height <= 0f)) {
+        Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
+            "stage=anchorBlocked, boundsNull=${bounds == null}, " +
+                "boundsW=${bounds?.width ?: 0f}, boundsH=${bounds?.height ?: 0f}, " +
+                "size=${suggestions.size}"
+        }
+    }
+    if (!show || bounds == null || bounds.width <= 0f || bounds.height <= 0f) return
+    val fieldWidth = with(density) { bounds.width.toDp() }
+    val gapPx = with(density) { BottomBarSuggestionGap.toPx() }
+    val overlapPx = with(density) { PopupAnchorOverlap.toPx() }
+    val suggestionMaxHeight = 320.dp
+    val popupHeightPx = with(density) { suggestionMaxHeight.toPx() }
+    val anchor = resolveBottomBarSuggestionAnchor(
+        capsuleLeft = bounds.left,
+        capsuleTop = bounds.top,
+        capsuleRight = bounds.right,
+        gapPx = gapPx,
+        overlapPx = overlapPx,
+        popupHeightPx = popupHeightPx,
+    )
+    val scrollState = rememberScrollState()
+    val menuPolicy = resolveSearchSuggestionMenuPolicy()
+    val glassActive = surfaceMode == SearchSuggestionSurfaceMode.LIQUID_GLASS
+    val glassMenuAvailable = appGlassMenuAvailable()
+    val hostAvailable = glassActive && glassMenuAvailable
+    val takenOver = if (hostAvailable) {
+        val surfaceColor = resolveAppGlassSurfaceColor(
+            darkTheme = resolveBottomBarDarkTheme(containerColor),
+            lowBlurBudget = lowBlurBudgetForced,
+            interactivePanel = false,
+            mediaBackdrop = false,
+            tuning = liquidGlassTuning,
+        )
+        AppGlassMenu(
+            expanded = true,
+            onDismissRequest = onDismiss,
+            anchorBounds = anchor,
+            placement = AppGlassMenuPlacement.ANCHOR_END,
+            minWidth = fieldWidth,
+            maxWidth = fieldWidth,
+            maxHeight = suggestionMaxHeight,
+            scrollState = scrollState,
+            fillContentWidth = menuPolicy.fillContentWidth,
+            showScrollbar = menuPolicy.showScrollbar,
+            showScrollHint = menuPolicy.showScrollHint,
+            fitWholeItems = menuPolicy.fitWholeItems,
+            content = {
+                ProvideAppGlassPopupContentColors(surfaceColor) {
+                    SearchSuggestionList(
+                        suggestions = suggestions,
+                        onSuggestionClick = onSuggestionSubmit,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            },
+        )
+    } else {
+        false
+    }
+    Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
+        "stage=path, glassActive=$glassActive, menuAvail=$glassMenuAvailable, " +
+            "hostAvailable=$hostAvailable, surface=$surfaceMode, " +
+            "bounds=${bounds.width.roundToInt()}x${bounds.height.roundToInt()}" +
+            "@${bounds.left.roundToInt()},${bounds.top.roundToInt()}, " +
+            "takenOver=$takenOver, path=${if (takenOver) "AppGlassMenu" else "Inline"}, " +
+            "size=${suggestions.size}"
+    }
+    if (!takenOver) {
+        // 兜底必须离开底栏壳体的组合：FloatingBottomBar 的玻璃外壳会裁剪子内容，
+        // 负 y 的联想框挂在壳内时会被整块裁掉，真机表现就是“能输入但上方什么都看不到”。
+        Popup(
+            onDismissRequest = onDismiss,
+            properties = PopupProperties(clippingEnabled = false, focusable = false),
+            popupPositionProvider = object : PopupPositionProvider {
+                override fun calculatePosition(
+                    anchorBounds: IntRect,
+                    windowSize: IntSize,
+                    layoutDirection: LayoutDirection,
+                    popupContentSize: IntSize
+                ): IntOffset = IntOffset(
+                    x = (bounds.right.roundToInt() - popupContentSize.width).coerceIn(
+                        0,
+                        (windowSize.width - popupContentSize.width).coerceAtLeast(0),
+                    ),
+                    y = (bounds.top.roundToInt() - gapPx.roundToInt() - popupContentSize.height)
+                        .coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
+                )
+            },
+        ) {
+            AppSurface(
+                modifier = Modifier.width(fieldWidth),
+                shape = RoundedCornerShape(20.dp),
+                color = AppSurfaceTokens.surface(),
+                tonalElevation = 8.dp,
+                shadowElevation = 10.dp,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    SearchSuggestionList(
+                        suggestions = suggestions,
+                        onSuggestionClick = onSuggestionSubmit,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 玻璃关闭或宿主不可用时的兜底联想框：贴在胶囊上沿之外，不裁进胶囊的玻璃壳。 */
+@Composable
+private fun BottomBarSuggestionInline(
+    suggestions: List<SearchSuggestionUiModel>,
+    onSuggestionClick: (String) -> Unit,
+    width: Dp,
+    gapPx: Int,
+    maxHeightPx: Int,
+) {
+    // 真机 bug 修复：负 y 偏移必须落在一个「不裁切的普通 Box」上，不能直接挂在 AppSurface 上。
+    // AppSurface 在 shadowElevation > 0 时会用 graphicsLayer(clip = true) 裁到自身形状；
+    // 旧实现把 layout(width, 0) 直接挂在 Surface 上，Surface 自身高度是 0，
+    // 子节点又被放到 -height-gap 的负坐标，等于整个内容都落在自己的 clip 区域之外，
+    // 真机表现就是「胶囊能输入但上方完全看不到联想框」。
+    // 现在由外层 Box 承载零高度 + 负偏移（Box 自身不裁剪），Surface 用自己完整的
+    // 内容高度测量和绘制，从而绕过自身 clip；同时把高度上限从胶囊高度放宽到 320.dp。
+    Box(
+        modifier = Modifier.layout { measurable, constraints ->
+            val widthPx = width.roundToPx()
+            val placeable = measurable.measure(
+                constraints.copy(
+                    minWidth = widthPx,
+                    maxWidth = widthPx,
+                    minHeight = 0,
+                    maxHeight = maxHeightPx,
+                )
+            )
+            layout(placeable.width, 0) {
+                placeable.placeRelative(0, -placeable.height - gapPx)
+            }
+        },
+    ) {
+        AppSurface(
+            shape = RoundedCornerShape(20.dp),
+            color = AppSurfaceTokens.surface(),
+            tonalElevation = 8.dp,
+            shadowElevation = 10.dp,
+        ) {
+            Box(
+                modifier = Modifier
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                SearchSuggestionList(
+                    suggestions = suggestions,
+                    onSuggestionClick = onSuggestionClick,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+        }
     }
 }
 
@@ -5258,6 +5709,7 @@ private fun BiliPaiBottomBarSearchCapsule(
     onQueryChange: (String) -> Unit,
     onCompactClick: () -> Unit,
     onSubmit: () -> Unit,
+    onBoundsChanged: (Rect) -> Unit = {},
     shape: androidx.compose.ui.graphics.Shape,
     miuixBackdrop: MiuixBackdrop?,
     containerColor: Color,
@@ -5315,6 +5767,7 @@ private fun BiliPaiBottomBarSearchCapsule(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { onBoundsChanged(it.boundsInWindow()) }
             .appElasticPress(enabled = !expanded)
             .biliPaiMiuixFloatingDockSurface(
                 shape = shape,

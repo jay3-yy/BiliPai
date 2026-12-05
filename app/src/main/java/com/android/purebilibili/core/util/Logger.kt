@@ -388,6 +388,10 @@ object Logger {
     /**
      * Warning 日志 - 始终输出
      */
+    inline fun w(tag: String, message: () -> String) {
+        w(tag, message())
+    }
+
     fun w(tag: String, message: String, throwable: Throwable? = null) {
         val fullMessage = if (throwable != null) {
             "$message\n${throwable.stackTraceToString()}"

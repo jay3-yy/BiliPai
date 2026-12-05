@@ -644,6 +644,9 @@ fun AppNavigation(
         .collectAsStateWithLifecycle(initialValue = false)
     val showUpAvatars by remember(context) { SettingsManager.getHomeUpAvatarsVisible(context) }
         .collectAsStateWithLifecycle(initialValue = false)
+    val bottomBarSearchPanelEnabled by remember(context) {
+        SettingsManager.getBottomBarSearchPanelEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
 
     // 🔒 [防抖] 全局导航防抖机制 - 防止快速点击导致页面重复加载
     val lastNavigationTime = androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(0L) }
@@ -1970,6 +1973,7 @@ fun AppNavigation(
             if (isSearchInBottomBar && currentNavigation3Key is BiliPaiNavKey.Search) {
                 return
             }
+            // 「底栏搜索联想」只控制胶囊上方的联想框，不改变胶囊展开与提交跳转。
             bottomBarSearchLaunchKey += 1
             navigateToSearchFromBottomBar()
         }
@@ -6984,6 +6988,7 @@ fun AppNavigation(
                     dynamicScrollChannel = dynamicScrollChannel,
                     onSearchClick = { requestSearchFromBottomBar() },
                     onSearchKeywordSubmit = submitBottomBarSearchKeyword,
+                    bottomBarSearchSuggestionEnabled = bottomBarSearchPanelEnabled,
                     bottomBarSearchLaunchKey = bottomBarSearchLaunchKey,
                     bottomBarLabelMode = bottomBarLabelMode,
                     visibleBottomBarItems = visibleBottomBarItems,

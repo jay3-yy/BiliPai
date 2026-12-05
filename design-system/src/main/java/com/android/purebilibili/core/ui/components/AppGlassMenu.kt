@@ -67,6 +67,10 @@ class AppGlassMenuRequest(
     val interactiveContent: Boolean = false,
     val darkTheme: Boolean? = null,
     val showScrollbar: Boolean = false,
+    /** 让正文占满弹窗宽度（列表/表单类内容需要分隔线通到边缘）。 */
+    val fillContentWidth: Boolean = false,
+    /** 非滚动条模式下是否在右边缘绘制轻量滚动提示。 */
+    val showScrollHint: Boolean = true,
     val fitWholeItems: Boolean = false,
     val useAvailableHeight: Boolean = false,
     val allowUserDismiss: () -> Boolean = { true },
@@ -124,6 +128,8 @@ fun AppGlassMenu(
     onSourceVisibilityChange: (Boolean) -> Unit = {},
     interactiveContent: Boolean = false,
     showScrollbar: Boolean = false,
+    fillContentWidth: Boolean = false,
+    showScrollHint: Boolean = true,
     fitWholeItems: Boolean = false,
     useAvailableHeight: Boolean = false,
     allowUserDismiss: () -> Boolean = { true },
@@ -199,6 +205,8 @@ fun AppGlassMenu(
                 },
                 interactiveContent = interactiveContent,
                 showScrollbar = showScrollbar,
+                fillContentWidth = fillContentWidth,
+                showScrollHint = showScrollHint,
                 fitWholeItems = fitWholeItems,
                 useAvailableHeight = useAvailableHeight,
                 allowUserDismiss = { latestAllowUserDismiss() },
@@ -235,8 +243,12 @@ fun AppGlassMenu(
     return true
 }
 
+/**
+ * 玻璃同窗菜单条目的统一按压反馈：命中项底色、滑选与点击分发都由菜单宿主管理。
+ * 非菜单宿主（例如 Dialog 内的普通列表）调用时会原样返回，不会引入额外点击行为。
+ */
 @Composable
-internal fun Modifier.glassMenuItem(
+fun Modifier.glassMenuItem(
     enabled: Boolean,
     dismissOnClick: Boolean,
     onClick: () -> Unit,
