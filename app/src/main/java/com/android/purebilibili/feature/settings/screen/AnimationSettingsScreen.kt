@@ -620,7 +620,7 @@ fun AnimationSettingsContent(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESSIVE_BLUR_RENDERER),
                                 title = settingItemTitle(PROGRESSIVE_BLUR_RENDERER_SETTING_ID, context),
                                 subtitle = if (!state.progressiveTopBlurEnabled) {
-                                    "开启顶栏渐进模糊后生效"
+                                    stringResource(R.string.animation_progressive_renderer_enable_first)
                                 } else {
                                     stringResource(
                                         if (com.android.purebilibili.feature.home.components.isOfficialProgressiveBlurSupported())
@@ -1146,9 +1146,9 @@ fun AnimationSettingsContent(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.SETTINGS_SHARE),
                                 title = settingItemTitle("animation.external_drag_share_enabled"),
                                 subtitle = if (externalDragShareEnabled) {
-                                    "允许长按分享卡片或用键鼠拖拽内容至中转站、原子岛与分屏窗口"
+                                    stringResource(R.string.animation_external_drag_share_on)
                                 } else {
-                                    "关闭后不再从卡片或分享预览发起跨应用系统拖拽"
+                                    stringResource(R.string.animation_external_drag_share_off)
                                 },
                                 checked = externalDragShareEnabled,
                                 onCheckedChange = { value ->

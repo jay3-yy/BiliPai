@@ -1306,4 +1306,98 @@
     <string name="watchlater_bangumi_widget_loading">Loading list…</string>
     <string name="playback_http3_notice">HTTP/3 is active</string>
     <string name="about_honeycomb_show_developer_details">Show developer details</string>
+
+    <string name="common_confirm">OK</string>
+    <string name="watch_later_added_toast">Added to Watch Later</string>
+    <string name="watch_later_view_action">View</string>
+
+    <string name="appearance_app_language_current_title">%1$s: %2$s</string>
+    <string name="appearance_theme_switch_transition_title">Theme switch transition</string>
+    <string name="appearance_advanced_color_tuning_title">Advanced color tuning</string>
+    <string name="appearance_advanced_color_tuning_collapse">Tap to collapse palette rules and contrast tuning</string>
+    <string name="appearance_advanced_color_tuning_expand">Fine-tune palette style, vibrancy, and text contrast</string>
+    <string name="appearance_palette_standard_hint">The palette defines overall color tone: Standard keeps your custom accent color directly, while other palettes regenerate the full scheme.</string>
+    <string name="appearance_image_display_section">Image display</string>
+    <string name="home_settings_refresh_count_summary">Requests up to %1$d recommendations per refresh; actual results may vary</string>
+    <string name="home_settings_refresh_count_value">%1$d items</string>
+    <string name="home_settings_refresh_locator_duration_summary">Locator button on Home and Dynamic is draggable; remembers position and resets timer on release</string>
+    <string name="home_settings_refresh_locator_never">Keep visible</string>
+    <string name="home_settings_refresh_locator_seconds">%1$ds</string>
+
+    <string name="animation_progressive_renderer_enable_first">Takes effect after enabling progressive top blur</string>
+    <string name="animation_external_drag_share_on">Allow dragging shared cards or content to system docks and split windows</string>
+    <string name="animation_external_drag_share_off">System cross-app drag from cards or share previews is disabled</string>
+
+    <string name="notify_foreground_toast_summary">Show a bottom banner when new messages arrive while the app is open</string>
+    <string name="notify_section_remote_push">Remote push</string>
+    <string name="notify_remote_push_fcm_relay">FCM relay</string>
+
+    <string name="settings_search_clear">Clear search</string>
+    <string name="settings_search_current_value">Current: %1$s</string>
+    <string name="settings_search_quick_topics_title">Popular searches</string>
+    <string name="settings_tablet_select_category_title">Select a settings category</string>
+    <string name="settings_tablet_select_category_subtitle">Choose a category on the left to view and adjust settings</string>
+
+    <string name="appearance_dark_schedule_title">Scheduled dark mode</string>
+    <string name="appearance_dark_schedule_summary">Switch automatically during the scheduled window, overriding the mode above; supports overnight spans</string>
+    <string name="appearance_dark_schedule_start_time">Start time</string>
+    <string name="appearance_dark_schedule_end_time">End time</string>
+    <string name="appearance_dark_schedule_start_dialog_title">Dark mode starts</string>
+    <string name="appearance_dark_schedule_end_dialog_title">Dark mode ends</string>
+    <string name="appearance_dark_schedule_use_dial">Switch to clock dial</string>
+    <string name="appearance_dark_schedule_use_keyboard">Keyboard input</string>
+    <string name="appearance_dark_schedule_same_time_error">Start and end times cannot be the same</string>
+    <string name="time_wheel_hour_label">Hour</string>
+    <string name="time_wheel_hour_unit">h</string>
+    <string name="time_wheel_minute_label">Minute</string>
+    <string name="time_wheel_minute_unit">m</string>
+    <string name="time_wheel_increase">Increase %1$s</string>
+    <string name="time_wheel_decrease">Decrease %1$s</string>
+
+    <string name="tips_action_fullscreen_gestures">Go to Fullscreen &amp; Gestures</string>
+    <string name="tips_action_try_search">Try Search</string>
+    <string name="tips_action_playback_settings">Go to Playback Settings</string>
+    <string name="tips_action_mini_background">Go to Mini Player &amp; Background</string>
+    <string name="tips_action_gesture_toggles">Go to Gesture Toggles</string>
+    <string name="tips_action_sponsor_block">Go to SponsorBlock</string>
+    <string name="tips_action_permissions_links">Go to Permissions &amp; Links</string>
+    <string name="tips_section_guides">Settings guides</string>
+    <string name="tips_recipe_guides_title">Show recipes &amp; feature guides</string>
+    <string name="tips_recipe_guides_summary">Show quick presets and hidden gesture tips in Appearance, Playback, and Settings Search</string>
+
+    <string name="keyboard_shortcut_player_theater">Toggle theater mode</string>
+    <string name="keyboard_shortcut_player_like">Like</string>
+    <string name="keyboard_shortcut_player_coin">Coin</string>
+    <string name="keyboard_shortcut_player_favorite">Favorite</string>
+    <string name="keyboard_shortcut_player_triple">One-tap triple</string>
+    <string name="keyboard_shortcut_player_prev_part">Previous part</string>
+    <string name="keyboard_shortcut_player_next_part">Next part</string>
+    <string name="keyboard_shortcuts_rebind_hint">Tap a customizable item and press a physical key to rebind</string>
+    <string name="keyboard_shortcuts_export_label">BiliPai keyboard shortcuts</string>
+    <string name="keyboard_shortcuts_exported_toast">Shortcut configuration copied to clipboard</string>
+    <string name="keyboard_shortcuts_export_button">Export</string>
+    <string name="keyboard_shortcuts_import_invalid_toast">No valid shortcut configuration found in clipboard</string>
+    <string name="keyboard_shortcuts_imported_toast">Shortcut configuration imported</string>
+    <string name="keyboard_shortcuts_import_button">Import</string>
+    <string name="keyboard_shortcut_customized_value">%1$s · Custom</string>
+    <string name="keyboard_shortcut_dialog_title">Customize "%1$s"</string>
+    <string name="keyboard_shortcut_prompt_app">Press a new Ctrl key combo (e.g. Ctrl+G)</string>
+    <string name="keyboard_shortcut_prompt_player">Press a new single key or Shift combo (e.g. P or Shift+P)</string>
+    <string name="keyboard_shortcut_current_waiting">Current: %1$s (waiting for key…)</string>
+    <string name="keyboard_shortcut_conflict_hint">Already assigned to "%1$s"; saving will swap the bindings</string>
+
+    <string name="search_default_placeholder">Search videos, anime, movies, live, creators, articles...</string>
+    <string name="search_live_streaming_desc">Live now</string>
+    <string name="search_enter_live_room">Enter live room</string>
+    <string name="search_user_stats">Followers: %1$s  Videos: %2$d</string>
+    <string name="search_bangumi_rating_count">%1$d ratings</string>
+    <string name="search_match_title_fallback">Esports match</string>
+    <string name="search_match_status_upcoming">Upcoming</string>
+    <string name="search_match_status_ended">Ended</string>
+    <string name="search_match_status_tbd">TBD</string>
+    <string name="search_match_team_tbd">TBD</string>
+    <string name="search_live_followers">Followers %1$s</string>
+    <string name="search_topic_views">Views %1$s</string>
+    <string name="search_photo_stats">Photos %1$d · Views %2$s · Likes %3$s</string>
+    <string name="search_article_stats">%1$s views · %2$s comments · %3$s likes</string>
 </resources>

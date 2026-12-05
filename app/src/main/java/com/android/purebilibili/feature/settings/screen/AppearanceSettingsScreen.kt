@@ -664,7 +664,7 @@ fun AppearanceSettingsContent(
                         SettingsItemAnchor("appearance.theme_switch_transition_style") {
                             SettingsSingleChoicePreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.THEME_SWITCH_TRANSITION),
-                                title = "主题切换转场",
+                                title = stringResource(R.string.appearance_theme_switch_transition_title),
                                 subtitle = themeConfiguration.themeSwitchTransitionStyle.description,
                                 options = themeSwitchTransitionOptions,
                                 selectedValue = themeConfiguration.themeSwitchTransitionStyle,
@@ -1012,11 +1012,11 @@ fun AppearanceSettingsContent(
                                 AppPreferenceDivider()
                                 AppPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.COLOR_STYLE),
-                                    title = "高级色彩调优",
+                                    title = stringResource(R.string.appearance_advanced_color_tuning_title),
                                     subtitle = if (advancedColorTuningExpanded) {
-                                        "点击收起配色规则与对比度调节"
+                                        stringResource(R.string.appearance_advanced_color_tuning_collapse)
                                     } else {
-                                        "按需调节整体配色方案、色彩鲜艳度与文字对比度"
+                                        stringResource(R.string.appearance_advanced_color_tuning_expand)
                                     },
                                     onClick = { advancedColorTuningExpanded = !advancedColorTuningExpanded },
                                     showChevron = true,
@@ -1029,7 +1029,7 @@ fun AppearanceSettingsContent(
                                 ) {
                                     Column {
                                         AppText(
-                                            text = "调色板决定整体配色倾向：选「Standard」时，自定义主题色会直接保持所选原色；切换为其他调色板时，则会按对应算法重新生成整套配色。",
+                                            text = stringResource(R.string.appearance_palette_standard_hint),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = AppContentColors.secondaryText(),
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1741,7 +1741,7 @@ fun AppearanceSettingsContent(
         }
 
         item(key = "content_image_display_title") {
-            AppPreferenceSectionTitle("图片显示")
+            AppPreferenceSectionTitle(stringResource(R.string.appearance_image_display_section))
         }
         item(key = "content_image_display") {
             com.android.purebilibili.feature.settings.ContentImagePreferences()
@@ -1758,7 +1758,11 @@ fun AppearanceSettingsContent(
                     SettingsSingleChoicePreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.APP_LANGUAGE),
                         iconTint = AppContentColors.secondaryText(),
-                        title = "${appLanguageTitle}：$selectedAppLanguageLabel",
+                        title = stringResource(
+                            R.string.appearance_app_language_current_title,
+                            appLanguageTitle,
+                            selectedAppLanguageLabel,
+                        ),
                         subtitle = appLanguageSubtitle,
                         options = appLanguageOptions,
                         selectedValue = state.appLanguage,
@@ -2082,7 +2086,10 @@ fun AppearanceSettingsContent(
                         AppSliderDialogPreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.REFRESH_COUNT),
                             title = settingItemTitle("appearance.home_refresh_count"),
-                            subtitle = "单次最多请求 ${homeConfiguration.homeRefreshCount} 条推荐内容，实际显示可能更少",
+                            subtitle = stringResource(
+                                R.string.home_settings_refresh_count_summary,
+                                homeConfiguration.homeRefreshCount,
+                            ),
                             value = homeConfiguration.homeRefreshCount.toFloat(),
                             onValueChange = { value ->
                                 scope.launch {
@@ -2091,7 +2098,12 @@ fun AppearanceSettingsContent(
                             },
                             valueRange = MIN_HOME_REFRESH_COUNT.toFloat()..MAX_HOME_REFRESH_COUNT.toFloat(),
                             steps = (MAX_HOME_REFRESH_COUNT - MIN_HOME_REFRESH_COUNT - 1).coerceAtLeast(0),
-                            valueFormatter = { value -> "${value.roundToInt()} 条" },
+                            valueFormatter = { value ->
+                                context.getString(
+                                    R.string.home_settings_refresh_count_value,
+                                    value.roundToInt(),
+                                )
+                            },
                         )
                     }
                     AppPreferenceDivider(modifier = Modifier.padding(start = 16.dp))
@@ -2133,9 +2145,16 @@ fun AppearanceSettingsContent(
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.REFRESH_LOCATOR_DURATION),
                             title = settingItemTitle("appearance.refresh_locator_duration"),
-                            subtitle = "首页与动态的定位按钮可拖动，松手后记住位置并重新计时",
+                            subtitle = stringResource(R.string.home_settings_refresh_locator_duration_summary),
                             options = listOf(3, 5, 10, 30, 60, 0).map {
-                                AppSegmentOption(it, if (it == 0) "不自动收起" else "$it 秒")
+                                AppSegmentOption(
+                                    it,
+                                    if (it == 0) {
+                                        stringResource(R.string.home_settings_refresh_locator_never)
+                                    } else {
+                                        stringResource(R.string.home_settings_refresh_locator_seconds, it)
+                                    },
+                                )
                             },
                             selectedValue = homeConfiguration.refreshLocatorDurationSeconds,
                             onSelectionChange = { seconds ->

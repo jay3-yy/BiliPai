@@ -44,7 +44,7 @@ internal fun SettingsSearchQuickTopicsSection(
     val chipShape = AppShapes.container(ContainerLevel.Tag)
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         AppText(
-            text = "大家常找",
+            text = stringResource(R.string.settings_search_quick_topics_title),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(bottom = 12.dp),
         )

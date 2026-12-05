@@ -1258,4 +1258,98 @@
     <string name="watchlater_bangumi_widget_loading">正在讀取清單…</string>
     <string name="playback_http3_notice">HTTP/3 已生效</string>
     <string name="about_honeycomb_show_developer_details">顯示開發者資料</string>
+
+    <string name="common_confirm">確定</string>
+    <string name="watch_later_added_toast">已新增至稍後觀看</string>
+    <string name="watch_later_view_action">前往檢視</string>
+
+    <string name="appearance_app_language_current_title">%1$s：%2$s</string>
+    <string name="appearance_theme_switch_transition_title">主題切換轉場</string>
+    <string name="appearance_advanced_color_tuning_title">進階色彩調校</string>
+    <string name="appearance_advanced_color_tuning_collapse">點選收合配色規則與對比度調整</string>
+    <string name="appearance_advanced_color_tuning_expand">依需求調整整體配色方案、色彩鮮豔度與文字對比度</string>
+    <string name="appearance_palette_standard_hint">調色盤決定整體配色傾向：選「Standard」時，自訂主題色會直接保留所選原色；切換為其他調色盤時，則會依對應演算法重新產生整套配色。</string>
+    <string name="appearance_image_display_section">圖片顯示</string>
+    <string name="home_settings_refresh_count_summary">單次最多請求 %1$d 條推薦內容，實際顯示可能較少</string>
+    <string name="home_settings_refresh_count_value">%1$d 條</string>
+    <string name="home_settings_refresh_locator_duration_summary">首頁與動態的定位按鈕可拖動，放開後記住位置並重新計時</string>
+    <string name="home_settings_refresh_locator_never">不自動收合</string>
+    <string name="home_settings_refresh_locator_seconds">%1$d 秒</string>
+
+    <string name="animation_progressive_renderer_enable_first">開啟頂欄漸進模糊後生效</string>
+    <string name="animation_external_drag_share_on">允許長按分享卡片或以鍵鼠拖曳內容至中繼站、原子島與分割畫面視窗</string>
+    <string name="animation_external_drag_share_off">關閉後不再從卡片或分享預覽發起跨應用程式系統拖曳</string>
+
+    <string name="notify_foreground_toast_summary">應用程式在前景收到新消息時彈出底部提示</string>
+    <string name="notify_section_remote_push">遠端推播</string>
+    <string name="notify_remote_push_fcm_relay">FCM 中繼</string>
+
+    <string name="settings_search_clear">清除搜尋</string>
+    <string name="settings_search_current_value">目前：%1$s</string>
+    <string name="settings_search_quick_topics_title">熱門搜尋</string>
+    <string name="settings_tablet_select_category_title">選擇設定分類</string>
+    <string name="settings_tablet_select_category_subtitle">從左側選擇一個分類以檢視並修改設定</string>
+
+    <string name="appearance_dark_schedule_title">定時深色模式</string>
+    <string name="appearance_dark_schedule_summary">開啟後依設定時段切換，優先於上方模式；支援跨午夜</string>
+    <string name="appearance_dark_schedule_start_time">開始時間</string>
+    <string name="appearance_dark_schedule_end_time">結束時間</string>
+    <string name="appearance_dark_schedule_start_dialog_title">開始深色模式</string>
+    <string name="appearance_dark_schedule_end_dialog_title">結束深色模式</string>
+    <string name="appearance_dark_schedule_use_dial">切換至錶盤</string>
+    <string name="appearance_dark_schedule_use_keyboard">鍵盤輸入</string>
+    <string name="appearance_dark_schedule_same_time_error">開始與結束時間不能相同</string>
+    <string name="time_wheel_hour_label">小時</string>
+    <string name="time_wheel_hour_unit">時</string>
+    <string name="time_wheel_minute_label">分鐘</string>
+    <string name="time_wheel_minute_unit">分</string>
+    <string name="time_wheel_increase">增加%1$s</string>
+    <string name="time_wheel_decrease">減少%1$s</string>
+
+    <string name="tips_action_fullscreen_gestures">前往全螢幕與手勢</string>
+    <string name="tips_action_try_search">前往搜尋試試</string>
+    <string name="tips_action_playback_settings">前往播放設定</string>
+    <string name="tips_action_mini_background">前往小視窗與背景播放</string>
+    <string name="tips_action_gesture_toggles">前往手勢開關</string>
+    <string name="tips_action_sponsor_block">前往空降助手</string>
+    <string name="tips_action_permissions_links">前往權限與連結</string>
+    <string name="tips_section_guides">設定引導</string>
+    <string name="tips_recipe_guides_title">顯示配方與玩法引導</string>
+    <string name="tips_recipe_guides_summary">在外觀設定、播放設定與設定搜尋中展示快速配方與隱藏手感推薦</string>
+
+    <string name="keyboard_shortcut_player_theater">劇院模式切換</string>
+    <string name="keyboard_shortcut_player_like">按讚</string>
+    <string name="keyboard_shortcut_player_coin">投幣</string>
+    <string name="keyboard_shortcut_player_favorite">收藏</string>
+    <string name="keyboard_shortcut_player_triple">一鍵三連</string>
+    <string name="keyboard_shortcut_player_prev_part">上一個分 P</string>
+    <string name="keyboard_shortcut_player_next_part">下一個分 P</string>
+    <string name="keyboard_shortcuts_rebind_hint">點選可自訂的項目後按下實體按鍵即可重新綁定</string>
+    <string name="keyboard_shortcuts_export_label">BiliPai 快捷鍵設定</string>
+    <string name="keyboard_shortcuts_exported_toast">已複製快捷鍵設定至剪貼簿</string>
+    <string name="keyboard_shortcuts_export_button">匯出鍵位</string>
+    <string name="keyboard_shortcuts_import_invalid_toast">剪貼簿中未找到有效的快捷鍵設定</string>
+    <string name="keyboard_shortcuts_imported_toast">已匯入快捷鍵設定</string>
+    <string name="keyboard_shortcuts_import_button">匯入鍵位</string>
+    <string name="keyboard_shortcut_customized_value">%1$s · 自訂</string>
+    <string name="keyboard_shortcut_dialog_title">自訂「%1$s」</string>
+    <string name="keyboard_shortcut_prompt_app">請按下新的 Ctrl 組合鍵（如 Ctrl+G）</string>
+    <string name="keyboard_shortcut_prompt_player">請按下新的單鍵或 Shift 組合鍵（如 P 或 Shift+P）</string>
+    <string name="keyboard_shortcut_current_waiting">目前：%1$s（等待按鍵…）</string>
+    <string name="keyboard_shortcut_conflict_hint">此按鍵已指派給「%1$s」，儲存後將自動互換鍵位</string>
+
+    <string name="search_default_placeholder">搜尋影片、番劇、影視、直播、UP 主、專欄等…</string>
+    <string name="search_live_streaming_desc">正在直播</string>
+    <string name="search_enter_live_room">進入直播間</string>
+    <string name="search_user_stats">粉絲：%1$s  影片：%2$d</string>
+    <string name="search_bangumi_rating_count">%1$d 人評分</string>
+    <string name="search_match_title_fallback">遊戲賽事</string>
+    <string name="search_match_status_upcoming">未開始</string>
+    <string name="search_match_status_ended">已結束</string>
+    <string name="search_match_status_tbd">待確認</string>
+    <string name="search_match_team_tbd">待定</string>
+    <string name="search_live_followers">粉絲 %1$s</string>
+    <string name="search_topic_views">瀏覽 %1$s</string>
+    <string name="search_photo_stats">圖片 %1$d · 瀏覽 %2$s · 喜歡 %3$s</string>
+    <string name="search_article_stats">%1$s 瀏覽 · %2$s 評論 · %3$s 按讚</string>
 </resources>

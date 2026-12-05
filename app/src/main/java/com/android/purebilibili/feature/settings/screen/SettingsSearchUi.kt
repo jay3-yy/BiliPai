@@ -192,7 +192,7 @@ internal fun SettingsSearchEmptyState(
         com.android.purebilibili.core.ui.components.AppTextButton(
             onClick = onClearQuery,
             modifier = Modifier.appElasticPress(),
-        ) { AppText("清除搜索") }
+        ) { AppText(stringResource(R.string.settings_search_clear)) }
     }
 }
 
@@ -211,6 +211,7 @@ internal fun resolveSettingsSearchResultTextLayout(
     path: String,
     summarySnippet: String,
     currentValue: String,
+    currentValueFormatter: (String) -> String = { "当前：$it" },
 ): SettingsSearchResultValueLayout {
     val trimmedValue = currentValue.trim()
     val moveValueToSubtitle = trimmedValue.isNotEmpty() &&
@@ -218,7 +219,7 @@ internal fun resolveSettingsSearchResultTextLayout(
     val subtitleLines = buildList {
         if (path.isNotBlank()) add(path)
         if (summarySnippet.isNotBlank()) add(summarySnippet)
-        if (moveValueToSubtitle) add("当前：$trimmedValue")
+        if (moveValueToSubtitle) add(currentValueFormatter(trimmedValue))
     }
     return SettingsSearchResultValueLayout(
         subtitle = subtitleLines.joinToString("\n"),
@@ -259,6 +260,9 @@ internal fun SettingsSearchResultRow(
         path = result.path,
         summarySnippet = resolveSettingsSearchDescriptionSnippet(localizedSummary, query),
         currentValue = currentValue,
+        currentValueFormatter = { value ->
+            context.getString(R.string.settings_search_current_value, value)
+        },
     )
     val visual = rememberSettingsEntryVisual(result.target)
     androidx.compose.runtime.CompositionLocalProvider(
