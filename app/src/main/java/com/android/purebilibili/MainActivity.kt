@@ -135,7 +135,7 @@ import com.android.purebilibili.feature.settings.AppUpdateDownloadState
 import com.android.purebilibili.feature.settings.AppUpdateDownloadStatus
 import com.android.purebilibili.feature.settings.AppUpdateInstallAction
 import com.android.purebilibili.feature.settings.AppLanguage
-import com.android.purebilibili.feature.settings.applyAppLanguage
+import com.android.purebilibili.feature.settings.applyStoredAppLanguageOnStartup
 import com.android.purebilibili.core.theme.resolveEffectiveDynamicColorEnabled
 import com.android.purebilibili.core.theme.buildDisplayMetricsSnapshot
 import com.android.purebilibili.core.theme.withDensityScale
@@ -1125,7 +1125,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         Logger.recordStartupStage("main_create")
-        applyAppLanguage(SettingsManager.getAppLanguageSync(this))
+        applyStoredAppLanguageOnStartup(SettingsManager.getAppLanguageSync(this))
         val launcherInfo = resolveForwardedLauncherActivityInfo(this, intent)
         resolveSplashThemeResIdForActivityClassName(launcherInfo?.targetActivity ?: launcherInfo?.name)
             .takeIf { it != 0 }

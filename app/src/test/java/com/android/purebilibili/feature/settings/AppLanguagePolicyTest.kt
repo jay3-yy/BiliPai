@@ -66,6 +66,14 @@ class AppLanguagePolicyTest {
     }
 
     @Test
+    fun startupLanguageApplication_skipsFollowSystemToPreserveSystemPerAppLocale() {
+        assertFalse(shouldApplyStoredAppLanguageOnStartup(AppLanguage.FOLLOW_SYSTEM))
+        assertTrue(shouldApplyStoredAppLanguageOnStartup(AppLanguage.SIMPLIFIED_CHINESE))
+        assertTrue(shouldApplyStoredAppLanguageOnStartup(AppLanguage.TRADITIONAL_CHINESE_TAIWAN))
+        assertTrue(shouldApplyStoredAppLanguageOnStartup(AppLanguage.ENGLISH))
+    }
+
+    @Test
     fun languageRestart_persistsBeforeApplyAndRestart() = runTest {
         val events = mutableListOf<String>()
 
