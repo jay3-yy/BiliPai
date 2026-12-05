@@ -1,6 +1,8 @@
 // 文件路径: feature/video/VideoPlayerOverlay.kt
 package com.android.purebilibili.feature.video.ui.overlay.glass
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.feature.video.ui.overlay.*
 
 import com.android.purebilibili.core.ui.components.rememberFollowActionWithConfirmation
@@ -357,7 +359,9 @@ internal fun FullscreenLockButton(
                             FullscreenLockButtonIcon.LOCKED -> Icons.Outlined.Lock
                             FullscreenLockButtonIcon.UNLOCKED -> Icons.Outlined.LockOpen
                         },
-                        contentDescription = visualState.contentDescription,
+                        contentDescription = stringResource(
+            if (visualState.icon == FullscreenLockButtonIcon.LOCKED) R.string.vp_ov_locked else R.string.vp_ov_unlocked
+        ),
                         tint = foreground,
                         modifier = Modifier.size(iconSizeDp.dp),
                     )
@@ -1803,7 +1807,7 @@ private fun VideoPlayerOverlayContent(
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.Camera,
-                                    contentDescription = "截图",
+                                    contentDescription = stringResource(R.string.vp_ov_screenshot),
                                     tint = Color.White,
                                     modifier = Modifier.size(overlayVisualPolicy.lockIconSizeDp.dp)
                                 )
@@ -1948,7 +1952,7 @@ private fun VideoPlayerOverlayContent(
                         )
                         android.widget.Toast.makeText(
                             context,
-                            "播放器诊断已复制",
+                            context.getString(R.string.vp_ov_diag_copied),
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -1997,7 +2001,7 @@ private fun VideoPlayerOverlayContent(
                                 playbackIssueSignal = null
                             }
                         ) {
-                            AppText("查看")
+                            AppText(stringResource(R.string.vp_ov_view))
                         }
                         AppTextButton(
                             onClick = {
@@ -2007,7 +2011,7 @@ private fun VideoPlayerOverlayContent(
                                 )
                                 android.widget.Toast.makeText(
                                     context,
-                                    if (savedPath != null) "已导出到: $savedPath" else "导出失败，请稍后重试",
+                                    if (savedPath != null) context.getString(R.string.vp_ov_exported_to, savedPath) else context.getString(R.string.vp_ov_export_failed),
                                     if (savedPath != null) {
                                         android.widget.Toast.LENGTH_LONG
                                     } else {
@@ -2018,7 +2022,7 @@ private fun VideoPlayerOverlayContent(
                                 playbackIssueSignal = null
                             }
                         ) {
-                            AppText("导出")
+                            AppText(stringResource(R.string.vp_ov_export))
                         }
                         AppIconButton(
                             onClick = {
@@ -2028,7 +2032,7 @@ private fun VideoPlayerOverlayContent(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = "关闭卡顿提示"
+                                contentDescription = stringResource(R.string.vp_ov_dismiss_stutter)
                             )
                         }
                     }
@@ -2304,7 +2308,7 @@ private fun VideoPlayerOverlayContent(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        AppText("CDN 测速与线路", style = MaterialTheme.typography.titleLarge)
+                        AppText(stringResource(R.string.vp_ov_cdn_speed_title), style = MaterialTheme.typography.titleLarge)
                         PlaybackCdnDiagnostics(
                             diagnostics = cdnLineDiagnostics,
                             checking = isCdnProbing,
@@ -2313,7 +2317,7 @@ private fun VideoPlayerOverlayContent(
                             onSwitchTo = onSwitchCdnTo,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        AppTextButton(onClick = { showCdnDiagnostics = false }) { AppText("关闭") }
+                        AppTextButton(onClick = { showCdnDiagnostics = false }) { AppText(stringResource(R.string.common_close)) }
                     }
                 }
             }
@@ -2554,7 +2558,7 @@ private fun VideoPlayerOverlayContent(
                         .navigationBarsPadding(),
                 ) {
                     AppText(
-                        text = "AI 总结",
+                        text = stringResource(R.string.vp_ov_ai_summary),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
@@ -2594,7 +2598,7 @@ private fun VideoPlayerOverlayContent(
                         )
                         if (resolution == null) {
                             showCastDialog = false
-                            android.widget.Toast.makeText(context, "投屏地址解析失败", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(context, context.getString(R.string.vp_ov_cast_url_failed), android.widget.Toast.LENGTH_SHORT).show()
                             return@launch
                         }
                         val pluginCastUrl = resolution.url
@@ -2623,9 +2627,9 @@ private fun VideoPlayerOverlayContent(
                             }
                         }
                         val message = if (result.isSuccess) {
-                            "已发送投屏指令"
+                            context.getString(R.string.vp_ov_cast_sent)
                         } else {
-                            "投屏失败：${result.exceptionOrNull()?.message ?: "未知错误"}"
+                            context.getString(R.string.vp_ov_cast_failed, result.exceptionOrNull()?.message ?: context.getString(R.string.plug_unknown_error))
                         }
                         android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
                     }
@@ -2657,7 +2661,7 @@ private fun VideoPlayerOverlayContent(
                 currentAudioUrl = currentAudioUrl,
             )
             if (resolution == null) {
-                android.widget.Toast.makeText(context, "投屏地址解析失败", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, context.getString(R.string.vp_ov_cast_url_failed), android.widget.Toast.LENGTH_SHORT).show()
                 return@LaunchedEffect
             }
 
@@ -2682,7 +2686,7 @@ private fun VideoPlayerOverlayContent(
             } else {
                 android.widget.Toast.makeText(
                     context,
-                    "投屏画质切换失败：${result.exceptionOrNull()?.message ?: "未知错误"}",
+                    context.getString(R.string.vp_ov_cast_quality_failed, result.exceptionOrNull()?.message ?: context.getString(R.string.plug_unknown_error)),
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -2761,7 +2765,7 @@ private fun PortraitTopBar(
                 ) {
                     AppIcon(
                         imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                        contentDescription = "返回",
+                        contentDescription = stringResource(R.string.common_back),
                         tint = Color.White,
                         modifier = Modifier.size(layoutPolicy.iconSizeDp.dp)
                     )
@@ -2798,7 +2802,7 @@ private fun PortraitTopBar(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.Headphones,
-                        contentDescription = "听视频",
+                        contentDescription = stringResource(R.string.vp_ov_listen_video),
                         tint = if (isAudioOnly) AppContentColors.onAccent() else Color.White,
                         modifier = Modifier.size(layoutPolicy.iconSizeDp.dp)
                     )
@@ -2811,7 +2815,7 @@ private fun PortraitTopBar(
                     ) {
                         AppIcon(
                             imageVector = Icons.Outlined.Tv,
-                            contentDescription = "投屏",
+                            contentDescription = stringResource(R.string.vp_ov_cast),
                             tint = Color.White,
                             modifier = Modifier.size(layoutPolicy.iconSizeDp.dp)
                         )
@@ -2826,7 +2830,7 @@ private fun PortraitTopBar(
                 ) {
                     AppIcon(
                         imageVector = moreIcon,
-                        contentDescription = "设置",
+                        contentDescription = stringResource(R.string.settings_title),
                         tint = Color.White,
                         modifier = Modifier.size(layoutPolicy.iconSizeDp.dp)
                     )
@@ -2839,23 +2843,23 @@ private fun PortraitTopBar(
                         onDismissRequest = { showMoreMenu = false },
                     ) {
                         AppDropdownMenuItem(
-                            text = { AppText("播放设置") },
+                            text = { AppText(stringResource(R.string.playback_settings_title)) },
                             onClick = { showMoreMenu = false; onSettings() },
                         )
                         AppDropdownMenuItem(
-                            text = { AppText(if (sleepTimerMinutes == null) "定时关闭" else "取消定时关闭（${sleepTimerMinutes}分钟）") },
+                            text = { AppText(if (sleepTimerMinutes == null) stringResource(R.string.vp_ov_sleep_timer) else stringResource(R.string.vp_ov_cancel_sleep_timer, sleepTimerMinutes)) },
                             onClick = {
                                 showMoreMenu = false
                                 onSleepTimerChange(if (sleepTimerMinutes == null) 30 else null)
                             },
                         )
                         AppDropdownMenuItem(
-                            text = { AppText("不感兴趣") },
+                            text = { AppText(stringResource(R.string.vp_ov_not_interested)) },
                             onClick = { showMoreMenu = false; onNotInterested() },
                         )
                         if (compactPlayerChrome) {
                             AppDropdownMenuItem(
-                                text = { AppText("分享") },
+                                text = { AppText(stringResource(R.string.common_share)) },
                                 onClick = { showMoreMenu = false; onShare() },
                             )
                         }
@@ -2867,23 +2871,23 @@ private fun PortraitTopBar(
                         onDismissRequest = { showMoreMenu = false }
                     ) {
                         AppDropdownMenuItem(
-                            text = { AppText("播放设置") },
+                            text = { AppText(stringResource(R.string.playback_settings_title)) },
                             onClick = { showMoreMenu = false; onSettings() }
                         )
                         AppDropdownMenuItem(
-                            text = { AppText(if (sleepTimerMinutes == null) "定时关闭" else "取消定时关闭（${sleepTimerMinutes}分钟）") },
+                            text = { AppText(if (sleepTimerMinutes == null) stringResource(R.string.vp_ov_sleep_timer) else stringResource(R.string.vp_ov_cancel_sleep_timer, sleepTimerMinutes)) },
                             onClick = {
                                 showMoreMenu = false
                                 onSleepTimerChange(if (sleepTimerMinutes == null) 30 else null)
                             }
                         )
                         AppDropdownMenuItem(
-                            text = { AppText("不感兴趣") },
+                            text = { AppText(stringResource(R.string.vp_ov_not_interested)) },
                             onClick = { showMoreMenu = false; onNotInterested() }
                         )
                         if (compactPlayerChrome) {
                             AppDropdownMenuItem(
-                                text = { AppText("分享") },
+                                text = { AppText(stringResource(R.string.common_share)) },
                                 onClick = { showMoreMenu = false; onShare() }
                             )
                         }
@@ -2898,7 +2902,7 @@ private fun PortraitTopBar(
                     ) {
                         AppIcon(
                             imageVector = shareIcon,
-                            contentDescription = "分享",
+                            contentDescription = stringResource(R.string.common_share),
                             tint = Color.White,
                             modifier = Modifier.size(layoutPolicy.iconSizeDp.dp)
                         )
@@ -2956,7 +2960,7 @@ private fun PlaybackInsightPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    AppText("播放器洞察", style = MaterialTheme.typography.titleMedium)
+                    AppText(stringResource(R.string.vp_ov_insight_title), style = MaterialTheme.typography.titleMedium)
                     AppText(
                         displayedPresentation.statusText,
                         style = MaterialTheme.typography.labelSmall,
@@ -2965,13 +2969,13 @@ private fun PlaybackInsightPanel(
                 }
                 if (onCopyReport != null) {
                     AppTextButton(onClick = onCopyReport) {
-                        AppText("复制")
+                        AppText(stringResource(R.string.vp_ov_copy))
                     }
                 }
                 AppIconButton(onClick = onDismiss) {
                     AppIcon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "关闭"
+                        contentDescription = stringResource(R.string.common_close)
                     )
                 }
             }
@@ -3019,7 +3023,7 @@ private fun PlaybackInsightPanel(
                     item(key = "diagnostic-events") {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             AppText(
-                                "诊断事件",
+                                stringResource(R.string.vp_ov_diag_events),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.accent()
                             )
@@ -3213,7 +3217,7 @@ fun LandscapeEndDrawer(
                                 shape = com.android.purebilibili.feature.video.ui.VideoDetailShapes.action()
                             ) {
                                 AppText(
-                                    if (!followStatusKnown) "待确认" else if (isFollowed) "已关注" else "+ 关注",
+                                    stringResource(if (!followStatusKnown) R.string.vp_ov_follow_unknown else if (isFollowed) R.string.vp_ov_followed else R.string.vp_ov_follow_plus),
                                     fontSize = layoutPolicy.followButtonFontSp.sp,
                                     maxLines = 1,
                                     softWrap = false,
@@ -3239,9 +3243,9 @@ fun LandscapeEndDrawer(
                     }
 
                     val tabOptions = buildList {
-                        add(AppSegmentOption(0, "推荐视频"))
-                        if (hasSeason) add(AppSegmentOption(1, "合集列表"))
-                        if (showAiSummaryTab) add(AppSegmentOption(2, "AI 总结"))
+                        add(AppSegmentOption(0, stringResource(R.string.vp_ov_related_videos)))
+                        if (hasSeason) add(AppSegmentOption(1, stringResource(R.string.vp_ov_collection_list)))
+                        if (showAiSummaryTab) add(AppSegmentOption(2, stringResource(R.string.vp_ov_ai_summary)))
                     }
                     if (tabOptions.size > 1) {
                         AppThemeAdaptiveTabRow(
@@ -3261,7 +3265,7 @@ fun LandscapeEndDrawer(
                     } else {
                         // 只有推荐，显示标题
                         AppText(
-                            text = "推荐视频",
+                            text = stringResource(R.string.vp_ov_related_videos),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.landscapeControlCenterGroup(index = 1)
@@ -3462,7 +3466,7 @@ private fun TripleLikeInteractionButton(
         // 点赞
         LandscapeProgressIcon(
             icon = if (isLiked) likeFilledIcon else likeIcon,
-            label = "点赞",
+            label = stringResource(R.string.vp_ov_like),
             progress = longPressProgress,
             progressColor = AppContentColors.accent(),
             isActive = isLiked,
@@ -3481,7 +3485,7 @@ private fun TripleLikeInteractionButton(
         // 投币 (显示时带进度)
         LandscapeProgressIcon(
             icon = coinIcon,
-            label = "投币",
+            label = stringResource(R.string.vp_ov_coin),
             progress = longPressProgress,
             progressColor = AppContentColors.accent(),
             isActive = isCoined,
@@ -3493,7 +3497,7 @@ private fun TripleLikeInteractionButton(
         // 收藏 (显示时带进度)
         LandscapeProgressIcon(
             icon = favoriteIcon,
-            label = "收藏",
+            label = stringResource(R.string.vp_ov_favorite),
             progress = longPressProgress,
             progressColor = AppContentColors.accent(),
             isActive = isFavorited,

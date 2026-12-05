@@ -1,6 +1,8 @@
 // 文件路径: feature/video/FullscreenPlayerOverlay.kt
 package com.android.purebilibili.feature.video.ui.overlay
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
@@ -851,8 +853,8 @@ private fun FullscreenPlayerOverlayContent(
             }
             .focusable(enabled = inputDevicePolicy.enableKeyboardNavigation)
             .semantics {
-                contentDescription = "全屏视频播放器"
-                stateDescription = if (isPlaying) "正在播放" else "已暂停"
+                contentDescription = context.getString(R.string.vp_ov_fs_player_desc)
+                stateDescription = context.getString(if (isPlaying) R.string.vp_ov_state_playing else R.string.vp_ov_state_paused)
             }
             .pointerInput(density) {
                 awaitPointerEventScope {
@@ -1110,14 +1112,14 @@ private fun FullscreenPlayerOverlayContent(
             offset = contextMenuOffset,
         ) {
             AppDropdownMenuItem(
-                text = { AppText(if (isPlaying) "暂停" else "播放") },
+                text = { AppText(stringResource(if (isPlaying) R.string.vp_ov_pause else R.string.vp_ov_play)) },
                 onClick = {
                     showContextMenu = false
                     player?.let(::togglePlayerPlaybackFromUserAction)
                 },
             )
             AppDropdownMenuItem(
-                text = { AppText("快退 ${seekBackwardSeconds} 秒") },
+                text = { AppText(stringResource(R.string.vp_ov_seek_backward_sec, seekBackwardSeconds)) },
                 onClick = {
                     showContextMenu = false
                     player?.let { targetPlayer ->
@@ -1129,7 +1131,7 @@ private fun FullscreenPlayerOverlayContent(
                 },
             )
             AppDropdownMenuItem(
-                text = { AppText("快进 ${seekForwardSeconds} 秒") },
+                text = { AppText(stringResource(R.string.vp_ov_seek_forward_sec, seekForwardSeconds)) },
                 onClick = {
                     showContextMenu = false
                     player?.let { targetPlayer ->
@@ -1142,14 +1144,14 @@ private fun FullscreenPlayerOverlayContent(
                 },
             )
             AppDropdownMenuItem(
-                text = { AppText("退出全屏") },
+                text = { AppText(stringResource(R.string.vp_ov_exit_fullscreen)) },
                 onClick = {
                     showContextMenu = false
                     onDismiss()
                 },
             )
             AppDropdownMenuItem(
-                text = { AppText("返回视频详情页") },
+                text = { AppText(stringResource(R.string.vp_ov_back_to_detail)) },
                 onClick = {
                     showContextMenu = false
                     onNavigateToDetail()
@@ -1391,7 +1393,7 @@ private fun FullscreenPlayerOverlayContent(
                     shadowElevation = 4.dp
                 ) {
                     AppText(
-                        text = "松开手指，取消进退",
+                        text = stringResource(R.string.vp_ov_release_to_cancel_seek),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
@@ -1419,7 +1421,7 @@ private fun FullscreenPlayerOverlayContent(
                         modifier = Modifier.padding(16.dp)
                     ) {
                         AppIconButton(onClick = onDismiss) {
-                            AppIcon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "回到小窗", tint = Color.White)
+                            AppIcon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.vp_ov_back_to_mini), tint = Color.White)
                         }
                         Spacer(Modifier.width(8.dp))
                         AppText(
@@ -1431,7 +1433,7 @@ private fun FullscreenPlayerOverlayContent(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f)
-                                .copyOnLongPress(miniPlayerManager.currentTitle, "视频标题")
+                                .copyOnLongPress(miniPlayerManager.currentTitle, stringResource(R.string.vp_ov_video_title_label))
                         )
 
                         AppText(
@@ -1466,7 +1468,7 @@ private fun FullscreenPlayerOverlayContent(
 
                         //  [新增] 弹幕设置按钮
                         AppIconButton(onClick = { showDanmakuSettings = true }) {
-                            AppIcon(Icons.Outlined.Settings, "弹幕设置", tint = Color.White)
+                            AppIcon(Icons.Outlined.Settings, stringResource(R.string.vp_dm_title_basic), tint = Color.White)
                         }
                     }
                 }
@@ -1519,7 +1521,7 @@ private fun FullscreenPlayerOverlayContent(
                             ) {
                                 AppIcon(
                                     imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (isPlaying) "暂停" else "播放",
+                                    contentDescription = stringResource(if (isPlaying) R.string.vp_ov_pause else R.string.vp_ov_play),
                                     tint = AppContentColors.accent(),
                                     modifier = Modifier.size(32.dp)
                                 )
@@ -1597,7 +1599,7 @@ private fun FullscreenPlayerOverlayContent(
                             Spacer(modifier = Modifier.width(12.dp))
                             //  弹幕设置按钮（横屏/全屏底栏右侧）
                             FullscreenControlButton(
-                                text = "弹幕",
+                                text = stringResource(R.string.vp_ov_danmaku_short),
                                 isHighlighted = false,
                                 onClick = { showDanmakuSettings = true }
                             )
