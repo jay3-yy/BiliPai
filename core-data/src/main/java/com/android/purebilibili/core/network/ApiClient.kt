@@ -319,7 +319,9 @@ interface BilibiliApi {
         @Query("max") max: Long? = null,            //  游标: 上一页最后一条的 oid
         @Query("view_at") viewAt: Long? = null,     //  游标: 上一页最后一条的 view_at
         @Query("business") business: String? = null, //  null=省略该参数
-        @Query("type") type: String? = null         //  all/archive/live/article；null=省略
+        @Query("type") type: String? = null,        //  all/archive/live/article；null=省略
+        @retrofit2.http.Tag session: AccountCookieSession? = null,
+        @retrofit2.http.Header("Cache-Control") cacheControl: String? = null,
     ): HistoryResponse
 
     @GET("x/web-interface/history/search")

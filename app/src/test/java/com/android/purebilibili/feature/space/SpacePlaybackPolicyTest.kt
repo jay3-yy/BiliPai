@@ -86,51 +86,30 @@ class SpacePlaybackPolicyTest {
     }
 
     @Test
-    fun playedVideoPrompt_onlyShowsForLoadedSpaceAndUnhandledVideoTarget() {
-        assertTrue(
-            shouldPromptToLocatePlayedVideo(
-                targetBvid = "BV1",
-                hasLoadedSpace = true,
-                promptEnabled = true,
-                promptHandled = false
-            )
-        )
-        assertEquals(
-            false,
-            shouldPromptToLocatePlayedVideo(
-                targetBvid = "BV1",
-                hasLoadedSpace = false,
-                promptEnabled = true,
-                promptHandled = false
-            )
-        )
-        assertEquals(
-            false,
-            shouldPromptToLocatePlayedVideo(
-                targetBvid = "",
-                hasLoadedSpace = true,
-                promptEnabled = true,
-                promptHandled = false
-            )
-        )
-        assertEquals(
-            false,
-            shouldPromptToLocatePlayedVideo(
-                targetBvid = "BV1",
-                hasLoadedSpace = true,
-                promptEnabled = true,
-                promptHandled = true
-            )
-        )
-        assertEquals(
-            false,
-            shouldPromptToLocatePlayedVideo(
-                targetBvid = "BV1",
-                hasLoadedSpace = true,
-                promptEnabled = false,
-                promptHandled = false
-            )
-        )
+    fun watchLocateEntry_keepsExactVideoWithoutBorrowingAnotherVideosProgress() {
+        val recent = SpaceWatchProgress("BV1", 42L, "上次看的投稿", 90, 120, 10L)
+        val matching = SpaceWatchProgress("BV2", 43L, "刚打开的投稿", 30, 120, 5L)
+
+        val direct = resolveSpaceWatchLocateEntry("BV2", recent, mapOf("BV1" to recent, "BV2" to matching))
+        assertEquals("BV2", direct?.bvid)
+        assertEquals("看到 00:30", resolveSpaceWatchLocateProgressText(direct?.history))
+
+        val unsynced = resolveSpaceWatchLocateEntry("BV3", recent, mapOf("BV1" to recent))
+        assertEquals("BV3", unsynced?.bvid)
+        assertNull(resolveSpaceWatchLocateProgressText(unsynced?.history))
+
+        val normal = resolveSpaceWatchLocateEntry(null, recent, mapOf("BV1" to recent))
+        assertEquals("BV1", normal?.bvid)
+        assertEquals("看到 01:30", resolveSpaceWatchLocateProgressText(normal?.history))
+        assertNull(resolveSpaceWatchLocateEntry(null, null, emptyMap()))
+    }
+
+    @Test
+    fun watchLocateProgress_distinguishesCompletedHistoryFromUnknownProgress() {
+        val history = SpaceWatchProgress("BV1", 42L, "投稿", -1, 120, 10L)
+        assertEquals("已看完", resolveSpaceWatchLocateProgressText(history))
+        assertNull(resolveSpaceWatchLocateProgressText(history.copy(progressSec = 0), localPositionMs = 30_000L))
+        assertEquals("看到 00:30", resolveSpaceWatchLocateProgressText(null, localPositionMs = 30_000L))
     }
 
     @Test
@@ -194,6 +173,13 @@ class SpacePlaybackPolicyTest {
         assertEquals(setOf("BV1"), records.keys)
         assertEquals(12L, records.getValue("BV1").cid)
         assertEquals("BV1", resolveSpaceLastWatchedVideo(records)?.bvid)
+        val sorted = resolveSpaceWatchHistoryList(
+            mapOf(
+                "BV-old" to SpaceWatchProgress("BV-old", 1L, "older", 10, 100, 100L),
+                "BV-new" to SpaceWatchProgress("BV-new", 2L, "newer", 20, 100, 200L),
+            )
+        )
+        assertEquals(listOf("BV-new", "BV-old"), sorted.map { it.bvid })
     }
 
     @Test

@@ -282,15 +282,6 @@ class SpaceScreenStructureTest {
     }
 
     @Test
-    fun `played video locate prompt is configurable and scoped to each space visit`() {
-        val source = loadSource("app/src/main/java/com/android/purebilibili/feature/space/SpaceScreen.kt")
-
-        assertTrue(source.contains("getSpacePlayedVideoLocatePromptEnabled(context)"))
-        assertTrue(source.contains("var playedVideoLocatePromptHandled by remember(mid, playedVideoBvid)"))
-        assertFalse(source.contains("var playedVideoLocatePromptHandled by rememberSaveable"))
-    }
-
-    @Test
     fun `space screen includes liquid glass back to top button`() {
         val source = loadSource("app/src/main/java/com/android/purebilibili/feature/space/SpaceScreen.kt")
 

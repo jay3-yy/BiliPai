@@ -1,5 +1,6 @@
 package com.android.purebilibili.data.repository
 
+import com.android.purebilibili.core.network.AccountCookieSession
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.data.model.response.HistoryData
 import com.android.purebilibili.data.model.response.HistoryCursor
@@ -52,6 +53,16 @@ object HistoryRepository {
         maxEntries = 4,
         maxAgeMs = 0L,
     )
+    private data class HistoryPageKey(
+        val sessionStorageKey: String,
+        val pageSize: Int,
+        val cursor: HistoryCursorQuery,
+        val type: String?,
+    )
+    private val historyPageRequests = OnDemandRequestCache<HistoryPageKey, com.android.purebilibili.data.model.response.HistoryResponse>(
+        maxEntries = 4,
+        maxAgeMs = 0L,
+    )
 
     /** 进度使用观看记录账号实时读取，不复用取流账号或播放地址缓存。 */
     suspend fun getPlaybackHistory(bvid: String, cid: Long): Result<com.android.purebilibili.data.model.response.PlayerInfoData> =
@@ -91,7 +102,8 @@ object HistoryRepository {
         max: Long = 0,
         viewAt: Long = 0,
         business: String? = null,
-        type: String? = null
+        type: String? = null,
+        session: AccountCookieSession? = null,
     ): Result<HistoryResult> {
         return withContext(Dispatchers.IO) {
             try {
@@ -105,13 +117,23 @@ object HistoryRepository {
                     "HistoryRepo",
                     "🔴 Fetching history: ps=$ps, max=${cursorQuery.max}, viewAt=${cursorQuery.viewAt}, business=${cursorQuery.business}, type=$typeQuery"
                 )
-                val response = api.getHistoryList(
+                suspend fun fetchPage() = api.getHistoryList(
                     ps = ps,
                     max = cursorQuery.max,
                     viewAt = cursorQuery.viewAt,
                     business = cursorQuery.business,
-                    type = typeQuery
+                    type = typeQuery,
+                    session = session,
+                    cacheControl = session?.let { okhttp3.CacheControl.FORCE_NETWORK.toString() },
                 )
+                val response = if (session == null) {
+                    fetchPage()
+                } else {
+                    historyPageRequests.getOrLoad(
+                        HistoryPageKey(session.storageKey, ps, cursorQuery, typeQuery),
+                        ::fetchPage,
+                    )
+                }
                 com.android.purebilibili.core.network.CoreDataLog.d("HistoryRepo", "🔴 Response code=${response.code}, items=${response.data?.list?.size ?: 0}")
                 
                 if (response.code == 0) {

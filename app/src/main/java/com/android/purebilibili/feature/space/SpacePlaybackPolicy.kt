@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.space
 
+import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.HistoryBusiness
 import com.android.purebilibili.data.model.response.HistoryData
 import com.android.purebilibili.data.model.response.SpaceVideoItem
@@ -19,6 +20,12 @@ data class SpaceWatchProgress(
     val progressSec: Int,
     val durationSec: Int,
     val viewAt: Long
+)
+
+internal data class SpaceWatchLocateEntry(
+    val bvid: String,
+    val label: String,
+    val history: SpaceWatchProgress?,
 )
 
 data class SpacePlaybackTarget(
@@ -116,13 +123,33 @@ fun resolveSpacePlayAllStartTarget(videos: List<SpaceVideoItem>): String? {
     return videos.firstOrNull()?.bvid
 }
 
-internal fun shouldPromptToLocatePlayedVideo(
-    targetBvid: String?,
-    hasLoadedSpace: Boolean,
-    promptEnabled: Boolean,
-    promptHandled: Boolean
-): Boolean {
-    return promptEnabled && hasLoadedSpace && targetBvid?.isNotBlank() == true && !promptHandled
+internal fun resolveSpaceWatchLocateEntry(
+    playedVideoBvid: String?,
+    lastWatchedVideo: SpaceWatchProgress?,
+    progressByBvid: Map<String, SpaceWatchProgress>,
+): SpaceWatchLocateEntry? {
+    val playedBvid = playedVideoBvid?.trim()?.takeIf { it.isNotEmpty() }
+    if (playedBvid != null) {
+        return SpaceWatchLocateEntry(playedBvid, "刚刚看过", progressByBvid[playedBvid])
+    }
+    return lastWatchedVideo?.let { SpaceWatchLocateEntry(it.bvid, "上次观看", it) }
+}
+
+internal fun resolveSpaceWatchLocateProgressText(
+    history: SpaceWatchProgress?,
+    localPositionMs: Long = 0L,
+): String? {
+    if (history == null) {
+        return if (localPositionMs >= 1_000L) "看到 ${FormatUtils.formatDuration(localPositionMs)}" else null
+    }
+    val progress = resolveVideoDisplayProgressState(
+        serverProgressSec = history.progressSec,
+        durationSec = history.durationSec,
+        viewAt = history.viewAt,
+    )
+    if (progress.progressSec == -1) return "已看完"
+    if (progress.progressSec <= 0) return null
+    return "看到 ${FormatUtils.formatDuration(progress.progressSec)}"
 }
 
 internal fun resolveSpaceWatchProgressByBvid(
@@ -161,6 +188,12 @@ internal fun resolveSpaceLastWatchedVideo(
     progressByBvid: Map<String, SpaceWatchProgress>
 ): SpaceWatchProgress? {
     return progressByBvid.values.maxByOrNull { it.viewAt }
+}
+
+internal fun resolveSpaceWatchHistoryList(
+    progressByBvid: Map<String, SpaceWatchProgress>
+): List<SpaceWatchProgress> {
+    return progressByBvid.values.sortedByDescending { it.viewAt }
 }
 
 internal fun resolveSpaceVideoProgressState(
