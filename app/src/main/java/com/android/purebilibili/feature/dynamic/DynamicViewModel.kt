@@ -29,6 +29,7 @@ import com.android.purebilibili.core.store.AccountSessionStore
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.store.home.DynamicSettingsStore
 import com.android.purebilibili.core.util.appendDistinctByKey
+import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.core.util.prependDistinctByKey
 import com.android.purebilibili.data.model.CommentFraudStatus
 import com.android.purebilibili.data.model.response.CommentMainListContinuation
@@ -681,6 +682,10 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun prepareAuthorSearch() {
+        Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+            "stage=prepare, followedSize=${_followedUsers.value.size}, " +
+                "fullyLoaded=$followingsFullyLoaded, loading=$isFollowingsLoading"
+        }
         requestCompleteFollowingsLoad()
     }
 

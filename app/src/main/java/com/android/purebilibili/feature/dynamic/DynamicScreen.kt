@@ -111,6 +111,7 @@ import com.android.purebilibili.core.ui.rememberBackToTopButtonEnabled
 import com.android.purebilibili.core.ui.rememberAppDynamicIcon
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.feature.dynamic.resolveDynamicHorizontalUserListHorizontalPadding
 import com.android.purebilibili.feature.dynamic.resolveDynamicHorizontalUserListSpacing
@@ -164,6 +165,10 @@ val LocalDynamicScrollChannel = compositionLocalOf<Channel<DynamicScrollRequest>
 fun DynamicScreen(
     viewModel: DynamicViewModel = viewModel(),
     isCurrentPage: Boolean = true,
+    /** 底栏页内搜索关键词通道；仅底部 pager 宿主传入，独立页面保持 null。 */
+    listScopedSearchChannel: Channel<String>? = null,
+    /** 底栏关注 UP 联想点击通道：直接页内筛选该 UP。 */
+    dynamicUserSelectionChannel: Channel<Long>? = null,
     onVideoClick: (String) -> Unit,
     onBangumiClick: (Long, Long) -> Unit = { _, _ -> },
     onArticleClick: ((Long, String) -> Unit)? = null,
@@ -258,6 +263,67 @@ fun DynamicScreen(
     val selfUser by viewModel.selfUser.collectAsStateWithLifecycle()
     val selfUid = accountIdentity.mid ?: 0L
     var showAuthorSearch by rememberSaveable(selfUid) { mutableStateOf(false) }
+    // 底栏页内搜索的预填词：非空时打开作者搜索并直接用它过滤关注 UP。
+    var pendingAuthorQuery by rememberSaveable(selfUid) { mutableStateOf("") }
+    // 玻璃宿主仍被底栏联想占用时先登记打开意图，等宿主空闲后真正展开面板。
+    // 直接在 busy 时置 showAuthorSearch=true 会被 AppGlassPopupHost.showMenu 以
+    // owner 不同为由拒绝，紧接着 onDismissRequest 又把状态关掉，用户看不到任何结果。
+    var pendingAuthorSearchOpen by remember(selfUid) { mutableStateOf(false) }
+    var authorSearchOpenAttempt by remember(selfUid) { mutableStateOf(0) }
+    var authorSearchAwaitingContent by remember(selfUid) { mutableStateOf(false) }
+    // AppGlassPopupHost 在 request != null 时提供 true；与 showMenu 的拒绝条件一致。
+    val glassMenuBusy = com.android.purebilibili.core.ui.components.LocalAppGlassMenuActive.current
+    val latestGlassMenuBusy = rememberUpdatedState(glassMenuBusy)
+    // 顶部/侧栏入口与底栏回车共用同一套打开逻辑：忙时挂起，空闲时统一走 idle effect。
+    val requestAuthorSearch: (String) -> Unit = { prefill ->
+        pendingAuthorQuery = prefill
+        viewModel.prepareAuthorSearch()
+        if (showAuthorSearch) {
+            // 面板已经可见时只更新预填词；关闭后不要再自动打开一次。
+            Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                "stage=alreadyOpen, prefLen=${prefill.length}"
+            }
+        } else {
+            pendingAuthorSearchOpen = true
+            authorSearchAwaitingContent = false
+            if (latestGlassMenuBusy.value) {
+                Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                    "stage=defer, prefLen=${prefill.length}, hostBusy=true, " +
+                        "followedSize=${viewModel.followedUsers.value.size}"
+                }
+            } else {
+                Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                    "stage=pendingOpen, prefLen=${prefill.length}, hostBusy=false"
+                }
+            }
+        }
+    }
+    val latestRequestAuthorSearch = rememberUpdatedState(requestAuthorSearch)
+    // 宿主拒绝或用户关闭都走这里：只有刚请求打开但正文还没组合时才重新挂起，
+    // 避免把用户主动关闭当成宿主拒绝。
+    val dismissAuthorSearch: () -> Unit = {
+        if (authorSearchAwaitingContent && !pendingAuthorSearchOpen) {
+            showAuthorSearch = false
+            authorSearchAwaitingContent = false
+            pendingAuthorSearchOpen = true
+            Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                "stage=rejectAfterIdle, reason=hostReject, attempt=$authorSearchOpenAttempt, " +
+                    "prefLen=${pendingAuthorQuery.length}"
+            }
+        } else {
+            showAuthorSearch = false
+            authorSearchAwaitingContent = false
+        }
+    }
+    val onAuthorSearchComposed: () -> Unit = {
+        if (authorSearchAwaitingContent) {
+            authorSearchAwaitingContent = false
+            authorSearchOpenAttempt = 0
+            Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                "stage=contentObserved, prefLen=${pendingAuthorQuery.length}"
+            }
+        }
+    }
     var showFilterSheet by remember(selfUid) { mutableStateOf(false) }
     val persistedFeedTypeFilters by remember(context) {
         com.android.purebilibili.core.store.home.DynamicSettingsStore.observeFeedTypeFilters(context)
@@ -544,6 +610,16 @@ fun DynamicScreen(
 
     LaunchedEffect(viewModel, isCurrentPage) {
         viewModel.setPageActive(isCurrentPage)
+        if (!isCurrentPage) {
+            pendingAuthorSearchOpen = false
+            authorSearchAwaitingContent = false
+            authorSearchOpenAttempt = 0
+            pendingAuthorQuery = ""
+            showAuthorSearch = false
+            Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                "stage=deferCancelled, reason=leave"
+            }
+        }
     }
     DisposableEffect(viewModel) {
         onDispose { viewModel.setPageActive(false) }
@@ -623,6 +699,68 @@ fun DynamicScreen(
             viewModel.selectUser(
                 resolveDynamicSelectedUserIdAfterClick(selectedUserId, clickedUserId)
             )
+        }
+    }
+
+    // 底栏页内搜索：关键词预填作者搜索框；关注 UP 联想点击直接走同一套页内筛选。
+    LaunchedEffect(listScopedSearchChannel) {
+        Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+            "stage=collectStart, channelNull=${listScopedSearchChannel == null}"
+        }
+        listScopedSearchChannel?.receiveAsFlow()?.collect { query ->
+            latestRequestAuthorSearch.value(resolveDynamicAuthorSearchPrefill(query))
+            // 只记录长度与计数，禁止把用户关键词写进日志。
+            Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                "stage=collect, qLen=${query.trim().length}, followedSize=${viewModel.followedUsers.value.size}"
+            }
+        }
+    }
+    // 宿主关闭底栏联想后才真正打开面板；否则玻璃 show 会被拒绝并触发 dismiss 回调。
+    LaunchedEffect(glassMenuBusy, pendingAuthorSearchOpen, pendingAuthorQuery) {
+        if (!pendingAuthorSearchOpen || glassMenuBusy) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        if (!pendingAuthorSearchOpen || latestGlassMenuBusy.value) return@LaunchedEffect
+        if (authorSearchOpenAttempt >= 3) {
+            pendingAuthorSearchOpen = false
+            authorSearchAwaitingContent = false
+            authorSearchOpenAttempt = 0
+            Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                "stage=rejectAfterIdle, reason=retryLimit, prefLen=${pendingAuthorQuery.length}"
+            }
+            return@LaunchedEffect
+        }
+        authorSearchOpenAttempt += 1
+        pendingAuthorSearchOpen = false
+        authorSearchAwaitingContent = true
+        showAuthorSearch = true
+        Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+            "stage=openAfterIdle, attempt=$authorSearchOpenAttempt, " +
+                "prefLen=${pendingAuthorQuery.length}, hostBusy=false"
+        }
+    }
+    // 挂起意图不能无限存在：用户可能已经按返回，或宿主一直没有空闲。
+    LaunchedEffect(pendingAuthorSearchOpen, pendingAuthorQuery) {
+        if (!pendingAuthorSearchOpen) return@LaunchedEffect
+        kotlinx.coroutines.delay(1000)
+        if (pendingAuthorSearchOpen) {
+            pendingAuthorSearchOpen = false
+            authorSearchAwaitingContent = false
+            authorSearchOpenAttempt = 0
+            Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                "stage=deferCancelled, reason=timeout, prefLen=${pendingAuthorQuery.length}"
+            }
+        }
+    }
+    // channel 是稳定 key，LaunchedEffect 内部不会自动更新捕获的 lambda；
+    // 必须走 rememberUpdatedState，否则选完 uid1 后 selectedUserId 变化仍回调旧闭包，
+    // 再次点击同一 UP 无法取消筛选。
+    val latestHandleUserSelection = rememberUpdatedState(handleUserSelection)
+    LaunchedEffect(dynamicUserSelectionChannel) {
+        dynamicUserSelectionChannel?.receiveAsFlow()?.collect { uid ->
+            Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                "stage=suggestionSelect, uidValid=${uid > 0L}, channelNull=${dynamicUserSelectionChannel == null}"
+            }
+            latestHandleUserSelection.value(uid)
         }
     }
 
@@ -1145,8 +1283,10 @@ fun DynamicScreen(
                                     onFilterClick = openFilterSheet,
                                     isFilterActive = feedFilterState.isActive,
                                     onAuthorSearchClick = {
-                                        showAuthorSearch = true
-                                        viewModel.prepareAuthorSearch()
+                                        // 侧栏入口是普通作者搜索，不能带上次底栏预填的关键词；
+                                        // 不在 dialog dismiss 时清，避免冲掉用户正在输入的词。
+                                        // 宿主空闲时行为与原来一致；若恰好 busy 则同样挂起，避免被拒。
+                                        requestAuthorSearch("")
                                     },
                                     onPublishClick = {
                                         editingReplyOid = null
@@ -1390,8 +1530,10 @@ fun DynamicScreen(
                                     onFilterClick = openFilterSheet,
                                     isFilterActive = feedFilterState.isActive,
                                     onAuthorSearchClick = {
-                                        showAuthorSearch = true
-                                        viewModel.prepareAuthorSearch()
+                                        // 侧栏入口是普通作者搜索，不能带上次底栏预填的关键词；
+                                        // 不在 dialog dismiss 时清，避免冲掉用户正在输入的词。
+                                        // 宿主空闲时行为与原来一致；若恰好 busy 则同样挂起，避免被拒。
+                                        requestAuthorSearch("")
                                     },
                                     onPublishClick = {
                                         editingReplyOid = null
@@ -1510,7 +1652,7 @@ fun DynamicScreen(
 
     val authorSearchGlassHandled = com.android.purebilibili.core.ui.components.AppGlassMenu(
         expanded = showAuthorSearch,
-        onDismissRequest = { showAuthorSearch = false },
+        onDismissRequest = dismissAuthorSearch,
         source = authorSearchSource,
         title = "搜索 UP 主",
         placement = if (authorSearchSource.isAvailable)
@@ -1526,7 +1668,11 @@ fun DynamicScreen(
             com.android.purebilibili.feature.dynamic.components.DynamicAuthorSearchContent(
                 users = followedUsers,
                 isLoading = authorSearchLoading,
+                initialQuery = pendingAuthorQuery,
+                onComposed = onAuthorSearchComposed,
                 onAuthorSelected = { uid ->
+                    // 页内筛选，绝不 push Space；下一份日志可据此确认点击语义。
+                    Logger.w(DYNAMIC_SEARCH_DIAG_TAG) { "stage=resultSelect, surface=glass, uidValid=${uid > 0L}" }
                     if (dismissAfterAnimation != null) dismissAfterAnimation { handleUserSelection(uid) }
                     else { showAuthorSearch = false; handleUserSelection(uid) }
                 },
@@ -1534,6 +1680,14 @@ fun DynamicScreen(
             AppTextButton(onClick = {
                 if (dismissAfterAnimation != null) dismissAfterAnimation {} else showAuthorSearch = false
             }) { AppText("关闭") }
+        }
+    }
+    LaunchedEffect(showAuthorSearch, pendingAuthorQuery, authorSearchGlassHandled) {
+        if (showAuthorSearch) {
+            Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                "stage=panel, prefLen=${pendingAuthorQuery.length}, " +
+                    "followedSize=${viewModel.followedUsers.value.size}, glassHandled=$authorSearchGlassHandled"
+            }
         }
     }
     if (showFilterSheet) {
@@ -1550,11 +1704,14 @@ fun DynamicScreen(
         com.android.purebilibili.feature.dynamic.components.DynamicAuthorSearchDialog(
             users = followedUsers,
             isLoading = authorSearchLoading,
+            initialQuery = pendingAuthorQuery,
+            onComposed = onAuthorSearchComposed,
             onAuthorSelected = { uid ->
+                Logger.w(DYNAMIC_SEARCH_DIAG_TAG) { "stage=resultSelect, surface=dialog, uidValid=${uid > 0L}" }
                 showAuthorSearch = false
                 handleUserSelection(uid)
             },
-            onDismiss = { showAuthorSearch = false },
+            onDismiss = dismissAuthorSearch,
         )
     }
 

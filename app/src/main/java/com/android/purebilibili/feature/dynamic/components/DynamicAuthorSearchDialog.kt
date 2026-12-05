@@ -12,10 +12,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +27,8 @@ import com.android.purebilibili.core.ui.components.AppLazyColumn
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
+import com.android.purebilibili.core.util.Logger
+import com.android.purebilibili.feature.dynamic.DYNAMIC_SEARCH_DIAG_TAG
 import com.android.purebilibili.feature.dynamic.SidebarUser
 import com.android.purebilibili.feature.dynamic.searchDynamicAuthors
 
@@ -35,15 +37,23 @@ internal fun DynamicAuthorSearchDialog(
     users: List<SidebarUser>,
     isLoading: Boolean,
     modifier: Modifier = Modifier,
+    initialQuery: String = "",
     onAuthorSelected: (Long) -> Unit,
     onDismiss: () -> Unit,
+    onComposed: () -> Unit = {},
 ) {
     AppAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
         title = { AppText("搜索 UP 主") },
         text = {
-            DynamicAuthorSearchContent(users, isLoading, onAuthorSelected)
+            DynamicAuthorSearchContent(
+                users = users,
+                isLoading = isLoading,
+                initialQuery = initialQuery,
+                onAuthorSelected = onAuthorSelected,
+                onComposed = onComposed,
+            )
         },
         confirmButton = { AppTextButton(onClick = onDismiss) { AppText("关闭") } },
     )
@@ -55,10 +65,21 @@ internal fun DynamicAuthorSearchContent(
     isLoading: Boolean,
     onAuthorSelected: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    initialQuery: String = "",
+    onComposed: () -> Unit = {},
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    // 玻璃面板的内容常驻在弹窗宿主组合中，rememberSaveable 会恢复上一次的空词/旧词，
+    // 导致底栏预填永远不生效。用 remember(initialQuery) 让新关键词到达时必然重建输入框状态。
+    var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     val matches = remember(users, query) { searchDynamicAuthors(users, query) }
     val listState = remember(query) { LazyListState() }
+    LaunchedEffect(initialQuery, query, users.size, matches.size) {
+        Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+            "stage=content, initialLen=${initialQuery.length}, qLen=${query.length}, " +
+                "users=${users.size}, matches=${matches.size}"
+        }
+        onComposed()
+    }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         com.android.purebilibili.core.ui.components.AppLiquidAwareSearchField(
             query = query,

@@ -42,6 +42,64 @@ class DynamicScreenStructureTest {
     }
 
     @Test
+    fun `bottom bar submit defers author search until the glass host is idle`() {
+        val screenSource = File(
+            "src/main/java/com/android/purebilibili/feature/dynamic/DynamicScreen.kt"
+        ).readText()
+        val collectBlock = screenSource
+            .substringAfter("listScopedSearchChannel?.receiveAsFlow()?.collect { query ->")
+            .substringBefore("\n    }")
+
+        assertTrue(
+            "screen must observe the active glass menu host",
+            screenSource.contains("LocalAppGlassMenuActive.current"),
+        )
+        assertTrue(
+            "busy host must log a redacted defer stage",
+            screenSource.contains("stage=defer"),
+        )
+        assertTrue(
+            "deferred open must log a redacted idle stage",
+            screenSource.contains("stage=openAfterIdle"),
+        )
+        assertTrue(
+            "channel collect must route through the shared opener",
+            collectBlock.contains("latestRequestAuthorSearch.value("),
+        )
+        assertFalse(
+            "channel collect must not open the panel immediately",
+            collectBlock.contains("showAuthorSearch = true"),
+        )
+        assertTrue(
+            "idle effect must recheck the host after a frame",
+            screenSource.contains("withFrameNanos { }") &&
+                screenSource.contains("latestGlassMenuBusy.value"),
+        )
+        assertTrue(
+            "pending open intent must not survive state restoration",
+            screenSource.contains("pendingAuthorSearchOpen by remember(selfUid)") &&
+                !screenSource.contains("pendingAuthorSearchOpen by rememberSaveable"),
+        )
+        assertTrue(
+            "already-open panel must only refresh the prefill",
+            screenSource.contains("stage=alreadyOpen") &&
+                screenSource.contains("if (showAuthorSearch)"),
+        )
+        assertTrue(
+            "content composition must confirm a successful open",
+            screenSource.contains("authorSearchAwaitingContent") &&
+                screenSource.contains("onComposed = onAuthorSearchComposed") &&
+                screenSource.contains("stage=contentObserved"),
+        )
+        assertTrue(
+            "rejected open and timeout must clear the pending intent",
+            screenSource.contains("stage=rejectAfterIdle") &&
+                screenSource.contains("stage=deferCancelled") &&
+                screenSource.contains("reason=timeout"),
+        )
+    }
+
+    @Test
     fun `fold bar unfolds related dynamics in place instead of opening detail`() {
         val screenSource = File(
             "src/main/java/com/android/purebilibili/feature/dynamic/DynamicScreen.kt"
