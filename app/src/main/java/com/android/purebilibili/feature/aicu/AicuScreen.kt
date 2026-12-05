@@ -490,7 +490,7 @@ private fun AicuRecordCard(
                 emoteMap = emoteMap,
                 onUrlClick = onOpenLink,
             )
-            if (target != null && category == AicuCategory.COMMENT && (record.objectType == 12 || (record.rank == 2 && record.rootId.toLongOrNull() == null))) {
+            if (target != null && category == AicuCategory.COMMENT && record.rank == 2 && record.rootId.toLongOrNull() == null) {
                 AppText("缺少完整评论定位信息，将打开原内容。", style = MaterialTheme.typography.bodySmall)
             }
             if (target == null) AppText("暂不支持原生打开此记录，可复制信息。", style = MaterialTheme.typography.bodySmall)

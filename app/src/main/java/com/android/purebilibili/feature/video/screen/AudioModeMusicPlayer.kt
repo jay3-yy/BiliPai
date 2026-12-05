@@ -302,6 +302,7 @@ internal fun AudioModeMusicPlayer(
     orientationActionLabel: String = "横屏",
     engagementViewModel: VideoEngagementViewModel = viewModel(),
     onUserClick: (Long) -> Unit = {},
+    onOpenBilibiliLink: ((String) -> Unit)? = null,
 ) {
     if (successState == null) {
         Box(
@@ -964,6 +965,7 @@ internal fun AudioModeMusicPlayer(
                 upMid = info.owner.mid,
                 expectedReplyCount = info.stat.reply,
                 onUserClick = onUserClick,
+                onOpenBilibiliLink = onOpenBilibiliLink,
                 onTimestampClick = { timestampMs -> player?.seekTo(timestampMs) }
             )
         }

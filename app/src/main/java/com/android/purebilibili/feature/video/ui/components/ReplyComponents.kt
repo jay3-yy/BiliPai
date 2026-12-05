@@ -243,6 +243,8 @@ internal val COMMENT_URL_PATTERN =
         .toRegex(RegexOption.IGNORE_CASE)
 internal val COMMENT_INLINE_BVID_PATTERN =
     Regex("""(?<![A-Za-z0-9])BV[a-zA-Z0-9]{10}(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE)
+internal val COMMENT_INLINE_ARTICLE_ID_PATTERN =
+    Regex("""(?<![A-Za-z0-9])(cv|rl)(\d+)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE)
 internal val COMMENT_VOTE_PATTERN = Regex("""\{vote:(\d+)\}""")
 internal const val COLLAPSED_SUB_REPLY_PREVIEW_LIMIT = 3
 const val COMMENT_PICTURE_TAG_PREFIX = "comment_picture_"
@@ -1192,6 +1194,25 @@ internal fun buildRichCommentAnnotatedString(
                     type = "video",
                     value = match.value,
                     annotation = resolveReplyVideoNavigationUrl(bvid),
+                    priority = 4
+                )
+            )
+        }
+
+        COMMENT_INLINE_ARTICLE_ID_PATTERN.findAll(remainingText).forEach { match ->
+            val prefix = match.groupValues[1].lowercase()
+            val id = match.groupValues[2].toLongOrNull()?.takeIf { it > 0L } ?: return@forEach
+            val targetUrl = if (prefix == "rl") {
+                "https://www.bilibili.com/read/readlist/rl$id"
+            } else {
+                "https://www.bilibili.com/read/cv$id"
+            }
+            allMatches.add(
+                MatchInfo(
+                    range = match.range,
+                    type = "url",
+                    value = match.value,
+                    annotation = targetUrl,
                     priority = 4
                 )
             )

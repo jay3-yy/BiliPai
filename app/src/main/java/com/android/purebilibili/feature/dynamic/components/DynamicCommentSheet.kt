@@ -90,6 +90,11 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.android.purebilibili.core.ui.CommentWindowNavigation
 
+internal fun shouldShowDynamicCommentOverlayWindow(
+    selectedDynamicId: String?,
+    navEntryContentVisible: Boolean,
+): Boolean = !selectedDynamicId.isNullOrBlank() && navEntryContentVisible
+
 @Composable
 fun DynamicCommentOverlayHost(
     viewModel: DynamicViewModel,
@@ -101,7 +106,8 @@ fun DynamicCommentOverlayHost(
     onCoveredBlurProgressChange: ((Float) -> Unit)? = null,
 ) {
     val selectedDynamicId by viewModel.selectedDynamicId.collectAsStateWithLifecycle()
-    val overlayVisible = !selectedDynamicId.isNullOrBlank()
+    val navEntryContentVisible = top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible.current
+    val overlayVisible = shouldShowDynamicCommentOverlayWindow(selectedDynamicId, navEntryContentVisible)
     val coveredBlurProgress by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (overlayVisible) 1f else 0f,
         animationSpec = tween(200),
@@ -134,7 +140,7 @@ fun DynamicCommentOverlayHost(
             }
         }
     }
-    if (!selectedDynamicId.isNullOrBlank()) {
+    if (overlayVisible) {
         val dynamicId = requireNotNull(selectedDynamicId)
         val dynamicItem = remember(dynamicId, primaryItems, secondaryItems) {
             primaryItems.find { it.id_str == dynamicId }
@@ -209,8 +215,14 @@ fun DynamicCommentOverlayHost(
                 }
             },
             onLoadMore = { viewModel.loadMoreComments() },
-            onUserClick = onUserClick,
-            onUrlClick = onUrlClick,
+            onUserClick = { mid ->
+                viewModel.closeCommentSheet()
+                onUserClick(mid)
+            },
+            onUrlClick = { url ->
+                viewModel.closeCommentSheet()
+                onUrlClick(url)
+            },
             subReplyState = subReplyState,
             onCloseSubReply = { viewModel.closeSubReply() },
             onLoadMoreSubReplies = { viewModel.loadMoreSubReplies() },

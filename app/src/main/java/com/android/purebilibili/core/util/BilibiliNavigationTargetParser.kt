@@ -288,7 +288,10 @@ object BilibiliNavigationTargetParser {
             }
 
             host == "article" -> {
-                pathSegments.firstOrNull()?.takeIf(::isNumericId)?.toLongOrNull()?.let {
+                pathSegments.firstOrNull()?.let(::parseArticleId)?.let {
+                    return BilibiliNavigationTarget.Article(it)
+                }
+                resolveArticleIdFromQuery(queryMap)?.let {
                     return BilibiliNavigationTarget.Article(it)
                 }
             }
@@ -529,8 +532,11 @@ object BilibiliNavigationTargetParser {
 
         firstReadValue?.let { value ->
             parseArticleId(value)?.let { return BilibiliNavigationTarget.Article(it) }
-            // /read/mobile/{id}、/read/native/{id} 与 id/cvid 查询一样是专栏。
-            if (value.equals("mobile", ignoreCase = true) || value.equals("native", ignoreCase = true)) {
+            // /read/mobile/{id}、/read/native/{id}、/read/pc/{id} 与 id/cvid 查询一样是专栏。
+            if (value.equals("mobile", ignoreCase = true) ||
+                value.equals("native", ignoreCase = true) ||
+                value.equals("pc", ignoreCase = true)
+            ) {
                 val nextIndex = if (readIndex >= 0) readIndex + 2 else 1
                 pathSegments.getOrNull(nextIndex)?.let(::parseArticleId)?.let {
                     return BilibiliNavigationTarget.Article(it)
