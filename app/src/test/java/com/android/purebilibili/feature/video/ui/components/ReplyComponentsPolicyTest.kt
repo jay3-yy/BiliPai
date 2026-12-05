@@ -1254,6 +1254,39 @@ class ReplyComponentsPolicyTest {
     }
 
     @Test
+    fun `buildRichCommentAnnotatedString marks inline cv and rl ids as clickable article urls`() {
+        val annotated = buildRichCommentAnnotatedString(
+            text = "推荐看 cv15386865 和文集 RL123，完整链接 https://www.bilibili.com/read/cv8905947",
+            renderableEmoteKeys = emptySet(),
+            color = Color.Black,
+            timestampColor = Color.Blue,
+            urlColor = Color.Red,
+        )
+        val urls = annotated.getLinkAnnotations(0, annotated.length)
+            .mapNotNull { (it.item as? LinkAnnotation.Clickable)?.tag?.removePrefix(RICH_COMMENT_LINK_URL_PREFIX) }
+        assertEquals(
+            listOf(
+                "https://www.bilibili.com/read/cv15386865",
+                "https://www.bilibili.com/read/readlist/rl123",
+                "https://www.bilibili.com/read/cv8905947",
+            ),
+            urls,
+        )
+    }
+
+    @Test
+    fun `buildRichCommentAnnotatedString ignores invalid or embedded cv and rl tokens`() {
+        val annotated = buildRichCommentAnnotatedString(
+            text = "opencv123 url123 cv0 rl0 acv123x",
+            renderableEmoteKeys = emptySet(),
+            color = Color.Black,
+            timestampColor = Color.Blue,
+            urlColor = Color.Red,
+        )
+        assertTrue(annotated.getLinkAnnotations(0, annotated.length).isEmpty())
+    }
+
+    @Test
     fun `resolveReplyVideoDisplayText prefers resolved title over fallback id`() {
         assertEquals(
             "真实视频标题",

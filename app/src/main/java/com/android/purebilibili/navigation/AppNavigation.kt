@@ -6007,6 +6007,7 @@ fun AppNavigation(
                             onUserClick = { mid ->
                                 if (mid > 0L) pushNavigation3Target(BiliPaiNavKey.Space(mid))
                             },
+                            onOpenBilibiliLink = ::openBilibiliLinkInNavigation3,
                             isInPipMode = isInPipMode,
                             initialBvid = bvid,
                             initialCid = cid,

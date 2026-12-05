@@ -29,6 +29,11 @@ import com.android.purebilibili.feature.dynamic.components.ImagePreviewSourceAnc
 import com.android.purebilibili.feature.video.viewmodel.SubReplySortMode
 import com.android.purebilibili.feature.video.viewmodel.SubReplyUiState
 
+internal fun shouldShowSubReplySheetWindow(
+    visible: Boolean,
+    navEntryContentVisible: Boolean,
+): Boolean = visible && navEntryContentVisible
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubReplySheet(
@@ -64,7 +69,8 @@ fun SubReplySheet(
     onCoveredBlurProgressChange: ((Float) -> Unit)? = null,
     sheetSurfaceModifier: Modifier = Modifier,
 ) {
-    if (state.visible) {
+    val navEntryContentVisible = top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible.current
+    if (shouldShowSubReplySheetWindow(state.visible, navEntryContentVisible)) {
         val rootReply = state.rootReply
         val backState = rememberNavigationEventState(NavigationEventInfo.None)
         val transition = (backState.transitionState as? NavigationEventTransitionState.InProgress)

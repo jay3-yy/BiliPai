@@ -62,10 +62,13 @@ class BilibiliLinkNavigationPolicyTest {
         listOf(
             "https://www.bilibili.com/read/mobile/8905947",
             "https://www.bilibili.com/read/native/8905947",
+            "https://www.bilibili.com/read/pc/cv8905947",
             "https://www.bilibili.com/read/cv8905947",
+            "bilibili://article/cv8905947",
         ).forEach { link ->
             val native = assertIs<BilibiliLinkNavigationAction.NativeTarget>(
-                resolveBilibiliLinkNavigationAction(link)
+                resolveBilibiliLinkNavigationAction(link),
+                link,
             )
             assertEquals(BilibiliNavigationTarget.Article(8905947L), native.target, link)
         }

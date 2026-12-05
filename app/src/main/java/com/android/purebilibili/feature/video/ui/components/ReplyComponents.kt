@@ -243,6 +243,8 @@ internal val COMMENT_URL_PATTERN =
         .toRegex(RegexOption.IGNORE_CASE)
 internal val COMMENT_INLINE_BVID_PATTERN =
     Regex("""(?<![A-Za-z0-9])BV[a-zA-Z0-9]{10}(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE)
+internal val COMMENT_INLINE_ARTICLE_ID_PATTERN =
+    Regex("""(?<![A-Za-z0-9])(cv|rl)(\d+)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE)
 internal val COMMENT_VOTE_PATTERN = Regex("""\{vote:(\d+)\}""")
 internal const val COLLAPSED_SUB_REPLY_PREVIEW_LIMIT = 3
 const val COMMENT_PICTURE_TAG_PREFIX = "comment_picture_"
@@ -759,6 +761,22 @@ internal enum class ReplyActionSheetAction {
     TOGGLE_TOP
 }
 
+/**
+ * 长按评论正文只保留与评论内容本身直接相关的操作。
+ * 查询作者历史 / 时间样式 / 隐藏回复按钮 / 分享 / 回复仅从右上角三点入口提供。
+ */
+private val LONG_PRESS_MENU_ACTIONS: Set<ReplyActionSheetAction> = setOf(
+    ReplyActionSheetAction.COPY_ALL,
+    ReplyActionSheetAction.FREE_COPY,
+    ReplyActionSheetAction.COPY_USERNAME,
+    ReplyActionSheetAction.SAVE,
+    ReplyActionSheetAction.AI_FEEDBACK,
+    ReplyActionSheetAction.BLOCK_USER,
+    ReplyActionSheetAction.REPORT,
+    ReplyActionSheetAction.CHECK_FRAUD,
+    ReplyActionSheetAction.TOGGLE_TOP,
+)
+
 internal fun buildReplyActionSheetActions(
     canCheckFraud: Boolean,
     canReport: Boolean,
@@ -1192,6 +1210,25 @@ internal fun buildRichCommentAnnotatedString(
                     type = "video",
                     value = match.value,
                     annotation = resolveReplyVideoNavigationUrl(bvid),
+                    priority = 4
+                )
+            )
+        }
+
+        COMMENT_INLINE_ARTICLE_ID_PATTERN.findAll(remainingText).forEach { match ->
+            val prefix = match.groupValues[1].lowercase()
+            val id = match.groupValues[2].toLongOrNull()?.takeIf { it > 0L } ?: return@forEach
+            val targetUrl = if (prefix == "rl") {
+                "https://www.bilibili.com/read/readlist/rl$id"
+            } else {
+                "https://www.bilibili.com/read/cv$id"
+            }
+            allMatches.add(
+                MatchInfo(
+                    range = match.range,
+                    type = "url",
+                    value = match.value,
+                    annotation = targetUrl,
                     priority = 4
                 )
             )
@@ -1742,6 +1779,8 @@ fun ReplyItemView(
     val copyToClipboard = rememberClipboardCopyHandler()
     val blockedUpRepository = remember { BlockedUpRepository.getInstance(context) }
     var showActionSheet by remember(item.rpid) { mutableStateOf(false) }
+    // 入口不同决定菜单项集合：长按正文走精简白名单，三点按钮保留完整菜单。
+    var actionSheetFromLongPress by remember(item.rpid) { mutableStateOf(false) }
     val glassActionsAvailable = com.android.purebilibili.core.ui.components.appGlassMenuAvailable()
     val actionButtonSource = com.android.purebilibili.core.ui.components.rememberAppGlassMenuSource()
     var actionSource by remember(item.rpid) { mutableStateOf<com.android.purebilibili.core.ui.components.AppGlassMenuSource?>(null) }
@@ -1751,15 +1790,30 @@ fun ReplyItemView(
     val actionPressRelay = remember(item.rpid) { arrayOfNulls<com.android.purebilibili.core.ui.components.AppSingleChoicePopupPress>(1) }
     var actionCarriedPress by remember(item.rpid) { mutableStateOf<com.android.purebilibili.core.ui.components.AppSingleChoicePopupPress?>(null) }
 
-    val openButtonActions = { actionCarriedPress = null; actionSource = actionButtonSource; actionAnchor = null; showActionSheet = true }
+    val openButtonActions = {
+        actionSheetFromLongPress = false
+        actionCarriedPress = null
+        actionSource = actionButtonSource
+        actionAnchor = null
+        showActionSheet = true
+    }
     val openLongPressActions = com.android.purebilibili.core.ui.components.appLongClickWithFeedback(onLongClick = {
         onLongClick?.invoke()
+        actionSheetFromLongPress = true
         actionSource = null
         actionCarriedPress = actionPressRelay[0]
         val point = actionPressPosition[0] ?: actionCoordinates[0]?.boundsInWindow()?.center
         actionAnchor = point?.let { Rect(it, androidx.compose.ui.geometry.Size(1f, 1f)) }
         showActionSheet = true
     })
+    // 正文单击（AI 标记模式）与长按一样不属于三点入口，只弹出精简菜单。
+    val openBodyTapActions = {
+        actionSheetFromLongPress = true
+        actionCarriedPress = null
+        actionSource = null
+        actionAnchor = null
+        showActionSheet = true
+    }
 
     var showFreeCopyDialog by remember(item.rpid) { mutableStateOf(false) }
     var showReportDialog by remember(item.rpid) { mutableStateOf(false) }
@@ -1843,6 +1897,7 @@ fun ReplyItemView(
             canBlockUser = shouldShowReplyBlockUserAction(replyMemberMid, accountIdentity.mid),
             canCopyUsername = item.member.uname.isNotBlank(),
             topActionLabel = if (canToggleTop) resolveReplyTopActionLabel(showTopBadge) else null,
+            allowedActions = if (actionSheetFromLongPress) LONG_PRESS_MENU_ACTIONS else null,
             onDismiss = { showActionSheet = false },
             onCopyAll = {
                 copyToClipboard(copyText, "评论内容")
@@ -1983,7 +2038,7 @@ fun ReplyItemView(
             .appCombinedClickable(
                 onClick = appActionWithFeedback {
                     if (enableAiFeedback) {
-                        openButtonActions()
+                        openBodyTapActions()
                     } else if (onReplyClick != null && !hideSubPreview) {
                         onReplyClick()
                     } else if (openThreadFromRootClick) {
@@ -2171,7 +2226,7 @@ fun ReplyItemView(
                         prefix = contentPrefix,
                         onLongPress = openLongPressActions,
                         onPlainTextClick = when {
-                            enableAiFeedback -> appActionWithFeedback(openButtonActions)
+                            enableAiFeedback -> appActionWithFeedback(openBodyTapActions)
                             openThreadFromRootClick -> { { onSubClick(previewRoot, 0L) } }
                             else -> null
                         }
@@ -3617,6 +3672,7 @@ internal fun ReplyActionSheet(
     canCopyUsername: Boolean = true,
     canToggleReplyPreview: Boolean = false,
     topActionLabel: String? = null,
+    allowedActions: Set<ReplyActionSheetAction>? = null,
     onDismiss: () -> Unit,
     onCopyAll: () -> Unit,
     onFreeCopy: () -> Unit,
@@ -3660,6 +3716,7 @@ internal fun ReplyActionSheet(
         canCopyUsername,
         canToggleReplyPreview,
         topActionLabel,
+        allowedActions,
     ) {
         buildReplyActionSheetActions(
             canCheckFraud = canCheckFraud,
@@ -3671,7 +3728,7 @@ internal fun ReplyActionSheet(
             canQueryAuthorHistory = canQueryAuthorHistory,
             canToggleReplyPreview = canToggleReplyPreview,
             canMarkAi = canMarkAi,
-        )
+        ).filter { action -> allowedActions == null || action in allowedActions }
     }
     val actionItems: @Composable () -> Unit = {
         actions.forEach { action ->
