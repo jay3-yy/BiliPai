@@ -18,8 +18,12 @@ internal class RoutedAudioOutputProvider(
     private val outputProvider: AudioTrackAudioOutputProvider,
     private val onRouteChanged: (Any, AudioOutputDeviceInfo?) -> Unit,
 ) : ForwardingAudioOutputProvider(outputProvider) {
-    constructor(context: Context, onRouteChanged: (Any, AudioOutputDeviceInfo?) -> Unit) :
-        this(AudioTrackAudioOutputProvider.Builder(context).build(), onRouteChanged)
+    constructor(context: Context, onRouteChanged: (Any, AudioOutputDeviceInfo?) -> Unit) : this(
+        AudioTrackAudioOutputProvider.Builder(context)
+            .setAudioOffloadSupportProvider(DevicePolicyOffloadSupportProvider(context))
+            .build(),
+        onRouteChanged,
+    )
 
     private val main = Handler(Looper.getMainLooper())
 
