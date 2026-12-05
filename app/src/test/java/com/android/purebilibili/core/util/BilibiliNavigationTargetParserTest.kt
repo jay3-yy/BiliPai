@@ -326,6 +326,25 @@ class BilibiliNavigationTargetParserTest {
     }
 
     @Test
+    fun parse_articleMobileNativePcPathsAndArticleCustomSchemes_resolveArticleTarget() {
+        listOf(
+            "https://www.bilibili.com/read/mobile/8905947",
+            "https://m.bilibili.com/read/mobile/cv8905947",
+            "https://www.bilibili.com/read/native/8905947",
+            "https://www.bilibili.com/read/pc/cv8905947",
+            "bilibili://read/mobile/8905947",
+            "bilibili://article/cv8905947",
+            "bilibili://article?id=8905947",
+        ).forEach { link ->
+            val target = assertIs<BilibiliNavigationTarget.Article>(
+                BilibiliNavigationTargetParser.parse(link),
+                link,
+            )
+            assertEquals(8905947L, target.articleId, link)
+        }
+    }
+
+    @Test
     fun parse_nonReadBilibiliUrlWithId_doesNotResolveArticleTarget() {
         val target = BilibiliNavigationTargetParser.parse(
             "https://www.bilibili.com/blackboard/activity-test?id=12345"

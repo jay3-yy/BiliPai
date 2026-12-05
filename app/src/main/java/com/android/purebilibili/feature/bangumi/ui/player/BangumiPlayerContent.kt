@@ -1183,7 +1183,12 @@ fun BangumiPlayerContent(
         onDeleteComment = commentViewModel::deleteComment,
         onDissolveStart = commentViewModel::startDissolve,
         showIdentityDecorations = showIdentityDecorations,
-        onAvatarClick = { mid -> mid.toLongOrNull()?.let { onUserClick?.invoke(it) } },
+        onAvatarClick = { mid ->
+            mid.toLongOrNull()?.let {
+                commentViewModel.closeSubReply()
+                onUserClick?.invoke(it)
+            }
+        },
         pinnedReplyIds = commentState.pinnedReplyIds,
         menuCallbacks = commentViewModel.replyMenuCallbacks(),
         likedComments = commentState.likedComments,
@@ -1193,7 +1198,10 @@ fun BangumiPlayerContent(
         onConversationClick = commentViewModel::openSubReplyConversation,
         onConversationBack = commentViewModel::closeSubReplyConversation,
         onRootCommentClick = ::openRootCommentComposer,
-        onUrlClick = { url -> onCommentUrlClick?.invoke(url) },
+        onUrlClick = { url ->
+            commentViewModel.closeSubReply()
+            onCommentUrlClick?.invoke(url)
+        },
         onTimestampClick = onTimestampClick,
         onImagePreview = { images, index, rect, textContent ->
             previewImages = images

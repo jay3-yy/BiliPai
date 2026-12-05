@@ -250,6 +250,7 @@ fun AudioModeScreen(
     onBack: () -> Unit,
     onVideoModeClick: (String, Long) -> Unit,
     onUserClick: (Long) -> Unit = {},
+    onOpenBilibiliLink: ((String) -> Unit)? = null,
     isInPipMode: Boolean = false,
     initialBvid: String = "",
     initialCid: Long = 0L,
@@ -497,6 +498,7 @@ fun AudioModeScreen(
         orientationActionLabel = orientationActionLabel,
         engagementViewModel = engagementViewModel,
         onUserClick = onUserClick,
+        onOpenBilibiliLink = onOpenBilibiliLink,
     )
 }
 

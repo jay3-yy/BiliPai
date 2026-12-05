@@ -88,7 +88,12 @@ fun DynamicSubReplyPreviewHost(
             onUserClick(parsedMid)
         },
         onReplyClick = onReplyClick,
-        onUrlClick = onUrlClick,
+        onUrlClick = onUrlClick?.let { openUrl ->
+            { url ->
+                onDismiss()
+                openUrl(url)
+            }
+        },
         onCommentLike = onCommentLike,
         likedComments = likedComments,
         onCommentHate = onCommentHate,
