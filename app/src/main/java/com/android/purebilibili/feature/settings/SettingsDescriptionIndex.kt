@@ -201,7 +201,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String> = mapOf(
     "playback.portrait_swipe_down_minimize_enabled" to "竖屏非全屏时在播放器画面中部向下滑动收起播放页（遵循离开播放页方式设置）；开启全屏手势反向时自动让位",
     "playback.show_video_detail_comment_count" to "在视频详情页“评论”标签旁显示视频评论总数；关闭后只显示“评论”",
     "playback.slide_volume_brightness_enabled" to "左侧上下滑调亮度，右侧上下滑调音量；关闭后仅保留中部全屏手势和左右拖动进度",
-    "playback.space_played_video_locate_prompt_enabled" to "在 UP 主主页和视频投稿中显示“刚刚看过”或“上次观看”，可点击定位该条投稿",
+    "playback.space_played_video_locate_prompt_enabled" to "在 UP 主主页和投稿中显示“刚刚看过”或“上次观看”的快捷定位提示，播放记录内也可定位投稿",
     "playback.startup_auto_play_enabled" to "重新打开应用并进入播放器后，继续上次播放；关闭后需要手动恢复播放",
     "playback.stop_playback_on_exit" to "开启后，返回其他页面时立即停止，也不会进入小窗或后台播放",
     "playback.super_island_media_share_enabled" to "在小米 HyperOS 3+ 设备后台或小窗播放时，向超级岛媒体通知写入拖拽分享卡片信息",

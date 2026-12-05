@@ -2052,7 +2052,7 @@ private fun PlaybackInteractionSettingsSection(
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.SPACE_PLAYED_VIDEO_LOCATE),
                 title = playbackSettingTitle("playback.space_played_video_locate_prompt_enabled"),
-                subtitle = "显示上次看过的视频与进度，支持一键定位投稿",
+                subtitle = "显示最近观看提示与快捷定位，播放记录内也可定位投稿",
                 checked = spacePlayedVideoLocatePromptEnabled,
                 onCheckedChange = {
                     scope.launch {

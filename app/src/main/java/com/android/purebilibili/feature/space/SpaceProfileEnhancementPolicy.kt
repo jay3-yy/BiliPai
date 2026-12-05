@@ -402,7 +402,8 @@ internal fun resolveDisplayedSpaceContributionTabs(
 
 internal fun ensureSpaceContributionTabsForAvailableContent(
     tabs: List<SpaceContributionTab>,
-    hasArticles: Boolean
+    hasArticles: Boolean,
+    hasVideos: Boolean = false,
 ): List<SpaceContributionTab> {
     val result = tabs.toMutableList()
     val defaults = buildDefaultSpaceContributionTabs()
@@ -415,6 +416,9 @@ internal fun ensureSpaceContributionTabsForAvailableContent(
         defaults.firstOrNull(matches)?.let { result += it }
     }
 
+    if (hasVideos && result.none { it.subTab == SpaceSubTab.VIDEO }) {
+        result.add(0, defaults.first { it.subTab == SpaceSubTab.VIDEO })
+    }
     addDefaultIfMissing(hasArticles) {
         it.subTab == SpaceSubTab.ARTICLE || it.subTab == SpaceSubTab.OPUS
     }

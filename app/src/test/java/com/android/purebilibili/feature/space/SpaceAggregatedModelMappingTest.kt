@@ -30,6 +30,29 @@ import kotlin.test.assertTrue
 
 class SpaceAggregatedModelMappingTest {
     @Test
+    fun `archive data restores the video tab when the server only lists articles`() {
+        val seed = assertNotNull(
+            resolveSpaceInitialSeedFromAggregate(
+                SpaceAggregateData(
+                    card = SpaceAggregateCard(mid = "24", name = "UP", face = "face"),
+                    archive = SpaceAggregateArchive(count = 1),
+                    defaultTab = "video",
+                    tab2 = listOf(
+                        SpaceAggregateTab(
+                            param = "contribute",
+                            items = listOf(SpaceAggregateTabItem(title = "图文", param = "article")),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals(listOf(SpaceSubTab.VIDEO, SpaceSubTab.ARTICLE), seed.contributionTabs.map { it.subTab })
+        assertEquals(SpaceMainTab.CONTRIBUTION, seed.defaultMainTab)
+        assertEquals(SpaceSubTab.VIDEO, seed.defaultSubTab)
+    }
+
+    @Test
     fun `charging selection keeps ordinary home previews and reservation metadata separate`() {
         val preview = SpaceAggregateArchiveItem(aid = 123L, bvid = "BV1preview", title = "普通视频", goto = "av")
         val reservation = com.android.purebilibili.data.model.response.SpaceReservationItem(sid = 7L, name = "预约")
