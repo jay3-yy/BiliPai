@@ -104,6 +104,15 @@ enum class PlaybackSettingsPage(val title: String) {
 }
 
 @Composable
+private fun PlaybackSettingsPage.localizedTitle(): String = when (this) {
+    PlaybackSettingsPage.PLAYBACK -> stringResource(R.string.playback_settings_title)
+    PlaybackSettingsPage.FULLSCREEN -> stringResource(R.string.pb_page_fullscreen)
+    PlaybackSettingsPage.COMMENTS -> stringResource(R.string.pb_page_comments)
+    PlaybackSettingsPage.DECODER -> stringResource(R.string.pb_page_decoder)
+    PlaybackSettingsPage.DIAGNOSTICS -> stringResource(R.string.pb_page_diagnostics)
+}
+
+@Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun PlaybackSettingsScreen(
     viewModel: SettingsViewModel = viewModel(),
@@ -113,7 +122,7 @@ fun PlaybackSettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val homeConfiguration = rememberSettingsHomeConfiguration()
     val effectivePage = page
-    val screenTitle = effectivePage.title
+    val screenTitle = effectivePage.localizedTitle()
     val backLabel = stringResource(R.string.common_back)
     val bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -304,19 +313,19 @@ fun PlaybackSettingsContent(
     if (showPipPermissionDialog) {
         com.android.purebilibili.core.ui.AppAlertDialog(
             onDismissRequest = { showPipPermissionDialog = false },
-            title = { AppText("权限申请", color = AppContentColors.primaryText()) },
-            text = { AppText("检测到未开启「画中画」权限。请在设置中开启该权限，否则无法使用小窗播放。", color = AppContentColors.secondaryText()) },
+            title = { AppText(stringResource(R.string.pb_pip_perm_title), color = AppContentColors.primaryText()) },
+            text = { AppText(stringResource(R.string.pb_pip_perm_message), color = AppContentColors.secondaryText()) },
             confirmButton = {
                 com.android.purebilibili.core.ui.AppDialogAction(
                     onClick = {
                         gotoPipSettings()
                         showPipPermissionDialog = false
                     }
-                ) { AppText("去设置") }
+                ) { AppText(stringResource(R.string.pb_pip_perm_go_settings)) }
             },
             dismissButton = {
                 com.android.purebilibili.core.ui.AppDialogAction(onClick = { showPipPermissionDialog = false }) {
-                    AppText("暂不开启", color = AppContentColors.secondaryText())
+                    AppText(stringResource(R.string.pb_pip_perm_later), color = AppContentColors.secondaryText())
                 }
             }
         )
@@ -356,7 +365,7 @@ fun PlaybackSettingsContent(
                             },
                         )
                     }
-                    AppPreferenceSectionTitle("网络与画质")
+                    AppPreferenceSectionTitle(stringResource(R.string.pb_section_network_quality))
                 }
             }
             item(key = SettingsSearchFocusIds.PLAYBACK_NETWORK) {
@@ -381,8 +390,8 @@ fun PlaybackSettingsContent(
                     val isLoggedIn = com.android.purebilibili.data.repository.VideoRepository.isPlaybackLoggedIn()
                     val isVip = com.android.purebilibili.data.repository.VideoRepository.isPlaybackVip()
 
-                    val qualityOptions = resolveDefaultPlaybackQualityOptions()
-                    val audioQualityOptions = resolveDefaultAudioQualityOptions(defaultAudioQuality)
+                    val qualityOptions = localizeQualityOptions(resolveDefaultPlaybackQualityOptions())
+                    val audioQualityOptions = localizeAudioQualityOptions(resolveDefaultAudioQualityOptions(defaultAudioQuality))
                     val normalizedDefaultAudioQuality =
                         normalizeDefaultAudioQualityOption(defaultAudioQuality)
 
@@ -395,14 +404,14 @@ fun PlaybackSettingsContent(
                     fun getAudioQualityLabel(id: Int): String = resolveSelectionLabel(
                         options = audioQualityOptions,
                         selectedValue = id,
-                        fallbackLabel = "跟随上次"
+                        fallbackLabel = context.getString(R.string.pb_follow_last)
                     )
 
                     AppPreferenceGroup {
                         SettingsItemAnchor("playback.playback_cdn_preference") {
                             PlaybackCdnPreferenceMenu(
                                 icon = rememberSettingsVector(R.drawable.ms_router_24),
-                                title = settingItemTitle("playback.playback_cdn_preference"),
+                                title = settingItemTitle("playback.playback_cdn_preference", context),
                                 preference = playbackCdnPreference,
                                 onPreferenceChange = { preference ->
                                     scope.launch {
@@ -417,8 +426,8 @@ fun PlaybackSettingsContent(
                         SettingsItemAnchor("playback.resilient_video_buffer") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.RESILIENT_VIDEO_BUFFER),
-                                title = playbackSettingTitle("playback.resilient_video_buffer"),
-                                subtitle = "增加视频预缓冲以应对网络波动，可能消耗更多流量；新播放器生效",
+                                title = playbackSettingTitle("playback.resilient_video_buffer", context),
+                                subtitle = stringResource(R.string.pb_resilient_buffer_subtitle),
                                 checked = resilientVideoBuffer,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setResilientVideoBuffer(context, enabled) }
@@ -431,7 +440,7 @@ fun PlaybackSettingsContent(
                         SettingsItemAnchor("playback.weak_network_degrade_prompt_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.WEAK_NETWORK_DEGRADE_PROMPT),
-                                title = playbackSettingTitle("playback.weak_network_degrade_prompt_enabled"),
+                                title = playbackSettingTitle("playback.weak_network_degrade_prompt_enabled", context),
                                 subtitle = com.android.purebilibili.feature.video.ui.overlay.resolveWeakNetworkDegradeSettingSubtitle(
                                     enabled = weakNetworkDegradePromptEnabled,
                                     state = weakNetworkAdaptiveState,
@@ -454,13 +463,13 @@ fun PlaybackSettingsContent(
                                                 }
                                                 android.widget.Toast.makeText(
                                                     context,
-                                                    "已重置弱网提示习惯",
+                                                    context.getString(R.string.pb_weak_net_reset_toast),
                                                     android.widget.Toast.LENGTH_SHORT,
                                                 ).show()
                                             },
                                         ) {
                                             Text(
-                                                text = "重置习惯",
+                                                text = stringResource(R.string.pb_reset_habit),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -477,9 +486,9 @@ fun PlaybackSettingsContent(
                         SettingsItemAnchor("playback.directed_traffic_enabled") {
                             AppPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.DIRECTED_TRAFFIC),
-                                title = playbackSettingTitle("playback.directed_traffic_enabled"),
-                                subtitle = "支持套餐定向流量，实际用量可在运营商流量记录中查看",
-                                value = "自动",
+                                title = playbackSettingTitle("playback.directed_traffic_enabled", context),
+                                subtitle = stringResource(R.string.pb_directed_traffic_subtitle),
+                                value = stringResource(R.string.pb_comp_auto),
                                 showChevron = false,
                             )
                         }
@@ -490,7 +499,7 @@ fun PlaybackSettingsContent(
                                 val dataSaverForAutoHighest = playbackPreferences.dataSaverMode
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_HIGHEST_QUALITY),
-                                title = playbackSettingTitle("playback.auto_highest_quality_enabled"),
+                                title = playbackSettingTitle("playback.auto_highest_quality_enabled", context),
                                 subtitle = when {
                                     autoHighestQualityEnabled &&
                                         dataSaverForAutoHighest == com.android.purebilibili.core.store.SettingsManager.DataSaverMode.ALWAYS ->
@@ -499,9 +508,9 @@ fun PlaybackSettingsContent(
                                         dataSaverForAutoHighest == com.android.purebilibili.core.store.SettingsManager.DataSaverMode.MOBILE_ONLY ->
                                         "自动选择最高画质（已开启移动数据省流量，移动网络仍会限制在 480P）"
                                     autoHighestQualityEnabled ->
-                                        "自动选择账号和设备支持的最高画质"
+                                        stringResource(R.string.pb_auto_highest_on)
                                     else ->
-                                        "关闭后按下方的无线网络和移动网络默认画质播放"
+                                        stringResource(R.string.pb_auto_highest_off)
                                 },
                                 checked = autoHighestQualityEnabled,
                                 onCheckedChange = {
@@ -519,13 +528,13 @@ fun PlaybackSettingsContent(
 SettingsItemAnchor("playback.wifi_quality") {
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.WIFI_PLAYBACK_QUALITY),
-                            title = settingItemTitle("playback.wifi_quality"),
+                            title = settingItemTitle("playback.wifi_quality", context),
                             subtitle = if (autoHighestQualityEnabled) {
-                                "关闭“自动最高画质”后生效"
+                                stringResource(R.string.pb_require_auto_highest_off)
                             } else {
                                 resolveDefaultQualitySubtitle(
                                     rawQuality = wifiQuality,
-                                    fallbackSubtitle = "仅无线网络环境生效",
+                                    fallbackSubtitle = stringResource(R.string.pb_wifi_only_hint),
                                     isLoggedIn = isLoggedIn,
                                     isVip = isVip
                                 )
@@ -556,15 +565,15 @@ SettingsItemAnchor("playback.wifi_quality") {
 SettingsItemAnchor("playback.mobile_quality") {
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.MOBILE_PLAYBACK_QUALITY),
-                            title = settingItemTitle("playback.mobile_quality"),
+                            title = settingItemTitle("playback.mobile_quality", context),
                             subtitle = when {
                                 autoHighestQualityEnabled ->
-                                    "关闭“自动最高画质”后生效"
+                                    stringResource(R.string.pb_require_auto_highest_off)
                                 isDataSaverActive && mobileQuality > effectiveQuality ->
-                                    "省流量模式当前实际最高为 $effectiveQualityLabel"
+                                    stringResource(R.string.pb_mobile_data_saver_cap, effectiveQualityLabel)
                                 else -> resolveDefaultQualitySubtitle(
                                     rawQuality = mobileQuality,
-                                    fallbackSubtitle = "仅移动网络环境生效",
+                                    fallbackSubtitle = stringResource(R.string.pb_mobile_only_hint),
                                     isLoggedIn = isLoggedIn,
                                     isVip = isVip
                                 )
@@ -586,14 +595,14 @@ SettingsItemAnchor("playback.mobile_quality") {
                         SettingsItemAnchor("playback.default_audio_quality") {
 SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_QUALITY),
-                            title = settingItemTitle("playback.default_audio_quality"),
+                            title = settingItemTitle("playback.default_audio_quality", context),
                             subtitle = if (
                                 normalizedDefaultAudioQuality ==
                                 DEFAULT_AUDIO_QUALITY_FOLLOW_LAST
                             ) {
-                                "新视频跟随播放器上次手动选择"
+                                stringResource(R.string.pb_audio_quality_follow_last)
                             } else {
-                                "新视频使用所选音质，播放时可临时切换"
+                                stringResource(R.string.pb_audio_quality_selected)
                             },
                             options = audioQualityOptions,
                             selectedValue = normalizedDefaultAudioQuality,
@@ -614,7 +623,7 @@ SettingsSingleChoicePreference(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 AppText(
-                                    text = "省流量模式下，画质最高为 480P",
+                                    text = stringResource(R.string.pb_data_saver_cap_note),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AppContentColors.success().copy(alpha = 0.8f)
                                 )
@@ -624,13 +633,11 @@ SettingsSingleChoicePreference(
                 }
             }
 
-            // 📉 省流量模式
             }
-
             if (page == PlaybackSettingsPage.PLAYBACK) {
             item(key = SettingsSearchFocusIds.PLAYBACK_DATA_SAVER + "_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("省流量")
+                    AppPreferenceSectionTitle(stringResource(R.string.pb_section_data_saver))
                 }
             }
             item(key = SettingsSearchFocusIds.PLAYBACK_DATA_SAVER) {
@@ -639,17 +646,17 @@ SettingsSingleChoicePreference(
                     val dataSaverMode = playbackPreferences.dataSaverMode
                     val homeSettings = rememberSettingsHomeConfiguration()
                     val dataSaverModeOptions = listOf(
-                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.OFF, "关闭"),
-                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.MOBILE_ONLY, "仅移动数据"),
-                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.ALWAYS, "始终开启")
+                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.OFF, stringResource(R.string.pb_data_saver_off)),
+                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.MOBILE_ONLY, stringResource(R.string.pb_data_saver_mobile_only)),
+                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.ALWAYS, stringResource(R.string.pb_data_saver_always))
                     )
 
                     AppPreferenceGroup {
 SettingsItemAnchor("playback.data_saver_mode") {
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.DATA_SAVER_MODE),
-                            title = settingItemTitle("playback.data_saver_mode"),
-                            subtitle = dataSaverMode.description,
+                            title = settingItemTitle("playback.data_saver_mode", context),
+                            subtitle = localizedDataSaverDescription(dataSaverMode),
                             options = dataSaverModeOptions,
                             selectedValue = dataSaverMode,
                             onSelectionChange = { mode ->
@@ -666,11 +673,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                             SettingsItemAnchor("playback.home_settings.low_quality_home_cover_in_data_saver") {
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.DATA_SAVER_COVER_QUALITY),
-                                title = playbackSettingTitle("playback.home_settings.low_quality_home_cover_in_data_saver"),
+                                title = playbackSettingTitle("playback.home_settings.low_quality_home_cover_in_data_saver", context),
                                 subtitle = if (homeSettings.lowQualityHomeCoverInDataSaver) {
-                                    "省流量时进一步降低首页封面分辨率"
+                                    stringResource(R.string.pb_low_cover_on)
                                 } else {
-                                    "保留高清尺寸，图片压缩质量仍遵循省流量模式"
+                                    stringResource(R.string.pb_low_cover_off)
                                 },
                                 checked = homeSettings.lowQualityHomeCoverInDataSaver,
                                 onCheckedChange = { enabled ->
@@ -690,7 +697,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
             if (page == PlaybackSettingsPage.PLAYBACK) {
             item(key = SettingsSearchFocusIds.PLAYBACK_SPEED + "_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("播放速度")
+                    AppPreferenceSectionTitle(stringResource(R.string.pb_section_speed))
                 }
             }
             item(key = SettingsSearchFocusIds.PLAYBACK_SPEED) {
@@ -700,11 +707,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 SettingsItemAnchor("playback.remember_last_playback_speed") {
                                     AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.REMEMBER_PLAYBACK_SPEED),
-                                title = playbackSettingTitle("playback.remember_last_playback_speed"),
+                                title = playbackSettingTitle("playback.remember_last_playback_speed", context),
                                 subtitle = if (rememberLastPlaybackSpeed) {
-                                    "新视频沿用上次手动选择的倍速"
+                                    stringResource(R.string.pb_remember_speed_on)
                                 } else {
-                                    "关闭时将使用默认播放速度"
+                                    stringResource(R.string.pb_remember_speed_off)
                                 },
                                 checked = rememberLastPlaybackSpeed,
                                 onCheckedChange = {
@@ -723,27 +730,27 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         SettingsItemAnchor("playback.long_press_speed_slide_adjust_enabled") {
                             SettingsSingleChoicePreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_SLIDE),
-                                title = playbackSettingTitle("playback.long_press_speed_slide_adjust_enabled"),
+                                title = playbackSettingTitle("playback.long_press_speed_slide_adjust_enabled", context),
                                 subtitle = when (longPressSpeedSlideMode) {
                                     com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF ->
-                                        "关闭后长按始终使用固定预设倍速"
+                                        stringResource(R.string.pb_slide_adjust_off)
                                     com.android.purebilibili.core.store.LongPressSpeedSlideMode.PRESETS ->
-                                        "长按左右滑动按档位切换 0.5x–5.0x 倍率"
+                                        stringResource(R.string.pb_slide_adjust_presets)
                                     com.android.purebilibili.core.store.LongPressSpeedSlideMode.CONTINUOUS ->
-                                        "长按左右滑动按 0.1x 无极调节 0.5x–5.0x 倍率"
+                                        stringResource(R.string.pb_slide_adjust_continuous)
                                 },
                                 options = listOf(
                                     AppSegmentOption(
                                         com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF,
-                                        com.android.purebilibili.core.store.LongPressSpeedSlideMode.OFF.label,
+                                        stringResource(R.string.pb_enum_slide_mode_off),
                                     ),
                                     AppSegmentOption(
                                         com.android.purebilibili.core.store.LongPressSpeedSlideMode.PRESETS,
-                                        com.android.purebilibili.core.store.LongPressSpeedSlideMode.PRESETS.label,
+                                        stringResource(R.string.pb_enum_slide_mode_presets),
                                     ),
                                     AppSegmentOption(
                                         com.android.purebilibili.core.store.LongPressSpeedSlideMode.CONTINUOUS,
-                                        com.android.purebilibili.core.store.LongPressSpeedSlideMode.CONTINUOUS.label,
+                                        stringResource(R.string.pb_enum_slide_mode_continuous),
                                     ),
                                 ),
                                 selectedValue = longPressSpeedSlideMode,
@@ -765,8 +772,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         SettingsItemAnchor("playback.long_press_speed_lock_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_LOCK),
-                                title = playbackSettingTitle("playback.long_press_speed_lock_enabled"),
-                                subtitle = "长按倍速后向下滑动锁定当前倍速，松手继续保持加速",
+                                title = playbackSettingTitle("playback.long_press_speed_lock_enabled", context),
+                                subtitle = stringResource(R.string.pb_lock_speed_subtitle),
                                 checked = longPressSpeedLockEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setLongPressSpeedLockEnabled(context, enabled) }
@@ -783,11 +790,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         SettingsItemAnchor("playback.long_press_speed_lock_feedback_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_LOCK_FEEDBACK),
-                                title = playbackSettingTitle("playback.long_press_speed_lock_feedback_enabled"),
+                                title = playbackSettingTitle("playback.long_press_speed_lock_feedback_enabled", context),
                                 subtitle = if (longPressSpeedLockFeedbackEnabled) {
-                                    "锁定或解除倍速锁定时显示底部提示气泡"
+                                    stringResource(R.string.pb_lock_feedback_on)
                                 } else {
-                                    "锁定或解除倍速锁定时静默生效，不弹出提示气泡"
+                                    stringResource(R.string.pb_lock_feedback_off)
                                 },
                                 checked = longPressSpeedLockFeedbackEnabled,
                                 onCheckedChange = { enabled ->
@@ -805,8 +812,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         SettingsItemAnchor("playback.two_finger_vertical_speed_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_SLIDE),
-                                title = playbackSettingTitle("playback.two_finger_vertical_speed_enabled"),
-                                subtitle = "全屏未放大时双指上下滑动调速，放大后双指拖动画面",
+                                title = playbackSettingTitle("playback.two_finger_vertical_speed_enabled", context),
+                                subtitle = stringResource(R.string.pb_two_finger_speed_subtitle),
                                 checked = twoFingerVerticalSpeedEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch { SettingsManager.setTwoFingerVerticalSpeedEnabled(context, enabled) }
@@ -818,11 +825,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         SettingsItemAnchor("playback.long_press_speed_hint_hidden") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LONG_PRESS_SPEED_HINT),
-                                title = playbackSettingTitle("playback.long_press_speed_hint_hidden"),
+                                title = playbackSettingTitle("playback.long_press_speed_hint_hidden", context),
                                 subtitle = if (longPressSpeedHintHidden) {
-                                    "长按临时加速仍会生效，但不再显示倍速浮层"
+                                    stringResource(R.string.pb_hide_speed_hint_on)
                                 } else {
-                                    "长按临时加速时显示当前倍速"
+                                    stringResource(R.string.pb_hide_speed_hint_off)
                                 },
                                 checked = longPressSpeedHintHidden,
                                 onCheckedChange = { hidden ->
@@ -851,12 +858,12 @@ SettingsItemAnchor("playback.data_saver_mode") {
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "倍速提示大小",
+                                        text = stringResource(R.string.pb_speed_hint_scale_title),
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = AppContentColors.primaryText()
                                     )
                                     Text(
-                                        text = "调整长按加速提示的整体大小",
+                                        text = stringResource(R.string.pb_speed_hint_scale_subtitle),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = AppContentColors.secondaryText()
                                     )
@@ -897,12 +904,12 @@ SettingsItemAnchor("playback.data_saver_mode") {
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "播放浮层背景深浅",
+                                        text = stringResource(R.string.pb_speed_hint_alpha_title),
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = AppContentColors.primaryText()
                                     )
                                     Text(
-                                        text = "调高后，倍速提示与播放器提示浮层的背景更深",
+                                        text = stringResource(R.string.pb_speed_hint_alpha_subtitle),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = AppContentColors.secondaryText()
                                     )
@@ -964,8 +971,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                         SettingsManager.setDefaultPlaybackSpeed(context, speed)
                                     }
                                 },
-                                title = "默认播放速度",
-                                subtitle = "新视频使用此倍速；“记住上次倍速”优先",
+                                title = stringResource(R.string.pb_default_speed_title),
+                                subtitle = stringResource(R.string.pb_default_speed_subtitle),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             AppPreferenceDivider()
@@ -976,8 +983,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                         SettingsManager.setLongPressSpeed(context, speed)
                                     }
                                 },
-                                title = "长按临时加速",
-                                subtitle = "点按右侧倍速，选择预设或输入 1–8x",
+                                title = stringResource(R.string.pb_long_press_speed_title),
+                                subtitle = stringResource(R.string.pb_long_press_speed_subtitle),
                                 titleTrailingContent = {
                                     SettingsFeaturePreviewEntry(
                                         feature = SettingsFeaturePreview.LONG_PRESS,
@@ -997,7 +1004,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
 
             if (page == PlaybackSettingsPage.PLAYBACK) {
                 item(key = SettingsSearchFocusIds.PLAYBACK_INTERACTION + "_title") {
-                    AppPreferenceSectionTitle("字幕与连播")
+                    AppPreferenceSectionTitle(stringResource(R.string.pb_section_subtitles_autoplay))
                 }
                 item(key = SettingsSearchFocusIds.PLAYBACK_INTERACTION) {
                     PlaybackInteractionSettingsSection(
@@ -1011,20 +1018,18 @@ SettingsItemAnchor("playback.data_saver_mode") {
             if (page == PlaybackSettingsPage.PLAYBACK) {
             item(key = SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER + "_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("小窗与后台")
+                    AppPreferenceSectionTitle(stringResource(R.string.pb_section_mini_bg))
                 }
             }
             miniPlayerPreferenceGroup(PlaybackMiniPlayerGroup.BACKGROUND) {
-                val miniPlayerOptions = remember {
-                    SettingsManager.MiniPlayerMode.entries.map { mode ->
-                        AppSegmentOption(mode, mode.label, description = mode.description)
-                    }
+                val miniPlayerOptions = SettingsManager.MiniPlayerMode.entries.map { mode ->
+                    AppSegmentOption(mode, localizedMiniPlayerLabel(mode), description = localizedMiniPlayerDescription(mode))
                 }
                 SettingsItemAnchor("playback.stop_playback_on_exit") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.STOP_ON_EXIT),
-                        title = playbackSettingTitle("playback.stop_playback_on_exit"),
-                        subtitle = "开启后，返回其他页面时立即停止，也不会进入小窗或后台播放",
+                        title = playbackSettingTitle("playback.stop_playback_on_exit", context),
+                        subtitle = stringResource(R.string.pb_stop_on_exit_subtitle),
                         checked = stopPlaybackOnExit,
                         onCheckedChange = {
                             settingsScope.launch {
@@ -1039,11 +1044,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.background_playback_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.BACKGROUND_PLAYBACK),
-                        title = playbackSettingTitle("playback.background_playback_enabled"),
+                        title = playbackSettingTitle("playback.background_playback_enabled", context),
                         subtitle = if (backgroundPlaybackEnabled) {
-                            "离开应用或锁屏后继续播放"
+                            stringResource(R.string.pb_bg_play_on)
                         } else {
-                            "关闭后离开应用或锁屏时停止播放"
+                            stringResource(R.string.pb_bg_play_off)
                         },
                         checked = backgroundPlaybackEnabled,
                         onCheckedChange = { enabled ->
@@ -1063,11 +1068,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.audio_focus_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_FOCUS),
-                        title = playbackSettingTitle("playback.audio_focus_enabled"),
+                        title = playbackSettingTitle("playback.audio_focus_enabled", context),
                         subtitle = if (audioFocusEnabled) {
-                            "播放视频时会请求其他音乐或视频应用暂停"
+                            stringResource(R.string.pb_audio_focus_on)
                         } else {
-                            "关闭后可能与其他应用同时发声"
+                            stringResource(R.string.pb_audio_focus_off)
                         },
                         checked = audioFocusEnabled,
                         onCheckedChange = {
@@ -1083,11 +1088,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.super_island_media_share_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.SETTINGS_SHARE),
-                        title = playbackSettingTitle("playback.super_island_media_share_enabled"),
+                        title = playbackSettingTitle("playback.super_island_media_share_enabled", context),
                         subtitle = if (superIslandMediaShareEnabled) {
-                            "在小米 HyperOS 3+ 设备后台或小窗播放时，支持直接从超级岛拖出分享链接"
+                            stringResource(R.string.pb_super_island_on)
                         } else {
-                            "关闭后不再向媒体通知写入小米超级岛拖拽分享参数"
+                            stringResource(R.string.pb_super_island_off)
                         },
                         checked = superIslandMediaShareEnabled,
                         onCheckedChange = { enabled ->
@@ -1103,13 +1108,13 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.mini_player_mode") {
                     SettingsSingleChoicePreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.EXIT_PLAYER_MODE),
-                        title = settingItemTitle("playback.mini_player_mode"),
+                        title = settingItemTitle("playback.mini_player_mode", context),
                         subtitle = if (stopPlaybackOnExit) {
-                            "当前离开视频页会停止播放；直接选择小窗或画中画将自动开启继续播放"
+                            stringResource(R.string.pb_mini_disabled_stop_notice)
                         } else if (!backgroundPlaybackEnabled) {
-                            "当前未开启后台播放；直接选择小窗或画中画将自动为你开启"
+                            stringResource(R.string.pb_mini_disabled_bg_notice)
                         } else {
-                            miniPlayerMode.description
+                            localizedMiniPlayerDescription(miniPlayerMode)
                         },
                         options = miniPlayerOptions,
                         selectedValue = miniPlayerMode,
@@ -1146,8 +1151,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.return_home_from_video_chain") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_FEED),
-                        title = playbackSettingTitle("playback.return_home_from_video_chain"),
-                        subtitle = "从视频详情打开另一条视频后，返回时直接回到首页",
+                        title = playbackSettingTitle("playback.return_home_from_video_chain", context),
+                        subtitle = stringResource(R.string.pb_return_home_subtitle),
                         checked = returnHomeFromVideoChain,
                         onCheckedChange = { enabled ->
                             settingsScope.launch {
@@ -1161,11 +1166,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.audio_now_playing_bar_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.NOW_PLAYING_BAR),
-                        title = playbackSettingTitle("playback.audio_now_playing_bar_enabled"),
+                        title = playbackSettingTitle("playback.audio_now_playing_bar_enabled", context),
                         subtitle = if (audioNowPlayingBarEnabled) {
-                            "离开视频页后，底部保留当前视频入口"
+                            stringResource(R.string.pb_now_playing_bar_on)
                         } else {
-                            "关闭后返回首页等页面时不显示底部视频入口"
+                            stringResource(R.string.pb_now_playing_bar_off)
                         },
                         checked = audioNowPlayingBarEnabled,
                         onCheckedChange = {
@@ -1181,13 +1186,13 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.audio_now_playing_bar_opens_audio_mode") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_MODE_ENTRY),
-                        title = playbackSettingTitle("playback.audio_now_playing_bar_opens_audio_mode"),
+                        title = playbackSettingTitle("playback.audio_now_playing_bar_opens_audio_mode", context),
                         subtitle = if (!audioNowPlayingBarEnabled) {
                             "开启底部播放条后生效"
                         } else if (audioNowPlayingBarOpensAudioMode) {
-                            "点击底部视频入口时跳转到听视频"
+                            stringResource(R.string.pb_now_playing_audio_on)
                         } else {
-                            "关闭后点击底部视频入口时跳转到视频详情页（默认）"
+                            stringResource(R.string.pb_now_playing_audio_off)
                         },
                         checked = audioNowPlayingBarOpensAudioMode,
                         enabled = audioNowPlayingBarEnabled,
@@ -1203,9 +1208,9 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.audio_now_playing_bar_delete_button") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_BAR_DELETE_BUTTON),
-                        title = playbackSettingTitle("playback.audio_now_playing_bar_delete_button"),
+                        title = playbackSettingTitle("playback.audio_now_playing_bar_delete_button", context),
                         subtitle = if (audioNowPlayingBarEnabled) {
-                            "在底部播放条右上角显示关闭按钮，点击停止播放并移除"
+                            stringResource(R.string.pb_now_playing_delete_subtitle)
                         } else {
                             "开启底部播放条后生效"
                         },
@@ -1221,13 +1226,13 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.audio_now_playing_bar_immersive_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_TITLE_AUTO_HIDE),
-                        title = playbackSettingTitle("playback.audio_now_playing_bar_immersive_enabled"),
+                        title = playbackSettingTitle("playback.audio_now_playing_bar_immersive_enabled", context),
                         subtitle = if (!audioNowPlayingBarEnabled) {
                             "开启底部播放条后生效"
                         } else if (audioNowPlayingBarImmersiveEnabled) {
-                            "播放中 5 秒不操作时收起标题；点底部播放条恢复"
+                            stringResource(R.string.pb_now_playing_immersive_on)
                         } else {
-                            "关闭后底部播放条标题始终显示"
+                            stringResource(R.string.pb_now_playing_immersive_off)
                         },
                         checked = audioNowPlayingBarImmersiveEnabled,
                         enabled = audioNowPlayingBarEnabled,
@@ -1246,11 +1251,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.loudness_normalization_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.LOUDNESS_NORMALIZATION),
-                        title = playbackSettingTitle("playback.loudness_normalization_enabled"),
+                        title = playbackSettingTitle("playback.loudness_normalization_enabled", context),
                         subtitle = if (loudnessNormalizationEnabled) {
-                            "自动拉平不同曲目间的响度差异；切换后重新开始播放生效"
+                            stringResource(R.string.pb_loudness_on)
                         } else {
-                            "关闭后保留各视频原始响度"
+                            stringResource(R.string.pb_loudness_off)
                         },
                         checked = loudnessNormalizationEnabled,
                         onCheckedChange = {
@@ -1276,11 +1281,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.sleep_timer_fade_out_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_DURATION_BADGES),
-                        title = playbackSettingTitle("playback.sleep_timer_fade_out_enabled"),
+                        title = playbackSettingTitle("playback.sleep_timer_fade_out_enabled", context),
                         subtitle = if (sleepTimerFadeOutEnabled) {
-                            "定时关闭前平滑降低音量，避免突然中断"
+                            stringResource(R.string.pb_sleep_fade_on)
                         } else {
-                            "到达定时后立即停止播放"
+                            stringResource(R.string.pb_sleep_fade_off)
                         },
                         checked = sleepTimerFadeOutEnabled,
                         onCheckedChange = { enabled ->
@@ -1294,9 +1299,9 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     SettingsItemAnchor("playback.sleep_timer_fade_duration_sec") {
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.TIME_STATUS),
-                            title = playbackSettingTitle("playback.sleep_timer_fade_duration_sec"),
-                            subtitle = "定时结束前开始平滑降音的时长",
-                            options = listOf(5, 12, 20, 30).map { sec -> AppSegmentOption(sec, "${sec} 秒") },
+                            title = playbackSettingTitle("playback.sleep_timer_fade_duration_sec", context),
+                            subtitle = stringResource(R.string.pb_sleep_fade_duration_subtitle),
+                            options = listOf(5, 12, 20, 30).map { sec -> AppSegmentOption(sec, stringResource(R.string.pb_duration_sec_spaced, sec)) },
                             selectedValue = sleepTimerFadeDurationSec,
                             onSelectionChange = { sec ->
                                 settingsScope.launch { SettingsManager.setSleepTimerFadeDurationSec(context, sec) }
@@ -1309,8 +1314,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.audio_spectrum_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_SPECTRUM),
-                        title = playbackSettingTitle("playback.audio_spectrum_enabled"),
-                        subtitle = "听视频时让封面背景光晕随声音变化；无需录音权限",
+                        title = playbackSettingTitle("playback.audio_spectrum_enabled", context),
+                        subtitle = stringResource(R.string.pb_spectrum_subtitle),
                         checked = audioSpectrumEnabled,
                         onCheckedChange = {
                             settingsScope.launch {
@@ -1325,11 +1330,11 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.startup_auto_play_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.STARTUP_RESUME),
-                        title = playbackSettingTitle("playback.startup_auto_play_enabled"),
+                        title = playbackSettingTitle("playback.startup_auto_play_enabled", context),
                         subtitle = if (startupAutoPlayEnabled) {
-                            "重新打开应用并进入播放器后，继续上次播放"
+                            stringResource(R.string.pb_startup_autoplay_on)
                         } else {
-                            "关闭后需要手动恢复播放"
+                            stringResource(R.string.pb_startup_autoplay_off)
                         },
                         checked = startupAutoPlayEnabled,
                         onCheckedChange = {
@@ -1345,21 +1350,21 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.music_player_ui_style") {
                     SettingsSingleChoicePreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.DISPLAY_STYLE),
-                        title = settingItemTitle("playback.music_player_ui_style"),
+                        title = settingItemTitle("playback.music_player_ui_style", context),
                         subtitle = when (musicPlayerUiStyle) {
                             SettingsManager.MusicPlayerUiStyle.ALBUM ->
-                                "专辑封面双页沉浸；可在听视频菜单中切换"
+                                stringResource(R.string.pb_music_ui_album_desc)
                             SettingsManager.MusicPlayerUiStyle.PODCAST ->
-                                "播客随听卡片；包含作者关注、互动统计与 15 秒快进退"
+                                stringResource(R.string.pb_music_ui_podcast_desc)
                         },
                         options = listOf(
                             AppSegmentOption(
                                 SettingsManager.MusicPlayerUiStyle.ALBUM,
-                                SettingsManager.MusicPlayerUiStyle.ALBUM.label
+                                stringResource(R.string.pb_enum_music_ui_album)
                             ),
                             AppSegmentOption(
                                 SettingsManager.MusicPlayerUiStyle.PODCAST,
-                                SettingsManager.MusicPlayerUiStyle.PODCAST.label
+                                stringResource(R.string.pb_enum_music_ui_podcast)
                             ),
                         ),
                         selectedValue = musicPlayerUiStyle,
@@ -1380,7 +1385,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     val isPodcastStyle = musicPlayerUiStyle == SettingsManager.MusicPlayerUiStyle.PODCAST
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.PODCAST_VIDEO_PREVIEW),
-                        title = settingItemTitle("playback.podcast_video_preview_enabled"),
+                        title = settingItemTitle("playback.podcast_video_preview_enabled", context),
                         subtitle = if (isPodcastStyle) {
                             if (podcastVideoPreviewEnabled) {
                                 "当前：卡片视频预览（将解码视频轨）"
@@ -1405,27 +1410,27 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.music_lyrics_ui_style") {
                     SettingsSingleChoicePreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_LYRICS),
-                        title = settingItemTitle("playback.music_lyrics_ui_style"),
+                        title = settingItemTitle("playback.music_lyrics_ui_style", context),
                         subtitle = when (musicLyricsUiStyle) {
                             SettingsManager.MusicLyricsUiStyle.CLASSIC ->
-                                "经典全屏歌词；可在听视频右上角更多菜单临时切换"
+                                stringResource(R.string.pb_music_lyrics_classic_desc)
                             SettingsManager.MusicLyricsUiStyle.IMMERSIVE ->
-                                "大字歌词，随播放逐字高亮"
+                                stringResource(R.string.pb_music_lyrics_immersive_desc)
                             SettingsManager.MusicLyricsUiStyle.ARC ->
-                                "左对齐 3D 弧面倾斜歌词，当前句居中高亮"
+                                stringResource(R.string.pb_music_lyrics_arc_desc)
                         },
                         options = listOf(
                             AppSegmentOption(
                                 SettingsManager.MusicLyricsUiStyle.CLASSIC,
-                                SettingsManager.MusicLyricsUiStyle.CLASSIC.label
+                                stringResource(R.string.pb_enum_lyrics_classic)
                             ),
                             AppSegmentOption(
                                 SettingsManager.MusicLyricsUiStyle.IMMERSIVE,
-                                SettingsManager.MusicLyricsUiStyle.IMMERSIVE.label
+                                stringResource(R.string.pb_enum_lyrics_immersive)
                             ),
                             AppSegmentOption(
                                 SettingsManager.MusicLyricsUiStyle.ARC,
-                                SettingsManager.MusicLyricsUiStyle.ARC.label
+                                stringResource(R.string.pb_enum_lyrics_arc)
                             ),
                         ),
                         selectedValue = musicLyricsUiStyle,
@@ -1452,19 +1457,19 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     )
                     Column {
                         SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.INTERFACE_THEME),
-                            title = "听视频背景主题色",
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_SPECTRUM),
+                            title = stringResource(R.string.pb_music_theme_color_title),
                             subtitle = when (musicThemeColorMode) {
                                 com.android.purebilibili.core.store.MusicThemeColorMode.FOLLOW_COVER ->
-                                    "跟随当前视频封面自动取色；也可切换为固定氛围色或自定义色"
+                                    stringResource(R.string.pb_music_theme_follow_cover)
                                 com.android.purebilibili.core.store.MusicThemeColorMode.FOLLOW_APP_THEME ->
-                                    "与当前应用的全局主题色保持一致"
+                                    stringResource(R.string.pb_music_theme_follow_app)
                                 com.android.purebilibili.core.store.MusicThemeColorMode.CUSTOM ->
-                                    "使用自定义十六进制色值：$musicCustomHex"
-                                else -> "当前使用「${musicThemeColorMode.label}」沉浸氛围背景"
+                                    stringResource(R.string.pb_music_theme_custom_hex, musicCustomHex)
+                                else -> stringResource(R.string.pb_music_theme_preset, localizedMusicThemeColorLabel(musicThemeColorMode))
                             },
                             options = com.android.purebilibili.core.store.MusicThemeColorMode.entries.map {
-                                AppSegmentOption(it, it.label)
+                                AppSegmentOption(it, localizedMusicThemeColorLabel(it))
                             },
                             selectedValue = musicThemeColorMode,
                             onSelectionChange = { mode ->
@@ -1495,7 +1500,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                 com.android.purebilibili.core.ui.components.AppOutlinedTextField(
                                     value = hexInput,
                                     onValueChange = { hexInput = it.take(7) },
-                                    label = { AppText("色值 (#RRGGBB)") },
+                                    label = { AppText(stringResource(R.string.pb_hex_color_label)) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -1508,7 +1513,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                                     },
                                     enabled = previewArgb != null,
                                 ) {
-                                    AppText("应用")
+                                    AppText(stringResource(R.string.pb_apply))
                                 }
                             }
                         }
@@ -1528,10 +1533,10 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     AppPreferenceDivider()
                     SettingsSingleChoicePreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_LYRICS_ARC_TILT),
-                        title = "弧面倾斜强度",
-                        subtitle = "调节 3D 弧面歌词的倾斜角度与纵深收拢",
+                        title = stringResource(R.string.pb_arc_tilt_title),
+                        subtitle = stringResource(R.string.pb_arc_tilt_subtitle),
                         options = com.android.purebilibili.core.store.ArcLyricsTiltIntensity.entries.map {
-                            AppSegmentOption(it, it.label)
+                            AppSegmentOption(it, localizedArcTiltLabel(it))
                         },
                         selectedValue = arcTiltIntensity,
                         onSelectionChange = { intensity ->
@@ -1547,10 +1552,10 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     AppPreferenceDivider()
                     SettingsSingleChoicePreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_LYRICS_ARC_DIRECTION),
-                        title = "弧面偏移方向",
-                        subtitle = "控制上下歌词向左侧或右侧弯曲收拢",
+                        title = stringResource(R.string.pb_arc_offset_title),
+                        subtitle = stringResource(R.string.pb_arc_offset_subtitle),
                         options = com.android.purebilibili.core.store.ArcLyricsCurveDirection.entries.map {
-                            AppSegmentOption(it, it.label)
+                            AppSegmentOption(it, localizedArcCurveLabel(it))
                         },
                         selectedValue = arcCurveDirection,
                         onSelectionChange = { direction ->
@@ -1587,8 +1592,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.bluetooth_mono_audio_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_MONO_AUDIO),
-                        title = playbackSettingTitle("playback.bluetooth_mono_audio_enabled"),
-                        subtitle = "只戴一只耳机时实时合并左右声道，避免分轨人声缺失",
+                        title = playbackSettingTitle("playback.bluetooth_mono_audio_enabled", context),
+                        subtitle = stringResource(R.string.pb_mono_subtitle),
                         checked = bluetoothMonoAudioEnabled,
                         onCheckedChange = { enabled ->
                             settingsScope.launch {
@@ -1603,8 +1608,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.bluetooth_safe_gain_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_SAFE_GAIN),
-                        title = playbackSettingTitle("playback.bluetooth_safe_gain_enabled"),
-                        subtitle = "连接蓝牙或有线耳机时自动将高于 100% 的软件增益重置为 100%",
+                        title = playbackSettingTitle("playback.bluetooth_safe_gain_enabled", context),
+                        subtitle = stringResource(R.string.pb_safe_gain_subtitle),
                         checked = bluetoothSafeGainEnabled,
                         onCheckedChange = { enabled ->
                             settingsScope.launch {
@@ -1619,8 +1624,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.bluetooth_disconnect_rewind_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_DISCONNECT_REWIND),
-                        title = playbackSettingTitle("playback.bluetooth_disconnect_rewind_enabled"),
-                        subtitle = "蓝牙断连后 10 分钟内续播自动回退 2.5 秒并柔和淡入（含后台听视频）",
+                        title = playbackSettingTitle("playback.bluetooth_disconnect_rewind_enabled", context),
+                        subtitle = stringResource(R.string.pb_disconnect_rewind_subtitle),
                         checked = bluetoothDisconnectRewindEnabled,
                         onCheckedChange = { enabled ->
                             settingsScope.launch {
@@ -1635,8 +1640,8 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.bluetooth_headphone_hires_policy_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_HEADPHONE_HIRES),
-                        title = playbackSettingTitle("playback.bluetooth_headphone_hires_policy_enabled"),
-                        subtitle = "普通视频和后台收听会随输出切换音质。耳机优先尝试 Hi-Res，外放优先常规音轨",
+                        title = playbackSettingTitle("playback.bluetooth_headphone_hires_policy_enabled", context),
+                        subtitle = stringResource(R.string.pb_headphone_hires_subtitle),
                         checked = bluetoothHeadphoneHiResPolicyEnabled,
                         onCheckedChange = { enabled ->
                             settingsScope.launch {
@@ -1651,20 +1656,20 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.bluetooth_media_button_behavior") {
                     SettingsSingleChoicePreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_MEDIA_BUTTON),
-                        title = playbackSettingTitle("playback.bluetooth_media_button_behavior"),
-                        subtitle = bluetoothMediaButtonBehavior.description,
+                        title = playbackSettingTitle("playback.bluetooth_media_button_behavior", context),
+                        subtitle = localizedMediaButtonBehaviorDescription(bluetoothMediaButtonBehavior),
                         options = listOf(
                             AppSegmentOption(
                                 com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK,
-                                "切曲",
+                                stringResource(R.string.pb_media_btn_short_queue),
                             ),
                             AppSegmentOption(
                                 com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.SMART_VIDEO_SEEK,
-                                "智能",
+                                stringResource(R.string.pb_media_btn_short_smart),
                             ),
                             AppSegmentOption(
                                 com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.SEEK_15S,
-                                "快进退15s",
+                                stringResource(R.string.pb_media_btn_short_seek15),
                             ),
                         ),
                         selectedValue = bluetoothMediaButtonBehavior,
@@ -1704,12 +1709,12 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         Spacer(modifier = Modifier.width(AppSpacingTokens.Medium))
                         Column(modifier = Modifier.weight(1f)) {
                             AppText(
-                                "画中画权限未开启",
+                                stringResource(R.string.pb_pip_perm_not_granted),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = warningTint
                             )
                             AppText(
-                                "点击前往系统设置开启",
+                                stringResource(R.string.pb_pip_perm_tap_to_open),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText()
                             )
@@ -1726,15 +1731,15 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.pip_no_danmaku_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.PIP_DANMAKU),
-                        title = playbackSettingTitle("playback.pip_no_danmaku_enabled"),
+                        title = playbackSettingTitle("playback.pip_no_danmaku_enabled", context),
                         subtitle = if (stopPlaybackOnExit) {
                             "关闭“离开播放页后停止”后生效"
                         } else if (!backgroundPlaybackEnabled) {
-                            "需先开启后台播放"
+                            stringResource(R.string.pb_require_bg_play)
                         } else if (miniPlayerMode != com.android.purebilibili.core.store.SettingsManager.MiniPlayerMode.OFF) {
-                            if (pipNoDanmakuEnabled) "小窗和画中画中不显示弹幕" else "小窗和画中画中显示弹幕"
+                            stringResource(if (pipNoDanmakuEnabled) R.string.pb_pip_no_danmaku_on else R.string.pb_pip_no_danmaku_off)
                         } else {
-                            "选择小窗或画中画模式后生效"
+                            stringResource(R.string.pb_pip_mode_required)
                         },
                         checked = pipNoDanmakuEnabled,
                         enabled = pipDanmakuToggleEnabled,
@@ -1754,17 +1759,17 @@ SettingsItemAnchor("playback.data_saver_mode") {
                 SettingsItemAnchor("playback.audio_mode_auto_pip_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_MODE_PIP),
-                        title = playbackSettingTitle("playback.audio_mode_auto_pip_enabled"),
+                        title = playbackSettingTitle("playback.audio_mode_auto_pip_enabled", context),
                         subtitle = if (stopPlaybackOnExit) {
                             "关闭“离开播放页后停止”后生效"
                         } else if (audioModeAutoPipToggleEnabled) {
                             if (audioModeAutoPipEnabled) {
-                                "回到桌面或使用离开手势时，自动进入画中画"
+                                stringResource(R.string.pb_audio_auto_pip_on)
                             } else {
-                                "关闭后仅保留听视频页内的画中画按钮"
+                                stringResource(R.string.pb_audio_auto_pip_off)
                             }
                         } else {
-                            "仅支持系统画中画的模式下生效"
+                            stringResource(R.string.pb_audio_auto_pip_requires_pip)
                         },
                         checked = audioModeAutoPipEnabled,
                         enabled = audioModeAutoPipToggleEnabled,
@@ -1784,11 +1789,10 @@ SettingsItemAnchor("playback.data_saver_mode") {
 
             //  手势设置
             }
-
             if (page == PlaybackSettingsPage.PLAYBACK && com.android.purebilibili.feature.nearby.NEARBY_HANDOFF_ENABLED) {
                 item(key = "playback_nearby_handoff_title") {
                     Box(modifier = Modifier.entrance()) {
-                        AppPreferenceSectionTitle("跨设备播放")
+                        AppPreferenceSectionTitle(stringResource(R.string.pb_section_cross_device))
                     }
                 }
                 item(key = "playback_nearby_handoff") {
@@ -1813,7 +1817,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
 
             if (fullscreenBrightness != null) {
                 item(key = SettingsSearchFocusIds.PLAYBACK_FULLSCREEN + "_title") {
-                    AppPreferenceSectionTitle("全屏与手势")
+                    AppPreferenceSectionTitle(stringResource(R.string.pb_section_fullscreen_gestures))
                 }
                 playbackFullscreenGestureSettings(
                     context = context,
@@ -1824,7 +1828,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
             }
             if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.COMMENTS) {
                 item(key = SettingsSearchFocusIds.PLAYBACK_COMMENTS + "_title") {
-                    AppPreferenceSectionTitle("互动与评论")
+                    AppPreferenceSectionTitle(stringResource(R.string.pb_section_interaction_comments))
                 }
                 item(key = SettingsSearchFocusIds.PLAYBACK_COMMENTS) {
                     PlaybackInteractionSettingsSection(
@@ -1838,7 +1842,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
             if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.DECODER) {
             item(key = SettingsSearchFocusIds.PLAYBACK_DECODER + "_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("视频解码")
+                    AppPreferenceSectionTitle(stringResource(R.string.pb_section_decoder))
                 }
             }
             item(key = SettingsSearchFocusIds.PLAYBACK_DECODER) {
@@ -1850,17 +1854,17 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         AppSegmentOption("av01", "AV1")
                     )
                     fun codecDescription(codec: String): String = when (codec) {
-                        "avc1" -> "兼容设备最多，其他编码无法播放时优先尝试"
-                        "hev1" -> "画质与流量更平衡，多数新设备推荐"
-                        "av01" -> "更节省流量，但需要较新的设备支持"
-                        else -> "未知"
+                        "avc1" -> context.getString(R.string.pb_codec_avc_desc)
+                        "hev1" -> context.getString(R.string.pb_codec_hevc_desc)
+                        "av01" -> context.getString(R.string.pb_codec_av1_desc)
+                        else -> context.getString(R.string.pb_codec_unknown)
                     }
                     AppPreferenceGroup {
                                 SettingsItemAnchor("playback.hw_decode") {
                                     AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.HARDWARE_DECODER),
-                                title = playbackSettingTitle("playback.hw_decode"),
-                                subtitle = "开启优先硬解，遇到绿屏可尝试关闭以优先系统软解；不可用时尝试其他解码器。软解可能更耗电，下次创建播放器时生效",
+                                title = playbackSettingTitle("playback.hw_decode", context),
+                                subtitle = stringResource(R.string.pb_hw_decode_subtitle),
                                 checked = state.hwDecode,
                                 onCheckedChange = {
                                     viewModel.toggleHwDecode(it)
@@ -1874,7 +1878,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
 SettingsItemAnchor("playback.video_codec_preference") {
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_CODEC),
-                            title = settingItemTitle("playback.video_codec_preference"),
+                            title = settingItemTitle("playback.video_codec_preference", context),
                             subtitle = codecDescription(videoCodecPreference),
                             options = codecOptions,
                             selectedValue = videoCodecPreference,
@@ -1890,7 +1894,7 @@ SettingsItemAnchor("playback.video_codec_preference") {
 SettingsItemAnchor("playback.video_second_codec_preference") {
                         SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.FALLBACK_VIDEO_CODEC),
-                            title = settingItemTitle("playback.video_second_codec_preference"),
+                            title = settingItemTitle("playback.video_second_codec_preference", context),
                             subtitle = codecDescription(videoSecondCodecPreference),
                             options = codecOptions,
                             selectedValue = videoSecondCodecPreference,
@@ -1911,7 +1915,7 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
             if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.DIAGNOSTICS) {
             item(key = SettingsSearchFocusIds.PLAYBACK_DEBUG + "_title") {
                 Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("诊断")
+                    AppPreferenceSectionTitle(stringResource(R.string.pb_section_diagnostics))
                 }
             }
             item(key = SettingsSearchFocusIds.PLAYBACK_DEBUG) {
@@ -2020,11 +2024,11 @@ private fun PlaybackInteractionSettingsSection(
                 .DEFAULT_COMMENT_COLLAPSED_REPLY_PREVIEW_LIMIT
         )
     val subtitlePreferenceDescription = when (subtitleAutoPreference) {
-        SubtitleAutoPreference.OFF -> "默认关闭字幕"
-        SubtitleAutoPreference.ON -> "自动开启可用字幕"
-        SubtitleAutoPreference.WITHOUT_AI -> "自动启用一条非 AI 字幕"
-        SubtitleAutoPreference.AUTO -> "静音时可自动启用 AI 字幕"
-        SubtitleAutoPreference.CHINESE_ONLY -> "只开启中文字幕，含 AI 中文；没有中文字幕时不开启"
+        SubtitleAutoPreference.OFF -> stringResource(R.string.pb_sub_auto_off_desc)
+        SubtitleAutoPreference.ON -> stringResource(R.string.pb_sub_auto_on_desc)
+        SubtitleAutoPreference.WITHOUT_AI -> stringResource(R.string.pb_sub_auto_without_ai_desc)
+        SubtitleAutoPreference.AUTO -> stringResource(R.string.pb_sub_auto_auto_desc)
+        SubtitleAutoPreference.CHINESE_ONLY -> stringResource(R.string.pb_sub_auto_zh_desc)
     }
 
     AppPreferenceGroup {
@@ -2035,13 +2039,13 @@ private fun PlaybackInteractionSettingsSection(
         SettingsItemAnchor("playback.click_to_play_enabled") {
             AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_PLAY_ON_OPEN),
-                title = playbackSettingTitle("playback.click_to_play_enabled"),
+                title = playbackSettingTitle("playback.click_to_play_enabled", context),
                 subtitle = if (clickToPlayEnabled) {
-                    "进入视频详情页时自动开始播放；不影响已开始的连续播放"
+                    stringResource(R.string.pb_click_play_on)
 
 
         } else {
-                    "进入视频详情页需手动播放；开始播放后仍可按播完策略连续播放"
+                    stringResource(R.string.pb_click_play_off)
                 },
                 checked = clickToPlayEnabled,
                 onCheckedChange = {
@@ -2057,11 +2061,11 @@ private fun PlaybackInteractionSettingsSection(
             SettingsItemAnchor("playback.resume_playback_prompt_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.RESUME_PLAYBACK_PROMPT),
-                title = playbackSettingTitle("playback.resume_playback_prompt_enabled"),
+                title = playbackSettingTitle("playback.resume_playback_prompt_enabled", context),
                 subtitle = if (resumePlaybackPromptEnabled) {
-                    "检测到历史进度时仅提醒一次"
+                    stringResource(R.string.pb_resume_prompt_on)
                 } else {
-                    "关闭后不再弹出“继续播放”提示"
+                    stringResource(R.string.pb_resume_prompt_off)
                 },
                 checked = resumePlaybackPromptEnabled,
                 onCheckedChange = {
@@ -2083,11 +2087,11 @@ private fun PlaybackInteractionSettingsSection(
         SettingsItemAnchor("playback.show_continue_part_notice") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.CONTINUE_PART_NOTICE),
-                title = playbackSettingTitle("playback.show_continue_part_notice"),
+                title = playbackSettingTitle("playback.show_continue_part_notice", context),
                 subtitle = if (showContinuePartNotice) {
-                    "显示“上次看到第 N P”，点击跳转；仅在上次观看的是其他分P时出现"
+                    stringResource(R.string.pb_continue_part_on)
                 } else {
-                    "关闭后不再展示分P继续播放提示"
+                    stringResource(R.string.pb_continue_part_off)
                 },
                 checked = showContinuePartNotice,
                 onCheckedChange = {
@@ -2103,8 +2107,8 @@ private fun PlaybackInteractionSettingsSection(
         SettingsItemAnchor("playback.space_played_video_locate_prompt_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.SPACE_PLAYED_VIDEO_LOCATE),
-                title = playbackSettingTitle("playback.space_played_video_locate_prompt_enabled"),
-                subtitle = "显示最近观看提示与快捷定位，播放记录内也可定位投稿",
+                title = playbackSettingTitle("playback.space_played_video_locate_prompt_enabled", context),
+                subtitle = stringResource(R.string.pb_space_locate_subtitle),
                 checked = spacePlayedVideoLocatePromptEnabled,
                 onCheckedChange = {
                     scope.launch {
@@ -2119,11 +2123,11 @@ private fun PlaybackInteractionSettingsSection(
         SettingsItemAnchor("playback.show_detail_related_videos") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.RECOMMEND_RETENTION),
-                title = playbackSettingTitle("playback.show_detail_related_videos"),
+                title = playbackSettingTitle("playback.show_detail_related_videos", context),
                 subtitle = if (showDetailRelatedVideos) {
-                    "在视频详情页下方显示相关推荐视频"
+                    stringResource(R.string.pb_related_videos_on)
                 } else {
-                    "关闭后隐藏视频详情页相关推荐区域，不影响自动连播"
+                    stringResource(R.string.pb_related_videos_off)
                 },
                 checked = showDetailRelatedVideos,
                 onCheckedChange = { enabled ->
@@ -2134,32 +2138,30 @@ private fun PlaybackInteractionSettingsSection(
         }
         AppPreferenceDivider()
         SettingsItemAnchor("playback.next_watch_hint_enabled") {
-            val endScreenPromptOptions = remember {
-                listOf(
-                    AppSegmentOption(
-                        com.android.purebilibili.core.store.EndScreenNextPromptMode.OFF,
-                        com.android.purebilibili.core.store.EndScreenNextPromptMode.OFF.label,
-                    ),
-                    AppSegmentOption(
-                        com.android.purebilibili.core.store.EndScreenNextPromptMode.TOP_RIGHT_HINT,
-                        com.android.purebilibili.core.store.EndScreenNextPromptMode.TOP_RIGHT_HINT.label,
-                    ),
-                    AppSegmentOption(
-                        com.android.purebilibili.core.store.EndScreenNextPromptMode.BOTTOM_RIGHT_COUNTDOWN,
-                        com.android.purebilibili.core.store.EndScreenNextPromptMode.BOTTOM_RIGHT_COUNTDOWN.label,
-                    ),
-                )
-            }
+            val endScreenPromptOptions = listOf(
+                AppSegmentOption(
+                    com.android.purebilibili.core.store.EndScreenNextPromptMode.OFF,
+                    stringResource(R.string.pb_enum_end_hint_off),
+                ),
+                AppSegmentOption(
+                    com.android.purebilibili.core.store.EndScreenNextPromptMode.TOP_RIGHT_HINT,
+                    stringResource(R.string.pb_enum_end_hint_top),
+                ),
+                AppSegmentOption(
+                    com.android.purebilibili.core.store.EndScreenNextPromptMode.BOTTOM_RIGHT_COUNTDOWN,
+                    stringResource(R.string.pb_enum_end_hint_bottom),
+                ),
+            )
             SettingsSingleChoicePreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.NEXT_VIDEO_HINT),
-                title = playbackSettingTitle("playback.next_watch_hint_enabled"),
+                title = playbackSettingTitle("playback.next_watch_hint_enabled", context),
                 subtitle = when (endScreenNextPromptMode) {
                     com.android.purebilibili.core.store.EndScreenNextPromptMode.OFF ->
-                        "片尾不显示下一集或推荐浮卡，关闭不影响自动续播"
+                        stringResource(R.string.pb_end_hint_off)
                     com.android.purebilibili.core.store.EndScreenNextPromptMode.TOP_RIGHT_HINT ->
-                        "片尾最后 5 秒在右上角显示轻量下一集提示条，关闭不影响自动续播"
+                        stringResource(R.string.pb_end_hint_top)
                     com.android.purebilibili.core.store.EndScreenNextPromptMode.BOTTOM_RIGHT_COUNTDOWN ->
-                        "片尾最后 8 秒在右下角显示倒计时卡片；番剧、离线与竖屏页自动回退为右上角提示"
+                        stringResource(R.string.pb_end_hint_bottom)
                 },
                 options = endScreenPromptOptions,
                 selectedValue = endScreenNextPromptMode,
@@ -2172,11 +2174,11 @@ private fun PlaybackInteractionSettingsSection(
         SettingsItemAnchor("playback.completion_keepsake_prompt_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.COMPLETION_KEEPSAKE_PROMPT),
-                title = playbackSettingTitle("playback.completion_keepsake_prompt_enabled"),
+                title = playbackSettingTitle("playback.completion_keepsake_prompt_enabled", context),
                 subtitle = if (completionKeepsakePromptEnabled) {
-                    "追番、合集或多 P 看完最后一集时，弹出完结纪念与短评记录面板"
+                    stringResource(R.string.pb_keepsake_on)
                 } else {
-                    "关闭后播完不再弹出；个人回顾中已保存的完结纪念仍可查看与编辑"
+                    stringResource(R.string.pb_keepsake_off)
                 },
                 checked = completionKeepsakePromptEnabled,
                 onCheckedChange = { enabled ->
@@ -2187,19 +2189,19 @@ private fun PlaybackInteractionSettingsSection(
         }
         AppPreferenceDivider()
         val playbackOrderOptions = listOf(
-            AppSegmentOption(PlaybackCompletionBehavior.STOP_AFTER_CURRENT, "暂停"),
-            AppSegmentOption(PlaybackCompletionBehavior.PLAY_IN_ORDER, "顺序"),
-            AppSegmentOption(PlaybackCompletionBehavior.REPEAT_ONE, "单个循环"),
-            AppSegmentOption(PlaybackCompletionBehavior.LOOP_PLAYLIST, "列表循环"),
-            AppSegmentOption(PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC, "自动")
+            AppSegmentOption(PlaybackCompletionBehavior.STOP_AFTER_CURRENT, stringResource(R.string.pb_comp_stop)),
+            AppSegmentOption(PlaybackCompletionBehavior.PLAY_IN_ORDER, stringResource(R.string.pb_comp_order)),
+            AppSegmentOption(PlaybackCompletionBehavior.REPEAT_ONE, stringResource(R.string.pb_comp_repeat_one)),
+            AppSegmentOption(PlaybackCompletionBehavior.LOOP_PLAYLIST, stringResource(R.string.pb_comp_loop_list)),
+            AppSegmentOption(PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC, stringResource(R.string.pb_comp_auto))
         )
         val autoContinueControlsEnabled =
             playbackCompletionBehavior == PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC
         SettingsItemAnchor("playback.playback_completion_behavior") {
             SettingsSingleChoicePreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYBACK_COMPLETION),
-                title = settingItemTitle("playback.playback_completion_behavior"),
-                subtitle = "选择播完后行为；选“自动”时按下方两个续播开关决定是否继续播放",
+                title = settingItemTitle("playback.playback_completion_behavior", context),
+                subtitle = stringResource(R.string.pb_completion_subtitle),
                 options = playbackOrderOptions,
                 selectedValue = playbackCompletionBehavior,
                 onSelectionChange = { behavior ->
@@ -2214,11 +2216,11 @@ private fun PlaybackInteractionSettingsSection(
         SettingsItemAnchor("playback.auto_play_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_PLAY_NEXT),
-                title = playbackSettingTitle("playback.auto_play_enabled"),
+                title = playbackSettingTitle("playback.auto_play_enabled", context),
                 subtitle = if (autoContinueControlsEnabled) {
-                    "“自动”策略下控制当前视频下一 P；非外部列表播放时，也控制视频合集续播"
+                    stringResource(R.string.pb_autoplay_on)
                 } else {
-                    "仅在“播完后操作”设为“自动”时生效"
+                    stringResource(R.string.pb_require_completion_auto)
                 },
                 checked = autoPlayEnabled,
                 enabled = autoContinueControlsEnabled,
@@ -2235,11 +2237,11 @@ private fun PlaybackInteractionSettingsSection(
         SettingsItemAnchor("playback.external_playlist_auto_continue_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYLIST_AUTO_CONTINUE),
-                title = playbackSettingTitle("playback.external_playlist_auto_continue_enabled"),
+                title = playbackSettingTitle("playback.external_playlist_auto_continue_enabled", context),
                 subtitle = if (autoContinueControlsEnabled) {
-                    "“自动”策略下，当前视频最后一 P 播完后，控制稍后再看、收藏夹等队列是否播放下一视频"
+                    stringResource(R.string.pb_playlist_continue_on)
                 } else {
-                    "仅在“播完后操作”设为“自动”时生效"
+                    stringResource(R.string.pb_require_completion_auto)
                 },
                 checked = externalPlaylistAutoContinueEnabled,
                 enabled = autoContinueControlsEnabled,
@@ -2256,11 +2258,11 @@ private fun PlaybackInteractionSettingsSection(
         SettingsItemAnchor("playback.space_collection_continue_to_uploads_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.SPACE_COLLECTION_CONTINUE_TO_UPLOADS),
-                title = playbackSettingTitle("playback.space_collection_continue_to_uploads_enabled"),
+                title = playbackSettingTitle("playback.space_collection_continue_to_uploads_enabled", context),
                 subtitle = if (spaceCollectionContinueToUploadsEnabled) {
-                    "从 UP 主主页进入合集时，播完当前合集后继续播放该 UP 主的其他投稿"
+                    stringResource(R.string.pb_collection_uploads_on)
                 } else {
-                    "从 UP 主主页进入合集时，播完当前合集即停止，不自动跳到其他投稿"
+                    stringResource(R.string.pb_collection_uploads_off)
                 },
                 checked = spaceCollectionContinueToUploadsEnabled,
                 onCheckedChange = {
@@ -2277,8 +2279,8 @@ private fun PlaybackInteractionSettingsSection(
             SettingsItemAnchor("playback.subtitle_appearance") {
                 com.android.purebilibili.core.ui.components.AppPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.SUBTITLE),
-                    title = settingItemTitle("playback.subtitle_appearance"),
-                    subtitle = "字号、颜色、描边与独立字体导入",
+                    title = settingItemTitle("playback.subtitle_appearance", context),
+                    subtitle = stringResource(R.string.pb_subtitle_style_subtitle),
                     onClick = { showSubtitleAppearance = true },
                 )
             }
@@ -2286,14 +2288,14 @@ private fun PlaybackInteractionSettingsSection(
 SettingsItemAnchor("playback.subtitle_auto_preference") {
             SettingsSingleChoicePreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.SUBTITLE_TRACK),
-                title = settingItemTitle("playback.subtitle_auto_preference"),
+                title = settingItemTitle("playback.subtitle_auto_preference", context),
                 subtitle = subtitlePreferenceDescription,
                 options = listOf(
-                    AppSegmentOption(SubtitleAutoPreference.OFF, "关闭"),
-                    AppSegmentOption(SubtitleAutoPreference.ON, "开启"),
-                    AppSegmentOption(SubtitleAutoPreference.WITHOUT_AI, "非 AI"),
-                    AppSegmentOption(SubtitleAutoPreference.AUTO, "自动"),
-                    AppSegmentOption(SubtitleAutoPreference.CHINESE_ONLY, "仅中文")
+                    AppSegmentOption(SubtitleAutoPreference.OFF, stringResource(R.string.pb_sub_opt_off)),
+                    AppSegmentOption(SubtitleAutoPreference.ON, stringResource(R.string.pb_sub_opt_on)),
+                    AppSegmentOption(SubtitleAutoPreference.WITHOUT_AI, stringResource(R.string.pb_sub_opt_without_ai)),
+                    AppSegmentOption(SubtitleAutoPreference.AUTO, stringResource(R.string.pb_sub_opt_auto)),
+                    AppSegmentOption(SubtitleAutoPreference.CHINESE_ONLY, stringResource(R.string.pb_sub_opt_zh))
                 ),
                 selectedValue = subtitleAutoPreference,
                 onSelectionChange = { preference ->
@@ -2310,11 +2312,11 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
         SettingsItemAnchor("playback.auto_skip_op_ed") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_SKIP_OP_ED),
-                title = playbackSettingTitle("playback.auto_skip_op_ed"),
+                title = playbackSettingTitle("playback.auto_skip_op_ed", context),
                 subtitle = if (state.autoSkipOpEd) {
-                    "番剧提供跳过区间时，播放中自动跳过片头和片尾"
+                    stringResource(R.string.pb_auto_skip_on)
                 } else {
-                    "保留完整片头片尾播放"
+                    stringResource(R.string.pb_auto_skip_off)
                 },
                 checked = state.autoSkipOpEd,
                 onCheckedChange = {
@@ -2331,8 +2333,8 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
         SettingsItemAnchor("playback.danmaku_tap_interaction_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.DANMAKU_TAP),
-                title = playbackSettingTitle("playback.danmaku_tap_interaction_enabled"),
-                subtitle = "点击弹幕可悬停并打开点赞、复制等操作；关闭不影响弹幕显示",
+                title = playbackSettingTitle("playback.danmaku_tap_interaction_enabled", context),
+                subtitle = stringResource(R.string.pb_danmaku_tap_subtitle),
                 checked = danmakuTapInteractionEnabled,
                 onCheckedChange = { enabled ->
                     scope.launch { SettingsManager.setDanmakuTapInteractionEnabled(context, enabled) }
@@ -2344,11 +2346,11 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
         SettingsItemAnchor("playback.hide_interactive_command_danmaku") {
     AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.INTERACTIVE_COMMANDS),
-                title = playbackSettingTitle("playback.hide_interactive_command_danmaku"),
+                title = playbackSettingTitle("playback.hide_interactive_command_danmaku", context),
                 subtitle = if (hideInteractiveCommandDanmaku) {
-                    "隐藏画面内的关注、三连、UP 提示和投票"
+                    stringResource(R.string.pb_hide_interactive_on)
                 } else {
-                    "互动提示照常显示在画面中"
+                    stringResource(R.string.pb_hide_interactive_off)
                 },
                 checked = hideInteractiveCommandDanmaku,
                 onCheckedChange = {
@@ -2364,11 +2366,11 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
         SettingsItemAnchor("playback.video_info_default_expanded") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_DESCRIPTION),
-                title = playbackSettingTitle("playback.video_info_default_expanded"),
+                title = playbackSettingTitle("playback.video_info_default_expanded", context),
                 subtitle = if (videoInfoDefaultExpanded) {
-                    "进入视频页时默认展开标题、简介和标签"
+                    stringResource(R.string.pb_info_expanded_on)
                 } else {
-                    "进入视频页时默认收起简介，点击标题区域后展开"
+                    stringResource(R.string.pb_info_expanded_off)
                 },
                 checked = videoInfoDefaultExpanded,
                 onCheckedChange = {
@@ -2384,11 +2386,11 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
         SettingsItemAnchor("playback.video_argue_msg_shown") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_CONTENT_NOTICE),
-                title = playbackSettingTitle("playback.video_argue_msg_shown"),
+                title = playbackSettingTitle("playback.video_argue_msg_shown", context),
                 subtitle = if (videoArgueMsgShown) {
-                    "显示视频警告、争议信息及禁止转载声明"
+                    stringResource(R.string.pb_argue_msg_on)
                 } else {
-                    "视频页不显示警告与争议提示"
+                    stringResource(R.string.pb_argue_msg_off)
                 },
                 checked = videoArgueMsgShown,
                 onCheckedChange = {
@@ -2405,8 +2407,8 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
         SettingsItemAnchor("playback.comment_ip_location_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_IP_LOCATION),
-                title = playbackSettingTitle("playback.comment_ip_location_enabled"),
-                subtitle = "在评论时间旁显示 IP 归属地，部分评论没有属地数据",
+                title = playbackSettingTitle("playback.comment_ip_location_enabled", context),
+                subtitle = stringResource(R.string.pb_ip_location_subtitle),
                 checked = commentIpLocationEnabled,
                 onCheckedChange = { enabled ->
                     scope.launch {
@@ -2420,11 +2422,11 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
         SettingsItemAnchor("playback.comment_sex_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_GENDER),
-                title = playbackSettingTitle("playback.comment_sex_enabled"),
+                title = playbackSettingTitle("playback.comment_sex_enabled", context),
                 subtitle = if (commentSexEnabled) {
-                    "在评论和 UP 主页的 IP 归属地后显示；未公开性别的用户不显示"
+                    stringResource(R.string.pb_sex_on)
                 } else {
-                    "关闭后评论和 UP 主页不显示性别"
+                    stringResource(R.string.pb_sex_off)
                 },
                 checked = commentSexEnabled,
                 onCheckedChange = { enabled ->
@@ -2439,8 +2441,8 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
         SettingsItemAnchor("playback.detailed_comment_time_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_EXACT_TIME),
-                title = playbackSettingTitle("playback.detailed_comment_time_enabled"),
-                subtitle = "显示年月日和时分秒；关闭后显示“多久前”",
+                title = playbackSettingTitle("playback.detailed_comment_time_enabled", context),
+                subtitle = stringResource(R.string.pb_comment_time_subtitle),
                 checked = detailedCommentTimeEnabled,
                 onCheckedChange = { enabled ->
                     scope.launch {
@@ -2454,11 +2456,11 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
         SettingsItemAnchor("playback.show_video_detail_comment_count") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.INTERACTION_COMMENT),
-                title = playbackSettingTitle("playback.show_video_detail_comment_count"),
+                title = playbackSettingTitle("playback.show_video_detail_comment_count", context),
                 subtitle = if (showVideoDetailCommentCount) {
-                    "在视频详情页“评论”标签旁显示视频评论总数"
+                    stringResource(R.string.pb_comment_count_on)
                 } else {
-                    "关闭后只显示“评论”"
+                    stringResource(R.string.pb_comment_count_off)
                 },
                 checked = showVideoDetailCommentCount,
                 onCheckedChange = { enabled ->
@@ -2477,9 +2479,9 @@ SettingsItemAnchor("playback.subtitle_auto_preference") {
 SettingsItemAnchor("playback.video_tag_size_preset") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_TAG_SIZE),
-            title = settingItemTitle("playback.video_tag_size_preset"),
-            subtitle = "调整视频简介区标签的字号与间距",
-            options = resolveVideoTagSizeSegmentOptions(),
+            title = settingItemTitle("playback.video_tag_size_preset", context),
+            subtitle = stringResource(R.string.pb_tag_size_subtitle),
+            options = localizeVideoTagSizeOptions(resolveVideoTagSizeSegmentOptions()),
             selectedValue = videoTagSizePreset,
             onSelectionChange = { size ->
                 scope.launch {
@@ -2493,11 +2495,11 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
         SettingsItemAnchor("playback.video_detail_bgm_visible") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_DETAIL_BGM),
-                title = playbackSettingTitle("playback.video_detail_bgm_visible"),
+                title = playbackSettingTitle("playback.video_detail_bgm_visible", context),
                 subtitle = if (videoDetailBgmVisible) {
-                    "视频包含背景音乐时，在详情页显示 BGM 条目与音乐标签"
+                    stringResource(R.string.pb_bgm_on)
                 } else {
-                    "关闭后隐藏详情页的 BGM 条目与音乐标签"
+                    stringResource(R.string.pb_bgm_off)
                 },
                 checked = videoDetailBgmVisible,
                 onCheckedChange = { visible ->
@@ -2513,11 +2515,11 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
         SettingsItemAnchor("playback.video_ai_summary_entry_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.AI_SUMMARY),
-                title = playbackSettingTitle("playback.video_ai_summary_entry_enabled"),
+                title = playbackSettingTitle("playback.video_ai_summary_entry_enabled", context),
                 subtitle = if (videoAiSummaryEntryEnabled) {
-                    "视频简介区展示 AI 总结按钮，点按后展开内容"
+                    stringResource(R.string.pb_ai_summary_on)
                 } else {
-                    "关闭后隐藏视频简介区的 AI 总结入口"
+                    stringResource(R.string.pb_ai_summary_off)
                 },
                 checked = videoAiSummaryEntryEnabled,
                 onCheckedChange = {
@@ -2533,11 +2535,11 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
         SettingsItemAnchor("playback.video_note_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_NOTE),
-                title = playbackSettingTitle("playback.video_note_enabled"),
+                title = playbackSettingTitle("playback.video_note_enabled", context),
                 subtitle = if (videoNoteEnabled) {
-                    "视频简介区展示笔记入口，并加载私有笔记和公开笔记"
+                    stringResource(R.string.pb_video_note_on)
                 } else {
-                    "隐藏笔记入口，也不加载笔记"
+                    stringResource(R.string.pb_video_note_off)
                 },
                 checked = videoNoteEnabled,
                 onCheckedChange = {
@@ -2554,12 +2556,12 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
             SettingsItemAnchor("playback.video_note_default_collapsed") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_NOTE_COLLAPSE),
-                    title = playbackSettingTitle("playback.video_note_default_collapsed"),
+                    title = playbackSettingTitle("playback.video_note_default_collapsed", context),
                     enabled = videoNoteEnabled,
-                    subtitle = if (!videoNoteEnabled) "先开启“显示视频笔记”" else if (videoNoteDefaultCollapsed) {
-                        "进入视频页时先显示笔记摘要，需要时再展开"
+                    subtitle = if (!videoNoteEnabled) stringResource(R.string.pb_note_collapse_need_note) else if (videoNoteDefaultCollapsed) {
+                        stringResource(R.string.pb_note_collapse_collapsed)
                     } else {
-                        "进入视频页时直接展开视频笔记内容和操作"
+                        stringResource(R.string.pb_note_collapse_expanded)
                     },
                     checked = videoNoteDefaultCollapsed,
                     onCheckedChange = {
@@ -2576,8 +2578,8 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
         SettingsItemAnchor("playback.double_tap_like") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LIKE_INTERACTION),
-                title = playbackSettingTitle("playback.double_tap_like"),
-                subtitle = "双击视频画面快捷点赞；与“双击快进或后退”同时开启时，两侧快进/后退、中部点赞",
+                title = playbackSettingTitle("playback.double_tap_like", context),
+                subtitle = stringResource(R.string.pb_double_tap_like_subtitle),
                 checked = playerConfiguration.doubleTapLikeEnabled,
                 onCheckedChange = {
                     viewModel.toggleDoubleTapLike(it)
@@ -2594,11 +2596,11 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
         SettingsItemAnchor("playback.favorite_quick_save_default_folder") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FAVORITE_TAP_MODE),
-                title = playbackSettingTitle("playback.favorite_quick_save_default_folder"),
+                title = playbackSettingTitle("playback.favorite_quick_save_default_folder", context),
                 subtitle = if (favoriteQuickSaveDefaultFolder) {
-                    "点按直接收藏到默认收藏夹，长按可选择收藏夹"
+                    stringResource(R.string.pb_quick_save_on)
                 } else {
-                    "点按打开收藏夹选择"
+                    stringResource(R.string.pb_quick_save_off)
                 },
                 checked = favoriteQuickSaveDefaultFolder,
                 onCheckedChange = {
@@ -2615,13 +2617,13 @@ SettingsItemAnchor("playback.video_tag_size_preset") {
 SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_REPLY_PREVIEW),
-            title = settingItemTitle("playback.comment_collapsed_reply_preview_limit"),
-            subtitle = "评论回复收起时，仍显示的条数",
+            title = settingItemTitle("playback.comment_collapsed_reply_preview_limit", context),
+            subtitle = stringResource(R.string.pb_reply_limit_subtitle),
             options = listOf(
-                AppSegmentOption(3, "3条"),
-                AppSegmentOption(5, "5条"),
-                AppSegmentOption(8, "8条"),
-                AppSegmentOption(10, "10条")
+                AppSegmentOption(3, stringResource(R.string.pb_reply_limit_count, 3)),
+                AppSegmentOption(5, stringResource(R.string.pb_reply_limit_count, 5)),
+                AppSegmentOption(8, stringResource(R.string.pb_reply_limit_count, 8)),
+                AppSegmentOption(10, stringResource(R.string.pb_reply_limit_count, 10))
             ),
             selectedValue = commentCollapsedReplyPreviewLimit,
             onSelectionChange = { limit ->
@@ -2657,8 +2659,8 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
         SettingsItemAnchor("playback.sub_reply_loaded_count_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.SUB_REPLY_LOADED_COUNT),
-                title = playbackSettingTitle("playback.sub_reply_loaded_count_enabled"),
-                subtitle = "在回复总数后显示当前已加载的条数",
+                title = playbackSettingTitle("playback.sub_reply_loaded_count_enabled", context),
+                subtitle = stringResource(R.string.pb_reply_loaded_subtitle),
                 checked = subReplyLoadedCountEnabled,
                 onCheckedChange = { enabled ->
                     scope.launch {
@@ -2673,8 +2675,8 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
             SettingsItemAnchor("playback.comment_fraud_detection_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_VISIBILITY_CHECK),
-                title = playbackSettingTitle("playback.comment_fraud_detection_enabled"),
-                subtitle = "评论发送成功 8 秒后自动检查可见性",
+                title = playbackSettingTitle("playback.comment_fraud_detection_enabled", context),
+                subtitle = stringResource(R.string.pb_comment_fraud_subtitle),
                 checked = commentFraudDetectionEnabled,
                 onCheckedChange = { enabled ->
                     scope.launch {
@@ -2689,8 +2691,8 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
             SettingsItemAnchor("playback.comment_avatar_push_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_AVATAR_PUSH),
-                    title = playbackSettingTitle("playback.comment_avatar_push_enabled"),
-                    subtitle = "滚动长评论时，作者头像吸顶跟随显示；支持评论、回复与搜索结果",
+                    title = playbackSettingTitle("playback.comment_avatar_push_enabled", context),
+                    subtitle = stringResource(R.string.pb_avatar_push_subtitle),
                     checked = commentAvatarPushEnabled,
                     onCheckedChange = { enabled ->
                         scope.launch { SettingsManager.setCommentAvatarPushEnabled(context, enabled) }
@@ -2702,8 +2704,8 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
             SettingsItemAnchor("playback.sub_reply_preview_likes_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.SUB_REPLY_PREVIEW_LIKES),
-                    title = playbackSettingTitle("playback.sub_reply_preview_likes_enabled"),
-                    subtitle = "在楼中楼预览正文末尾显示点赞图标和数量，点击可点赞或取消",
+                    title = playbackSettingTitle("playback.sub_reply_preview_likes_enabled", context),
+                    subtitle = stringResource(R.string.pb_preview_likes_subtitle),
                     checked = subReplyPreviewLikesEnabled,
                     onCheckedChange = { enabled ->
                         scope.launch { SettingsManager.setSubReplyPreviewLikesEnabled(context, enabled) }
@@ -2715,8 +2717,8 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
             SettingsItemAnchor("playback.comment_member_decorations_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_DECORATION),
-                title = playbackSettingTitle("playback.comment_member_decorations_enabled"),
-                subtitle = "显示粉丝牌、铭牌和装扮卡片；关闭后评论区更清爽",
+                title = playbackSettingTitle("playback.comment_member_decorations_enabled", context),
+                subtitle = stringResource(R.string.pb_member_decor_subtitle),
                 checked = commentMemberDecorationsEnabled,
                 onCheckedChange = { enabled ->
                     scope.launch {
@@ -2731,11 +2733,11 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
             SettingsItemAnchor("playback.comment_hide_search_keywords") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_SEARCH_KEYWORDS),
-                    title = playbackSettingTitle("playback.comment_hide_search_keywords"),
+                    title = playbackSettingTitle("playback.comment_hide_search_keywords", context),
                     subtitle = if (commentHideSearchKeywords) {
-                        "已隐藏评论中的蓝色搜索词与放大镜图标，还原为普通文本"
+                        stringResource(R.string.pb_hide_search_kw_on)
                     } else {
-                        "关闭后显示蓝色搜索词，点击可直接跳转到站内搜索"
+                        stringResource(R.string.pb_hide_search_kw_off)
                     },
                     checked = commentHideSearchKeywords,
                     onCheckedChange = { enabled ->
@@ -2750,11 +2752,11 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
             SettingsItemAnchor("playback.image_preview_long_press_save_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.IMAGE_LONG_PRESS_ACTION),
-                title = playbackSettingTitle("playback.image_preview_long_press_save_enabled"),
+                title = playbackSettingTitle("playback.image_preview_long_press_save_enabled", context),
                 subtitle = if (imagePreviewLongPressSaveEnabled) {
-                    "查看图片时长按可分享、复制链接或保存"
+                    stringResource(R.string.pb_img_long_press_on)
                 } else {
-                    "关闭后不响应图片长按操作"
+                    stringResource(R.string.pb_img_long_press_off)
                 },
                 checked = imagePreviewLongPressSaveEnabled,
                 onCheckedChange = { enabled ->
@@ -2770,11 +2772,11 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
             SettingsItemAnchor("playback.image_preview3d_page_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.IMAGE_3D_PAGE),
-                title = playbackSettingTitle("playback.image_preview3d_page_enabled"),
+                title = playbackSettingTitle("playback.image_preview3d_page_enabled", context),
                 subtitle = if (imagePreview3dPageEnabled) {
-                    "滑动图片时，使用立体翻页效果"
+                    stringResource(R.string.pb_img_3d_on)
                 } else {
-                    "普通图片浏览使用平面横滑"
+                    stringResource(R.string.pb_img_3d_off)
                 },
                 checked = imagePreview3dPageEnabled,
                 onCheckedChange = { enabled ->
@@ -3031,13 +3033,13 @@ private fun rememberPlaybackSystemBrightnessControl(
             onDismissRequest = { showSystemBrightnessPermissionDialog = false },
             title = {
                 AppText(
-                    "允许调节系统亮度",
+                    stringResource(R.string.pb_sys_brightness_title),
                     color = AppContentColors.primaryText()
                 )
             },
             text = {
                 AppText(
-                    "开启后，播放器亮度手势会先调节当前窗口亮度，并同步系统亮度。Android 需要你在系统设置中单独允许 BiliPai 修改系统设置。",
+                    stringResource(R.string.pb_sys_brightness_message),
                     color = AppContentColors.secondaryText()
                 )
             },
@@ -3057,14 +3059,14 @@ private fun rememberPlaybackSystemBrightnessControl(
                             persistSystemBrightnessSetting(false)
                         }
                     }
-                ) { AppText("去授权") }
+                ) { AppText(stringResource(R.string.pb_sys_brightness_grant)) }
             },
             dismissButton = {
                 com.android.purebilibili.core.ui.AppDialogAction(
                     onClick = { showSystemBrightnessPermissionDialog = false }
                 ) {
                     AppText(
-                        "取消",
+                        stringResource(R.string.common_cancel),
                         color = AppContentColors.secondaryText()
                     )
                 }
@@ -3121,8 +3123,8 @@ private fun LazyListScope.playbackFullscreenGestureSettings(
         val seekBackwardSeconds = playerConfiguration.seekBackwardSeconds
 
         AppSliderDialogPreference(
-            title = "手势灵敏度",
-            subtitle = "调整快进、音量和亮度手势的响应速度",
+            title = stringResource(R.string.pb_gesture_sens_title),
+            subtitle = stringResource(R.string.pb_gesture_sens_subtitle),
             value = playerConfiguration.gestureSensitivity,
             onValueChange = viewModel::setGestureSensitivity,
             valueRange = 0.5f..2.0f,
@@ -3145,15 +3147,15 @@ private fun LazyListScope.playbackFullscreenGestureSettings(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = "双击快进或后退",
+                        text = stringResource(R.string.pb_double_tap_seek_title),
                         style = MaterialTheme.typography.bodyLarge,
                         color = AppContentColors.primaryText()
                     )
                     AppText(
                         text = if (doubleTapSeekEnabled) {
-                            "双击右侧快进 ${seekForwardSeconds} 秒，双击左侧后退 ${seekBackwardSeconds} 秒"
+                            stringResource(R.string.pb_double_tap_seek_on, seekForwardSeconds, seekBackwardSeconds)
                         } else {
-                            "双击只切换播放或暂停"
+                            stringResource(R.string.pb_double_tap_seek_off)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText()
@@ -3171,18 +3173,18 @@ private fun LazyListScope.playbackFullscreenGestureSettings(
             }
             if (doubleTapSeekEnabled) {
                 val doubleTapSeekOptions = listOf(
-                    AppSegmentOption(5, "5秒"),
-                    AppSegmentOption(10, "10秒"),
-                    AppSegmentOption(15, "15秒"),
-                    AppSegmentOption(30, "30秒"),
-                    AppSegmentOption(60, "60秒")
+                    AppSegmentOption(5, stringResource(R.string.pb_seconds_short, 5)),
+                    AppSegmentOption(10, stringResource(R.string.pb_seconds_short, 10)),
+                    AppSegmentOption(15, stringResource(R.string.pb_seconds_short, 15)),
+                    AppSegmentOption(30, stringResource(R.string.pb_seconds_short, 30)),
+                    AppSegmentOption(60, stringResource(R.string.pb_seconds_short, 60))
                 )
                 AppPreferenceDivider()
 SettingsItemAnchor("playback.seek_forward_seconds") {
                 SettingsSingleChoicePreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.SEEK_FORWARD),
-                    title = settingItemTitle("playback.seek_forward_seconds"),
-                    subtitle = "调整右侧双击快进幅度",
+                    title = settingItemTitle("playback.seek_forward_seconds", context),
+                    subtitle = stringResource(R.string.pb_seek_forward_subtitle),
                     options = doubleTapSeekOptions,
                     selectedValue = seekForwardSeconds,
                     onSelectionChange = { seconds ->
@@ -3197,8 +3199,8 @@ SettingsItemAnchor("playback.seek_forward_seconds") {
 SettingsItemAnchor("playback.seek_backward_seconds") {
                 SettingsSingleChoicePreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.SEEK_BACKWARD),
-                    title = settingItemTitle("playback.seek_backward_seconds"),
-                    subtitle = "调整左侧双击后退幅度",
+                    title = settingItemTitle("playback.seek_backward_seconds", context),
+                    subtitle = stringResource(R.string.pb_seek_backward_subtitle),
                     options = doubleTapSeekOptions,
                     selectedValue = seekBackwardSeconds,
                     onSelectionChange = { seconds ->
@@ -3216,11 +3218,11 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
                 SettingsItemAnchor("playback.double_tap_jump_ahead_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.DOUBLE_TAP_JUMP_AHEAD),
-                        title = playbackSettingTitle("playback.double_tap_jump_ahead_enabled"),
+                        title = playbackSettingTitle("playback.double_tap_jump_ahead_enabled", context),
                         subtitle = if (doubleTapJumpAheadEnabled) {
-                            "双击快进时若前方有高能峰值或下一章节，浮出快捷空降按钮"
+                            stringResource(R.string.pb_jump_ahead_on)
                         } else {
-                            "关闭后双击快进不再弹出高能空降建议"
+                            stringResource(R.string.pb_jump_ahead_off)
                         },
                         checked = doubleTapJumpAheadEnabled,
                         onCheckedChange = { enabled ->
@@ -3239,11 +3241,11 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
             SettingsItemAnchor("playback.two_finger_chapter_skip_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.TWO_FINGER_CHAPTER_SKIP),
-                    title = playbackSettingTitle("playback.two_finger_chapter_skip_enabled"),
+                    title = playbackSettingTitle("playback.two_finger_chapter_skip_enabled", context),
                     subtitle = if (twoFingerChapterSkipEnabled) {
-                        "有章节标记时，双指双击右侧跳下一章、左侧回上一章"
+                        stringResource(R.string.pb_two_finger_chapter_on)
                     } else {
-                        "关闭后双指双击不再切换章节"
+                        stringResource(R.string.pb_two_finger_chapter_off)
                     },
                     checked = twoFingerChapterSkipEnabled,
                     onCheckedChange = { enabled ->
@@ -3273,9 +3275,9 @@ SettingsItemAnchor("playback.seek_backward_seconds") {
 SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.PORTRAIT_COLLAPSE_MODE),
-            title = settingItemTitle("playback.portrait_player_collapse_mode"),
-            subtitle = portraitPlayerCollapseMode.description,
-            options = resolvePortraitPlayerCollapseModeSegmentOptions(),
+            title = settingItemTitle("playback.portrait_player_collapse_mode", context),
+            subtitle = localizedCollapseDescription(portraitPlayerCollapseMode),
+            options = localizeCollapseOptions(resolvePortraitPlayerCollapseModeSegmentOptions()),
             selectedValue = portraitPlayerCollapseMode,
             onSelectionChange = { mode ->
                 scope.launch {
@@ -3291,11 +3293,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.video_detail_chrome_scroll_hide_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_HEADER_COLLAPSE),
-                title = playbackSettingTitle("playback.video_detail_chrome_scroll_hide_enabled"),
+                title = playbackSettingTitle("playback.video_detail_chrome_scroll_hide_enabled", context),
                 subtitle = if (videoDetailChromeScrollHideEnabled) {
-                    "收起最热／最新排序与搜索入口，回到列表顶部恢复；最热评论标题始终随下滑收起"
+                    stringResource(R.string.pb_scroll_hide_chrome_on)
                 } else {
-                    "排序与搜索入口始终显示；最热评论标题仍随下滑收起、回顶出现"
+                    stringResource(R.string.pb_scroll_hide_chrome_off)
                 },
                 checked = videoDetailChromeScrollHideEnabled,
                 onCheckedChange = { enabled ->
@@ -3313,11 +3315,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.pause_on_player_collapse_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYER_COLLAPSE_PAUSE),
-                title = playbackSettingTitle("playback.pause_on_player_collapse_enabled"),
+                title = playbackSettingTitle("playback.pause_on_player_collapse_enabled", context),
                 subtitle = if (pauseOnPlayerCollapseEnabled) {
-                    "浏览推荐并缩小画面时暂停，展开后恢复"
+                    stringResource(R.string.pb_pause_collapse_on)
                 } else {
-                    "关闭后缩小播放器时仍继续播放"
+                    stringResource(R.string.pb_pause_collapse_off)
                 },
                 checked = pauseOnPlayerCollapseEnabled,
                 onCheckedChange = {
@@ -3334,11 +3336,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
             SettingsItemAnchor("playback.portrait_swipe_to_fullscreen_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.PORTRAIT_SWIPE_FULLSCREEN),
-                title = playbackSettingTitle("playback.portrait_swipe_to_fullscreen_enabled"),
+                title = playbackSettingTitle("playback.portrait_swipe_to_fullscreen_enabled", context),
                 subtitle = if (portraitSwipeToFullscreenEnabled) {
-                    "开启后在竖屏下向上滑动可快速进入全屏"
+                    stringResource(R.string.pb_portrait_swipe_fs_on)
                 } else {
-                    "关闭后竖屏上滑不再触发进入全屏"
+                    stringResource(R.string.pb_portrait_swipe_fs_off)
                 },
                 checked = portraitSwipeToFullscreenEnabled,
                 onCheckedChange = {
@@ -3355,11 +3357,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.direct_portrait_story_entry") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PORTRAIT_STORY_ENTRY),
-                title = playbackSettingTitle("playback.direct_portrait_story_entry"),
+                title = playbackSettingTitle("playback.direct_portrait_story_entry", context),
                 subtitle = if (directPortraitStoryEntry) {
-                    "点开竖屏视频即全屏播放，可上下滑动切换"
+                    stringResource(R.string.pb_story_direct_on)
                 } else {
-                    "先进入视频页，再点“竖屏”进入刷视频"
+                    stringResource(R.string.pb_story_direct_off)
                 },
                 checked = directPortraitStoryEntry,
                 onCheckedChange = {
@@ -3376,11 +3378,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.portrait_only_vertical_recommendations") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.VERTICAL_RECOMMENDATIONS),
-                title = playbackSettingTitle("playback.portrait_only_vertical_recommendations"),
+                title = playbackSettingTitle("playback.portrait_only_vertical_recommendations", context),
                 subtitle = if (portraitOnlyVerticalRecommendations) {
-                    "仅推荐竖屏画面的视频"
+                    stringResource(R.string.pb_story_vertical_only_on)
                 } else {
-                    "同时推荐横屏和竖屏视频"
+                    stringResource(R.string.pb_story_vertical_only_off)
                 },
                 checked = portraitOnlyVerticalRecommendations,
                 onCheckedChange = {
@@ -3397,11 +3399,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.launch_to_portrait_feed_on_startup") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.STARTUP_PORTRAIT_FEED),
-                title = playbackSettingTitle("playback.launch_to_portrait_feed_on_startup"),
+                title = playbackSettingTitle("playback.launch_to_portrait_feed_on_startup", context),
                 subtitle = if (launchToPortraitFeedOnStartup) {
-                    "打开应用即进入刷视频，不受上方开关影响"
+                    stringResource(R.string.pb_startup_story_on)
                 } else {
-                    "关闭后仍从首页进入应用"
+                    stringResource(R.string.pb_startup_story_off)
                 },
                 checked = launchToPortraitFeedOnStartup,
                 onCheckedChange = {
@@ -3420,11 +3422,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.portrait_swipe_down_minimize_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PORTRAIT_SWIPE_DOWN_MINIMIZE),
-                title = playbackSettingTitle("playback.portrait_swipe_down_minimize_enabled"),
+                title = playbackSettingTitle("playback.portrait_swipe_down_minimize_enabled", context),
                 subtitle = if (portraitSwipeDownMinimizeEnabled) {
-                    "竖屏播放画面中部下拉收起页面（开启手势反向时自动让位）"
+                    stringResource(R.string.pb_portrait_swipe_down_on)
                 } else {
-                    "关闭后竖屏播放器中部下拉不再收起页面"
+                    stringResource(R.string.pb_portrait_swipe_down_off)
                 },
                 checked = portraitSwipeDownMinimizeEnabled,
                 onCheckedChange = { enabled ->
@@ -3447,11 +3449,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
             SettingsItemAnchor("playback.center_swipe_to_fullscreen_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.CENTER_SWIPE_FULLSCREEN),
-                title = playbackSettingTitle("playback.center_swipe_to_fullscreen_enabled"),
+                title = playbackSettingTitle("playback.center_swipe_to_fullscreen_enabled", context),
                 subtitle = if (centerSwipeToFullscreenEnabled) {
-                    "在画面中部上下滑动，进入或退出全屏"
+                    stringResource(R.string.pb_center_swipe_fs_on)
                 } else {
-                    "关闭后：中部纵向滑动不再触发全屏切换"
+                    stringResource(R.string.pb_center_swipe_fs_off)
                 },
                 checked = centerSwipeToFullscreenEnabled,
                 onCheckedChange = {
@@ -3468,11 +3470,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
             SettingsItemAnchor("playback.slide_volume_brightness_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.SLIDE_VOLUME_BRIGHTNESS),
-                title = playbackSettingTitle("playback.slide_volume_brightness_enabled"),
+                title = playbackSettingTitle("playback.slide_volume_brightness_enabled", context),
                 subtitle = if (slideVolumeBrightnessEnabled) {
-                    "左侧上下滑调亮度，右侧上下滑调音量"
+                    stringResource(R.string.pb_slide_vb_on)
                 } else {
-                    "关闭后仅保留中部全屏手势和左右拖动进度"
+                    stringResource(R.string.pb_slide_vb_off)
                 },
                 checked = slideVolumeBrightnessEnabled,
                 onCheckedChange = {
@@ -3488,12 +3490,12 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
             SettingsItemAnchor("playback.set_system_brightness_enabled") {
                 AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.SYSTEM_BRIGHTNESS),
-                title = playbackSettingTitle("playback.set_system_brightness_enabled"),
+                title = playbackSettingTitle("playback.set_system_brightness_enabled", context),
                 subtitle = when {
-                    !slideVolumeBrightnessEnabled -> "依赖“滑动调亮度和音量”开关"
+                    !slideVolumeBrightnessEnabled -> stringResource(R.string.pb_sys_brightness_need_slide)
                     setSystemBrightnessEnabled && brightness.canWriteSystemSettings ->
-                        "亮度手势会同时修改当前画面和设备系统亮度"
-                    else -> "关闭时只临时调整当前播放画面；开启需要系统授权"
+                        stringResource(R.string.pb_sys_brightness_on)
+                    else -> stringResource(R.string.pb_sys_brightness_off)
                 },
                 checked = setSystemBrightnessEnabled && brightness.canWriteSystemSettings,
                 enabled = slideVolumeBrightnessEnabled,
@@ -3509,11 +3511,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.fullscreen_swipe_seek_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.SWIPE_SEEK),
-                title = playbackSettingTitle("playback.fullscreen_swipe_seek_enabled"),
+                title = playbackSettingTitle("playback.fullscreen_swipe_seek_enabled", context),
                 subtitle = if (fullscreenSwipeSeekEnabled) {
-                    "滑动一屏跳转 ${playerConfiguration.swipeSeekSeconds} 秒，不随视频时长变化"
+                    stringResource(R.string.pb_swipe_seek_fixed, playerConfiguration.swipeSeekSeconds)
                 } else {
-                    "滑动幅度随视频总时长变化"
+                    stringResource(R.string.pb_swipe_seek_dynamic)
                 },
                 checked = fullscreenSwipeSeekEnabled,
                 onCheckedChange = {
@@ -3527,10 +3529,10 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         AppPreferenceDivider()
         SettingsItemAnchor("playback.swipe_seek_seconds") {
             SettingsSingleChoicePreference(
-                title = playbackSettingTitle("playback.swipe_seek_seconds"),
-                subtitle = "固定模式下滑动一屏的跳转秒数，实际幅度同时受手势灵敏度影响",
+                title = playbackSettingTitle("playback.swipe_seek_seconds", context),
+                subtitle = stringResource(R.string.pb_swipe_seek_sec_subtitle),
                 enabled = fullscreenSwipeSeekEnabled,
-                options = listOf(5, 10, 15, 30, 60, 90, 120, 300).map { AppSegmentOption(it, "${it}秒") },
+                options = listOf(5, 10, 15, 30, 60, 90, 120, 300).map { AppSegmentOption(it, stringResource(R.string.pb_seconds_short, it)) },
                 selectedValue = playerConfiguration.swipeSeekSeconds,
                 onSelectionChange = { seconds ->
                     scope.launch { SettingsManager.setSwipeSeekSeconds(context, seconds) }
@@ -3544,11 +3546,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.fullscreen_swipe_up_more_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_SWIPE_UP_MORE),
-                title = playbackSettingTitle("playback.fullscreen_swipe_up_more_enabled"),
+                title = playbackSettingTitle("playback.fullscreen_swipe_up_more_enabled", context),
                 subtitle = if (fullscreenSwipeUpMoreEnabled) {
-                    "横屏全屏底部上滑可呼出横向推荐视频抽屉"
+                    stringResource(R.string.pb_fs_swipe_up_more_on)
                 } else {
-                    "关闭后全屏底部上滑不再呼出推荐抽屉"
+                    stringResource(R.string.pb_fs_swipe_up_more_off)
                 },
                 checked = fullscreenSwipeUpMoreEnabled,
                 onCheckedChange = { enabled ->
@@ -3564,11 +3566,11 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.pinch_zoom_snap_and_badge_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PINCH_ZOOM_SNAP_BADGE),
-                title = playbackSettingTitle("playback.pinch_zoom_snap_and_badge_enabled"),
+                title = playbackSettingTitle("playback.pinch_zoom_snap_and_badge_enabled", context),
                 subtitle = if (pinchZoomSnapAndBadgeEnabled) {
-                    "双指接近铺满倍率时自动吸附并提示，还原按钮显示实时放大倍数"
+                    stringResource(R.string.pb_pinch_snap_on)
                 } else {
-                    "关闭后保持原有纯自由缩放与还原按钮"
+                    stringResource(R.string.pb_pinch_snap_off)
                 },
                 checked = pinchZoomSnapAndBadgeEnabled,
                 onCheckedChange = { enabled ->
@@ -3591,21 +3593,21 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         val landscapeBackShowsComments by remember(context) { SettingsManager.getLandscapeBackShowsComments(context) }
             .collectAsStateWithLifecycle(initialValue = false)
         val autoRotateSubtitle = if (isLargeScreenDevice) {
-            "跟随设备方向旋转播放页，并保留平板/展开态折叠屏分栏布局"
+            stringResource(R.string.pb_auto_rotate_playback)
         } else {
-            "跟随设备方向自动进入/退出全屏，不受系统旋转锁影响"
+            stringResource(R.string.pb_auto_rotate_fullscreen)
         }
         val horizontalAdaptationSubtitle = if (isLargeScreenDevice) {
-            "横屏时使用大屏布局，适合平板和折叠屏"
+            stringResource(R.string.pb_horz_adapt_on)
         } else {
-            "主要适用于平板和折叠屏"
+            stringResource(R.string.pb_horz_adapt_off)
         }
 
         AppPreferenceDivider()
             SettingsItemAnchor("playback.auto_rotate_enabled") {
                 AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_ORIENTATION),
-                title = playbackSettingTitle("playback.auto_rotate_enabled"),
+                title = playbackSettingTitle("playback.auto_rotate_enabled", context),
                 subtitle = autoRotateSubtitle,
                 checked = autoRotateEnabled,
                 onCheckedChange = {
@@ -3621,8 +3623,8 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
             SettingsItemAnchor("playback.landscape_hold_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.LANDSCAPE_HOLD),
-                    title = playbackSettingTitle("playback.landscape_hold_enabled"),
-                    subtitle = "躺卧场景：自动进入横屏后不再因倾斜回正退出全屏，需手动退出",
+                    title = playbackSettingTitle("playback.landscape_hold_enabled", context),
+                    subtitle = stringResource(R.string.pb_landscape_hold_subtitle),
                     checked = landscapeHoldEnabled,
                     enabled = autoRotateEnabled,
                     onCheckedChange = {
@@ -3637,7 +3639,7 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
             SettingsItemAnchor("playback.horizontal_adaptation_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.HORIZONTAL_ADAPTATION),
-                title = playbackSettingTitle("playback.horizontal_adaptation_enabled"),
+                title = playbackSettingTitle("playback.horizontal_adaptation_enabled", context),
                 subtitle = horizontalAdaptationSubtitle,
                 checked = horizontalAdaptationEnabled,
                 onCheckedChange = {
@@ -3653,8 +3655,8 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.landscape_back_shows_comments") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LANDSCAPE_BACK_COMMENTS),
-                title = playbackSettingTitle("playback.landscape_back_shows_comments"),
-                subtitle = "横屏全屏时首次返回打开评论，再次返回上一级并保持横屏",
+                title = playbackSettingTitle("playback.landscape_back_shows_comments", context),
+                subtitle = stringResource(R.string.pb_landscape_back_subtitle),
                 checked = landscapeBackShowsComments,
                 onCheckedChange = { enabled ->
                     scope.launch { SettingsManager.setLandscapeBackShowsComments(context, enabled) }
@@ -3675,8 +3677,8 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.player_control_visibility.show_cast_button") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.CAST_BUTTON),
-                title = playbackSettingTitle("playback.player_control_visibility.show_cast_button"),
-                subtitle = "同时控制半屏、横屏全屏和竖屏全屏的投屏入口",
+                title = playbackSettingTitle("playback.player_control_visibility.show_cast_button", context),
+                subtitle = stringResource(R.string.pb_show_cast_subtitle),
                 checked = playerControlVisibility.showCastButton,
                 onCheckedChange = {
                     scope.launch {
@@ -3698,8 +3700,8 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.player_control_visibility.show_follow_button") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.FOLLOW_BUTTON),
-                title = playbackSettingTitle("playback.player_control_visibility.show_follow_button"),
-                subtitle = "关闭后保留 UP 主头像、名称和主页入口",
+                title = playbackSettingTitle("playback.player_control_visibility.show_follow_button", context),
+                subtitle = stringResource(R.string.pb_show_follow_subtitle),
                 checked = playerControlVisibility.showFollowButton,
                 onCheckedChange = {
                     scope.launch {
@@ -3713,8 +3715,8 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         SettingsItemAnchor("playback.player_control_visibility.compact_player_chrome") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.COMPACT_PLAYER_CONTROLS),
-                title = playbackSettingTitle("playback.player_control_visibility.compact_player_chrome"),
-                subtitle = "减少按钮间距和遮罩；分享移至“更多”",
+                title = playbackSettingTitle("playback.player_control_visibility.compact_player_chrome", context),
+                subtitle = stringResource(R.string.pb_compact_chrome_subtitle),
                 checked = playerControlVisibility.compactPlayerChrome,
                 onCheckedChange = {
                     scope.launch {
@@ -3745,25 +3747,26 @@ SettingsItemAnchor("playback.portrait_player_collapse_mode") {
         val fullscreenMode by remember(context) { com.android.purebilibili.core.store.SettingsManager.getFullscreenMode(context) }
             .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.FullscreenMode.AUTO)
         val fullscreenAspectRatio = playerConfiguration.fixedFullscreenAspectRatio
+        val baseFullscreenModeDesc = localizedFullscreenModeDescription(fullscreenMode)
         val fullscreenModeSubtitle = when {
-            !autoRotateEnabled -> fullscreenMode.description
+            !autoRotateEnabled -> baseFullscreenModeDesc
             isLargeScreenDevice ->
-                "${fullscreenMode.description}；自动横竖屏仅旋转播放页，手动全屏时使用此方向"
+                stringResource(R.string.pb_fs_mode_manual, baseFullscreenModeDesc)
             else ->
-                "${fullscreenMode.description}；已开启自动横竖屏，将跟随设备方向自动进退全屏"
+                stringResource(R.string.pb_fs_mode_auto, baseFullscreenModeDesc)
         }
 
         AppPreferenceDivider()
 SettingsItemAnchor("playback.tablet_comment_panel_width_preset") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.TABLET_COMMENT_PANEL_WIDTH),
-            title = settingItemTitle("playback.tablet_comment_panel_width_preset"),
+            title = settingItemTitle("playback.tablet_comment_panel_width_preset", context),
             subtitle = if (horizontalAdaptationEnabled) {
-                "调整横屏适配下右侧评论/推荐栏宽度"
+                stringResource(R.string.pb_tablet_panel_width_on)
             } else {
-                "开启横屏适配后生效"
+                stringResource(R.string.pb_require_horz_adapt)
             },
-            options = resolveTabletCommentPanelWidthSegmentOptions(),
+            options = localizeTabletPanelWidthOptions(resolveTabletCommentPanelWidthSegmentOptions()),
             selectedValue = tabletCommentPanelWidthPreset,
             enabled = horizontalAdaptationEnabled,
             onSelectionChange = { preset ->
@@ -3778,13 +3781,13 @@ SettingsItemAnchor("playback.tablet_comment_panel_width_preset") {
 SettingsItemAnchor("playback.tablet_secondary_default_tab") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.TABLET_SECONDARY_TAB),
-            title = settingItemTitle("playback.tablet_secondary_default_tab"),
+            title = settingItemTitle("playback.tablet_secondary_default_tab", context),
             subtitle = if (horizontalAdaptationEnabled) {
-                "选择首次打开时，右栏显示推荐还是评论"
+                stringResource(R.string.pb_tablet_default_tab_on)
             } else {
-                "开启横屏适配后生效"
+                stringResource(R.string.pb_require_horz_adapt)
             },
-            options = resolveTabletSecondaryDefaultTabOptions(),
+            options = localizeTabletSecondaryTabOptions(resolveTabletSecondaryDefaultTabOptions()),
             selectedValue = tabletSecondaryDefaultTab,
             enabled = horizontalAdaptationEnabled,
             onSelectionChange = { tab ->
@@ -3799,11 +3802,11 @@ SettingsItemAnchor("playback.tablet_secondary_default_tab") {
 SettingsItemAnchor("playback.tablet_secondary_danmaku_actions_enabled") {
         AppSwitchPreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.TABLET_SECONDARY_DANMAKU_ACTIONS),
-            title = settingItemTitle("playback.tablet_secondary_danmaku_actions_enabled"),
+            title = settingItemTitle("playback.tablet_secondary_danmaku_actions_enabled", context),
             subtitle = if (horizontalAdaptationEnabled) {
-                "关闭后隐藏分栏右侧发弹幕与弹幕开关，腾出更多标签宽度"
+                stringResource(R.string.pb_tablet_danmaku_off_hint)
             } else {
-                "开启横屏适配后生效"
+                stringResource(R.string.pb_require_horz_adapt)
             },
             checked = tabletSecondaryDanmakuActionsEnabled,
             enabled = horizontalAdaptationEnabled,
@@ -3819,9 +3822,9 @@ SettingsItemAnchor("playback.tablet_secondary_danmaku_actions_enabled") {
 SettingsItemAnchor("playback.fullscreen_mode") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_ORIENTATION),
-            title = settingItemTitle("playback.fullscreen_mode"),
+            title = settingItemTitle("playback.fullscreen_mode", context),
             subtitle = fullscreenModeSubtitle,
-            options = resolveFullscreenModeSegmentOptions(),
+            options = localizeFullscreenModeOptions(resolveFullscreenModeSegmentOptions()),
             selectedValue = fullscreenMode,
             onSelectionChange = { mode ->
                 scope.launch {
@@ -3835,9 +3838,9 @@ SettingsItemAnchor("playback.fullscreen_mode") {
 SettingsItemAnchor("playback.fullscreen_aspect_ratio") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.HORIZONTAL_ADAPTATION),
-            title = settingItemTitle("playback.fullscreen_aspect_ratio"),
-            subtitle = fullscreenAspectRatio.description,
-            options = resolveFullscreenAspectRatioSegmentOptions(),
+            title = settingItemTitle("playback.fullscreen_aspect_ratio", context),
+            subtitle = localizedFullscreenAspectRatioDescription(fullscreenAspectRatio),
+            options = localizeFullscreenAspectRatioOptions(resolveFullscreenAspectRatioSegmentOptions()),
             selectedValue = fullscreenAspectRatio,
             onSelectionChange = { ratio ->
                 scope.launch {
@@ -3851,8 +3854,8 @@ SettingsItemAnchor("playback.fullscreen_aspect_ratio") {
             SettingsItemAnchor("playback.fullscreen_gesture_reverse") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_GESTURE_REVERSE),
-                title = playbackSettingTitle("playback.fullscreen_gesture_reverse"),
-                subtitle = "默认上滑进全屏、下滑退全屏；开启后方向反转",
+                title = playbackSettingTitle("playback.fullscreen_gesture_reverse", context),
+                subtitle = stringResource(R.string.pb_gesture_reverse_subtitle),
                 checked = fullscreenGestureReverse,
                 onCheckedChange = {
                     scope.launch {
@@ -3877,8 +3880,8 @@ SettingsItemAnchor("playback.fullscreen_aspect_ratio") {
         SettingsItemAnchor("playback.video_ambient_settings.enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_AMBIENT_LIGHT),
-                title = playbackSettingTitle("playback.video_ambient_settings.enabled"),
-                subtitle = "在横竖屏播放器留白处显示随画面变化的柔和光晕；HDR、Anime4K 和小窗下不启用",
+                title = playbackSettingTitle("playback.video_ambient_settings.enabled", context),
+                subtitle = stringResource(R.string.pb_ambient_subtitle),
                 checked = videoAmbientSettings.enabled,
                 onCheckedChange = { enabled -> scope.launch { SettingsManager.setVideoAmbientEnabled(context, enabled) } },
                 iconTint = AppContentColors.secondaryText(),
@@ -3900,12 +3903,12 @@ SettingsItemAnchor("playback.fullscreen_aspect_ratio") {
 SettingsItemAnchor("playback.video_ambient_settings.strength") {
             SettingsSingleChoicePreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.AMBIENT_STRENGTH),
-                title = settingItemTitle("playback.video_ambient_settings.strength"),
-                subtitle = "共用横屏和竖屏留白的光晕亮度，不改变视频画面",
+                title = settingItemTitle("playback.video_ambient_settings.strength", context),
+                subtitle = stringResource(R.string.pb_ambient_strength_subtitle),
                 options = listOf(
-                    com.android.purebilibili.core.ui.components.AppSegmentOption(0, "柔和"),
-                    com.android.purebilibili.core.ui.components.AppSegmentOption(1, "标准"),
-                    com.android.purebilibili.core.ui.components.AppSegmentOption(2, "强烈"),
+                    com.android.purebilibili.core.ui.components.AppSegmentOption(0, stringResource(R.string.pb_ambient_soft)),
+                    com.android.purebilibili.core.ui.components.AppSegmentOption(1, stringResource(R.string.pb_ambient_standard)),
+                    com.android.purebilibili.core.ui.components.AppSegmentOption(2, stringResource(R.string.pb_ambient_strong)),
                 ),
                 selectedValue = videoAmbientSettings.strength,
                 onSelectionChange = { value -> scope.launch { SettingsManager.setVideoAmbientStrength(context, value) } },
@@ -3915,11 +3918,11 @@ SettingsItemAnchor("playback.video_ambient_settings.strength") {
 SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
             SettingsSingleChoicePreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.AMBIENT_POWER_SAVING),
-                title = settingItemTitle("playback.video_ambient_settings.power_saving"),
-                subtitle = "自动调节流畅度；省电模式减少刷新",
+                title = settingItemTitle("playback.video_ambient_settings.power_saving", context),
+                subtitle = stringResource(R.string.pb_ambient_power_subtitle),
                 options = listOf(
-                    com.android.purebilibili.core.ui.components.AppSegmentOption(false, "自动"),
-                    com.android.purebilibili.core.ui.components.AppSegmentOption(true, "省电"),
+                    com.android.purebilibili.core.ui.components.AppSegmentOption(false, stringResource(R.string.pb_ambient_power_auto)),
+                    com.android.purebilibili.core.ui.components.AppSegmentOption(true, stringResource(R.string.pb_ambient_power_eco)),
                 ),
                 selectedValue = videoAmbientSettings.powerSaving,
                 onSelectionChange = { value -> scope.launch { SettingsManager.setVideoAmbientPowerSaving(context, value) } },
@@ -3930,11 +3933,11 @@ SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
                 SettingsItemAnchor("playback.portrait_letterbox_ambient_haze") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.PORTRAIT_AMBIENT_HAZE),
-                        title = playbackSettingTitle("playback.portrait_letterbox_ambient_haze"),
+                        title = playbackSettingTitle("playback.portrait_letterbox_ambient_haze", context),
                         subtitle = if (portraitLetterboxAmbientHaze) {
-                            "竖屏全屏时，上下留白显示光晕，使用上方的环境光强度"
+                            stringResource(R.string.pb_portrait_ambient_on)
                         } else {
-                            "竖屏全屏时，上下留白保持纯黑"
+                            stringResource(R.string.pb_portrait_ambient_off)
                         },
                         checked = portraitLetterboxAmbientHaze,
                         onCheckedChange = {
@@ -3952,11 +3955,11 @@ SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
             SettingsItemAnchor("playback.immersive_video_page_status_bar") {
                 AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.IMMERSIVE_STATUS_BAR),
-                title = playbackSettingTitle("playback.immersive_video_page_status_bar"),
+                title = playbackSettingTitle("playback.immersive_video_page_status_bar", context),
                 subtitle = if (immersiveVideoPageStatusBar) {
-                    "状态栏背景随画面模糊，保留系统图标和手势条"
+                    stringResource(R.string.pb_status_bar_blur)
                 } else {
-                    "状态栏使用黑色背景，保留系统图标和手势条"
+                    stringResource(R.string.pb_status_bar_black)
                 },
                 checked = immersiveVideoPageStatusBar,
                 onCheckedChange = {
@@ -3972,8 +3975,8 @@ SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
             SettingsItemAnchor("playback.auto_enter_fullscreen") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_ENTER_FULLSCREEN),
-                title = playbackSettingTitle("playback.auto_enter_fullscreen"),
-                subtitle = "视频开始播放后自动切到全屏",
+                title = playbackSettingTitle("playback.auto_enter_fullscreen", context),
+                subtitle = stringResource(R.string.pb_auto_enter_fs_subtitle),
                 checked = autoEnterFullscreen,
                 onCheckedChange = {
                     scope.launch {
@@ -3989,8 +3992,8 @@ SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
             SettingsItemAnchor("playback.auto_exit_fullscreen_mode") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_EXIT_FULLSCREEN),
-                title = playbackSettingTitle("playback.auto_exit_fullscreen_mode"),
-                subtitle = autoExitFullscreenMode.subtitle,
+                title = playbackSettingTitle("playback.auto_exit_fullscreen_mode", context),
+                subtitle = localizedAutoExitSubtitle(autoExitFullscreenMode),
                 checked = autoExitFullscreenMode !=
                     com.android.purebilibili.core.store.AutoExitFullscreenMode.OFF,
                 onCheckedChange = { enabled ->
@@ -4015,16 +4018,16 @@ SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
             AppPreferenceDivider()
             SettingsSingleChoicePreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_EXIT_FULLSCREEN),
-                title = "退出时机：${autoExitFullscreenMode.label}",
-                subtitle = autoExitFullscreenMode.subtitle,
+                title = stringResource(R.string.pb_auto_exit_title, localizedAutoExitLabel(autoExitFullscreenMode)),
+                subtitle = localizedAutoExitSubtitle(autoExitFullscreenMode),
                 options = listOf(
                     AppSegmentOption(
                         com.android.purebilibili.core.store.AutoExitFullscreenMode.CURRENT_PART,
-                        "当前视频",
+                        stringResource(R.string.pb_auto_exit_cur),
                     ),
                     AppSegmentOption(
                         com.android.purebilibili.core.store.AutoExitFullscreenMode.ALL_PARTS,
-                        "全部播完",
+                        stringResource(R.string.pb_auto_exit_all),
                     ),
                 ),
                 selectedValue = autoExitFullscreenMode,
@@ -4060,8 +4063,8 @@ SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
         SettingsItemAnchor("playback.show_center_playback_button") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYBACK),
-                title = playbackSettingTitle("playback.show_center_playback_button"),
-                subtitle = "横竖屏共用，关闭后在左下角显示播放/暂停按钮",
+                title = playbackSettingTitle("playback.show_center_playback_button", context),
+                subtitle = stringResource(R.string.pb_center_play_subtitle),
                 checked = !hideCenterPlayback,
                 onCheckedChange = { visible ->
                     scope.launch {
@@ -4076,8 +4079,8 @@ SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
             SettingsItemAnchor("playback.show_fullscreen_lock_button") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_LOCK),
-                title = playbackSettingTitle("playback.show_fullscreen_lock_button"),
-                subtitle = "显示锁定按钮，避免误触",
+                title = playbackSettingTitle("playback.show_fullscreen_lock_button", context),
+                subtitle = stringResource(R.string.pb_fs_lock_subtitle),
                 checked = showFullscreenLockButton,
                 onCheckedChange = {
                     scope.launch {
@@ -4092,8 +4095,8 @@ SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
             SettingsItemAnchor("playback.show_fullscreen_screenshot_button") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.FULLSCREEN_SCREENSHOT),
-                title = playbackSettingTitle("playback.show_fullscreen_screenshot_button"),
-                subtitle = "显示截图按钮，保存视频画面",
+                title = playbackSettingTitle("playback.show_fullscreen_screenshot_button", context),
+                subtitle = stringResource(R.string.pb_fs_shot_subtitle),
                 checked = showFullscreenScreenshotButton,
                 onCheckedChange = {
                     scope.launch {
@@ -4108,8 +4111,8 @@ SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
             SettingsItemAnchor("playback.app_gesture_screenshot_enabled") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.CLEAN_SCREENSHOT),
-                title = playbackSettingTitle("playback.app_gesture_screenshot_enabled"),
-                subtitle = "用手势保存当前应用画面为 PNG 图片",
+                title = playbackSettingTitle("playback.app_gesture_screenshot_enabled", context),
+                subtitle = stringResource(R.string.pb_app_shot_subtitle),
                 checked = appGestureScreenshotEnabled,
                 onCheckedChange = {
                     scope.launch {
@@ -4123,13 +4126,13 @@ SettingsItemAnchor("playback.video_ambient_settings.power_saving") {
 SettingsItemAnchor("playback.app_screenshot_gesture_mode") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.SCREENSHOT_GESTURE),
-            title = settingItemTitle("playback.app_screenshot_gesture_mode"),
+            title = settingItemTitle("playback.app_screenshot_gesture_mode", context),
             subtitle = if (appGestureScreenshotEnabled) {
-                appScreenshotGestureMode.description
+                localizedScreenshotGestureDescription(appScreenshotGestureMode)
             } else {
-                "开启“应用内截图”后生效"
+                stringResource(R.string.pb_require_app_shot)
             },
-            options = resolveAppScreenshotGestureModeSegmentOptions(),
+            options = localizeScreenshotGestureOptions(resolveAppScreenshotGestureModeSegmentOptions()),
             selectedValue = appScreenshotGestureMode,
             enabled = appGestureScreenshotEnabled,
             onSelectionChange = { mode ->
@@ -4143,13 +4146,13 @@ SettingsItemAnchor("playback.app_screenshot_gesture_mode") {
 SettingsItemAnchor("playback.app_screenshot_capture_mode") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.APP_SCREENSHOT),
-            title = settingItemTitle("playback.app_screenshot_capture_mode"),
+            title = settingItemTitle("playback.app_screenshot_capture_mode", context),
             subtitle = if (appGestureScreenshotEnabled) {
-                appScreenshotCaptureMode.description
+                localizedScreenshotCaptureDescription(appScreenshotCaptureMode)
             } else {
-                "开启“应用内截图”后生效"
+                stringResource(R.string.pb_require_app_shot)
             },
-            options = resolveAppScreenshotCaptureModeSegmentOptions(),
+            options = localizeScreenshotCaptureOptions(resolveAppScreenshotCaptureModeSegmentOptions()),
             selectedValue = appScreenshotCaptureMode,
             enabled = appGestureScreenshotEnabled,
             onSelectionChange = { mode ->
@@ -4163,11 +4166,11 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
         SettingsItemAnchor("playback.app_screenshot_watermark_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.APP_SCREENSHOT_WATERMARK),
-                title = playbackSettingTitle("playback.app_screenshot_watermark_enabled"),
+                title = playbackSettingTitle("playback.app_screenshot_watermark_enabled", context),
                 subtitle = if (appGestureScreenshotEnabled) {
-                    "开启后，应用内手势截图或区域截图保存时将在顶部拼接 BiliPai 品牌水印条"
+                    stringResource(R.string.pb_watermark_on)
                 } else {
-                    "开启“应用内截图”后生效"
+                    stringResource(R.string.pb_require_app_shot)
                 },
                 checked = appScreenshotWatermarkEnabled,
                 enabled = appGestureScreenshotEnabled,
@@ -4183,8 +4186,8 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
         SettingsItemAnchor("playback.global_screenshot_share_overlay_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.SETTINGS_SHARE),
-                title = playbackSettingTitle("playback.global_screenshot_share_overlay_enabled"),
-                subtitle = "系统截屏后弹出快捷浮层，一键生成带顶部 BiliPai 水印的分享图（Android 14+）",
+                title = playbackSettingTitle("playback.global_screenshot_share_overlay_enabled", context),
+                subtitle = stringResource(R.string.pb_global_shot_subtitle),
                 checked = globalScreenshotShareOverlayEnabled,
                 onCheckedChange = { enabled ->
                     scope.launch {
@@ -4206,8 +4209,8 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
         SettingsItemAnchor("playback.show_online_count") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.ONLINE_COUNT),
-                title = playbackSettingTitle("playback.show_online_count"),
-                subtitle = "在视频详情和播放器显示同时观看人数，不影响卡片",
+                title = playbackSettingTitle("playback.show_online_count", context),
+                subtitle = stringResource(R.string.pb_online_count_subtitle),
                 checked = showOnlineCount,
                 onCheckedChange = { enabled ->
                     scope.launch { SettingsManager.setShowOnlineCount(context, enabled) }
@@ -4219,8 +4222,8 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
             SettingsItemAnchor("playback.show_fullscreen_battery_level") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.BATTERY_STATUS),
-                title = playbackSettingTitle("playback.show_fullscreen_battery_level"),
-                subtitle = "在横屏左上角展示电池图标和电量百分比",
+                title = playbackSettingTitle("playback.show_fullscreen_battery_level", context),
+                subtitle = stringResource(R.string.pb_fs_battery_subtitle),
                 checked = showFullscreenBatteryLevel,
                 onCheckedChange = {
                     scope.launch {
@@ -4235,8 +4238,8 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
             SettingsItemAnchor("playback.show_fullscreen_time") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.TIME_STATUS),
-                title = playbackSettingTitle("playback.show_fullscreen_time"),
-                subtitle = "在横屏左上角单独展示当前时间",
+                title = playbackSettingTitle("playback.show_fullscreen_time", context),
+                subtitle = stringResource(R.string.pb_fs_time_subtitle),
                 checked = showFullscreenTime,
                 onCheckedChange = {
                     scope.launch {
@@ -4255,11 +4258,11 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
             SettingsItemAnchor("playback.show_fullscreen_action_items") {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYER_ACTIONS),
-                title = playbackSettingTitle("playback.show_fullscreen_action_items"),
+                title = playbackSettingTitle("playback.show_fullscreen_action_items", context),
                 subtitle = if (showFullscreenActionItems) {
-                    "横屏顶部显示点赞/投币/分享等快捷操作"
+                    stringResource(R.string.pb_fs_action_on)
                 } else {
-                    "关闭后隐藏横屏顶部互动按钮，保留返回与更多入口"
+                    stringResource(R.string.pb_fs_action_off)
                 },
                 checked = showFullscreenActionItems,
                 onCheckedChange = {
@@ -4291,9 +4294,9 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
         SettingsItemAnchor("playback.chapter_display_mode") {
             SettingsSingleChoicePreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.CHAPTER_DISPLAY),
-                title = playbackSettingTitle("playback.chapter_display_mode"),
-                subtitle = chapterDisplayMode.description,
-                options = ChapterDisplayMode.entries.map { AppSegmentOption(it, it.label) },
+                title = playbackSettingTitle("playback.chapter_display_mode", context),
+                subtitle = localizedChapterDisplayDescription(chapterDisplayMode),
+                options = ChapterDisplayMode.entries.map { AppSegmentOption(it, localizedChapterDisplayLabel(it)) },
                 selectedValue = chapterDisplayMode,
                 onSelectionChange = { mode ->
                     scope.launch { SettingsManager.setChapterDisplayMode(context, mode) }
@@ -4304,13 +4307,13 @@ SettingsItemAnchor("playback.app_screenshot_capture_mode") {
 SettingsItemAnchor("playback.bottom_progress_behavior") {
         SettingsSingleChoicePreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.BOTTOM_PROGRESS),
-            title = settingItemTitle("playback.bottom_progress_behavior"),
-            subtitle = bottomProgressBehavior.description,
+            title = settingItemTitle("playback.bottom_progress_behavior", context),
+            subtitle = localizedBottomProgressDescription(bottomProgressBehavior),
             options = listOf(
-                AppSegmentOption(BottomProgressBehavior.ALWAYS_SHOW, "始终展示"),
-                AppSegmentOption(BottomProgressBehavior.ALWAYS_HIDE, "始终隐藏"),
-                AppSegmentOption(BottomProgressBehavior.ONLY_SHOW_FULLSCREEN, "仅全屏展示"),
-                AppSegmentOption(BottomProgressBehavior.ONLY_HIDE_FULLSCREEN, "仅全屏隐藏")
+                AppSegmentOption(BottomProgressBehavior.ALWAYS_SHOW, stringResource(R.string.pb_bottom_prog_always_show)),
+                AppSegmentOption(BottomProgressBehavior.ALWAYS_HIDE, stringResource(R.string.pb_bottom_prog_always_hide)),
+                AppSegmentOption(BottomProgressBehavior.ONLY_SHOW_FULLSCREEN, stringResource(R.string.pb_bottom_prog_only_fs)),
+                AppSegmentOption(BottomProgressBehavior.ONLY_HIDE_FULLSCREEN, stringResource(R.string.pb_bottom_prog_hide_fs))
             ),
             selectedValue = bottomProgressBehavior,
             onSelectionChange = { behavior ->
@@ -4325,11 +4328,11 @@ SettingsItemAnchor("playback.bottom_progress_behavior") {
         SettingsItemAnchor("playback.progress_peak_danmaku_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESS_PEAK_DANMAKU),
-                title = playbackSettingTitle("playback.progress_peak_danmaku_enabled"),
+                title = playbackSettingTitle("playback.progress_peak_danmaku_enabled", context),
                 subtitle = if (progressPeakDanmakuEnabled) {
-                    "在进度条上标出弹幕集中的位置"
+                    stringResource(R.string.pb_peak_danmaku_on)
                 } else {
-                    "进度条不显示弹幕热度"
+                    stringResource(R.string.pb_peak_danmaku_off)
                 },
                 checked = progressPeakDanmakuEnabled,
                 onCheckedChange = { enabled ->
@@ -4344,11 +4347,11 @@ SettingsItemAnchor("playback.bottom_progress_behavior") {
         SettingsItemAnchor("playback.progress_fine_scrubbing_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESS_FINE_SCRUBBING),
-                title = playbackSettingTitle("playback.progress_fine_scrubbing_enabled"),
+                title = playbackSettingTitle("playback.progress_fine_scrubbing_enabled", context),
                 subtitle = if (progressFineScrubbingEnabled) {
-                    "拖动进度条时上滑展开连续缩略图胶片带并进入精细时间轴"
+                    stringResource(R.string.pb_fine_scrub_on)
                 } else {
-                    "关闭后仅保留原有单帧预览气泡"
+                    stringResource(R.string.pb_fine_scrub_off)
                 },
                 checked = progressFineScrubbingEnabled,
                 onCheckedChange = { enabled ->
@@ -4363,11 +4366,11 @@ SettingsItemAnchor("playback.bottom_progress_behavior") {
         SettingsItemAnchor("playback.progress_snap_and_origin_cancel_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESS_SNAP_CANCEL),
-                title = playbackSettingTitle("playback.progress_snap_and_origin_cancel_enabled"),
+                title = playbackSettingTitle("playback.progress_snap_and_origin_cancel_enabled", context),
                 subtitle = if (progressSnapAndOriginCancelEnabled) {
-                    "经过章节或高能峰值时轻振磁吸，拖回起点附近松手取消跳转"
+                    stringResource(R.string.pb_snap_origin_on)
                 } else {
-                    "关闭后保持原有线性拖动"
+                    stringResource(R.string.pb_snap_origin_off)
                 },
                 checked = progressSnapAndOriginCancelEnabled,
                 onCheckedChange = { enabled ->
@@ -4382,11 +4385,11 @@ SettingsItemAnchor("playback.bottom_progress_behavior") {
         SettingsItemAnchor("playback.progress_relative_drag_enabled") {
             AppSwitchPreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESS_RELATIVE_DRAG),
-                title = playbackSettingTitle("playback.progress_relative_drag_enabled"),
+                title = playbackSettingTitle("playback.progress_relative_drag_enabled", context),
                 subtitle = if (progressRelativeDragEnabled) {
-                    "拖动时从当前播放位置按左右位移快进或回退，单手更易操作；点击仍直达落点"
+                    stringResource(R.string.pb_relative_drag_on)
                 } else {
-                    "关闭后拖动进度条直接跳转到手指所在位置"
+                    stringResource(R.string.pb_relative_drag_off)
                 },
                 checked = progressRelativeDragEnabled,
                 onCheckedChange = { enabled ->
@@ -4404,19 +4407,17 @@ SettingsItemAnchor("playback.bottom_progress_behavior") {
 private fun PlaybackSectionQuickJumpBar(
     onSelectSection: (String) -> Unit,
 ) {
-    val entries = remember {
-        listOf(
-            SettingsSearchFocusIds.PLAYBACK_NETWORK to "画质与网络",
-            SettingsSearchFocusIds.PLAYBACK_DATA_SAVER to "省流量",
-            SettingsSearchFocusIds.PLAYBACK_SPEED to "倍速",
-            SettingsSearchFocusIds.PLAYBACK_INTERACTION to "字幕与连播",
-            SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER to "小窗与听视频",
-            SettingsSearchFocusIds.PLAYBACK_FULLSCREEN to "全屏与手势",
-            SettingsSearchFocusIds.PLAYBACK_COMMENTS to "互动与评论",
-            SettingsSearchFocusIds.PLAYBACK_DECODER to "解码",
-            SettingsSearchFocusIds.PLAYBACK_DEBUG to "诊断",
-        )
-    }
+    val entries = listOf(
+        SettingsSearchFocusIds.PLAYBACK_NETWORK to stringResource(R.string.pb_jump_network),
+        SettingsSearchFocusIds.PLAYBACK_DATA_SAVER to stringResource(R.string.pb_jump_data_saver),
+        SettingsSearchFocusIds.PLAYBACK_SPEED to stringResource(R.string.pb_jump_speed),
+        SettingsSearchFocusIds.PLAYBACK_INTERACTION to stringResource(R.string.pb_jump_interaction),
+        SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER to stringResource(R.string.pb_jump_mini_player),
+        SettingsSearchFocusIds.PLAYBACK_FULLSCREEN to stringResource(R.string.pb_jump_fullscreen),
+        SettingsSearchFocusIds.PLAYBACK_COMMENTS to stringResource(R.string.pb_jump_comments),
+        SettingsSearchFocusIds.PLAYBACK_DECODER to stringResource(R.string.pb_jump_decoder),
+        SettingsSearchFocusIds.PLAYBACK_DEBUG to stringResource(R.string.pb_jump_debug),
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -4460,16 +4461,16 @@ internal fun PlaybackDiagnosticsSection() {
 SettingsItemAnchor("playback.player_insight_mode") {
                             SettingsSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYER_STATS),
-                            title = settingItemTitle("playback.player_insight_mode"),
+                            title = settingItemTitle("playback.player_insight_mode", context),
                             subtitle = when (playerInsightMode) {
-                                PlayerSettingsStore.PlayerInsightMode.OFF -> "不显示播放状态信息"
-                                PlayerSettingsStore.PlayerInsightMode.SMART -> "打开控制栏时显示；发生掉帧或软件解码时保持可见"
-                                PlayerSettingsStore.PlayerInsightMode.ALWAYS -> "始终显示编码、码率、掉帧等播放信息"
+                                PlayerSettingsStore.PlayerInsightMode.OFF -> stringResource(R.string.pb_insight_off_desc)
+                                PlayerSettingsStore.PlayerInsightMode.SMART -> stringResource(R.string.pb_insight_smart_desc)
+                                PlayerSettingsStore.PlayerInsightMode.ALWAYS -> stringResource(R.string.pb_insight_always_desc)
                             },
                             options = listOf(
-                                AppSegmentOption(PlayerSettingsStore.PlayerInsightMode.OFF, "关闭"),
-                                AppSegmentOption(PlayerSettingsStore.PlayerInsightMode.SMART, "智能显示"),
-                                AppSegmentOption(PlayerSettingsStore.PlayerInsightMode.ALWAYS, "始终显示"),
+                                AppSegmentOption(PlayerSettingsStore.PlayerInsightMode.OFF, stringResource(R.string.pb_insight_off)),
+                                AppSegmentOption(PlayerSettingsStore.PlayerInsightMode.SMART, stringResource(R.string.pb_insight_smart)),
+                                AppSegmentOption(PlayerSettingsStore.PlayerInsightMode.ALWAYS, stringResource(R.string.pb_insight_always)),
                             ),
                             selectedValue = playerInsightMode,
                             onSelectionChange = { mode ->
@@ -4484,8 +4485,8 @@ SettingsItemAnchor("playback.player_insight_mode") {
                             SettingsItemAnchor("playback.player_diagnostic_logging_enabled") {
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYER_DIAGNOSTIC_LOGS),
-                                title = playbackSettingTitle("playback.player_diagnostic_logging_enabled"),
-                                subtitle = "遇到黑屏、卡顿或无响应时记录排查信息；反馈问题后可关闭",
+                                title = playbackSettingTitle("playback.player_diagnostic_logging_enabled", context),
+                                subtitle = stringResource(R.string.pb_diag_log_subtitle),
                                 checked = playerDiagnosticLoggingEnabled,
                                 onCheckedChange = {
                                     scope.launch {
@@ -4499,11 +4500,11 @@ SettingsItemAnchor("playback.player_insight_mode") {
                             SettingsItemAnchor("playback.dash_segment_requests_enabled") {
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.SEGMENT_LOADING_COMPATIBILITY),
-                                title = playbackSettingTitle("playback.dash_segment_requests_enabled"),
+                                title = playbackSettingTitle("playback.dash_segment_requests_enabled", context),
                                 subtitle = if (dashSegmentRequestsEnabled) {
-                                    "用于部分视频的分段加载；若出现无法播放或卡住，请关闭此项"
+                                    stringResource(R.string.pb_dash_seg_on)
                                 } else {
-                                    "默认关闭，使用兼容性更好的常规加载方式"
+                                    stringResource(R.string.pb_dash_seg_off)
                                 },
                                 checked = dashSegmentRequestsEnabled,
                                 onCheckedChange = {
@@ -4518,8 +4519,8 @@ SettingsItemAnchor("playback.player_insight_mode") {
                             SettingsItemAnchor("playback.quality_switch_failure_dialog_enabled") {
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.QUALITY_WARNING),
-                                title = playbackSettingTitle("playback.quality_switch_failure_dialog_enabled"),
-                                subtitle = "仅画质切换失败或权限异常时提示",
+                                title = playbackSettingTitle("playback.quality_switch_failure_dialog_enabled", context),
+                                subtitle = stringResource(R.string.pb_quality_fail_subtitle),
                                 checked = qualitySwitchFailureDialogEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch {
@@ -4533,12 +4534,12 @@ SettingsItemAnchor("playback.player_insight_mode") {
                             SettingsItemAnchor("playback.quality_switch_failure_dialog_once_enabled") {
                                 AppSwitchPreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.QUALITY_WARNING_ONCE),
-                                title = playbackSettingTitle("playback.quality_switch_failure_dialog_once_enabled"),
+                                title = playbackSettingTitle("playback.quality_switch_failure_dialog_once_enabled", context),
                             enabled = qualitySwitchFailureDialogEnabled,
                                 subtitle = if (qualitySwitchFailureDialogEnabled) {
-                                    "首次提醒后不再弹出；关闭此项会重新计数"
+                                    stringResource(R.string.pb_quality_once_on)
                                 } else {
-                                    "开启画质切换失败时提示后生效"
+                                    stringResource(R.string.pb_quality_once_off)
                                 },
                                 checked = qualitySwitchFailureDialogOnceEnabled,
                                 onCheckedChange = { enabled ->
@@ -4628,7 +4629,7 @@ private fun LongPressSlideSpeedLivePreview(mode: com.android.purebilibili.core.s
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppText(
-                        text = if (isContinuous) "左右滑动按 0.1x 无极微调" else "左右滑动在预设档位间切换",
+                        text = stringResource(if (isContinuous) R.string.pb_speed_gesture_continuous else R.string.pb_speed_gesture_presets),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.secondaryText(),
                         maxLines = 1,
@@ -4683,7 +4684,7 @@ private fun LongPressSlideSpeedLivePreview(mode: com.android.purebilibili.core.s
                             .padding(horizontal = 10.dp, vertical = 3.dp),
                     ) {
                         AppText(
-                            text = if (isContinuous) "⇄ ±0.1x" else "⇄ 换挡",
+                            text = stringResource(if (isContinuous) R.string.pb_speed_chip_continuous else R.string.pb_speed_chip_presets),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = onPrimary,
@@ -4752,7 +4753,7 @@ private fun MusicLyricsStyleLivePreview(style: SettingsManager.MusicLyricsUiStyl
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             AppText(
-                text = "上一句歌词轻轻淡出",
+                text = stringResource(R.string.pb_lyrics_prev),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.32f),
             )
@@ -4765,18 +4766,18 @@ private fun MusicLyricsStyleLivePreview(style: SettingsManager.MusicLyricsUiStyl
             ) {
                 AppText(
                     text = when (style) {
-                        SettingsManager.MusicLyricsUiStyle.CLASSIC -> "当前句居中清晰高亮"
-                        SettingsManager.MusicLyricsUiStyle.IMMERSIVE -> "当前句大字逐词高亮上浮"
-                        SettingsManager.MusicLyricsUiStyle.ARC -> "3D 弧面纵深 · 逐词高亮"
+                        SettingsManager.MusicLyricsUiStyle.CLASSIC -> stringResource(R.string.pb_lyrics_cur_classic)
+                        SettingsManager.MusicLyricsUiStyle.IMMERSIVE -> stringResource(R.string.pb_lyrics_cur_immersive)
+                        SettingsManager.MusicLyricsUiStyle.ARC -> stringResource(R.string.pb_lyrics_cur_arc)
                     },
                     style = if (isClassic) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
                     color = Color.White.copy(alpha = 0.45f),
                 )
                 AppText(
                     text = when (style) {
-                        SettingsManager.MusicLyricsUiStyle.CLASSIC -> "当前句居中清晰高亮"
-                        SettingsManager.MusicLyricsUiStyle.IMMERSIVE -> "当前句大字逐词高亮上浮"
-                        SettingsManager.MusicLyricsUiStyle.ARC -> "3D 弧面纵深 · 逐词高亮"
+                        SettingsManager.MusicLyricsUiStyle.CLASSIC -> stringResource(R.string.pb_lyrics_cur_classic)
+                        SettingsManager.MusicLyricsUiStyle.IMMERSIVE -> stringResource(R.string.pb_lyrics_cur_immersive)
+                        SettingsManager.MusicLyricsUiStyle.ARC -> stringResource(R.string.pb_lyrics_cur_arc)
                     },
                     style = if (isClassic) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
                     color = Color.White,
@@ -4786,7 +4787,7 @@ private fun MusicLyricsStyleLivePreview(style: SettingsManager.MusicLyricsUiStyl
                 )
             }
             AppText(
-                text = "下一句歌词即将唱起",
+                text = stringResource(R.string.pb_lyrics_next),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.32f),
             )
@@ -4888,26 +4889,288 @@ private fun PortraitPlayerCollapseLivePreview(mode: com.android.purebilibili.cor
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             AppText(
-                text = "效果示意：${mode.label}",
+                text = stringResource(R.string.pb_collapse_preview_title, localizedCollapseLabel(mode)),
                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.primaryText(),
             )
             AppText(
                 text = when (mode) {
                     com.android.purebilibili.core.store.PortraitPlayerCollapseMode.OFF ->
-                        mode.description
+                        stringResource(R.string.pb_collapse_preview_off)
                     com.android.purebilibili.core.store.PortraitPlayerCollapseMode.INTRO_ONLY ->
-                        "看竖屏视频滑评论或简介时，上方画面自动缩小让出阅读空间"
+                        stringResource(R.string.pb_collapse_preview_intro)
                     com.android.purebilibili.core.store.PortraitPlayerCollapseMode.COMMENT_ONLY ->
-                        "看横屏视频滑评论区时，上方画面自动缩小，看评论更舒展"
+                        stringResource(R.string.pb_collapse_preview_comment)
                     com.android.purebilibili.core.store.PortraitPlayerCollapseMode.BOTH ->
-                        "横屏与竖屏视频在浏览下方内容时，均会自动缩小上方画面"
+                        stringResource(R.string.pb_collapse_preview_both)
                     com.android.purebilibili.core.store.PortraitPlayerCollapseMode.PAUSED_ONLY ->
-                        "播放中保持大屏不缩小；仅暂停后再上滑时自动收起画面"
+                        stringResource(R.string.pb_collapse_preview_paused)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
             )
         }
     }
+}
+
+
+@Composable
+private fun localizedMiniPlayerLabel(mode: SettingsManager.MiniPlayerMode): String = when (mode) {
+    SettingsManager.MiniPlayerMode.OFF -> stringResource(R.string.pb_enum_mini_off_label)
+    SettingsManager.MiniPlayerMode.IN_APP_ONLY -> stringResource(R.string.pb_enum_mini_in_app_label)
+    SettingsManager.MiniPlayerMode.SYSTEM_PIP -> stringResource(R.string.pb_enum_mini_pip_label)
+    SettingsManager.MiniPlayerMode.IN_APP_AND_SYSTEM_PIP -> stringResource(R.string.pb_enum_mini_both_label)
+}
+
+@Composable
+private fun localizedMiniPlayerDescription(mode: SettingsManager.MiniPlayerMode): String = when (mode) {
+    SettingsManager.MiniPlayerMode.OFF -> stringResource(R.string.pb_enum_mini_off_desc)
+    SettingsManager.MiniPlayerMode.IN_APP_ONLY -> stringResource(R.string.pb_enum_mini_in_app_desc)
+    SettingsManager.MiniPlayerMode.SYSTEM_PIP -> stringResource(R.string.pb_enum_mini_pip_desc)
+    SettingsManager.MiniPlayerMode.IN_APP_AND_SYSTEM_PIP -> stringResource(R.string.pb_enum_mini_both_desc)
+}
+
+@Composable
+private fun localizedMediaButtonBehaviorDescription(
+    behavior: com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior,
+): String = when (behavior) {
+    com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK ->
+        stringResource(R.string.pb_enum_media_btn_queue_desc)
+    com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.SMART_VIDEO_SEEK ->
+        stringResource(R.string.pb_enum_media_btn_smart_desc)
+    com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.SEEK_15S ->
+        stringResource(R.string.pb_enum_media_btn_seek_desc)
+}
+
+@Composable
+private fun localizedMusicThemeColorLabel(mode: com.android.purebilibili.core.store.MusicThemeColorMode): String =
+    when (mode) {
+        com.android.purebilibili.core.store.MusicThemeColorMode.FOLLOW_COVER -> stringResource(R.string.pb_enum_theme_cover)
+        com.android.purebilibili.core.store.MusicThemeColorMode.FOLLOW_APP_THEME -> stringResource(R.string.pb_enum_theme_app)
+        com.android.purebilibili.core.store.MusicThemeColorMode.MIDNIGHT_BLUE -> stringResource(R.string.pb_enum_theme_blue)
+        com.android.purebilibili.core.store.MusicThemeColorMode.SAKURA_ROSE -> stringResource(R.string.pb_enum_theme_sakura)
+        com.android.purebilibili.core.store.MusicThemeColorMode.EMERALD_MIST -> stringResource(R.string.pb_enum_theme_emerald)
+        com.android.purebilibili.core.store.MusicThemeColorMode.AMBER_GLOW -> stringResource(R.string.pb_enum_theme_amber)
+        com.android.purebilibili.core.store.MusicThemeColorMode.VIOLET_DUSK -> stringResource(R.string.pb_enum_theme_violet)
+        com.android.purebilibili.core.store.MusicThemeColorMode.OBSIDIAN_PURE -> stringResource(R.string.pb_enum_theme_obsidian)
+        com.android.purebilibili.core.store.MusicThemeColorMode.CUSTOM -> stringResource(R.string.pb_enum_theme_custom)
+    }
+
+@Composable
+private fun localizedArcTiltLabel(intensity: com.android.purebilibili.core.store.ArcLyricsTiltIntensity): String =
+    when (intensity) {
+        com.android.purebilibili.core.store.ArcLyricsTiltIntensity.SOFT -> stringResource(R.string.pb_enum_arc_tilt_soft)
+        com.android.purebilibili.core.store.ArcLyricsTiltIntensity.STANDARD -> stringResource(R.string.pb_enum_arc_tilt_standard)
+        com.android.purebilibili.core.store.ArcLyricsTiltIntensity.VIVID -> stringResource(R.string.pb_enum_arc_tilt_vivid)
+    }
+
+@Composable
+private fun localizedArcCurveLabel(direction: com.android.purebilibili.core.store.ArcLyricsCurveDirection): String =
+    when (direction) {
+        com.android.purebilibili.core.store.ArcLyricsCurveDirection.LEFT -> stringResource(R.string.pb_enum_arc_curve_left)
+        com.android.purebilibili.core.store.ArcLyricsCurveDirection.RIGHT -> stringResource(R.string.pb_enum_arc_curve_right)
+    }
+
+@Composable
+private fun localizedDataSaverDescription(mode: SettingsManager.DataSaverMode): String = when (mode) {
+    SettingsManager.DataSaverMode.OFF -> stringResource(R.string.pb_enum_data_saver_off_desc)
+    SettingsManager.DataSaverMode.MOBILE_ONLY -> stringResource(R.string.pb_enum_data_saver_mobile_desc)
+    SettingsManager.DataSaverMode.ALWAYS -> stringResource(R.string.pb_enum_data_saver_always_desc)
+}
+
+@Composable
+private fun localizeQualityOptions(options: List<AppSegmentOption<Int>>): List<AppSegmentOption<Int>> =
+    options.map { opt ->
+        when (opt.value) {
+            126 -> opt.copy(label = stringResource(R.string.pb_opt_quality_dolby_vision))
+            else -> opt
+        }
+    }
+
+@Composable
+private fun localizeAudioQualityOptions(options: List<AppSegmentOption<Int>>): List<AppSegmentOption<Int>> =
+    options.map { opt ->
+        when (opt.value) {
+            DEFAULT_AUDIO_QUALITY_FOLLOW_LAST -> opt.copy(label = stringResource(R.string.pb_opt_audio_follow_last))
+            30251 -> opt.copy(label = stringResource(R.string.pb_opt_audio_hires))
+            30250 -> opt.copy(label = stringResource(R.string.pb_opt_audio_dolby))
+            else -> opt
+        }
+    }
+
+@Composable
+private fun localizeVideoTagSizeOptions(
+    options: List<AppSegmentOption<AppTagChipSize>>,
+): List<AppSegmentOption<AppTagChipSize>> = options.map { opt ->
+    val label = when (opt.value) {
+        AppTagChipSize.STANDARD -> stringResource(R.string.pb_opt_tag_standard)
+        AppTagChipSize.COMPACT -> stringResource(R.string.pb_opt_tag_compact)
+        AppTagChipSize.SMALL -> stringResource(R.string.pb_opt_tag_small)
+    }
+    opt.copy(label = label)
+}
+
+@Composable
+private fun localizedCollapseLabel(mode: PortraitPlayerCollapseMode): String = when (mode) {
+    PortraitPlayerCollapseMode.OFF -> stringResource(R.string.pb_opt_collapse_off)
+    PortraitPlayerCollapseMode.INTRO_ONLY -> stringResource(R.string.pb_opt_collapse_portrait)
+    PortraitPlayerCollapseMode.COMMENT_ONLY -> stringResource(R.string.pb_opt_collapse_landscape)
+    PortraitPlayerCollapseMode.BOTH -> stringResource(R.string.pb_opt_collapse_both)
+    PortraitPlayerCollapseMode.PAUSED_ONLY -> stringResource(R.string.pb_opt_collapse_paused)
+}
+
+@Composable
+private fun localizedCollapseDescription(mode: PortraitPlayerCollapseMode): String = when (mode) {
+    PortraitPlayerCollapseMode.OFF -> stringResource(R.string.pb_enum_collapse_desc_off)
+    PortraitPlayerCollapseMode.INTRO_ONLY -> stringResource(R.string.pb_enum_collapse_desc_intro)
+    PortraitPlayerCollapseMode.COMMENT_ONLY -> stringResource(R.string.pb_enum_collapse_desc_comment)
+    PortraitPlayerCollapseMode.BOTH -> stringResource(R.string.pb_enum_collapse_desc_both)
+    PortraitPlayerCollapseMode.PAUSED_ONLY -> stringResource(R.string.pb_enum_collapse_desc_paused)
+}
+
+@Composable
+private fun localizeCollapseOptions(
+    options: List<AppSegmentOption<PortraitPlayerCollapseMode>>,
+): List<AppSegmentOption<PortraitPlayerCollapseMode>> = options.map { it.copy(label = localizedCollapseLabel(it.value)) }
+
+@Composable
+private fun localizeTabletPanelWidthOptions(
+    options: List<AppSegmentOption<com.android.purebilibili.core.store.TabletCommentPanelWidthPreset>>,
+): List<AppSegmentOption<com.android.purebilibili.core.store.TabletCommentPanelWidthPreset>> = options.map { opt ->
+    val label = when (opt.value) {
+        com.android.purebilibili.core.store.TabletCommentPanelWidthPreset.COMPACT -> stringResource(R.string.pb_opt_width_compact)
+        com.android.purebilibili.core.store.TabletCommentPanelWidthPreset.STANDARD -> stringResource(R.string.pb_opt_width_standard)
+        com.android.purebilibili.core.store.TabletCommentPanelWidthPreset.WIDE -> stringResource(R.string.pb_opt_width_wide)
+        com.android.purebilibili.core.store.TabletCommentPanelWidthPreset.ULTRA_WIDE -> stringResource(R.string.pb_opt_width_ultra_wide)
+    }
+    opt.copy(label = label)
+}
+
+@Composable
+private fun localizeTabletSecondaryTabOptions(
+    options: List<AppSegmentOption<com.android.purebilibili.core.store.TabletSecondaryDefaultTab>>,
+): List<AppSegmentOption<com.android.purebilibili.core.store.TabletSecondaryDefaultTab>> = options.map { opt ->
+    val label = when (opt.value) {
+        com.android.purebilibili.core.store.TabletSecondaryDefaultTab.RELATED -> stringResource(R.string.pb_opt_tab_related)
+        com.android.purebilibili.core.store.TabletSecondaryDefaultTab.COMMENTS -> stringResource(R.string.pb_opt_tab_comments)
+    }
+    opt.copy(label = label)
+}
+
+@Composable
+private fun localizedFullscreenModeDescription(mode: com.android.purebilibili.core.store.FullscreenMode): String =
+    when (mode) {
+        com.android.purebilibili.core.store.FullscreenMode.AUTO -> stringResource(R.string.pb_opt_fs_desc_auto)
+        com.android.purebilibili.core.store.FullscreenMode.NONE -> stringResource(R.string.pb_opt_fs_desc_none)
+        com.android.purebilibili.core.store.FullscreenMode.VERTICAL -> stringResource(R.string.pb_opt_fs_desc_vertical)
+        com.android.purebilibili.core.store.FullscreenMode.HORIZONTAL -> stringResource(R.string.pb_opt_fs_desc_horizontal)
+    }
+
+@Composable
+private fun localizeFullscreenModeOptions(
+    options: List<AppSegmentOption<com.android.purebilibili.core.store.FullscreenMode>>,
+): List<AppSegmentOption<com.android.purebilibili.core.store.FullscreenMode>> = options.map { opt ->
+    val label = when (opt.value) {
+        com.android.purebilibili.core.store.FullscreenMode.AUTO -> stringResource(R.string.pb_opt_fs_auto)
+        com.android.purebilibili.core.store.FullscreenMode.NONE -> stringResource(R.string.pb_opt_fs_none)
+        com.android.purebilibili.core.store.FullscreenMode.VERTICAL -> stringResource(R.string.pb_opt_fs_vertical)
+        com.android.purebilibili.core.store.FullscreenMode.HORIZONTAL -> stringResource(R.string.pb_opt_fs_horizontal)
+    }
+    opt.copy(label = label)
+}
+
+@Composable
+private fun localizedFullscreenAspectRatioDescription(ratio: FullscreenAspectRatio): String = when (ratio) {
+    FullscreenAspectRatio.FIT -> stringResource(R.string.pb_opt_ratio_desc_fit)
+    FullscreenAspectRatio.FILL -> stringResource(R.string.pb_opt_ratio_desc_fill)
+    FullscreenAspectRatio.RATIO_16_9 -> stringResource(R.string.pb_opt_ratio_desc_16_9)
+    FullscreenAspectRatio.RATIO_4_3 -> stringResource(R.string.pb_opt_ratio_desc_4_3)
+    FullscreenAspectRatio.STRETCH -> stringResource(R.string.pb_opt_ratio_desc_stretch)
+    else -> ratio.description
+}
+
+@Composable
+private fun localizeFullscreenAspectRatioOptions(
+    options: List<AppSegmentOption<FullscreenAspectRatio>>,
+): List<AppSegmentOption<FullscreenAspectRatio>> = options.map { opt ->
+    when (opt.value) {
+        FullscreenAspectRatio.FIT -> opt.copy(label = stringResource(R.string.pb_opt_ratio_fit))
+        FullscreenAspectRatio.FILL -> opt.copy(label = stringResource(R.string.pb_opt_ratio_fill))
+        FullscreenAspectRatio.STRETCH -> opt.copy(label = stringResource(R.string.pb_opt_ratio_stretch))
+        else -> opt
+    }
+}
+
+@Composable
+private fun localizedAutoExitLabel(mode: com.android.purebilibili.core.store.AutoExitFullscreenMode): String =
+    when (mode) {
+        com.android.purebilibili.core.store.AutoExitFullscreenMode.OFF -> stringResource(R.string.pb_enum_auto_exit_off_label)
+        com.android.purebilibili.core.store.AutoExitFullscreenMode.CURRENT_PART -> stringResource(R.string.pb_enum_auto_exit_cur_label)
+        com.android.purebilibili.core.store.AutoExitFullscreenMode.ALL_PARTS -> stringResource(R.string.pb_enum_auto_exit_all_label)
+    }
+
+@Composable
+private fun localizedAutoExitSubtitle(mode: com.android.purebilibili.core.store.AutoExitFullscreenMode): String =
+    when (mode) {
+        com.android.purebilibili.core.store.AutoExitFullscreenMode.OFF -> stringResource(R.string.pb_enum_auto_exit_off_sub)
+        com.android.purebilibili.core.store.AutoExitFullscreenMode.CURRENT_PART -> stringResource(R.string.pb_enum_auto_exit_cur_sub)
+        com.android.purebilibili.core.store.AutoExitFullscreenMode.ALL_PARTS -> stringResource(R.string.pb_enum_auto_exit_all_sub)
+    }
+
+@Composable
+private fun localizedScreenshotGestureDescription(mode: AppScreenshotGestureMode): String = when (mode) {
+    AppScreenshotGestureMode.TOP_RIGHT_TWO_FINGER_LONG_PRESS -> stringResource(R.string.pb_opt_shot_desc_top_right)
+    AppScreenshotGestureMode.THREE_FINGER_SWIPE_DOWN -> stringResource(R.string.pb_opt_shot_desc_three_finger)
+    AppScreenshotGestureMode.DISABLED -> stringResource(R.string.pb_opt_shot_desc_disabled)
+}
+
+@Composable
+private fun localizeScreenshotGestureOptions(
+    options: List<AppSegmentOption<AppScreenshotGestureMode>>,
+): List<AppSegmentOption<AppScreenshotGestureMode>> = options.map { opt ->
+    val label = when (opt.value) {
+        AppScreenshotGestureMode.TOP_RIGHT_TWO_FINGER_LONG_PRESS -> stringResource(R.string.pb_opt_shot_top_right)
+        AppScreenshotGestureMode.THREE_FINGER_SWIPE_DOWN -> stringResource(R.string.pb_opt_shot_three_finger)
+        AppScreenshotGestureMode.DISABLED -> stringResource(R.string.pb_opt_shot_disabled)
+    }
+    opt.copy(label = label)
+}
+
+@Composable
+private fun localizedScreenshotCaptureDescription(mode: AppScreenshotCaptureMode): String = when (mode) {
+    AppScreenshotCaptureMode.FULL_WINDOW -> stringResource(R.string.pb_opt_cap_desc_full)
+    AppScreenshotCaptureMode.SELECT_REGION -> stringResource(R.string.pb_opt_cap_desc_region)
+}
+
+@Composable
+private fun localizeScreenshotCaptureOptions(
+    options: List<AppSegmentOption<AppScreenshotCaptureMode>>,
+): List<AppSegmentOption<AppScreenshotCaptureMode>> = options.map { opt ->
+    val label = when (opt.value) {
+        AppScreenshotCaptureMode.FULL_WINDOW -> stringResource(R.string.pb_opt_cap_full)
+        AppScreenshotCaptureMode.SELECT_REGION -> stringResource(R.string.pb_opt_cap_region)
+    }
+    opt.copy(label = label)
+}
+
+@Composable
+private fun localizedChapterDisplayLabel(mode: ChapterDisplayMode): String = when (mode) {
+    ChapterDisplayMode.HIDDEN -> stringResource(R.string.pb_enum_chapter_hidden_label)
+    ChapterDisplayMode.WITH_CONTROLS -> stringResource(R.string.pb_enum_chapter_controls_label)
+    ChapterDisplayMode.PERSISTENT -> stringResource(R.string.pb_enum_chapter_persistent_label)
+}
+
+@Composable
+private fun localizedChapterDisplayDescription(mode: ChapterDisplayMode): String = when (mode) {
+    ChapterDisplayMode.HIDDEN -> stringResource(R.string.pb_enum_chapter_hidden_desc)
+    ChapterDisplayMode.WITH_CONTROLS -> stringResource(R.string.pb_enum_chapter_controls_desc)
+    ChapterDisplayMode.PERSISTENT -> stringResource(R.string.pb_enum_chapter_persistent_desc)
+}
+
+@Composable
+private fun localizedBottomProgressDescription(mode: BottomProgressBehavior): String = when (mode) {
+    BottomProgressBehavior.ALWAYS_SHOW -> stringResource(R.string.pb_enum_bottom_prog_show_desc)
+    BottomProgressBehavior.ALWAYS_HIDE -> stringResource(R.string.pb_enum_bottom_prog_hide_desc)
+    BottomProgressBehavior.ONLY_SHOW_FULLSCREEN -> stringResource(R.string.pb_enum_bottom_prog_fs_show_desc)
+    BottomProgressBehavior.ONLY_HIDE_FULLSCREEN -> stringResource(R.string.pb_enum_bottom_prog_fs_hide_desc)
 }

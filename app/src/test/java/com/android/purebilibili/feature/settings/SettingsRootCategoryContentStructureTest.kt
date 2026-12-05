@@ -402,11 +402,11 @@ class SettingsRootCategoryContentStructureTest {
         assertTrue(appearance.contains("R.string.appearance_section_interface_effects"))
         assertTrue(appearance.contains("R.string.appearance_section_text_size"))
         assertTrue(appearance.contains("R.string.appearance_section_splash_icon"))
-        assertTrue(playback.contains("AppPreferenceSectionTitle(\"小窗与后台\")"))
-        assertTrue(playback.contains("AppPreferenceSectionTitle(\"诊断\")"))
+        assertTrue(playback.contains("AppPreferenceSectionTitle(stringResource(R.string.pb_section_mini_bg))"))
+        assertTrue(playback.contains("AppPreferenceSectionTitle(stringResource(R.string.pb_section_diagnostics))"))
         assertTrue(
-            playback.indexOf("AppPreferenceSectionTitle(\"网络与画质\")") <
-                playback.indexOf("AppPreferenceSectionTitle(\"互动与评论\")")
+            playback.indexOf("AppPreferenceSectionTitle(stringResource(R.string.pb_section_network_quality))") <
+                playback.indexOf("AppPreferenceSectionTitle(stringResource(R.string.pb_section_interaction_comments))")
         )
         assertTrue(animation.contains("R.string.animation_glass_section_title"))
         assertTrue(animation.contains("R.string.animation_title_haptic"))
