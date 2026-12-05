@@ -32,6 +32,9 @@ import com.android.purebilibili.feature.settings.SettingsSharedContainerSources
 internal val LocalNavigationSharedContainerSources =
     staticCompositionLocalOf<SettingsSharedContainerSources?> { null }
 
+/** 当前目标页由安卓共享容器负责转场，包括来源卡片失效后的淡出。 */
+internal val LocalNavigationSharedContainerDestination = compositionLocalOf { false }
+
 /** 原生视频与弹幕表面留在页面层，共享轮廓运动时隐藏并由 Compose 封面承接。 */
 internal val LocalNavigationSharedSurfaceVisible = compositionLocalOf { true }
 
@@ -209,10 +212,7 @@ internal fun navigationSharedContainerSourceModifier(
             origin.available &&
             activeBounds.destinationPlaced &&
             origin.resolveSourceRectInHost?.invoke() != null &&
-            isDeterministicSharedSourceCardHidden(
-                bounds = activeBounds,
-                hasSourceOverlay = origin.capturedSourceLayer != null || origin.capturedSourceBitmap != null,
-            )
+            isDeterministicSharedSourceCardHidden(activeBounds)
         if (!hideForDeterministicFlight) {
             if (recordedLayer != null) {
                 drawLayer(recordedLayer)

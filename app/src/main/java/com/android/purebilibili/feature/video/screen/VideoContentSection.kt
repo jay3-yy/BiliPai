@@ -955,6 +955,7 @@ internal fun VideoContentSection(
         maxCollapsePx = commentHeaderHeightProvider,
         enabled = commentHeaderCollapseEnabled,
         pagerScrolling = { pagerState.isScrollInProgress },
+        collapseOnListScroll = liquidGlassEnabled,
     )
     val commentHeaderCollapseProgress = {
         val selectedTabIndex = pagerState.currentPage

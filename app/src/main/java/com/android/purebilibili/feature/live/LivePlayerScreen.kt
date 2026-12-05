@@ -1982,13 +1982,12 @@ private fun LiveRoomScreen(
     }
 
     if (showDanmakuSettingsDialog) {
-        val useNativeMiuix = settingsStyle == AppUiStyle.MIUIX &&
-            !com.android.purebilibili.core.ui.LocalAppThemeConfig.current.popupGlassEnabled
         LiveDanmakuSettingsDialog(
-            uiStyle = if (useNativeMiuix) settingsStyle else AppUiStyle.MATERIAL3,
-            iconStyle = if (useNativeMiuix) settingsIconStyle else AppIconStyle.MD3_STANDARD,
+            uiStyle = settingsStyle,
+            iconStyle = settingsIconStyle,
             isFullscreen = isFullscreen,
             source = liveDanmakuSettingsSource,
+            backdrop = livePlayerBackdrop.backdrop.takeIf { captureLivePlayerPage && livePlayerBackdrop.video.isReady },
             danmakuEnabled = successState?.isDanmakuEnabled ?: true,
             displayArea = liveDanmakuDisplayArea,
             normalFontScale = liveDanmakuStylePreview[LiveDanmakuStyleOption.NormalFontScale] ?: normalDanmakuSettings.fontScale,
@@ -2532,6 +2531,7 @@ private fun LiveDanmakuSettingsDialog(
     iconStyle: AppIconStyle,
     isFullscreen: Boolean,
     source: com.android.purebilibili.core.ui.components.AppGlassMenuSource?,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
     danmakuEnabled: Boolean,
     displayArea: Float,
     normalFontScale: Float,
@@ -2570,7 +2570,7 @@ private fun LiveDanmakuSettingsDialog(
     onToggleKeyboardControls: () -> Unit,
     onOpenBlock: () -> Unit,
     onDismiss: () -> Unit
-) = LiveRoomTheme(uiStyle = uiStyle, iconStyle = iconStyle) {
+) = LiveRoomTheme(uiStyle = uiStyle, iconStyle = iconStyle, popupBackdrop = backdrop) {
     var section by remember { mutableIntStateOf(0) }
     val configuration = LocalConfiguration.current
     val layoutPolicy = com.android.purebilibili.feature.video.ui.components.resolveDanmakuSettingsPanelLayoutPolicy(

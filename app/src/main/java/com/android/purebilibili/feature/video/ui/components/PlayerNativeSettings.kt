@@ -43,18 +43,24 @@ import com.android.purebilibili.core.ui.rememberAppSpeedIcon
 internal val LocalPlayerGlassSettingsSurface = compositionLocalOf { false }
 internal const val PLAYER_TOP_SHORTCUT_TITLE = "顶部快捷位"
 
-internal fun playerNativeMenuConfig(config: com.android.purebilibili.core.ui.AppThemeConfig) =
-    config.copy(nativeMiuixPopupsEnabled = false, liquidGlassEnabled = config.popupGlassEnabled)
+internal fun playerNativeMenuConfig(
+    config: com.android.purebilibili.core.ui.AppThemeConfig,
+    useNativeControls: Boolean = false,
+) = config.copy(
+    nativeMiuixPopupsEnabled = false,
+    liquidGlassEnabled = config.popupGlassEnabled && !useNativeControls,
+)
 /** 保留播放器自有弹窗宿主。设置面板可显式传入用户选择的组件风格。 */
 @Composable
 internal fun PlayerNativeMenuTheme(
     uiStyle: AppUiStyle = AppUiStyle.MATERIAL3,
+    useNativeControls: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val config = LocalAppThemeConfig.current
+    val config = playerNativeMenuConfig(LocalAppThemeConfig.current, useNativeControls)
     CompositionLocalProvider(
-        LocalAppThemeConfig provides playerNativeMenuConfig(config),
-        LocalAppUiStyle provides (if (config.popupGlassEnabled) AppUiStyle.MATERIAL3 else uiStyle),
+        LocalAppThemeConfig provides config,
+        LocalAppUiStyle provides (if (config.liquidGlassEnabled) AppUiStyle.MATERIAL3 else uiStyle),
         content = content,
     )
 }

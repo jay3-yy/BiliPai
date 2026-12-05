@@ -364,7 +364,6 @@ fun DanmakuSettingsPanel(
         isFullscreen = isFullscreen,
         layoutPolicy = layoutPolicy,
         onDismiss = onDismiss,
-        blurContainerOnly = isFullscreen && layoutPolicy.anchor == DanmakuSettingsPanelAnchor.End,
     ) { requestPanelDismiss ->
             DanmakuSettingsPanelFrame(
                 layoutPolicy = layoutPolicy,

@@ -11,7 +11,6 @@ class VideoDetailMotionSpecPolicyTest {
 
         assertEquals(120, spec.entryPhaseDurationMillis)
         assertEquals(180, spec.contentSwapFadeDurationMillis)
-        assertEquals(180, spec.contentRevealFadeDurationMillis)
     }
 
     @Test
@@ -20,6 +19,5 @@ class VideoDetailMotionSpecPolicyTest {
 
         assertEquals(320, spec.entryPhaseDurationMillis)
         assertEquals(320, spec.contentSwapFadeDurationMillis)
-        assertEquals(320, spec.contentRevealFadeDurationMillis)
     }
 }

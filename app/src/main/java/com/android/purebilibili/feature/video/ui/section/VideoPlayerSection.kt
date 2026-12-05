@@ -4444,13 +4444,21 @@ private fun VideoPlayerSectionContent(
         FormatUtils.fixImageUrl(rawCoverUrl)
     }
     val openingCoverPainter = rememberVideoDetailOpeningCoverImage(bvid)?.painter
+    val entryCover = com.android.purebilibili.feature.video.LocalVideoDetailEntryCover.current
+        ?.takeIf { it.bvid == bvid }
 
-    // 封面揭开状态机：仅在 forceCover / 手动起播垫底时回退；首帧抖动不得清掉揭开。
+    // 预缓冲可能先渲染片头，等播放结果确认起播位置后再提交封面揭开。
+    val canRevealFirstFrame = isPlayerSurfaceReady && shouldCommitSmoothCoverReveal(
+        isPlaybackConfirmed = uiState is VideoPlaybackUiState.Success,
+        isFirstFrameRendered = isFirstFrameRendered,
+        forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
+        shouldKeepCoverForManualStart = keepCoverForManualStart,
+    )
+    val latestCanRevealFirstFrame by rememberUpdatedState(canRevealFirstFrame)
     LaunchedEffect(
         currentPlaybackIdentity,
         playerState.player,
-        isPlayerSurfaceReady,
-        isFirstFrameRendered,
+        canRevealFirstFrame,
         forceCoverDuringReturnAnimation,
         keepCoverForManualStart,
     ) {
@@ -4463,22 +4471,11 @@ private fun VideoPlayerSectionContent(
             hasStartedSmoothReveal = false
             return@LaunchedEffect
         }
-        if (!isPlayerSurfaceReady) return@LaunchedEffect
-        if (!isFirstFrameRendered) {
-            // 等首帧；不要把 hasStartedSmoothReveal 清掉（避免与 bootstrap 竞态）
-            return@LaunchedEffect
-        }
-        if (hasStartedSmoothReveal) return@LaunchedEffect
+        if (!canRevealFirstFrame || hasStartedSmoothReveal) return@LaunchedEffect
         // Let the rendered first frame reach a draw boundary instead of adding an
         // arbitrary 96ms hold on top of the card's spatial motion.
         withFrameNanos { }
-        if (
-            shouldCommitSmoothCoverReveal(
-                isFirstFrameRendered = isFirstFrameRendered,
-                forceCoverDuringReturnAnimation = forceCoverDuringReturnAnimation,
-                shouldKeepCoverForManualStart = keepCoverForManualStart,
-            )
-        ) {
+        if (latestCanRevealFirstFrame && isFirstFrameRendered) {
             hasStartedSmoothReveal = true
             android.util.Log.d("VideoPlayerCover", "✨ Smooth cover reveal committed for bvid=$bvid")
         }
@@ -4615,6 +4612,7 @@ private fun VideoPlayerSectionContent(
     )
 
     val hasCoverContent = currentCoverUrl.isNotEmpty() || openingCoverPainter != null ||
+        entryCover?.painter != null ||
         entryPresentationSpec.showManualStartPlayButton
     val coverVisibility = remember(bvid, state.requestCid, playerState.player) {
         androidx.compose.animation.core.MutableTransitionState(showCover && hasCoverContent)
@@ -4694,20 +4692,11 @@ private fun VideoPlayerSectionContent(
                         playFromManualStartCover()
                     }
             ) {
-                // 封面异步就绪前只读取来源封面区域，不能将整行标题和统计放大进播放器。
-                // 窗口开合仍持有完整截图；此占位始终位于正常封面之下。
-                if (openingCoverPainter != null) {
-                    androidx.compose.foundation.Image(
-                        painter = openingCoverPainter,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.Center,
-                        modifier = Modifier.matchParentSize(),
-                    )
+                val coverContentScale = when (entryPresentationSpec.coverContentScaleMode) {
+                    VideoPlayerCoverContentScaleMode.Crop -> ContentScale.Crop
+                    VideoPlayerCoverContentScaleMode.Fit -> ContentScale.Fit
                 }
-                // 封面层存续期间始终复用当前封面，包括播放面就绪到首帧揭开的间隙及退场淡出。
-                // 竖屏、横屏与各材质共用此规则，避免已有图片被黑底替换。
-                if (currentCoverUrl.isNotEmpty()) {
+                val coverRequest = if (currentCoverUrl.isNotEmpty()) {
                     val sharedCoverCacheKey = if (useStationaryListCover) {
                         stationaryListKey
                     } else {
@@ -4716,7 +4705,7 @@ private fun VideoPlayerSectionContent(
                     val decodeW = stationaryListCoverDecodeWidthPx
                     val decodeH = stationaryListCoverDecodeHeightPx
                     val context = LocalContext.current
-                    val coverRequest = remember(context, currentCoverUrl, sharedCoverCacheKey, useStationaryListCover, decodeW, decodeH) {
+                    remember(context, currentCoverUrl, sharedCoverCacheKey, useStationaryListCover, decodeW, decodeH) {
                         coil3.request.ImageRequest.Builder(context)
                             .data(currentCoverUrl)
                             .apply {
@@ -4732,6 +4721,21 @@ private fun VideoPlayerSectionContent(
                             .crossfade(false)
                             .build()
                     }
+                } else null
+                var coverDecoded by remember(coverRequest) { mutableStateOf(false) }
+                // 播放器首次挂载时同一个稿件已显示的封面继续垫底，直到新请求真正解码。
+                val coverUnderlay = openingCoverPainter ?: entryCover?.painter?.takeUnless { coverDecoded }
+                if (coverUnderlay != null) {
+                    androidx.compose.foundation.Image(
+                        painter = coverUnderlay,
+                        contentDescription = null,
+                        contentScale = if (openingCoverPainter != null) ContentScale.Crop else coverContentScale,
+                        colorFilter = if (openingCoverPainter != null) null else rememberContentImageDimFilter(),
+                        alignment = Alignment.Center,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+                if (coverRequest != null) {
                     val blendOpeningCover = openingCoverPainter != null &&
                         videoSharedPlaybackIntent == VideoSharedTransitionPlaybackIntent.CoverFirst
                     var openingCoverTargetAlpha by remember(coverRequest, blendOpeningCover) {
@@ -4755,11 +4759,9 @@ private fun VideoPlayerSectionContent(
                         colorFilter = rememberContentImageDimFilter(),
                         model = coverRequest,
                         contentDescription = null,
-                        contentScale = when (entryPresentationSpec.coverContentScaleMode) {
-                            VideoPlayerCoverContentScaleMode.Crop -> ContentScale.Crop
-                            VideoPlayerCoverContentScaleMode.Fit -> ContentScale.Fit
-                        },
+                        contentScale = coverContentScale,
                         onSuccess = { success ->
+                            coverDecoded = true
                             if (blendOpeningCover) {
                                 openingCoverNeedsBlend = !useStationaryListCover ||
                                     success.result.dataSource != coil3.decode.DataSource.MEMORY_CACHE

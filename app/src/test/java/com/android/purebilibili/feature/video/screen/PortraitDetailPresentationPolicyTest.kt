@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import androidx.media3.common.Player
 import com.android.purebilibili.core.store.PortraitPlayerCollapseMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -259,14 +260,6 @@ class PortraitDetailPresentationPolicyTest {
             hidePausedPlayerForComments = true,
             retainPlayToolbar = true,
         ))
-        for (vertical in listOf(true, false)) {
-            assertTrue(shouldEnableInlinePortraitScrollTransform(
-                collapseMode = PortraitPlayerCollapseMode.OFF,
-                selectedTabIndex = 0,
-                isVerticalVideo = vertical,
-                isPlaybackPaused = true,
-            ))
-        }
         assertEquals(
             56f,
             resolveInlinePlayerCollapsedViewportHeightDp(
@@ -306,38 +299,33 @@ class PortraitDetailPresentationPolicyTest {
     }
 
     @Test
-    fun pausedComments_allowHideRegardlessOfPlayingCollapseModeOrVideoOrientation() {
-        PortraitPlayerCollapseMode.entries.forEach { mode ->
-            listOf(false, true).forEach { isVerticalVideo ->
-                assertTrue(
+    fun collapseOffKeepsPlayerExpandedWhenPausedOrAtEnd() {
+        val playbackStates = listOf(false to Player.STATE_READY, true to Player.STATE_ENDED)
+        for ((playWhenReady, playbackState) in playbackStates) {
+            val paused = resolveIsPlaybackPausedForCollapse(playWhenReady, playbackState)
+            assertTrue(paused)
+            for (tab in 0..1) {
+                assertFalse(
+                    shouldHidePausedInlinePlayerForComments(
+                        collapseMode = PortraitPlayerCollapseMode.OFF,
+                        selectedTabIndex = tab,
+                        isPlaybackPaused = paused,
+                    )
+                )
+                assertFalse(
                     shouldEnableInlinePortraitScrollTransform(
-                        collapseMode = mode,
-                        selectedTabIndex = 1,
-                        isVerticalVideo = isVerticalVideo,
-                        isPlaybackPaused = true,
+                        collapseMode = PortraitPlayerCollapseMode.OFF,
+                        selectedTabIndex = tab,
+                        isPlaybackPaused = paused,
                     )
                 )
             }
         }
-        assertFalse(
-            shouldEnableInlinePortraitScrollTransform(
-                collapseMode = PortraitPlayerCollapseMode.OFF,
-                selectedTabIndex = 1,
-                isPlaybackPaused = false,
-            )
-        )
-        assertTrue(
-            shouldEnableInlinePortraitScrollTransform(
-                collapseMode = PortraitPlayerCollapseMode.OFF,
-                selectedTabIndex = 0,
-                isPlaybackPaused = true,
-            )
-        )
     }
 
     @Test
-    fun pausedCommentThread_canHidePlayerFromIntroWithoutHidingIntroItself() {
-        assertTrue(
+    fun pausedCommentThreadRespectsTheCollapseSetting() {
+        assertFalse(
             shouldEnableInlinePortraitScrollTransform(
                 collapseMode = PortraitPlayerCollapseMode.OFF,
                 selectedTabIndex = 0,
@@ -345,10 +333,14 @@ class PortraitDetailPresentationPolicyTest {
                 isCommentThreadVisible = true,
             )
         )
-        assertTrue(shouldHidePausedInlinePlayerForComments(0, true))
-        assertFalse(shouldHidePausedInlinePlayerForComments(1, false))
-        assertTrue(shouldHidePausedInlinePlayerForComments(1, true))
-        assertTrue(shouldHidePausedInlinePlayerForComments(0, true, isCommentThreadVisible = true))
+        assertTrue(
+            shouldEnableInlinePortraitScrollTransform(
+                collapseMode = PortraitPlayerCollapseMode.PAUSED_ONLY,
+                selectedTabIndex = 0,
+                isPlaybackPaused = true,
+                isCommentThreadVisible = true,
+            )
+        )
     }
 
     @Test

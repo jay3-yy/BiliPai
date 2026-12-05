@@ -14,6 +14,8 @@ import com.android.purebilibili.core.ui.AppThemeConfig
 import com.android.purebilibili.core.ui.LocalAppIconStyle
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.ProvideAppContentColors
+import com.android.purebilibili.core.ui.components.LocalAppGlassMenuBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 直播间保留深色播放配色，菜单材质跟随用户液态玻璃开关。 */
@@ -30,6 +32,7 @@ internal fun liveRoomThemeConfig(appConfig: AppThemeConfig): AppThemeConfig = ap
 internal fun LiveRoomTheme(
     uiStyle: AppUiStyle = AppUiStyle.MATERIAL3,
     iconStyle: AppIconStyle = AppIconStyle.MD3_STANDARD,
+    popupBackdrop: Backdrop? = LocalAppGlassMenuBackdrop.current,
     content: @Composable () -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme
@@ -48,6 +51,7 @@ internal fun LiveRoomTheme(
         LocalAppThemeConfig provides sceneConfig,
         LocalAppUiStyle provides uiStyle,
         LocalAppIconStyle provides iconStyle,
+        LocalAppGlassMenuBackdrop provides popupBackdrop,
     ) {
         if (uiStyle == AppUiStyle.MIUIX) {
             val nativeColors = remember(roomColors) { resolveNativeMiuixColors(roomColors, darkTheme = true) }

@@ -1,5 +1,13 @@
 package com.android.purebilibili.feature.video.screen
 
+import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -7,21 +15,51 @@ import kotlin.test.assertTrue
 class VideoDetailTopOverscrollZoomTest {
 
     @Test
-    fun `top overscroll scale stays at 1 for non-positive or non-finite input`() {
-        assertEquals(1f, resolveVideoDetailTopOverscrollScale(0f, 660f))
-        assertEquals(1f, resolveVideoDetailTopOverscrollScale(-24f, 660f))
-        assertEquals(1f, resolveVideoDetailTopOverscrollScale(Float.NaN, 660f))
+    fun `top pull follows half the drag in viewport height and consumes the gesture`() = runTest {
+        val state = VideoDetailTopOverscrollZoomState(this, density = 1f, viewportHeightPx = { 200f })
+        assertEquals(0f, state.accumulateTopOverscroll(40f, NestedScrollSource.SideEffect))
+        assertEquals(1f, state.scale)
+        assertEquals(40f, state.accumulateTopOverscroll(40f, NestedScrollSource.UserInput))
+        assertEquals(1.10f, state.scale, 0.0001f)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a quick release carries the downward motion into the rebound without a jump`() = runTest {
+        val frameClock = object : MonotonicFrameClock {
+            override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R {
+                delay(16)
+                return onFrame(testScheduler.currentTime * 1_000_000)
+            }
+        }
+        val state = VideoDetailTopOverscrollZoomState(
+            CoroutineScope(coroutineContext + frameClock),
+            density = 1f,
+            viewportHeightPx = { 200f },
+        )
+        state.accumulateTopOverscroll(24f, NestedScrollSource.UserInput)
+        val heldScale = state.scale
+        state.releaseDragIfActive(velocityY = 200f)
+        assertEquals(heldScale, state.scale)
+
+        advanceTimeBy(40)
+        assertTrue(state.scale > heldScale)
+        assertTrue(state.scale <= 1.12f)
+
+        advanceUntilIdle()
+        assertEquals(1f, state.scale)
     }
 
     @Test
-    fun `top overscroll scale increases monotonically with diminishing returns below cap`() {
-        val small = resolveVideoDetailTopOverscrollScale(100f, 660f)
-        val medium = resolveVideoDetailTopOverscrollScale(400f, 660f)
-        val large = resolveVideoDetailTopOverscrollScale(4000f, 660f)
-        assertTrue(small > 1f)
-        assertTrue(medium > small)
-        assertTrue(large > medium)
-        assertTrue(large < 1f + VIDEO_DETAIL_TOP_OVERSCROLL_MAX_SCALE_DELTA)
+    fun `reversing at the pull cap immediately reduces zoom and hands unused drag back`() = runTest {
+        val state = VideoDetailTopOverscrollZoomState(this, density = 1f, viewportHeightPx = { 200f })
+        state.accumulateTopOverscroll(400f, NestedScrollSource.UserInput)
+        assertEquals(1.12f, state.scale, 0.0001f)
+
+        assertEquals(-16f, state.consumeReverseDrag(-16f, NestedScrollSource.UserInput), 0.0001f)
+        assertEquals(1.08f, state.scale, 0.0001f)
+        assertEquals(-32f, state.consumeReverseDrag(-120f, NestedScrollSource.UserInput), 0.0001f)
+        assertEquals(1f, state.scale)
     }
 
     @Test

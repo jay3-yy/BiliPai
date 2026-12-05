@@ -1286,11 +1286,12 @@ internal fun BiliPaiNavDisplayHost(
                     ) {
                         ProvideNavViewModelApplicationExtras(application) {
                             val settingsTransition = LocalNavEntryTransition.current as? SettingsSharedContainerTransition
-                            // 只在共享匹配真正可用时接管内容交接；来源失效的降级淡入
-                            // 仍保留内容入场节奏，避免页面既无容器也无入场动画。
                             val sharedContainerEnabled = if (settingsTransition?.navigationControlFallback == true) {
                                 navigationSharedEnabled
                             } else settingsContainerEnabled
+                            // 安卓共享容器也负责来源失效时的淡入，详情的入场归属随路由保持稳定。
+                            val navigationOwnsSharedContainer =
+                                sharedContainerEnabled && settingsTransition?.navigationControlFallback == true
                             val useSettingsContainer = settingsTransition != null && sharedContainerEnabled &&
                                 settingsTransition.origin.available
                             val navScope = LocalNavTransitionScope.current
@@ -1366,7 +1367,9 @@ internal fun BiliPaiNavDisplayHost(
                                 // 窗口首屏及共享容器的内容随各自的转场入场。
                                 CompositionLocalProvider(
                                     com.android.purebilibili.core.ui.animation.LocalNavigationOwnsContentEntrance
-                                        provides (useSettingsContainer || key == systemWindowEntry),
+                                        provides (navigationOwnsSharedContainer || useSettingsContainer ||
+                                            key == systemWindowEntry),
+                                    LocalNavigationSharedContainerDestination provides navigationOwnsSharedContainer,
                                     LocalNavigationSharedSurfaceVisible provides !sharedSurfaceBlocked,
                                     LocalNavigationSharedTextureSurfaceVisible provides sharedTextureSurfaceVisible,
                                 ) {

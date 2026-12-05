@@ -4830,7 +4830,7 @@ private fun PortraitPlayerCollapseLivePreview(mode: com.android.purebilibili.cor
             AppText(
                 text = when (mode) {
                     com.android.purebilibili.core.store.PortraitPlayerCollapseMode.OFF ->
-                        "播放时视频区保持完整大小，不随评论滚动缩小"
+                        mode.description
                     com.android.purebilibili.core.store.PortraitPlayerCollapseMode.INTRO_ONLY ->
                         "看竖屏视频滑评论或简介时，上方画面自动缩小让出阅读空间"
                     com.android.purebilibili.core.store.PortraitPlayerCollapseMode.COMMENT_ONLY ->

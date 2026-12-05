@@ -122,6 +122,7 @@ class VideoPlayerCoverPolicyTest {
         assertFalse(reused.hasStartedSmoothReveal)
         assertTrue(
             shouldCommitSmoothCoverReveal(
+                isPlaybackConfirmed = true,
                 isFirstFrameRendered = reused.isFirstFrameRendered,
                 forceCoverDuringReturnAnimation = false,
                 shouldKeepCoverForManualStart = false,
@@ -151,6 +152,21 @@ class VideoPlayerCoverPolicyTest {
         )
         assertFalse(fresh.isFirstFrameRendered)
         assertFalse(fresh.hasStartedSmoothReveal)
+    }
+
+    @Test
+    fun startupPrebufferKeepsCoverUntilPlaybackAndItsFrameAreConfirmed() {
+        fun canReveal(confirmed: Boolean, rendered: Boolean) = shouldCommitSmoothCoverReveal(
+            isPlaybackConfirmed = confirmed,
+            isFirstFrameRendered = rendered,
+            forceCoverDuringReturnAnimation = false,
+            shouldKeepCoverForManualStart = false,
+        )
+
+        assertFalse(canReveal(confirmed = false, rendered = true))
+        // 确认续播位置后，seek 已清掉早先的预缓冲首帧。
+        assertFalse(canReveal(confirmed = true, rendered = false))
+        assertTrue(canReveal(confirmed = true, rendered = true))
     }
 
     @Test

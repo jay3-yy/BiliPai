@@ -296,6 +296,7 @@ private data class PortraitPlaybackFailure(
     val generation: Int,
     val snapshot: PortraitPlaybackRecoverySnapshot,
     val message: String,
+    val isPlayerError: Boolean = false,
 )
 
 /**
@@ -1179,11 +1180,29 @@ fun PortraitVideoPager(
                 playbackFailure = PortraitPlaybackFailure(
                     listenerGeneration,
                     PortraitPlaybackRecoverySnapshot(bvid, currentPlayingCid, exoPlayer.currentPosition.coerceAtLeast(0L), intent),
-                    "视频播放失败，请重试"
+                    "视频播放失败，请重试",
+                    isPlayerError = true,
                 )
                 pendingAutoPlayGeneration = -1
                 isLoading = false
             }
+
+            override fun onEvents(player: Player, events: Player.Events) {
+                val failure = playbackFailure ?: return
+                if (!failure.isPlayerError ||
+                    failure.generation != listenerGeneration || listenerGeneration != activeLoadGeneration ||
+                    player.playbackState != Player.STATE_READY || player.playerError != null
+                ) return
+
+                val (bvid, cid) = failure.snapshot
+                if (bvid != currentPlayingBvid || cid != currentPlayingCid) return
+                val mediaId = player.currentMediaItem?.mediaId
+                if (mediaId != resolvePortraitMediaId(bvid, cid) && !(useSharedPlayer && mediaId == bvid)) return
+
+                // 同一媒体恢复时可能沿用原视频输出，失败提示随播放器恢复状态清除。
+                playbackFailure = null
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     val bvid = latestCurrentPlayingBvid
@@ -1221,7 +1240,6 @@ fun PortraitVideoPager(
                     (useSharedPlayer && listenerGeneration == 0 && mediaId == bvid)
                 if (!matchingMedia) return
                 renderedFirstFrameGeneration = listenerGeneration
-                playbackFailure = null
                 isLoading = false
             }
         }

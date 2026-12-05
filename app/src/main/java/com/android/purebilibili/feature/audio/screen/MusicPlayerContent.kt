@@ -2052,7 +2052,7 @@ internal fun MusicPlayerContent(
                                 add(MusicMoreMenuEntry.SUBTITLE_SETTINGS, currentValue = subtitleValue) { showLyricsOffsetSettings = true }
                             }
                         }
-                        if (showMoreMenuEditor && menuConfiguration != null) {
+                        if (showMoreMenuEditor && customizeMoreMenu) {
                             val popupConfig = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
                             CompositionLocalProvider(
                                 com.android.purebilibili.core.ui.LocalAppThemeConfig provides
@@ -2073,7 +2073,12 @@ internal fun MusicPlayerContent(
                         } else if (showActions) {
                             // 菜单使用主题文字色，与动态封面背景解耦。
                             val sheetContentColor = AppContentColors.primaryText()
-                            val entries = menuConfiguration.visibleEntries(MusicMoreMenuEntry.entries, actionsByEntry.keys)
+                            val entries = if (menuConfiguration != null) {
+                                menuConfiguration.visibleEntries(MusicMoreMenuEntry.entries, actionsByEntry.keys)
+                            } else {
+                                // 未开启菜单自定义的入口继续展示全部可用操作。
+                                MusicMoreMenuEntry.entries.filter { it in actionsByEntry.keys }
+                            }
                             val actionsContent: @Composable () -> Unit = {
                                 AppText(
                                     text = "播放器操作",
@@ -2086,7 +2091,6 @@ internal fun MusicPlayerContent(
                                     MusicActionSheetItem(
                                         PLAYER_MENU_EDITOR_TITLE,
                                         contentColor = sheetContentColor,
-                                        enabled = menuConfiguration != null,
                                     ) {
                                         showActions = false
                                         showMoreMenuEditor = true

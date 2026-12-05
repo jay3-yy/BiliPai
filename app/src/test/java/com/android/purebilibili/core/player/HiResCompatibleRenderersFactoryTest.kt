@@ -9,7 +9,7 @@ class HiResCompatibleRenderersFactoryTest {
     @Test
     fun `FLAC codec input buffer is raised above undersized platform default`() {
         assertEquals(
-            HI_RES_FLAC_MIN_CODEC_INPUT_SIZE_BYTES,
+            1024 * 1024,
             resolveHiResCodecMaxInputSize(
                 defaultMaxInputSize = 32 * 1024,
                 sampleMimeTypes = listOf(MimeTypes.AUDIO_FLAC)
@@ -19,7 +19,7 @@ class HiResCompatibleRenderersFactoryTest {
 
     @Test
     fun `larger FLAC codec input buffer is preserved`() {
-        val existingSize = HI_RES_FLAC_MIN_CODEC_INPUT_SIZE_BYTES * 2
+        val existingSize = 2 * 1024 * 1024
 
         assertEquals(
             existingSize,

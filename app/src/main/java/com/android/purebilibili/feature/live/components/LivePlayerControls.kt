@@ -860,7 +860,7 @@ private fun LivePlayerDanmakuControls(
             LivePlayerGlassDock(
                 enabled = glass,
                 shape = CircleShape,
-                modifier = if (glass && source != null) Modifier.appGlassMenuSource(source, onOpenSettings) else Modifier,
+                modifier = source?.let { Modifier.appGlassMenuSource(it, onOpenSettings) } ?: Modifier,
             ) {
                 AppIconButton(onClick = onOpenSettings, modifier = buttonModifier) {
                     PiliPlusDanmakuSettingsIcon(tint = Color.White.copy(alpha = 0.9f), size = 22.dp)

@@ -654,37 +654,28 @@ class VideoDetailReturnCoverPolicyTest {
     }
 
     @Test
-    fun coveredParentAtZeroDepthIsNotTreatedAsSharedContainerReturning() {
+    fun androidSharedContainerKeepsViewportCollapsedThroughGestureAndCancellation() {
         assertFalse(
-            shouldTreatSharedContainerNavigationAsReturning(
-                sharedSurfaceVisible = false,
-                isRemoving = false,
-                isRunning = true,
-                relativeDepth = 0f,
+            shouldExpandPlayerViewportForSharedReturn(
+                isExitTransitionInProgress = true,
+                isReturnGestureInProgress = true,
+                navigationOwnsSharedContainer = true,
             )
         )
         assertFalse(
-            shouldTreatSharedContainerNavigationAsReturning(
-                sharedSurfaceVisible = true,
-                isRemoving = true,
-                isRunning = true,
-                relativeDepth = -0.3f,
+            shouldExpandPlayerViewportForSharedReturn(
+                isExitTransitionInProgress = false,
+                isReturnGestureInProgress = false,
+                isGestureRestoreInProgress = true,
+                navigationOwnsSharedContainer = true,
             )
         )
-        assertTrue(
-            shouldTreatSharedContainerNavigationAsReturning(
-                sharedSurfaceVisible = false,
-                isRemoving = true,
-                isRunning = true,
-                relativeDepth = 0f,
-            )
-        )
-        assertTrue(
-            shouldTreatSharedContainerNavigationAsReturning(
-                sharedSurfaceVisible = false,
-                isRemoving = false,
-                isRunning = true,
-                relativeDepth = -0.15f,
+        assertFalse(
+            shouldExpandPlayerViewportForSharedReturn(
+                isExitTransitionInProgress = true,
+                isReturnGestureInProgress = false,
+                isCommittedCardReturn = true,
+                navigationOwnsSharedContainer = true,
             )
         )
     }

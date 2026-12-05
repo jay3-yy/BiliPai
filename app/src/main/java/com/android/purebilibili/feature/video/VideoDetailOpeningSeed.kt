@@ -1,8 +1,13 @@
 package com.android.purebilibili.feature.video
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.IntRect
 import com.android.purebilibili.core.ui.transition.VideoCardSourceLayout
 import com.android.purebilibili.navigation3.VideoCardTransitionSession
@@ -16,6 +21,14 @@ internal data class VideoDetailOpeningSeed(
 )
 
 internal val LocalVideoDetailOpeningSeed = staticCompositionLocalOf<VideoDetailOpeningSeed?> { null }
+
+/** 入场预览、常驻封面与播放器交接时复用当前稿件可绘制的封面像素。 */
+@Stable
+internal class VideoDetailEntryCover(val bvid: String) {
+    var painter by mutableStateOf<Painter?>(null)
+}
+
+internal val LocalVideoDetailEntryCover = staticCompositionLocalOf<VideoDetailEntryCover?> { null }
 
 internal fun videoDetailOpeningSeed(
     bitmap: Bitmap,

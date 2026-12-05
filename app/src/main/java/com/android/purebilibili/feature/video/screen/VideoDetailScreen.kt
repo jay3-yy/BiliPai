@@ -10,6 +10,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.android.purebilibili.core.lifecycle.PendingResource
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
 import com.android.purebilibili.data.model.response.BgmInfo
+import com.android.purebilibili.feature.video.LocalVideoDetailEntryCover
+import com.android.purebilibili.feature.video.VideoDetailEntryCover
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.state.shouldReuseMiniPlayerAtEntry
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackViewModel
@@ -88,9 +90,10 @@ internal fun VideoDetailScreen(
         canPrepare = isVisible || isPlaybackSessionActive,
     )
     val horizontalAdaptationEnabled = rememberVideoDetailHorizontalAdaptation(context)
+    val entryCover = remember(bvid) { VideoDetailEntryCover(bvid) }
     if (!reuseAtEntry && pending == null) {
         VideoDetailOpeningPreview(
-            bvid = bvid,
+            entryCover = entryCover,
             coverUrl = coverUrl,
             isVertical = initialVerticalFromRoute,
             fullscreen = startInFullscreen || isInPipMode || (
@@ -110,6 +113,7 @@ internal fun VideoDetailScreen(
     val takePreparedPlayer = remember(pending) { pending?.let { it::take } }
     val visualWorkAllowed = LocalVisualWorkAllowed.current && isVisible && !keepLoadedContentForBackPreview
     CompositionLocalProvider(
+        LocalVideoDetailEntryCover provides entryCover,
         LocalVisualWorkAllowed provides visualWorkAllowed,
     ) {
         ProvideVideoUiWork(viewModel) {

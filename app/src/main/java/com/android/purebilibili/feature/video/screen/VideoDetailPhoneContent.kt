@@ -14,7 +14,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -90,7 +89,6 @@ internal fun VideoDetailPhoneSuccessContentLayer(
     context: Context,
     sortPreferenceScope: CoroutineScope,
     playerState: VideoPlayerState,
-    motionSpec: VideoDetailMotionSpec,
     hazeState: HazeState,
     detailContentVisible: Boolean,
     relatedContentReady: Boolean = true,
@@ -156,11 +154,6 @@ internal fun VideoDetailPhoneSuccessContentLayer(
             Box(
                 modifier = Modifier.fillMaxSize()
             ) {
-                val detailContentRevealEnter = fadeIn(
-                    com.android.purebilibili.core.ui.motion.continuityTween(
-                        motionSpec.contentRevealFadeDurationMillis
-                    )
-                )
                 val detailContentExitFade = fadeOut(
                     tween(
                         durationMillis = 180,
@@ -171,12 +164,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                 AnimatedVisibility(
                     modifier = Modifier.graphicsLayer { alpha = contentReveal.value },
                     visible = detailContentVisible,
-                    // 普通导航已负责整页入场，正文只保留一次骨架交接淡入。
-                    enter = if (navigationOwnsContentVisibility) {
-                        EnterTransition.None
-                    } else {
-                        detailContentRevealEnter
-                    },
+                    enter = EnterTransition.None,
                     exit = if (navigationOwnsContentVisibility) {
                         ExitTransition.None
                     } else {

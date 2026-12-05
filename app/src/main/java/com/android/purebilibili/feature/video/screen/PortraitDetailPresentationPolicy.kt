@@ -67,10 +67,12 @@ internal fun resolveStandalonePortraitPagerMotionSpec(): StandalonePortraitPager
 }
 
 internal fun shouldHidePausedInlinePlayerForComments(
+    collapseMode: PortraitPlayerCollapseMode,
     selectedTabIndex: Int,
     isPlaybackPaused: Boolean,
     isCommentThreadVisible: Boolean = false,
-): Boolean = isPlaybackPaused && (selectedTabIndex in 0..1 || isCommentThreadVisible)
+): Boolean = collapseMode != PortraitPlayerCollapseMode.OFF &&
+    isPlaybackPaused && (selectedTabIndex in 0..1 || isCommentThreadVisible)
 
 /** Restore the whole player before giving a downward comment drag to refresh. */
 internal fun shouldEnableCommentPullToRefresh(playerCollapseProgress: Float): Boolean =
@@ -96,7 +98,7 @@ internal fun shouldEnableInlinePortraitScrollTransform(
     isPlaybackPaused: Boolean = false,
     isCommentThreadVisible: Boolean = false,
 ): Boolean {
-    if (shouldHidePausedInlinePlayerForComments(selectedTabIndex, isPlaybackPaused, isCommentThreadVisible)) {
+    if (shouldHidePausedInlinePlayerForComments(collapseMode, selectedTabIndex, isPlaybackPaused, isCommentThreadVisible)) {
         return true
     }
     if (!collapseMode.enablesVideoOrientation(isVerticalVideo)) return false

@@ -21,6 +21,7 @@ internal fun rememberVideoCommentHeaderScrollConnection(
     maxCollapsePx: () -> Float,
     enabled: Boolean,
     pagerScrolling: () -> Boolean = { false },
+    collapseOnListScroll: Boolean = false,
 ): NestedScrollConnection {
     val listAtTop by remember(listState) {
         derivedStateOf {
@@ -40,9 +41,12 @@ internal fun rememberVideoCommentHeaderScrollConnection(
         )
         wasAtTop = listAtTop
     }
-    return remember(listState, collapsePx, enabled, listAtTop) {
+    return remember(listState, collapsePx, enabled, listAtTop, collapseOnListScroll) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (enabled && collapseOnListScroll && available.y < 0f && listState.canScrollForward) {
+                    return Offset.Zero
+                }
                 val update = reduceVideoContentTabBarCollapseOnPreScroll(
                     collapsePx.floatValue, latestMax(), available.y, listAtTop,
                     enabled && !latestPagerScrolling(),

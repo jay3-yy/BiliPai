@@ -31,13 +31,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.android.purebilibili.core.lifecycle.PendingResource
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TabletCommentPanelWidthPreset
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.components.suppressGlobalImagePlaceholder
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import com.android.purebilibili.core.util.LocalWindowSizeClass
+import com.android.purebilibili.feature.video.VideoDetailEntryCover
 import com.android.purebilibili.feature.video.state.prepareVideoDetailPlayer
 import com.android.purebilibili.feature.video.ui.overlay.rememberVideoDetailOpeningCoverImage
 import kotlinx.coroutines.awaitCancellation
@@ -93,13 +97,13 @@ internal fun rememberTabletCommentPanelWidthPreset(context: Context): State<Tabl
 /** 播放器准备期间只绘制来源封面，玻璃与原生详情共用入场占位。 */
 @Composable
 internal fun VideoDetailOpeningPreview(
-    bvid: String,
+    entryCover: VideoDetailEntryCover,
     coverUrl: String,
     isVertical: Boolean,
     fullscreen: Boolean,
     horizontalAdaptationEnabled: Boolean,
 ) {
-    val openingCover = rememberVideoDetailOpeningCoverImage(bvid)
+    val openingCover = rememberVideoDetailOpeningCoverImage(entryCover.bvid)
     val display = LocalAppWindowAdaptiveInfo.current.displayContext
     BoxWithConstraints(Modifier.fillMaxSize().background(AppSurfaceTokens.background())) {
         val width = maxWidth
@@ -146,12 +150,21 @@ internal fun VideoDetailOpeningPreview(
             if (openingCover != null) {
                 Image(openingCover.painter, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else if (coverUrl.isNotBlank()) {
+                val context = LocalContext.current
+                val request = remember(context, coverUrl) {
+                    ImageRequest.Builder(context)
+                        .data(FormatUtils.fixImageUrl(coverUrl))
+                        .suppressGlobalImagePlaceholder()
+                        .crossfade(false)
+                        .build()
+                }
                 AsyncImage(
                     colorFilter = rememberContentImageDimFilter(),
-                    model = FormatUtils.fixImageUrl(coverUrl),
+                    model = request,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
+                    onSuccess = { entryCover.painter = it.painter },
                 )
             }
         }

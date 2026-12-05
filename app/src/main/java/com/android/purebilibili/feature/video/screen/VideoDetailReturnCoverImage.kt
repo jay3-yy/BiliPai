@@ -3,6 +3,7 @@ package com.android.purebilibili.feature.video.screen
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -32,10 +34,12 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.BitmapImage
+import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.compose.rememberConstraintsSizeResolver
 import coil3.request.ImageRequest
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
+import com.android.purebilibili.feature.video.LocalVideoDetailEntryCover
 import kotlin.math.roundToInt
 
 internal data class VideoDetailCoverDrawGeometry(val size: Size, val offset: Offset)
@@ -85,6 +89,7 @@ internal fun VideoDetailReturnCoverImage(
     onDecoded: () -> Unit = {},
     onCoverImageDecoded: ((ImageBitmap) -> Unit)? = null,
 ) {
+    val entryCover = LocalVideoDetailEntryCover.current
     val sizeResolver = rememberConstraintsSizeResolver()
     val resolvedRequest = remember(request, sizeResolver) {
         // Keep explicit source decode dimensions/cache identity. Otherwise resolve from
@@ -94,7 +99,17 @@ internal fun VideoDetailReturnCoverImage(
     val painter = rememberAsyncImagePainter(
         model = resolvedRequest,
         contentScale = contentScale,
+        onLoading = { loading ->
+            val cachedCover = loading.painter as? BitmapPainter
+            // 手动候播可能在正式请求完成前交给播放器；已显示的缓存位图也参与封面接力。
+            if (resolvedRequest.placeholderMemoryCacheKey != null && cachedCover != null &&
+                entryCover != null && entryCover.painter == null
+            ) {
+                entryCover.painter = cachedCover
+            }
+        },
         onSuccess = { success ->
+            entryCover?.painter = success.painter
             onDecoded()
             if (onCoverImageDecoded != null) {
                 val bitmap = (success.result.image as? BitmapImage)?.bitmap
@@ -102,6 +117,7 @@ internal fun VideoDetailReturnCoverImage(
             }
         },
     )
+    val painterState = if (entryCover != null) painter.state.collectAsState() else null
     val path = remember { Path() }
     val groupPaint = remember { Paint() }
     val colorFilter = rememberContentImageDimFilter()
@@ -130,8 +146,13 @@ internal fun VideoDetailReturnCoverImage(
             } else 0f
             path.reset()
             path.addRoundRect(RoundRect(bounds, CornerRadius(radius, radius)))
+            val cover = if (painterState?.value is AsyncImagePainter.State.Success) {
+                painter
+            } else {
+                entryCover?.painter ?: painter
+            }
             val geometry = resolveVideoDetailCoverDrawGeometry(
-                painter.intrinsicSize, bounds.size, contentScale, layoutDirection,
+                cover.intrinsicSize, bounds.size, contentScale, layoutDirection,
             )
             // Black loading backing and image must fade as a group. Bound that temporary
             // surface to the media rect, and avoid it entirely at the opaque endpoint.
@@ -148,7 +169,7 @@ internal fun VideoDetailReturnCoverImage(
                             drawRect(backingColor, topLeft = bounds.topLeft, size = bounds.size)
                         }
                         translate(bounds.left + geometry.offset.x, bounds.top + geometry.offset.y) {
-                            with(painter) {
+                            with(cover) {
                                 draw(geometry.size, alpha = if (hasBacking) 1f else alpha, colorFilter = colorFilter)
                             }
                         }

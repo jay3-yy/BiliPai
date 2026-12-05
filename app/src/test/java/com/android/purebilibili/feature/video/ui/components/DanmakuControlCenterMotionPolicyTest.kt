@@ -49,4 +49,15 @@ class DanmakuControlCenterMotionPolicyTest {
         assertTrue(playerOnly.playerGlassEnabled)
     }
 
+    @Test
+    fun nativePanelControlsCanUseAnAnchoredGlassShell() {
+        val menu = playerNativeMenuConfig(
+            AppThemeConfig(liquidGlassEnabled = true, popupGlassEnabled = true),
+            useNativeControls = true,
+        )
+
+        assertTrue(menu.popupGlassEnabled)
+        assertFalse(menu.liquidGlassEnabled)
+        assertFalse(menu.nativeMiuixPopupsEnabled)
+    }
 }

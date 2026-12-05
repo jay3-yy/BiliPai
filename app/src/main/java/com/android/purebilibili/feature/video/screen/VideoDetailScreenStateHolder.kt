@@ -142,6 +142,8 @@ import com.android.purebilibili.core.ui.rememberAppPlayerChromeProfile
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppWindowSystemUiController
+import com.android.purebilibili.core.ui.PresetPrimitiveRenderer
+import com.android.purebilibili.core.ui.rememberPresetPrimitiveRenderer
 import com.android.purebilibili.core.ui.setWindowNavigationBarColor
 import com.android.purebilibili.core.ui.setWindowStatusBarColor
 //  已改用 AppContentColors.accent()
@@ -4382,10 +4384,17 @@ internal fun VideoDetailScreenStateHolder(
                         )
                         val hidePausedPlayerForComments = !isPortraitFullscreen &&
                             shouldHidePausedInlinePlayerForComments(
+                                collapseMode = portraitPlayerCollapseMode,
                                 selectedTabIndex = selectedVideoContentTabIndex,
                                 isPlaybackPaused = isPlaybackPausedForInlineLayout,
                                 isCommentThreadVisible = subReplyVisible,
                             )
+                        val sharePausedPlayerCommentDrag = liquidGlassTabMotion &&
+                            hidePausedPlayerForComments &&
+                            selectedVideoContentTabIndex == 1 &&
+                            !subReplyVisible
+                        val keepCommentRefreshHostDuringScroll = sharePausedPlayerCommentDrag &&
+                            rememberPresetPrimitiveRenderer() == PresetPrimitiveRenderer.MIUIX_BRIDGED
                         val inlinePortraitScrollEnabled = shouldEnableInlinePortraitScrollTransform(
                             collapseMode = portraitPlayerCollapseMode,
                             selectedTabIndex = selectedVideoContentTabIndex,
@@ -4443,8 +4452,7 @@ internal fun VideoDetailScreenStateHolder(
                         val standardCollapsedViewportHeight = when {
                             hidePausedPlayerForComments -> 56.dp
                             useOfficialInlinePortraitDetailExperience -> collapsedPortraitInlineSpec.heightDp.dp
-                            portraitPlayerCollapseMode != PortraitPlayerCollapseMode.OFF ||
-                                (hidePausedPlayerForComments && !isVerticalVideo) -> 56.dp
+                            portraitPlayerCollapseMode != PortraitPlayerCollapseMode.OFF -> 56.dp
                             else -> 0.dp
                         }
                         val collapsedViewportHeight = resolveInlinePlayerCollapsedViewportHeightDp(
@@ -4585,7 +4593,9 @@ internal fun VideoDetailScreenStateHolder(
                             }
                         }
                         val topOverscrollZoomAllowed =
-                            !isFullscreenMode &&
+                            selectedVideoContentTabIndex == 0 &&
+                                !subReplyVisible &&
+                                !isFullscreenMode &&
                                 !isPortraitFullscreen &&
                                 !isPipMode &&
                                 !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current &&
@@ -4593,22 +4603,46 @@ internal fun VideoDetailScreenStateHolder(
                         val topOverscrollZoomState = rememberVideoDetailTopOverscrollZoomState(
                             enabled = topOverscrollZoomAllowed,
                             density = videoCardTransitionDensity.density,
+                            viewportSize = returnMediaGeometry.viewportSize,
                         )
                         val nestedScrollConnection = remember(
                             inlinePortraitScrollEnabled,
                             isPortraitFullscreen,
                             inlinePlayerCollapseState,
                             skipGesturePlayerCollapse,
+                            sharePausedPlayerCommentDrag,
+                            keepCommentRefreshHostDuringScroll,
+                            commentListState,
                             collapseRangePx,
                             topOverscrollZoomAllowed,
                             topOverscrollZoomState,
                         ) {
                             object : NestedScrollConnection {
+                                private fun expandPlayer(deltaY: Float): Float {
+                                    val offsetPx = inlinePlayerCollapseState.offsetPx
+                                    val update = reduceVideoDetailPostScroll(
+                                        currentOffsetPx = offsetPx,
+                                        deltaPx = deltaY,
+                                        minOffsetPx = minOf(-collapseRangePx, offsetPx),
+                                        inlinePortraitScrollEnabled = inlinePortraitScrollEnabled,
+                                        isPortraitFullscreen = isPortraitFullscreen,
+                                        layoutAlreadyCollapsed = skipGesturePlayerCollapse,
+                                    )
+                                    return inlinePlayerCollapseState.consumeScroll(update)
+                                }
+
                                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                                     val reverseZoomConsumed = if (topOverscrollZoomAllowed) {
                                         topOverscrollZoomState.consumeReverseDrag(available.y, source)
                                     } else 0f
                                     val remainingY = available.y - reverseZoomConsumed
+                                    if (keepCommentRefreshHostDuringScroll && source == NestedScrollSource.UserInput &&
+                                        remainingY > 0f &&
+                                        !commentListState.canScrollBackward && inlinePlayerCollapseState.offsetPx < 0f
+                                    ) {
+                                        // 同一次拖动反向回顶时，先展开播放器，再交给仍挂载的刷新容器。
+                                        return Offset(0f, expandPlayer(remainingY))
+                                    }
                                     val scrollUpdate = reduceVideoDetailPreScroll(
                                         currentOffsetPx = inlinePlayerCollapseState.offsetPx,
                                         deltaPx = remainingY,
@@ -4621,40 +4655,31 @@ internal fun VideoDetailScreenStateHolder(
                                         inlinePortraitScrollEnabled = inlinePortraitScrollEnabled,
                                         isPortraitFullscreen = isPortraitFullscreen,
                                         layoutAlreadyCollapsed = skipGesturePlayerCollapse,
+                                        shareDragWithCommentList = sharePausedPlayerCommentDrag &&
+                                            commentListState.canScrollForward,
                                     )
                                     val collapseConsumed = inlinePlayerCollapseState.consumeScroll(scrollUpdate)
                                     return Offset(0f, reverseZoomConsumed + collapseConsumed)
                                 }
 
                                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                                    val scrollUpdate = reduceVideoDetailPostScroll(
-                                        currentOffsetPx = inlinePlayerCollapseState.offsetPx,
-                                        deltaPx = available.y,
-                                        minOffsetPx = minOf(
-                                            -collapseRangePx,
-                                            inlinePlayerCollapseState.offsetPx,
-                                        ),
-                                        inlinePortraitScrollEnabled = inlinePortraitScrollEnabled,
-                                        isPortraitFullscreen = isPortraitFullscreen,
-                                        layoutAlreadyCollapsed = skipGesturePlayerCollapse,
-                                    )
-                                    val collapseConsumed = inlinePlayerCollapseState.consumeScroll(scrollUpdate)
+                                    val collapseConsumed = expandPlayer(available.y)
                                     val leftoverY = available.y - collapseConsumed
-                                    if (topOverscrollZoomAllowed &&
+                                    val zoomConsumed = if (topOverscrollZoomAllowed &&
                                         !skipGesturePlayerCollapse &&
                                         inlinePlayerCollapseState.offsetPx >= -0.5f &&
                                         leftoverY > 0f
                                     ) {
                                         topOverscrollZoomState.accumulateTopOverscroll(leftoverY, source)
-                                    }
-                                    return Offset(0f, collapseConsumed)
+                                    } else 0f
+                                    return Offset(0f, collapseConsumed + zoomConsumed)
                                 }
 
                                 override suspend fun onPreFling(
                                     available: androidx.compose.ui.unit.Velocity,
                                 ): androidx.compose.ui.unit.Velocity {
                                     if (topOverscrollZoomAllowed) {
-                                        topOverscrollZoomState.releaseDragIfActive()
+                                        topOverscrollZoomState.releaseDragIfActive(available.y)
                                     }
                                     return androidx.compose.ui.unit.Velocity.Zero
                                 }
@@ -4690,15 +4715,12 @@ internal fun VideoDetailScreenStateHolder(
                                 .nestedScroll(nestedScrollConnection)
                         ) {
 
-                        // 页面内共享返回展开完整封面；系统窗口返回保留当前收缩视口。
-                        // 读手势/phase 用 derivedStateOf，预测返回首帧就能展开，不依赖整页重组。
+                        // 安卓共享容器负责来源卡片的交接，播放器以当前视口参与形变。
                         val miuixReturnState =
                             com.android.purebilibili.core.ui.transition
                                 .LocalMiuixVideoCardTransitionState.current
-                        val sharedNavTransition =
-                            com.android.purebilibili.core.ui.LocalVideoDetailNavigationTransitionScope.current
-                        val sharedNavSurfaceVisible =
-                            com.android.purebilibili.navigation3.LocalNavigationSharedSurfaceVisible.current
+                        val navigationOwnsSharedContainer =
+                            com.android.purebilibili.navigation3.LocalNavigationSharedContainerDestination.current
                         val expandPlayerForSharedReturn by remember(
                             isExitTransitionInProgress,
                             isCommittedCardReturn,
@@ -4711,8 +4733,7 @@ internal fun VideoDetailScreenStateHolder(
                             entryOwnsMiuixCardTransition,
                             miuixReturnState,
                             videoCardDepthBackgroundState,
-                            sharedNavTransition,
-                            sharedNavSurfaceVisible,
+                            navigationOwnsSharedContainer,
                         ) {
                             derivedStateOf {
                                 val miuixGesture =
@@ -4721,33 +4742,26 @@ internal fun VideoDetailScreenStateHolder(
                                         miuixReturnState.isGestureInProgressProvider()
                                 val ownsExitTransition =
                                     !miuixReturnState.enabled || entryOwnsMiuixCardTransition
-                                val sharedContainerReturning = sharedNavTransition != null &&
-                                    shouldTreatSharedContainerNavigationAsReturning(
-                                        sharedSurfaceVisible = sharedNavSurfaceVisible,
-                                        isRemoving = sharedNavTransition.isRemoving,
-                                        isRunning = sharedNavTransition.isRunning,
-                                        relativeDepth = sharedNavTransition.relativeDepth,
-                                    )
                                 val phase = if (entryOwnsMiuixCardTransition) {
                                     videoCardDepthBackgroundState.phaseProvider()
                                 } else {
                                     VideoCardTransitionBackgroundPhase.IDLE
                                 }
                                 shouldExpandPlayerViewportForSharedReturn(
+                                    navigationOwnsSharedContainer = navigationOwnsSharedContainer,
                                     isCommittedCardReturn = isCommittedCardReturn,
                                     keepLoadedContentForBackPreview = keepLoadedContentForBackPreview ||
                                         hasCommittedRelatedVideoNavigation,
                                     isExitTransitionInProgress =
                                         (ownsExitTransition && isExitTransitionInProgress) ||
                                             miuixGesture ||
-                                            sharedContainerReturning ||
                                             phase == VideoCardTransitionBackgroundPhase.RETURNING,
                                     isReturnGestureInProgress =
                                         (
                                             entryOwnsMiuixCardTransition &&
                                                 videoCardDepthBackgroundState
                                                     .isReturnGestureInProgressProvider()
-                                        ) || miuixGesture || sharedContainerReturning,
+                                        ) || miuixGesture,
                                     isGestureRestoreInProgress =
                                         entryOwnsMiuixCardTransition &&
                                             videoCardDepthBackgroundState
@@ -4755,7 +4769,6 @@ internal fun VideoDetailScreenStateHolder(
                                     sharedReturnLikely = detailShellSharedBoundsEnabled ||
                                         sharedBoundsActive ||
                                         liveReturnMorph ||
-                                        sharedContainerReturning ||
                                         (entryOwnsMiuixCardTransition &&
                                             miuixReturnState.enabled),
                                 )
@@ -4774,8 +4787,26 @@ internal fun VideoDetailScreenStateHolder(
                             ),
                         )
                         val layoutCollapseProgress = collapseMotion.progress
-                        val commentPullToRefreshEnabled by remember(layoutCollapseProgress) {
+                        val canPullToRefreshComments by remember(layoutCollapseProgress) {
                             derivedStateOf { shouldEnableCommentPullToRefresh(layoutCollapseProgress.value) }
+                        }
+                        var idleCommentPullToRefreshEnabled by remember(commentListState, keepCommentRefreshHostDuringScroll) {
+                            mutableStateOf(canPullToRefreshComments)
+                        }
+                        if (keepCommentRefreshHostDuringScroll) {
+                            // Miuix 会在开关切换时移动列表节点，等当前滚动结束再切换宿主。
+                            LaunchedEffect(commentListState, layoutCollapseProgress) {
+                                snapshotFlow {
+                                    canPullToRefreshComments.takeUnless { commentListState.isScrollInProgress }
+                                }.collect { enabled ->
+                                    if (enabled != null) idleCommentPullToRefreshEnabled = enabled
+                                }
+                            }
+                        }
+                        val commentPullToRefreshEnabled = if (keepCommentRefreshHostDuringScroll) {
+                            idleCommentPullToRefreshEnabled
+                        } else {
+                            canPullToRefreshComments
                         }
                         val chromeCollapsed by remember(layoutCollapseProgress) {
                             derivedStateOf { layoutCollapseProgress.value >= 0.98f }
@@ -5603,15 +5634,6 @@ internal fun VideoDetailScreenStateHolder(
                             // 「竖屏直达」morph 期间不绘制详情 body，避免先露出简介/评论再跳竖全屏。
                             // 错误态仍展示，避免黑屏无法重试。
                             key(currentBvid) {
-                                val skeletonHandoffReveal = rememberVideoDetailLateContentReveal(
-                                    animateOnMount = false,
-                                    contentVisible = detailContentState != null &&
-                                        (isTransitionFinished || keepLoadedContentForBackPreview ||
-                                            suppressEnterFadeAfterBackPreview),
-                                )
-                                val skeletonHandoffActive by remember {
-                                    derivedStateOf { skeletonHandoffReveal.value < 1f }
-                                }
                                 val navigationOwnsContentVisibility =
                                     detailShellSharedBoundsEnabled || navigationOwnsEntryMotion
                                 val keepContentVisibleAfterBackPreview =
@@ -5623,6 +5645,13 @@ internal fun VideoDetailScreenStateHolder(
                                     keepContentVisibleAfterBackPreview = keepContentVisibleAfterBackPreview,
                                     deferFreshEntryContent = deferVideoDetailEntryContent,
                                 )
+                                val skeletonHandoffReveal = rememberVideoDetailLateContentReveal(
+                                    animateOnMount = false,
+                                    contentVisible = detailContentState != null && detailContentVisible,
+                                )
+                                val skeletonHandoffActive by remember(skeletonHandoffReveal) {
+                                    derivedStateOf { skeletonHandoffReveal.value < 1f }
+                                }
                                 val showBody = (!suppressPhoneDetailBodyForDirectPortrait &&
                                     !detachSecondaryContentForReturn) || uiState is VideoPlaybackUiState.Error
                                 val loadingState = uiState as? VideoPlaybackUiState.Loading
@@ -5677,7 +5706,7 @@ internal fun VideoDetailScreenStateHolder(
                                                 .fillMaxSize()
                                                 .graphicsLayer {
                                                     alpha = if (detailContentVisible && detailContentState != null) {
-                                                        (1f - skeletonHandoffReveal.value * 2f).coerceIn(0f, 1f)
+                                                        1f - skeletonHandoffReveal.value
                                                     } else {
                                                         1f
                                                     }
@@ -5727,7 +5756,6 @@ internal fun VideoDetailScreenStateHolder(
                                                 context = context,
                                                 sortPreferenceScope = sortPreferenceScope,
                                                 playerState = playerState,
-                                                motionSpec = motionSpec,
                                                 hazeState = hazeState,
                                                 relatedContentReady = entryRelatedReady,
                                                 onBodyPlaced = { entryBodyPlaced.value = true },

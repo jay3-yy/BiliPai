@@ -13,6 +13,12 @@ import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.theme.resolveAndroidNativeChromeTokens
 import top.yukonga.miuix.kmp.anim.folmeSpring
 
+const val ELASTIC_PULL_DRAG_MULTIPLIER = 0.5f
+
+fun resolveElasticPullOffset(currentOffset: Float, dragDelta: Float, maxOffset: Float): Float =
+    (currentOffset + dragDelta * ELASTIC_PULL_DRAG_MULTIPLIER)
+        .coerceIn(0f, maxOffset)
+
 fun <T> emphasizedEnterTween(durationMillis: Int): TweenSpec<T> =
     tween(durationMillis = durationMillis, easing = AppMotionEasing.EmphasizedEnter)
 

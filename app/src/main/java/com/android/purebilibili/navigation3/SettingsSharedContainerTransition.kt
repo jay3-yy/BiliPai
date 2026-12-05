@@ -86,6 +86,7 @@ import kotlin.math.abs
 private const val SETTINGS_SHARED_DRAW_TAG = "SettingsSharedDraw"
 private const val SHARED_CONTAINER_BACKGROUND_ZOOM = 0.10f
 private const val SHARED_CONTAINER_BLUR_QUANTUM_DP = 4f
+private const val SHARED_CONTAINER_VISIBLE_START = 0.001f
 private const val SHARED_CONTAINER_FULLY_OPEN = 0.999f
 
 /** 导航层保留手势和背景模糊，条目与页面的边界由 Compose 共享转场绘制。 */
@@ -270,7 +271,7 @@ internal fun resolveDeterministicSharedContainerAlpha(
             )
         } else {
             DeterministicSharedContainerAlpha(
-                containerAlpha = smoothstep(0.001f, 0.14f, t),
+                containerAlpha = smoothstep(SHARED_CONTAINER_VISIBLE_START, 0.14f, t),
                 contentAlpha = 1f,
                 sourceOverlayAlpha = 0f,
                 sourceCardHidden = t > 0.14f,
@@ -287,16 +288,15 @@ internal fun resolveDeterministicSharedContainerAlpha(
         resolveSettingsContainerContentAlpha(t, returning = false)
     }
     return DeterministicSharedContainerAlpha(
-        containerAlpha = if (t <= 0.001f) 0f else 1f,
+        containerAlpha = if (t <= SHARED_CONTAINER_VISIBLE_START) 0f else 1f,
         contentAlpha = contentAlpha,
         sourceOverlayAlpha = 1f - contentAlpha,
-        sourceCardHidden = t > 0.001f,
+        sourceCardHidden = t > SHARED_CONTAINER_VISIBLE_START,
     )
 }
 
 internal fun isDeterministicSharedSourceCardHidden(
     bounds: SettingsSharedContainerBounds,
-    hasSourceOverlay: Boolean,
 ): Boolean {
     val scope = bounds.navigationScope.value
     val morphing = isDeterministicSharedContainerMorphing(
@@ -307,12 +307,7 @@ internal fun isDeterministicSharedSourceCardHidden(
     )
     if (!morphing) return false
     val openFraction = (1f + scope.relativeDepth.coerceAtMost(0f)).coerceIn(0f, 1f)
-    val useReturnCurve = bounds.usesReturnCurve(scope, openFraction)
-    return resolveDeterministicSharedContainerAlpha(
-        open = openFraction,
-        returning = useReturnCurve,
-        hasSourceOverlay = hasSourceOverlay,
-    ).sourceCardHidden
+    return bounds.resolveAlphas(scope, openFraction).sourceCardHidden
 }
 
 private class DeterministicSharedContainerClipShape : Shape {
@@ -430,6 +425,7 @@ internal class SettingsSharedContainerBounds(
     var destinationCorners by mutableStateOf(WindowCornerRadii())
     var hasOpened: Boolean = false
     var returnFallbackReported: Boolean = false
+    private var entryUsesFallback = false
     val clipShape = settingsSharedContainerShape(origin, open) { destinationCorners }
 
     val isMorphing: Boolean
@@ -450,6 +446,23 @@ internal class SettingsSharedContainerBounds(
         // 只有展开至全屏、两条曲线都已交给页面绘制时，才启用完整返回的叠化节奏。
         if (openFraction >= SHARED_CONTAINER_FULLY_OPEN && !scope.isRemoving) hasOpened = true
         return hasOpened
+    }
+
+    fun resolveAlphas(
+        scope: NavTransitionScope,
+        openFraction: Float,
+        sourceOverlayAvailable: Boolean = origin.hasActiveSourceOverlay(this),
+    ): DeterministicSharedContainerAlpha {
+        val returning = usesReturnCurve(scope, openFraction)
+        // 详情已经开始显现时，迟到的来源快照不能把封面和正文切回入场遮罩。
+        if (!returning && openFraction > SHARED_CONTAINER_VISIBLE_START && !sourceOverlayAvailable) {
+            entryUsesFallback = true
+        }
+        return resolveDeterministicSharedContainerAlpha(
+            open = openFraction,
+            returning = returning,
+            hasSourceOverlay = sourceOverlayAvailable && (returning || !entryUsesFallback),
+        )
     }
 
     val traceDraw = BuildConfig.DEBUG && Log.isLoggable(SETTINGS_SHARED_DRAW_TAG, Log.DEBUG)
@@ -550,6 +563,7 @@ internal fun settingsSharedContainerDestination(
                 }
                 val sourceRect = if (origin.available) origin.resolveSourceRectInHost?.invoke() else null
                 if (sourceRect == null || sourceRect.width <= 1f || sourceRect.height <= 1f) {
+                    bounds.resolveAlphas(scope, openFraction, sourceOverlayAvailable = false)
                     val returning = useReturnCurve || scope.isRemoving || scope.gesture != null ||
                         scope.change == NavChange.Pop || scope.change is NavChange.MultiPop ||
                         scope.settle?.phase == NavSettlePhase.Commit || scope.settle?.phase == NavSettlePhase.Cancel
@@ -586,12 +600,7 @@ internal fun settingsSharedContainerDestination(
                     open = openFraction,
                     scaleDestinationToWidth = scaleDestinationToWidth,
                 )
-                val hasSourceOverlay = origin.hasActiveSourceOverlay(bounds)
-                val alphas = resolveDeterministicSharedContainerAlpha(
-                    open = openFraction,
-                    returning = useReturnCurve,
-                    hasSourceOverlay = hasSourceOverlay,
-                )
+                val alphas = bounds.resolveAlphas(scope, openFraction)
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = geometry.outerScaleX
                 scaleY = geometry.outerScaleY
@@ -633,10 +642,13 @@ internal fun settingsSharedContainerDestination(
                 val sourceBitmap = origin.capturedSourceBitmap
                 val layerWidth = origin.capturedSourceLayerWidth
                 val layerHeight = origin.capturedSourceLayerHeight
-                val hasActiveSourceOverlay = origin.hasActiveSourceOverlay(bounds)
+                val alphas = bounds.resolveAlphas(
+                    scope, openFraction, hasValidSource && origin.hasActiveSourceOverlay(bounds),
+                )
+                val hasActiveSourceOverlay = alphas.sourceOverlayAlpha > 0f
                 // open <= 0.001f 时下方真实来源卡片处于可见态，跳过飞行壳底色与源层绘制避免首末帧双层叠加或未捕获源层时闪黑；
                 // 极近落位区（0.001..0.12）平滑过渡垫底色透明度，缓解液态玻璃与半透明卡片的质感明暗跳变。
-                val skipGroundedOverlay = openFraction <= 0.001f
+                val skipGroundedOverlay = openFraction <= SHARED_CONTAINER_VISIBLE_START
                 if (morphing && openFraction < SHARED_CONTAINER_FULLY_OPEN && hasValidSource && !skipGroundedOverlay) {
                     val colorProgress = if (useReturnCurve) {
                         openFraction
@@ -652,12 +664,7 @@ internal fun settingsSharedContainerDestination(
                     }
                 }
                 drawContent()
-                if (morphing && hasValidSource && hasActiveSourceOverlay && !skipGroundedOverlay) {
-                    val alphas = resolveDeterministicSharedContainerAlpha(
-                        open = openFraction,
-                        returning = useReturnCurve,
-                        hasSourceOverlay = true,
-                    )
+                if (morphing && hasValidSource && !skipGroundedOverlay) {
                     if (alphas.sourceOverlayAlpha > 0.001f) {
                         val geometry = resolveDeterministicSharedContainerGeometry(
                             source = sourceRect!!,
@@ -730,7 +737,6 @@ internal fun settingsSharedContainerDestination(
                     alpha = 1f
                     return@graphicsLayer
                 }
-                val useReturnCurve = bounds.usesReturnCurve(scope, openFraction)
                 val geometry = resolveDeterministicSharedContainerGeometry(
                     source = sourceRect,
                     destinationWidth = size.width,
@@ -738,12 +744,7 @@ internal fun settingsSharedContainerDestination(
                     open = openFraction,
                     scaleDestinationToWidth = scaleDestinationToWidth,
                 )
-                val hasSourceOverlay = origin.hasActiveSourceOverlay(bounds)
-                val alphas = resolveDeterministicSharedContainerAlpha(
-                    open = openFraction,
-                    returning = useReturnCurve,
-                    hasSourceOverlay = hasSourceOverlay,
-                )
+                val alphas = bounds.resolveAlphas(scope, openFraction)
                 transformOrigin = geometry.innerTransformOrigin
                 scaleX = geometry.innerScaleX
                 scaleY = geometry.innerScaleY

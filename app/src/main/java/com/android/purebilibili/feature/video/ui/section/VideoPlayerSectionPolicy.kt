@@ -1393,13 +1393,14 @@ internal fun shouldResetSmoothCoverReveal(
 }
 
 /**
- * 首帧到达绘制边界后是否提交揭开。
+ * 等播放请求确认起播位置，再用出画信号揭开封面。
  */
 internal fun shouldCommitSmoothCoverReveal(
+    isPlaybackConfirmed: Boolean,
     isFirstFrameRendered: Boolean,
     forceCoverDuringReturnAnimation: Boolean,
     shouldKeepCoverForManualStart: Boolean,
-): Boolean = isFirstFrameRendered &&
+): Boolean = isPlaybackConfirmed && isFirstFrameRendered &&
     !forceCoverDuringReturnAnimation && !shouldKeepCoverForManualStart
 
 /**

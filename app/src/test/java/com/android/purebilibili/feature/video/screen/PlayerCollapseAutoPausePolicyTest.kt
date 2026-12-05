@@ -21,7 +21,9 @@ class PlayerCollapseAutoPausePolicyTest {
                         isPlaybackPaused = playbackPaused,
                         wasAutoPausedByCollapse = playbackPaused,
                     )
-                    val hideForComments = shouldHidePausedInlinePlayerForComments(1, layoutPaused)
+                    val hideForComments = shouldHidePausedInlinePlayerForComments(
+                        PortraitPlayerCollapseMode.BOTH, 1, layoutPaused,
+                    )
                     val collapsedHeight = resolveInlinePlayerCollapsedViewportHeightDp(
                         standardCollapsedHeightDp = compactHeight,
                         hidePausedPlayerForComments = hideForComments,
@@ -64,7 +66,7 @@ class PlayerCollapseAutoPausePolicyTest {
         // Resuming releases auto-pause ownership; the next manual pause uses paused rules.
         assertFalse(resolveIsPlaybackPausedForInlineLayout(false, false))
         val manuallyPaused = resolveIsPlaybackPausedForInlineLayout(true, false)
-        assertTrue(shouldHidePausedInlinePlayerForComments(1, manuallyPaused))
+        assertTrue(shouldHidePausedInlinePlayerForComments(PortraitPlayerCollapseMode.PAUSED_ONLY, 1, manuallyPaused))
         assertTrue(shouldEnableInlinePortraitScrollTransform(
             collapseMode = PortraitPlayerCollapseMode.PAUSED_ONLY,
             selectedTabIndex = 0,

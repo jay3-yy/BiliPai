@@ -34,18 +34,8 @@ internal fun VideoDetailSkeletonHandoff(
     }
     Box(modifier) {
         if (retainSkeleton) {
-            // 入场等待只保留静态占位；交接时同步淡出骨架，避免文字与色块重影。
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = if (mountContent) {
-                            (1f - reveal.value * 2f).coerceIn(0f, 1f)
-                        } else {
-                            1f
-                        }
-                    },
-            ) {
+            // 正文带有自己的分栏底色，淡入时自然盖住骨架。
+            Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(
                     LocalVideoSkeletonAnimationAllowed provides
                         (entryContentReady && LocalVideoSkeletonAnimationAllowed.current),

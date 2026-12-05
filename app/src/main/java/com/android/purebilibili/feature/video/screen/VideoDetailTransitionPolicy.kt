@@ -527,26 +527,7 @@ internal fun shouldKeepPlaybackSessionActiveForSharedReturnMorph(
     return sharedBoundsActive && isExitTransitionInProgress
 }
 
-/**
- * 返回 shared morph 时强制展开详情播放器视口。
- *
- * 用户在简介/相关列表下滑后，inline 播放器会折叠到很矮的高度；若此时手势返回，
- * sharedBounds 从折叠框起算 + ContentScale.Crop → 封面只剩中间一截（截图里的「不完整」）。
- * 顶部未下滑时视口是完整 16:9，所以返回封面正常。
- *
- * 规则：只要处于返回手势或已提交的 exit morph，布局层把折叠进度压为 0，
- * 让飞行壳带着完整封面缩回列表卡。
- */
-internal fun shouldTreatSharedContainerNavigationAsReturning(
-    sharedSurfaceVisible: Boolean,
-    isRemoving: Boolean,
-    isRunning: Boolean,
-    relativeDepth: Float,
-): Boolean {
-    if (sharedSurfaceVisible) return false
-    return isRemoving || (isRunning && relativeDepth < 0f)
-}
-
+/** 由详情画面提供返回封面时展开视口。安卓共享容器自行绘制完整来源卡片。 */
 internal fun shouldExpandPlayerViewportForSharedReturn(
     isExitTransitionInProgress: Boolean,
     isReturnGestureInProgress: Boolean,
@@ -554,8 +535,11 @@ internal fun shouldExpandPlayerViewportForSharedReturn(
     sharedReturnLikely: Boolean = true,
     isCommittedCardReturn: Boolean = false,
     keepLoadedContentForBackPreview: Boolean = false,
+    navigationOwnsSharedContainer: Boolean = false,
 ): Boolean {
-    if (!sharedReturnLikely || keepLoadedContentForBackPreview) return false
+    if (navigationOwnsSharedContainer || !sharedReturnLikely || keepLoadedContentForBackPreview) {
+        return false
+    }
     return isCommittedCardReturn || isExitTransitionInProgress ||
         isReturnGestureInProgress ||
         isGestureRestoreInProgress
@@ -699,7 +683,6 @@ internal fun resolveVideoDetailSecondaryContentTiming(
 internal data class VideoDetailMotionSpec(
     val entryPhaseDurationMillis: Int,
     val contentSwapFadeDurationMillis: Int,
-    val contentRevealFadeDurationMillis: Int
 )
 
 private const val VIDEO_DETAIL_ENTRY_PHASE_MIN_DURATION_MILLIS = 120
@@ -723,8 +706,6 @@ internal fun resolveVideoDetailMotionSpec(
             .coerceAtLeast(VIDEO_DETAIL_ENTRY_PHASE_MIN_DURATION_MILLIS),
         contentSwapFadeDurationMillis = transitionEnterDurationMillis
             .coerceAtLeast(VIDEO_DETAIL_CONTENT_PHASE_MIN_DURATION_MILLIS),
-        contentRevealFadeDurationMillis = transitionEnterDurationMillis
-            .coerceAtLeast(VIDEO_DETAIL_CONTENT_PHASE_MIN_DURATION_MILLIS)
     )
 }
 

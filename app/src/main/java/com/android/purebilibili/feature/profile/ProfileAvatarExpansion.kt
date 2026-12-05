@@ -24,8 +24,10 @@ import androidx.compose.ui.unit.Velocity
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
+import com.android.purebilibili.core.ui.motion.ELASTIC_PULL_DRAG_MULTIPLIER
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import com.android.purebilibili.core.ui.motion.interactiveSnapSpring
+import com.android.purebilibili.core.ui.motion.resolveElasticPullOffset
 import com.android.purebilibili.core.ui.motion.scrollCompactExpansionSpring
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -35,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 internal const val PROFILE_AVATAR_PULL_THRESHOLD = 0.33f
+private const val PROFILE_AVATAR_MAX_OVERPULL_FRACTION = 0.33f
 internal val ProfileAvatarExpandEasing = AppMotionEasing.IosEaseInOut
 
 internal fun profileAvatarExpandDuration(from: Float, to: Float, velocity: Float, density: Float): Int {
@@ -94,13 +97,14 @@ internal class ProfileAvatarExpansionState {
         animation?.cancel()
         if (isPulledDown && (overPullPx > 0f || offsetPx >= range && delta > 0f)) {
             val previous = overPullPx
-            overPullPx = (previous + delta * 0.5f).coerceIn(0f, range.coerceAtLeast(0f) * PROFILE_AVATAR_PULL_THRESHOLD)
+            val maxOverPull = range.coerceAtLeast(0f) * PROFILE_AVATAR_MAX_OVERPULL_FRACTION
+            overPullPx = resolveElasticPullOffset(previous, delta, maxOverPull)
             if (overPullPx > 0f) return delta
             // First consume the elastic stretch, then allow this drag to close the photo.
-            val remainder = delta + previous / 0.5f
+            val remainder = delta + previous / ELASTIC_PULL_DRAG_MULTIPLIER
             val oldOffset = offsetPx
             offsetPx = (oldOffset + remainder).coerceIn(0f, range.coerceAtLeast(0f))
-            return -previous / 0.5f + offsetPx - oldOffset
+            return -previous / ELASTIC_PULL_DRAG_MULTIPLIER + offsetPx - oldOffset
         }
         overPullPx = 0f
         val damping = if (isPulledDown) 1f else 0.5f

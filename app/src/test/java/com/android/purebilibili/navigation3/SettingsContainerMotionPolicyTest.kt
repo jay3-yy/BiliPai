@@ -164,6 +164,33 @@ class SettingsContainerMotionPolicyTest {
     }
 
     @Test
+    fun lateSourceCaptureCannotCoverTheAlreadyVisibleDestination() {
+        val size = IntSize(400, 900)
+        val opening = containerScope(size, depth = -0.8f, phase = NavSettlePhase.Programmatic, gestureActive = false)
+        val expanded = containerScope(size, depth = 0f, phase = null, gestureActive = false)
+        val returning = containerScope(size, depth = -0.67f, phase = null)
+        val bounds = SettingsSharedContainerBounds(
+            origin = SettingsSharedContainerOrigin(BiliPaiNavKey.Profile, Color.Black),
+            destinationZIndex = 1f,
+            sourceVisibility = null,
+            pageVisibility = null,
+            open = mutableFloatStateOf(0f),
+            navigationScope = mutableStateOf(opening),
+            transition = null,
+            deterministicGeometry = true,
+        )
+
+        val beforeCapture = bounds.resolveAlphas(opening, 0.2f, sourceOverlayAvailable = false)
+        val afterCapture = bounds.resolveAlphas(opening, 0.2f, sourceOverlayAvailable = true)
+        assertEquals(1f, beforeCapture.contentAlpha)
+        assertEquals(beforeCapture, afterCapture)
+
+        bounds.resolveAlphas(expanded, 1f, sourceOverlayAvailable = true)
+        val duringReturn = bounds.resolveAlphas(returning, 0.33f, sourceOverlayAvailable = true)
+        assertEquals(0.5f, duringReturn.sourceOverlayAlpha, 0.001f)
+    }
+
+    @Test
     fun shopWebContainerRequiresItsCapturedOwnerAndExactProduct() {
         val owner = BiliPaiNavKey.Space(123L)
         val target = BiliPaiNavKey.Web("https://mall.bilibili.com/item/1", "商品")
