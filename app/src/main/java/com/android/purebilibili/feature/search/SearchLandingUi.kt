@@ -32,6 +32,7 @@ import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -60,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -72,18 +74,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppSpacingTokens
+import com.android.purebilibili.core.ui.ProvideAppGlassPopupContentColors
+import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
+import com.android.purebilibili.core.ui.popup.appGlassDrawerSurface
+import com.android.purebilibili.core.ui.popup.resolveAppGlassSurfaceColor
+import com.android.purebilibili.feature.home.components.LiquidGlassTuning
+import com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderConfig
 import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.database.entity.SearchHistory
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppSurfaceTokens
+import com.android.purebilibili.core.ui.components.AppGlassMenu
+import com.android.purebilibili.core.ui.components.AppGlassMenuPlacement
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.components.LocalAppGlassMenuScope
+import com.android.purebilibili.core.ui.components.appGlassMenuAvailable
+import com.android.purebilibili.core.ui.components.glassMenuItem
 import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -91,6 +104,7 @@ import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import com.android.purebilibili.navigation3.rememberSystemWindowControlNeighborModifier
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
+import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 
 private const val SEARCH_HIGHLIGHT_START_TOKEN = "§hl§"
 private const val SEARCH_HIGHLIGHT_END_TOKEN = "§/hl§"
@@ -446,56 +460,220 @@ fun SearchLandingContent(
     }
 }
 
+/** 联想框表面材质：玻璃与实色共用同一套外壳几何，只有材质参数不同。 */
+internal enum class SearchSuggestionSurfaceMode {
+    PLAIN,
+    LIQUID_GLASS,
+}
+
+/**
+ * 联想框是否使用液态玻璃：与顶部搜索栏同构判定，场景位由调用方（OTHER_COMPONENTS）决定。
+ * 拆成纯函数便于在没有 Compose/Android 环境的单测中覆盖双态。
+ */
+internal fun resolveSearchSuggestionSurfaceMode(
+    glassEnabled: Boolean,
+    hasBackdrop: Boolean,
+    sdkInt: Int,
+    lowBlurBudgetForced: Boolean,
+): SearchSuggestionSurfaceMode = if (
+    glassEnabled && hasBackdrop && sdkInt >= 33 && !lowBlurBudgetForced
+) {
+    SearchSuggestionSurfaceMode.LIQUID_GLASS
+} else {
+    SearchSuggestionSurfaceMode.PLAIN
+}
+
+/** 联想框在同窗宿主里的正文策略；只影响本调用，不改变其它 AppGlassMenu 调用点。 */
+internal data class SearchSuggestionMenuPolicy(
+    val fillContentWidth: Boolean,
+    val showScrollbar: Boolean,
+    val showScrollHint: Boolean,
+    val fitWholeItems: Boolean,
+)
+
+/**
+ * 联想列表需要占满输入框宽度，分隔线才能延伸到右边缘；
+ * 不绘制中间滚动提示（真机上 intrinsic 宽度会让提示落在联想框中间）。
+ */
+internal fun resolveSearchSuggestionMenuPolicy(): SearchSuggestionMenuPolicy =
+    SearchSuggestionMenuPolicy(
+        fillContentWidth = true,
+        showScrollbar = false,
+        showScrollHint = false,
+        fitWholeItems = true,
+    )
+
 @Composable
 fun SearchSuggestionDropdown(
     suggestions: List<SearchSuggestionUiModel>,
     onSuggestionClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    glassEnabled: Boolean = false,
+    backdrop: MiuixBackdrop? = null,
+    tuning: LiquidGlassTuning? = null,
+    darkTheme: Boolean = false,
+    anchorBounds: Rect? = null,
+    onDismiss: () -> Unit = {},
 ) {
     if (suggestions.isEmpty()) return
-    val outline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val lowBlurBudgetForced = isLowBlurBudgetForced()
+    val surfaceMode = resolveSearchSuggestionSurfaceMode(
+        glassEnabled = glassEnabled,
+        hasBackdrop = backdrop != null,
+        sdkInt = android.os.Build.VERSION.SDK_INT,
+        lowBlurBudgetForced = lowBlurBudgetForced,
+    )
+    val glassActive = surfaceMode == SearchSuggestionSurfaceMode.LIQUID_GLASS
+    val resolvedBackdrop = backdrop
+    val resolvedTuning = tuning ?: LocalLiquidGlassRenderConfig.current.tuning
+    val surfaceColor = if (glassActive) {
+        resolveAppGlassSurfaceColor(
+            darkTheme = darkTheme,
+            lowBlurBudget = lowBlurBudgetForced,
+            interactivePanel = false,
+            mediaBackdrop = false,
+            tuning = resolvedTuning,
+        )
+    } else {
+        AppSurfaceTokens.surface()
+    }
+    val outline = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (glassActive) 0.5f else 0.35f
+    )
+    val scrollState = rememberScrollState()
 
+    // 首选路径：与视频卡片「更多」弹窗走同一个 AppGlassMenu 同窗宿主，
+    // 材质、进入/退出动效、按压反馈全部来自同一实现，不复制参数或魔数。
+    // 图层的锚点为输入框下沿：宿主布局会用 anchor.top - overlap 定位，故留出 overlap 的余量。
+    if (glassActive && anchorBounds != null && anchorBounds.height > 0f && appGlassMenuAvailable()) {
+        val density = LocalDensity.current
+        val gapPx = with(density) { 12.dp.toPx() }
+        val belowInput = Rect(
+            left = anchorBounds.left,
+            top = anchorBounds.bottom + gapPx,
+            right = anchorBounds.right,
+            bottom = anchorBounds.bottom + gapPx,
+        )
+        val fieldWidth = with(density) { anchorBounds.width.toDp() }
+        val menuPolicy = resolveSearchSuggestionMenuPolicy()
+        val takenOver = AppGlassMenu(
+            expanded = true,
+            onDismissRequest = onDismiss,
+            anchorBounds = belowInput,
+            placement = AppGlassMenuPlacement.ANCHOR_END,
+            minWidth = fieldWidth,
+            maxWidth = fieldWidth,
+            maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.62f).dp,
+            scrollState = scrollState,
+            fillContentWidth = menuPolicy.fillContentWidth,
+            showScrollbar = menuPolicy.showScrollbar,
+            showScrollHint = menuPolicy.showScrollHint,
+            fitWholeItems = menuPolicy.fitWholeItems,
+            content = {
+                ProvideAppGlassPopupContentColors(surfaceColor) {
+                    SearchSuggestionList(
+                        suggestions = suggestions,
+                        onSuggestionClick = onSuggestionClick,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        dividerColor = outline,
+                    )
+                }
+            },
+        )
+        if (takenOver) return
+    }
+
+    // 兜底：玻璃关闭、backdrop 未就绪或同窗宿主不可用时，保持原有内联外壳，
+    // 玻璃关闭时仍是原来的实色 AppSurface，确保零回归。
     AppSurface(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (glassActive && resolvedBackdrop != null) {
+                Modifier.appGlassDrawerSurface(
+                    backdrop = resolvedBackdrop,
+                    shape = AppShapes.container(ContainerLevel.Card),
+                    darkTheme = darkTheme,
+                    tuning = resolvedTuning,
+                    forceLowBlurBudget = false,
+                )
+            } else {
+                Modifier
+            }
+        ),
         shape = AppShapes.container(ContainerLevel.Card),
-        tonalElevation = 8.dp,
-        shadowElevation = 10.dp,
-        color = AppSurfaceTokens.surface()
+        tonalElevation = if (glassActive) 0.dp else 8.dp,
+        shadowElevation = if (glassActive) 0.dp else 10.dp,
+        color = if (glassActive) Color.Transparent else AppSurfaceTokens.surface(),
     ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            suggestions.forEachIndexed { index, suggestion ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .appActionClickable { onSuggestionClick(suggestion.keyword) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppIcon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = AppContentColors.secondaryText().copy(alpha = 0.7f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(AppSpacingTokens.Medium))
-                    AppText(
-                        text = rememberSuggestionAnnotatedText(
-                            richText = suggestion.richText,
-                            fallback = suggestion.keyword
-                        ),
-                        color = AppContentColors.primaryText(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (index != suggestions.lastIndex) {
-                    AppHorizontalDivider(
-                        modifier = Modifier.padding(start = 46.dp),
-                        color = outline
-                    )
-                }
+        val content: @Composable () -> Unit = {
+            SearchSuggestionList(
+                suggestions = suggestions,
+                onSuggestionClick = onSuggestionClick,
+                modifier = Modifier.padding(vertical = 8.dp),
+                dividerColor = outline,
+            )
+        }
+        if (glassActive) {
+            ProvideAppGlassPopupContentColors(surfaceColor) { content() }
+        } else {
+            content()
+        }
+    }
+}
+
+/** 联想条目列表由搜索页下拉框与底栏搜索面板共用，保证富文本高亮与分割线一致。 */
+@Composable
+internal fun SearchSuggestionList(
+    suggestions: List<SearchSuggestionUiModel>,
+    onSuggestionClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    dividerColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+) {
+    if (suggestions.isEmpty()) return
+    // 同窗宿主会把正文先按 intrinsic 宽度测量；fillMaxWidth 让分隔线与条目通到弹窗右边缘。
+    Column(modifier = modifier.fillMaxWidth()) {
+        suggestions.forEachIndexed { index, suggestion ->
+            // 同窗玻璃菜单内由宿主负责命中项按压、滑选和点击分发；
+            // 普通内联列表（含底栏搜索面板的 Dialog）仍使用原有点击修饰。
+            val clickModifier = if (LocalAppGlassMenuScope.current != null) {
+                Modifier.glassMenuItem(
+                    enabled = true,
+                    dismissOnClick = true,
+                    onClick = { onSuggestionClick(suggestion.keyword) },
+                )
+            } else {
+                Modifier.appActionClickable { onSuggestionClick(suggestion.keyword) }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(clickModifier)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppIcon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = AppContentColors.secondaryText().copy(alpha = 0.7f),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(AppSpacingTokens.Medium))
+                AppText(
+                    text = rememberSuggestionAnnotatedText(
+                        richText = suggestion.richText,
+                        fallback = suggestion.keyword
+                    ),
+                    color = AppContentColors.primaryText(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (index != suggestions.lastIndex) {
+                AppHorizontalDivider(
+                    modifier = Modifier.padding(start = 46.dp),
+                    color = dividerColor
+                )
             }
         }
     }

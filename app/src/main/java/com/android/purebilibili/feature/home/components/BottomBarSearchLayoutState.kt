@@ -44,6 +44,8 @@ internal fun rememberBiliPaiBottomBarSearchLayoutState(
     searchExpanded: Boolean,
     labelMode: Int,
     searchLayoutMode: BottomBarSearchLayoutMode,
+    /** 联想开关开启时 FULL_DOCK 也要分配展开宽度，避免输入框被压成圆形。 */
+    forceExpandedSearchWidth: Boolean = false,
     hasUiSkinDecoration: Boolean,
     fillAllocatedDockWidth: Boolean = false,
     nativeMiuixNavigation: Boolean = false,
@@ -78,6 +80,7 @@ internal fun rememberBiliPaiBottomBarSearchLayoutState(
             labelMode = labelMode,
             cornerRadius = targetDockHeight / 2,
             searchLayoutMode = searchLayoutMode,
+            forceExpandedSearchWidth = forceExpandedSearchWidth,
         )
     }
     val emptySize = remember { mutableStateOf(AppSpacingTokens.None) }

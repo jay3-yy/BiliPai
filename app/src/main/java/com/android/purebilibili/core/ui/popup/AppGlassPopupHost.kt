@@ -151,7 +151,7 @@ import top.yukonga.miuix.kmp.blur.drawBackdrop
 private val PopupScreenMargin = 16.dp
 
 /** 锚定菜单向上覆盖源控件的距离。 */
-private val PopupAnchorOverlap = 8.dp
+internal val PopupAnchorOverlap = 8.dp
 
 /** 玻璃弹窗的基础背景模糊，供同类浮层共用。 */
 internal val AppGlassPopupBackdropBlur = 12.dp
@@ -1654,7 +1654,13 @@ private fun AppGlassChoicePopupCard(
                 ) {
                 Column(
                     modifier = Modifier
-                        .then(if (request.menu?.interactiveContent == true) Modifier.fillMaxWidth() else Modifier.width(IntrinsicSize.Max))
+                        .then(
+                            if (interactivePanel || request.menu?.fillContentWidth == true) {
+                                Modifier.fillMaxWidth()
+                            } else {
+                                Modifier.width(IntrinsicSize.Max)
+                            }
+                        )
                         .selectableGroup()
                         .padding(PopupItemInset)
                         .then(if (!interactivePanel && request.menu?.showScrollbar == true) Modifier.padding(end = 12.dp) else Modifier),
@@ -1739,8 +1745,8 @@ private fun AppGlassChoicePopupCard(
                             modifier = Modifier.align(Alignment.CenterEnd),
                         )
                     }
-                } else {
-                    // 提示按卡片宽度定位；正文使用 intrinsic width 时会比卡片窄，不能挂在内层。
+                } else if (request.menu?.showScrollHint != false) {
+                    // 提示按正文宽度定位；正文使用 intrinsic width 时会比卡片窄，不能挂在内层。
                     Box(
                         Modifier.matchParentSize().popupScrollHint(
                             scrollState = scrollState,

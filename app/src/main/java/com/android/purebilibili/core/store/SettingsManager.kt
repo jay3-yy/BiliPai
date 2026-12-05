@@ -1806,6 +1806,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("home_search_liquid_glass_enabled")
     private val KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED = booleanPreferencesKey("bottom_bar_liquid_glass_enabled")
     private val KEY_BOTTOM_BAR_SEARCH_ENABLED = booleanPreferencesKey("bottom_bar_search_enabled")
+    // internal 供纯单测校验偏好键的默认值与读写映射，不对外暴露 UI。
+    internal val KEY_BOTTOM_BAR_SEARCH_PANEL_ENABLED =
+        booleanPreferencesKey("bottom_bar_search_panel_enabled")
     private val KEY_BOTTOM_BAR_SEARCH_INSIDE_DOCK = booleanPreferencesKey("bottom_bar_search_inside_dock")
     private val KEY_KEEP_HOME_TOP_SEARCH = booleanPreferencesKey("keep_home_top_search_with_bottom_search")
     private val KEY_BOTTOM_BAR_SCROLL_COMPACT_ENABLED = booleanPreferencesKey("bottom_bar_scroll_compact_enabled")
@@ -5552,6 +5555,19 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setBottomBarSearchEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_BOTTOM_BAR_SEARCH_ENABLED] = value
+        }
+    }
+
+    /** 底栏搜索改为弹出面板；默认关闭，保持原有跳转搜索页的行为。 */
+    internal fun resolveBottomBarSearchPanelEnabled(preferences: Preferences): Boolean =
+        preferences[KEY_BOTTOM_BAR_SEARCH_PANEL_ENABLED] ?: false
+
+    fun getBottomBarSearchPanelEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map(::resolveBottomBarSearchPanelEnabled)
+
+    suspend fun setBottomBarSearchPanelEnabled(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_BOTTOM_BAR_SEARCH_PANEL_ENABLED] = value
         }
     }
 

@@ -679,6 +679,8 @@ fun SearchScreen(
     val windowSizeClass = LocalWindowSizeClass.current
     val startupSettled by com.android.purebilibili.core.ui.animation.LocalAppNavigationEntranceReady.current
     var searchFieldFocused by remember { mutableStateOf(false) }
+    // 搜索输入框的窗口坐标：联想框以它为锚点走同窗玻璃菜单宿主。
+    var searchInputBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var retainSearchImeAfterClear by remember { mutableStateOf(false) }
     var searchQueryClearedAtElapsedMs by remember { mutableLongStateOf(-1L) }
     // Startup autofocus is one-shot; returning from results owns its explicit edit-context restore.
@@ -1303,6 +1305,7 @@ fun SearchScreen(
             }
         },
         isScrollInProgressProvider = { isSearchResultsScrolling },
+        onInputBoundsChanged = { bounds -> searchInputBounds = bounds },
     )
     // One BasicTextField moves between the results scaffold and the landing overlay.
     // Call sites pass the same edit state, placement, trailing actions, and callbacks so
@@ -1337,6 +1340,7 @@ fun SearchScreen(
                 includeStatusBarPadding = placement.includeStatusBarPadding,
                 verticalPaddingDp = placement.verticalPaddingDp,
                 trailingActions = trailingActions,
+                onInputBoundsChanged = callbacks.onInputBoundsChanged,
                 modifier = placement.modifier,
             )
         }
@@ -1923,6 +1927,13 @@ fun SearchScreen(
                     .padding(horizontal = searchLayoutPolicy.resultHorizontalPaddingDp.dp)
                     .align(Alignment.TopCenter)
                     .responsiveContentWidth(),
+                // 联想框跟随搜索页的 OTHER_COMPONENTS 场景；backdrop 未就绪时自动回退实色。
+                glassEnabled = effectiveLiquidGlassEnabled,
+                backdrop = searchChromeBackdrop,
+                tuning = com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderConfig.current.tuning,
+                darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme(),
+                anchorBounds = searchInputBounds,
+                onDismiss = { viewModel.dismissSuggestions() },
             )
         }
     }
@@ -1953,6 +1964,7 @@ private class SearchTopBarCallbacks(
     val onEntryMotionFinished: (Int) -> Unit,
     val onExitMotionFinished: (Int) -> Unit,
     val isScrollInProgressProvider: () -> Boolean,
+    val onInputBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit,
 )
 
 // 气泡化历史记录：中性 InputChip（AppInputChip），视觉跟随主题层。

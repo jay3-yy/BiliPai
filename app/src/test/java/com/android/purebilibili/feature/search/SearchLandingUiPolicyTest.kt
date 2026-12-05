@@ -71,6 +71,93 @@ class SearchLandingUiPolicyTest {
     }
 
     @Test
+    fun `suggestion dropdown uses liquid glass only with backdrop on supported sdk`() {
+        assertEquals(
+            SearchSuggestionSurfaceMode.LIQUID_GLASS,
+            resolveSearchSuggestionSurfaceMode(
+                glassEnabled = true,
+                hasBackdrop = true,
+                sdkInt = 35,
+                lowBlurBudgetForced = false,
+            )
+        )
+    }
+
+    @Test
+    fun `suggestion dropdown shares popup glass gate at sdk 33 boundary`() {
+        assertEquals(
+            SearchSuggestionSurfaceMode.LIQUID_GLASS,
+            resolveSearchSuggestionSurfaceMode(
+                glassEnabled = true,
+                hasBackdrop = true,
+                sdkInt = 33,
+                lowBlurBudgetForced = false,
+            )
+        )
+        // 与视频卡片更多弹窗一致：场景位关闭时永远不 takeover 同窗宿主。
+        assertEquals(
+            SearchSuggestionSurfaceMode.PLAIN,
+            resolveSearchSuggestionSurfaceMode(
+                glassEnabled = false,
+                hasBackdrop = true,
+                sdkInt = 33,
+                lowBlurBudgetForced = false,
+            )
+        )
+    }
+
+    @Test
+    fun `suggestion dropdown falls back to plain surface when scene is off`() {
+        val plain = resolveSearchSuggestionSurfaceMode(
+            glassEnabled = false,
+            hasBackdrop = true,
+            sdkInt = 35,
+            lowBlurBudgetForced = false,
+        )
+        assertEquals(SearchSuggestionSurfaceMode.PLAIN, plain)
+    }
+
+    @Test
+    fun `suggestion dropdown falls back to plain surface without backdrop or on legacy sdk`() {
+        assertEquals(
+            SearchSuggestionSurfaceMode.PLAIN,
+            resolveSearchSuggestionSurfaceMode(
+                glassEnabled = true,
+                hasBackdrop = false,
+                sdkInt = 35,
+                lowBlurBudgetForced = false,
+            )
+        )
+        assertEquals(
+            SearchSuggestionSurfaceMode.PLAIN,
+            resolveSearchSuggestionSurfaceMode(
+                glassEnabled = true,
+                hasBackdrop = true,
+                sdkInt = 32,
+                lowBlurBudgetForced = false,
+            )
+        )
+        assertEquals(
+            SearchSuggestionSurfaceMode.PLAIN,
+            resolveSearchSuggestionSurfaceMode(
+                glassEnabled = true,
+                hasBackdrop = true,
+                sdkInt = 35,
+                lowBlurBudgetForced = true,
+            )
+        )
+    }
+
+    @Test
+    fun `suggestion menu fills width and suppresses in-panel scroll hint`() {
+        val policy = resolveSearchSuggestionMenuPolicy()
+        assertTrue(policy.fillContentWidth)
+        assertFalse(policy.showScrollbar)
+        assertFalse(policy.showScrollHint)
+        assertTrue(policy.fitWholeItems)
+    }
+
+    @Test
     fun `search discovery original subtitle keeps all non blank metadata`() {
         assertEquals("15小时前更新", resolveSearchDiscoverOriginalSubtitle("15小时前更新"))
         assertEquals("47分钟前更新", resolveSearchDiscoverOriginalSubtitle("47分钟前更新"))
