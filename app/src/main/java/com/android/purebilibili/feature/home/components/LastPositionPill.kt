@@ -1,6 +1,8 @@
 // 文件路径: feature/home/components/LastPositionPill.kt
 package com.android.purebilibili.feature.home.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
@@ -180,7 +182,7 @@ internal fun LastPositionPill(
                         }
                     },
             ) {
-                AppText("定位上次刷新")
+                AppText(stringResource(R.string.home_locator_last_refresh))
                 Spacer(modifier = Modifier.width(TextCloseGapDp.dp))
                 Box(
                     modifier = Modifier
@@ -192,7 +194,7 @@ internal fun LastPositionPill(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "关闭",
+                        contentDescription = stringResource(R.string.common_close),
                         modifier = Modifier.size(CloseIconSizeDp.dp)
                     )
                 }

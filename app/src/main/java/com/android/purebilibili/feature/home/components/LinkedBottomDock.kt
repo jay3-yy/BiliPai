@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.activity.compose.BackHandler
@@ -692,10 +694,11 @@ internal fun LinkedBottomDock(
                             },
                             contentAlignment = Alignment.Center,
                         ) {
+                            val expandBarDesc = stringResource(R.string.home_expand_bottom_bar_desc, currentLabel)
                             if (collapsedSkinIconPath != null) {
                                 BottomBarSkinIcon(
                                     iconPath = collapsedSkinIconPath,
-                                    contentDescription = "$currentLabel，展开底栏",
+                                    contentDescription = expandBarDesc,
                                     selected = true,
                                     size = resolveBottomBarCompactSkinHomeIconSize(),
                                     modifier = if (homeGlassMotion) {
@@ -709,7 +712,7 @@ internal fun LinkedBottomDock(
                                     imageVector = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
                                         resolveHomeNavigationBarIcon(currentItem, selected = true)
                                     } else resolveMaterialBottomBarIcon(currentItem, selected = true),
-                                    contentDescription = "$currentLabel，展开底栏",
+                                    contentDescription = expandBarDesc,
                                     tint = navigationColor,
                                     modifier = if (homeGlassMotion) Modifier.graphicsLayer(homeElasticState.layerBlock) else Modifier,
                                 )

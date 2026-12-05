@@ -395,9 +395,9 @@ class SettingsRootCategoryContentStructureTest {
             File("src/main/java/com/android/purebilibili/feature/settings/screen/AnimationSettingsScreen.kt")
         ).first { it.exists() }.readText().replace("\r\n", "\n")
 
-        assertTrue(settingsSections.contains("SettingsDetailGroup(title = \"显示与交互\")"))
-        assertTrue(settingsSections.contains("SettingsDetailGroup(title = \"画质与播放\")"))
-        assertTrue(settingsSections.contains("SettingsDetailGroup(title = \"隐私与安全\")"))
+        assertTrue(settingsSections.contains("SettingsDetailGroup(title = stringResource(R.string.settings_group_display_interaction))"))
+        assertTrue(settingsSections.contains("SettingsDetailGroup(title = stringResource(R.string.settings_group_quality_playback))"))
+        assertTrue(settingsSections.contains("SettingsDetailGroup(title = stringResource(R.string.privacy_group_history))"))
         // 外观页的分组标题使用字符串资源。
         assertTrue(appearance.contains("R.string.appearance_section_interface_effects"))
         assertTrue(appearance.contains("R.string.appearance_section_text_size"))
@@ -466,7 +466,7 @@ class SettingsRootCategoryContentStructureTest {
 
         assertTrue(copySource.contains("title = \"首页与推荐\""))
         assertTrue(copySource.contains("title = \"全屏与手势\""))
-        assertTrue(source.contains("value = \"出现黑屏、卡顿或画质切换失败时用于排查问题\""))
+        assertTrue(source.contains("value = stringResource(R.string.settings_player_diagnostics_summary)"))
     }
 
     @Test
