@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
+
 import com.android.purebilibili.core.util.animateScrollToTop
 
 import com.android.purebilibili.navigation.tabSelectedPage
@@ -124,6 +126,16 @@ fun LiveSearchScreen(
         liveSearchTab(0, "正在直播", roomResults.total),
         liveSearchTab(1, "主播", userResults.total),
     )
+    suspend fun scrollResultsToTop(page: Int) {
+        val grid = if (page == 0) liveGrid else userList
+        if (grid.canScrollBackward) grid.animateScrollToTop()
+    }
+    StatusBarScrollToTopHandler(enabled = submitted) {
+        if (!pager.isScrollInProgress) {
+            val page = pager.settledPage
+            scope.launch { scrollResultsToTop(page) }
+        }
+    }
     AppScaffold(
         blurContentReady = !roomResults.loading || !userResults.loading,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -180,7 +192,7 @@ fun LiveSearchScreen(
                             onSelectionChange = { target ->
                                 scope.launch {
                                     if (pager.settledPage == target && !pager.isScrollInProgress) {
-                                        if (target == 0) liveGrid.animateScrollToTop() else userList.animateScrollToTop()
+                                        scrollResultsToTop(target)
                                     } else animatePagerSelection(pager, target)
                                 }
                             },

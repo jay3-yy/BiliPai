@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.settings.screen
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -106,6 +107,7 @@ fun SettingsSearchScreen(
         val listState = rememberSaveable(searchQuery, saver = LazyListState.Saver) {
             LazyListState()
         }
+        StatusBarScrollableContent(listState)
         val foldableUnfoldEffectSupported = com.android.purebilibili.core.ui.foldable.rememberFoldableUnfoldEffectSupported(
             adaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current,
         )

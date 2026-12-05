@@ -62,6 +62,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.android.purebilibili.app.LocalStatusBarScrollToTopEnabled
+import com.android.purebilibili.core.ui.components.LocalAppGlassMenuActive
+import com.android.purebilibili.feature.video.player.isXiaomiHyperIslandDevice
 import com.android.purebilibili.feature.article.ArticleDetailScreen
 import com.android.purebilibili.feature.article.shouldUseArticleNoOpRouteTransition
 import com.android.purebilibili.feature.audio.library.resolveListenVideoPlaybackSelection
@@ -506,6 +509,7 @@ fun AppNavigation(
     // 单一首页视觉配置源：减少根导航层多路 DataStore 收集导致的全局重组。
     val context = androidx.compose.ui.platform.LocalContext.current
     val hostActivity = context.findActivity() as androidx.activity.ComponentActivity
+    val statusBarScrollToTopEnabled = remember { isXiaomiHyperIslandDevice() } && !LocalAppGlassMenuActive.current
     var officialVideoChildActive by rememberSaveable { mutableStateOf(false) }
     val hostWindowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
     val navigationWindowLifecycleOwner = LocalLifecycleOwner.current
@@ -5419,6 +5423,10 @@ fun AppNavigation(
                         CompositionLocalProvider(
                             // 详情只使用右栏的布局宽度；底栏占位由左侧列表独立承担。
                             LocalLifecycleOwner provides paneLifecycleOwner,
+                            LocalStatusBarScrollToTopEnabled provides (
+                                statusBarScrollToTopEnabled && companionVideoDetailVisible &&
+                                    !isInPipMode && !hasPendingExternalNavigation
+                            ),
                             com.android.purebilibili.feature.video.screen.LocalVideoCompanionPane provides companionCanSplit,
                             LocalWindowSizeClass provides paneWindowSizeClass,
                             LocalAppWindowAdaptiveInfo provides appWindowAdaptiveInfo.copy(windowSizeClass = paneWindowSizeClass),
@@ -7012,6 +7020,10 @@ fun AppNavigation(
                             )
                             CompositionLocalProvider(
                                 LocalLifecycleOwner provides feedLifecycleOwner,
+                                LocalStatusBarScrollToTopEnabled provides (
+                                    statusBarScrollToTopEnabled && key == currentNavigation3Key && feedPaneVisible &&
+                                        !companionVideoDetailVisible && !isInPipMode && !hasPendingExternalNavigation
+                                ),
                                 com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed provides
                                     (com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current && feedPaneVisible),
                                 LocalWindowSizeClass provides (

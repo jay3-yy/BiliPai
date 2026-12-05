@@ -1,6 +1,7 @@
 // 文件路径: feature/home/HomeScreen.kt
 package com.android.purebilibili.feature.home
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
@@ -582,6 +583,12 @@ internal fun HomeScreen(
             }
             true
         }
+    }
+
+    fun requestHomeScrollToTop() {
+        if (pagerState.isScrollInProgress) return
+        val identity = currentHomeScrollRequestIdentity()
+        coroutineScope.launch { performHomeScrollRequest(identity, HomeScrollRequest.SCROLL_TO_TOP) }
     }
     LaunchedEffect(scrollChannel, useRegularHomeGrid) {
         val channel = scrollChannel ?: return@LaunchedEffect
@@ -1839,6 +1846,12 @@ internal fun HomeScreen(
     val homeFeedUnobscured = targetVideoItemState.value == null && pendingVideoShare.value == null &&
         downloadSelection.request == null &&
         !easterEggDialogVisible.value && !(isHomeDrawerEnabled && shouldKeepDrawerBottomBarHidden)
+
+    StatusBarScrollToTopHandler(
+        enabled = isTopLevelActive && pageOnScreen && homeFeedUnobscured,
+        onScrollToTop = ::requestHomeScrollToTop,
+    )
+
     val refreshDeltaTipVisible by remember { derivedStateOf { refreshDeltaTipText.value != null } }
     val refreshDeltaTipVisibility = remember { MutableTransitionState(false) }
     refreshDeltaTipVisibility.targetState = refreshDeltaTipVisible
@@ -2263,6 +2276,7 @@ internal fun HomeScreen(
                             HomeEmbeddedPageContent(embeddedPageTopPadding) { topPadding ->
                                 HomeBangumiTabPage(
                                     pageActive = pageWork.runActiveWork,
+                                    homeTopPagerSwipeEnabled = homeTopPagerSwipeEnabled,
                                     contentPadding = PaddingValues(
                                         top = topPadding,
                                         bottom = homeListBottomPadding,
@@ -2276,7 +2290,6 @@ internal fun HomeScreen(
                                 )
                             }
                         } else {
-                                    homeTopPagerSwipeEnabled = homeTopPagerSwipeEnabled,
                         val categoryStateFlow = remember(viewModel, category, popularSubCategory) {
                             if (category == HomeCategory.POPULAR) {
                                 viewModel.getPopularCategoryState(popularSubCategory)
@@ -2818,6 +2831,7 @@ internal fun HomeScreen(
                                                  modifier = Modifier.fillMaxSize().verticalPriorityHorizontalPagerSwipe(
                                                      state = popularPager,
                                                      enabled = pageWork.runActiveWork && !downloadSelection.active,
+                                                     yieldAtPageBoundary = homeTopPagerSwipeEnabled,
                                                  ),
                                                  key = { subCategories[it].name },
                                              ) { subPage ->
@@ -2831,7 +2845,6 @@ internal fun HomeScreen(
                                                      subCategoryState,
                                                      popularGridStates.getValue(subCategory),
                                                      subCategory,
-                                                     yieldAtPageBoundary = homeTopPagerSwipeEnabled,
                                                      onLoadMoreCallback,
                                                      subCategory == popularSubCategory && popularPager.settledPage == subPage &&
                                                          !popularPager.isScrollInProgress,
@@ -3007,12 +3020,7 @@ internal fun HomeScreen(
             topCategoryKeys = topTabKeys,
             categoryIndex = displayedTabIndex,
             onCategorySelected = { index -> selectHomeTopTab(index) },
-            onCategoryReselected = {
-                if (!pagerState.isScrollInProgress) {
-                    val identity = currentHomeScrollRequestIdentity()
-                    coroutineScope.launch { performHomeScrollRequest(identity, HomeScrollRequest.SCROLL_TO_TOP) }
-                }
-            },
+            onCategoryReselected = ::requestHomeScrollToTop,
             onPartitionClick = onPartitionClick,
             // isScrollingUp = isHeaderVisible, // [Removed] logic moved to offset
             hazeState = readyHomeHaze.takeIf { headerUsesHomeHaze },

@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.core.util.HapticType
 
@@ -48,6 +50,7 @@ fun ChapterListPanel(
             if (onShowViewPointsChange != null) Switch(checked = showViewPoints, onCheckedChange = onShowViewPointsChange)
             PanelAction(Icons.Default.Close, "关闭", requestDismiss)
         }
+        StatusBarScrollableContent(state, overlay = true)
         LazyColumn(
             state = state,
             modifier = Modifier.weight(1f).fillMaxWidth().appScrollBoundaryHaptics(state),

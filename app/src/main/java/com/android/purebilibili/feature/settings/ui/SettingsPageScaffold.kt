@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.settings.ui
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.ui.AppContentColors
 
 import com.android.purebilibili.core.ui.globalWallpaperAwareBackground
@@ -339,6 +340,7 @@ internal fun SettingsPageScaffold(
                 val scrollContent: @Composable (Dp?) -> Unit = { pinnedTop ->
                     when (scrollHost) {
                         SettingsPageScrollHost.LazyColumn -> {
+                            StatusBarScrollableContent(listState)
                             val listPadding = remember(padding, resolvedBottomContentPadding, pinnedTop) {
                                 object : PaddingValues {
                                     override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.util.responsiveContentWidth
 
 import com.android.purebilibili.core.ui.components.AppTextButton as TextButton
@@ -117,6 +118,7 @@ fun DownloadListScreen(
     val downloadHaptic = com.android.purebilibili.core.util.rememberVisibleHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.REFRESH)
     val listLayout = rememberVideoListLayoutControl(defaultSingleColumn = true)
     val gridState = rememberLazyGridState()
+    StatusBarScrollableContent(gridState, enabled = deletingTaskId == null)
     val tasks by DownloadManager.tasks.collectAsStateWithLifecycle()
     val downloadsInitialized by DownloadManager.isInitialized.collectAsStateWithLifecycle()
     var isNetworkAvailable by remember(context) { mutableStateOf(NetworkUtils.isNetworkAvailable(context)) }

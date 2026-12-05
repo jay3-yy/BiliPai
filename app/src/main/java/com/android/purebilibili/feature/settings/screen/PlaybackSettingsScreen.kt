@@ -1,6 +1,8 @@
 // 文件路径: feature/settings/PlaybackSettingsScreen.kt
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppSurface
@@ -150,6 +152,7 @@ fun PlaybackSettingsContent(
     }
     val playerConfiguration = rememberSettingsPlayerConfiguration()
     val listState = rememberLazyListState()
+    StatusBarScrollableContent(listState)
     val focusRequest by SettingsSearchFocusController.request.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val warningTint = AppContentColors.warning()

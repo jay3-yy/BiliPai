@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +46,7 @@ internal fun LiveMatchPlayerGradeSheet(
     }
     AppModalBottomSheet(onDismissRequest = onDismiss) {
         LazyColumn(
+            state = rememberStatusBarLazyListState(overlay = true),
             modifier = Modifier.fillMaxWidth()
                 .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.88f).dp)
                 .imePadding().navigationBarsPadding(),

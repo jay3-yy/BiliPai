@@ -1894,6 +1894,14 @@ fun SearchScreen(
 
             AppLiquidGlassBackToTopButton(
                 visible = backToTopButtonEnabled && shouldShowBackToTop,
+                statusBarCanScroll = {
+                    state.showResults && !searchPagerState.isScrollInProgress &&
+                        if (state.searchType == SearchType.VIDEO || state.searchType == SearchType.ALL) {
+                            resultGridState.canScrollBackward
+                        } else {
+                            resultListState.canScrollBackward
+                        }
+                },
                 onClick = {
                     scope.launch {
                         animateSearchHeaderOffsetTo(0f)

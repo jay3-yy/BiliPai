@@ -1,6 +1,8 @@
 // File: feature/video/ui/components/DanmakuPoolSheet.kt
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.ui.AppContentColors
 
 import com.android.purebilibili.core.ui.components.appSearchElasticPress
@@ -226,6 +228,7 @@ fun DanmakuPoolSheet(
                     )
                 }
             } else {
+                StatusBarScrollableContent(listState, overlay = true)
                 LazyColumn(
                     state = listState,
                     modifier = Modifier

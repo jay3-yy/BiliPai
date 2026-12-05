@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live.components
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +91,7 @@ internal fun LiveStreamSourceSheet(
                 )
             } else {
                 LazyColumn(
+                    state = rememberStatusBarLazyListState(overlay = true),
                     verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
                     modifier = Modifier.heightIn(max = listHeight)
                 ) {

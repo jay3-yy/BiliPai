@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
 import com.android.purebilibili.feature.plugin.LocalSponsorStore
 import com.android.purebilibili.feature.plugin.sponsorBlockPlaybackConfigFlow
@@ -2619,6 +2620,7 @@ private fun OfflineEpisodePickerSheet(
         onDismissRequest = onDismiss,
         useWindowPredictiveBack = true,
     ) {
+        StatusBarScrollableContent(listState, enabled = pendingDeleteEpisode == null, overlay = true)
         Column(
             modifier = Modifier
                 .fillMaxWidth()

@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings.webdav
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -137,6 +139,7 @@ fun WebDavBackupScreen(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
+                state = rememberStatusBarLazyListState(),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = settingsScrollContentPadding(extraBottom = 24.dp),
             ) {

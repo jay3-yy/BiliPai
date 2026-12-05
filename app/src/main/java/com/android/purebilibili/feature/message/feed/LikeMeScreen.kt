@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.message.feed
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.foundation.layout.Arrangement
@@ -327,6 +329,7 @@ fun LikeMeScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 LazyColumn(
+                    state = rememberStatusBarLazyListState(),
                     modifier = Modifier.fillMaxSize().responsiveContentWidth(),
                     contentPadding = PaddingValues(top = paddingValues.calculateTopPadding() + 10.dp, bottom = paddingValues.calculateBottomPadding() + 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)

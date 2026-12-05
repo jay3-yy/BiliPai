@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.profile
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import com.android.purebilibili.core.player.withDynamicScheduling
 import com.android.purebilibili.feature.video.state.withCompactPreviewLoadControl
@@ -602,6 +603,9 @@ private fun ProfileScreenContent(
         null
     }
     var profileScrollToTopRequestId by remember { mutableIntStateOf(0) }
+    StatusBarScrollToTopHandler(enabled = isCurrentPage && !showAccountSwitchDialog && !initialEditAccount) {
+        profileScrollToTopRequestId += 1
+    }
     LaunchedEffect(scrollToTopChannel) {
         scrollToTopChannel?.receiveAsFlow()?.collect {
             profileScrollToTopRequestId += 1

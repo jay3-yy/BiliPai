@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.following
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
@@ -94,6 +96,7 @@ internal fun FollowGroupOrderContent(
                 state.error?.let { AppText(it, Modifier.padding(vertical = 8.dp)) }
                 if (state.original != null && state.draft.isEmpty()) AppText("暂无可排序的自定义分组", Modifier.padding(vertical = 12.dp))
                 if (state.draft.isNotEmpty()) {
+                    StatusBarScrollableContent(listState, enabled = !busy && draggedId == null, overlay = true)
                     LazyColumn(
                         state = listState,
                         userScrollEnabled = !busy && draggedId == null,

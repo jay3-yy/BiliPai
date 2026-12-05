@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -57,6 +59,7 @@ internal fun PerformanceHistoryScreen(onBack: () -> Unit) {
         }
     }
     val listState = rememberLazyListState()
+    StatusBarScrollableContent(listState)
     SettingsBottomBarScrollEffect(listState)
     val bottomPadding = resolveBottomSafeAreaPadding(
         navigationBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),

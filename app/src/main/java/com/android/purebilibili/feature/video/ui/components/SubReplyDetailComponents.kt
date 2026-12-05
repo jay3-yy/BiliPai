@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -499,6 +500,7 @@ internal fun SubReplyDetailContent(
     listModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
     paginationPage: Int = 1,
+    statusBarScrollEnabled: Boolean = true,
 ) {
     val layoutPolicy = remember {
         resolveSubReplyDetailLayoutPolicy()
@@ -579,6 +581,7 @@ internal fun SubReplyDetailContent(
     val conversationListState = key(threadRootId, activeConversationId) { rememberLazyListState() }
     // Keep separate states: the outgoing list must not jump when the next level resets.
     val listState = if (effectiveConversationMode) conversationListState else allRepliesListState
+    StatusBarScrollableContent(listState, enabled = statusBarScrollEnabled, overlay = true)
     val detailReplyDisplayCount = remember(rootReply, subReplies.size, remoteReplyCount) {
         resolveSubReplyDetailDisplayCount(
             rootReply = rootReply,

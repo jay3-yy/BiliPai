@@ -1,5 +1,9 @@
 package com.android.purebilibili.feature.audio.screen
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
+import com.android.purebilibili.app.rememberStatusBarLazyGridState
+
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.core.ui.AppContentColors
@@ -710,6 +714,7 @@ private fun ListenVideoPlaylistPage(
     }
     if (layout == ListenVideoLayout.WIDE_GRID) {
         LazyVerticalGrid(
+            state = rememberStatusBarLazyGridState(),
             columns = GridCells.Adaptive(220.dp),
             modifier = modifier,
             contentPadding = libraryContentPadding(),
@@ -731,6 +736,7 @@ private fun ListenVideoPlaylistPage(
         }
     } else {
         LazyColumn(
+            state = rememberStatusBarLazyListState(),
             modifier = modifier,
             contentPadding = libraryContentPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -794,6 +800,7 @@ private fun ListenVideoAlbumPage(
         }
         if (layout == ListenVideoLayout.WIDE_GRID) {
             LazyVerticalGrid(
+                state = rememberStatusBarLazyGridState(),
                 columns = GridCells.Adaptive(220.dp),
                 modifier = Modifier.weight(1f),
                 contentPadding = libraryContentPadding(),
@@ -815,6 +822,7 @@ private fun ListenVideoAlbumPage(
             }
         } else {
             LazyColumn(
+                state = rememberStatusBarLazyListState(),
                 modifier = Modifier.weight(1f),
                 contentPadding = libraryContentPadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -879,6 +887,7 @@ private fun ListenVideoArtistPage(
         }
         if (layout == ListenVideoLayout.WIDE_GRID) {
             LazyVerticalGrid(
+                state = rememberStatusBarLazyGridState(),
                 columns = GridCells.Adaptive(220.dp),
                 modifier = Modifier.weight(1f),
                 contentPadding = libraryContentPadding(),
@@ -901,6 +910,7 @@ private fun ListenVideoArtistPage(
             }
         } else {
             LazyColumn(
+                state = rememberStatusBarLazyListState(),
                 modifier = Modifier.weight(1f),
                 contentPadding = libraryContentPadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1161,6 +1171,7 @@ private fun ListenVideoTrackSheet(
             )
 
             else -> LazyColumn(
+                state = rememberStatusBarLazyListState(),
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = 20.dp)
             ) {

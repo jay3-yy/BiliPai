@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.ui.AppContentColors
 
 import android.widget.Toast
@@ -191,6 +192,7 @@ fun CommentSearchSheet(
             containerColor = MaterialTheme.colorScheme.surface,
             modifier = modifier,
         ) {
+            StatusBarScrollableContent(listState, overlay = true)
             // 在弹层窗口内部判断焦点，宿主失焦不应暂停当前可见的搜索窗口。
             val searchWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
             val searchWorkOwner = remember { Any() }

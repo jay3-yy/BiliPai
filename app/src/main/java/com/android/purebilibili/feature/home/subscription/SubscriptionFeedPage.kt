@@ -1,5 +1,8 @@
 package com.android.purebilibili.feature.home.subscription
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.feature.home.collectAsHomeFeedState
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
@@ -723,6 +726,8 @@ fun SubscriptionFeedPage(
                 val nextArticle = if (articleIndex in 0 until visibleItems.lastIndex) visibleItems[articleIndex + 1] else null
                 SubscriptionArticleScreen(
                     item = article,
+                    statusBarScrollEnabled = pageActive && opened?.let(::feedItemKey) == articleKey &&
+                        webUrl == null && previewImages.isEmpty(),
                     onScrollInProgressChanged = onArticleScrollInProgressChanged,
                     scrollToTopRequestId = scrollToTopRequestId,
                     contentPadding = articleContentPadding,
@@ -868,6 +873,7 @@ fun SubscriptionFeedPage(
     if (webUrl != null) {
         com.android.purebilibili.feature.web.WebViewScreen(
             url = webUrl.orEmpty(),
+            statusBarOverlay = true,
             title = "原文",
             onBack = { webUrl = null },
         )
@@ -1950,6 +1956,7 @@ private fun FeedCoverImage(
 @Composable
 private fun SubscriptionArticleScreen(
     item: ParsedFeedItem,
+    statusBarScrollEnabled: Boolean,
     onScrollInProgressChanged: (Boolean) -> Unit,
     scrollToTopRequestId: Int,
     contentPadding: PaddingValues,
@@ -1979,6 +1986,9 @@ private fun SubscriptionArticleScreen(
     val context = LocalContext.current
     val articleScope = rememberCoroutineScope()
     val articleListState = rememberLazyListState()
+    StatusBarScrollToTopHandler(enabled = statusBarScrollEnabled, overlay = true) {
+        if (articleListState.canScrollBackward) articleScope.launch { articleListState.scrollToItem(0) }
+    }
     val latestOnScrollInProgressChanged by rememberUpdatedState(onScrollInProgressChanged)
     LaunchedEffect(articleListState) {
         snapshotFlow { articleListState.isScrollInProgress }.collect {
@@ -3191,6 +3201,7 @@ private fun SavedArticleNotesSheet(
                 )
             } else {
                 LazyColumn(
+                    state = rememberStatusBarLazyListState(overlay = true),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {

@@ -2,6 +2,8 @@
 
 package com.android.purebilibili.feature.settings.screen
 
+import com.android.purebilibili.app.rememberStatusBarLazyGridState
+
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -358,6 +360,7 @@ fun SkinCatalogScreen(
                 }
             } else {
                 LazyVerticalGrid(
+                    state = rememberStatusBarLazyGridState(),
                     columns = GridCells.Adaptive(minSize = 156.dp),
                     contentPadding = PaddingValues(
                         start = 16.dp,

@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.feature.article
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,6 +95,7 @@ private fun ArticleCollectionSession(
     var error by remember { mutableStateOf<String?>(null) }
     val reportTitle by rememberUpdatedState(onTitleResolved)
     val listState = rememberLazyListState()
+    StatusBarScrollableContent(listState, enabled = data != null)
     val scope = rememberCoroutineScope()
     var initialPositionResolved by rememberSaveable(seed.id) { mutableStateOf(false) }
     val currentListIndex = remember(data?.articles, currentArticleId, error != null) {

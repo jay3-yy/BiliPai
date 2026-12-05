@@ -2,6 +2,8 @@
 
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.theme.SeedPaletteStyle
 import com.android.purebilibili.core.theme.SeedPresetColors
 import com.android.purebilibili.core.theme.SeedPresetColorNames
@@ -316,6 +318,7 @@ fun AppearanceSettingsContent(
         }
     }
     val listState = rememberLazyListState()
+    StatusBarScrollableContent(listState)
     val focusRequest by SettingsSearchFocusController.request.collectAsStateWithLifecycle()
     // Animation Trigger
     val displayModeTint = rememberAdaptiveSemanticIconTint(AppContentColors.accent())

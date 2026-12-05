@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.list
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
@@ -122,6 +124,7 @@ private fun PersonalRecapUpsContent(
                 // 时间范围与排序分别保留滚动位置，切换口径时不复用旧排名的锚点。
                 scrollStates.SaveableStateProvider("${state.window.name}:${state.sortOrder.name}") {
                     AppLazyColumn(
+                        state = rememberStatusBarLazyListState(),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),

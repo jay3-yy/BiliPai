@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.bangumi
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.core.ui.components.AppSnackbarHost
 import com.android.purebilibili.navigation.tabIndicatorPosition
 import android.os.Build
@@ -127,6 +128,9 @@ private fun BangumiHubScreen(
     val selectionActive = state.page == BangumiHubPage.FOLLOW &&
         state.followStates[state.channel to state.followStatus]?.isSelecting == true
     var scrollToTopRequestId by rememberSaveable { mutableIntStateOf(0) }
+    StatusBarScrollToTopHandler(enabled = !selectionActive) {
+        if (state.page != BangumiHubPage.HOME || !channelPager.isScrollInProgress) scrollToTopRequestId++
+    }
     var homeScrollIndex by rememberSaveable { mutableIntStateOf(0) }
     var homeScrollOffset by rememberSaveable { mutableIntStateOf(0) }
     val shouldShowBackToTop by remember {

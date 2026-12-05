@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
+
 import com.android.purebilibili.core.util.animateScrollToTop
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -732,6 +734,15 @@ fun VideoCommentSheetHost(
         enter = motionSpec.scrimEnter,
         exit = motionSpec.scrimExit
     ) {
+        val commentListOwnsScrollToTop = hostVisible && mainSheetVisible &&
+            hostContent == VideoCommentSheetHostContent.MAIN_LIST && !showBuiltInComposer
+        val threadOwnsScrollToTop = hostContent == VideoCommentSheetHostContent.THREAD_DETAIL &&
+            (subReplyState.rootReply != null || subReplyState.items.isNotEmpty()) && !showBuiltInComposer
+        // 尚未挂上列表、正在编辑或退出中的弹层继续挡住背景页面的回顶动作。
+        StatusBarScrollToTopHandler(
+            enabled = !commentListOwnsScrollToTop && !threadOwnsScrollToTop,
+            overlay = true,
+        ) {}
         val interceptBackdropTap = shouldInterceptVideoCommentSheetHostBackdropTap(
             mainSheetVisible = mainSheetVisible
         )
@@ -910,6 +921,7 @@ fun VideoCommentSheetHost(
                                         }
                                     },
                                     onBackToTop = onBackToTop,
+                                    statusBarScrollEnabled = commentListOwnsScrollToTop,
                                     listState = mainCommentListState,
                                 )
                             }
@@ -934,6 +946,7 @@ fun VideoCommentSheetHost(
                                         .background(appearance.panelColor),
                                 ) {
                                     SubReplyDetailContent(
+                                        statusBarScrollEnabled = threadOwnsScrollToTop,
                                         listModifier = threadListModifier,
                                         headerDragModifier = threadDrag.headerModifier,
                                         rootReply = rootReply,
@@ -1058,6 +1071,7 @@ internal fun VideoCommentMainList(
     headerDragModifier: Modifier = Modifier,
     onBackToTop: () -> Unit = {},
     scrollToTopRequest: Int = 0,
+    statusBarScrollEnabled: Boolean = false,
     listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
 ) {
     val avatarPushEnabled = rememberCommentAvatarPushEnabled()
@@ -1282,6 +1296,10 @@ internal fun VideoCommentMainList(
 
                 AppLiquidGlassBackToTopButton(
                     visible = rememberBackToTopButtonEnabled() && shouldShowBackToTop,
+                    statusBarCanScroll = if (statusBarScrollEnabled) {
+                        { !showCommentSearchSheet && listState.canScrollBackward }
+                    } else null,
+                    statusBarOverlay = true,
                     backdrop = commentChromeBackdrop,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)

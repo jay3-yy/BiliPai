@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.ui.components.appActionClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,6 +74,7 @@ internal fun DynamicAuthorSearchContent(
         if (matches.isEmpty() && !isLoading) {
             AppText(if (query.isBlank()) "暂无可搜索的 UP 主" else "没有找到匹配的 UP 主")
         }
+        StatusBarScrollableContent(listState, overlay = true)
         AppLazyColumn(
             state = listState,
             modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),

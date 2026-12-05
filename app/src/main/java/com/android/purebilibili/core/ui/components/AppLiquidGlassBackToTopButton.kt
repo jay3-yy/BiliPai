@@ -33,9 +33,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.core.store.BackToTopSettingsStore
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
@@ -54,6 +56,8 @@ import kotlin.math.roundToInt
 /**
  * App-level back-to-top button with real backdrop glass, long-press drag positioning,
  * position memorization, and a safe opaque fallback.
+ * [statusBarCanScroll] opts the current list into window scroll-to-top handling
+ * independently of the floating button's visibility.
  */
 @Composable
 fun AppLiquidGlassBackToTopButton(
@@ -63,7 +67,14 @@ fun AppLiquidGlassBackToTopButton(
     backdrop: Backdrop? = null,
     contentDescription: String = "回到顶部",
     draggable: Boolean = true,
+    statusBarCanScroll: (() -> Boolean)? = null,
+    statusBarOverlay: Boolean = false,
 ) {
+    if (statusBarCanScroll != null) {
+        StatusBarScrollToTopHandler(overlay = statusBarOverlay) {
+            if (statusBarCanScroll()) onClick()
+        }
+    }
     val context = LocalContext.current
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
@@ -244,6 +255,7 @@ fun AppLiquidGlassBackToTopButton(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = if (elasticEnabled) null else androidx.compose.foundation.LocalIndication.current,
+                        role = Role.Button,
                         onClick = {
                             if (!isDragging && !dragJustFinished) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

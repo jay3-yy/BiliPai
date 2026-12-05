@@ -1,6 +1,8 @@
 // 文件路径: feature/settings/PluginsScreen.kt
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
@@ -266,6 +268,7 @@ fun PluginsContent(
     val effectMatchHintsEnabled by effectMatchHintsEnabledFlow
         .collectAsStateWithLifecycle(initialValue = false)
     val listState = rememberLazyListState()
+    StatusBarScrollableContent(listState)
     SettingsBottomBarScrollEffect(listState)
     val contentBottomPadding = LocalBottomBarContentPadding.current + 16.dp
 

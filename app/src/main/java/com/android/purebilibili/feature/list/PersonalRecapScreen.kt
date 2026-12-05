@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.list
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -193,6 +195,7 @@ internal fun PersonalRecapScreen(
         }
 
         AppLazyColumn(
+            state = rememberStatusBarLazyListState(),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)

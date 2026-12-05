@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.rememberStatusBarLazyGridState
+
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
@@ -185,6 +187,7 @@ fun IconSettingsContent(
     val appearanceDark = stringResource(R.string.icon_appearance_dark)
 
     LazyVerticalGrid(
+        state = rememberStatusBarLazyGridState(),
         columns = GridCells.Adaptive(minSize = 100.dp),
         contentPadding = settingsScrollContentPadding(
             extraTop = 16.dp,

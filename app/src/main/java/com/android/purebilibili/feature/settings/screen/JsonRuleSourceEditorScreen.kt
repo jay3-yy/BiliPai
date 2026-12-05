@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
@@ -138,6 +140,7 @@ internal fun JsonRuleSourceEditorScreen(
         },
     ) {
         val scrollState = rememberScrollState()
+        StatusBarScrollableContent(scrollState)
         Column(
             modifier = Modifier
                 .fillMaxSize()

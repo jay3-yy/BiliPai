@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.*
@@ -104,7 +106,11 @@ private fun LiveMatchGradeContent(
                         AppTextButton(onClick = onRetry) { AppText("重试") }
                     }
                     teams.all { it.players.isEmpty() } -> AppText("该场比赛暂未提供本局选手评分。", color = AppContentColors.secondaryText())
-                    else -> LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    else -> LazyColumn(
+                        Modifier.heightIn(max = 440.dp),
+                        state = rememberStatusBarLazyListState(overlay = true),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         teams.forEachIndexed { index, team ->
                             val teamKey = teamKeys[index]
                             item(key = "team:$teamKey", contentType = "team_header") {

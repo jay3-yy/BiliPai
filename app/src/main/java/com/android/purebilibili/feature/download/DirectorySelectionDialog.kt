@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.download
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
@@ -80,6 +82,7 @@ fun DirectorySelectionDialog(
         onDismissRequest = onDismiss,
         useWindowPredictiveBack = true,
     ) {
+        StatusBarScrollableContent(listState, overlay = true)
         LazyColumn(
             state = listState,
             modifier = Modifier

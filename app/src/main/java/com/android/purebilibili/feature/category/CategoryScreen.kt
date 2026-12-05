@@ -418,6 +418,7 @@ fun CategoryScreen(
 
             AppLiquidGlassBackToTopButton(
                 visible = backToTopButtonEnabled && videos.isNotEmpty() && hasScrolledAwayFromTop,
+                statusBarCanScroll = { videos.isNotEmpty() && gridState.canScrollBackward },
                 onClick = {
                     scope.launch {
                         gridState.animateScrollToTop()

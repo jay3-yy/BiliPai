@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.ui.AppContentColors
 
 import com.android.purebilibili.core.ui.components.appActionClickable
@@ -97,6 +99,7 @@ fun DynamicReactionSheet(item: DynamicItem, onDismiss: () -> Unit, onUserClick: 
             onDispose { requestPermission.value = VideoUiWorkPermission.Hidden }
         }
         AppText(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
+        StatusBarScrollableContent(listState, overlay = true)
         LazyColumn(
             modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
             state = listState,

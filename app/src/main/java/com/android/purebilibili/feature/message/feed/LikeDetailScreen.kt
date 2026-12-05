@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.message.feed
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -86,7 +87,11 @@ internal fun LikeDetailScreen(cardId: Long, contentLink: String?, onBack: () -> 
     BackHandler(onBack = onBack)
     MessageAppScaffold(topBar = { AppTopBar(title = "点赞详情", navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), "返回") } }) }) { padding ->
         AdaptivePullToRefreshBox(isRefreshing = state.refreshing, onRefresh = model::refresh, indicatorTopInset = padding.calculateTopPadding()) {
-            LazyColumn(Modifier.fillMaxSize().responsiveContentWidth(), contentPadding = padding) {
+            LazyColumn(
+                Modifier.fillMaxSize().responsiveContentWidth(),
+                state = rememberStatusBarLazyListState(),
+                contentPadding = padding,
+            ) {
                 state.card?.let { card -> item {
                     AppText("${card.business}：${card.title}", Modifier.fillMaxWidth().clickable(enabled = !contentLink.isNullOrBlank()) { contentLink?.let(onOpenLink) }.padding(16.dp))
                 } }

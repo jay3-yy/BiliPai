@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.audio.bgm
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 
@@ -193,6 +195,7 @@ private fun BgmDetailContent(
     var previewImages by remember { mutableStateOf<List<String>>(emptyList()) }
     var previewIndex by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
+    StatusBarScrollableContent(listState)
     val detail = state.detail
     val canComment = detail?.musicComment?.oid?.let { it > 0 } == true && detail?.flowAttr?.noComment != true
     val nowPlayingAvoidance = if (rememberNowPlayingBarOverlayVisible()) {

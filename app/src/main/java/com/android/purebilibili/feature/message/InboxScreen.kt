@@ -1,6 +1,8 @@
 // 私信收件箱页面
 package com.android.purebilibili.feature.message
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import com.android.purebilibili.navigation3.LocalNavigationControlMotionGroup
 import com.android.purebilibili.navigation3.rememberNavigationControlMotionGroup
@@ -240,6 +242,7 @@ fun InboxScreen(
                 indicatorTopInset = paddingValues.calculateTopPadding()
             ) {
                 LazyColumn(
+                    state = rememberStatusBarLazyListState(),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = paddingValues.calculateTopPadding() + 8.dp, bottom = paddingValues.calculateBottomPadding() + 8.dp)
                 ) {

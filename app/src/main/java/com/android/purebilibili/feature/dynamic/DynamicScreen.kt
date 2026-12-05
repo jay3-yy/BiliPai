@@ -745,7 +745,7 @@ fun DynamicScreen(
         val state = activeListState ?: return
         val isAtTop = state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 50
         val plan = resolveDynamicScrollActionPlan(request = request, isAtTop = isAtTop)
-        if (plan.shouldScrollToTop) {
+        if (plan.shouldScrollToTop || (request == DynamicScrollRequest.SCROLL_TO_TOP && state.canScrollBackward)) {
             state.animateScrollToTop(fast = true)
         }
         if (plan.shouldRefresh) {
@@ -1460,6 +1460,10 @@ fun DynamicScreen(
 
             AppLiquidGlassBackToTopButton(
                 visible = rememberBackToTopButtonEnabled() && shouldShowBackToTop,
+                statusBarCanScroll = {
+                    isCurrentPage && !showFilterSheet && showRepostDialog == null &&
+                        !showPublishDialog && activeListState?.canScrollBackward == true
+                },
                 onClick = {
                     scope.launch {
                         scrollDynamicFeedToTop(DynamicScrollRequest.SCROLL_TO_TOP)

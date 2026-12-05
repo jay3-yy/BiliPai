@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.following
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 
@@ -760,6 +761,10 @@ fun FollowingListScreen(
     var selectedMids by remember(mid, accountIdentity) { mutableStateOf(setOf<Long>()) }
     var showBatchUnfollowConfirm by remember(mid, accountIdentity) { mutableStateOf(false) }
     var showBatchGroupDialog by remember(mid, accountIdentity) { mutableStateOf(false) }
+    StatusBarScrollableContent(
+        listState,
+        enabled = !isEditMode && !showGroupOrder && !showBatchUnfollowConfirm && !showBatchGroupDialog,
+    )
     var groupDialogLoading by remember { mutableStateOf(false) }
     var groupDialogSaving by remember { mutableStateOf(false) }
     var groupDialogTags by remember { mutableStateOf<ImmutableList<RelationTagItem>>(persistentListOf()) }

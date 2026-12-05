@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
+
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
@@ -102,6 +104,17 @@ fun LiveAreaDetailScreen(
         )
     }
     val pageStates = remember(parentAreaId) { mutableMapOf<Int, LiveAreaRoomPageState>() }
+    suspend fun scrollAreaToTop(areaId: Int) {
+        val grid = pageStates[areaId]?.grid ?: return
+        if (grid.canScrollBackward) grid.animateScrollToTop()
+    }
+    StatusBarScrollToTopHandler(enabled = hasTabs && !showMenu) {
+        if (!pager.isScrollInProgress) {
+            tabs.getOrNull(pager.settledPage)?.let { tab ->
+                scope.launch { scrollAreaToTop(tab.id) }
+            }
+        }
+    }
     val spec = resolveLiveVisualSpec(rememberAppTopChromePolicy().tabPresentation)
     LaunchedEffect(parentAreaId, reload) {
         navigation = LiveRepository.getLiveAreaNavigation(parentAreaId)
@@ -140,7 +153,7 @@ fun LiveAreaDetailScreen(
                                 onSelectionChange = { target ->
                                     scope.launch {
                                         if (target == pager.settledPage && !pager.isScrollInProgress) {
-                                            pageStates[tabs[target].id]?.grid?.animateScrollToTop()
+                                            scrollAreaToTop(tabs[target].id)
                                         } else {
                                             animatePagerSelection(pager, target)
                                         }

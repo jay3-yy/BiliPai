@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -141,7 +143,11 @@ private fun LiveMatchSeasonContent(
                                 ?: "pair:${node.stage}:${node.homeId}:${node.awayId}:${node.homeName}:${node.awayName}"
                         })
                     }
-                    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyColumn(
+                        Modifier.fillMaxWidth(),
+                        state = rememberStatusBarLazyListState(overlay = true),
+                        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         active?.series?.description?.takeIf { it.isNotBlank() }?.let { description -> item { AppText(description) } }
 
                         if (bracket.any { it.children.isNotEmpty() }) {
@@ -175,7 +181,11 @@ private fun LiveMatchSeasonContent(
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                Modifier.fillMaxWidth(),
+                state = rememberStatusBarLazyListState(overlay = true),
+                contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 items(state.contests, key = { it.id }, contentType = { "match_card" }) { contest ->
                     LiveMatchCard(contest = contest, onLiveClick = onLiveClick, onVideoClick = onVideoClick,
                         onGradesClick = { selectedGradeContest = it }, modifier = Modifier.fillMaxWidth())

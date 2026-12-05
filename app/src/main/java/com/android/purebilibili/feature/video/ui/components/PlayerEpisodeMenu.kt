@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.core.util.animateScrollToTop
 
 import com.android.purebilibili.core.util.rememberHapticFeedback
@@ -118,6 +119,9 @@ fun PlayerEpisodeMenu(
     val initialIndex = if (sectionIndex == content.currentSectionIndex) currentIndex().coerceAtLeast(0) else 0
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
     val scope = rememberCoroutineScope()
+    val scrollToTop: () -> Unit = {
+        if (listState.canScrollBackward) scope.launch { listState.animateScrollToTop() }
+    }
     val sortMotionEnabled = isEpisodeSortMotionEnabled()
     var previousReversed by remember(content, sectionIndex) { mutableStateOf(reversed) }
     LaunchedEffect(content, sectionIndex, reversed) {
@@ -148,6 +152,7 @@ fun PlayerEpisodeMenu(
     )
     PlayerEpisodeSelectionHost(title = if (pages.size > 1) "分P" else "合集", isFullscreen = isFullscreen,
         playerBounds = playerBounds, onDismiss = onDismiss, inlinePanel = inlinePanel) { requestPanelDismiss ->
+        StatusBarScrollToTopHandler(overlay = true, onScrollToTop = scrollToTop)
         Row(Modifier.fillMaxWidth().height(45.dp).horizontalScroll(rememberScrollState())
             .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (pages.size > 1) "分P" else "合集", style = MaterialTheme.typography.titleMedium)
@@ -155,7 +160,7 @@ fun PlayerEpisodeMenu(
                 PanelAction(if (isSubscribed) Icons.Default.NotificationsOff else Icons.Default.NotificationsActive,
                     if (isSubscribed) "取消订阅" else "订阅") { onSubscriptionChange(!isSubscribed) }
             }
-            PanelAction(Icons.Default.VerticalAlignTop, "跳至顶部") { scope.launch { listState.animateScrollToTop() } }
+            PanelAction(Icons.Default.VerticalAlignTop, "跳至顶部", onClick = scrollToTop)
             PanelAction(Icons.Default.VerticalAlignBottom, "跳至底部") { scope.launch { if (entries.isNotEmpty()) listState.animateScrollToItem(entries.lastIndex) } }
             PanelAction(Icons.Default.MyLocation, "跳至当前") {
                 if (content.currentSectionIndex >= 0) {

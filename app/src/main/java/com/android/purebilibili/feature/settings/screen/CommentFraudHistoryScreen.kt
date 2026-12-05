@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings.screen
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.R
@@ -227,6 +229,7 @@ fun CommentFraudHistoryScreen(
                     }
                 } else {
                     LazyColumn(
+                        state = rememberStatusBarLazyListState(),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = settingsScrollContentPadding(extraHorizontal = 16.dp, extraVertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)

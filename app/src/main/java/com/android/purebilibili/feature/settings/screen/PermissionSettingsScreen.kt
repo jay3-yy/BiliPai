@@ -1,6 +1,8 @@
 // 文件路径: feature/settings/PermissionSettingsScreen.kt
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.ui.AppContentColors
@@ -187,6 +189,7 @@ fun PermissionSettingsContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val scrollState = rememberScrollState()
+    StatusBarScrollableContent(scrollState)
     Column(
         modifier = modifier
             .fillMaxWidth()

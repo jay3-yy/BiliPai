@@ -315,6 +315,7 @@ internal fun BangumiCommentPanel(
             )
             AppLiquidGlassBackToTopButton(
                 visible = rememberBackToTopButtonEnabled() && showBackToTop,
+                statusBarCanScroll = { !showSearch && listState.canScrollBackward },
                 backdrop = backdrop,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

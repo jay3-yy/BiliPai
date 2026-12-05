@@ -1,6 +1,8 @@
 // 文件路径: feature/settings/AnimationSettingsScreen.kt
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.feature.settings.screen.FoldableUnfoldDiagnosticsSheet
 import com.android.purebilibili.feature.settings.screen.FoldableUnfoldLivePreviewCard
@@ -191,6 +193,7 @@ fun AnimationSettingsContent(
         }
     }
     val listState = rememberLazyListState()
+    StatusBarScrollableContent(listState)
     val focusRequest by SettingsSearchFocusController.request.collectAsStateWithLifecycle()
     LaunchedEffect(focusRequest?.token, state.hapticFeedbackEnabled) {
         val request = focusRequest ?: return@LaunchedEffect

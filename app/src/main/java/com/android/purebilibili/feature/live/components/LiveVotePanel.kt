@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live.components
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +53,7 @@ fun LiveVotePanel(snapshot: LiveVoteSnapshot, modifier: Modifier = Modifier) {
         return
     }
     LazyColumn(
+        state = rememberStatusBarLazyListState(overlay = true),
         modifier = modifier.fillMaxSize().padding(horizontal = AppSpacingTokens.Medium),
         verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium)
     ) {

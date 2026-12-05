@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.article
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import androidx.compose.foundation.layout.*
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -38,6 +40,7 @@ internal fun ArticleOutlineDialog(
             if (entries.isEmpty()) {
                 AppText("本文暂无标题目录", color = AppContentColors.secondaryText())
             } else {
+                StatusBarScrollableContent(listState, overlay = true)
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = listMaxHeight),
                     state = listState,

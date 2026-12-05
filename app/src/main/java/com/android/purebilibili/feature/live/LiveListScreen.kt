@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
+
 import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import androidx.compose.foundation.border
 
@@ -681,6 +683,9 @@ internal fun LiveListScreen(
                 liveGridState.scrollToItem(0)
             }
         }
+    }
+    StatusBarScrollToTopHandler(enabled = isCurrentPage && !embeddedInHome) {
+        coroutineScope.launch { scrollLiveHomeToTop(refreshAtTop = false) }
     }
     LaunchedEffect(scrollToTopRequestId) {
         if (scrollToTopRequestId <= 0) return@LaunchedEffect

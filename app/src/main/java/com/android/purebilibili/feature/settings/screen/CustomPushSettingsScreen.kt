@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -286,6 +288,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
         externalContentHandlesTopPadding = true,
     ) {
         val scrollState = rememberScrollState()
+        StatusBarScrollableContent(scrollState)
         Column(
             modifier = Modifier
                 .fillMaxWidth()

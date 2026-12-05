@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.web
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,6 +103,7 @@ internal fun InstantArticleContent(
     val imageRects = remember(content) { mutableStateMapOf<Int, Rect>() }
     var imageRequest by remember(content) { mutableStateOf<InstantArticleImageRequest?>(null) }
     val listState = rememberLazyListState()
+    StatusBarScrollableContent(listState, enabled = content != null && imageRequest == null)
 
     AppScaffold(
         modifier = modifier,

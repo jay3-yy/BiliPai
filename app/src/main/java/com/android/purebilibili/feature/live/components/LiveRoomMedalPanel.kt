@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live.components
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -195,6 +197,7 @@ private fun LiveRoomMedalPanel(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
+                StatusBarScrollableContent(listState, overlay = true)
                 AppLazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),

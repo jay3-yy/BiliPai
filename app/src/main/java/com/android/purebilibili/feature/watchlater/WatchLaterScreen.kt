@@ -1,6 +1,8 @@
 // 文件路径: feature/watchlater/WatchLaterScreen.kt
 package com.android.purebilibili.feature.watchlater
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
+
 import com.android.purebilibili.core.util.animateScrollToTop
 
 import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
@@ -1128,7 +1130,7 @@ fun WatchLaterScreen(
     }
 
     // 双指缩放列数：换档震动 + HUD 胶囊提示
-    val pinchScope = rememberCoroutineScope()
+    val interactionScope = rememberCoroutineScope()
     val hapticFeedback = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.REFRESH)
     var pinchPillVisible by remember { mutableStateOf(false) }
     var pinchPillDismissJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -1143,7 +1145,7 @@ fun WatchLaterScreen(
     val onPinchColumnsEnd: (Int) -> Unit = { finalColumns ->
         gridColumnPreference.onGestureEnd(finalColumns)
         pinchPillDismissJob?.cancel()
-        pinchPillDismissJob = pinchScope.launch {
+        pinchPillDismissJob = interactionScope.launch {
             kotlinx.coroutines.delay(1000)
             pinchPillVisible = false
         }
@@ -1181,11 +1183,19 @@ fun WatchLaterScreen(
         }
     }
 
+    val latestGridState by rememberUpdatedState(gridState)
+    suspend fun scrollWatchLaterToTop() {
+        val activeGridState = latestGridState
+        if (activeGridState.canScrollBackward) activeGridState.animateScrollToTop()
+    }
+    StatusBarScrollToTopHandler(enabled = isCurrentPage && !isBatchMode) {
+        if (!filterPagerState.isScrollInProgress) {
+            interactionScope.launch { scrollWatchLaterToTop() }
+        }
+    }
     LaunchedEffect(scrollToTopChannel) {
         scrollToTopChannel?.receiveAsFlow()?.collect {
-            if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
-                gridState.animateScrollToTop()
-            }
+            scrollWatchLaterToTop()
         }
     }
 

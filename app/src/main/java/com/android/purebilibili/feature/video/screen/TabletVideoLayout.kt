@@ -1,6 +1,8 @@
 // 文件路径: feature/video/screen/TabletVideoLayout.kt
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+import com.android.purebilibili.app.rememberStatusBarLazyListState
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.feature.video.ui.components.rememberCommentDockBackdrop
 import com.android.purebilibili.feature.video.ui.components.commentSectionNotice
@@ -732,6 +734,7 @@ internal fun TabletVideoLayout(
                                 videoNoteEnabled = videoNoteEnabled,
                                 videoNoteDefaultCollapsed = videoNoteDefaultCollapsed,
                                 showRelatedVideos = companionPane && detailRelatedVisible,
+                                statusBarScrollEnabled = companionPane,
                                 showSupportingInfo = showSupportingInfoInPrimary,
                                 introSecondaryStream = introSecondaryStream,
                                 commentStateHandle = commentStateHandle,
@@ -916,6 +919,7 @@ internal fun TabletVideoInfoPane(
     onOpenRelatedTab: (() -> Unit)? = null,
     onOpenCollectionTab: (() -> Unit)? = null,
     onSearchKeywordClick: (String) -> Unit = {},
+    statusBarScrollEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
     var confirmDeleteNote by rememberSaveable(success.info.bvid) { mutableStateOf(false) }
@@ -980,6 +984,7 @@ internal fun TabletVideoInfoPane(
         showRelatedVideos = showRelatedVideos,
         showSupportingInfo = showSupportingInfo,
         introSecondaryStream = introSecondaryStream,
+        statusBarScrollEnabled = statusBarScrollEnabled,
         commentStateHandle = commentStateHandle,
         commentEmoteMap = success.emoteMap,
         onOpenCommentsTab = onOpenCommentsTab,
@@ -1412,6 +1417,7 @@ internal fun TabletSecondaryContent(
                             compactCommentButton = true,
                         )
                         var showCommentSearchSheet by remember { mutableStateOf(false) }
+                        StatusBarScrollableContent(listState, enabled = !showCommentSearchSheet && !showImagePreview)
                         val commentDockVisibility = remember { MutableTransitionState(true) }
                         val commentChromeBackdropSource = if (commentGlassEnabled || commentBarGlassEnabled) {
                             rememberCommentDockBackdrop(
@@ -1692,6 +1698,7 @@ internal fun TabletSecondaryContent(
                     val visibleRelatedVideos = success.related
                     val relatedVideoCardLayout = rememberRelatedVideoCardLayout()
                     val relatedListState = rememberLazyListState()
+                    StatusBarScrollableContent(relatedListState)
                     RelatedVideoList(
                         cardLayout = relatedVideoCardLayout,
                         modifier = Modifier.fillMaxSize(),
@@ -1803,6 +1810,7 @@ private fun TabletCollectionPane(
     val selectionHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.MENUS)
     val episodes = remember(ugcSeason.sections) { ugcSeason.sections.flatMap { it.episodes } }
     LazyColumn(
+        state = rememberStatusBarLazyListState(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1938,6 +1946,7 @@ private fun ScrollableVideoInfoSection(
     showRelatedVideos: Boolean = true,
     showSupportingInfo: Boolean = false,
     introSecondaryStream: LargeScreenIntroSecondaryStream = LargeScreenIntroSecondaryStream.None,
+    statusBarScrollEnabled: Boolean = true,
     commentStateHandle: androidx.compose.runtime.State<CommentUiState>? = null,
     commentEmoteMap: Map<String, String>,
     onOpenCommentsTab: (() -> Unit)? = null,
@@ -1974,8 +1983,14 @@ private fun ScrollableVideoInfoSection(
     val supportingInfoExpanded = supportingInfoExpansion.value ?: defaultInfoExpanded
     var showAiSummarySheet by remember(info.bvid) { mutableStateOf(false) }
     var showNoteListSheet by remember(info.bvid) { mutableStateOf(false) }
+    val introListState = rememberLazyListState()
+    StatusBarScrollableContent(
+        introListState,
+        enabled = statusBarScrollEnabled && !showAiSummarySheet && !showNoteListSheet,
+    )
 
     LazyColumn(
+        state = introListState,
         modifier = modifier,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 12.dp)
     ) {

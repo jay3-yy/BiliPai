@@ -1,6 +1,8 @@
 // 文件路径: feature/video/ui/components/CollectionSheet.kt
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.core.util.HapticType
 
@@ -393,6 +395,7 @@ fun CollectionSheet(
             }
 
             // ── 视频列表 ──
+            StatusBarScrollableContent(listState, overlay = true)
             LazyColumn(
                 state = listState,
                 modifier = Modifier

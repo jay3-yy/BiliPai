@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.live.components
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.core.util.animateScrollToTop
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
@@ -63,7 +64,14 @@ fun LiveContributionRankSheet(
     val panelHeight = (configuration.screenHeightDp * if (
         configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     ) 1f else 0.7f).dp
+    fun scrollRankToTop(index: Int) {
+        val state = listStates[index]
+        if (state.canScrollBackward) scope.launch { state.animateScrollToTop() }
+    }
     AppModalBottomSheet(onDismissRequest = onDismiss) {
+        StatusBarScrollToTopHandler(overlay = true) {
+            if (!pager.isScrollInProgress) scrollRankToTop(pager.settledPage)
+        }
         Column(Modifier.fillMaxWidth().height(panelHeight)) {
             AppText("高能榜", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(12.dp))
             AppThemeAdaptiveTabRow(
@@ -72,10 +80,10 @@ fun LiveContributionRankSheet(
                 role = com.android.purebilibili.core.ui.components.AppTabRowRole.SECONDARY,
                 options = rankTypes.mapIndexed { index, type -> AppSegmentOption(index, type.title) },
                 selectedValue = pager.tabSelectedPage,
-                onSelectionChange = { index -> scope.launch {
-                    if (index == pager.currentPage) listStates[index].animateScrollToTop()
-                    else com.android.purebilibili.navigation.animatePagerSelection(pager, index)
-                } },
+                onSelectionChange = { index ->
+                    if (index == pager.currentPage) scrollRankToTop(index)
+                    else scope.launch { com.android.purebilibili.navigation.animatePagerSelection(pager, index) }
+                },
                 indicatorPositionProvider = { pager.tabIndicatorPosition },
                 isScrollInProgressProvider = { pager.isScrollInProgress },
                 modifier = Modifier.fillMaxWidth(),

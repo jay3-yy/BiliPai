@@ -1,6 +1,9 @@
 // 文件路径: feature/bangumi/BangumiDetailScreen.kt
 package com.android.purebilibili.feature.bangumi
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+import com.android.purebilibili.app.rememberStatusBarLazyGridState
+
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.resolveFilledButtonContainerColor
@@ -600,6 +603,7 @@ private fun TabletBangumiDetailContent(
         ) {
             // Re-implementing correctly using a single LazyVerticalGrid
             LazyVerticalGrid(
+                state = rememberStatusBarLazyGridState(),
                 columns = GridCells.Adaptive(160.dp),
                 contentPadding = PaddingValues(24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -831,6 +835,7 @@ private fun MobileBangumiDetailContent(
     }
 
     val detailListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    StatusBarScrollableContent(detailListState)
     val heroHeight = 320.dp
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -2051,6 +2056,7 @@ internal fun EpisodeSelectionSheet(
                     initialFirstVisibleItemIndex = displayEpisodes.indexOfFirst { it.id == currentEpisodeId }.coerceAtLeast(0),
                 )
             }
+            StatusBarScrollableContent(episodeGridState, overlay = true)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(172.dp),
                 state = episodeGridState,

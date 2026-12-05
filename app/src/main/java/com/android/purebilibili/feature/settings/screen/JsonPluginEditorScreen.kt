@@ -1,6 +1,8 @@
 // 文件路径: feature/settings/JsonPluginEditorScreen.kt
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -102,6 +104,7 @@ fun JsonPluginEditorContent(
     }
 
     LazyColumn(
+        state = rememberStatusBarLazyListState(),
         modifier = modifier.fillMaxSize(),
         contentPadding = settingsScrollContentPadding(extraHorizontal = 16.dp, extraVertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)

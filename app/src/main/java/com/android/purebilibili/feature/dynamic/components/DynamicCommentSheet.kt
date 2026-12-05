@@ -1,6 +1,7 @@
 // 文件路径: feature/dynamic/components/DynamicCommentSheet.kt
 package com.android.purebilibili.feature.dynamic.components
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.feature.video.ui.components.commentThreadNavigationBlur
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -382,6 +383,11 @@ fun DynamicCommentSheet(
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
     ) {
         CommentWindowNavigation {
+            StatusBarScrollableContent(
+                listState,
+                enabled = hostContent != DynamicCommentSheetHostContent.THREAD_DETAIL && !showImagePreview,
+                overlay = true,
+            )
             val commentBackState = rememberNavigationEventState(NavigationEventInfo.None)
             val threadSheetMotion = com.android.purebilibili.core.ui.rememberAppBottomSheetMotion()
             var threadBackCompleted by remember { mutableStateOf(false) }
@@ -653,6 +659,8 @@ fun DynamicCommentSheet(
                                 .background(AppSurfaceTokens.background()),
                         ) {
                             SubReplyDetailContent(
+                                statusBarScrollEnabled = hostContent == DynamicCommentSheetHostContent.THREAD_DETAIL &&
+                                    !showImagePreview,
                                 headerDragModifier = threadDrag.headerModifier,
                                 rootReply = rootReply,
                                 upMid = dynamicAuthorMid,

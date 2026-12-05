@@ -1,6 +1,7 @@
 // 文件路径: feature/partition/PartitionScreen.kt
 package com.android.purebilibili.feature.partition
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.feature.home.collectAsHomeFeedState
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -499,6 +500,9 @@ fun PartitionScreen(
     onBangumiClick: (Int) -> Unit = {},
     onBangumiSeasonClick: (Long) -> Unit = {},
 ) {
+    var scrollToTopRequestId by remember { mutableIntStateOf(0) }
+    StatusBarScrollToTopHandler { scrollToTopRequestId += 1 }
+
     val headerBlurEnabled =
         com.android.purebilibili.core.ui.LocalAppThemeConfig.current.headerBlurEnabled
     val hazeState = if (
@@ -548,6 +552,7 @@ fun PartitionScreen(
             onVideoClick = { video -> onVideoClick(video.bvid, video.cid, video.pic) },
             onBangumiClick = onBangumiClick,
             onBangumiSeasonClick = onBangumiSeasonClick,
+            scrollToTopRequestId = scrollToTopRequestId,
         )
     }
 }

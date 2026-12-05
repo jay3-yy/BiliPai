@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.aicu
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import com.android.purebilibili.core.ui.AppContentColors
 
 import android.content.ClipData
@@ -216,6 +218,7 @@ internal fun AicuScreen(
                 } else if (state.consent == AicuConsentState.ACCEPTED) {
                     AicuCategoryTabs(state.category, liquidEnabled, onCategoryChange)
                     val listState = rememberLazyListState()
+                    StatusBarScrollableContent(listState)
                     LaunchedEffect(state.category, state.page?.query) { listState.scrollToItem(0) }
                     LazyColumn(
                         state = listState,

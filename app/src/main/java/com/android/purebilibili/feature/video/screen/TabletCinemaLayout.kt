@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
 import com.android.purebilibili.core.util.animateScrollToTop
 
@@ -1489,6 +1490,7 @@ private fun CinemaCommentsPane(
             compactCommentButton = true,
         )
         var showCommentSearchSheet by remember { mutableStateOf(false) }
+        StatusBarScrollableContent(listState, enabled = !showCommentSearchSheet && !showImagePreview)
         val commentDockVisibility = remember { MutableTransitionState(true) }
         val commentChromeBackdropSource = if (commentGlassEnabled || commentBarGlassEnabled) {
             rememberCommentDockBackdrop(
@@ -1791,6 +1793,7 @@ private fun CinemaRelatedPane(
         AppLiquidGlassBackToTopButton(
             backdrop = relatedChromeBackdrop,
             visible = backToTopButtonEnabled && showBackToTop,
+            statusBarCanScroll = { listState.canScrollBackward },
             onClick = {
                 scope.launch {
                     listState.animateScrollToTop()

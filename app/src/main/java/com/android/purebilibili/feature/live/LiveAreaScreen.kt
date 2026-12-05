@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.live
 
+import com.android.purebilibili.app.rememberStatusBarLazyGridState
+
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.navigation.tabSelectedPage
@@ -192,6 +194,7 @@ internal fun LiveAreaScreen(
                 ) { page ->
                     areas.getOrNull(page)?.let { parent ->
                         LazyVerticalGrid(
+                            state = rememberStatusBarLazyGridState(),
                             columns = LiveRoomGridCells(100.dp),
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = maxOf(LocalBottomBarContentPadding.current, 100.dp)),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),

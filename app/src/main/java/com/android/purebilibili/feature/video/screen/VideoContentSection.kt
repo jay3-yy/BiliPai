@@ -1311,6 +1311,15 @@ internal fun VideoContentSection(
         }
         AppLiquidGlassBackToTopButton(
             visible = isBackToTopVisible,
+            statusBarCanScroll = {
+                !pagerState.isScrollInProgress && !showImagePreview && !showCommentSearchSheet &&
+                    !showCollectionSheet && !showPartsPanel && !showAiSummarySheet && !showNoteListSheet &&
+                    when (pagerState.currentPage) {
+                        0 -> introListState.canScrollBackward
+                        1 -> commentListState.canScrollBackward
+                        else -> false
+                    }
+            },
             onClick = {
                 scope.launch {
                     if (pagerState.currentPage == 0) {

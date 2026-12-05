@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.home.subscription
 
+import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -63,6 +64,9 @@ fun SubscriptionBottomTabScreen(
     var moreMenuExpanded by remember { mutableStateOf(false) }
     val glassChrome = LocalAppThemeConfig.current.liquidGlassEnabled
 
+    StatusBarScrollToTopHandler(enabled = pageActive && !isArticleOpen && !moreMenuExpanded) {
+        scrollToTopRequestId += 1
+    }
     LaunchedEffect(scrollToTopChannel) {
         val channel = scrollToTopChannel ?: return@LaunchedEffect
         channel.receiveAsFlow().collect {

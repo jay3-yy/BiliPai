@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.dynamic
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.feature.video.ui.components.commentThreadNavigationBlur
 import com.android.purebilibili.core.util.animateScrollToTop
 
@@ -319,6 +320,11 @@ fun DynamicDetailScreen(
     var previewInitialIndex by remember { mutableIntStateOf(0) }
     var previewSourceRect by remember { mutableStateOf<ImagePreviewSourceAnchor?>(null) }
     var previewTextContent by remember { mutableStateOf<ImagePreviewTextContent?>(null) }
+    StatusBarScrollableContent(
+        activeCommentListState,
+        enabled = !subReplyState.visible && !showImagePreview && showRepostDialog == null &&
+            pendingReport == null && editingAction == null && pendingMessageShare == null && reactionItem == null,
+    )
     LaunchedEffect(commentsRefreshError) {
         commentsRefreshError?.let { message ->
             showFeedback(message)

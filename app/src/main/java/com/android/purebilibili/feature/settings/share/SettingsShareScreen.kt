@@ -2,6 +2,8 @@
 
 package com.android.purebilibili.feature.settings.share
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import androidx.compose.foundation.clickable
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -131,6 +133,7 @@ fun SettingsShareScreen(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
+                state = rememberStatusBarLazyListState(),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = settingsScrollContentPadding(extraBottom = 24.dp),
             ) {

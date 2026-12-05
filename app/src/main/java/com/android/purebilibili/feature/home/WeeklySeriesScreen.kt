@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home
 
+import com.android.purebilibili.app.StatusBarScrollableContent
+
 import androidx.compose.foundation.layout.*
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -85,6 +87,7 @@ private fun WeeklySeriesContent(
 ) {
     var showPeriods by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
+    StatusBarScrollableContent(gridState, enabled = !showPeriods)
     LaunchedEffect(state.number) { gridState.scrollToItem(0) }
     val windowSizeClass = LocalWindowSizeClass.current
     val layoutDirection = LocalLayoutDirection.current

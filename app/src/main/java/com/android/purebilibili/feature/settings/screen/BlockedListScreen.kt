@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.app.rememberStatusBarLazyListState
+
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.animation.jiggleOnDissolve
 import com.android.purebilibili.core.ui.components.AppText
@@ -255,6 +257,7 @@ fun BlockedListContent(
         }
     } else {
         LazyColumn(
+            state = rememberStatusBarLazyListState(),
             modifier = modifier.fillMaxSize(),
             contentPadding = settingsScrollContentPadding(extraHorizontal = 16.dp, extraVertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.article
 
+import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
 import com.android.purebilibili.core.ui.AppContentColors
 
@@ -642,6 +643,10 @@ private fun ArticleDetailContent(
     val commentState by comments.commentUiState.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val splitComments = maxWidth >= 840.dp
+        StatusBarScrollableContent(
+            if (splitComments && (commentEntry || commentJumpToken > 0)) commentListState else listState,
+            enabled = !showOutline && imagePreviewRequest == null && pendingVoteId == null,
+        )
         val commentHeaderIndex = bodyHeaderCount + article.blocks.size + if (collectionId != null) 1 else 0
         LaunchedEffect(commentJumpToken, splitComments) {
             if (commentJumpToken > 0) {

@@ -2678,6 +2678,12 @@ fun CommonListScreen(
 
             AppLiquidGlassBackToTopButton(
                 visible = !isBatchActionMode && rememberBackToTopButtonEnabled() && shouldShowBackToTop,
+                statusBarCanScroll = {
+                    isCurrentPage && !isBatchActionMode && when (val scrollState = activeCommonListScrollState()) {
+                        is CommonListScrollState.Grid -> scrollState.state.canScrollBackward
+                        is CommonListScrollState.List -> scrollState.state.canScrollBackward
+                    }
+                },
                 onClick = {
                     coroutineScope.launch {
                         scrollCommonListToTop()
