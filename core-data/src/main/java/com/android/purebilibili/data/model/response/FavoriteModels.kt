@@ -82,6 +82,18 @@ data class FavFolder(
     val source: FavFolderSource = FavFolderSource.OWNED
 )
 
+/**
+ * 收藏内容用于「历史卡时间行」的展示时间戳（Unix 秒）。
+ *
+ * 收藏夹接口 `x/v3/fav/resource/list` 的 medias 项不返回 `view_at`，
+ * 只返回 `fav_time`（收藏时间，秒）。历史卡读取 `VideoItem.view_at`，
+ * 因此收藏搜索结果需要把服务端实际给出的时间归一到该字段；
+ * 若服务端确实返回了 `view_at` 则优先使用，兼容字段缺失/为 0 的情况。
+ */
+fun resolveFavoriteDisplayTimeSeconds(viewAt: Long, favTime: Long): Long {
+    return viewAt.takeIf { it > 0L } ?: favTime.takeIf { it > 0L } ?: 0L
+}
+
 // --- 收藏夹内容单项 ---
 @Serializable
 data class FavoriteData(
@@ -98,10 +110,22 @@ data class FavoriteData(
     val duration: Int = 0,
     val progress: Int = 0,
     val view_at: Long = 0,
+    // 收藏时间（Unix 秒），收藏夹接口返回的真实时间字段。
+    val fav_time: Long = 0,
     val upper: Upper? = null,
     val cnt_info: CntInfo? = null,
     val ugc: FavoriteUgc? = null
 ) {
+    /** 历史卡时间行可用的时间戳（秒）；view_at 缺失时回退到 fav_time。 */
+    fun resolveDisplayTimeSeconds(): Long = resolveFavoriteDisplayTimeSeconds(view_at, fav_time)
+
+    /**
+     * 收藏搜索结果专用映射：与历史卡共用 `VideoItem.view_at` 时间行，
+     * 因此把 [resolveDisplayTimeSeconds] 归一到该字段；普通收藏列表仍用 [toVideoItem]。
+     */
+    fun toSearchResultVideoItem(): VideoItem =
+        toVideoItem().copy(view_at = resolveDisplayTimeSeconds())
+
     fun toVideoItem(
         ownerFallbackMid: Long = 0L,
         ownerFallbackName: String = "",

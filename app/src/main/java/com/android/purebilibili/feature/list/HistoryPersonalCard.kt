@@ -170,6 +170,7 @@ internal fun HistoryPersonalCard(
     modifier: Modifier = Modifier,
     stacked: Boolean = false,
     matchRowHeight: Boolean = false,
+    deleteActionLabel: String = "删除记录",
 ) {
     val video = item.videoItem
     val context = LocalContext.current
@@ -216,7 +217,7 @@ internal fun HistoryPersonalCard(
                     infoPresentation = com.android.purebilibili.core.ui.transition
                         .resolveVideoCardSourceInfoPresentation(
                             publishTimeText = FormatUtils.formatHistoryViewTime(video.view_at),
-                            // History cards show owner + viewed time, not play/danmaku stats.
+                            // 统一历史卡形态：只显示 UP + 观看时间，不展示播放/弹幕统计行。
                             showStatsInInfo = false,
                             ownerBeforePublish = true,
                             showOverflowMenu = !batchMode,
@@ -253,7 +254,7 @@ internal fun HistoryPersonalCard(
         ?: if (item.business == HistoryBusiness.PGC) "番剧" else "未知作者"
     val viewedAt = FormatUtils.formatHistoryViewTime(video.view_at)
     val titleMaxLines = com.android.purebilibili.core.ui.videoCardTitleMaxLines()
-
+    // 历史卡（含收藏搜索结果）固定为标题 + UP + 观看时间，不追加播放/弹幕统计行。
     val actionContent: (@Composable () -> Unit)? = if (batchMode) null else {
         {
             Box(
@@ -279,7 +280,7 @@ internal fun HistoryPersonalCard(
                         },
                         listOf(
                             AppWindowAction(
-                                label = "删除记录",
+                                label = deleteActionLabel,
                                 icon = Icons.Outlined.DeleteOutline,
                                 iconTint = AppContentColors.error(),
                                 onClick = onDelete,
