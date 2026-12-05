@@ -19,9 +19,27 @@ internal enum class PlayerBottomControlPlacement(val storageValue: String) {
     MORE_MENU("more"),
 }
 
-internal enum class PlayerMenuStore(prefix: String) {
+/**
+ * 竖屏「更多」菜单默认隐藏的高频播放操作。仅在没有已保存偏好时生效；
+ * 一旦用户保存过配置（哪怕是空集合），就完全以偏好为准，用户可随时重新开启。
+ */
+internal val DEFAULT_PORTRAIT_HIDDEN_MENU_IDS: Set<String> = setOf(
+    "danmaku_toggle",
+    "send_danmaku",
+    "dislike",
+    "coin",
+    "like",
+    "favorite",
+    "previous_episode",
+    "next_episode",
+)
+
+internal enum class PlayerMenuStore(
+    prefix: String,
+    val defaultHidden: Set<String> = emptySet(),
+) {
     FULLSCREEN("fullscreen_more_menu"),
-    PORTRAIT("portrait_more_menu"),
+    PORTRAIT("portrait_more_menu", DEFAULT_PORTRAIT_HIDDEN_MENU_IDS),
     LISTEN_VIDEO("listen_video_more_menu");
 
     private val orderKey = stringPreferencesKey("${prefix}_order")
@@ -32,7 +50,7 @@ internal enum class PlayerMenuStore(prefix: String) {
     fun configuration(context: Context) = context.settingsDataStore.data.map { preferences ->
         PlayerMenuConfiguration(
             order = preferences[orderKey]?.split(',').orEmpty(),
-            hidden = preferences[hiddenKey].orEmpty(),
+            hidden = preferences[hiddenKey] ?: defaultHidden,
             topShortcutId = preferences[topShortcutKey],
             bottomControlPlacements = preferences[bottomControlPlacementsKey].orEmpty().mapNotNull { value ->
                 val id = value.substringBefore(':')
