@@ -137,6 +137,7 @@ fun <T> AppSingleChoicePreference(
     enabled: Boolean = true,
     iconTint: Color = AppContentColors.secondaryText(),
     dialogTitle: String = title,
+    leadingContent: (@Composable () -> Unit)? = null,
     /**
      * 可选的每项前导视觉（例如色彩风格的三色小样）。
      * 下拉菜单和居中弹窗均在名称前显示小样；Miuix 窗口菜单沿用原生图标槽。
@@ -200,6 +201,7 @@ fun <T> AppSingleChoicePreference(
                 title = title,
                 subtitle = subtitle,
                 value = null,
+                leadingContent = leadingContent,
                 trailingContent = {
                     Row(
                         modifier = Modifier
@@ -269,7 +271,7 @@ fun <T> AppSingleChoicePreference(
                 summary = subtitle,
                 enabled = enabled,
                 modifier = modifier.alpha(if (enabled) 1f else 0.6f),
-                startAction = icon?.let { imageVector ->
+                startAction = leadingContent ?: icon?.let { imageVector ->
                     {
                         if (useColorfulPreferenceIcons() || com.android.purebilibili.core.ui.rememberResolvedAppIconStyle() == com.android.purebilibili.core.ui.AppIconStyle.THEME_CONTAINER) {
                             AppPreferenceLeadingIcon(title = title, imageVector = imageVector)
@@ -310,6 +312,7 @@ fun <T> AppSingleChoicePreference(
             title = title,
             subtitle = subtitle,
             value = selectedLabel,
+            leadingContent = leadingContent,
             onClick = when {
                 !enabled -> null
                 useWindowMenu -> ({ menuExpanded = true })

@@ -4,12 +4,15 @@ import android.os.SystemClock
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.Player
 import com.android.purebilibili.data.model.response.ViewPoint
 import com.android.purebilibili.feature.video.ui.gesture.LockedTwoFingerSpeedAxis
@@ -18,7 +21,6 @@ import com.android.purebilibili.feature.video.ui.gesture.resolveLockedTwoFingerS
 import com.android.purebilibili.feature.video.ui.gesture.resolveTwoFingerGesturePlaybackSpeed
 import com.android.purebilibili.feature.video.ui.pager.resolvePortraitZoomedPan
 import kotlin.math.abs
-import kotlin.math.hypot
 
 internal data class VideoPlayerMultiTouchCallbacks(
     val getScale: () -> Float,
@@ -71,11 +73,35 @@ private fun applyPlayerPinchRubberBandScale(currentScale: Float, zoomFactor: Flo
     }
 }
 
+internal fun resolvePlayerPinchPan(
+    currentPan: Offset,
+    previousCentroid: Offset,
+    pan: Offset,
+    oldScale: Float,
+    newScale: Float,
+    viewportSize: IntSize,
+): Pair<Float, Float> {
+    val center = Offset(viewportSize.width / 2f, viewportSize.height / 2f)
+    val anchorDelta = if (previousCentroid.isSpecified) {
+        (previousCentroid - center - currentPan) * (1f - newScale / oldScale)
+    } else {
+        Offset.Zero
+    }
+    return resolvePortraitZoomedPan(
+        currentPanX = currentPan.x,
+        currentPanY = currentPan.y,
+        deltaX = pan.x + anchorDelta.x,
+        deltaY = pan.y + anchorDelta.y,
+        scale = newScale,
+        containerWidth = viewportSize.width.toFloat(),
+        containerHeight = viewportSize.height.toFloat(),
+    )
+}
+
 /**
  * 横屏/详情内嵌播放器的多点触控与缩放手势：
- * - 放大态单指拖动平移画幅
  * - 双指缩放/平移 + 松手贴合吸附
- * - 全屏双指滑调倍速
+ * - 全屏未放大时双指滑动调速
  * - 双指双击切换章节
  */
 internal fun Modifier.videoPlayerMultiTouchGestures(
@@ -98,98 +124,76 @@ internal fun Modifier.videoPlayerMultiTouchGestures(
     playbackSpeedOptions,
     isPortraitFullscreen,
 ) {
-    if (!shouldEnableInlinePlayerGestures(isPortraitFullscreen)) {
+    if (isScreenLocked || isInPipMode || !shouldEnableInlinePlayerGestures(isPortraitFullscreen)) {
         return@pointerInput
     }
     try {
         var lastTwoFingerTapAtMs = 0L
         var lastTwoFingerTapForward: Boolean? = null
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
-            callbacks.onCancelZoomSettle()
-            var totalPanX = 0f
-            var totalPanY = 0f
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val canTransform = shouldEnableViewportTransformGesture(
+                isScreenLocked = isScreenLocked,
+                isFullscreen = isFullscreen,
+                isPortraitFullscreen = isPortraitFullscreen,
+                isVerticalVideo = callbacks.isVerticalVideo(),
+            )
+            val chapterSkipEnabled = callbacks.isTwoFingerChapterSkipEnabled()
+            val canAdjustSpeed = isFullscreen && twoFingerSpeedMode != TwoFingerSpeedGestureMode.Off
+            if (!canTransform && !canAdjustSpeed && !chapterSkipEnabled) return@awaitEachGesture
+
+            var totalPan = Offset.Zero
+            var totalZoom = 1f
             var lockedAxis: LockedTwoFingerSpeedAxis? = null
-            var gestureStartSpeed = player.playbackParameters.speed
+            var gestureStartSpeed = 1f
+            val touchSlop = viewConfiguration.touchSlop
             val directionThresholdPx = viewConfiguration.touchSlop * 1.5f
             var observedMultiTouch = false
-            var viewportTransformObserved = false
-            var singleFingerPanActive = false
-            var singleFingerAccumulated = Offset.Zero
-            val singleFingerTouchSlop = viewConfiguration.touchSlop
+            var multiTouchEnded = false
+            var startedZoomed = false
+            var transformActive = false
+            var pinchActive = false
             var twoFingerStartedAtMs = 0L
             var twoFingerCentroidX = -1f
 
             while (true) {
-                val event = awaitPointerEvent()
+                val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pressedCount = event.changes.count { it.pressed }
-                if (pressedCount == 0) {
-                    callbacks.setMultiTouchActive(false)
-                    break
-                }
+                // 多点触控在单指检测器前接管，直到所有手指离开，避免抬起一指时触发播放手势。
+                if (pressedCount >= 2 || observedMultiTouch) event.changes.forEach { it.consume() }
+                if (pressedCount == 0) break
                 if (pressedCount < 2) {
-                    if (observedMultiTouch) {
-                        callbacks.setMultiTouchActive(false)
-                        break
-                    }
-                    val currentScale = callbacks.getScale()
-                    if (currentScale > 1.01f && !isScreenLocked && !isInPipMode) {
-                        val change = event.changes.firstOrNull { it.pressed } ?: continue
-                        val delta = change.position - change.previousPosition
-                        if (delta != Offset.Zero) {
-                            singleFingerAccumulated += delta
-                            if (!singleFingerPanActive && singleFingerAccumulated.getDistance() >= singleFingerTouchSlop) {
-                                singleFingerPanActive = true
-                            }
-                            if (singleFingerPanActive) {
-                                val (nextX, nextY) = resolvePortraitZoomedPan(
-                                    currentPanX = callbacks.getPanX(),
-                                    currentPanY = callbacks.getPanY(),
-                                    deltaX = delta.x,
-                                    deltaY = delta.y,
-                                    scale = currentScale,
-                                    containerWidth = size.width.toFloat(),
-                                    containerHeight = size.height.toFloat(),
-                                )
-                                callbacks.setPanX(nextX)
-                                callbacks.setPanY(nextY)
-                                change.consume()
-                            }
-                        }
-                    }
+                    multiTouchEnded = observedMultiTouch
                     continue
                 }
-                if (!observedMultiTouch && pressedCount == 2) {
-                    twoFingerStartedAtMs = SystemClock.uptimeMillis()
-                    val active = event.changes.filter { it.pressed }
-                    twoFingerCentroidX = active.map { it.position.x }.average().toFloat()
-                }
-                observedMultiTouch = true
-                callbacks.setMultiTouchActive(true)
+                if (multiTouchEnded) continue
 
-                if (callbacks.isLongPressing()) {
-                    callbacks.onFinishLongPress()
+                if (!observedMultiTouch) {
+                    observedMultiTouch = true
+                    startedZoomed = isPlayerViewportZoomed(callbacks.getScale())
+                    callbacks.setMultiTouchActive(true)
+                    if (callbacks.isLongPressing()) callbacks.onFinishLongPress()
+                    if (chapterSkipEnabled && pressedCount == 2) {
+                        twoFingerStartedAtMs = SystemClock.uptimeMillis()
+                        twoFingerCentroidX = event.changes.filter { it.pressed }.map { it.position.x }.average().toFloat()
+                    }
+                    continue
                 }
 
                 val pan = event.calculatePan()
                 val zoom = event.calculateZoom()
-                if (abs(zoom - 1f) > 0.005f) {
-                    viewportTransformObserved = true
+                totalPan += pan
+                val wasPinching = pinchActive
+                if (canTransform && lockedAxis == null && !pinchActive) {
+                    totalZoom *= zoom
+                    pinchActive = abs(1f - totalZoom) * event.calculateCentroidSize(useCurrent = false) >= touchSlop
                 }
-                totalPanX += pan.x
-                totalPanY += pan.y
 
-                val speedModeAllowed = isFullscreen &&
-                    !isInPipMode &&
-                    !isScreenLocked &&
-                    !viewportTransformObserved &&
-                    twoFingerSpeedMode != TwoFingerSpeedGestureMode.Off
-
-                if (speedModeAllowed && lockedAxis == null) {
+                if (canAdjustSpeed && !startedZoomed && !pinchActive && lockedAxis == null) {
                     lockedAxis = resolveLockedTwoFingerSpeedAxis(
                         mode = twoFingerSpeedMode,
-                        totalDragX = totalPanX,
-                        totalDragY = totalPanY,
+                        totalDragX = totalPan.x,
+                        totalDragY = totalPan.y,
                         thresholdPx = directionThresholdPx
                     )
                     if (lockedAxis != null) {
@@ -198,12 +202,12 @@ internal fun Modifier.videoPlayerMultiTouchGestures(
                     }
                 }
 
-                if (speedModeAllowed && lockedAxis != null) {
+                if (lockedAxis != null) {
                     val resolvedSpeed = resolveTwoFingerGesturePlaybackSpeed(
                         startSpeed = gestureStartSpeed,
                         mode = twoFingerSpeedMode,
-                        totalDragX = totalPanX,
-                        totalDragY = totalPanY,
+                        totalDragX = totalPan.x,
+                        totalDragY = totalPan.y,
                         containerWidthPx = size.width.toFloat(),
                         containerHeightPx = size.height.toFloat(),
                         supportedSpeeds = playbackSpeedOptions
@@ -216,79 +220,52 @@ internal fun Modifier.videoPlayerMultiTouchGestures(
                         callbacks.onApplyPlaybackSpeed(resolvedSpeed)
                     }
                     callbacks.onShowTwoFingerSpeedFeedback(effectiveSpeed)
-                    event.changes.forEach { change ->
-                        if (change.position != change.previousPosition) {
-                            change.consume()
-                        }
-                    }
                     continue
                 }
 
-                if (
-                    shouldEnableViewportTransformGesture(
-                        isScreenLocked = isScreenLocked,
-                        isFullscreen = isFullscreen,
-                        isPortraitFullscreen = isPortraitFullscreen,
-                        isVerticalVideo = callbacks.isVerticalVideo(),
-                    ) && (zoom != 1f || pan != Offset.Zero)
-                ) {
-                    val oldScale = callbacks.getScale()
-                    val updatedScale = applyPlayerPinchRubberBandScale(oldScale, zoom)
-                    callbacks.setScale(updatedScale)
-
-                    if (updatedScale > 1f) {
-                        val currentPanX = callbacks.getPanX()
-                        val currentPanY = callbacks.getPanY()
-                        val centroid = event.calculateCentroid(useCurrent = false)
-                        val centroidDx: Float
-                        val centroidDy: Float
-                        if (centroid.isSpecified && oldScale > 0f && updatedScale != oldScale) {
-                            val zoomRatio = updatedScale / oldScale
-                            centroidDx = (1f - zoomRatio) * (centroid.x - size.width / 2f - currentPanX)
-                            centroidDy = (1f - zoomRatio) * (centroid.y - size.height / 2f - currentPanY)
-                        } else {
-                            centroidDx = 0f
-                            centroidDy = 0f
-                        }
-                        val (nextX, nextY) = resolvePortraitZoomedPan(
-                            currentPanX = currentPanX,
-                            currentPanY = currentPanY,
-                            deltaX = pan.x + centroidDx,
-                            deltaY = pan.y + centroidDy,
-                            scale = updatedScale,
-                            containerWidth = size.width.toFloat(),
-                            containerHeight = size.height.toFloat(),
-                        )
-                        callbacks.setPanX(nextX)
-                        callbacks.setPanY(nextY)
-                        callbacks.onHideControlsAndGesture()
-                    } else {
-                        callbacks.setPanX(0f)
-                        callbacks.setPanY(0f)
-                    }
-
-                    event.changes.forEach { change ->
-                        if (change.position != change.previousPosition) {
-                            change.consume()
-                        }
-                    }
+                if (!canTransform) continue
+                val panDelta = if (transformActive) pan else totalPan
+                if (!transformActive) {
+                    if (!pinchActive && !(startedZoomed && totalPan.getDistance() >= touchSlop)) continue
+                    transformActive = true
+                    callbacks.onCancelZoomSettle()
+                    callbacks.onHideControlsAndGesture()
                 }
+                // 双指平移时保留倍率。只有指距变化达到阈值才开始缩放，松手时也只对缩放吸附。
+                val zoomFactor = when {
+                    wasPinching -> zoom
+                    pinchActive -> totalZoom
+                    else -> 1f
+                }
+                if (zoomFactor == 1f && panDelta == Offset.Zero) continue
+                val oldScale = callbacks.getScale()
+                val updatedScale = applyPlayerPinchRubberBandScale(oldScale, zoomFactor)
+                val (nextX, nextY) = resolvePlayerPinchPan(
+                    currentPan = Offset(callbacks.getPanX(), callbacks.getPanY()),
+                    previousCentroid = event.calculateCentroid() - panDelta,
+                    pan = panDelta,
+                    oldScale = oldScale,
+                    newScale = updatedScale,
+                    viewportSize = size,
+                )
+                callbacks.setScale(updatedScale)
+                callbacks.setPanX(nextX)
+                callbacks.setPanY(nextY)
             }
+            if (!observedMultiTouch) return@awaitEachGesture
+            callbacks.setMultiTouchActive(false)
+
             if (
-                observedMultiTouch &&
-                !viewportTransformObserved &&
+                !transformActive &&
                 lockedAxis == null &&
-                callbacks.isTwoFingerChapterSkipEnabled() &&
-                !isScreenLocked &&
-                !isInPipMode &&
+                chapterSkipEnabled &&
                 twoFingerStartedAtMs > 0L &&
                 twoFingerCentroidX >= 0f &&
                 size.width > 0
             ) {
                 val nowMs = SystemClock.uptimeMillis()
                 val tapDurationMs = nowMs - twoFingerStartedAtMs
-                val movedDist = hypot(totalPanX.toDouble(), totalPanY.toDouble())
-                if (tapDurationMs <= 260L && movedDist < directionThresholdPx) {
+                if (tapDurationMs <= 260L && totalPan.getDistance() < directionThresholdPx) {
                     val relativeX = twoFingerCentroidX / size.width.toFloat()
                     val sideForward = when {
                         relativeX > 0.55f -> true
@@ -317,7 +294,7 @@ internal fun Modifier.videoPlayerMultiTouchGestures(
                     }
                 }
             }
-            if (viewportTransformObserved) {
+            if (pinchActive) {
                 val videoSize = player.videoSize
                 val fillScale = resolveFillZoomScale(
                     containerWidth = size.width,

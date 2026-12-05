@@ -93,6 +93,16 @@ internal fun parseBottomBarItemLabels(raw: String): Map<String, String> {
 }
 
 object NavigationSettingsStore {
+    private val returnHomeFromVideoChainKey = booleanPreferencesKey("return_home_from_video_chain")
+
+    fun getReturnHomeFromVideoChain(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { it[returnHomeFromVideoChainKey] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setReturnHomeFromVideoChain(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[returnHomeFromVideoChainKey] = enabled }
+    }
+
     suspend fun setPhoneDockPlacement(context: Context, placement: PhoneDockPlacement) {
         context.settingsDataStore.edit { it[phoneDockPlacementPreferencesKey] = placement.value }
     }

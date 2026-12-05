@@ -137,6 +137,7 @@ fun AppPreference(
     onCopyRequest: ((text: String, label: String?) -> Unit)? = null,
     showChevron: Boolean = true,
     contentModifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
 ) = AdaptivePreferenceContent(
     icon = icon,
@@ -156,6 +157,7 @@ fun AppPreference(
     onCopyRequest = onCopyRequest,
     showChevron = showChevron,
     contentModifier = contentModifier,
+    leadingContent = leadingContent,
     trailingContent = trailingContent,
 )
 

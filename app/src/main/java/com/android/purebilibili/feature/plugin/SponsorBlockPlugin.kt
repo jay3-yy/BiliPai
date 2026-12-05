@@ -15,6 +15,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import com.android.purebilibili.core.ui.components.appCombinedClickable
 import androidx.compose.foundation.clickable
@@ -25,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.components.AppButton
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField
@@ -61,10 +64,13 @@ import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.rememberNotificationPermissionState
 import com.android.purebilibili.data.model.response.SponsorBlockMarkerMode
+import com.android.purebilibili.data.model.response.SponsorCategory
 import com.android.purebilibili.data.model.response.SponsorSegment
+import com.android.purebilibili.data.model.response.SponsorActionType
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
 import com.android.purebilibili.data.repository.SponsorBlockRepository
 import com.android.purebilibili.feature.settings.SettingsSingleChoicePreference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -86,23 +92,18 @@ private val PLUGIN_EVENT_TIME_FORMATTER: DateTimeFormatter =
 internal fun normalizeSponsorSegments(
     segments: List<SponsorSegment>
 ): List<SponsorSegment> {
-    return segments
-        .asSequence()
+    return segments.asSequence()
         .filter { segment ->
-            segment.endTimeMs > segment.startTimeMs ||
-                (segment.actionType == com.android.purebilibili.data.model.response.SponsorActionType.FULL &&
-                    segment.startTimeMs == 0L && segment.endTimeMs == 0L)
+            segment.startTimeMs >= 0L && (
+                segment.endTimeMs > segment.startTimeMs ||
+                    (segment.actionType == SponsorActionType.POI && segment.endTimeMs == segment.startTimeMs) ||
+                    (segment.actionType == SponsorActionType.FULL &&
+                        segment.startTimeMs == 0L && segment.endTimeMs == 0L)
+                )
         }
-        .groupBy { segment -> "${segment.category}:${segment.actionType}" }
-        .values
-        .mapNotNull { candidates ->
-            candidates.maxWithOrNull(
-                compareBy<SponsorSegment> { it.locked }
-                    .thenBy { it.votes }
-                    .thenByDescending { it.startTimeMs }
-                    .thenByDescending { it.endTimeMs }
-            )
-        }
+        .sortedWith(compareByDescending<SponsorSegment> { it.locked }.thenByDescending { it.votes })
+        .distinctBy { (it.category to it.actionType) to (it.startTimeMs to it.endTimeMs) }
+        .distinctBy { it.UUID }
         .sortedWith(compareBy<SponsorSegment> { it.startTimeMs }.thenBy { it.endTimeMs })
         .toList()
 }
@@ -111,6 +112,7 @@ internal fun resolveSponsorProgressMarkers(
     segments: List<SponsorSegment>,
     markerMode: SponsorBlockMarkerMode,
     categoryColors: Map<String, String> = emptyMap(),
+    includeWholeVideo: Boolean = false,
 ): List<SponsorProgressMarker> {
     if (markerMode == SponsorBlockMarkerMode.OFF) return emptyList()
     return segments.asSequence()
@@ -121,10 +123,7 @@ internal fun resolveSponsorProgressMarkers(
                 SponsorBlockMarkerMode.ALL_SKIPPABLE -> true
             }
         }
-        .filterNot { segment ->
-            segment.actionType == com.android.purebilibili.data.model.response.SponsorActionType.FULL &&
-                segment.startTimeMs == 0L && segment.endTimeMs == 0L
-        }
+        .filter { includeWholeVideo || it.actionType != SponsorActionType.FULL }
         .map { segment ->
             SponsorProgressMarker(
                 segmentId = segment.UUID,
@@ -132,9 +131,101 @@ internal fun resolveSponsorProgressMarkers(
                 startTimeMs = segment.startTimeMs,
                 endTimeMs = segment.endTimeMs,
                 colorHex = categoryColors[segment.category],
+                source = segment.source,
+                note = segment.note,
+                actionType = segment.actionType,
+                remoteServerBaseUrl = segment.remoteServerBaseUrl,
             )
         }
         .toList()
+}
+
+/** 保留不同的社区片段，本地片段补充社区没有覆盖的区间。 */
+internal fun resolvePlaybackSponsorSegments(
+    remoteSegments: List<SponsorSegment>,
+    localSegments: List<SponsorSegment>,
+    config: SponsorBlockConfig,
+): List<SponsorSegment> {
+    fun isEligible(segment: SponsorSegment): Boolean =
+        config.behaviorFor(segment.category) != SponsorBlockSegmentBehavior.DISABLED
+
+    val normalizedRemote = normalizeSponsorSegments(remoteSegments.filter(::isEligible))
+    val validLocal = localSegments.filter(::isEligible).filter { segment ->
+        segment.endTimeMs > segment.startTimeMs ||
+            (segment.actionType == com.android.purebilibili.data.model.response.SponsorActionType.FULL &&
+                segment.startTimeMs == 0L && segment.endTimeMs == 0L) ||
+            segment.actionType == com.android.purebilibili.data.model.response.SponsorActionType.POI
+    }
+    if (normalizedRemote.isEmpty() && validLocal.isEmpty()) return emptyList()
+
+    val priority: (SponsorSegment) -> Int = { seg ->
+        when (seg.source) {
+            com.android.purebilibili.data.model.response.SponsorSegmentSource.LOCAL_MANUAL,
+            com.android.purebilibili.data.model.response.SponsorSegmentSource.LOCAL_CONFIRMED -> 100
+            com.android.purebilibili.data.model.response.SponsorSegmentSource.LOCAL_UP_RULE -> 90
+            com.android.purebilibili.data.model.response.SponsorSegmentSource.REMOTE,
+            com.android.purebilibili.data.model.response.SponsorSegmentSource.LOCAL_COMMUNITY_BACKUP -> 80
+            com.android.purebilibili.data.model.response.SponsorSegmentSource.LOCAL_CHAPTER -> 70
+            com.android.purebilibili.data.model.response.SponsorSegmentSource.LOCAL_AI_SUMMARY -> 60
+            com.android.purebilibili.data.model.response.SponsorSegmentSource.LOCAL_COMMENT -> 55
+            com.android.purebilibili.data.model.response.SponsorSegmentSource.LOCAL_DANMAKU -> 50
+            com.android.purebilibili.data.model.response.SponsorSegmentSource.LOCAL_SUBTITLE -> 45
+            else -> 40
+        }
+    }
+
+    val candidates = validLocal.sortedWith(
+        compareByDescending<SponsorSegment> {
+            it.isMarkerOnlyType || it.duration >= config.minimumSegmentDurationSeconds
+        }
+            .thenByDescending { priority(it) }
+            .thenByDescending { it.locked }
+            .thenByDescending { it.confidence }
+            .thenByDescending { it.votes }
+            .thenBy { it.startTimeMs }
+    )
+
+    val accepted = normalizedRemote.toMutableList()
+    for (candidate in candidates) {
+        if (candidate.actionType == com.android.purebilibili.data.model.response.SponsorActionType.POI) {
+            val duplicatePoi = accepted.any { existing ->
+                existing.actionType == com.android.purebilibili.data.model.response.SponsorActionType.POI &&
+                    kotlin.math.abs(existing.startTimeMs - candidate.startTimeMs) <= 4_000L
+            }
+            if (!duplicatePoi) accepted += candidate
+            continue
+        }
+        if (candidate.actionType == com.android.purebilibili.data.model.response.SponsorActionType.FULL &&
+            candidate.startTimeMs == 0L && candidate.endTimeMs == 0L
+        ) {
+            if (accepted.none {
+                    it.actionType == com.android.purebilibili.data.model.response.SponsorActionType.FULL &&
+                        it.category == candidate.category
+                }
+            ) {
+                accepted += candidate
+            }
+            continue
+        }
+        val overlapsAccepted = accepted.any { existing ->
+            if (existing.actionType == com.android.purebilibili.data.model.response.SponsorActionType.POI ||
+                (existing.actionType == com.android.purebilibili.data.model.response.SponsorActionType.FULL &&
+                    existing.startTimeMs == 0L && existing.endTimeMs == 0L)
+            ) {
+                return@any false
+            }
+            val overlapStart = maxOf(existing.startTimeMs, candidate.startTimeMs)
+            val overlapEnd = minOf(existing.endTimeMs, candidate.endTimeMs)
+            val overlapMs = overlapEnd - overlapStart
+            if (overlapMs <= 0L) return@any false
+            val minLen = minOf(existing.endTimeMs - existing.startTimeMs, candidate.endTimeMs - candidate.startTimeMs)
+            overlapMs >= 3_000L || (minLen > 0L && overlapMs.toFloat() / minLen.toFloat() >= 0.4f)
+        }
+        if (!overlapsAccepted) {
+            accepted += candidate
+        }
+    }
+    return accepted.sortedWith(compareBy<SponsorSegment> { it.startTimeMs }.thenBy { it.endTimeMs })
 }
 
 internal fun resetSkippedSegmentsForSeek(
@@ -190,7 +281,7 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
     )
 
     // 配置
-    private var config: SponsorBlockConfig = SponsorBlockConfig().normalized()
+    private var config: SponsorBlockConfig = SponsorBlockConfig.default().normalized()
 
     override suspend fun onEnable() {
         Logger.d(TAG, " 空降助手已启用")
@@ -231,8 +322,27 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
         val scope = rememberCoroutineScope()
         val neutralMiuix = isMiuixNonGlassEnabled()
         val preferenceIconColor = MaterialTheme.colorScheme.surfaceContainerHighest
-        var autoSkip by remember { mutableStateOf(config.autoSkip) }
         var markerMode by remember { mutableStateOf(config.markerMode) }
+        var dataSourceMode by remember { mutableStateOf(config.dataSourceMode) }
+        var localAutoDetectEnabled by remember { mutableStateOf(config.localAutoDetectEnabled) }
+        var localDetectChaptersEnabled by remember { mutableStateOf(config.localDetectChaptersEnabled) }
+        var localDetectAiSummaryEnabled by remember { mutableStateOf(config.localDetectAiSummaryEnabled) }
+        var localDetectCommentsEnabled by remember { mutableStateOf(config.localDetectCommentsEnabled) }
+        var localDetectSubtitlesEnabled by remember { mutableStateOf(config.localDetectSubtitlesEnabled) }
+        var localDetectDanmakuEnabled by remember { mutableStateOf(config.localDetectDanmakuEnabled) }
+        var localLowConfidenceManualOnly by remember { mutableStateOf(config.localLowConfidenceManualOnly) }
+        var localLibrary by remember { mutableStateOf(LocalSponsorLibrary()) }
+        var showLocalLibraryDialog by remember { mutableStateOf(false) }
+        var showImportLocalDialog by remember { mutableStateOf(false) }
+        var importJsonDraft by remember { mutableStateOf("") }
+        var communityBackupCount by remember { mutableLongStateOf(0L) }
+        var importingCommunityBackup by remember { mutableStateOf(false) }
+        var confirmRemoveCommunityBackup by remember { mutableStateOf(false) }
+        var showAddUpRuleDialog by remember { mutableStateOf(false) }
+        var upMidDraft by remember { mutableStateOf("") }
+        var upNameDraft by remember { mutableStateOf("") }
+        var upIntroDraft by remember { mutableStateOf("0") }
+        var upOutroDraft by remember { mutableStateOf("0") }
         var dailySummaryNotificationEnabled by remember { mutableStateOf(config.dailySummaryNotificationEnabled) }
         var dailySummaryNotificationPrefix by remember { mutableStateOf(config.dailySummaryNotificationPrefix) }
         var categorySettings by remember { mutableStateOf(resolveSponsorBlockCategorySettings(config)) }
@@ -241,6 +351,11 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
         var skipToastEnabled by remember { mutableStateOf(config.skipToastEnabled) }
         var feedBadgeEnabled by remember { mutableStateOf(config.feedBadgeEnabled) }
         var serverStatus by remember { mutableStateOf<SponsorBlockRepository.ServerStatus?>(null) }
+        var serverChecking by remember { mutableStateOf(false) }
+        var serverCheckRequest by remember { mutableIntStateOf(0) }
+        var lastNotifiedServerCheckRequest by remember { mutableIntStateOf(0) }
+        var settingsLoaded by remember { mutableStateOf(false) }
+        var showCategoryColorList by remember { mutableStateOf(false) }
         var communityUserInfo by remember { mutableStateOf<SponsorBlockRepository.CommunityUserInfo?>(null) }
         var showServerDialog by remember { mutableStateOf(false) }
         var serverDraft by remember { mutableStateOf(config.serverBaseUrl) }
@@ -253,6 +368,14 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
         var colorDraft by remember { mutableStateOf("") }
         var insightRecords by remember { mutableStateOf<List<SponsorBlockSkipRecord>>(emptyList()) }
         val aboutItem = remember { resolveSponsorBlockAboutItemModel() }
+        val dataSourceOptions = remember {
+            SponsorBlockDataSourceMode.entries.map { mode ->
+                AppSegmentOption(
+                    value = mode,
+                    label = mode.label
+                )
+            }
+        }
         val markerOptions = remember {
             SponsorBlockMarkerMode.entries.map { mode ->
                 AppSegmentOption(
@@ -277,6 +400,22 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
         fun showNotificationToast(message: String) {
             android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
         }
+        val communityBackupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                importingCommunityBackup = true
+                try {
+                    communityBackupCount = LocalSponsorCommunityBackup.importFromUri(context, uri)
+                    showNotificationToast("已导入 $communityBackupCount 条社区片段")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    showNotificationToast(error.message ?: "社区备份导入失败")
+                } finally {
+                    importingCommunityBackup = false
+                }
+            }
+        }
         fun sendTestNotification() {
             val posted = postSponsorBlockTestNotification(context, config)
             showNotificationToast(if (posted) "测试通知已发送" else "系统通知未开启")
@@ -292,8 +431,15 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
         // 加载配置
         LaunchedEffect(Unit) {
             loadConfigSuspend(context)
-            autoSkip = config.autoSkip
             markerMode = config.markerMode
+            dataSourceMode = config.dataSourceMode
+            localAutoDetectEnabled = config.localAutoDetectEnabled
+            localDetectChaptersEnabled = config.localDetectChaptersEnabled
+            localDetectAiSummaryEnabled = config.localDetectAiSummaryEnabled
+            localDetectCommentsEnabled = config.localDetectCommentsEnabled
+            localDetectSubtitlesEnabled = config.localDetectSubtitlesEnabled
+            localDetectDanmakuEnabled = config.localDetectDanmakuEnabled
+            localLowConfidenceManualOnly = config.localLowConfidenceManualOnly
             dailySummaryNotificationEnabled = config.dailySummaryNotificationEnabled
             dailySummaryNotificationPrefix = config.dailySummaryNotificationPrefix
             categorySettings = resolveSponsorBlockCategorySettings(config)
@@ -304,8 +450,33 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
             userIdDraft = config.userId
             serverDraft = config.serverBaseUrl
             durationDraft = config.minimumSegmentDurationSeconds.toString()
+            settingsLoaded = true
             insightRecords = SponsorBlockInsightStore.readRecords(context)
+            localLibrary = LocalSponsorStore.getLibrary(context)
             scheduleSponsorBlockDailySummary(context, config.dailySummaryNotificationEnabled)
+        }
+
+        LaunchedEffect(settingsLoaded, dataSourceMode, config.serverBaseUrl, serverCheckRequest) {
+            val requestId = serverCheckRequest
+            serverStatus = null
+            if (settingsLoaded && dataSourceMode != SponsorBlockDataSourceMode.LOCAL_ONLY) {
+                serverChecking = true
+                try {
+                    val status = SponsorBlockRepository.checkServerStatus(config.serverBaseUrl)
+                    serverStatus = status
+                    if (requestId > 0 && requestId != lastNotifiedServerCheckRequest) {
+                        lastNotifiedServerCheckRequest = requestId
+                        showNotificationToast(
+                            if (status.reachable) "已保存，社区服务器${status.message}"
+                            else "已保存，但服务器检测失败：${status.message}"
+                        )
+                    }
+                } finally {
+                    serverChecking = false
+                }
+            } else {
+                serverChecking = false
+            }
         }
 
         Column(
@@ -314,41 +485,166 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            SponsorBlockInsightPanel(
-                summary = insightSummary,
-                onShareClick = { shareSponsorBlockInsightImage(context, insightSummary) }
-            )
-
-            SponsorBlockSettingsSection(title = "片段规则", subtitle = "按类别选择总是跳过、本次跳过、手动跳过、仅显示或禁用") {
-                AppSwitchPreference(
-                    icon = Icons.Outlined.Bolt,
-                    title = "全部自动跳过",
-                    subtitle = "关闭后，所有类别先改为显示跳过按钮",
-                    checked = autoSkip,
-                    onCheckedChange = { newValue ->
-                        autoSkip = newValue
-                        val behavior = if (newValue) SponsorBlockSegmentBehavior.AUTOMATIC else SponsorBlockSegmentBehavior.MANUAL
-                        persistConfig(config.copy(autoSkip = newValue, categoryBehaviorRaw = config.categoryBehaviorRaw.mapValues { behavior.name }))
-                        categorySettings = resolveSponsorBlockCategorySettings(config)
+            SponsorBlockSettingsSection(
+                title = "数据来源与本地引擎",
+                subtitle = dataSourceMode.description,
+            ) {
+                SettingsSingleChoicePreference(
+                    icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(
+                        com.android.purebilibili.feature.settings.SettingsIconRole.SPONSOR_DATA_SOURCE
+                    ),
+                    title = "数据源模式：${dataSourceMode.label}",
+                    subtitle = "默认仅使用远程社区服务器",
+                    options = dataSourceOptions,
+                    selectedValue = dataSourceMode,
+                    onSelectionChange = { newMode ->
+                        dataSourceMode = newMode
+                        LocalSponsorDetector.clearCache()
+                        persistConfig(config.copy(dataSourceModeRaw = newMode.name))
                     },
-                    iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.tertiary,
                 )
+                if (dataSourceMode != SponsorBlockDataSourceMode.LOCAL_ONLY) {
+                    AppPreference(
+                        icon = Icons.Outlined.Dns,
+                        title = "社区服务器",
+                        subtitle = config.serverBaseUrl,
+                        value = serverStatus?.message ?: "检测中",
+                        onClick = {
+                            serverDraft = config.serverBaseUrl
+                            showServerDialog = true
+                        },
+                        iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                if (dataSourceMode != SponsorBlockDataSourceMode.REMOTE_ONLY) {
+                    AppSwitchPreference(
+                        icon = Icons.Outlined.Tune,
+                        title = "本地智能识别",
+                        subtitle = "综合视频章节、AI 总结、评论空降坐标、字幕与弹幕线索生成区间",
+                        checked = localAutoDetectEnabled,
+                        onCheckedChange = { enabled ->
+                            localAutoDetectEnabled = enabled
+                            LocalSponsorDetector.clearCache()
+                            persistConfig(config.copy(localAutoDetectEnabled = enabled))
+                        },
+                        iconTint = if (neutralMiuix) preferenceIconColor else AppContentColors.accent(),
+                    )
+                    if (localAutoDetectEnabled) {
+                        AppSwitchPreference(
+                            icon = Icons.Outlined.Info,
+                            title = "低置信度仅提示手动跳过",
+                            subtitle = "字幕/单条线索推测不直接自动跳过，改为弹出“跳过”按钮由你确认",
+                            checked = localLowConfidenceManualOnly,
+                            onCheckedChange = { enabled ->
+                                localLowConfidenceManualOnly = enabled
+                                persistConfig(config.copy(localLowConfidenceManualOnly = enabled))
+                            },
+                            iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.secondary,
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppText(
+                                text = "本地识别信号源",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AppContentColors.secondaryText(),
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                AppFilterChip(
+                                    selected = localDetectChaptersEnabled,
+                                    onClick = {
+                                        val next = !localDetectChaptersEnabled
+                                        localDetectChaptersEnabled = next
+                                        LocalSponsorDetector.clearCache()
+                                        persistConfig(config.copy(localDetectChaptersEnabled = next))
+                                    },
+                                    label = { AppText("视频章节") },
+                                )
+                                AppFilterChip(
+                                    selected = localDetectAiSummaryEnabled,
+                                    onClick = {
+                                        val next = !localDetectAiSummaryEnabled
+                                        localDetectAiSummaryEnabled = next
+                                        LocalSponsorDetector.clearCache()
+                                        persistConfig(config.copy(localDetectAiSummaryEnabled = next))
+                                    },
+                                    label = { AppText("AI 总结") },
+                                )
+                                AppFilterChip(
+                                    selected = localDetectCommentsEnabled,
+                                    onClick = {
+                                        val next = !localDetectCommentsEnabled
+                                        localDetectCommentsEnabled = next
+                                        LocalSponsorDetector.clearCache()
+                                        persistConfig(config.copy(localDetectCommentsEnabled = next))
+                                    },
+                                    label = { AppText("评论指路") },
+                                )
+                                AppFilterChip(
+                                    selected = localDetectSubtitlesEnabled,
+                                    onClick = {
+                                        val next = !localDetectSubtitlesEnabled
+                                        localDetectSubtitlesEnabled = next
+                                        LocalSponsorDetector.clearCache()
+                                        persistConfig(config.copy(localDetectSubtitlesEnabled = next))
+                                    },
+                                    label = { AppText("字幕识别") },
+                                )
+                                AppFilterChip(
+                                    selected = localDetectDanmakuEnabled,
+                                    onClick = {
+                                        val next = !localDetectDanmakuEnabled
+                                        localDetectDanmakuEnabled = next
+                                        LocalSponsorDetector.clearCache()
+                                        persistConfig(config.copy(localDetectDanmakuEnabled = next))
+                                    },
+                                    label = { AppText("弹幕线索") },
+                                )
+                            }
+                        }
+                    }
+                    AppPreference(
+                        icon = Icons.Outlined.ViewList,
+                        title = "本地空降库管理",
+                        subtitle = "已保存 ${localLibrary.segments.size} 条片段 · ${localLibrary.upRules.size} 条 UP 规则（支持导出/导入）",
+                        onClick = {
+                            scope.launch {
+                                localLibrary = LocalSponsorStore.getLibrary(context)
+                                communityBackupCount = LocalSponsorCommunityBackup.count(context)
+                                showLocalLibraryDialog = true
+                            }
+                        },
+                        iconTint = if (neutralMiuix) preferenceIconColor else AppContentColors.accent(),
+                    )
+                }
+            }
+
+            SponsorBlockSettingsSection(title = "片段规则", subtitle = "按类别选择跳过方式；点击左侧圆点或下方按钮可自定义颜色") {
                 SponsorBlockCategorySettingsSection(
                     settings = categorySettings,
+                    categoryColorHex = config.categoryColorHex,
                     onBehaviorChange = { category, behavior ->
                         persistConfig(config.copy(categoryBehaviorRaw = config.categoryBehaviorRaw + (category to behavior.name)))
                         categorySettings = resolveSponsorBlockCategorySettings(config)
-                        autoSkip = categorySettings.all { it.behavior == SponsorBlockSegmentBehavior.AUTOMATIC }
                     },
                     onColorClick = { setting ->
                         colorDialogCategory = setting
                         colorDraft = config.categoryColorHex[setting.category] ?: setting.defaultColorHex
                     },
                 )
+                AppTextButton(onClick = { showCategoryColorList = true }) {
+                    AppText("片段标记颜色")
+                }
                 AppPreference(
                     icon = Icons.Outlined.Timer,
                     title = "最短片段时长",
-                    subtitle = "短于该时长的社区片段不会参与跳过或提示",
+                    subtitle = "更短的片段只显示标记",
                     value = "${config.minimumSegmentDurationSeconds}s",
                     onClick = { showDurationDialog = true },
                     iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.tertiary,
@@ -368,6 +664,11 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                     },
                 )
             }
+
+            SponsorBlockInsightPanel(
+                summary = insightSummary,
+                onShareClick = { shareSponsorBlockInsightImage(context, insightSummary) }
+            )
 
             SponsorBlockSettingsSection(title = "通知") {
                 AppSwitchPreference(
@@ -428,53 +729,47 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                 )
             }
 
-            SponsorBlockSettingsSection(title = "社区与隐私", subtitle = "所有发送都指向下方服务器；默认关闭，提交片段始终需要逐次确认") {
-                AppPreference(
-                    icon = Icons.Outlined.Dns,
-                    title = "社区服务器",
-                    subtitle = serverStatus?.message ?: config.serverBaseUrl,
-                    value = if (serverStatus?.reachable == true) "正常" else null,
-                    onClick = { showServerDialog = true },
-                    iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.secondary,
-                )
-                AppSwitchPreference(
-                    icon = Icons.Outlined.BarChart,
-                    title = "上传跳过贡献",
-                    subtitle = "仅在实际跳过时上传片段匿名 UUID；不会上传连续观看轨迹",
-                    checked = communityTrackingEnabled,
-                    onCheckedChange = { enabled ->
-                        communityTrackingEnabled = enabled
-                        persistConfig(config.copy(communityTrackingEnabled = enabled))
-                    },
-                    iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.tertiary,
-                )
-                AppSwitchPreference(
-                    icon = Icons.Outlined.Send,
-                    title = "允许提交社区片段",
-                    subtitle = "允许播放页标记起止时间；提交前会显示类别、时间和服务器供确认",
-                    checked = communityContributionEnabled,
-                    onCheckedChange = { enabled ->
-                        communityContributionEnabled = enabled
-                        persistConfig(config.copy(communityContributionEnabled = enabled))
-                    },
-                    iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.tertiary,
-                )
-                AppPreference(
-                    icon = Icons.Outlined.Person,
-                    title = "社区用户 ID",
-                    subtitle = "${config.userId.take(8)}… · 用于归属你的片段贡献",
-                    onClick = {
-                        showCommunityUserDialog = true
-                        scope.launch {
-                            communityUserInfo = SponsorBlockRepository.getCommunityUserInfo(config.serverBaseUrl, config.userId)
-                                .getOrElse { error ->
-                                    showNotificationToast(error.message ?: "无法读取社区用户信息")
-                                    null
-                                }
-                        }
-                    },
-                    iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.tertiary,
-                )
+            if (dataSourceMode != SponsorBlockDataSourceMode.LOCAL_ONLY) {
+                SponsorBlockSettingsSection(title = "社区与隐私", subtitle = "投稿与跳过贡献默认关闭，提交片段需要逐次确认") {
+                    AppSwitchPreference(
+                        icon = Icons.Outlined.BarChart,
+                        title = "上传跳过贡献",
+                        subtitle = "仅在实际跳过远程片段时上传匿名 UUID；不会上传本地片段或观看轨迹",
+                        checked = communityTrackingEnabled,
+                        onCheckedChange = { enabled ->
+                            communityTrackingEnabled = enabled
+                            persistConfig(config.copy(communityTrackingEnabled = enabled))
+                        },
+                        iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.tertiary,
+                    )
+                    AppSwitchPreference(
+                        icon = Icons.Outlined.Send,
+                        title = "同步提交到远程服务器",
+                        subtitle = "开启后可向当前社区服务器提交片段",
+                        checked = communityContributionEnabled,
+                        onCheckedChange = { enabled ->
+                            communityContributionEnabled = enabled
+                            persistConfig(config.copy(communityContributionEnabled = enabled))
+                        },
+                        iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.tertiary,
+                    )
+                    AppPreference(
+                        icon = Icons.Outlined.Person,
+                        title = "社区用户 ID",
+                        subtitle = "${config.userId.take(8)}… · 用于归属你的片段贡献",
+                        onClick = {
+                            showCommunityUserDialog = true
+                            scope.launch {
+                                communityUserInfo = SponsorBlockRepository.getCommunityUserInfo(config.serverBaseUrl, config.userId)
+                                    .getOrElse { error ->
+                                        showNotificationToast(error.message ?: "无法读取社区用户信息")
+                                        null
+                                    }
+                            }
+                        },
+                        iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.tertiary,
+                    )
+                }
             }
 
             SponsorBlockSettingsSection(title = "关于") {
@@ -487,6 +782,271 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                     iconTint = if (neutralMiuix) preferenceIconColor else MaterialTheme.colorScheme.secondary,
                 )
             }
+        }
+
+        if (showLocalLibraryDialog) {
+            AppAlertDialog(
+                onDismissRequest = { showLocalLibraryDialog = false },
+                title = { AppText("本地空降库") },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AppText(
+                            text = "已保存 ${localLibrary.segments.size} 条片段，${localLibrary.upRules.size} 条 UP 固定片头/片尾规则，${localLibrary.suppressed.size} 条屏蔽记录。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppContentColors.secondaryText(),
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppTextButton(onClick = {
+                                upMidDraft = ""
+                                upNameDraft = ""
+                                upIntroDraft = "0"
+                                upOutroDraft = "0"
+                                showAddUpRuleDialog = true
+                            }) { AppText("添加 UP 规则") }
+                            AppTextButton(onClick = {
+                                scope.launch {
+                                    val exported = LocalSponsorStore.exportJson(context)
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("BiliPai 本地空降库", exported))
+                                    showNotificationToast("已复制本地空降库 JSON")
+                                }
+                            }) { AppText("导出 JSON") }
+                            AppTextButton(onClick = {
+                                importJsonDraft = ""
+                                showImportLocalDialog = true
+                            }) { AppText("导入 JSON") }
+                        }
+                        AppPreference(
+                            icon = Icons.Outlined.FolderOpen,
+                            title = if (importingCommunityBackup) "正在导入社区备份" else "导入空降助手数据库",
+                            subtitle = if (communityBackupCount > 0L) {
+                                "当前有 $communityBackupCount 条社区片段，再次导入会替换这份备份"
+                            } else {
+                                "选择 ZIP、SQLite、sponsorTimes CSV 或 PostgreSQL 文本备份"
+                            },
+                            onClick = {
+                                if (!importingCommunityBackup) communityBackupPicker.launch(arrayOf("*/*"))
+                            },
+                        )
+                        if (communityBackupCount > 0L) {
+                            AppTextButton(
+                                enabled = !importingCommunityBackup,
+                                onClick = { confirmRemoveCommunityBackup = true },
+                            ) { AppText("移除社区备份") }
+                        }
+                        if (localLibrary.upRules.isNotEmpty()) {
+                            AppText("UP 主固定规则", style = MaterialTheme.typography.labelMedium, color = AppContentColors.primaryText())
+                            localLibrary.upRules.take(20).forEach { rule ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        AppText(
+                                            text = rule.upName.ifBlank { "MID ${rule.upMid}" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        AppText(
+                                            text = "片头 ${rule.skipIntroSeconds.toInt()}s · 片尾 ${rule.skipOutroSeconds.toInt()}s",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = AppContentColors.secondaryText(),
+                                        )
+                                    }
+                                    AppTextButton(onClick = {
+                                        scope.launch {
+                                            LocalSponsorStore.deleteUpRule(context, rule.upMid)
+                                            LocalSponsorDetector.clearCache()
+                                            localLibrary = LocalSponsorStore.getLibrary(context)
+                                        }
+                                    }) { AppText("删除") }
+                                }
+                            }
+                        }
+                        if (localLibrary.segments.isNotEmpty()) {
+                            AppText("最近本地片段", style = MaterialTheme.typography.labelMedium, color = AppContentColors.primaryText())
+                            localLibrary.segments.take(20).forEach { seg ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        AppText(
+                                            text = seg.videoTitle.ifBlank { seg.bvid },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        AppText(
+                                            text = "${com.android.purebilibili.data.model.response.SponsorCategory.getCategoryName(seg.category)} · ${formatSponsorBlockPosition(seg.startMs)} -> ${formatSponsorBlockPosition(seg.endMs)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = AppContentColors.secondaryText(),
+                                        )
+                                    }
+                                    AppTextButton(onClick = {
+                                        scope.launch {
+                                            LocalSponsorStore.deleteSegmentById(context, seg.id)
+                                            LocalSponsorDetector.clearCache()
+                                            localLibrary = LocalSponsorStore.getLibrary(context)
+                                        }
+                                    }) { AppText("删除") }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    AppTextButton(onClick = { showLocalLibraryDialog = false }) { AppText("关闭") }
+                },
+                dismissButton = {
+                    if (localLibrary.segments.isNotEmpty() || localLibrary.upRules.isNotEmpty() || localLibrary.suppressed.isNotEmpty()) {
+                        AppTextButton(onClick = {
+                            scope.launch {
+                                LocalSponsorStore.clearAll(context)
+                                LocalSponsorDetector.clearCache()
+                                localLibrary = LocalSponsorStore.getLibrary(context)
+                                showNotificationToast("已清空本地标注与规则")
+                            }
+                        }) { AppText("清空本地记录") }
+                    }
+                },
+            )
+        }
+
+        if (confirmRemoveCommunityBackup) {
+            AppAlertDialog(
+                onDismissRequest = { confirmRemoveCommunityBackup = false },
+                title = { AppText("移除社区备份？") },
+                text = { AppText("将移除导入的社区片段。手标片段和误报屏蔽记录会保留。") },
+                confirmButton = {
+                    AppTextButton(onClick = {
+                        confirmRemoveCommunityBackup = false
+                        scope.launch {
+                            try {
+                                LocalSponsorCommunityBackup.remove(context)
+                                communityBackupCount = 0L
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                showNotificationToast(error.message ?: "社区备份移除失败")
+                            }
+                        }
+                    }) { AppText("移除") }
+                },
+                dismissButton = {
+                    AppTextButton(onClick = { confirmRemoveCommunityBackup = false }) { AppText("取消") }
+                },
+            )
+        }
+
+        if (showAddUpRuleDialog) {
+            AppAlertDialog(
+                onDismissRequest = { showAddUpRuleDialog = false },
+                title = { AppText("添加 UP 固定规则") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppTextField(
+                            value = upMidDraft,
+                            onValueChange = { upMidDraft = it },
+                            label = "UP 主 UID (MID)",
+                            singleLine = true,
+                        )
+                        AppTextField(
+                            value = upNameDraft,
+                            onValueChange = { upNameDraft = it },
+                            label = "UP 主名称（可选）",
+                            singleLine = true,
+                        )
+                        AppTextField(
+                            value = upIntroDraft,
+                            onValueChange = { upIntroDraft = it },
+                            label = "片头跳过秒数",
+                            singleLine = true,
+                        )
+                        AppTextField(
+                            value = upOutroDraft,
+                            onValueChange = { upOutroDraft = it },
+                            label = "片尾提前跳过秒数",
+                            singleLine = true,
+                        )
+                    }
+                },
+                confirmButton = {
+                    AppTextButton(onClick = {
+                        val mid = upMidDraft.trim().toLongOrNull()
+                        val intro = upIntroDraft.trim().toFloatOrNull() ?: 0f
+                        val outro = upOutroDraft.trim().toFloatOrNull() ?: 0f
+                        if (mid == null || mid <= 0L) {
+                            showNotificationToast("请输入有效的 UP 主 UID")
+                        } else if (intro <= 0f && outro <= 0f) {
+                            showNotificationToast("片头或片尾秒数至少填一项大于 0")
+                        } else {
+                            scope.launch {
+                                LocalSponsorStore.upsertUpRule(
+                                    context = context,
+                                    upMid = mid,
+                                    upName = upNameDraft.trim(),
+                                    skipIntroSeconds = intro,
+                                    skipOutroSeconds = outro,
+                                )
+                                LocalSponsorDetector.clearCache()
+                                localLibrary = LocalSponsorStore.getLibrary(context)
+                                showAddUpRuleDialog = false
+                                showNotificationToast("UP 规则已保存")
+                            }
+                        }
+                    }) { AppText("保存") }
+                },
+                dismissButton = {
+                    AppTextButton(onClick = { showAddUpRuleDialog = false }) { AppText("取消") }
+                },
+            )
+        }
+
+        if (showImportLocalDialog) {
+            AppAlertDialog(
+                onDismissRequest = { showImportLocalDialog = false },
+                title = { AppText("导入本地空降库") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppText("粘贴导出的 BiliPai 本地空降库 JSON（自动去重合并）：", style = MaterialTheme.typography.bodySmall)
+                        AppTextField(
+                            value = importJsonDraft,
+                            onValueChange = { importJsonDraft = it },
+                            label = "JSON 内容",
+                            singleLine = false,
+                        )
+                    }
+                },
+                confirmButton = {
+                    AppTextButton(onClick = {
+                        scope.launch {
+                            LocalSponsorStore.importJson(context, importJsonDraft)
+                                .onSuccess { added ->
+                                    LocalSponsorDetector.clearCache()
+                                    localLibrary = LocalSponsorStore.getLibrary(context)
+                                    showImportLocalDialog = false
+                                    showNotificationToast("导入成功，新增 $added 条记录")
+                                }
+                                .onFailure { err ->
+                                    showNotificationToast("导入失败：${err.message ?: "JSON 格式无效"}")
+                                }
+                        }
+                    }) { AppText("导入") }
+                },
+                dismissButton = {
+                    AppTextButton(onClick = { showImportLocalDialog = false }) { AppText("取消") }
+                },
+            )
         }
 
         if (showDurationDialog) {
@@ -516,13 +1076,59 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
             )
         }
 
+        if (showCategoryColorList) {
+            AppAlertDialog(
+                onDismissRequest = { showCategoryColorList = false },
+                title = { AppText("片段标记颜色") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        categorySettings.forEach { setting ->
+                            val colorHex = config.categoryColorHex[setting.category] ?: setting.defaultColorHex
+                            val dotColor = remember(colorHex, setting.defaultColorHex) {
+                                runCatching { Color(AndroidColor.parseColor(colorHex)) }
+                                    .getOrElse { Color(AndroidColor.parseColor(setting.defaultColorHex)) }
+                            }
+                            AppPreference(
+                                title = setting.title,
+                                value = colorHex,
+                                leadingContent = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor),
+                                    )
+                                },
+                                onClick = {
+                                    showCategoryColorList = false
+                                    colorDialogCategory = setting
+                                    colorDraft = colorHex
+                                },
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    AppDialogAction(onClick = { showCategoryColorList = false }) { AppText("关闭") }
+                },
+                dismissButton = if (config.categoryColorHex.isNotEmpty()) {
+                    {
+                        AppTextButton(onClick = {
+                            persistConfig(config.copy(categoryColorHex = emptyMap()))
+                            showNotificationToast("已一键复原全部默认颜色")
+                        }) { AppText("一键复原") }
+                    }
+                } else null,
+            )
+        }
+
         if (showServerDialog) {
             AppAlertDialog(
                 onDismissRequest = { showServerDialog = false },
                 title = { AppText("社区服务器") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppText("自定义服务器会接收片段查询、可选跳过记录和你确认提交的片段。")
+                        AppText("社区服务器会接收片段查询、可选跳过记录和你确认提交的片段。")
                         AppTextField(
                             value = serverDraft,
                             onValueChange = { serverDraft = it },
@@ -530,26 +1136,42 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                             placeholder = "https://example.com/api",
                             singleLine = true
                         )
-                        communityUserInfo?.let { info ->
-                            AppText("${info.userName.ifBlank { "匿名用户" }} · 已贡献 ${info.segmentCount} 段 · 节省 ${info.minutesSaved.toInt()} 分钟")
+                        if (serverChecking) {
+                            AppText(
+                                text = "正在检测服务器连通性…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AppContentColors.secondaryText(),
+                            )
+                        } else {
+                            serverStatus?.let { status ->
+                                AppText(
+                                    text = status.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (status.reachable) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    },
+                                )
+                            }
                         }
                     }
                 },
                 confirmButton = {
-                    AppTextButton(onClick = {
-                        val normalized = normalizeSponsorBlockServerUrl(serverDraft)
-                        if (normalized == null) {
-                            showNotificationToast("请输入有效的 http/https API 地址")
-                        } else {
-                            persistConfig(config.copy(serverBaseUrl = normalized))
-                            serverDraft = normalized
-                            scope.launch {
-                                serverStatus = SponsorBlockRepository.checkServerStatus(normalized)
-                                communityUserInfo = SponsorBlockRepository.getCommunityUserInfo(normalized, config.userId)
-                                    .getOrNull()
+                    AppTextButton(
+                        enabled = !serverChecking,
+                        onClick = {
+                            val normalized = normalizeSponsorBlockServerUrl(serverDraft)
+                            if (normalized == null) {
+                                showNotificationToast("请输入有效的 http/https API 地址")
+                            } else {
+                                val server = resolveSponsorBlockServerUrl(normalized)
+                                persistConfig(config.copy(serverBaseUrl = server))
+                                serverDraft = server
+                                serverCheckRequest++
                             }
-                        }
-                    }) { AppText("保存并检测") }
+                        },
+                    ) { AppText(if (serverChecking) "检测中…" else "保存并检测") }
                 },
                 dismissButton = {
                     AppTextButton(onClick = {
@@ -622,21 +1244,45 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                 Color(AndroidColor.parseColor(config.categoryColorHex[setting.category] ?: setting.defaultColorHex))
             }
             var previewColor by remember(setting.category) { mutableStateOf(initialColor) }
+            val previewRgb = previewColor.toArgb()
+            val redChannel = (previewRgb shr 16) and 0xFF
+            val greenChannel = (previewRgb shr 8) and 0xFF
+            val blueChannel = previewRgb and 0xFF
+            fun applyPreviewColor(next: Color) {
+                previewColor = next
+                colorDraft = "#%06X".format(next.toArgb() and 0xFFFFFF)
+            }
             AppAlertDialog(
                 onDismissRequest = { colorDialogCategory = null },
-                title = { AppText("${setting.title}进度条颜色") },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(previewColor),
+                        )
+                        AppText(setting.title)
+                    }
+                },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        AppText("拖动选择颜色，或输入 #RRGGBB。保存后应用于此类片段。")
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .clip(AppShapes.container(ContainerLevel.Card))
+                                .background(previewColor),
+                        )
                         AppColorPicker(
                             color = previewColor,
-                            onColorChanged = {
-                                previewColor = it
-                                colorDraft = "#%06X".format(it.toArgb() and 0xFFFFFF)
-                            },
+                            onColorChanged = ::applyPreviewColor,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         AppTextField(
@@ -654,10 +1300,21 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                             singleLine = true,
                         )
                         if (!validDraft) AppText("颜色格式应为 #RRGGBB", color = MaterialTheme.colorScheme.error)
+                        RgbChannelSliderRow("R", redChannel) { r ->
+                            applyPreviewColor(Color(r, greenChannel, blueChannel))
+                        }
+                        RgbChannelSliderRow("G", greenChannel) { g ->
+                            applyPreviewColor(Color(redChannel, g, blueChannel))
+                        }
+                        RgbChannelSliderRow("B", blueChannel) { b ->
+                            applyPreviewColor(Color(redChannel, greenChannel, b))
+                        }
                         AppTextButton(onClick = {
-                            colorDraft = ""
+                            persistConfig(config.copy(categoryColorHex = config.categoryColorHex - setting.category))
+                            colorDraft = setting.defaultColorHex
                             previewColor = Color(AndroidColor.parseColor(setting.defaultColorHex))
-                        }) { AppText("恢复默认颜色") }
+                            showNotificationToast("已复原默认颜色")
+                        }) { AppText("一键复原") }
                     }
                 },
                 confirmButton = {
@@ -666,12 +1323,15 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
                         if (normalized.isNotBlank() && !Regex("^#[0-9A-F]{6}$").matches(normalized)) {
                             showNotificationToast("颜色格式应为 #RRGGBB")
                         } else {
-                            val colors = if (normalized.isBlank()) config.categoryColorHex - setting.category
-                                else config.categoryColorHex + (setting.category to normalized)
+                            val colors = if (normalized.isBlank() || normalized == setting.defaultColorHex.uppercase()) {
+                                config.categoryColorHex - setting.category
+                            } else {
+                                config.categoryColorHex + (setting.category to normalized)
+                            }
                             persistConfig(config.copy(categoryColorHex = colors))
                             colorDialogCategory = null
                         }
-                    }, enabled = validDraft) { AppText("保存") }
+                    }, enabled = validDraft) { AppText("确定") }
                 },
                 dismissButton = { AppTextButton(onClick = { colorDialogCategory = null }) { AppText("取消") } },
             )
@@ -700,36 +1360,76 @@ private fun SponsorBlockSettingsSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RgbChannelSliderRow(
+    label: String,
+    channel: Int,
+    onChannelChange: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AppText(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.width(16.dp),
+        )
+        com.android.purebilibili.core.ui.components.AppSlider(
+            value = channel.toFloat(),
+            onValueChange = { onChannelChange(it.toInt().coerceIn(0, 255)) },
+            valueRange = 0f..255f,
+            modifier = Modifier.weight(1f),
+        )
+        AppText(
+            text = channel.toString(),
+            style = MaterialTheme.typography.bodySmall,
+            color = AppContentColors.secondaryText(),
+            modifier = Modifier.width(30.dp),
+        )
+    }
+}
+
 @Composable
 private fun SponsorBlockCategorySettingsSection(
     settings: List<SponsorBlockCategorySetting>,
+    categoryColorHex: Map<String, String>,
     onBehaviorChange: (String, SponsorBlockSegmentBehavior) -> Unit,
     onColorClick: (SponsorBlockCategorySetting) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(12.dp)) {
-        settings.forEach { setting ->
-            AppSurface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.62f),
-                shape = AppShapes.container(ContainerLevel.Card),
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppText(setting.title, style = MaterialTheme.typography.titleSmall, color = AppContentColors.primaryText())
-                    AppText(setting.description, style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SponsorBlockSegmentBehavior.entries.forEach { behavior ->
-                            AppFilterChip(
-                                selected = setting.behavior == behavior,
-                                onClick = { onBehaviorChange(setting.category, behavior) },
-                                label = { AppText(behavior.label) },
-                            )
-                        }
-                    }
-                    AppTextButton(onClick = { onColorClick(setting) }) { AppText("自定义进度条颜色") }
-                }
-            }
+    val behaviorOptions = remember {
+        SponsorBlockSegmentBehavior.entries.map { AppSegmentOption(it, it.label) }
+    }
+    settings.forEach { setting ->
+        val hex = categoryColorHex[setting.category] ?: setting.defaultColorHex
+        val dotColor = remember(hex, setting.defaultColorHex) {
+            runCatching { Color(AndroidColor.parseColor(hex)) }
+                .getOrElse { Color(AndroidColor.parseColor(setting.defaultColorHex)) }
         }
+        SettingsSingleChoicePreference(
+            title = setting.title,
+            subtitle = setting.description,
+            selectedValue = setting.behavior,
+            options = behaviorOptions,
+            leadingContent = {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .clickable { onColorClick(setting) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                }
+            },
+            onSelectionChange = { onBehaviorChange(setting.category, it) },
+        )
     }
 }
 
@@ -1401,6 +2101,14 @@ data class SponsorBlockConfig(
     val minimumSegmentDurationSeconds: Float = 0f,
     val skipToastEnabled: Boolean = true,
     val feedBadgeEnabled: Boolean = true,
+    val dataSourceModeRaw: String = "",
+    val localAutoDetectEnabled: Boolean = true,
+    val localDetectChaptersEnabled: Boolean = true,
+    val localDetectAiSummaryEnabled: Boolean = true,
+    val localDetectCommentsEnabled: Boolean = true,
+    val localDetectSubtitlesEnabled: Boolean = true,
+    val localDetectDanmakuEnabled: Boolean = true,
+    val localLowConfidenceManualOnly: Boolean = true,
     val serverBaseUrl: String = SponsorBlockRepository.DEFAULT_BASE_URL,
     val userId: String = "",
     val communityTrackingEnabled: Boolean = false,
@@ -1411,6 +2119,9 @@ data class SponsorBlockConfig(
     val markerMode: SponsorBlockMarkerMode
         get() = com.android.purebilibili.data.model.response.resolveSponsorBlockMarkerMode(markerModeRaw)
 
+    val dataSourceMode: SponsorBlockDataSourceMode
+        get() = resolveSponsorBlockDataSourceMode(dataSourceModeRaw)
+
     val requestedCategories: List<String>
         get() = com.android.purebilibili.data.model.response.SponsorCategory.ALL_CATEGORIES
             .filter { behaviorFor(it) != SponsorBlockSegmentBehavior.DISABLED }
@@ -1420,7 +2131,7 @@ data class SponsorBlockConfig(
         return resolveSponsorBlockSegmentBehavior(category, categoryBehaviorRaw, legacyFallback)
     }
 
-    fun normalized(): SponsorBlockConfig {
+    fun normalized(generateUserId: Boolean = true): SponsorBlockConfig {
         val migratedBehaviors = if (categoryBehaviorRaw.isEmpty()) {
             defaultSponsorBlockCategoryBehaviors(
                 autoSkip = autoSkip,
@@ -1437,22 +2148,27 @@ data class SponsorBlockConfig(
         }
         return copy(
             markerModeRaw = markerMode.name,
+            dataSourceModeRaw = dataSourceMode.name,
             categoryBehaviorRaw = migratedBehaviors,
             categoryColorHex = categoryColorHex.mapNotNull { (category, color) ->
                 color.takeIf { category in com.android.purebilibili.data.model.response.SponsorCategory.ALL_CATEGORIES &&
                     Regex("^#[0-9a-fA-F]{6}$").matches(it) }?.let { category to it.uppercase() }
             }.toMap(),
             minimumSegmentDurationSeconds = minimumSegmentDurationSeconds.coerceAtLeast(0f),
-            serverBaseUrl = normalizeSponsorBlockServerUrl(serverBaseUrl)
-                ?: SponsorBlockRepository.DEFAULT_BASE_URL,
-            userId = userId.ifBlank(::generateSponsorBlockUserId)
+            serverBaseUrl = resolveSponsorBlockServerUrl(serverBaseUrl),
+            userId = if (generateUserId) userId.ifBlank(::generateSponsorBlockUserId) else userId,
         )
     }
 
     companion object {
         const val DEFAULT_DAILY_SUMMARY_PREFIX = "今日空降助手已帮你节省"
 
-        fun default(): SponsorBlockConfig = SponsorBlockConfig()
+        fun default(): SponsorBlockConfig = SponsorBlockConfig(
+            markerModeRaw = SponsorBlockMarkerMode.ALL_SKIPPABLE.name,
+            categoryBehaviorRaw = SponsorCategory.ALL_CATEGORIES.associateWith {
+                SponsorBlockSegmentBehavior.SKIP_ONCE.name
+            },
+        )
     }
 }
 

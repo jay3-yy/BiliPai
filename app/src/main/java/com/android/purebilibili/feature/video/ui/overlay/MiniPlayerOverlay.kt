@@ -328,7 +328,8 @@ private fun MiniPlayerSessionOverlay(
     val rawPlayer = miniPlayerManager.player
     val miniPlayerMotion = LocalVideoMiniPlayerMotion.current
     val navigationHandoff = miniPlayerMotion?.handoff?.takeIf {
-        it.player === rawPlayer && it.commitPose != null && !suppressContentForPip
+        it.player === rawPlayer && it.commitPose != null && it.nowPlayingLanding == null &&
+            !suppressContentForPip
     }
     val enteredViaNavigationMorph = remember { navigationHandoff != null }
     var retainedHandoff by remember { mutableStateOf(navigationHandoff) }

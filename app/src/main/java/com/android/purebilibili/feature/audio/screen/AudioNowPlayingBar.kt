@@ -138,6 +138,7 @@ private const val NOW_PLAYING_CAPTURE_TIMEOUT_MILLIS = 500L
 
 internal data class AudioNowPlayingBarState(
     val bvid: String = "",
+    val cid: Long,
     val title: String,
     val artist: String,
     val artistAvatarUrl: String = "",
@@ -244,6 +245,7 @@ internal fun AudioNowPlayingBar(
         val barCoordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
         val closeCoordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
         val coverCoordsRef = remember { arrayOfNulls<LayoutCoordinates>(1) }
+        val coverCornerRadius = 6.dp
         val dissolveContext = LocalContext.current
         val artworkGate = com.android.purebilibili.core.ui.rememberDecorativeAnimationGate()
         val reduceMotion = LocalSystemReduceMotion.current
@@ -437,9 +439,16 @@ internal fun AudioNowPlayingBar(
                 }
             }
         }
-        val sourceInActiveReturn by remember(handoff, state.bvid) {
+        val landing = if (handoff is NowPlayingBarHandoffState.Landing) {
+            com.android.purebilibili.feature.video.ui.overlay.LocalVideoMiniPlayerMotion.current
+                ?.handoff?.nowPlayingLanding?.takeIf { it.bvid == state.bvid && it.cid == state.cid }
+        } else {
+            null
+        }
+        val sourceInActiveReturn by remember(handoff, landing, state.bvid) {
             derivedStateOf {
-                resolveNowPlayingBarReturnVisibility(handoff = handoff, currentBvid = state.bvid) <= 0f
+                landing != null ||
+                    resolveNowPlayingBarReturnVisibility(handoff = handoff, currentBvid = state.bvid) <= 0f
             }
         }
 
@@ -630,8 +639,12 @@ internal fun AudioNowPlayingBar(
                                     .fillMaxSize()
                                     .onGloballyPositioned { coordinates ->
                                         coverCoordsRef[0] = coordinates
+                                        landing?.recordArtwork(
+                                            coordinates,
+                                            cornerRadiusPx = with(density) { coverCornerRadius.toPx() },
+                                        )
                                     }
-                                    .clip(RoundedCornerShape(6.dp)),
+                                    .clip(RoundedCornerShape(coverCornerRadius)),
                             )
                         },
                         title = {

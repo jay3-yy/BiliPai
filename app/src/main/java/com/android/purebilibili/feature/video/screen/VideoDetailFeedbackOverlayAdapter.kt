@@ -78,6 +78,7 @@ internal fun BoxScope.VideoDetailFeedbackOverlayAdapter(
     engagementViewModel: VideoEngagementViewModel,
     engagementState: VideoEngagementUiState,
     playbackEventState: VideoDetailPlaybackEventState,
+    snackbarHostState: androidx.compose.material3.SnackbarHostState,
     hazeState: HazeState,
     isFullscreenMode: Boolean,
     isLandscape: Boolean,
@@ -258,13 +259,10 @@ internal fun BoxScope.VideoDetailFeedbackOverlayAdapter(
             .padding(end = safeEndPadding + 16.dp, bottom = feedbackBottomInsetDp.dp),
     )
 
-    val coverSavedSnackbarHostState = androidx.compose.runtime.remember {
-        androidx.compose.material3.SnackbarHostState()
-    }
     LaunchedEffect(playbackViewModel) {
         playbackViewModel.coverSavedShareEvents.collect { (title, coverUrl) ->
-            coverSavedSnackbarHostState.currentSnackbarData?.dismiss()
-            val result = coverSavedSnackbarHostState.showSnackbar(
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
                 message = "封面已保存到相册",
                 actionLabel = "分享",
                 duration = androidx.compose.material3.SnackbarDuration.Short,
@@ -282,7 +280,7 @@ internal fun BoxScope.VideoDetailFeedbackOverlayAdapter(
         }
     }
     com.android.purebilibili.core.ui.components.AppSnackbarHost(
-        hostState = coverSavedSnackbarHostState,
+        hostState = snackbarHostState,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = feedbackBottomInsetDp.dp),

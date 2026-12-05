@@ -21,6 +21,9 @@ import com.android.purebilibili.core.util.CardPositionManager
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.navigation3.VideoCardTransitionSession
 import com.android.purebilibili.feature.profile.ProfileAvatarEntrance
+import com.android.purebilibili.feature.video.ui.overlay.NowPlayingBarLanding
+import com.android.purebilibili.feature.video.ui.overlay.VideoMiniPlayerHandoff
+import com.android.purebilibili.feature.video.ui.overlay.VideoMiniPlayerMotion
 import com.itgsa.animation.sharedview.ViewAnimationConfig
 import com.itgsa.animation.sharedview.ViewAnimationExtras
 import com.itgsa.animation.sharedview.ViewAnimationListener
@@ -50,6 +53,15 @@ internal data class SystemVideoCardCapability(
     val available: Boolean get() = method != CardTransitionMethod.STANDARD
     val usesSystemWindow: Boolean
         get() = method != CardTransitionMethod.STANDARD && method != CardTransitionMethod.ANDROID_SHARED
+}
+
+internal class SystemNowPlayingReturnHost(
+    motion: VideoMiniPlayerMotion,
+    val canLand: () -> Boolean,
+) {
+    private val parentMotion = WeakReference(motion)
+
+    fun motion(): VideoMiniPlayerMotion? = parentMotion.get()
 }
 
 /** 系统窗口转场优先使用标准协议，其次使用设备兼容接口，再交还应用内导航。
@@ -97,6 +109,7 @@ internal object SystemVideoCardTransition {
         val openingSeed: VideoDetailOpeningSeed?,
         val profileAvatarEntrance: ProfileAvatarEntrance?,
         val sourceAnchor: VideoCardSourceAnchor,
+        val nowPlayingReturnHost: SystemNowPlayingReturnHost?,
         val onReturn: ((SystemWindowMotionPhase) -> Unit)?,
         val neighborMotion: ((SystemWindowMotionPhase) -> Unit)?,
     ) {
@@ -144,6 +157,9 @@ internal object SystemVideoCardTransition {
     fun profileAvatarEntrance(token: String?): ProfileAvatarEntrance? = sessions[token]?.profileAvatarEntrance
 
     fun hasSession(token: String?): Boolean = token != null && token in sessions
+
+    fun hasNowPlayingReturnHost(token: String?): Boolean =
+        token?.let(sessions::get)?.nowPlayingReturnHost?.motion() != null
 
     fun canAttempt(
         enabled: Boolean,
@@ -236,6 +252,7 @@ internal object SystemVideoCardTransition {
         reportMethod: Boolean = true,
         onReturn: ((SystemWindowMotionPhase) -> Unit)? = null,
         profileAvatarEntrance: ProfileAvatarEntrance? = null,
+        nowPlayingReturnHost: SystemNowPlayingReturnHost? = null,
     ): Boolean {
         fun rejected(reason: String): Boolean {
             Logger.i("SystemVideoCardTransition", "未请求系统展开: route=${source.sourceRoute} reason=$reason")
@@ -263,6 +280,10 @@ internal object SystemVideoCardTransition {
         val capturedBounds = anchor.bounds(windowCoordinates, allowPartial = layer != null)
             ?: return rejected("source_bounds_unavailable")
         val isNowPlayingBar = source.sourceChromeSnapshot?.isNowPlayingBar == true
+        val canSuppressCardReturn = capability.method != CardTransitionMethod.OFFICIAL ||
+            resolveOfficialReturnAnimType(
+                capability.backAnimMetadata, motionEnabled = false, sourceAvailable = true,
+            ) != null
         val thumbnail = if (layer != null) {
             // 透明行卡的位图背景透明，先垫来源页面底色，避免引擎放大位图时透出双层内容。
             val frozenBar = source.sourceChromeSnapshot?.takeIf { it.isNowPlayingBar }
@@ -345,6 +366,7 @@ internal object SystemVideoCardTransition {
             openingSeed = videoDetailOpeningSeed(thumbnail, source),
             profileAvatarEntrance = profileAvatarEntrance,
             sourceAnchor = anchor,
+            nowPlayingReturnHost = nowPlayingReturnHost.takeIf { canSuppressCardReturn && !isNowPlayingBar },
             onReturn = onReturn,
             neighborMotion = com.android.purebilibili.navigation3.SystemWindowControlNeighbors.capture(anchor),
         )
@@ -414,6 +436,7 @@ internal object SystemVideoCardTransition {
                 return tryOpen(
                     activity, request, source, realtimeBlurEnabled, sourceBackgroundColor,
                     CardTransitionMethod.VIVO_ONESHOT, isCurrent, reportMethod, onReturn, profileAvatarEntrance,
+                    nowPlayingReturnHost,
                 )
             }
             return rejected("system_options_null protocol=${capability.method}")
@@ -462,6 +485,43 @@ internal object SystemVideoCardTransition {
         }
     }
 
+    private fun nowPlayingReturnSession(activity: VideoActivity): Session? {
+        val token = activity.intent.getStringExtra(EXTRA_SESSION) ?: return null
+        val session = sessions[token] ?: return null
+        val host = session.nowPlayingReturnHost ?: return null
+        val source = session.sourceActivity.get() ?: return null
+        if (host.motion() == null || !host.canLand() || source.isFinishing || source.isDestroyed ||
+            source.taskId != activity.taskId
+        ) return null
+        return session
+    }
+
+    fun createNowPlayingLanding(activity: VideoActivity, bvid: String, cid: Long): NowPlayingBarLanding? {
+        val host = nowPlayingReturnSession(activity)?.nowPlayingReturnHost ?: return null
+        return NowPlayingBarLanding(bvid, cid, isDestinationCurrent = host.canLand)
+    }
+
+    fun handOffToNowPlayingBar(
+        activity: VideoActivity,
+        frame: VideoMiniPlayerHandoff,
+        preparePlayback: () -> Boolean,
+    ): Boolean {
+        val landing = frame.nowPlayingLanding ?: return false
+        val session = nowPlayingReturnSession(activity) ?: return false
+        val motion = session.nowPlayingReturnHost?.motion() ?: return false
+        val source = session.sourceActivity.get() ?: return false
+        if (windowGeometry(source) != session.sourceWindow || windowGeometry(activity) != session.sourceWindow) {
+            return false
+        }
+        if (!motion.acceptWindowReturn(frame)) return false
+        if (!preparePlayback()) {
+            motion.finish(frame)
+            return false
+        }
+        landing.committed = true
+        return true
+    }
+
     fun refreshReturn(
         activity: VideoActivity,
         motionEnabled: Boolean,
@@ -469,19 +529,22 @@ internal object SystemVideoCardTransition {
         reason: String,
         returnToSource: Boolean,
         preparingToFinish: Boolean = false,
+        appOwnsReturn: Boolean = false,
     ) {
         val token = activity.intent.getStringExtra(EXTRA_SESSION) ?: return
         // 打开配置由系统保留到关闭；播放和窗口恢复不重复覆盖返回参数。
         if (!preparingToFinish) return
         val session = sessions[token]
         val source = session?.sourceActivity?.get()
+        val systemMotionEnabled = motionEnabled && !appOwnsReturn
         // 回卡只允许落到本次打开的原窗口和原控件；仍在同一窗口的列表也可能已经重排。
-        val childWindow = windowGeometry(activity)
-        val sameWindow = session != null && source != null && !source.isFinishing && !source.isDestroyed &&
+        val childWindow = if (appOwnsReturn) null else windowGeometry(activity)
+        val sameWindow = childWindow != null && session != null && source != null &&
+            !source.isFinishing && !source.isDestroyed &&
             windowGeometry(source) == session.sourceWindow &&
             childWindow.displayId == session.sourceWindow.displayId &&
             childWindow.rotation == session.sourceWindow.rotation
-        val bounds = if (returnToSource && sameWindow && session != null && source != null) {
+        val bounds = if (!appOwnsReturn && returnToSource && sameWindow && session != null && source != null) {
             session.sourceAnchor.resolveReturnBounds(
                 source.window.decorView, session.openingBounds, session.openingAnchorRadius,
                 session.windowCoordinates, session.allowPartialSource,
@@ -489,8 +552,8 @@ internal object SystemVideoCardTransition {
         } else null
         val sourceAvailable = bounds != null
         // 准备参数不等于系统已经开始返回，联动等待协议的真实回调。
-        session?.returnMotionEnabled = sourceAvailable && motionEnabled
-        if (!sourceAvailable) {
+        session?.returnMotionEnabled = sourceAvailable && systemMotionEnabled
+        if (!sourceAvailable && childWindow != null) {
             val fallbackReason = when {
                 !returnToSource -> "return_to_source_disabled"
                 session == null -> "session_missing"
@@ -509,20 +572,20 @@ internal object SystemVideoCardTransition {
         }
         if (token.startsWith("vivo:")) {
             session?.vivoOpening?.prepareReturn(
-                session.thumbnail, bounds, session.openingRadius, motionEnabled, realtimeBlurEnabled,
+                session.thumbnail, bounds, session.openingRadius, systemMotionEnabled, realtimeBlurEnabled,
             )
             return
         }
         if (token.startsWith("oplus:")) {
             OplusVideoCardTransition.prepareReturn(
-                activity, session?.oplusOpening, session?.openingBounds, bounds, motionEnabled && sourceAvailable,
+                activity, session?.oplusOpening, session?.openingBounds, bounds, systemMotionEnabled && sourceAvailable,
             )
             return
         }
         if (token.startsWith("rounded:")) {
             source?.let {
                 // 局部回弹由系统返回结束回调触发，保留返回到来源控件的圆角动画。
-                RoundedVideoCardTransition.refreshReturn(it, bounds, motionEnabled && sourceAvailable)
+                RoundedVideoCardTransition.refreshReturn(it, bounds, systemMotionEnabled && sourceAvailable)
             }
             return
         }
@@ -533,7 +596,7 @@ internal object SystemVideoCardTransition {
             metadata = session?.backAnimMetadata,
             oplusSdkWindow = oplusSdkWindow,
             preparingToFinish = preparingToFinish,
-            motionEnabled = motionEnabled,
+            motionEnabled = systemMotionEnabled,
             sourceAvailable = sourceAvailable,
         ) ?: return
         val config = ViewAnimationConfig()
@@ -553,7 +616,8 @@ internal object SystemVideoCardTransition {
         }
         Logger.d("SystemVideoCardTransition", "session=$token 更新返回配置: reason=$reason openingEvent=${session?.openingEvent} " +
             "lifecycle=${activity.lifecycle.currentState} finishing=${activity.isFinishing} " +
-            "motion=$motionEnabled returnToSource=$returnToSource sameWindow=$sameWindow bounds=$bounds " +
+            "motion=$systemMotionEnabled appOwnsReturn=$appOwnsReturn returnToSource=$returnToSource " +
+            "sameWindow=$sameWindow bounds=$bounds " +
             "oplusSdk=$oplusSdkWindow plan=$plan keys=${bundle.keySet()}")
         com.android.purebilibili.core.ui.transition.VideoCardTransitionDiagnostics.measureWork(
             "official_return_override", detail = { "reason=$reason session=$token" },

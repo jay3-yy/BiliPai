@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.overlay
 
+import com.android.purebilibili.data.model.response.SponsorActionType
 import com.android.purebilibili.data.model.response.SponsorCategory
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
 import com.android.purebilibili.feature.plugin.SponsorBlockSegmentBehavior
@@ -22,17 +23,17 @@ class PlayerSponsorSegmentsPanelTest {
     }
 
     @Test
-    fun showOnly_usesDistinctActionLabelButSeeksTheReferenceEndBoundary() {
+    fun showOnly_seeksTheStartOfTheMarkedSection() {
         val row = resolveSponsorSegmentInfoRow(marker(), SponsorBlockSegmentBehavior.MARKER_ONLY)
         assertEquals("仅显示", row.behaviorLabel)
         assertEquals("跳至此片段", row.seekDescription)
-        assertEquals(20_500L, row.seekTargetMs)
+        assertEquals(1_250L, row.seekTargetMs)
     }
 
     @Test
     fun wholeVideoMarkerHasNoSeekAction() {
-        val row = resolveSponsorSegmentInfoRow(marker(0L, 0L), SponsorBlockSegmentBehavior.MANUAL)
-        assertEquals("00:00 至 00:00", row.timeRange)
+        val row = resolveSponsorSegmentInfoRow(marker(0L, 0L).copy(actionType = SponsorActionType.FULL), SponsorBlockSegmentBehavior.MANUAL)
+        assertEquals("整个视频", row.timeRange)
         assertNull(row.seekTargetMs)
     }
 

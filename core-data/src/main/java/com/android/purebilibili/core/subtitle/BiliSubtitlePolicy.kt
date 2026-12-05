@@ -447,8 +447,10 @@ fun resolveSubtitleDisplayModeByAutoPreference(
     return when (preference) {
         SubtitleAutoPreference.OFF -> SubtitleDisplayMode.OFF
         SubtitleAutoPreference.ON -> defaultMode
-        SubtitleAutoPreference.WITHOUT_AI -> {
-            if (defaultModeLikelyAi) SubtitleDisplayMode.OFF else defaultMode
+        SubtitleAutoPreference.WITHOUT_AI -> when {
+            hasPrimaryTrack && !primaryTrackLikelyAi -> SubtitleDisplayMode.PRIMARY_ONLY
+            hasSecondaryTrack && !secondaryTrackLikelyAi -> SubtitleDisplayMode.SECONDARY_ONLY
+            else -> SubtitleDisplayMode.OFF
         }
         SubtitleAutoPreference.AUTO -> {
             if (!defaultModeLikelyAi || isMuted) defaultMode else SubtitleDisplayMode.OFF

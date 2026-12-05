@@ -642,35 +642,44 @@ class VideoEngagementViewModel(
         }
     }
 
-    fun toggleFavorite() {
+    fun toggleFavorite() = toggleFavorite(onSaved = null)
+
+    internal fun quickSaveFavorite(onSaved: (VideoSubjectSnapshot, Any) -> Unit) =
+        toggleFavorite(onSaved = onSaved)
+
+    private fun toggleFavorite(onSaved: ((VideoSubjectSnapshot, Any) -> Unit)?) {
         val state = _uiState.value
         val subject = state.subject ?: return
         val session = interactionSession()
         launchMutation {
             likeToggleMutex.withLock {
                 if (!isCurrent(state, session)) return@withLock
-            actions.toggleFavorite(subject.aid, _uiState.value.isFavorited, subject.bvid)
-                .onSuccess { favorited ->
-                    if (!isCurrent(state, session)) return@onSuccess
-                    locallyModifiedFields = locallyModifiedFields + VideoEngagementField.FAVORITE
-                    _uiState.update { current ->
-                        if (isCurrent(state, session)) {
-                            current.copy(
-                                isFavorited = favorited,
-                                favoriteCount = (
-                                    current.favoriteCount +
-                                        if (favorited == current.isFavorited) 0 else if (favorited) 1 else -1
-                                    ).coerceAtLeast(0)
-                            )
-                        } else current
+                actions.toggleFavorite(subject.aid, _uiState.value.isFavorited, subject.bvid)
+                    .onSuccess { favorited ->
+                        if (!isCurrent(state, session)) return@onSuccess
+                        locallyModifiedFields = locallyModifiedFields + VideoEngagementField.FAVORITE
+                        _uiState.update { current ->
+                            if (isCurrent(state, session)) {
+                                current.copy(
+                                    isFavorited = favorited,
+                                    favoriteCount = (
+                                        current.favoriteCount +
+                                            if (favorited == current.isFavorited) 0 else if (favorited) 1 else -1
+                                        ).coerceAtLeast(0)
+                                )
+                            } else current
+                        }
+                        _events.send(VideoEngagementEvent.InvalidateFavoriteFolders)
+                        if (favorited && onSaved != null) {
+                            onSaved(subject, state.accountSession)
+                        } else {
+                            emitMessage(if (favorited) "已收藏" else "已取消收藏")
+                        }
                     }
-                    _events.send(VideoEngagementEvent.InvalidateFavoriteFolders)
-                    emitMessage(if (favorited) "已收藏" else "已取消收藏")
-                }
-                .onFailure {
-                    it.rethrowCancellation()
-                    if (isCurrent(state, session)) emitMessage(it.message ?: "收藏操作失败")
-                }
+                    .onFailure {
+                        it.rethrowCancellation()
+                        if (isCurrent(state, session)) emitMessage(it.message ?: "收藏操作失败")
+                    }
             }
         }
     }

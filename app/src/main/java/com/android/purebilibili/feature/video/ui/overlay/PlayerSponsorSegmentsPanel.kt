@@ -32,10 +32,12 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.data.model.response.SponsorActionType
 import com.android.purebilibili.data.model.response.SponsorCategory
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
 import com.android.purebilibili.feature.plugin.SponsorBlockSegmentBehavior
 import com.android.purebilibili.feature.plugin.defaultSponsorBlockCategoryColor
+import com.android.purebilibili.feature.plugin.sponsorBlockAllowedActionTypes
 
 internal data class SponsorSegmentInfoRow(
     val title: String,
@@ -50,17 +52,28 @@ internal fun resolveSponsorSegmentInfoRow(
     behavior: SponsorBlockSegmentBehavior,
 ): SponsorSegmentInfoRow = SponsorSegmentInfoRow(
     title = SponsorCategory.getSponsorVideoLabelTitle(marker.category),
-    timeRange = "${formatSponsorSegmentInfoTime(marker.startTimeMs)} 至 ${formatSponsorSegmentInfoTime(marker.endTimeMs)}",
-    behaviorLabel = when (behavior) {
-        SponsorBlockSegmentBehavior.AUTOMATIC -> "总是跳过"
-        SponsorBlockSegmentBehavior.SKIP_ONCE -> "跳过一次"
-        SponsorBlockSegmentBehavior.MANUAL -> "手动跳过"
-        SponsorBlockSegmentBehavior.MARKER_ONLY -> "仅显示"
-        SponsorBlockSegmentBehavior.DISABLED -> "禁用"
+    timeRange = when (marker.actionType) {
+        SponsorActionType.FULL -> "整个视频"
+        SponsorActionType.POI -> formatSponsorSegmentInfoTime(marker.startTimeMs)
+        else -> "${formatSponsorSegmentInfoTime(marker.startTimeMs)} 至 ${formatSponsorSegmentInfoTime(marker.endTimeMs)}"
     },
-    // BlockMixin.onSkip seeks the end for both skip and show-only rows.
-    seekTargetMs = marker.endTimeMs.takeUnless { it == 0L },
-    seekDescription = if (behavior == SponsorBlockSegmentBehavior.MARKER_ONLY) "跳至此片段" else "跳过此片段",
+    behaviorLabel = when {
+        marker.actionType == SponsorActionType.FULL -> "整段标记"
+        marker.actionType == SponsorActionType.POI -> "仅定位"
+        behavior == SponsorBlockSegmentBehavior.DISABLED -> "禁用"
+        marker.actionType == SponsorActionType.MUTE && behavior == SponsorBlockSegmentBehavior.AUTOMATIC -> "总是静音"
+        marker.actionType == SponsorActionType.MUTE && behavior == SponsorBlockSegmentBehavior.SKIP_ONCE -> "静音一次"
+        else -> behavior.label
+    },
+    seekTargetMs = when {
+        marker.actionType == SponsorActionType.FULL -> null
+        marker.actionType == SponsorActionType.POI || marker.actionType == SponsorActionType.MUTE ||
+            behavior == SponsorBlockSegmentBehavior.MARKER_ONLY -> marker.startTimeMs
+        else -> marker.endTimeMs
+    },
+    seekDescription = if (marker.actionType == SponsorActionType.POI || marker.actionType == SponsorActionType.MUTE ||
+        behavior == SponsorBlockSegmentBehavior.MARKER_ONLY
+    ) "跳至此片段" else "跳过此片段",
 )
 
 internal fun formatSponsorSegmentInfoTime(milliseconds: Long): String {
@@ -87,23 +100,33 @@ fun PlayerSponsorSegmentsPanel(
     onDismiss: () -> Unit,
     allowVoting: Boolean = true,
     categoryColors: Map<String, String> = emptyMap(),
+    minimumSegmentDurationSeconds: Float = 0f,
+    onSkip: ((String) -> Unit)? = null,
 ) {
     var selectedSegment by remember { mutableStateOf<SponsorProgressMarker?>(null) }
     var choosingCategory by remember { mutableStateOf(false) }
     val selected = selectedSegment
-    SponsorInfoDialog(onDismiss = onDismiss, paneTitle = when {
+    val back = {
+        when {
+            choosingCategory -> choosingCategory = false
+            selectedSegment != null -> selectedSegment = null
+            else -> onDismiss()
+        }
+    }
+    SponsorInfoDialog(onDismiss = back, paneTitle = when {
         choosingCategory -> "更改类别"
         selected != null -> "片段投票"
         else -> "片段信息"
     }) {
         when {
             selected == null -> markers.forEach { marker ->
-                val row = resolveSponsorSegmentInfoRow(marker, behaviorForCategory(marker.category))
+                val behavior = if (marker.endTimeMs - marker.startTimeMs < minimumSegmentDurationSeconds * 1_000f) {
+                    SponsorBlockSegmentBehavior.MARKER_ONLY
+                } else behaviorForCategory(marker.category)
+                val row = resolveSponsorSegmentInfoRow(marker, behavior)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 64.dp)
-                        .clickable(role = Role.Button) {
-                            if (allowVoting) selectedSegment = marker else onDismiss()
-                        }
+                        .then(if (allowVoting) Modifier.clickable(role = Role.Button) { selectedSegment = marker } else Modifier)
                         .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -112,26 +135,43 @@ fun PlayerSponsorSegmentsPanel(
                         SponsorCategoryTitle(row.title, sponsorInfoColor(marker.category, marker.colorHex))
                         Text(row.timeRange, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val sourceInfo = marker.note.ifBlank {
+                            marker.sourceDisplayLabel
+                        }
+                        if (sourceInfo.isNotBlank()) {
+                            Text(
+                                text = sourceInfo,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                                maxLines = 1,
+                            )
+                        }
                     }
                     Text(row.behaviorLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (row.seekTargetMs != null) {
                         Box(
-                            Modifier.size(36.dp).semantics { contentDescription = row.seekDescription }
+                            Modifier.size(48.dp).semantics { contentDescription = row.seekDescription }
                                 .clickable(role = Role.Button) {
                                     onDismiss()
-                                    onSeek(row.seekTargetMs)
+                                    if (row.seekDescription == "跳过此片段" && onSkip != null) {
+                                        onSkip(marker.segmentId)
+                                    } else onSeek(row.seekTargetMs)
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
                             val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                            if (behaviorForCategory(marker.category) == SponsorBlockSegmentBehavior.MARKER_ONLY) {
+                            if (marker.actionType == SponsorActionType.POI || marker.actionType == SponsorActionType.MUTE ||
+                                behavior == SponsorBlockSegmentBehavior.MARKER_ONLY
+                            ) {
                                 Icon(Icons.Outlined.MyLocation, null, Modifier.size(18.dp), tint)
                             } else SponsorStepOverIcon(tint)
                         }
                     } else Spacer(Modifier.width(10.dp))
                 }
             }
-            choosingCategory -> SponsorCategory.ALL_CATEGORIES.forEach { category ->
+            choosingCategory -> SponsorCategory.ALL_CATEGORIES.filter { category ->
+                !selected.isLocal || selected.actionType in sponsorBlockAllowedActionTypes(category)
+            }.forEach { category ->
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .clickable(role = Role.Button) {
@@ -147,11 +187,11 @@ fun PlayerSponsorSegmentsPanel(
                 }
             }
             else -> {
-                SponsorVoteOption("赞成票") {
+                SponsorVoteOption(if (selected.isLocal) "确认有效（加入本地库）" else "赞成票") {
                     onVote(selected.segmentId, 1)
                     onDismiss()
                 }
-                SponsorVoteOption("反对票") {
+                SponsorVoteOption(if (selected.isLocal) "误报 / 删除此片段" else "反对票") {
                     onVote(selected.segmentId, 0)
                     onDismiss()
                 }

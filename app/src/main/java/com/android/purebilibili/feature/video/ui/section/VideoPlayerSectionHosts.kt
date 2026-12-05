@@ -2,6 +2,11 @@
 
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.feature.video.viewmodel.SponsorContributionPhase
+import com.android.purebilibili.core.ui.components.AppSurface
+import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppShapes
+import com.android.purebilibili.feature.video.viewmodel.SponsorContributionEditorAction
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
@@ -944,8 +949,7 @@ internal fun BoxScope.VideoPlayerSuccessPostOverlayHost(
     onSponsorDismiss: () -> Unit,
     onSponsorVote: (Int) -> Unit,
     sponsorContributionState: SponsorContributionUiState,
-    onSponsorContributionCategoryChange: (String) -> Unit,
-    onSponsorContributionActionTypeChange: (String) -> Unit,
+    onSponsorContributionEdit: (SponsorContributionEditorAction) -> Unit,
     onSponsorContributionSubmit: () -> Unit,
     onSponsorContributionCancel: () -> Unit,
     pendingPostcardHintDraft: VideoPostcardDraft?,
@@ -972,10 +976,17 @@ internal fun BoxScope.VideoPlayerSuccessPostOverlayHost(
             .align(Alignment.BottomEnd)
             .padding(bottom = 60.dp, end = 16.dp),
     )
+    if (sponsorContributionState.phase == SponsorContributionPhase.PREVIEWING) {
+        AppSurface(
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
+            shape = AppShapes.container(ContainerLevel.Chip),
+        ) {
+            AppTextButton(onClick = onSponsorContributionCancel) { AppText("结束片段预览") }
+        }
+    }
     SponsorContributionOverlay(
         state = sponsorContributionState,
-        onCategoryChange = onSponsorContributionCategoryChange,
-        onActionTypeChange = onSponsorContributionActionTypeChange,
+        onEdit = onSponsorContributionEdit,
         onSubmit = onSponsorContributionSubmit,
         onCancel = onSponsorContributionCancel,
     )

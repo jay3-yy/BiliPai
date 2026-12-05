@@ -956,6 +956,9 @@ fun VideoDescriptionAndTags(
     onTagClick: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val descriptionUrlHandler = key(info.bvid, info.cid) {
+        rememberSponsorVideoLinkHandler(info, onDescriptionUrlClick)
+    }
     val showDetailBgm by remember(context) {
         com.android.purebilibili.core.store.SettingsManager.getVideoDetailBgmVisible(context)
     }.collectAsStateWithLifecycle(initialValue = true)
@@ -1011,8 +1014,8 @@ fun VideoDescriptionAndTags(
             Column {
                 Spacer(Modifier.height(4.dp))
                 val descriptionUrlColor = AppContentColors.accent()
-                val descriptionLinkListener = remember(onDescriptionUrlClick) {
-                    onDescriptionUrlClick?.let { handler ->
+                val descriptionLinkListener = remember(descriptionUrlHandler) {
+                    descriptionUrlHandler?.let { handler ->
                         androidx.compose.ui.text.LinkInteractionListener { link ->
                             handler((link as androidx.compose.ui.text.LinkAnnotation.Clickable).tag)
                         }

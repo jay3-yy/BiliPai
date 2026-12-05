@@ -135,8 +135,8 @@ internal fun VideoDetailPhoneSuccessContentLayer(
     commentPullToRefreshEnabled: Boolean = true,
     contentReveal: androidx.compose.runtime.State<Float>,
     onBodyPlaced: () -> Unit,
+    detailRelatedVisibility: DetailRelatedVisibility = rememberDetailRelatedVisibility(),
 ) {
-    val detailRelatedVisibility = rememberDetailRelatedVisibility()
     val engagementSuccess = success.withEngagementUiState(engagementState)
     var pendingVideoShare by remember { mutableStateOf<VideoSharePayload?>(null) }
     val shareAnchorState = remember(success.info.bvid) { com.android.purebilibili.feature.video.share.VideoShareAnchorState() }

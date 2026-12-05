@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.zIndex
 import coil3.request.ImageRequest
+import com.android.purebilibili.core.ui.components.suppressGlobalImagePlaceholder
 import coil3.request.crossfade
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.feature.video.ui.overlay.InlineVideoStatusBarBackdrop
@@ -161,6 +162,7 @@ internal fun LargeScreenVideoPlayerTransitionHost(
                 }
             }.placeholderMemoryCacheKey(source.cacheKey)
                 .memoryCacheKey(source.cacheKey).diskCacheKey(source.cacheKey)
+                .suppressGlobalImagePlaceholder()
                 .crossfade(false).build()
         }
     }

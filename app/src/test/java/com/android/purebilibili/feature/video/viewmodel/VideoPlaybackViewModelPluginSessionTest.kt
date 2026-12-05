@@ -21,6 +21,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,6 +67,31 @@ class VideoPlaybackViewModelPluginSessionTest {
             fixture.assertReleased(expectedPhase = SponsorContributionPhase.READY)
             assertEquals(2, fixture.definition.sessions.size)
             assertEquals(2L, fixture.definition.sessions.last().loadedCid)
+        }
+    }
+
+    @Test fun localWriteFailureKeepsTheMarkedRangeAvailableForRetry() = runTest(dispatcher) {
+        withFixture { fixture ->
+            fixture.loadPlayer()
+            val session = fixture.definition.sessions.single()
+            session.localOnly = true
+            session.submissionFailure = IOException("disk full")
+            fixture.position = 7_000L
+            fixture.owner.openSponsorContributionEditor()
+            fixture.owner.editSponsorContribution(SponsorContributionEditorAction.SetTime(0, true, "00:02.000"))
+
+            fixture.owner.submitSponsorContribution()
+            runCurrent()
+            val failed = fixture.owner.sponsorContributionUiState.value
+            assertEquals(SponsorContributionPhase.REVIEW, failed.phase)
+            assertEquals("00:02.000", failed.drafts.single().start)
+            assertEquals("00:07.000", failed.drafts.single().end)
+            assertTrue(failed.message.orEmpty().contains("保存本地片段失败"))
+
+            session.submissionFailure = null
+            fixture.owner.submitSponsorContribution()
+            runCurrent()
+            assertEquals(SponsorContributionPhase.SUCCESS, fixture.owner.sponsorContributionUiState.value.phase)
         }
     }
 
@@ -242,9 +268,7 @@ class VideoPlaybackViewModelPluginSessionTest {
             assertTrue(owner.showSkipButton.value)
             assertTrue(owner.sponsorProgressMarkers.value.isNotEmpty())
             assertEquals("segment", owner.currentSponsorSegment.value?.UUID)
-            owner.markSponsorContributionBoundary()
-            position = 5_000L
-            owner.markSponsorContributionBoundary()
+            owner.openSponsorContributionEditor()
             assertEquals(SponsorContributionPhase.REVIEW, owner.sponsorContributionUiState.value.phase)
         }
 
@@ -283,6 +307,8 @@ class VideoPlaybackViewModelPluginSessionTest {
         var updates = 0
         var loadedCid = 0L
         var pendingAction: CompletableDeferred<SkipAction>? = null
+        var localOnly = false
+        var submissionFailure: IOException? = null
         private val segment = SponsorSegment(
             segment = listOf(1f, 30f),
             UUID = "segment",
@@ -304,13 +330,17 @@ class VideoPlaybackViewModelPluginSessionTest {
             if (loadedCid == 1L) listOf(segment) else emptyList()
         override fun getActiveSegment(): SponsorSegment = segment
         override fun isCommunityContributionEnabled() = true
+        override fun isLocalModeOnly() = localOnly
         override fun getCommunityServerBaseUrl() = "https://community.example"
         override suspend fun uploadViewedSegmentIfEnabled(segmentId: String) = Unit
         override suspend fun voteOnCommunitySegment(segmentId: String, voteType: Int) = Result.success(Unit)
         override suspend fun submitCommunitySegment(
             bvid: String, cid: Long, videoDurationSeconds: Float, startMs: Long, endMs: Long,
             category: String, actionType: String,
-        ): Result<List<SponsorSegment>> = Result.success(emptyList())
+        ): Result<List<SponsorSegment>> {
+            submissionFailure?.let { throw it }
+            return Result.success(emptyList())
+        }
     }
 
     private fun success(cid: Long) = VideoPlaybackUiState.Success(

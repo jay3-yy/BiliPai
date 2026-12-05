@@ -23,6 +23,7 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.components.suppressGlobalImagePlaceholder
 import com.android.purebilibili.core.util.toAdaptiveStrategySnapshot
 
 import android.annotation.SuppressLint
@@ -719,6 +720,33 @@ internal fun VideoDetailScreenStateHolder(
             .getQuickSaveDefaultFolder(context)
     }.collectAsStateWithLifecycle(initialValue = false)
     val latestFavoriteQuickSaveDefaultFolder = rememberUpdatedState(favoriteQuickSaveDefaultFolder)
+    val detailSnackbarHostState = remember { SnackbarHostState() }
+    val favoriteFeedbackScope = rememberCoroutineScope()
+    val favoriteFeedbackVisible = rememberUpdatedState(isVisible && !keepLoadedContentForBackPreview)
+    val quickSaveFavorite = remember(viewModel, engagementViewModel) {
+        {
+            engagementViewModel.quickSaveFavorite { subject, accountSession ->
+                favoriteFeedbackScope.launch {
+                    if (!favoriteFeedbackVisible.value || subjectSnapshotState.value != subject ||
+                        !com.android.purebilibili.feature.video.viewmodel.matchesVideoEngagementAccount(accountSession)
+                    ) return@launch
+                    detailSnackbarHostState.currentSnackbarData?.dismiss()
+                    val result = detailSnackbarHostState.showSnackbar(
+                        message = "已收藏到默认收藏夹",
+                        actionLabel = "更改",
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed && favoriteFeedbackVisible.value &&
+                        subjectSnapshotState.value == subject &&
+                        engagementViewModel.uiState.value.isFavorited &&
+                        com.android.purebilibili.feature.video.viewmodel.matchesVideoEngagementAccount(accountSession)
+                    ) {
+                        viewModel.showFavoriteFolderDialog(requestedAid = subject.aid)
+                    }
+                }
+            }
+        }
+    }
     DisposableEffect(viewModel, presentationState) {
         viewModel.setPageIdentityCommitListener(presentationState::syncPlaybackIdentity)
         onDispose {
@@ -744,12 +772,12 @@ internal fun VideoDetailScreenStateHolder(
             showDanmakuSendDialog = viewModel::showDanmakuSendDialog,
             sendSameDanmaku = viewModel::sendSameDanmaku,
             skipSponsorSegment = viewModel::skipCurrentSponsorSegment,
+            skipListedSponsorSegment = viewModel::skipSponsorSegment,
             dismissSponsorSkipButton = viewModel::dismissSponsorSkipButton,
             voteSponsorSegment = viewModel::voteCurrentSponsorSegment,
-            markSponsorContributionBoundary = viewModel::markSponsorContributionBoundary,
+            openSponsorContributionEditor = viewModel::openSponsorContributionEditor,
             markWholeVideoAsSponsor = viewModel::markWholeVideoAsSponsor,
-            setSponsorContributionCategory = viewModel::setSponsorContributionCategory,
-            setSponsorContributionActionType = viewModel::setSponsorContributionActionType,
+            editSponsorContribution = viewModel::editSponsorContribution,
             submitSponsorContribution = viewModel::submitSponsorContribution,
             cancelSponsorContribution = viewModel::cancelSponsorContribution,
             notifyExplicitSeek = viewModel::notifyPluginsOfExplicitSeek,
@@ -812,7 +840,7 @@ internal fun VideoDetailScreenStateHolder(
                         quickSaveDefaultFolder = latestFavoriteQuickSaveDefaultFolder.value,
                     )
                 ) {
-                    VideoFavoriteAction.ToggleFavorite -> engagementViewModel.toggleFavorite()
+                    VideoFavoriteAction.ToggleFavorite -> quickSaveFavorite()
                     VideoFavoriteAction.OpenFavoriteFolders -> viewModel.showFavoriteFolderDialog()
                 }
             },
@@ -911,6 +939,8 @@ internal fun VideoDetailScreenStateHolder(
     val detailContentState = remember(uiState, detailState, currentBvid, playbackTargetCid) {
         detailState.contentSnapshot(uiState, currentBvid, playbackTargetCid)
     }
+    // 提前在页面级收集相关推荐开关偏好，避免正文层首次挂载时因等待 DataStore 出现推荐区黑屏空档。
+    val detailRelatedVisibility = rememberDetailRelatedVisibility()
     VideoDetailDomainEffects(
         context = context,
         isVisible = isVisible,
@@ -1645,7 +1675,7 @@ internal fun VideoDetailScreenStateHolder(
                 quickSaveDefaultFolder = favoriteQuickSaveDefaultFolder,
             )
         ) {
-            VideoFavoriteAction.ToggleFavorite -> engagementViewModel.toggleFavorite()
+            VideoFavoriteAction.ToggleFavorite -> quickSaveFavorite()
             VideoFavoriteAction.OpenFavoriteFolders -> viewModel.showFavoriteFolderDialog()
         }
     }
@@ -1662,6 +1692,7 @@ internal fun VideoDetailScreenStateHolder(
     }.collectAsStateWithLifecycle(initialValue = false)
     val visiblePbpProgressData = pbpProgressData.takeIf { progressPeakDanmakuEnabled }
     val sponsorProgressMarkers by viewModel.sponsorProgressMarkers.collectAsStateWithLifecycle()
+    val sponsorSegmentInfo by viewModel.sponsorSegmentInfo.collectAsStateWithLifecycle()
 
     // [New] Codec & Audio Preferences
     val codecPreference by viewModel.videoCodecPreference.collectAsStateWithLifecycle()
@@ -1915,10 +1946,21 @@ internal fun VideoDetailScreenStateHolder(
         com.android.purebilibili.core.ui.transition.LocalMiuixVideoCardTransitionState.current
             .sourceChromeSnapshot
             .takeIf { miuixVisualAssetsActive }
+    val entryClickCoverSnapshot = remember(bvid, sourceRouteForSharedElement) {
+        val expectedSourceKey = com.android.purebilibili.core.ui.transition
+            .normalizeSharedElementSourceRoute(sourceRouteForSharedElement)
+            ?.let { "$it:${bvid.trim()}" }
+        com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceChromeSnapshot
+            ?.takeIf {
+                expectedSourceKey != null &&
+                    com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceKey == expectedSourceKey
+            }
+    }
     val clickCoverSnapshot =
         com.android.purebilibili.core.util.CardPositionManager.lastClickedVideoSourceChromeSnapshot
             // 相邻点击即使被导航防抖拒绝，也不能替换当前详情的封面来源。
             .takeIf { miuixVisualAssetsActive && it === miuixCoverSnapshot }
+            ?: entryClickCoverSnapshot
     val homePrefetchCover = remember(bvid) {
         com.android.purebilibili.core.util.HomeCoverReturnPrefetchRegistry.snapshot()
             .firstOrNull { it.bvid == bvid.trim() }
@@ -1965,6 +2007,11 @@ internal fun VideoDetailScreenStateHolder(
     )
     // liveReturnMorph / ownership 依赖 player 首帧，见 playerState 定义之后。
 
+    val nowPlayingReturnMotionAllowed by rememberUpdatedState(
+        com.android.purebilibili.core.ui.transition.LocalVideoCardSourceTrackingEnabled.current &&
+            com.android.purebilibili.core.ui.LocalAppThemeConfig.current.uiEntranceAnimationEnabled &&
+            isVisible && !isInPipMode,
+    )
     val handleTopBarAction = remember(
         miniPlayerManager,
         currentBvid,
@@ -1987,8 +2034,12 @@ internal fun VideoDetailScreenStateHolder(
                 }
                 return@action
             }
-            if (miniPlayerMotion != null && miniPlayerManager?.shouldShowInAppMiniPlayer() == true) {
-                // 由导航统一确认目标和交接，避免在取帧前切到返回卡片。
+            if (miniPlayerMotion != null && miniPlayerManager != null &&
+                (miniPlayerManager.shouldShowInAppMiniPlayer() ||
+                    (nowPlayingReturnMotionAllowed &&
+                        miniPlayerManager.canPrepareAudioNowPlayingForNavigationExit(currentBvid)))
+            ) {
+                // 由导航统一确认小窗或播放条的落点，取帧前保留当前播放器。
                 when (action) {
                     VideoDetailTopBarAction.BACK -> latestOnBack()
                     VideoDetailTopBarAction.HOME -> latestOnHomeClick()
@@ -3087,9 +3138,6 @@ internal fun VideoDetailScreenStateHolder(
         lastPortraitAppliedAtMsState = lastPhoneAutoRotatePortraitAppliedAtMsState,
     )
     val portraitExperienceEnabled = shouldEnablePortraitExperience()
-    val fullscreenButtonOpensPortraitFeed by remember(context) {
-        SettingsManager.getFullscreenButtonOpensPortraitFeed(context)
-    }.collectAsStateWithLifecycle(initialValue = true)
     val useOfficialInlinePortraitDetailExperience = shouldUseOfficialInlinePortraitDetailExperience(
         useTabletLayout = useTabletLayout,
         isVerticalVideo = isVerticalVideo,
@@ -3593,9 +3641,6 @@ internal fun VideoDetailScreenStateHolder(
             isVerticalVideo = isVerticalVideo,
             preferPortraitForFlatFoldable = false,
             displayContext = displayContext,
-            portraitExperienceEnabled = portraitExperienceEnabled,
-            fullscreenButtonOpensPortraitFeed = fullscreenButtonOpensPortraitFeed,
-            onEnterPortraitFullscreen = { enterPortraitFullscreen() },
             onFullscreenRequestChange = { request ->
                 fullscreenRequest = request
                 if (!isOrientationDrivenFullscreen || request == VideoDetailFullscreenRequest.SingleVideoPortrait) {
@@ -3896,6 +3941,7 @@ internal fun VideoDetailScreenStateHolder(
             viewPoints = viewPoints,
             pbpProgressData = visiblePbpProgressData,
             sponsorProgressMarkers = sponsorProgressMarkers,
+            sponsorSegmentInfo = sponsorSegmentInfo,
             isVerticalVideo = isVerticalVideo,
             onPortraitFullscreen = { enterPortraitFullscreen() },
             isPortraitFullscreen = isPortraitFullscreen,
@@ -4029,7 +4075,8 @@ internal fun VideoDetailScreenStateHolder(
         val tabletStatusBarBackdrop = if (useTabletPlayerStatusBarBackdrop) {
             rememberInlineVideoStatusBarState(
                 enabled = true,
-                height = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                height = WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+                    .asPaddingValues().calculateTopPadding(),
                 bvid = currentBvid,
                 cid = statusBarCid,
                 player = playerState.player,
@@ -4917,6 +4964,7 @@ internal fun VideoDetailScreenStateHolder(
                                     }
                                 }
                                 .placeholderMemoryCacheKey(source.cacheKey)
+                                .suppressGlobalImagePlaceholder()
                                 .crossfade(false)
                                 .memoryCacheKey(source.cacheKey)
                                 .diskCacheKey(source.cacheKey)
@@ -5624,9 +5672,22 @@ internal fun VideoDetailScreenStateHolder(
                                             .graphicsLayer { alpha = phoneTheaterBodyAlpha }
                                     ) {
                                     if (showSkeleton) {
-                                        VideoDetailSkeleton(
-                                            animated = !deferVideoDetailEntryContent || entryTransitionFinished,
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer {
+                                                    alpha = if (detailContentVisible && detailContentState != null) {
+                                                        (1f - skeletonHandoffReveal.value * 2f).coerceIn(0f, 1f)
+                                                    } else {
+                                                        1f
+                                                    }
+                                                }
+                                        ) {
+                                            VideoDetailSkeleton(
+                                                animated = !deferVideoDetailEntryContent || entryTransitionFinished,
+                                                showRelatedSkeleton = detailRelatedVisibility == DetailRelatedVisibility.VISIBLE,
+                                            )
+                                        }
                                     }
                                     when {
                                         !showBody -> Unit
@@ -5670,6 +5731,7 @@ internal fun VideoDetailScreenStateHolder(
                                                 hazeState = hazeState,
                                                 relatedContentReady = entryRelatedReady,
                                                 onBodyPlaced = { entryBodyPlaced.value = true },
+                                                detailRelatedVisibility = detailRelatedVisibility,
                                                 detailContentVisible = detailContentVisible,
                                                 isLeaving = isLeaving,
                                                 navigationOwnsContentVisibility = navigationOwnsContentVisibility,
@@ -6011,6 +6073,7 @@ internal fun VideoDetailScreenStateHolder(
             engagementViewModel = engagementViewModel,
             engagementState = engagementState,
             playbackEventState = playbackEventState,
+            snackbarHostState = detailSnackbarHostState,
             hazeState = hazeState,
             isFullscreenMode = isFullscreenMode,
             isLandscape = isLandscape,

@@ -67,34 +67,15 @@ class PortraitPagerSwitchPolicyTest {
     }
 
     @Test
-    fun shouldHandlePortraitSeekGesture_disablesSeekWhenZoomed() {
-        assertFalse(
-            shouldHandlePortraitSeekGesture(scale = 1.02f)
-        )
-        assertTrue(
-            shouldHandlePortraitSeekGesture(scale = 1f)
-        )
-    }
-
-    @Test
     fun shouldEnablePortraitPagerUserScroll_blocksWhenCommentOverlayActive() {
         assertFalse(
             shouldEnablePortraitPagerUserScroll(
-                scale = 1f,
                 commentOverlayActive = true,
                 upPreviewActive = false
             )
         )
         assertTrue(
             shouldEnablePortraitPagerUserScroll(
-                scale = 1f,
-                commentOverlayActive = false,
-                upPreviewActive = false
-            )
-        )
-        assertFalse(
-            shouldEnablePortraitPagerUserScroll(
-                scale = 1.2f,
                 commentOverlayActive = false,
                 upPreviewActive = false
             )
@@ -105,7 +86,6 @@ class PortraitPagerSwitchPolicyTest {
     fun shouldEnablePortraitPagerUserScroll_blocksWhenUpPreviewActive() {
         assertFalse(
             shouldEnablePortraitPagerUserScroll(
-                scale = 1f,
                 commentOverlayActive = false,
                 upPreviewActive = true
             )
@@ -142,16 +122,6 @@ class PortraitPagerSwitchPolicyTest {
                 subReplyVisible = false,
                 commentVisibilityProgress = 0f
             )
-        )
-    }
-
-    @Test
-    fun shouldHandlePortraitLongPressGesture_disablesLongPressWhenZoomed() {
-        assertFalse(
-            shouldHandlePortraitLongPressGesture(scale = 1.08f)
-        )
-        assertTrue(
-            shouldHandlePortraitLongPressGesture(scale = 1f)
         )
     }
 

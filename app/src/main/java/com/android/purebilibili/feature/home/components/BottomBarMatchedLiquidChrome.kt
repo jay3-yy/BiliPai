@@ -607,6 +607,7 @@ internal fun BottomBarMatchedDockVisibility(
     enterFadeDurationMillis: Int = 255,
     exitFadeDurationMillis: Int = 160,
     animateScale: Boolean = true,
+    animateEnter: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val reduceMotion = LocalSystemReduceMotion.current
@@ -629,7 +630,9 @@ internal fun BottomBarMatchedDockVisibility(
     AnimatedVisibility(
         visibleState = visibleState,
         modifier = modifier,
-        enter = if (reduceMotion) {
+        enter = if (!animateEnter) {
+            androidx.compose.animation.EnterTransition.None
+        } else if (reduceMotion) {
             fadeIn(animationSpec = continuityTween(100))
         } else if (scaleForTransition) {
             enterTransition + scaleIn(

@@ -5,12 +5,15 @@ import android.os.SystemClock
 import android.view.ViewConfiguration
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.media3.common.PlaybackParameters
@@ -22,11 +25,14 @@ import com.android.purebilibili.feature.video.danmaku.DanmakuManager
 import com.android.purebilibili.feature.video.ui.gesture.detectPlayerTapGestures
 import com.android.purebilibili.feature.video.ui.overlay.FullscreenDoubleTapAction
 import com.android.purebilibili.feature.video.ui.overlay.resolveFullscreenDoubleTapAction
+import com.android.purebilibili.feature.video.ui.section.isPlayerViewportZoomed
 import com.android.purebilibili.feature.video.ui.section.resolveHorizontalSeekDeltaMs
 import com.android.purebilibili.feature.video.ui.section.resolveLongPressPlaybackParameters
+import com.android.purebilibili.feature.video.ui.section.resolvePlayerPinchPan
 import com.android.purebilibili.feature.video.ui.section.resolveRelativeSeekTargetPosition
 import com.android.purebilibili.feature.video.usecase.seekPlayerFromUserAction
 import com.android.purebilibili.feature.video.usecase.togglePlayerPlaybackFromUserAction
+import kotlin.math.abs
 
 internal data class PortraitPageGestureCallbacks(
     val getScale: () -> Float,
@@ -35,7 +41,6 @@ internal data class PortraitPageGestureCallbacks(
     val setPanX: (Float) -> Unit,
     val getPanY: () -> Float,
     val setPanY: (Float) -> Unit,
-    val resetViewportTransform: () -> Unit,
     val isLongPressing: () -> Boolean,
     val onCancelLongPress: () -> Unit,
     val onStartLongPress: (origin: PlaybackParameters, applied: PlaybackParameters) -> Unit,
@@ -54,7 +59,7 @@ internal data class PortraitPageGestureCallbacks(
 )
 
 /**
- * 竖屏单页手势集合：双指缩放/单指放大平移、单击/双击/长按倍速、以及横滑调进度。
+ * 竖屏单页手势集合：双指缩放与平移、单击/双击/长按倍速、以及横滑调进度。
  * 所有易变状态通过 [State] 读取，保持 pointerInput 协程稳定不因控栏显隐重建。
  */
 internal fun Modifier.portraitPageGestures(
@@ -65,7 +70,6 @@ internal fun Modifier.portraitPageGestures(
     danmakuTapCoordinates: State<LayoutCoordinates?>,
     isCurrentPage: Boolean,
     playerGesturesEnabled: Boolean,
-    viewportZoomed: Boolean,
     seekGestureHapticPolicy: SeekTickHapticPolicy,
     overlayVisibleState: State<Boolean>,
     cleanScreenState: State<Boolean>,
@@ -83,82 +87,65 @@ internal fun Modifier.portraitPageGestures(
         if (!isCurrentPage || !playerGesturesEnabled) return@pointerInput
 
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var observedMultiTouch = false
-            var singleFingerPanActive = false
-            var singleFingerAccumulated = Offset.Zero
+            var multiTouchEnded = false
+            var transformActive = false
+            var pinchActive = false
+            var totalZoom = 1f
+            var totalPan = Offset.Zero
             val touchSlop = viewConfiguration.touchSlop
 
             while (true) {
-                val event = awaitPointerEvent()
+                val event = awaitPointerEvent(PointerEventPass.Initial)
                 val pressedCount = event.changes.count { it.pressed }
+                if (pressedCount >= 2 || observedMultiTouch) event.changes.forEach { it.consume() }
                 if (pressedCount == 0) break
                 if (pressedCount < 2) {
-                    if (observedMultiTouch) break
-                    val currentScale = callbacks.getScale()
-                    if (isPortraitViewportZoomed(currentScale)) {
-                        val change = event.changes.firstOrNull { it.pressed } ?: continue
-                        val delta = change.position - change.previousPosition
-                        if (delta != Offset.Zero) {
-                            singleFingerAccumulated += delta
-                            if (!singleFingerPanActive && singleFingerAccumulated.getDistance() >= touchSlop) {
-                                singleFingerPanActive = true
-                            }
-                            if (singleFingerPanActive) {
-                                val (nextX, nextY) = resolvePortraitZoomedPan(
-                                    currentPanX = callbacks.getPanX(),
-                                    currentPanY = callbacks.getPanY(),
-                                    deltaX = delta.x,
-                                    deltaY = delta.y,
-                                    scale = currentScale,
-                                    containerWidth = size.width.toFloat(),
-                                    containerHeight = size.height.toFloat(),
-                                )
-                                callbacks.setPanX(nextX)
-                                callbacks.setPanY(nextY)
-                                change.consume()
-                            }
-                        }
-                    }
+                    multiTouchEnded = observedMultiTouch
                     continue
                 }
-                observedMultiTouch = true
+                if (multiTouchEnded) continue
 
-                if (callbacks.isLongPressing()) {
-                    callbacks.onCancelLongPress()
+                if (!observedMultiTouch) {
+                    observedMultiTouch = true
+                    if (callbacks.isLongPressing()) callbacks.onCancelLongPress()
+                    continue
                 }
 
                 val pan = event.calculatePan()
                 val zoom = event.calculateZoom()
-
-                if (zoom != 1f || pan != Offset.Zero) {
-                    val updatedScale = (callbacks.getScale() * zoom).coerceIn(1f, 5f)
-                    callbacks.setScale(updatedScale)
-
-                    if (updatedScale > 1f) {
-                        val (nextX, nextY) = resolvePortraitZoomedPan(
-                            currentPanX = callbacks.getPanX(),
-                            currentPanY = callbacks.getPanY(),
-                            deltaX = pan.x * updatedScale,
-                            deltaY = pan.y * updatedScale,
-                            scale = updatedScale,
-                            containerWidth = size.width.toFloat(),
-                            containerHeight = size.height.toFloat(),
-                        )
-                        callbacks.setPanX(nextX)
-                        callbacks.setPanY(nextY)
-                        callbacks.onToggleOverlay(false)
-                    } else {
-                        callbacks.setPanX(0f)
-                        callbacks.setPanY(0f)
-                    }
-
-                    event.changes.forEach { change ->
-                        if (change.position != change.previousPosition) {
-                            change.consume()
-                        }
-                    }
+                totalPan += pan
+                val wasPinching = pinchActive
+                if (!pinchActive) {
+                    totalZoom *= zoom
+                    pinchActive = abs(1f - totalZoom) * event.calculateCentroidSize(useCurrent = false) >= touchSlop
                 }
+                val oldScale = callbacks.getScale()
+                val panDelta = if (transformActive) pan else totalPan
+                if (!transformActive) {
+                    if (!pinchActive && !(isPlayerViewportZoomed(oldScale) && totalPan.getDistance() >= touchSlop)) continue
+                    transformActive = true
+                    callbacks.onToggleOverlay(false)
+                }
+                val zoomFactor = when {
+                    wasPinching -> zoom
+                    pinchActive -> totalZoom
+                    else -> 1f
+                }
+                if (zoomFactor == 1f && panDelta == Offset.Zero) continue
+                val updatedScale = (oldScale * zoomFactor).coerceIn(1f, 5f)
+                val (nextX, nextY) = resolvePlayerPinchPan(
+                    currentPan = Offset(callbacks.getPanX(), callbacks.getPanY()),
+                    previousCentroid = event.calculateCentroid() - panDelta,
+                    pan = panDelta,
+                    oldScale = oldScale,
+                    newScale = updatedScale,
+                    viewportSize = size,
+                )
+                callbacks.setScale(updatedScale)
+                callbacks.setPanX(nextX)
+                callbacks.setPanY(nextY)
             }
         }
     }
@@ -168,7 +155,7 @@ internal fun Modifier.portraitPageGestures(
             doubleTapSlopPx = ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat(),
             captureSingleTap = { offset ->
                 if (playerGesturesEnabled && isCurrentPage && danmakuEnabledState.value && !cleanScreenState.value &&
-                    !isPortraitViewportZoomed(callbacks.getScale())
+                    !isPlayerViewportZoomed(callbacks.getScale())
                 ) danmakuManager.captureTap(danmakuTapCoordinates.value, offset) else null
             },
             onPressEnd = {
@@ -188,11 +175,6 @@ internal fun Modifier.portraitPageGestures(
             },
             onDoubleTap = { offset ->
                 if (!playerGesturesEnabled || !isCurrentPage) {
-                    return@detectPlayerTapGestures
-                }
-                if (isPortraitViewportZoomed(callbacks.getScale())) {
-                    callbacks.triggerLockHaptic(HapticType.LIGHT)
-                    callbacks.resetViewportTransform()
                     return@detectPlayerTapGestures
                 }
                 val screenWidth = size.width.toFloat()
@@ -239,10 +221,7 @@ internal fun Modifier.portraitPageGestures(
                 }
             },
             onLongPress = {
-                if (!playerGesturesEnabled || !shouldHandlePortraitLongPressGesture(scale = callbacks.getScale())) {
-                    return@detectPlayerTapGestures
-                }
-                if (!isCurrentPage) return@detectPlayerTapGestures
+                if (!playerGesturesEnabled || !isCurrentPage) return@detectPlayerTapGestures
                 val origin = exoPlayer.playbackParameters
                 val applied = resolveLongPressPlaybackParameters(
                     requestedSpeed = longPressSpeedState.value,
@@ -252,8 +231,8 @@ internal fun Modifier.portraitPageGestures(
             },
         )
     }
-    .pointerInput(bvid, exoPlayer, isCurrentPage, playerGesturesEnabled, viewportZoomed) {
-        if (!isCurrentPage || !playerGesturesEnabled || viewportZoomed) return@pointerInput
+    .pointerInput(bvid, exoPlayer, isCurrentPage, playerGesturesEnabled) {
+        if (!isCurrentPage || !playerGesturesEnabled) return@pointerInput
         var totalDragDistanceX = 0f
         try {
             detectHorizontalDragGestures(
@@ -265,8 +244,7 @@ internal fun Modifier.portraitPageGestures(
                         isCurrentPage &&
                         playerGesturesEnabled &&
                         duration > 0L &&
-                        size.width > 0 &&
-                        shouldHandlePortraitSeekGesture(scale = callbacks.getScale())
+                        size.width > 0
                     ) {
                         val startPos = exoPlayer.currentPosition.coerceIn(0L, duration)
                         callbacks.setSeekStartPosition(startPos)

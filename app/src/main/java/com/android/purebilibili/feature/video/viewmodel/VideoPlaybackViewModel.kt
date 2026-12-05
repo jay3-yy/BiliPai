@@ -36,6 +36,9 @@ import com.android.purebilibili.core.plugin.PlayerPluginSessionEntry
 import com.android.purebilibili.core.plugin.PlayerPluginSessionHost
 import com.android.purebilibili.core.plugin.PluginVideoKey
 import com.android.purebilibili.core.plugin.SponsorBlockSessionApi
+import com.android.purebilibili.feature.plugin.sponsorBlockAllowedActionTypes
+import com.android.purebilibili.core.store.AccountSessionIdentity
+import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.store.TodayWatchFeedbackSnapshot
 import com.android.purebilibili.core.store.TodayWatchFeedbackStore
 import com.android.purebilibili.core.store.TodayWatchProfileStore
@@ -113,6 +116,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -270,41 +274,12 @@ data class SponsorSkipUiState(
     val label: String? = null
 )
 
-enum class SponsorContributionPhase {
-    HIDDEN,
-    READY,
-    MARKING,
-    REVIEW,
-    SUBMITTING,
-    SUCCESS,
-}
-
-data class SponsorContributionUiState(
-    val phase: SponsorContributionPhase = SponsorContributionPhase.HIDDEN,
-    val startMs: Long? = null,
-    val endMs: Long? = null,
-    val category: String = SponsorCategory.SPONSOR,
-    val actionType: String = "skip",
-    val serverBaseUrl: String = "",
-    val message: String? = null,
-) {
-    val showsMarkAction: Boolean
-        get() = phase == SponsorContributionPhase.READY || phase == SponsorContributionPhase.MARKING
-
-    val showsReview: Boolean
-        get() = phase == SponsorContributionPhase.REVIEW ||
-            phase == SponsorContributionPhase.SUBMITTING ||
-            phase == SponsorContributionPhase.SUCCESS
-}
-
 private data class SponsorContributionRequest(
     val plugin: SponsorBlockSessionApi,
     val entry: PlayerPluginSessionEntry,
     val bvid: String,
     val cid: Long,
-    val durationSeconds: Float,
-    val startMs: Long,
-    val endMs: Long,
+    val durationMs: Long,
 )
 
 internal fun reduceSponsorSkipUiState(
@@ -1590,14 +1565,17 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private fun updateSponsorVideoLabel(
         bvid: String,
         cid: Long,
-        segments: List<com.android.purebilibili.data.model.response.SponsorSegment>
+        segments: List<com.android.purebilibili.data.model.response.SponsorSegment>,
+        allowClear: Boolean = false,
     ) {
         val label = segments.resolveSponsorVideoLabel()
         val videoKey = bvid to cid
-        // Preserve known metadata during reloads; disabling the assistant clears it.
+        // Preserve known metadata during reloads; disabling or explicit local removal clears it.
         sponsorVideoLabels.update { labels ->
-            if (label.isEmpty() || labels[videoKey] == label) {
+            if ((!allowClear && label.isEmpty()) || labels[videoKey] == label) {
                 labels
+            } else if (label.isEmpty()) {
+                labels - videoKey
             } else {
                 (labels - videoKey + (videoKey to label)).entries.toList().takeLast(16)
                     .associate { it.key to it.value }
@@ -2042,7 +2020,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private val _sponsorProgressMarkers =
         MutableStateFlow<List<com.android.purebilibili.data.model.response.SponsorProgressMarker>>(emptyList())
     val sponsorProgressMarkers = _sponsorProgressMarkers.asStateFlow()
+    private val _sponsorSegmentInfo = MutableStateFlow<List<SponsorProgressMarker>>(emptyList())
+    val sponsorSegmentInfo = _sponsorSegmentInfo.asStateFlow()
     private var sponsorBlockRetryJob: Job? = null
+    private var localSponsorRefreshJob: Job? = null
+    private var sponsorRefreshForcesRemote = false
     private var sponsorBlockLoadFailures = 0
     private var playerPluginVideoKey: PluginVideoKey? = null
     private val playerPluginSessionHost = PlayerPluginSessionHost(
@@ -2055,6 +2037,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     private val _sponsorContributionUiState = MutableStateFlow(SponsorContributionUiState())
     val sponsorContributionUiState = _sponsorContributionUiState.asStateFlow()
     private var sponsorContributionRequest: SponsorContributionRequest? = null
+    private var sponsorPreviewJob: Job? = null
     private var sponsorMuteRestoreAtMs: Long? = null
     private var sponsorMutedOriginalVolume: Float? = null
     
@@ -7380,6 +7363,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         densityFallbackLoadedCid = 0L
         playerInfoJob = viewModelScope.launch {
             try {
+                val account = TokenManager.accountIdentity.value
                 val result = VideoRepository.getPlayerInfo(bvid, cid)
 
                 result.onSuccess { data ->
@@ -7439,11 +7423,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
                     // 1. 处理章节信息
                     val points = data.viewPoints
+                    _viewPoints.value = points
                     if (points.isNotEmpty()) {
-                        _viewPoints.value = points
                         Logger.d("PlayerVM", "📖 Loaded ${points.size} chapter points")
-                    } else {
-                        _viewPoints.value = emptyList()
+                    }
+                    if (account == TokenManager.accountIdentity.value) {
+                        publishLocalSponsorVideoContext(currentState.info, viewPoints = points, account = account)
+                        refreshActiveLocalSponsorSession()
                     }
 
                     VideoRepository.getPbpProgressData(
@@ -8266,6 +8252,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
             while (true) {
                 try {
+                    val account = TokenManager.accountIdentity.value
                     val result = visibleVideoUiWork(requestToken, media, VideoUiWorkKind.AI_SUMMARY) {
                         VideoRepository.getAiSummary(bvid, cid, upMid)
                     }
@@ -8288,6 +8275,14 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                             aiSummaryPrompt = null
                                         )
                                     } else current
+                                }
+                                (_uiState.value as? VideoPlaybackUiState.Success)?.info?.let { info ->
+                                    if (info.bvid == bvid && info.cid == cid &&
+                                        currentLoadRequestToken == requestToken && account == TokenManager.accountIdentity.value
+                                    ) {
+                                        publishLocalSponsorVideoContext(info, aiSummary = response.data, account = account)
+                                        refreshActiveLocalSponsorSession()
+                                    }
                                 }
                                 Logger.i(
                                     "PlayerVM",
@@ -9874,7 +9869,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             sponsorBlockRetryJob?.cancel()
             sponsorBlockRetryJob = null
             sponsorBlockLoadFailures = 0
-            _sponsorProgressMarkers.value = session.getProgressMarkers()
+            publishSponsorSegments(session)
             updateSponsorVideoLabel(entry.videoKey.bvid, entry.videoKey.cid, session.getSegments())
             refreshSponsorContributionAvailability()
         }
@@ -9901,6 +9896,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    private fun publishSponsorSegments(session: SponsorBlockSessionApi) {
+        _sponsorProgressMarkers.value = session.getProgressMarkers()
+        _sponsorSegmentInfo.value = session.getSegmentInfo()
+    }
+
     private fun restoreSponsorMutedVolume() {
         sponsorMutedOriginalVolume?.let { exoPlayer?.volume = it }
         sponsorMutedOriginalVolume = null
@@ -9911,10 +9911,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         lastPluginDispatchPositionMs = null
         signalPlaybackTaskChanges()
         if (entry.session !is SponsorBlockSessionApi) return
+        localSponsorRefreshJob?.cancel()
+        localSponsorRefreshJob = null
         sponsorBlockRetryJob?.cancel()
         sponsorBlockRetryJob = null
         sponsorBlockLoadFailures = 0
         _sponsorProgressMarkers.value = emptyList()
+        _sponsorSegmentInfo.value = emptyList()
         clearSponsorSkipUi()
         sponsorVideoLabels.value = emptyMap()
         _uiState.update { state ->
@@ -9923,6 +9926,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             } else state
         }
         sponsorContributionRequest = null
+        sponsorPreviewJob?.cancel()
+        sponsorPreviewJob = null
         _sponsorContributionUiState.value = SponsorContributionUiState()
         restoreSponsorMutedVolume()
     }
@@ -10053,6 +10058,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             PlaybackPostLoadTask.HEARTBEAT -> startHeartbeat()
                             PlaybackPostLoadTask.PLUGIN_ON_VIDEO_LOAD -> {
                                 sponsorContributionRequest = null
+                                sponsorPreviewJob?.cancel()
+                                sponsorPreviewJob = null
                                 _sponsorContributionUiState.value = SponsorContributionUiState()
                                 refreshSponsorContributionAvailability()
                             }
@@ -10234,6 +10241,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 for (entry in plugins) {
                     if (!isActivePlayerPluginSession(entry)) continue
                     val plugin = entry.session
+                    if (plugin is SponsorBlockSessionApi &&
+                        _sponsorContributionUiState.value.phase == SponsorContributionPhase.PREVIEWING
+                    ) continue
                     try {
                         val action = plugin.onPositionUpdate(currentPos)
                         if (!isActivePlayerPluginSession(entry)) continue
@@ -10317,36 +10327,126 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val segmentId = _sponsorSkipUiState.value.segmentId ?: return
         val entry = currentSponsorSessionEntry() ?: return
         val plugin = entry.session as SponsorBlockSessionApi
+        val isLocalSegment = plugin.isLocalModeOnly() ||
+            plugin.getSegments().firstOrNull { it.UUID == segmentId }?.isLocal == true
         viewModelScope.launch {
             if (!isActivePlayerPluginSession(entry)) return@launch
-            val result = withContext(Dispatchers.IO) {
+            val result = try {
                 plugin.voteOnCommunitySegment(segmentId, voteType)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
             }
             if (!isActivePlayerPluginSession(entry)) return@launch
-            result.onSuccess { toast("已提交社区投票") }
-                .onFailure { error -> toast(error.message ?: "社区投票失败") }
+            result.onSuccess {
+                publishSponsorSegments(plugin)
+                updateSponsorVideoLabel(
+                    entry.videoKey.bvid,
+                    entry.videoKey.cid,
+                    plugin.getSegments(),
+                    allowClear = true,
+                )
+                if (voteType == 0 && _sponsorSkipUiState.value.segmentId == segmentId) {
+                    clearSponsorSkipUi()
+                }
+                toast(
+                    when {
+                        isLocalSegment && voteType == 1 -> "已确认此本地空降片段"
+                        isLocalSegment && voteType == 0 -> "已屏蔽此片段"
+                        else -> "已提交社区投票"
+                    }
+                )
+            }.onFailure { error ->
+                toast(error.message ?: "反馈提交失败")
+            }
+        }
+    }
+
+    private fun publishLocalSponsorVideoContext(
+        info: ViewInfo,
+        viewPoints: List<ViewPoint>? = null,
+        aiSummary: AiSummaryData? = null,
+        account: AccountSessionIdentity = TokenManager.accountIdentity.value,
+    ) {
+        if (info.bvid.isBlank() || info.cid <= 0L) return
+        val pageDurationSec = resolveVideoLoadDurationMs(playUrlDurationMs = 0L, info = info) / 1000f
+        com.android.purebilibili.feature.plugin.LocalSponsorVideoContextCache.publish(
+            com.android.purebilibili.feature.plugin.LocalSponsorVideoContext(
+                bvid = info.bvid,
+                cid = info.cid,
+                aid = info.aid,
+                title = info.title,
+                upMid = info.owner.mid,
+                upName = info.owner.name,
+                durationSeconds = pageDurationSec,
+                isFirstPart = info.pages.firstOrNull()?.let { it.cid == info.cid },
+                viewPoints = viewPoints,
+                aiSummary = aiSummary,
+            ),
+            account = account,
+        )
+    }
+
+    private fun refreshActiveLocalSponsorSession(forceRemote: Boolean = false) {
+        if (!forceRemote && sponsorRefreshForcesRemote && localSponsorRefreshJob?.isActive == true) return
+        localSponsorRefreshJob?.cancel()
+        val entry = currentSponsorSessionEntry() ?: return
+        val plugin = entry.session as? SponsorBlockSessionApi ?: return
+        sponsorRefreshForcesRemote = forceRemote
+        localSponsorRefreshJob = viewModelScope.launch {
+            if (!isActivePlayerPluginSession(entry)) return@launch
+            try {
+                if (forceRemote) plugin.refreshRemoteSegments() else plugin.refreshLocalSegments()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Logger.w("PlayerVM", "Failed to refresh local SponsorBlock segments", error)
+                return@launch
+            }
+            if (!isActivePlayerPluginSession(entry)) return@launch
+            publishSponsorSegments(plugin)
+            val segments = plugin.getSegments()
+            val skipId = _sponsorSkipUiState.value.segmentId
+            if (skipId != null && segments.none { it.UUID == skipId }) clearSponsorSkipUi()
+            lastPluginDispatchPositionMs = null
+            updateSponsorVideoLabel(
+                entry.videoKey.bvid,
+                entry.videoKey.cid,
+                segments,
+                allowClear = true,
+            )
+            signalPlaybackTaskChanges()
         }
     }
 
     fun skipCurrentSponsorSegment() {
-        val targetPosition = _sponsorSkipUiState.value.skipToMs.takeIf { it > 0L } ?: return
-        val segmentId = _sponsorSkipUiState.value.segmentId
+        _sponsorSkipUiState.value.segmentId?.let(::skipSponsorSegment)
+    }
+
+    fun skipSponsorSegment(segmentId: String) {
         val snapshot = buildSponsorBlockVideoSnapshot(_uiState.value)
         val entry = currentSponsorSessionEntry() ?: return
         val plugin = entry.session as SponsorBlockSessionApi
-        val segment = segmentId?.let(plugin::markAsSkipped)
+        val segment = plugin.markAsSkipped(segmentId) ?: return
+        val targetPosition = segment.endTimeMs
+        restoreSponsorMutedVolume()
         recordSponsorBlockSkip(
             snapshot = snapshot,
-            segmentId = segment?.UUID ?: segmentId,
-            segmentCategoryName = segment?.categoryName,
-            startMs = segment?.startTimeMs,
-            endMs = segment?.endTimeMs ?: targetPosition,
+            segmentId = segment.UUID,
+            segmentCategoryName = segment.categoryName,
+            startMs = segment.startTimeMs,
+            endMs = targetPosition,
             trigger = SponsorBlockSkipTrigger.MANUAL
         )
         val resolvedTargetPosition = resolveSponsorBlockSkipTargetPositionMs(
             requestedPositionMs = targetPosition,
             durationMs = playbackUseCase.getDuration(),
         )
+        if (resolvedTargetPosition < playbackUseCase.getCurrentPosition()) {
+            plugin.onUserSeek(resolvedTargetPosition)
+            plugin.markAsSkipped(segmentId)
+        }
         playbackUseCase.seekTo(
             position = resolvedTargetPosition,
             resumePlayback = shouldResumePlaybackAfterSponsorBlockSkip(
@@ -10396,6 +10496,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun notifyPluginsOfExplicitSeek(positionMs: Long) {
+        restoreSponsorMutedVolume()
+        lastPluginDispatchPositionMs = null
         currentReadyPlayerSessions().forEach { entry ->
             if (!isActivePlayerPluginSession(entry)) return@forEach
             val plugin = entry.session
@@ -10421,6 +10523,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         } else {
             clearSponsorSkipUi()
         }
+        signalPlaybackTaskChanges()
     }
 
     private fun clearSponsorSkipUi() {
@@ -10430,146 +10533,168 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         _currentSponsorSegment.value = null
     }
 
-    fun markSponsorContributionBoundary() {
-        val currentState = _sponsorContributionUiState.value
-        val context = resolveSponsorContributionContext() ?: run {
-            _sponsorContributionUiState.value = SponsorContributionUiState(
-                phase = SponsorContributionPhase.HIDDEN,
-                message = "请先启用空降助手的社区投稿，并等待视频信息加载完成",
-            )
-            return
-        }
-        val currentPositionMs = playbackUseCase.getCurrentPosition().coerceAtLeast(0L)
-        when (currentState.phase) {
-            SponsorContributionPhase.READY -> {
-                _sponsorContributionUiState.value = SponsorContributionUiState(
-                    phase = SponsorContributionPhase.MARKING,
-                    startMs = currentPositionMs,
-                    category = currentState.category,
-                    serverBaseUrl = context.plugin.getCommunityServerBaseUrl(),
-                    message = "已记录起点，再次点按结束标记",
-                )
-            }
+    fun openSponsorContributionEditor() = openSponsorContributionEditor(wholeVideo = false)
 
-            SponsorContributionPhase.MARKING -> {
-                val startMs = currentState.startMs ?: return
-                if (currentPositionMs <= startMs) {
-                    _sponsorContributionUiState.update { state ->
-                        if (state.phase != SponsorContributionPhase.MARKING) state
-                        else state.copy(message = "结束时间需要晚于起点")
-                    }
-                    return
-                }
-                val serverUrl = context.plugin.getCommunityServerBaseUrl()
-                sponsorContributionRequest = context.copy(startMs = startMs, endMs = currentPositionMs)
-                _sponsorContributionUiState.update { state ->
-                    state.copy(
-                        phase = SponsorContributionPhase.REVIEW,
-                        endMs = currentPositionMs,
-                        serverBaseUrl = serverUrl,
-                        message = null,
-                    )
-                }
-            }
+    fun markWholeVideoAsSponsor() = openSponsorContributionEditor(wholeVideo = true)
 
-            else -> Unit
-        }
-    }
-
-    fun markWholeVideoAsSponsor() {
-        val context = resolveSponsorContributionContext() ?: run {
-            _sponsorContributionUiState.value = SponsorContributionUiState(
-                phase = SponsorContributionPhase.HIDDEN,
-                message = "请先启用空降助手的社区投稿，并等待视频信息加载完成",
-            )
-            return
-        }
-        sponsorContributionRequest = context.copy(startMs = 0L, endMs = 0L)
+    private fun openSponsorContributionEditor(wholeVideo: Boolean) {
+        val request = resolveSponsorContributionContext() ?: return
+        if (_sponsorContributionUiState.value.phase != SponsorContributionPhase.READY) return
+        sponsorContributionRequest = request
+        val position = playbackUseCase.getCurrentPosition().coerceIn(0L, request.durationMs)
         _sponsorContributionUiState.value = SponsorContributionUiState(
             phase = SponsorContributionPhase.REVIEW,
-            startMs = 0L,
-            endMs = 0L,
-            category = SponsorCategory.SPONSOR,
-            actionType = com.android.purebilibili.data.model.response.SponsorActionType.FULL,
-            serverBaseUrl = context.plugin.getCommunityServerBaseUrl(),
+            drafts = listOf(
+                SponsorContributionDraftFields(
+                    id = 0,
+                    start = formatSponsorContributionTime(0L),
+                    end = if (position > 0L) formatSponsorContributionTime(position) else "",
+                    actionType = if (wholeVideo) SponsorActionType.FULL else SponsorActionType.SKIP,
+                )
+            ),
+            durationMs = request.durationMs,
+            serverBaseUrl = request.plugin.getCommunityServerBaseUrl(),
+            savesLocally = request.plugin.savesCommunitySubmissionsLocally(),
+            sendsRemotely = request.plugin.sendsCommunitySubmissions(),
         )
     }
 
-    fun setSponsorContributionCategory(category: String) {
-        if (category !in SponsorCategory.ALL_CATEGORIES) return
-        val allowedActionTypes = com.android.purebilibili.feature.plugin.sponsorBlockAllowedActionTypes(category)
-        _sponsorContributionUiState.update { current ->
-            if (current.phase != SponsorContributionPhase.REVIEW) return@update current
-            val actionType = if (
-                current.actionType == com.android.purebilibili.data.model.response.SponsorActionType.FULL &&
-                com.android.purebilibili.data.model.response.SponsorActionType.FULL in allowedActionTypes
-            ) {
-                com.android.purebilibili.data.model.response.SponsorActionType.FULL
-            } else {
-                allowedActionTypes.first()
+    fun editSponsorContribution(action: SponsorContributionEditorAction) {
+        val request = sponsorContributionRequest ?: return
+        if (!isActivePlayerPluginSession(request.entry)) return
+        if (action is SponsorContributionEditorAction.Preview) {
+            previewSponsorContribution(request, action.id)
+            return
+        }
+        val currentPosition = when (action) {
+            SponsorContributionEditorAction.Add -> playbackUseCase.getCurrentPosition()
+            is SponsorContributionEditorAction.SetBoundary -> if (action.useCurrentPosition) {
+                playbackUseCase.getCurrentPosition()
+            } else if (action.start) 0L else request.durationMs
+            else -> null
+        }?.coerceIn(0L, request.durationMs)
+        val time = currentPosition?.let(::formatSponsorContributionTime)
+        _sponsorContributionUiState.update { state ->
+            if (state.phase != SponsorContributionPhase.REVIEW) return@update state
+            val drafts = when (action) {
+                SponsorContributionEditorAction.Add -> state.drafts + SponsorContributionDraftFields(
+                    id = (state.drafts.maxOfOrNull { it.id } ?: -1) + 1,
+                    start = formatSponsorContributionTime(0L),
+                    end = time.orEmpty(),
+                )
+                is SponsorContributionEditorAction.Remove -> state.drafts.filterNot { it.id == action.id }
+                is SponsorContributionEditorAction.SetTime -> state.drafts.map { draft ->
+                    if (draft.id != action.id) draft
+                    else if (action.start) draft.copy(start = action.value) else draft.copy(end = action.value)
+                }
+                is SponsorContributionEditorAction.SetBoundary -> state.drafts.map { draft ->
+                    if (draft.id != action.id) draft
+                    else if (action.start) draft.copy(start = time.orEmpty()) else draft.copy(end = time.orEmpty())
+                }
+                is SponsorContributionEditorAction.SetCategory -> state.drafts.map { draft ->
+                    if (draft.id != action.id) draft else {
+                        val allowed = sponsorBlockAllowedActionTypes(action.value)
+                        draft.copy(category = action.value, actionType = draft.actionType.takeIf { it in allowed } ?: allowed.first())
+                    }
+                }
+                is SponsorContributionEditorAction.SetActionType -> state.drafts.map { draft ->
+                    if (draft.id == action.id && action.value in sponsorBlockAllowedActionTypes(draft.category)) {
+                        draft.copy(actionType = action.value)
+                    } else draft
+                }
+                is SponsorContributionEditorAction.Preview -> state.drafts
             }
-            current.copy(category = category, actionType = actionType, message = null)
+            state.copy(drafts = drafts, message = null)
         }
     }
 
-    fun setSponsorContributionActionType(actionType: String) {
-        var resetFullRange = false
-        _sponsorContributionUiState.update { current ->
-            if (current.phase != SponsorContributionPhase.REVIEW) return@update current
-            if (actionType !in com.android.purebilibili.feature.plugin.sponsorBlockAllowedActionTypes(current.category)) {
-                return@update current
+    private fun previewSponsorContribution(request: SponsorContributionRequest, id: Int) {
+        val state = _sponsorContributionUiState.value
+        if (state.phase != SponsorContributionPhase.REVIEW) return
+        val draft = state.drafts.firstOrNull { it.id == id }?.validatedDraft(request.durationMs) ?: return
+        if (draft.actionType != SponsorActionType.SKIP) return
+        val player = exoPlayer ?: return
+        val wasPlaying = player.playWhenReady
+        clearSponsorSkipUi()
+        restoreSponsorMutedVolume()
+        _sponsorContributionUiState.update { it.copy(phase = SponsorContributionPhase.PREVIEWING) }
+        sponsorPreviewJob = viewModelScope.launch {
+            try {
+                val leadIn = (draft.startMs - 2_000L).coerceAtLeast(0L)
+                if (leadIn < draft.startMs) {
+                    playbackUseCase.seekTo(leadIn, resumePlayback = true)
+                    val reachedStart = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                        while (isActivePlayerPluginSession(request.entry) && player.currentPosition < draft.startMs) {
+                            delay(80L)
+                        }
+                        isActivePlayerPluginSession(request.entry)
+                    }
+                    if (reachedStart != true) {
+                        if (isActivePlayerPluginSession(request.entry)) {
+                            _sponsorContributionUiState.update { it.copy(message = "预览等待视频加载超时") }
+                        }
+                        return@launch
+                    }
+                }
+                if (!isActivePlayerPluginSession(request.entry)) return@launch
+                val target = resolveSponsorBlockSkipTargetPositionMs(draft.endMs, request.durationMs)
+                playbackUseCase.seekTo(target, resumePlayback = true)
+                delay(1_250L)
+            } finally {
+                if (sponsorContributionRequest === request && isActivePlayerPluginSession(request.entry)) {
+                    if (!wasPlaying) player.pause()
+                    notifyPluginsOfExplicitSeek(player.currentPosition)
+                    _sponsorContributionUiState.update { it.copy(phase = SponsorContributionPhase.REVIEW) }
+                }
             }
-            if (actionType == com.android.purebilibili.data.model.response.SponsorActionType.FULL) {
-                resetFullRange = true
-                current.copy(
-                    startMs = 0L,
-                    endMs = 0L,
-                    actionType = actionType,
-                    message = null,
-                )
-            } else {
-                current.copy(actionType = actionType, message = null)
-            }
-        }
-        if (resetFullRange) {
-            sponsorContributionRequest = sponsorContributionRequest?.copy(startMs = 0L, endMs = 0L)
         }
     }
 
     fun submitSponsorContribution() {
         val request = sponsorContributionRequest ?: return
         if (!isActivePlayerPluginSession(request.entry)) return
-        var submittingSnapshot: SponsorContributionUiState? = null
-        _sponsorContributionUiState.update { current ->
-            if (current.phase != SponsorContributionPhase.REVIEW) current
-            else {
-                submittingSnapshot = current
-                current.copy(
-                    phase = SponsorContributionPhase.SUBMITTING,
-                    message = null,
-                )
-            }
+        val current = _sponsorContributionUiState.value
+        if (current.phase != SponsorContributionPhase.REVIEW &&
+            !(current.phase == SponsorContributionPhase.SUCCESS && current.remoteSyncFailed)
+        ) return
+        val drafts = current.drafts.mapNotNull { it.validatedDraft(request.durationMs) }
+        if (drafts.isEmpty() || drafts.size != current.drafts.size) {
+            _sponsorContributionUiState.update { it.copy(message = "请修正无效的片段时间") }
+            return
         }
-        val current = submittingSnapshot ?: return
+        _sponsorContributionUiState.update {
+            it.copy(phase = SponsorContributionPhase.SUBMITTING, message = null, remoteSyncFailed = false)
+        }
         viewModelScope.launch {
             if (!isActivePlayerPluginSession(request.entry)) return@launch
-            val result = withContext(Dispatchers.IO) {
-                request.plugin.submitCommunitySegment(
+            val result = try {
+                request.plugin.submitCommunitySegments(
                     bvid = request.bvid,
                     cid = request.cid,
-                    videoDurationSeconds = request.durationSeconds,
-                    startMs = request.startMs,
-                    endMs = request.endMs,
-                    category = current.category,
-                    actionType = current.actionType,
+                    videoDurationSeconds = request.durationMs / 1_000f,
+                    drafts = drafts,
                 )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
             }
             if (!isActivePlayerPluginSession(request.entry) || sponsorContributionRequest !== request) return@launch
-            result.onSuccess {
+            result.onSuccess { outcome ->
+                publishSponsorSegments(request.plugin)
+                updateSponsorVideoLabel(request.bvid, request.cid, request.plugin.getSegments(), allowClear = true)
+                signalPlaybackTaskChanges()
+                val detail = outcome.remoteError
                 _sponsorContributionUiState.update {
                     it.copy(
                         phase = SponsorContributionPhase.SUCCESS,
-                        message = "社区片段已提交",
+                        message = when {
+                            detail != null -> "已保存到本地，社区提交失败：$detail"
+                            outcome.submittedRemotely && outcome.savedLocally -> "已提交到社区并保存本地副本"
+                            outcome.submittedRemotely -> "已提交到社区"
+                            else -> "已保存到本地空降库"
+                        },
+                        remoteSyncFailed = detail != null,
                     )
                 }
             }.onFailure { error ->
@@ -10577,7 +10702,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 _sponsorContributionUiState.update {
                     it.copy(
                         phase = SponsorContributionPhase.REVIEW,
-                        message = error.message ?: "提交失败，请检查服务器后重试",
+                        message = if (!current.sendsRemotely) {
+                            "保存本地片段失败：${error.message.orEmpty()}"
+                        } else error.message ?: "提交失败，请重试",
                     )
                 }
             }
@@ -10585,26 +10712,21 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun cancelSponsorContribution() {
+        if (_sponsorContributionUiState.value.phase == SponsorContributionPhase.PREVIEWING) {
+            sponsorPreviewJob?.cancel()
+            return
+        }
         sponsorContributionRequest = null
-        // REVIEW/SUCCESS are intentionally ignored by the availability refresher.
-        // Reset the dialog phase first so both the “完成” button and outside dismiss
-        // can close it, then restore the contribution marker when it is still available.
         _sponsorContributionUiState.value = SponsorContributionUiState()
         refreshSponsorContributionAvailability()
     }
 
     private fun refreshSponsorContributionAvailability() {
         val current = _sponsorContributionUiState.value
-        if (current.phase !in setOf(SponsorContributionPhase.HIDDEN, SponsorContributionPhase.READY)) return
-        val context = resolveSponsorContributionContext()
-        _sponsorContributionUiState.value = if (context == null) {
-            SponsorContributionUiState()
-        } else {
-            SponsorContributionUiState(
-                phase = SponsorContributionPhase.READY,
-                serverBaseUrl = context.plugin.getCommunityServerBaseUrl(),
-            )
-        }
+        if (current.phase != SponsorContributionPhase.HIDDEN && current.phase != SponsorContributionPhase.READY) return
+        val phase = if (resolveSponsorContributionContext() == null) SponsorContributionPhase.HIDDEN
+        else SponsorContributionPhase.READY
+        _sponsorContributionUiState.update { it.copy(phase = phase) }
     }
 
     private fun resolveSponsorContributionContext(): SponsorContributionRequest? {
@@ -10619,9 +10741,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             entry = entry,
             bvid = snapshot.bvid,
             cid = snapshot.cid,
-            durationSeconds = durationMs / 1000f,
-            startMs = 0L,
-            endMs = 0L,
+            durationMs = durationMs,
         )
     }
     
@@ -11452,10 +11572,30 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     }
                 }.distinctUntilChanged(),
             ) { _, key -> key }.collect { key ->
+                (_uiState.value as? VideoPlaybackUiState.Success)?.info?.let { info ->
+                    if (key != null && info.bvid == key.bvid && info.cid == key.cid) {
+                        publishLocalSponsorVideoContext(info)
+                    }
+                }
                 playerPluginVideoKey = key
                 playerPluginSessionHost.update(PluginManager.getEnabledPlayerPlugins(), key)
                 refreshSponsorContributionAvailability()
                 signalPlaybackTaskChanges()
+            }
+        }
+        viewModelScope.launch {
+            com.android.purebilibili.feature.plugin.LocalSponsorStore.revision
+                .drop(1)
+                .collect {
+                    refreshActiveLocalSponsorSession()
+                }
+        }
+        viewModelScope.launch {
+            com.android.purebilibili.data.repository.SponsorBlockRepository.linkedVideos.collect { (bvid, cid) ->
+                val key = currentSponsorSessionEntry()?.videoKey
+                if (key != null && key.bvid == bvid && key.cid == cid) {
+                    refreshActiveLocalSponsorSession(forceRemote = true)
+                }
             }
         }
         viewModelScope.launch {

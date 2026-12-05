@@ -973,6 +973,7 @@ private fun Md3NativeListItemContent(
     iconGlyphSize: Dp,
     iconCornerRadius: Dp,
     contentModifier: Modifier,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     val feedbackClick = appActionWithFeedback { onClick?.invoke() }
     androidx.compose.material3.ListItem(
@@ -992,7 +993,7 @@ private fun Md3NativeListItemContent(
                 )
             }
         },
-        leadingContent = if (icon != null || iconPainter != null) {
+        leadingContent = leadingContent ?: if (icon != null || iconPainter != null) {
             {
                 Box(
                     modifier = Modifier
@@ -1076,6 +1077,7 @@ internal fun AdaptivePreferenceContent(
     onCopyRequest: ((text: String, label: String?) -> Unit)? = null,
     showChevron: Boolean = true,
     contentModifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
 ) {
     val uiStyle = LocalAppUiStyle.current
@@ -1126,6 +1128,7 @@ internal fun AdaptivePreferenceContent(
             iconGlyphSize = visualSpec.iconGlyphSizeDp.dp,
             iconCornerRadius = iconCornerRadius,
             contentModifier = contentModifier,
+            leadingContent = leadingContent,
         )
         return
     }
@@ -1148,6 +1151,7 @@ internal fun AdaptivePreferenceContent(
             ),
             startAction = {
                 when {
+                    leadingContent != null -> leadingContent()
                     icon != null -> {
                         Box(
                             modifier = Modifier
@@ -1230,7 +1234,10 @@ internal fun AdaptivePreferenceContent(
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (icon != null || iconPainter != null) {
+            if (leadingContent != null) {
+                leadingContent()
+                Spacer(modifier = Modifier.width(12.dp))
+            } else if (icon != null || iconPainter != null) {
                 Box(
                     modifier = Modifier
                         .size(visualSpec.iconContainerSizeDp.dp)
@@ -1327,6 +1334,7 @@ internal fun AdaptivePreferenceContent(
             ),
             startAction = {
                 when {
+                    leadingContent != null -> leadingContent()
                     icon != null -> {
                         Box(
                             modifier = Modifier
@@ -1413,7 +1421,10 @@ internal fun AdaptivePreferenceContent(
         horizontalArrangement = if (centered) Arrangement.Center else Arrangement.Start
     ) {
         if (!centered) {
-            if (icon != null || iconPainter != null) {
+            if (leadingContent != null) {
+                leadingContent()
+                Spacer(modifier = Modifier.width(12.dp))
+            } else if (icon != null || iconPainter != null) {
                 if (effectiveIconTint != Color.Unspecified) {
                     Box(
                         modifier = Modifier

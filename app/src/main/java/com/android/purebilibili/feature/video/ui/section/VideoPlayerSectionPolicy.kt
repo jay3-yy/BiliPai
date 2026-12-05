@@ -324,11 +324,12 @@ internal fun shouldShowLongPressSpeedHintCloseButton(
 
 internal fun shouldEnableLongPressSpeedGesture(
     isScreenLocked: Boolean,
-    scale: Float,
     isMultiTouchActive: Boolean
 ): Boolean {
-    return !isScreenLocked && !isMultiTouchActive && scale <= 1.01f
+    return !isScreenLocked && !isMultiTouchActive
 }
+
+internal fun isPlayerViewportZoomed(scale: Float): Boolean = scale > 1.01f
 
 internal fun shouldEnableViewportTransformGesture(
     isScreenLocked: Boolean,
@@ -909,28 +910,6 @@ internal fun resolveSwipeToFullscreenHintFraction(
     }
     return (effectiveDistance / thresholdPx).coerceIn(0f, 1f)
 }
-
-/**
- * Vertical inline videos own a dedicated portrait-fullscreen pager. Routing their completed
- * upward gesture through the orientation fullscreen toggle can leave the activity in portrait
- * without ever activating that pager, so dispatch directly to the portrait callback.
- */
-internal fun shouldEnterPortraitFullscreenFromSwipe(
-    isFullscreen: Boolean,
-    isVerticalVideo: Boolean,
-): Boolean = !isFullscreen && isVerticalVideo
-
-/** 竖向意图明确后在拖动中提交进入，同一次手势只触发一次。 */
-internal fun shouldTriggerPortraitFullscreenDuringDrag(
-    isFullscreen: Boolean,
-    isVerticalVideo: Boolean,
-    reverseGesture: Boolean,
-    totalDragDistanceX: Float,
-    totalDragDistanceY: Float,
-    thresholdPx: Float,
-): Boolean = shouldEnterPortraitFullscreenFromSwipe(isFullscreen, isVerticalVideo) &&
-    kotlin.math.abs(totalDragDistanceY) > kotlin.math.abs(totalDragDistanceX) * 3f &&
-    shouldTriggerFullscreenBySwipe(isFullscreen, reverseGesture, totalDragDistanceY, thresholdPx)
 
 internal fun shouldAllowPlaybackStateAutoFullscreen(
     hasValidWindow: Boolean,

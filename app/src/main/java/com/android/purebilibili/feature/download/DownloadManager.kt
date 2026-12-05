@@ -6,6 +6,8 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.util.isBilibiliMediaHost
 import com.android.purebilibili.feature.plugin.PlaybackCdnPreference
+import com.android.purebilibili.feature.plugin.SponsorBlockConfig
+import com.android.purebilibili.feature.plugin.sponsorBlockPlaybackConfigFlow
 import com.android.purebilibili.feature.plugin.rewriteBilivideoHost
 import com.android.purebilibili.feature.plugin.isAkamaiCdnUrl
 import com.android.purebilibili.data.repository.SubtitleContentRepository
@@ -841,6 +843,15 @@ object DownloadManager {
         }
     }
 
+    internal suspend fun cacheOfflineSponsorSegments(task: DownloadTask, config: SponsorBlockConfig) {
+        val snapshot = fetchDownloadSponsorSnapshot(task, config) ?: return
+        updateTask(task.id) { current ->
+            if (current.createdAt == task.createdAt && current.isComplete &&
+                current.sponsorSnapshot == task.sponsorSnapshot
+            ) current.copy(sponsorSnapshot = snapshot) else current
+        }
+    }
+
     suspend fun updatePlaybackPosition(taskId: String, positionMs: Long) {
         initializationReady.await()
         val now = System.currentTimeMillis()
@@ -869,7 +880,7 @@ object DownloadManager {
     /**
      * 执行下载
      */
-    private suspend fun downloadTask(taskId: String, workToken: String?, onStage: (DownloadStage) -> Unit) {
+    private suspend fun downloadTask(taskId: String, workToken: String?, onStage: (DownloadStage) -> Unit) = coroutineScope {
         var task = _tasks.value[taskId]?.takeIf { it.workToken == workToken }
             ?: throw CancellationException("下载任务已取消")
 
@@ -887,6 +898,20 @@ object DownloadManager {
             task = refreshTaskDownloadUrls(task)
         }
         
+        val sponsorSnapshot = async {
+            val context = appContext ?: return@async null
+            try {
+                withTimeoutOrNull(8_000L) {
+                    sponsorBlockPlaybackConfigFlow(context).first()?.let { fetchDownloadSponsorSnapshot(task, it) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                com.android.purebilibili.core.util.Logger.w("DownloadManager", "读取空降助手配置失败", error)
+                null
+            }
+        }
+
         val videoFile = getVideoFile(task.id)
         val audioFile = getAudioFile(task.id)
         val outputFile = getOutputFile(task.id)
@@ -948,6 +973,7 @@ object DownloadManager {
             }
             com.android.purebilibili.core.util.Logger.w("DownloadManager", "⚠️ Danmaku download failed, video download continues", e)
         }
+
 
         if (task.viewPoints == null && !task.isAudioOnly && task.bvid.isNotBlank() && task.cid > 0L) {
             SubtitleContentRepository.playerInfo(task.bvid, task.cid).getOrNull()?.let { info ->
@@ -1030,6 +1056,7 @@ object DownloadManager {
             }
         }
 
+        val downloadedSponsorSnapshot = sponsorSnapshot.await()
         // 5. 更新状态
         updateWorkerTask(task.id, workToken) {
             it.copy(
@@ -1043,6 +1070,7 @@ object DownloadManager {
                 fileSize = totalOutputSize,
                 localDanmakuSegmentPaths = localDanmakuSegmentPaths,
                 localDanmakuMetadataPath = localDanmakuMetadataPath,
+                sponsorSnapshot = downloadedSponsorSnapshot ?: it.sponsorSnapshot,
             ) 
         }
         val completed = _tasks.value[task.id]?.takeIf {

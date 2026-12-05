@@ -243,7 +243,8 @@ internal class PortraitVideoEngagementSession(
     fun toggleLike() = submit(PortraitEngagementAction.LIKE) { model.toggleLike() }
     fun toggleFollow() = submit(PortraitEngagementAction.FOLLOW) { model.toggleFollow() }
     fun toggleDislike() = submit(PortraitEngagementAction.DISLIKE) { model.toggleDislike() }
-    fun toggleFavorite() = submit(PortraitEngagementAction.FAVORITE) { model.toggleFavorite() }
+    fun quickSaveFavorite(onSaved: (VideoSubjectSnapshot, Any) -> Unit) =
+        submit(PortraitEngagementAction.FAVORITE) { model.quickSaveFavorite(onSaved) }
     fun openCoinDialog() = submit(PortraitEngagementAction.COIN) { model.openCoinDialog() }
     fun confirmCoins(count: Int, alsoLike: Boolean) {
         if (!model.uiState.value.coinDialogVisible) return

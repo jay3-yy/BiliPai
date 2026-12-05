@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.ui.section
 
+import com.android.purebilibili.feature.video.viewmodel.SponsorContributionEditorAction
 import android.os.Bundle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,7 @@ internal data class VideoPlayerSectionState(
     val videoshotData: VideoshotData? = null,
     val viewPoints: List<ViewPoint> = emptyList(),
     val sponsorMarkers: List<SponsorProgressMarker> = emptyList(),
+    val sponsorSegmentInfo: List<SponsorProgressMarker> = emptyList(),
     val pbpProgressData: PbpProgressData? = null,
     val isVerticalVideo: Boolean = false,
     val isPortraitFullscreen: Boolean = false,
@@ -129,12 +131,12 @@ internal data class VideoPlayerSectionActions(
     val onDanmakuComposerSelectionChange: (Int, Int, Int) -> Unit = { _, _, _ -> },
     val onDoubleTapLike: () -> Unit = {},
     val onSponsorSkip: () -> Unit = {},
+    val onSponsorSegmentSkip: ((String) -> Unit)? = null,
     val onSponsorDismiss: () -> Unit = {},
     val onSponsorVote: (Int) -> Unit = {},
-    val onSponsorContributionMarkBoundary: () -> Unit = {},
+    val onOpenSponsorContributionEditor: () -> Unit = {},
     val onSponsorContributionMarkWholeVideo: () -> Unit = {},
-    val onSponsorContributionCategoryChange: (String) -> Unit = {},
-    val onSponsorContributionActionTypeChange: (String) -> Unit = {},
+    val onSponsorContributionEdit: (SponsorContributionEditorAction) -> Unit = {},
     val onSponsorContributionSubmit: () -> Unit = {},
     val onSponsorContributionCancel: () -> Unit = {},
     val onReloadVideo: () -> Unit = {},

@@ -23,6 +23,7 @@ object SponsorCategory {
     const val EXCLUSIVE_ACCESS = "exclusive_access"
     const val PADDING = "padding"
     const val MUSIC_OFFTOPIC = "music_offtopic"
+    const val JUMPSCARE = "jumpscare"
     
     val ALL_SKIP_CATEGORIES = listOf(
         SPONSOR, SELFPROMO, INTRO, OUTRO, INTERACTION, PREVIEW, FILLER
@@ -31,7 +32,7 @@ object SponsorCategory {
     /** Categories accepted by the BilibiliSponsorBlock API, including marker-only types. */
     val ALL_CATEGORIES = listOf(
         SPONSOR, SELFPROMO, EXCLUSIVE_ACCESS, INTERACTION, POI_HIGHLIGHT,
-        INTRO, OUTRO, PREVIEW, PADDING, FILLER, MUSIC_OFFTOPIC
+        INTRO, OUTRO, PREVIEW, PADDING, FILLER, MUSIC_OFFTOPIC, JUMPSCARE
     )
     
     /** PiliPlus 同款标题徽标文案（完整 title），仅用于视频详情标题前缀。 */
@@ -62,6 +63,7 @@ object SponsorCategory {
         EXCLUSIVE_ACCESS -> "独家访问/抢先体验"
         PADDING -> "填充内容"
         MUSIC_OFFTOPIC -> "音乐：非音乐部分"
+        JUMPSCARE -> "惊吓片段"
         else -> category
     }
 }
@@ -107,6 +109,41 @@ fun SponsorBlockMarkerMode.displayLabel(): String = when (this) {
 }
 
 /**
+ * 空降片段来源标识
+ */
+object SponsorSegmentSource {
+    const val REMOTE = "remote"
+    const val LOCAL_MANUAL = "local_manual"
+    const val LOCAL_CONFIRMED = "local_confirmed"
+    const val LOCAL_UP_RULE = "local_up_rule"
+    const val LOCAL_COMMUNITY_BACKUP = "local_community_backup"
+    const val LOCAL_CHAPTER = "local_chapter"
+    const val LOCAL_AI_SUMMARY = "local_ai_summary"
+    const val LOCAL_COMMENT = "local_comment"
+    const val LOCAL_SUBTITLE = "local_subtitle"
+    const val LOCAL_DANMAKU = "local_danmaku"
+
+    fun isLocalSource(source: String): Boolean = source != REMOTE
+
+    fun isEditableLocalSource(source: String): Boolean =
+        source == LOCAL_MANUAL || source == LOCAL_CONFIRMED
+
+    fun displayLabel(source: String): String = when (source) {
+        REMOTE -> "社区服务器"
+        LOCAL_MANUAL -> "本地手标"
+        LOCAL_CONFIRMED -> "本地已确认"
+        LOCAL_UP_RULE -> "UP 固定规则"
+        LOCAL_COMMUNITY_BACKUP -> "社区备份"
+        LOCAL_CHAPTER -> "视频章节"
+        LOCAL_AI_SUMMARY -> "AI 总结"
+        LOCAL_COMMENT -> "评论指路"
+        LOCAL_SUBTITLE -> "字幕识别"
+        LOCAL_DANMAKU -> "弹幕线索"
+        else -> "本地识别"
+    }
+}
+
+/**
  * 空降片段数据
  */
 @Serializable
@@ -117,7 +154,11 @@ data class SponsorSegment(
     val actionType: String = SponsorActionType.SKIP, // 动作类型
     val locked: Int = 0,              // 是否锁定
     val votes: Int = 0,               // 投票数
-    val videoDuration: Float = 0f     // 提交时的视频时长
+    val videoDuration: Float = 0f,    // 提交时的视频时长
+    val source: String = SponsorSegmentSource.REMOTE,
+    val confidence: Float = 1.0f,
+    val note: String = "",
+    @kotlinx.serialization.Transient val remoteServerBaseUrl: String? = null,
 ) {
     /** 起始时间（秒）*/
     val startTime: Float get() = segment.getOrNull(0) ?: 0f
@@ -136,6 +177,12 @@ data class SponsorSegment(
     
     /** 类别显示名称 */
     val categoryName: String get() = SponsorCategory.getCategoryName(category)
+
+    /** 来源显示名称 */
+    val sourceDisplayLabel: String get() = SponsorSegmentSource.displayLabel(source)
+
+    /** 是否属于本地生成/保存的片段 */
+    val isLocal: Boolean get() = SponsorSegmentSource.isLocalSource(source)
     
     /** 是否为跳过类型 */
     val isSkipType: Boolean get() = actionType == SponsorActionType.SKIP
@@ -150,4 +197,11 @@ data class SponsorProgressMarker(
     val endTimeMs: Long,
     /** User configured #RRGGBB color. Null falls back to the category default. */
     val colorHex: String? = null,
-)
+    val source: String = SponsorSegmentSource.REMOTE,
+    val note: String = "",
+    val actionType: String = SponsorActionType.SKIP,
+    val remoteServerBaseUrl: String? = null,
+) {
+    val isLocal: Boolean get() = SponsorSegmentSource.isLocalSource(source)
+    val sourceDisplayLabel: String get() = SponsorSegmentSource.displayLabel(source)
+}

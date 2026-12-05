@@ -45,7 +45,7 @@ internal fun resolvePortraitPagerItemKey(
 }
 
 /**
- * 计算放大画面平移后的受限偏移量（双指缩放平移与单指拖动共用）。
+ * 将双指缩放或平移后的画面偏移限制在视口边界内。
  */
 internal fun resolvePortraitZoomedPan(
     currentPanX: Float,
@@ -101,7 +101,7 @@ internal fun PortraitZoomResetPill(
         val currentScale by rememberUpdatedState(scale)
         val percent by remember { derivedStateOf { (currentScale() * 100f).toInt().coerceAtLeast(100) } }
         AppText(
-            text = "${percent}% · 点击或双击恢复",
+            text = "${percent}% · 还原画面",
             color = Color.White,
             fontSize = 12.sp,
             modifier = Modifier

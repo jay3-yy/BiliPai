@@ -476,10 +476,8 @@ private fun VideoPlayerOverlayContent(
     val onBottomControlsSizeChanged = actions.onBottomControlsSizeChanged
     val isVip = state.isVip
     val sponsorContributionAvailable = state.sponsorContributionAvailable
-    val sponsorContributionMarking = state.sponsorContributionMarking
-    val onSponsorContributionMarkBoundary = actions.onSponsorContributionMarkBoundary
+    val onOpenSponsorContributionEditor = actions.onOpenSponsorContributionEditor
     val onSponsorContributionMarkWholeVideo = actions.onSponsorContributionMarkWholeVideo
-    val onSponsorContributionCancel = actions.onSponsorContributionCancel
     val danmakuEnabled = state.danmakuEnabled
     val onDanmakuToggle = actions.onDanmakuToggle
     val onDanmakuInputClick = actions.onDanmakuInputClick
@@ -1617,10 +1615,8 @@ private fun VideoPlayerOverlayContent(
                     onToggleFullscreen = onToggleFullscreen,
                     //  [新增] 竖屏模式弹幕和清晰度控制
                     sponsorContributionAvailable = sponsorContributionAvailable,
-                    sponsorContributionMarking = sponsorContributionMarking,
-                    onSponsorContributionMarkBoundary = onSponsorContributionMarkBoundary,
+                    onOpenSponsorContributionEditor = onOpenSponsorContributionEditor,
                     onSponsorContributionMarkWholeVideo = onSponsorContributionMarkWholeVideo,
-                    onSponsorContributionCancel = onSponsorContributionCancel,
                     danmakuEnabled = danmakuEnabled,
                     onDanmakuToggle = onDanmakuToggle,
                     onDanmakuSettingsClick = {

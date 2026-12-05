@@ -246,6 +246,8 @@ internal fun AppNavigationBottomBarDock(
 ) {
     val usesFloatingDock = isBottomBarFloating || phoneDockPlacement != PhoneDockPlacement.Horizontal
     val alignHorizontalDockForBook = isBookPosture && phoneDockPlacement == PhoneDockPlacement.Horizontal
+    val nowPlayingLanding = audioNowPlayingHandoff is NowPlayingBarHandoffState.Landing
+    val animateNowPlayingPresence = !driveBottomBarByProgress && !nowPlayingLanding
     val bottomBarModifier = Modifier
         .then(bottomBarAlignment)
         .zIndex(1f)
@@ -292,6 +294,7 @@ internal fun AppNavigationBottomBarDock(
             edge = BottomBarMatchedDockEdge.BOTTOM,
             // 普通视频返回只保留滑入和淡入；玻璃与原生共用，其他显隐沿用默认缩放。
             animateScale = !isReturningFromDetail,
+            animateEnter = !nowPlayingLanding || !showAudioNowPlayingInDock,
             enterFadeDurationMillis = navMotionSpec.slowFadeDurationMillis,
             exitFadeDurationMillis = navMotionSpec.fastFadeDurationMillis,
         ) {
@@ -312,6 +315,7 @@ internal fun AppNavigationBottomBarDock(
                                 AudioNowPlayingBar(
                                     state = AudioNowPlayingBarState(
                                         bvid = audioNowPlayingItem.bvid,
+                                        cid = audioNowPlayingItem.cid,
                                         title = audioNowPlayingItem.title,
                                         artist = audioNowPlayingItem.owner,
                                         artistAvatarUrl = audioNowPlayingItem.ownerFace,
@@ -457,7 +461,7 @@ internal fun AppNavigationBottomBarDock(
                                 isSearchSelected = isBottomBarSearchSelected,
                                 // 共享过渡驱动的开关（点条进详情/返回落位）瞬时切换小横条
                                 // presence，morph 是唯一几何时间轴；仅会话起止播放动画。
-                                animateNowPlayingPresence = !driveBottomBarByProgress,
+                                animateNowPlayingPresence = animateNowPlayingPresence,
                                 onToggleSidebar = toggleSidebarAction,
                             )
                         }
@@ -500,7 +504,7 @@ internal fun AppNavigationBottomBarDock(
                             onLinkedDockPhaseChange = onLinkedDockPhaseChange,
                             isTopLevelDestination = isTopLevelDestination,
                             isSearchSelected = isBottomBarSearchSelected,
-                            animateNowPlayingPresence = !driveBottomBarByProgress,
+                            animateNowPlayingPresence = animateNowPlayingPresence,
                             onToggleSidebar = toggleSidebarAction,
                         )
                     }
@@ -591,7 +595,8 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
         visible = showAudioNowPlayingIndependent &&
             !inboxChatBottomBarVisible &&
             !(immersiveBarEnabled && immersiveBarHidden),
-        animatePresence = !driveBottomBarByProgress && !isReturningSameAudioVideo,
+        animatePresence = !driveBottomBarByProgress && !isReturningSameAudioVideo &&
+            audioNowPlayingHandoff !is NowPlayingBarHandoffState.Landing,
         modifier = Modifier
             .then(bottomBarAlignment)
             .zIndex(2f)
@@ -662,6 +667,7 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
             AudioNowPlayingBar(
                 state = AudioNowPlayingBarState(
                     bvid = audioNowPlayingItem.bvid,
+                    cid = audioNowPlayingItem.cid,
                     title = audioNowPlayingItem.title,
                     artist = audioNowPlayingItem.owner,
                     artistAvatarUrl = audioNowPlayingItem.ownerFace,

@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.data.model.response.SponsorProgressMarker
 import com.android.purebilibili.core.util.animateScrollToTop
 
 import com.android.purebilibili.feature.video.ui.components.rememberCommentDockBackdrop
@@ -228,6 +229,8 @@ internal fun TabletCinemaLayout(
     forceCoverOnlyOnReturn: Boolean = false,
     predictiveBackCancelRecoveryGeneration: Int = 0,
     sponsorContributionState: SponsorContributionUiState = SponsorContributionUiState(),
+    sponsorMarkers: List<SponsorProgressMarker> = emptyList(),
+    sponsorSegmentInfo: List<SponsorProgressMarker> = emptyList(),
     liveSurfaceCardTransitionEnabled: Boolean = true,
     isPlayerSurfaceReady: Boolean = true,
 ) {
@@ -372,6 +375,8 @@ internal fun TabletCinemaLayout(
                     forceCoverOnlyOnReturn = forceCoverOnlyOnReturn,
                     predictiveBackCancelRecoveryGeneration = predictiveBackCancelRecoveryGeneration,
                     sponsorContributionState = sponsorContributionState,
+                    sponsorMarkers = sponsorMarkers,
+                    sponsorSegmentInfo = sponsorSegmentInfo,
                     liveSurfaceCardTransitionEnabled = liveSurfaceCardTransitionEnabled,
                     isPlayerSurfaceReady = isPlayerSurfaceReady,
                 )
@@ -514,6 +519,8 @@ private fun CinemaStagePlayer(
     forceCoverOnlyOnReturn: Boolean,
     predictiveBackCancelRecoveryGeneration: Int,
     sponsorContributionState: SponsorContributionUiState,
+    sponsorMarkers: List<SponsorProgressMarker>,
+    sponsorSegmentInfo: List<SponsorProgressMarker>,
     liveSurfaceCardTransitionEnabled: Boolean = true,
     isPlayerSurfaceReady: Boolean = true,
 ) {
@@ -620,6 +627,8 @@ private fun CinemaStagePlayer(
                         isCoined = engagementState.coinCount > 0,
                         isFavorited = engagementState.isFavorited,
                         sponsorContributionState = sponsorContributionState,
+                        sponsorMarkers = sponsorMarkers,
+                        sponsorSegmentInfo = sponsorSegmentInfo,
                     ),
                     actions = VideoPlayerSectionActions(
                     resolveNextWatch = playbackActions.resolveNextWatch,
@@ -664,10 +673,10 @@ private fun CinemaStagePlayer(
                         onTriple = engagementActions.doTripleAction,
                         onSubtitleTrackSelected = playbackActions.selectSubtitleTrack,
                         onDanmakuInputClick = playbackActions.showDanmakuSendDialog,
-                        onSponsorContributionMarkBoundary = playbackActions.markSponsorContributionBoundary,
+                        onOpenSponsorContributionEditor = playbackActions.openSponsorContributionEditor,
+                        onSponsorSegmentSkip = playbackActions.skipListedSponsorSegment,
                         onSponsorContributionMarkWholeVideo = playbackActions.markWholeVideoAsSponsor,
-                        onSponsorContributionCategoryChange = playbackActions.setSponsorContributionCategory,
-                        onSponsorContributionActionTypeChange = playbackActions.setSponsorContributionActionType,
+                        onSponsorContributionEdit = playbackActions.editSponsorContribution,
                         onSponsorContributionSubmit = playbackActions.submitSponsorContribution,
                         onSponsorContributionCancel = playbackActions.cancelSponsorContribution,
                         onLikeDanmaku = playbackActions.likeDanmaku,

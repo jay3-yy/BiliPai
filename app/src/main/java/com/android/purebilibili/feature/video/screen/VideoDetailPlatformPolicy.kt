@@ -382,9 +382,6 @@ internal fun toggleVideoDetailFullscreen(
     isVerticalVideo: Boolean,
     preferPortraitForFlatFoldable: Boolean = false,
     displayContext: AppDisplayContext? = null,
-    portraitExperienceEnabled: Boolean,
-    fullscreenButtonOpensPortraitFeed: Boolean,
-    onEnterPortraitFullscreen: () -> Unit,
     onFullscreenRequestChange: (VideoDetailFullscreenRequest) -> Unit,
     onManualPortraitHoldActiveChange: (Boolean) -> Unit
 ) {
@@ -448,18 +445,6 @@ internal fun toggleVideoDetailFullscreen(
         isVerticalVideo = isVerticalVideo,
         preferPortraitForFlatFoldable = preferPortraitForFlatFoldable
     ) ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-
-    if (shouldEnterPortraitFullscreenOnFullscreenToggle(
-            targetOrientation = targetOrientation,
-            portraitExperienceEnabled = portraitExperienceEnabled,
-            fullscreenButtonOpensPortraitFeed = fullscreenButtonOpensPortraitFeed,
-        )
-    ) {
-        onFullscreenRequestChange(VideoDetailFullscreenRequest.None)
-        onManualPortraitHoldActiveChange(false)
-        onEnterPortraitFullscreen()
-        return
-    }
 
     onFullscreenRequestChange(
         if (targetOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
@@ -982,15 +967,6 @@ internal fun resolveVideoDetailEntryOrientationSnapshot(
     } else {
         current
     }
-}
-
-internal fun shouldEnterPortraitFullscreenOnFullscreenToggle(
-    targetOrientation: Int,
-    portraitExperienceEnabled: Boolean,
-    fullscreenButtonOpensPortraitFeed: Boolean = true,
-): Boolean {
-    return portraitExperienceEnabled && fullscreenButtonOpensPortraitFeed &&
-        targetOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 }
 
 internal fun resolveEffectivePhoneAutoRotateEnabled(

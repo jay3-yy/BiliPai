@@ -117,6 +117,7 @@ data class DownloadTask(
     val retryNotBeforeMs: Long = 0L,
     val queuePriority: Long = 0L,
     val viewPoints: List<ViewPoint>? = null, // null 表示尚未获取章节
+    val sponsorSnapshot: DownloadSponsorSnapshot? = null,
 ) {
     val id: String get() = if (isAudioOnly) "${bvid}_${cid}_audio" else "${bvid}_${cid}_$quality"
     

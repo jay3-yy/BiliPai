@@ -34,11 +34,23 @@ internal fun VideoDetailSkeletonHandoff(
     }
     Box(modifier) {
         if (retainSkeleton) {
-            // 入场等待只保留静态占位；放行后的扫光继续由原有可见性门控控制。
-            CompositionLocalProvider(
-                LocalVideoSkeletonAnimationAllowed provides
-                    (entryContentReady && LocalVideoSkeletonAnimationAllowed.current),
-            ) { skeleton() }
+            // 入场等待只保留静态占位；交接时同步淡出骨架，避免文字与色块重影。
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = if (mountContent) {
+                            (1f - reveal.value * 2f).coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
+                    },
+            ) {
+                CompositionLocalProvider(
+                    LocalVideoSkeletonAnimationAllowed provides
+                        (entryContentReady && LocalVideoSkeletonAnimationAllowed.current),
+                ) { skeleton() }
+            }
         }
         if (mountContent) {
             Box(

@@ -540,10 +540,8 @@ private fun VideoPlayerOverlayContent(
     val onBottomControlsSizeChanged = actions.onBottomControlsSizeChanged
     val isVip = state.isVip
     val sponsorContributionAvailable = state.sponsorContributionAvailable
-    val sponsorContributionMarking = state.sponsorContributionMarking
-    val onSponsorContributionMarkBoundary = actions.onSponsorContributionMarkBoundary
+    val onOpenSponsorContributionEditor = actions.onOpenSponsorContributionEditor
     val onSponsorContributionMarkWholeVideo = actions.onSponsorContributionMarkWholeVideo
-    val onSponsorContributionCancel = actions.onSponsorContributionCancel
     val danmakuEnabled = state.danmakuEnabled
     val onDanmakuToggle = actions.onDanmakuToggle
     val onDanmakuInputClick = actions.onDanmakuInputClick
@@ -596,6 +594,7 @@ private fun VideoPlayerOverlayContent(
     val viewPoints = state.viewPoints
     var persistentChapterBarHeightPx by remember(bvid, cid) { mutableIntStateOf(0) }
     val sponsorMarkers = state.sponsorMarkers
+    val sponsorSegmentInfo = state.sponsorSegmentInfo
     val pbpRidgeSamples = state.pbpRidgeSamples
     val onPortraitFullscreen = actions.onPortraitFullscreen
     val onPipClick = actions.onPipClick
@@ -795,6 +794,8 @@ private fun VideoPlayerOverlayContent(
         bvid = bvid,
         visible = showSponsorSegments,
         onConfigFailure = { showSponsorSegments = false },
+        cid = cid,
+        markers = sponsorSegmentInfo,
     )
     val registeredPlugins by com.android.purebilibili.core.plugin.PluginManager.pluginsFlow.collectAsStateWithLifecycle()
     val sponsorPluginInfo = registeredPlugins.firstOrNull {
@@ -1755,9 +1756,9 @@ private fun VideoPlayerOverlayContent(
                     sponsorSubmitDescription = if (sponsorPluginInfo?.enabled == false) "开启空降助手" else "提交片段",
                     onSponsorSubmitClick = {
                         if (sponsorPluginInfo?.enabled == false) showEnableSponsorPlugin = true
-                        else onSponsorContributionMarkBoundary()
+                        else onOpenSponsorContributionEditor()
                     },
-                    showSponsorSegmentsButton = sponsorMarkers.isNotEmpty(),
+                    showSponsorSegmentsButton = sponsorSegmentInfo.isNotEmpty(),
                     onSponsorSegmentsClick = { showSponsorSegments = true },
                     modifier = Modifier.align(Alignment.TopCenter)
                         .onSizeChanged { topChromeHeightPx = it.height },
@@ -2534,11 +2535,11 @@ private fun VideoPlayerOverlayContent(
                 if (isFullscreen && showFullscreenLockButton) add(PortraitMoreMenuEntry.LOCK, action = onLockToggle)
                 if (isFullscreen && showFullscreenScreenshotButton) add(PortraitMoreMenuEntry.SCREENSHOT, action = onCaptureScreenshot)
                 if (sponsorContributionAvailable) {
-                    add(PortraitMoreMenuEntry.SPONSOR_CONTRIBUTE, action = onSponsorContributionMarkBoundary)
+                    add(PortraitMoreMenuEntry.SPONSOR_CONTRIBUTE, action = onOpenSponsorContributionEditor)
                 } else if (isFullscreen && bvid.isNotBlank() && sponsorPluginInfo?.enabled == false) {
                     add(PortraitMoreMenuEntry.SPONSOR_ENABLE) { showEnableSponsorPlugin = true }
                 }
-                if (sponsorMarkers.isNotEmpty()) add(PortraitMoreMenuEntry.SPONSOR_SEGMENTS) { showSponsorSegments = true }
+                if (sponsorSegmentInfo.isNotEmpty()) add(PortraitMoreMenuEntry.SPONSOR_SEGMENTS) { showSponsorSegments = true }
                 add(PortraitMoreMenuEntry.HOME, action = actions.onHomeClick)
             }
             if (showPortraitMoreEditor && menuConfiguration != null) {
@@ -2980,11 +2981,13 @@ private fun VideoPlayerOverlayContent(
 
         if (showSponsorSegments && sponsorSession.configReady) {
             PlayerSponsorSegmentsPanel(
-                markers = sponsorMarkers,
+                markers = sponsorSegmentInfo,
                 behaviorForCategory = sponsorSession.behaviorForCategory,
                 categoryColors = sponsorSession.categoryColors,
+                minimumSegmentDurationSeconds = sponsorSession.minimumSegmentDurationSeconds,
                 onSeek = commitSeek,
                 onVote = sponsorSession.onVote,
+                onSkip = actions.onSponsorSegmentSkip,
                 onChangeCategory = sponsorSession.onChangeCategory,
                 onDismiss = { showSponsorSegments = false },
             )

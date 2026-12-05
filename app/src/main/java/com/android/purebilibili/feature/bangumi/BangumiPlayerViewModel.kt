@@ -6,6 +6,8 @@ import com.android.purebilibili.feature.download.downloadAudioBackupUrls
 import com.android.purebilibili.feature.download.downloadVideoBackupUrls
 import android.content.Context
 import androidx.lifecycle.viewModelScope
+import com.android.purebilibili.feature.plugin.LocalSponsorVideoContext
+import com.android.purebilibili.feature.plugin.LocalSponsorVideoContextCache
 import androidx.media3.exoplayer.ExoPlayer
 import com.android.purebilibili.core.player.BasePlayerViewModel
 import com.android.purebilibili.core.network.NetworkModule
@@ -271,11 +273,21 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
     private fun acceptsFollowSession(session: BangumiFollowSession): Boolean =
         ensureFollowCacheSession() == session
     
-    //  [重构] 覆盖基类的空降跳过回调，显示 toast
-    override fun onSponsorSkipped(segment: SponsorSegment) {
-        viewModelScope.launch {
-            _toastEvent.send("已跳过: ${segment.categoryName}")
-        }
+    override fun onSponsorPlaybackFeedback(message: String) {
+        viewModelScope.launch { _toastEvent.send(message) }
+    }
+
+    internal suspend fun runEpisodeSponsorPlayback(episode: BangumiEpisode) {
+        LocalSponsorVideoContextCache.publish(
+            LocalSponsorVideoContext(
+                bvid = episode.bvid,
+                cid = episode.cid,
+                aid = episode.aid,
+                title = episode.longTitle.ifBlank { episode.title },
+                durationSeconds = episode.duration / 1000f,
+            )
+        )
+        runSponsorPlayback(episode.bvid, episode.cid)
     }
     
     //  [新增] 播放完成监听器
@@ -418,6 +430,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
     
     fun detachPlayer(player: ExoPlayer) {
         if (exoPlayer !== player) return
+        restoreSponsorMutedVolume()
         flushBangumiPlaybackHeartbeat()
         playbackLoadJob?.cancel()
         bangumiHeartbeatJob?.cancel()
@@ -964,9 +977,6 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
             //  UI 层 (BangumiPlayerScreen) 已经通过 DanmakuManager 加载了弹幕，此处无需重复加载
             // loadDanmaku(episode.cid)
             
-            //  [重构] 使用基类方法加载空降片段
-            episode.bvid.takeIf { it.isNotBlank() }?.let { loadSponsorSegments(it) }
-            
             startBangumiPlaybackHeartbeat(detail, episode)
             
         }.onFailure { e ->
@@ -1045,6 +1055,7 @@ class BangumiPlayerViewModel : BasePlayerViewModel() {
         val currentState = _uiState.value as? BangumiPlayerState.Success ?: return
         
         if (episode.id == currentState.currentEpisode.id && currentState.playUrl != null) return
+        resetSponsorState()
         favoriteRequestGeneration++
         watchLaterRequestGeneration++
         _favoriteFolders.value = null

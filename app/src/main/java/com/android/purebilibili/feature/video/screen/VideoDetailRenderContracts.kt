@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.video.screen
 
+import com.android.purebilibili.feature.video.viewmodel.SponsorContributionEditorAction
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import com.android.purebilibili.data.model.response.FavFolder
@@ -26,12 +27,12 @@ internal data class VideoDetailPlaybackActions(
     val showDanmakuSendDialog: () -> Unit,
     val sendSameDanmaku: (String, (Result<Unit>) -> Unit) -> Unit,
     val skipSponsorSegment: () -> Unit,
+    val skipListedSponsorSegment: (String) -> Unit,
     val dismissSponsorSkipButton: () -> Unit,
     val voteSponsorSegment: (Int) -> Unit,
-    val markSponsorContributionBoundary: () -> Unit,
+    val openSponsorContributionEditor: () -> Unit,
     val markWholeVideoAsSponsor: () -> Unit,
-    val setSponsorContributionCategory: (String) -> Unit,
-    val setSponsorContributionActionType: (String) -> Unit,
+    val editSponsorContribution: (SponsorContributionEditorAction) -> Unit,
     val submitSponsorContribution: () -> Unit,
     val cancelSponsorContribution: () -> Unit,
     val notifyExplicitSeek: (Long) -> Unit,

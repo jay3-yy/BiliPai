@@ -550,19 +550,22 @@ class BiliSubtitlePolicyTest {
     }
 
     @Test
-    fun resolveSubtitleDisplayModeByAutoPreference_withoutAiKeepsWhenDefaultTrackIsNonAi() {
-        val mode = resolveSubtitleDisplayModeByAutoPreference(
-            preference = SubtitleAutoPreference.WITHOUT_AI,
-            hasPrimaryTrack = true,
-            hasSecondaryTrack = false,
-            primaryTrackLikelyAi = false,
-            secondaryTrackLikelyAi = false,
-            isMuted = false,
-            primaryTrackLanguage = "zh-Hans",
-            secondaryTrackLanguage = "en-US"
-        )
+    fun resolveSubtitleDisplayModeByAutoPreference_withoutAiUsesOnlyTheNonAiTrack() {
+        fun displayMode(primaryAi: Boolean, secondaryAi: Boolean) =
+            resolveSubtitleDisplayModeByAutoPreference(
+                preference = SubtitleAutoPreference.WITHOUT_AI,
+                hasPrimaryTrack = true,
+                hasSecondaryTrack = true,
+                primaryTrackLikelyAi = primaryAi,
+                secondaryTrackLikelyAi = secondaryAi,
+                isMuted = false,
+                primaryTrackLanguage = "zh-Hans",
+                secondaryTrackLanguage = "en-US",
+            )
 
-        assertEquals(SubtitleDisplayMode.PRIMARY_ONLY, mode)
+        assertEquals(SubtitleDisplayMode.PRIMARY_ONLY, displayMode(primaryAi = false, secondaryAi = true))
+        assertEquals(SubtitleDisplayMode.SECONDARY_ONLY, displayMode(primaryAi = true, secondaryAi = false))
+        assertEquals(SubtitleDisplayMode.PRIMARY_ONLY, displayMode(primaryAi = false, secondaryAi = false))
     }
 
     @Test

@@ -1,8 +1,15 @@
 // 文件路径: feature/video/SponsorSkipUI.kt
 package com.android.purebilibili.feature.video.ui.components
 
+import com.android.purebilibili.feature.video.viewmodel.SponsorContributionEditorAction
+import com.android.purebilibili.feature.video.viewmodel.SponsorContributionDraftFields
+import com.android.purebilibili.data.model.response.SponsorActionType
+import com.android.purebilibili.core.ui.components.AppTextField
+import com.android.purebilibili.core.ui.components.AppSingleChoicePreference
+import com.android.purebilibili.core.ui.components.AppChoiceOption
+import com.android.purebilibili.core.ui.resolveAppExpandedContentDialogLayoutPolicy
+import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppContentColors
-import com.android.purebilibili.core.ui.components.AppFilterChip
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppIconButton
@@ -50,7 +57,7 @@ fun SponsorSkipButton(
     visible: Boolean,
     onSkip: () -> Unit,
     onDismiss: () -> Unit,
-    onVote: (Int) -> Unit = {},
+    onVote: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val clearIcon = rememberAppClearIcon()
@@ -109,8 +116,10 @@ fun SponsorSkipButton(
                             )
                         }
                     }
-                    AppTextButton(onClick = { onVote(1) }) { AppText("有用", color = MaterialTheme.colorScheme.inverseOnSurface) }
-                    AppTextButton(onClick = { onVote(0) }) { AppText("不准确", color = MaterialTheme.colorScheme.inverseOnSurface) }
+                    if (onVote != null) {
+                        AppTextButton(onClick = { onVote(1) }) { AppText("有用", color = MaterialTheme.colorScheme.inverseOnSurface) }
+                        AppTextButton(onClick = { onVote(0) }) { AppText("不准确", color = MaterialTheme.colorScheme.inverseOnSurface) }
+                    }
 
                     // 关闭按钮
                     AppIconButton(onClick = onDismiss) {
@@ -127,144 +136,190 @@ fun SponsorSkipButton(
     }
 }
 
-/**
- * Submission review appears only after an explicit action in the player's More menu.
- * The ViewModel owns the draft; no contribution entry floats over the video.
- */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SponsorContributionOverlay(
     state: SponsorContributionUiState,
-    onCategoryChange: (String) -> Unit,
-    onActionTypeChange: (String) -> Unit,
+    onEdit: (SponsorContributionEditorAction) -> Unit,
     onSubmit: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    if (state.showsReview) {
-        AppAlertDialog(
-            onDismissRequest = {
-                if (state.phase != SponsorContributionPhase.SUBMITTING) onCancel()
-            },
-            title = {
-                AppText(
-                    when (state.phase) {
-                        SponsorContributionPhase.SUCCESS -> "社区片段已提交"
-                        SponsorContributionPhase.SUBMITTING -> "正在提交社区片段"
-                        else -> "确认提交社区片段"
+    if (!state.showsReview) return
+    var confirming by remember { mutableStateOf(false) }
+    val editable = state.phase == SponsorContributionPhase.REVIEW
+    val complete = state.phase == SponsorContributionPhase.SUCCESS
+    val canSubmit = state.drafts.isNotEmpty() && state.drafts.all { it.validatedDraft(state.durationMs) != null }
+    val destination = when {
+        state.sendsRemotely && state.savesLocally -> "提交至 ${state.serverBaseUrl}，并保存本地副本"
+        state.sendsRemotely -> "提交至 ${state.serverBaseUrl}"
+        else -> "保存至本地空降库"
+    }
+    AppAlertDialog(
+        onDismissRequest = {
+            if (confirming) confirming = false
+            else if (state.phase != SponsorContributionPhase.SUBMITTING) onCancel()
+        },
+        contentLayout = resolveAppExpandedContentDialogLayoutPolicy(),
+        title = {
+            AppText(
+                when {
+                    state.remoteSyncFailed -> "社区提交失败"
+                    complete -> "处理完成"
+                    state.phase == SponsorContributionPhase.SUBMITTING -> "正在处理片段"
+                    confirming -> "确认提交 ${state.drafts.size} 个片段"
+                    else -> "编辑空降片段"
+                }
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (editable && !confirming) {
+                    state.drafts.forEachIndexed { index, draft ->
+                        key(draft.id) {
+                            SponsorDraftEditor(
+                                draft = draft,
+                                number = index + 1,
+                                durationMs = state.durationMs,
+                                onEdit = onEdit,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
-                )
-            },
-            text = {
-                // 横屏或窄分屏下只滚动表单正文，标题与提交操作保持可见。
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                    AppTextButton(onClick = { onEdit(SponsorContributionEditorAction.Add) }) {
+                        AppText("添加片段")
+                    }
+                }
+                if (!complete) {
+                    AppText(destination, color = AppContentColors.secondaryText(), style = MaterialTheme.typography.bodySmall)
+                }
+                state.message?.let { message ->
                     AppText(
-                        text = if (state.actionType == "full") {
-                            "整个视频"
-                        } else {
-                            "${formatSponsorContributionTime(state.startMs ?: 0L)} – ${formatSponsorContributionTime(state.endMs ?: 0L)}"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
+                        message,
+                        color = if (complete && !state.remoteSyncFailed) AppContentColors.primaryText()
+                        else AppContentColors.error(),
                     )
-                    if (state.phase != SponsorContributionPhase.SUCCESS) {
-                        AppText(
-                            text = "选择片段类别",
-                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
-                            color = AppContentColors.secondaryText(),
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            SponsorCategory.ALL_CATEGORIES
-                                .filter { category ->
-                                    state.actionType != "full" ||
-                                        "full" in sponsorBlockAllowedActionTypes(category)
-                                }
-                                .forEach { category ->
-                                AppFilterChip(
-                                    selected = state.category == category,
-                                    onClick = { onCategoryChange(category) },
-                                    enabled = state.phase == SponsorContributionPhase.REVIEW,
-                                    label = { AppText(SponsorCategory.getCategoryName(category)) },
-                                )
-                            }
-                        }
-                        AppText(
-                            text = "动作类型",
-                            style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
-                            color = AppContentColors.secondaryText(),
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            sponsorBlockAllowedActionTypes(state.category)
-                                .filter { actionType -> state.actionType != "full" || actionType == "full" }
-                                .forEach { actionType ->
-                                AppFilterChip(
-                                    selected = state.actionType == actionType,
-                                    onClick = { onActionTypeChange(actionType) },
-                                    enabled = state.phase == SponsorContributionPhase.REVIEW,
-                                    label = { AppText(sponsorActionTypeLabel(actionType)) },
-                                )
-                            }
-                        }
-                        AppText(
-                            text = "提交将发送类别、时间段、视频标识和社区用户 ID 至 ${state.serverBaseUrl}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AppContentColors.secondaryText(),
-                        )
-                    }
-                    state.message?.let { message ->
-                        AppText(
-                            text = message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (state.phase == SponsorContributionPhase.SUCCESS) {
-                                AppContentColors.accent()
-                            } else {
-                                AppContentColors.error()
-                            },
-                        )
-                    }
                 }
-            },
-            confirmButton = {
-                when (state.phase) {
-                    SponsorContributionPhase.REVIEW -> {
-                        AppTextButton(onClick = onSubmit) { AppText("确认提交") }
-                    }
-                    SponsorContributionPhase.SUCCESS -> {
-                        AppTextButton(onClick = onCancel) { AppText("完成") }
-                    }
-                    SponsorContributionPhase.SUBMITTING -> AppText("提交中…")
-                    else -> Unit
+            }
+        },
+        confirmButton = {
+            when {
+                complete && state.remoteSyncFailed -> AppDialogAction(onClick = onSubmit) { AppText("重试提交") }
+                complete -> AppDialogAction(onClick = onCancel) { AppText("完成") }
+                confirming -> AppDialogAction(onClick = {
+                    confirming = false
+                    onSubmit()
+                }) { AppText("确认提交") }
+                editable -> AppTextButton(
+                    enabled = canSubmit,
+                    onClick = { if (state.sendsRemotely) confirming = true else onSubmit() },
+                ) {
+                    AppText(if (state.sendsRemotely) "提交片段" else "保存到本地")
                 }
-            },
-            dismissButton = {
-                if (state.phase == SponsorContributionPhase.REVIEW) {
-                    AppTextButton(onClick = onCancel) { AppText("取消") }
-                }
-            },
+                else -> AppText("请稍候…")
+            }
+        },
+        dismissButton = {
+            when {
+                confirming -> AppDialogAction(onClick = { confirming = false }) { AppText("继续编辑") }
+                editable -> AppDialogAction(onClick = onCancel) { AppText("取消") }
+                complete && state.remoteSyncFailed -> AppDialogAction(onClick = onCancel) { AppText("完成") }
+            }
+        },
+    )
+}
+
+@Composable
+private fun SponsorDraftEditor(
+    draft: SponsorContributionDraftFields,
+    number: Int,
+    durationMs: Long,
+    onEdit: (SponsorContributionEditorAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val categoryOptions = remember {
+        SponsorCategory.ALL_CATEGORIES.map { AppChoiceOption(it, SponsorCategory.getCategoryName(it)) }
+    }
+    val actionOptions = remember(draft.category) {
+        sponsorBlockAllowedActionTypes(draft.category).map { AppChoiceOption(it, sponsorActionTypeLabel(it)) }
+    }
+    val valid = draft.validatedDraft(durationMs) != null
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppText("片段 $number", style = MaterialTheme.typography.titleSmall)
+            AppTextButton(onClick = { onEdit(SponsorContributionEditorAction.Remove(draft.id)) }) {
+                AppText("移除")
+            }
+        }
+        AppSingleChoicePreference(
+            title = "类别",
+            selectedValue = draft.category,
+            options = categoryOptions,
+            onValueChange = { onEdit(SponsorContributionEditorAction.SetCategory(draft.id, it)) },
         )
+        AppSingleChoicePreference(
+            title = "动作",
+            selectedValue = draft.actionType,
+            options = actionOptions,
+            onValueChange = { onEdit(SponsorContributionEditorAction.SetActionType(draft.id, it)) },
+        )
+        if (draft.actionType != SponsorActionType.FULL) {
+            SponsorDraftTimeField(draft, start = true, onEdit = onEdit)
+            if (draft.actionType != SponsorActionType.POI) {
+                SponsorDraftTimeField(draft, start = false, onEdit = onEdit)
+            }
+            if (!valid) {
+                AppText(
+                    "时间须在视频范围内，区间终点应晚于起点",
+                    color = AppContentColors.error(),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        if (draft.actionType == SponsorActionType.SKIP) {
+            AppTextButton(
+                enabled = valid,
+                onClick = { onEdit(SponsorContributionEditorAction.Preview(draft.id)) },
+            ) { AppText("预览跳过") }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SponsorDraftTimeField(
+    draft: SponsorContributionDraftFields,
+    start: Boolean,
+    onEdit: (SponsorContributionEditorAction) -> Unit,
+) {
+    AppTextField(
+        modifier = Modifier.fillMaxWidth(),
+        value = if (start) draft.start else draft.end,
+        onValueChange = { onEdit(SponsorContributionEditorAction.SetTime(draft.id, start, it)) },
+        label = if (start) "起点" else "终点",
+        placeholder = "00:00.000",
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppTextButton(onClick = { onEdit(SponsorContributionEditorAction.SetBoundary(draft.id, start, true)) }) {
+            AppText(if (start) "起点设为当前" else "终点设为当前")
+        }
+        AppTextButton(onClick = { onEdit(SponsorContributionEditorAction.SetBoundary(draft.id, start, false)) }) {
+            AppText(if (start) "设为开头" else "设为结尾")
+        }
     }
 }
 
 private fun sponsorActionTypeLabel(actionType: String): String = when (actionType) {
-    "skip" -> "跳过"
-    "mute" -> "静音"
-    "full" -> "整段标记"
-    "poi" -> "精彩时刻"
+    SponsorActionType.SKIP -> "跳过"
+    SponsorActionType.MUTE -> "静音"
+    SponsorActionType.FULL -> "整段标记"
+    SponsorActionType.POI -> "定位"
     else -> actionType
-}
-
-private fun formatSponsorContributionTime(positionMs: Long): String {
-    val totalSeconds = (positionMs.coerceAtLeast(0L) / 1_000L)
-    val minutes = totalSeconds / 60L
-    val seconds = totalSeconds % 60L
-    return "$minutes:${seconds.toString().padStart(2, '0')}"
 }
 
 /**

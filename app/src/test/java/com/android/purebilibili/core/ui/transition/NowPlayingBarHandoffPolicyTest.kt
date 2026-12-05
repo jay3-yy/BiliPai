@@ -5,6 +5,19 @@ import org.junit.Test
 
 class NowPlayingBarHandoffPolicyTest {
     @Test
+    fun `landing reveals only the matching playback bar`() {
+        var reveal = 0f
+        val handoff = NowPlayingBarHandoffState.Landing("BV123") { reveal }
+
+        assertEquals(0f, resolveNowPlayingBarReturnVisibility(handoff, "BV123"))
+        assertEquals(1f, resolveNowPlayingBarReturnVisibility(handoff, "BV_OTHER"))
+        reveal = 0.6f
+        assertEquals(0.6f, resolveNowPlayingBarReturnVisibility(handoff, "BV123"))
+        reveal = 1f
+        assertEquals(1f, resolveNowPlayingBarReturnVisibility(handoff, "BV123"))
+    }
+
+    @Test
     fun `live bar takes pixels before outgoing entry disposal and reverses with gesture`() {
         var depth = 0.02f
         val handoff = NowPlayingBarHandoffState.Returning(

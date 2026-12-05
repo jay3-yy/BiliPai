@@ -12,8 +12,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.android.purebilibili.data.model.response.SponsorProgressMarker
+import com.android.purebilibili.data.model.response.SponsorSegment
 import com.android.purebilibili.data.repository.SponsorBlockRepository
+import com.android.purebilibili.feature.plugin.LocalSponsorStore
+import com.android.purebilibili.feature.plugin.LocalSponsorVideoContextCache
 import com.android.purebilibili.feature.plugin.SponsorBlockConfig
+import com.android.purebilibili.feature.plugin.SponsorBlockDataSourceMode
 import com.android.purebilibili.feature.plugin.SponsorBlockSegmentBehavior
 import com.android.purebilibili.feature.plugin.loadSponsorBlockConfig
 import kotlinx.coroutines.CancellationException
@@ -24,6 +29,7 @@ data class PiliSponsorMenuSession(
     val configReady: Boolean,
     val behaviorForCategory: (String) -> SponsorBlockSegmentBehavior,
     val categoryColors: Map<String, String>,
+    val minimumSegmentDurationSeconds: Float,
     val onVote: (segmentId: String, voteType: Int) -> Unit,
     val onChangeCategory: (segmentId: String, category: String) -> Unit,
 )
@@ -33,14 +39,17 @@ fun rememberPiliSponsorMenuSession(
     bvid: String,
     visible: Boolean,
     onConfigFailure: () -> Unit,
+    cid: Long = 0L,
+    markers: List<SponsorProgressMarker> = emptyList(),
 ): PiliSponsorMenuSession {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var config by remember(context) { mutableStateOf(SponsorBlockConfig()) }
-    var configReady by remember(context, bvid) { mutableStateOf(false) }
+    var configReady by remember(context, bvid, cid) { mutableStateOf(false) }
     val latestOnConfigFailure by rememberUpdatedState(onConfigFailure)
+    val latestMarkers by rememberUpdatedState(markers)
 
-    LaunchedEffect(context, bvid, visible) {
+    LaunchedEffect(context, bvid, cid, visible) {
         if (!visible) {
             configReady = false
             return@LaunchedEffect
@@ -60,18 +69,63 @@ fun rememberPiliSponsorMenuSession(
         }
     }
 
-    return remember(context, scope, bvid, config, configReady) {
+    return remember(context, scope, bvid, cid, config, configReady) {
         fun submit(segmentId: String, voteType: Int? = null, category: String? = null) {
+            val targetMarker = latestMarkers.firstOrNull { it.segmentId == segmentId } ?: return
             scope.launch {
+                if (targetMarker.isLocal) {
+                    try {
+                        val segment = SponsorSegment(
+                            segment = listOf(targetMarker.startTimeMs / 1000f, targetMarker.endTimeMs / 1000f),
+                            UUID = targetMarker.segmentId,
+                            category = targetMarker.category,
+                            actionType = targetMarker.actionType,
+                            source = targetMarker.source,
+                            note = targetMarker.note,
+                        )
+                        when {
+                            category != null -> {
+                                LocalSponsorStore.updateLocalSegmentCategory(context, bvid, cid, segment, category)
+                                Toast.makeText(context, "已更新本地片段类别", Toast.LENGTH_SHORT).show()
+                            }
+                            voteType == 1 -> {
+                                val videoCtx = LocalSponsorVideoContextCache.get(bvid, cid)
+                                LocalSponsorStore.confirmSegment(
+                                    context = context,
+                                    bvid = bvid,
+                                    cid = cid,
+                                    videoTitle = videoCtx?.title.orEmpty(),
+                                    upMid = videoCtx?.upMid ?: 0L,
+                                    upName = videoCtx?.upName.orEmpty(),
+                                    segment = segment,
+                                )
+                                Toast.makeText(context, "已确认并保存到本地库", Toast.LENGTH_SHORT).show()
+                            }
+                            voteType == 0 -> {
+                                LocalSponsorStore.suppressOrDeleteSegment(context, bvid, cid, segment)
+                                Toast.makeText(context, "已屏蔽/删除此片段", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Toast.makeText(
+                            context,
+                            error.toUserFriendlyMessage("本地片段操作失败"),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    return@launch
+                }
+
                 val success = if (category == null) "投票成功" else "类别更改成功"
                 val failure = if (category == null) "投票失败" else "类别更改失败"
                 try {
-                    // Read again at submission: changing server/user identity in settings must
-                    // never send a vote to the previous server with a stale identity.
                     val current = loadSponsorBlockConfig(context, config)
                     config = current
+                    if (current.dataSourceMode == SponsorBlockDataSourceMode.LOCAL_ONLY) return@launch
                     SponsorBlockRepository.voteOnSegment(
-                        baseUrl = current.serverBaseUrl,
+                        baseUrl = targetMarker.remoteServerBaseUrl ?: current.serverBaseUrl,
                         userId = current.userId,
                         segmentId = segmentId,
                         voteType = voteType,
@@ -93,6 +147,7 @@ fun rememberPiliSponsorMenuSession(
             configReady = configReady,
             behaviorForCategory = config::behaviorFor,
             categoryColors = config.categoryColorHex,
+            minimumSegmentDurationSeconds = config.minimumSegmentDurationSeconds,
             onVote = { segmentId, voteType -> submit(segmentId, voteType = voteType) },
             onChangeCategory = { segmentId, category -> submit(segmentId, category = category) },
         )

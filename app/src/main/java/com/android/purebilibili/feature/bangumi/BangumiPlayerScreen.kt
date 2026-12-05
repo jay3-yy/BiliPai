@@ -461,11 +461,21 @@ fun BangumiPlayerScreen(
     }
     // 片头片尾与空降片段的判断跟随可见窗口中的播放时间。
     val bangumiSkipWorkActive = rememberVisiblePlaybackWorkActive() && !isInPipMode
-    LaunchedEffect(sponsorBlockEnabled, uiState is BangumiPlayerState.Success, bangumiSkipWorkActive) {
-        if (sponsorBlockEnabled && uiState is BangumiPlayerState.Success && bangumiSkipWorkActive) {
-            while (true) {
-                kotlinx.coroutines.delay(500)
-                viewModel.checkAndSkipSponsor(context)
+    val sponsorEpisode = successState?.takeIf { !it.playUrl.isNullOrBlank() }?.currentEpisode
+    LaunchedEffect(viewModel, sponsorBlockEnabled, sponsorEpisode?.bvid, sponsorEpisode?.cid) {
+        if (sponsorBlockEnabled && sponsorEpisode != null) {
+            viewModel.runEpisodeSponsorPlayback(sponsorEpisode)
+        }
+    }
+    LaunchedEffect(viewModel, sponsorBlockEnabled, sponsorEpisode?.cid, bangumiSkipWorkActive) {
+        if (sponsorBlockEnabled && sponsorEpisode != null && bangumiSkipWorkActive) {
+            try {
+                while (true) {
+                    kotlinx.coroutines.delay(500)
+                    viewModel.checkAndSkipSponsor()
+                }
+            } finally {
+                viewModel.restoreSponsorMutedVolume()
             }
         }
     }

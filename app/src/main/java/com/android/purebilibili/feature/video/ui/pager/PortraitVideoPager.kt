@@ -153,6 +153,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.PlaybackException
 import com.android.purebilibili.feature.video.ui.section.requiresHdrSurfaceOutput
+import com.android.purebilibili.feature.video.ui.section.isPlayerViewportZoomed
 import com.android.purebilibili.feature.video.ui.section.shouldKeepVideoPlaybackAwake
 import com.android.purebilibili.feature.video.ui.section.shouldShowLongPressSpeedFeedback
 import com.android.purebilibili.feature.video.ui.section.shouldShowLongPressSpeedHintCloseButton
@@ -872,7 +873,6 @@ fun PortraitVideoPager(
             }
         }
     }
-    var currentPageScale by remember { mutableFloatStateOf(1f) }
 
     // [重构] 优先复用主播放器；仅在未传入 sharedPlayer 时才创建页内播放器
     val exoPlayer = sharedPlayer ?: remember(context) {
@@ -2176,7 +2176,6 @@ fun PortraitVideoPager(
         state = pagerState,
         key = { index -> pageSlotIds.getOrNull(index) ?: (-index.toLong() - 1L) },
         userScrollEnabled = !entryTransitionInProgress && shouldEnablePortraitPagerUserScroll(
-            scale = currentPageScale,
             commentOverlayActive = portraitCommentOverlayActive,
             upPreviewActive = portraitUpPreviewActive
         ),
@@ -2307,11 +2306,6 @@ fun PortraitVideoPager(
                     isFirstPage = page == 0,
                     initialStartPositionMs = entryStartPositionMs
                 ),
-                onCurrentPageScaleChange = { scale ->
-                    if (page == pagerState.currentPage) {
-                        currentPageScale = scale
-                    }
-                },
                 onCommentOverlayActiveChange = { active ->
                     if (page == pagerState.currentPage) {
                         portraitCommentOverlayActive = active
@@ -2547,7 +2541,6 @@ private fun VideoPageItem(
     enhancement: com.android.purebilibili.feature.video.ui.components.PortraitVideoEnhancementSession,
     hasRenderedFirstFrame: Boolean,
     initialProgressPositionMs: Long,
-    onCurrentPageScaleChange: (Float) -> Unit,
     onCommentOverlayActiveChange: (Boolean) -> Unit = {},
     onUpPreviewActiveChange: (Boolean) -> Unit,
     portraitOverlayVisible: Boolean,
@@ -2563,6 +2556,7 @@ private fun VideoPageItem(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val portraitSnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    val favoriteSnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val showPortraitFeedback: (String) -> Unit = { feedbackMessage ->
         if (feedbackMessage.isNotBlank()) {
             scope.launch {
@@ -3164,7 +3158,7 @@ private fun VideoPageItem(
     var scale by remember(bvid) { mutableFloatStateOf(1f) }
     var panX by remember(bvid) { mutableFloatStateOf(0f) }
     var panY by remember(bvid) { mutableFloatStateOf(0f) }
-    val viewportZoomed by remember(bvid) { derivedStateOf { isPortraitViewportZoomed(scale) } }
+    val viewportZoomed by remember(bvid) { derivedStateOf { isPlayerViewportZoomed(scale) } }
 
     fun resetViewportTransform() {
         scale = 1f
@@ -3214,10 +3208,6 @@ private fun VideoPageItem(
                 exoPlayer.playbackParameters = latestLongPressOriginPlaybackParameters
             }
         }
-    }
-
-    LaunchedEffect(isCurrentPage, scale, onCurrentPageScaleChange) {
-        onCurrentPageScaleChange(if (isCurrentPage) scale else 1f)
     }
 
     // 横屏视频在竖屏页上下 letterbox 黑边：动态采样模糊（默认开，设置可关）
@@ -3281,7 +3271,6 @@ private fun VideoPageItem(
             setPanX = { panX = it },
             getPanY = { panY },
             setPanY = { panY = it },
-            resetViewportTransform = ::resetViewportTransform,
             isLongPressing = { isLongPressing },
             onCancelLongPress = {
                 applyPortraitTemporaryPlaybackParameters(longPressOriginPlaybackParameters)
@@ -3444,6 +3433,11 @@ private fun VideoPageItem(
         aid = activeAid,
         bvid = bvid
     )
+    val latestCanHandlePortraitInteraction by rememberUpdatedState(canHandlePortraitInteraction)
+    val latestPageEngagementSession by rememberUpdatedState(pageEngagementSession)
+    fun canShowFavoriteFeedback(): Boolean =
+        latestCanHandlePortraitInteraction && latestPageEngagementSession === pageEngagementSession
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -3504,7 +3498,6 @@ private fun VideoPageItem(
                     danmakuTapCoordinates = danmakuTapCoordinates,
                     isCurrentPage = isCurrentPage,
                     playerGesturesEnabled = playerGesturesEnabled,
-                    viewportZoomed = viewportZoomed,
                     seekGestureHapticPolicy = seekGestureHapticPolicy,
                     overlayVisibleState = latestPortraitOverlayVisible,
                     cleanScreenState = latestPortraitCleanScreen,
@@ -4496,7 +4489,25 @@ private fun VideoPageItem(
                 onToggleFavorite = {
                     if (canHandlePortraitInteraction) {
                         when (resolvePortraitFavoriteAction(false, favoriteQuickSaveDefaultFolder)) {
-                            PortraitFavoriteAction.ToggleFavorite -> pageEngagementSession.toggleFavorite()
+                            PortraitFavoriteAction.ToggleFavorite -> {
+                                pageEngagementSession.quickSaveFavorite { _, accountSession ->
+                                    scope.launch {
+                                        if (!canShowFavoriteFeedback()) return@launch
+                                        favoriteSnackbarHostState.currentSnackbarData?.dismiss()
+                                        val result = favoriteSnackbarHostState.showSnackbar(
+                                            message = "已收藏到默认收藏夹",
+                                            actionLabel = "更改",
+                                            duration = androidx.compose.material3.SnackbarDuration.Short,
+                                        )
+                                        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed &&
+                                            canShowFavoriteFeedback() &&
+                                            com.android.purebilibili.feature.video.viewmodel.matchesVideoEngagementAccount(accountSession)
+                                        ) {
+                                            pageEngagementSession.openFavoriteFolders()
+                                        }
+                                    }
+                                }
+                            }
                             PortraitFavoriteAction.OpenFavoriteFolders -> pageEngagementSession.openFavoriteFolders()
                         }
                     }
@@ -4808,6 +4819,15 @@ private fun VideoPageItem(
                 onVisibilityProgressChange = { progress ->
                     upPreviewVisibilityProgress = progress
                 },
+            )
+        }
+        if (isCurrentPage) {
+            com.android.purebilibili.core.ui.components.AppSnackbarHost(
+                hostState = favoriteSnackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp),
             )
         }
         com.android.purebilibili.feature.video.ui.section.PlayerFeedbackSnackbarHost(

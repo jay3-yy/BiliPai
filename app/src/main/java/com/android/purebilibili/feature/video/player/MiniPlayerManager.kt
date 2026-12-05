@@ -2770,20 +2770,24 @@ class MiniPlayerManager private constructor(private val context: Context) :
         isPlaying = false
     }
 
-    /** Publish the current resume entry before exit cleanup, including stop-on-exit sessions. */
-    fun prepareAudioNowPlayingForNavigationExit(expectedBvid: String? = null): Boolean {
+    internal fun canPrepareAudioNowPlayingForNavigationExit(expectedBvid: String?): Boolean {
         if (!isActive || player == null) return false
         if (!shouldHandleNavigationLeaveForBvid(expectedBvid, currentBvid)) return false
-        if (!shouldActivateAudioBarOnVideoExit(
-                barEnabled = SettingsManager.getAudioNowPlayingBarEnabledSync(context),
-                hasVideoIdentity = !currentBvid.isNullOrBlank() && currentCid > 0L,
-                isLive = isLiveMode,
-                isMiniOrPip = isMiniMode || isSystemPipActive,
-                isNavigatingToVideo = isNavigatingToVideo,
-                // Explicit video-window settings take priority over the audio entry handoff.
-                inAppMiniPlayerEnabled = getCurrentMode().supportsInAppMiniPlayer,
-                stopPlaybackOnExit = SettingsManager.getStopPlaybackOnExitSync(context),
-            )) return false
+        return shouldActivateAudioBarOnVideoExit(
+            barEnabled = SettingsManager.getAudioNowPlayingBarEnabledSync(context),
+            hasVideoIdentity = !currentBvid.isNullOrBlank() && currentCid > 0L,
+            isLive = isLiveMode,
+            isMiniOrPip = isMiniMode || isSystemPipActive,
+            isNavigatingToVideo = isNavigatingToVideo,
+            // Explicit video-window settings take priority over the audio entry handoff.
+            inAppMiniPlayerEnabled = getCurrentMode().supportsInAppMiniPlayer,
+            stopPlaybackOnExit = SettingsManager.getStopPlaybackOnExitSync(context),
+        )
+    }
+
+    /** Publish the current resume entry before exit cleanup, including stop-on-exit sessions. */
+    fun prepareAudioNowPlayingForNavigationExit(expectedBvid: String? = null): Boolean {
+        if (!canPrepareAudioNowPlayingForNavigationExit(expectedBvid)) return false
         PlaylistManager.adoptCurrentPlayback(
             PlaylistItem(
                 bvid = currentBvid.orEmpty(),

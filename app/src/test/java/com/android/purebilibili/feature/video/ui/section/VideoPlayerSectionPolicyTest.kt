@@ -1854,32 +1854,22 @@ class VideoPlayerSectionPolicyTest {
     }
 
     @Test
-    fun longPressSpeedGesture_disabledWhenScreenLockedOrVideoScaled() {
+    fun longPressSpeedGesture_disabledWhenScreenLockedOrMultipleFingersAreDown() {
         assertFalse(
             shouldEnableLongPressSpeedGesture(
                 isScreenLocked = true,
-                scale = 1f,
                 isMultiTouchActive = false
             )
         )
         assertFalse(
             shouldEnableLongPressSpeedGesture(
                 isScreenLocked = false,
-                scale = 1.2f,
-                isMultiTouchActive = false
-            )
-        )
-        assertFalse(
-            shouldEnableLongPressSpeedGesture(
-                isScreenLocked = false,
-                scale = 1f,
                 isMultiTouchActive = true
             )
         )
         assertTrue(
             shouldEnableLongPressSpeedGesture(
                 isScreenLocked = false,
-                scale = 1f,
                 isMultiTouchActive = false
             )
         )

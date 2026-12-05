@@ -23,6 +23,12 @@ sealed interface NowPlayingBarHandoffState {
     /** 无返回会话；真条完全自主。 */
     data object Idle : NowPlayingBarHandoffState
 
+    /** 当前视频画面缩向实测封面，真条在落位前接手。 */
+    data class Landing(
+        val targetBvid: String,
+        val revealProvider: () -> Float,
+    ) : NowPlayingBarHandoffState
+
     /**
      * 详情 → 小横条的返回 morph 进行中。
      *
@@ -46,6 +52,9 @@ internal fun resolveNowPlayingBarReturnVisibility(
     handoff: NowPlayingBarHandoffState,
     currentBvid: String,
 ): Float {
+    if (handoff is NowPlayingBarHandoffState.Landing) {
+        return if (handoff.targetBvid == currentBvid) handoff.revealProvider() else 1f
+    }
     val returning = handoff as? NowPlayingBarHandoffState.Returning
         ?: return 1f
     if (currentBvid.isBlank()) return 1f

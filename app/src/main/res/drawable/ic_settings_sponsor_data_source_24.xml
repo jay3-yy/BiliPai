@@ -1,0 +1,15 @@
+<!-- App-authored: cloud and dual-node source routing icon for SponsorBlock data source mode. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M7.4,11.5C5.4,11.5 4,10.1 4,8.3C4,6.7 5.2,5.4 6.8,5.2C7.6,3.6 9.3,2.7 11.3,2.7C13.8,2.7 15.9,4.3 16.3,6.5C18.3,6.7 20,8.1 20,9.8C20,10.9 18.9,11.5 17.5,11.5Z M12,11.5V14.8 M7,14.8H17 M7,14.8V17 M17,14.8V17 M5.3,17H8.7V20.5H5.3Z M15.3,17H18.7V20.5H15.3Z" />
+</vector>

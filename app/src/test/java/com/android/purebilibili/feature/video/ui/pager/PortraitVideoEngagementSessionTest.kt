@@ -260,8 +260,10 @@ class PortraitVideoEngagementSessionTest {
             assertFalse(own.model.uiState.value.isLiked)
             assertTrue(own.model.uiState.value.isDisliked)
             assertEquals(8, own.model.uiState.value.likeCount)
-            own.toggleFavorite()
+            var quickSavedAid: Long? = null
+            own.quickSaveFavorite { saved, _ -> quickSavedAid = saved.aid }
             runCurrent()
+            assertEquals(target.aid, quickSavedAid)
             assertTrue(own.model.uiState.value.isFavorited)
             assertEquals(4, own.model.uiState.value.favoriteCount)
             own.tripleAction()

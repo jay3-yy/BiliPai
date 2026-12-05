@@ -92,6 +92,7 @@ fun SkeletonCircle(size: Dp = 48.dp) {
 @Composable
 fun VideoDetailSkeleton(
     animated: Boolean = true,
+    showRelatedSkeleton: Boolean = true,
 ) {
     ShimmerContainer(
         modifier = Modifier.fillMaxSize(),
@@ -112,8 +113,10 @@ fun VideoDetailSkeleton(
                 VideoDetailTitleInfoSkeleton()
                 VideoDetailActionButtonsSkeleton()
             }
-            repeat(RELATED_VIDEO_SKELETON_ROW_COUNT) {
-                RelatedVideoGridRowSkeleton()
+            if (showRelatedSkeleton) {
+                repeat(RELATED_VIDEO_SKELETON_ROW_COUNT) {
+                    RelatedVideoGridRowSkeleton()
+                }
             }
         }
     }

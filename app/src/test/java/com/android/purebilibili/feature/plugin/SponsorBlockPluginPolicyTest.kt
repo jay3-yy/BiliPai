@@ -42,13 +42,13 @@ class SponsorBlockPluginPolicyTest {
     }
 
     @Test
-    fun normalizeSponsorSegments_keepsBestVotedSegmentPerCategory() {
+    fun normalizeSponsorSegments_preservesDisjointSegmentsOfTheSameCategory() {
         val normalized = normalizeSponsorSegments(
             listOf(
                 sponsorSegment(
-                    uuid = "bad_intro",
-                    startSeconds = 3f,
-                    endSeconds = 20f,
+                    uuid = "later_intro",
+                    startSeconds = 25f,
+                    endSeconds = 32f,
                     category = SponsorCategory.INTRO,
                     votes = -2
                 ),
@@ -69,11 +69,11 @@ class SponsorBlockPluginPolicyTest {
             )
         )
 
-        assertEquals(listOf("good_intro", "sponsor"), normalized.map { it.UUID })
+        assertEquals(listOf("good_intro", "later_intro", "sponsor"), normalized.map { it.UUID })
     }
 
     @Test
-    fun normalizeSponsorSegments_prefersLockedSegmentWithinSameCategory() {
+    fun normalizeSponsorSegments_prefersLockedSegmentForDuplicateRanges() {
         val normalized = normalizeSponsorSegments(
             listOf(
                 sponsorSegment(
@@ -86,8 +86,8 @@ class SponsorBlockPluginPolicyTest {
                 ),
                 sponsorSegment(
                     uuid = "locked_intro",
-                    startSeconds = 6f,
-                    endSeconds = 11f,
+                    startSeconds = 5f,
+                    endSeconds = 12f,
                     category = SponsorCategory.INTRO,
                     votes = 5,
                     locked = 1

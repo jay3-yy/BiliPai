@@ -2,52 +2,155 @@ package com.android.purebilibili.feature.plugin
 
 import com.android.purebilibili.core.plugin.PluginManager
 import com.android.purebilibili.core.plugin.SponsorBlockSessionApi
+import com.android.purebilibili.core.plugin.SponsorSegmentDraft
+import com.android.purebilibili.core.plugin.SponsorSubmissionOutcome
 import com.android.purebilibili.core.util.Logger
+import com.android.purebilibili.data.model.response.SponsorActionType
+import com.android.purebilibili.data.model.response.SponsorCategory
 import com.android.purebilibili.data.model.response.SponsorProgressMarker
+import com.android.purebilibili.data.model.response.SponsorBlockMarkerMode
 import com.android.purebilibili.data.model.response.SponsorSegment
 import com.android.purebilibili.data.repository.SponsorBlockRepository
 import com.android.purebilibili.plugin.sdk.SkipAction
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 private const val TAG = "SponsorBlockPlaybackSession"
 
 /** A single playback's configuration snapshot, segment cursor, and skip history. */
 class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
+    private var currentBvid: String = ""
+    private var currentCid: Long = 0L
+    private var remoteSegments: List<SponsorSegment> = emptyList()
     private var segments: List<SponsorSegment> = emptyList()
     private var progressMarkers: List<SponsorProgressMarker> = emptyList()
     private var nextSegmentIndex: Int = 0
     private var activeSegment: SponsorSegment? = null
     private val skippedIds = mutableSetOf<String>()
-    private var config = SponsorBlockConfig().normalized()
+    private val skippedOnceIds = mutableSetOf<String>()
+    private var config = SponsorBlockConfig.default().normalized()
+
+    internal fun updateOfflineSegments(
+        config: SponsorBlockConfig,
+        segments: List<SponsorSegment>,
+    ) {
+        this.config = config
+        applyResolvedSegments(segments)
+    }
+
     override suspend fun onVideoLoad(bvid: String, cid: Long) {
-        // 重置状态
+        currentBvid = bvid
+        currentCid = cid
+        remoteSegments = emptyList()
         segments = emptyList()
         progressMarkers = emptyList()
         skippedIds.clear()
+        skippedOnceIds.clear()
         nextSegmentIndex = 0
         activeSegment = null
         lastPositionMs = 0
         lastAutoSkipTime = 0
 
-        //  [修复] 加载配置
-        loadConfigSuspend()
-
-        // Failures must reach the owning ViewModel so it can retry this video.
-        val loadedSegments = SponsorBlockRepository.loadSegments(
-            bvid = bvid,
-            cid = cid,
-            categories = config.requestedCategories,
-            baseUrl = config.serverBaseUrl
-        )
-        segments = normalizeSponsorSegments(loadedSegments).filter { segment ->
-            config.behaviorFor(segment.category) != SponsorBlockSegmentBehavior.DISABLED &&
-                (segment.actionType == com.android.purebilibili.data.model.response.SponsorActionType.FULL ||
-                    segment.duration >= config.minimumSegmentDurationSeconds)
+        val loadedConfig = readConfig()
+        val remote = loadRemoteSegments(bvid, cid, loadedConfig)
+        val libraryRevision = LocalSponsorStore.revision.value
+        val videoContext = LocalSponsorVideoContextCache.get(bvid, cid)
+        refreshResolvedSegments(bvid, cid, loadedConfig, remote)
+        if (loadedConfig.dataSourceMode != SponsorBlockDataSourceMode.REMOTE_ONLY &&
+            (libraryRevision != LocalSponsorStore.revision.value ||
+                videoContext != LocalSponsorVideoContextCache.get(bvid, cid))
+        ) {
+            refreshLocalSegments()
         }
-        progressMarkers = resolveSponsorProgressMarkers(segments, config.markerMode, config.categoryColorHex)
         Logger.d(
             TAG,
-            "Loaded ${segments.size} SponsorBlock segments for $bvid/$cid, autoSkip=${config.autoSkip}"
+            "Loaded ${segments.size} segments (mode=${config.dataSourceMode}) for $bvid/$cid, autoSkip=${config.autoSkip}"
         )
+    }
+
+    private suspend fun loadRemoteSegments(
+        bvid: String,
+        cid: Long,
+        config: SponsorBlockConfig,
+    ): List<SponsorSegment> {
+        if (config.dataSourceMode == SponsorBlockDataSourceMode.LOCAL_ONLY) return emptyList()
+        return try {
+            SponsorBlockRepository.loadSegments(
+                bvid = bvid,
+                cid = cid,
+                categories = config.requestedCategories,
+                baseUrl = config.serverBaseUrl,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (config.dataSourceMode == SponsorBlockDataSourceMode.REMOTE_ONLY) throw error
+            Logger.w(TAG, "Hybrid remote SponsorBlock load failed, falling back to local: ${error.message}")
+            emptyList()
+        }
+    }
+
+    private suspend fun refreshResolvedSegments(
+        bvid: String,
+        cid: Long,
+        config: SponsorBlockConfig,
+        remote: List<SponsorSegment>,
+    ) {
+        val localContext = runCatching { PluginManager.getContext() }.getOrNull()
+            ?.takeUnless { config.dataSourceMode == SponsorBlockDataSourceMode.REMOTE_ONLY }
+        val filteredRemote = if (localContext != null) {
+            LocalSponsorStore.filterSuppressed(localContext, bvid, cid, remote)
+        } else remote
+        val local = if (localContext == null) {
+            emptyList()
+        } else if (filteredRemote.isEmpty()) {
+            LocalSponsorDetector.resolveLocalSegments(localContext, bvid, cid, config)
+        } else {
+            val videoContext = LocalSponsorVideoContextCache.get(bvid, cid)
+            LocalSponsorStore.queryLocalSegments(
+                context = localContext,
+                bvid = bvid,
+                cid = cid,
+                upMid = videoContext?.upMid ?: 0L,
+                videoDurationSeconds = videoContext?.durationSeconds ?: 0f,
+                includeCommunityBackup = false,
+            )
+        }
+        val resolved = resolvePlaybackSponsorSegments(filteredRemote, local, config)
+
+        currentCoroutineContext().ensureActive()
+        if (currentBvid != bvid || currentCid != cid) return
+        this.config = config
+        remoteSegments = remote
+        applyResolvedSegments(resolved)
+    }
+
+    private fun applyResolvedSegments(resolved: List<SponsorSegment>) {
+        segments = resolved
+        progressMarkers = resolveSponsorProgressMarkers(segments, config.markerMode, config.categoryColorHex)
+        nextSegmentIndex = findCandidateSegmentIndex(lastPositionMs)
+        activeSegment = findManualSegment(lastPositionMs)
+    }
+
+    override suspend fun refreshLocalSegments() = refreshSegments(forceRemote = false)
+
+    override suspend fun refreshRemoteSegments() = refreshSegments(forceRemote = true)
+
+    private suspend fun refreshSegments(forceRemote: Boolean) {
+        val bvid = currentBvid
+        val cid = currentCid
+        if (bvid.isBlank()) return
+        val updatedConfig = readConfig()
+        val remote = if (!forceRemote && config.dataSourceMode == updatedConfig.dataSourceMode &&
+            config.serverBaseUrl == updatedConfig.serverBaseUrl &&
+            config.requestedCategories == updatedConfig.requestedCategories
+        ) {
+            remoteSegments
+        } else {
+            loadRemoteSegments(bvid, cid, updatedConfig)
+        }
+        refreshResolvedSegments(bvid, cid, updatedConfig, remote)
     }
 
     // 记录上次播放位置，用于检测回拉
@@ -87,7 +190,11 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
 
         while (nextSegmentIndex < segments.size) {
             val candidate = segments[nextSegmentIndex]
-            if (candidate.UUID in skippedIds || positionMs > candidate.endTimeMs) {
+            if (candidate.UUID in skippedIds || candidate.UUID in skippedOnceIds ||
+                candidate.isMarkerOnlyType || candidate.duration < config.minimumSegmentDurationSeconds ||
+                config.behaviorFor(candidate.category) == SponsorBlockSegmentBehavior.MARKER_ONLY ||
+                positionMs >= candidate.endTimeMs
+            ) {
                 nextSegmentIndex += 1
                 continue
             }
@@ -95,66 +202,53 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         }
 
         val segment = segments.getOrNull(nextSegmentIndex)
-            ?.takeIf { candidate -> positionMs in candidate.startTimeMs..candidate.endTimeMs }
+            ?.takeIf { candidate -> positionMs >= candidate.startTimeMs && positionMs < candidate.endTimeMs }
             ?: run {
                 activeSegment = null
                 return SkipAction.None
         }
         activeSegment = segment
-        val behavior = config.behaviorFor(segment.category)
-        if (behavior == SponsorBlockSegmentBehavior.DISABLED) {
-            skippedIds.add(segment.UUID)
-            nextSegmentIndex += 1
-            activeSegment = null
+        val behavior = effectiveBehavior(segment)
+        if (behavior == SponsorBlockSegmentBehavior.DISABLED ||
+            behavior == SponsorBlockSegmentBehavior.MARKER_ONLY || segment.isMarkerOnlyType
+        ) {
+            consumeActiveSegment(segment.UUID)
             return SkipAction.None
         }
 
-        when {
-            segment.isMuteType -> {
-                skippedIds.add(segment.UUID)
-                nextSegmentIndex += 1
-                activeSegment = null
-                return SkipAction.Mute(
-                    untilMs = segment.endTimeMs,
-                    reason = "已静音: ${segment.categoryName}",
+        if (segment.isMuteType) {
+            if (behavior == SponsorBlockSegmentBehavior.MANUAL) {
+                return SkipAction.ShowButton(
+                    skipToMs = segment.endTimeMs,
+                    label = "跳过${segment.categoryName}",
                     segmentId = segment.UUID,
-                    showToast = config.skipToastEnabled,
                 )
             }
-            segment.isMarkerOnlyType -> {
-                skippedIds.add(segment.UUID)
-                nextSegmentIndex += 1
-                activeSegment = null
-                return SkipAction.None
-            }
-            else -> when (behavior) {
-            SponsorBlockSegmentBehavior.AUTOMATIC -> {
-            skippedIds.add(segment.UUID)
-            lastAutoSkipTime = System.currentTimeMillis() // 记录跳过时间
-            nextSegmentIndex += 1
-            activeSegment = null
-            //  记录空降助手跳过事件
-            com.android.purebilibili.core.util.AnalyticsHelper.logSponsorBlockSkip(
-                videoId = segment.UUID,
-                segmentType = segment.categoryName
-            )
-            return SkipAction.SkipTo(
-                positionMs = segment.endTimeMs,
-                reason = "已跳过: ${segment.categoryName}",
+            if (behavior == SponsorBlockSegmentBehavior.SKIP_ONCE) skippedOnceIds.add(segment.UUID)
+            consumeActiveSegment(segment.UUID)
+            return SkipAction.Mute(
+                untilMs = segment.endTimeMs,
+                reason = "已静音: ${segment.categoryName}",
                 segmentId = segment.UUID,
-                startMs = segment.startTimeMs,
-                category = segment.category,
-                categoryName = segment.categoryName,
                 showToast = config.skipToastEnabled,
             )
-            }
-            SponsorBlockSegmentBehavior.SKIP_ONCE -> {
-                skippedIds.add(segment.UUID)
-                nextSegmentIndex += 1
-                activeSegment = null
-                return SkipAction.SkipTo(
+        }
+
+        return when (behavior) {
+            SponsorBlockSegmentBehavior.AUTOMATIC, SponsorBlockSegmentBehavior.SKIP_ONCE -> {
+                val automatic = behavior == SponsorBlockSegmentBehavior.AUTOMATIC
+                if (!automatic) skippedOnceIds.add(segment.UUID)
+                consumeActiveSegment(segment.UUID)
+                if (automatic) {
+                    lastAutoSkipTime = System.currentTimeMillis()
+                    com.android.purebilibili.core.util.AnalyticsHelper.logSponsorBlockSkip(
+                        videoId = segment.UUID,
+                        segmentType = segment.categoryName,
+                    )
+                }
+                SkipAction.SkipTo(
                     positionMs = segment.endTimeMs,
-                    reason = "本次跳过: ${segment.categoryName}",
+                    reason = "已跳过: ${segment.categoryName}",
                     segmentId = segment.UUID,
                     startMs = segment.startTimeMs,
                     category = segment.category,
@@ -162,22 +256,12 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
                     showToast = config.skipToastEnabled,
                 )
             }
-            SponsorBlockSegmentBehavior.MANUAL -> {
-                Logger.d(TAG, "🔘 显示跳过按钮: ${segment.categoryName}")
-                return SkipAction.ShowButton(
-                    skipToMs = segment.endTimeMs,
-                    label = "跳过${segment.categoryName}",
-                    segmentId = segment.UUID
-                )
-            }
-            SponsorBlockSegmentBehavior.MARKER_ONLY,
-            SponsorBlockSegmentBehavior.DISABLED -> {
-                skippedIds.add(segment.UUID)
-                nextSegmentIndex += 1
-                activeSegment = null
-                return SkipAction.None
-            }
-            }
+            SponsorBlockSegmentBehavior.MANUAL -> SkipAction.ShowButton(
+                skipToMs = segment.endTimeMs,
+                label = "跳过${segment.categoryName}",
+                segmentId = segment.UUID,
+            )
+            SponsorBlockSegmentBehavior.MARKER_ONLY, SponsorBlockSegmentBehavior.DISABLED -> SkipAction.None
         }
     }
 
@@ -191,43 +275,64 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         skippedIds.clear()
         skippedIds.addAll(nextSkippedIds)
         nextSegmentIndex = findCandidateSegmentIndex(positionMs)
-        activeSegment = segments.getOrNull(nextSegmentIndex)
-            ?.takeIf { segment -> positionMs in segment.startTimeMs..segment.endTimeMs }
+        activeSegment = findManualSegment(positionMs)
         lastPositionMs = positionMs
         if (positionMs >= 0L) {
             lastAutoSkipTime = 0L
         }
     }
 
+    private fun consumeActiveSegment(segmentId: String) {
+        skippedIds.add(segmentId)
+        nextSegmentIndex += 1
+        activeSegment = null
+    }
+
     /** 手动跳过时调用，标记片段已跳过 */
     override fun markAsSkipped(segmentId: String): SponsorSegment? {
+        val segment = segments.firstOrNull { it.UUID == segmentId } ?: return null
         skippedIds.add(segmentId)
-        val segment = segments.firstOrNull { it.UUID == segmentId }
+        if (effectiveBehavior(segment) == SponsorBlockSegmentBehavior.SKIP_ONCE) skippedOnceIds.add(segmentId)
         Logger.d(TAG, " 手动跳过完成: $segmentId")
         return segment
     }
 
     override fun getProgressMarkers(): List<SponsorProgressMarker> = progressMarkers
+    override fun getSegmentInfo(): List<SponsorProgressMarker> =
+        resolveSponsorProgressMarkers(segments, SponsorBlockMarkerMode.ALL_SKIPPABLE, config.categoryColorHex, includeWholeVideo = true)
     override fun getSegments(): List<SponsorSegment> = segments
     override fun getActiveSegment(): SponsorSegment? = activeSegment
-    override fun isCommunityContributionEnabled(): Boolean = config.communityContributionEnabled
+    override fun isCommunityContributionEnabled(): Boolean =
+        when (config.dataSourceMode) {
+            SponsorBlockDataSourceMode.LOCAL_ONLY,
+            SponsorBlockDataSourceMode.HYBRID -> true
+            SponsorBlockDataSourceMode.REMOTE_ONLY -> config.communityContributionEnabled
+        }
+
+    override fun isLocalModeOnly(): Boolean =
+        config.dataSourceMode == SponsorBlockDataSourceMode.LOCAL_ONLY
+
     override fun getCommunityServerBaseUrl(): String = config.serverBaseUrl
 
-    /** Sends an optional, explicitly consented community view ping for a skipped segment. */
+    /** Sends an optional, explicitly consented community view ping for a remote segment. */
     override suspend fun uploadViewedSegmentIfEnabled(segmentId: String) {
         if (!shouldUploadSponsorBlockView(config) || segmentId.isBlank()) return
+        val segment = segments.firstOrNull { it.UUID == segmentId }
+        if (segment?.isLocal == true) return
         SponsorBlockRepository.uploadViewedSegment(
-            baseUrl = config.serverBaseUrl,
+            baseUrl = segment?.remoteServerBaseUrl ?: config.serverBaseUrl,
             segmentId = segmentId
         ).onFailure { error ->
             Logger.w(TAG, "空降助手社区跳过记录上传失败: ${error.message}")
         }
     }
 
-    /**
-     * Submits a user-confirmed segment to the configured BilibiliSponsorBlock-compatible server.
-     * Callers must collect the time range from an explicit playback UI action.
-     */
+    override fun sendsCommunitySubmissions(): Boolean =
+        config.dataSourceMode != SponsorBlockDataSourceMode.LOCAL_ONLY && config.communityContributionEnabled
+
+    override fun savesCommunitySubmissionsLocally(): Boolean =
+        config.dataSourceMode != SponsorBlockDataSourceMode.REMOTE_ONLY
+
     override suspend fun submitCommunitySegment(
         bvid: String,
         cid: Long,
@@ -235,69 +340,189 @@ class SponsorBlockPlaybackSession : SponsorBlockSessionApi {
         startMs: Long,
         endMs: Long,
         category: String,
-        actionType: String
-    ): Result<List<SponsorSegment>> {
-        if (!config.communityContributionEnabled) {
+        actionType: String,
+    ): Result<List<SponsorSegment>> = submitCommunitySegments(
+        bvid, cid, videoDurationSeconds, listOf(SponsorSegmentDraft(startMs, endMs, category, actionType)),
+    ).map(SponsorSubmissionOutcome::segments)
+
+    override suspend fun submitCommunitySegments(
+        bvid: String,
+        cid: Long,
+        videoDurationSeconds: Float,
+        drafts: List<SponsorSegmentDraft>,
+    ): Result<SponsorSubmissionOutcome> {
+        val submissionConfig = config
+        val saveLocally = savesCommunitySubmissionsLocally()
+        val sendToServer = sendsCommunitySubmissions()
+        if (!saveLocally && !sendToServer) {
             return Result.failure(IllegalStateException("请先在空降助手设置中允许提交社区片段"))
         }
-        val wholeVideo = actionType == com.android.purebilibili.data.model.response.SponsorActionType.FULL &&
-            startMs == 0L && endMs == 0L
-        if (bvid.isBlank() || startMs < 0L || (!wholeVideo && endMs <= startMs)) {
-            return Result.failure(IllegalArgumentException("片段时间范围无效"))
+
+        val durationMs = (videoDurationSeconds * 1000f).toLong()
+        if (bvid.isBlank() || drafts.isEmpty() || drafts.any { !isValidSponsorSegmentDraft(it, durationMs) }) {
+            return Result.failure(IllegalArgumentException("请检查片段时间、类别和动作"))
         }
-        if (category !in com.android.purebilibili.data.model.response.SponsorCategory.ALL_CATEGORIES) {
-            return Result.failure(IllegalArgumentException("不支持的片段类别"))
+
+        val local = if (saveLocally) {
+            val context = PluginManager.getContext()
+            val video = LocalSponsorVideoContextCache.get(bvid, cid)
+            LocalSponsorStore.saveManualSegments(
+                context = context,
+                bvid = bvid,
+                cid = cid,
+                videoTitle = video?.title.orEmpty(),
+                upMid = video?.upMid ?: 0L,
+                upName = video?.upName.orEmpty(),
+                drafts = drafts,
+            ).map { it.toSponsorSegment(videoDurationSeconds) }
+        } else emptyList()
+
+        val remote = if (sendToServer) {
+            SponsorBlockRepository.submitSegments(
+                baseUrl = submissionConfig.serverBaseUrl,
+                bvid = bvid,
+                cid = cid,
+                userId = submissionConfig.userId,
+                videoDurationSeconds = videoDurationSeconds,
+                segments = drafts.distinct().map {
+                    SponsorBlockRepository.SegmentSubmission(
+                        listOf(it.startMs / 1000f, it.endMs / 1000f), it.category, it.actionType,
+                    )
+                },
+            )
+        } else null
+        val error = remote?.exceptionOrNull()
+        if (error is CancellationException) throw error
+        if (error != null && !saveLocally) return Result.failure(error)
+
+        val uploaded = remote?.getOrNull()
+        if (currentBvid == bvid && currentCid == cid && config.serverBaseUrl == submissionConfig.serverBaseUrl) {
+            val posted = uploaded.orEmpty().map { it.copy(remoteServerBaseUrl = submissionConfig.serverBaseUrl) }
+            remoteSegments = normalizeSponsorSegments(remoteSegments + posted)
+            val shownRemote = segments.filterNot { it.isLocal } + posted
+            val shownLocal = segments.filter { it.isLocal } + local
+            applyResolvedSegments(resolvePlaybackSponsorSegments(shownRemote, shownLocal, config))
         }
-        if (actionType !in sponsorBlockAllowedActionTypes(category)) {
-            return Result.failure(IllegalArgumentException("该类别不支持所选动作"))
-        }
-        return SponsorBlockRepository.submitSegments(
-            baseUrl = config.serverBaseUrl,
-            bvid = bvid,
-            cid = cid,
-            userId = config.userId,
-            videoDurationSeconds = videoDurationSeconds,
-            segments = listOf(
-                SponsorBlockRepository.SegmentSubmission(
-                    segment = listOf(startMs / 1000f, endMs / 1000f),
-                    category = category,
-                    actionType = actionType,
-                )
+
+        return Result.success(
+            SponsorSubmissionOutcome(
+                segments = uploaded ?: local,
+                savedLocally = saveLocally,
+                submittedRemotely = uploaded != null,
+                remoteError = error?.let { it.message ?: "无法连接社区服务器" },
             )
         )
     }
 
     override suspend fun voteOnCommunitySegment(segmentId: String, voteType: Int): Result<Unit> {
         if (segmentId.isBlank()) return Result.failure(IllegalArgumentException("片段标识无效"))
-        return SponsorBlockRepository.voteOnSegment(config.serverBaseUrl, config.userId, segmentId, voteType = voteType)
+        val segment = segments.firstOrNull { it.UUID == segmentId }
+        val context = runCatching { PluginManager.getContext() }.getOrNull()
+        if (config.dataSourceMode == SponsorBlockDataSourceMode.LOCAL_ONLY || segment?.isLocal == true) {
+            if (context == null || segment == null) {
+                return Result.failure(IllegalStateException("本地片段不存在或上下文不可用"))
+            }
+            val videoCtx = LocalSponsorVideoContextCache.get(currentBvid, currentCid)
+            if (voteType == 1) {
+                LocalSponsorStore.confirmSegment(
+                    context = context,
+                    bvid = currentBvid,
+                    cid = currentCid,
+                    videoTitle = videoCtx?.title.orEmpty(),
+                    upMid = videoCtx?.upMid ?: 0L,
+                    upName = videoCtx?.upName.orEmpty(),
+                    segment = segment,
+                )
+            } else {
+                LocalSponsorStore.suppressOrDeleteSegment(
+                    context = context,
+                    bvid = currentBvid,
+                    cid = currentCid,
+                    segment = segment,
+                )
+                skippedIds.add(segmentId)
+            }
+            return Result.success(Unit)
+        }
+        return SponsorBlockRepository.voteOnSegment(
+            segment?.remoteServerBaseUrl ?: config.serverBaseUrl, config.userId, segmentId, voteType = voteType,
+        )
+    }
+
+    override suspend fun deleteOrSuppressSegment(segmentId: String): Result<Unit> {
+        if (segmentId.isBlank()) return Result.failure(IllegalArgumentException("片段标识无效"))
+        val segment = segments.firstOrNull { it.UUID == segmentId }
+            ?: return Result.failure(IllegalStateException("未找到该片段"))
+        val context = runCatching { PluginManager.getContext() }.getOrNull()
+            ?: return Result.failure(IllegalStateException("上下文不可用"))
+        LocalSponsorStore.suppressOrDeleteSegment(
+            context = context,
+            bvid = currentBvid,
+            cid = currentCid,
+            segment = segment,
+        )
+        skippedIds.add(segmentId)
+        return Result.success(Unit)
+    }
+
+    override suspend fun updateLocalSegmentCategory(segmentId: String, category: String): Result<Unit> {
+        if (segmentId.isBlank()) return Result.failure(IllegalArgumentException("片段标识无效"))
+        val segment = segments.firstOrNull { it.UUID == segmentId }
+            ?: return Result.failure(IllegalStateException("未找到该片段"))
+        val context = runCatching { PluginManager.getContext() }.getOrNull()
+            ?: return Result.failure(IllegalStateException("上下文不可用"))
+        if (segment.isLocal) {
+            LocalSponsorStore.updateLocalSegmentCategory(context, currentBvid, currentCid, segment, category)
+            return Result.success(Unit)
+        }
+        return SponsorBlockRepository.voteOnSegment(
+            baseUrl = segment.remoteServerBaseUrl ?: config.serverBaseUrl,
+            userId = config.userId,
+            segmentId = segmentId,
+            category = category,
+        )
     }
 
     private fun findCandidateSegmentIndex(positionMs: Long): Int {
-        val index = segments.indexOfFirst { segment -> positionMs <= segment.endTimeMs }
+        val index = segments.indexOfFirst { segment -> positionMs < segment.endTimeMs }
         return if (index >= 0) index else segments.size
     }
 
+    private fun findManualSegment(positionMs: Long): SponsorSegment? = segments.firstOrNull { segment ->
+        positionMs >= segment.startTimeMs && positionMs < segment.endTimeMs &&
+            segment.UUID !in skippedIds && segment.UUID !in skippedOnceIds && !segment.isMarkerOnlyType &&
+            effectiveBehavior(segment) == SponsorBlockSegmentBehavior.MANUAL
+    }
+
+    private fun effectiveBehavior(segment: SponsorSegment): SponsorBlockSegmentBehavior {
+        val behavior = config.behaviorFor(segment.category)
+        if (segment.duration < config.minimumSegmentDurationSeconds && !segment.isMarkerOnlyType) {
+            return SponsorBlockSegmentBehavior.MARKER_ONLY
+        }
+        return if ((behavior == SponsorBlockSegmentBehavior.AUTOMATIC || behavior == SponsorBlockSegmentBehavior.SKIP_ONCE) &&
+            segment.isLocal && segment.locked == 0 && segment.confidence < 0.85f && config.localLowConfidenceManualOnly
+        ) SponsorBlockSegmentBehavior.MANUAL else behavior
+    }
+
     override fun onVideoEnd() {
+        currentBvid = ""
+        currentCid = 0L
+        remoteSegments = emptyList()
         segments = emptyList()
         progressMarkers = emptyList()
         skippedIds.clear()
+        skippedOnceIds.clear()
         lastPositionMs = 0
         nextSegmentIndex = 0
         activeSegment = null
     }
 
-    /**  suspend版本的配置加载 */
-    private suspend fun loadConfigSuspend() {
-        try {
-            val context = PluginManager.getContext()
-            config = loadSponsorBlockConfig(context, config)
-            Logger.d(TAG, "Loaded SponsorBlock config: autoSkip=${config.autoSkip}, markerMode=${config.markerMode}")
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.e(TAG, "Failed to load config", e)
-            // Keep the existing ID and settings if reading or saving failed.
-            config = config.normalized()
-        }
+    private suspend fun readConfig(): SponsorBlockConfig = try {
+        loadSponsorBlockConfig(PluginManager.getContext(), config)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Logger.e(TAG, "Failed to load config", error)
+        config
     }
 }

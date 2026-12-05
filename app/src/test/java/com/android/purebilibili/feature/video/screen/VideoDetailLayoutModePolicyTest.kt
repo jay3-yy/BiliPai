@@ -1358,47 +1358,6 @@ class VideoDetailLayoutModePolicyTest {
     }
 
     @Test
-    fun fullscreenTogglePolicy_entersPortraitFullscreen_whenTargetIsPortraitAndExperienceEnabled() {
-        assertTrue(
-            shouldEnterPortraitFullscreenOnFullscreenToggle(
-                targetOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                portraitExperienceEnabled = true
-            )
-        )
-    }
-
-    @Test
-    fun fullscreenTogglePolicy_doesNotEnterPortraitFullscreen_whenExperienceDisabled() {
-        assertFalse(
-            shouldEnterPortraitFullscreenOnFullscreenToggle(
-                targetOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                portraitExperienceEnabled = false
-            )
-        )
-    }
-
-    @Test
-    fun fullscreenTogglePolicy_keepsTheCurrentVideo_whenPortraitFeedEntryIsDisabled() {
-        assertFalse(
-            shouldEnterPortraitFullscreenOnFullscreenToggle(
-                targetOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-                portraitExperienceEnabled = true,
-                fullscreenButtonOpensPortraitFeed = false,
-            )
-        )
-    }
-
-    @Test
-    fun fullscreenTogglePolicy_doesNotEnterPortraitFullscreen_whenTargetIsLandscape() {
-        assertFalse(
-            shouldEnterPortraitFullscreenOnFullscreenToggle(
-                targetOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
-                portraitExperienceEnabled = true
-            )
-        )
-    }
-
-    @Test
     fun autoPortraitRoutePolicy_enters_whenAllConditionsMatch() {
         assertTrue(
             shouldAutoEnterPortraitFullscreenFromRoute(

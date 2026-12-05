@@ -12,6 +12,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -309,7 +316,14 @@ internal fun VideoDetailTabletLayoutHost(
 
     // 半折与全展的槽位必须在同一个子组合中完成交接。各自使用 BoxWithConstraints
     // 时，旧槽位会在新槽位进入测量之前卸载，播放器的首帧揭开状态也会丢失。
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val topInsets = WindowInsets.statusBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Top)
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().then(
+            if (shouldAvoidHinge) Modifier else Modifier.windowInsetsPadding(topInsets),
+        ),
+    ) {
         LookaheadScope {
             val animatedPlayerSlot: (@Composable (Modifier) -> Unit)? = if (playerContent != null) {
                 val movableSlot = remember(this) {

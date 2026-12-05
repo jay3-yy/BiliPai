@@ -2,6 +2,7 @@
 package com.android.purebilibili.feature.video.ui.section
 
 import com.android.purebilibili.core.ui.components.rememberContentImageDimFilter
+import com.android.purebilibili.core.ui.components.suppressGlobalImagePlaceholder
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.core.plugin.BuiltinPluginIds
@@ -976,10 +977,9 @@ private fun VideoPlayerSectionContent(
     val onSponsorSkip = actions.onSponsorSkip
     val onSponsorDismiss = actions.onSponsorDismiss
     val onSponsorVote = actions.onSponsorVote
-    val onSponsorContributionMarkBoundary = actions.onSponsorContributionMarkBoundary
+    val onOpenSponsorContributionEditor = actions.onOpenSponsorContributionEditor
     val onSponsorContributionMarkWholeVideo = actions.onSponsorContributionMarkWholeVideo
-    val onSponsorContributionCategoryChange = actions.onSponsorContributionCategoryChange
-    val onSponsorContributionActionTypeChange = actions.onSponsorContributionActionTypeChange
+    val onSponsorContributionEdit = actions.onSponsorContributionEdit
     val onSponsorContributionSubmit = actions.onSponsorContributionSubmit
     val onSponsorContributionCancel = actions.onSponsorContributionCancel
     val onReloadVideo = actions.onReloadVideo
@@ -1207,6 +1207,7 @@ private fun VideoPlayerSectionContent(
     val twoFingerChapterSkipEnabled = playerInteractionSettings.twoFingerChapterSkipEnabled
     val portraitSwipeDownMinimizeEnabled = playerInteractionSettings.portraitSwipeDownMinimizeEnabled
     val currentPinchZoomSnapAndBadgeEnabled by rememberUpdatedState(pinchZoomSnapAndBadgeEnabled)
+    val currentIsVerticalVideo by rememberUpdatedState(isVerticalVideo)
     val currentTwoFingerChapterSkipEnabled by rememberUpdatedState(twoFingerChapterSkipEnabled)
     val currentPortraitSwipeDownMinimizeEnabled by rememberUpdatedState(portraitSwipeDownMinimizeEnabled)
     val latestOnBack by rememberUpdatedState(onBack)
@@ -1527,7 +1528,6 @@ private fun VideoPlayerSectionContent(
     }
 
     val latestOnToggleFullscreen by rememberUpdatedState(onToggleFullscreen)
-    val latestOnPortraitFullscreen by rememberUpdatedState(onPortraitFullscreen)
     VideoPlayerAutoFullscreenEffect(
         player = playerState.player,
         bvid = bvid,
@@ -2134,7 +2134,6 @@ private fun VideoPlayerSectionContent(
         if (
             !shouldEnableLongPressSpeedGesture(
                 isScreenLocked = isScreenLocked,
-                scale = scale,
                 isMultiTouchActive = isMultiTouchActive
             )
         ) {
@@ -2284,9 +2283,11 @@ private fun VideoPlayerSectionContent(
         isMultiTouchActive = false
         gestureMode = VideoGestureMode.None
         isGestureVisible = false
+        cancelZoomSettle()
         scale = 1f
         panX = 0f
         panY = 0f
+        zoomSnapHintText = null
         if (isLongPressing || longPressSpeedLocked) {
             finishLongPressSpeedGesture(gestureEnded = true)
         }
@@ -2548,7 +2549,7 @@ private fun VideoPlayerSectionContent(
                         setMultiTouchActive = { isMultiTouchActive = it },
                         isLongPressing = { isLongPressing },
                         onFinishLongPress = { finishLongPressSpeedGesture(gestureEnded = true) },
-                        isVerticalVideo = { isVerticalVideo },
+                        isVerticalVideo = { currentIsVerticalVideo },
                         getCurrentAudioQuality = { currentAudioQuality },
                         onHideControlsAndGesture = {
                             showControls = false
@@ -2618,7 +2619,6 @@ private fun VideoPlayerSectionContent(
                     dragStartX = -1f
                 }
                 if (!isInPipMode) {
-                    var portraitFullscreenTriggered = false
                     detectEdgeSafeDragGestures(
                         shouldIgnoreStart = { downOffset ->
                             // 边缘防误触检测基于初始落点，避免全屏快速从系统手势边上滑越过排除区
@@ -2662,12 +2662,6 @@ private fun VideoPlayerSectionContent(
                             )
                         },
                         onDragStart = { offset ->
-                            portraitFullscreenTriggered = false
-                            // [新增] 如果处于缩放状态，禁用常规拖拽手势，优先处理平移
-                            if (scale > 1.01f) {  // 留一点浮点数buffer
-                                return@detectEdgeSafeDragGestures
-                            }
-
                             // 🔒 锁定时禁用拖拽手势
                             if (isScreenLocked) {
                                 return@detectEdgeSafeDragGestures
@@ -2748,7 +2742,7 @@ private fun VideoPlayerSectionContent(
                                 } else {
                                     sharedSeekSession = cancelPlaybackSeekInteraction(sharedSeekSession)
                                 }
-                            } else if (completedGestureMode == VideoGestureMode.SwipeToFullscreen && !portraitFullscreenTriggered) {
+                            } else if (completedGestureMode == VideoGestureMode.SwipeToFullscreen) {
                                 //  阈值判定：上滑超过一定距离触发全屏
                                 val swipeThreshold = SwipeToFullscreenDragThresholdDp.toPx()
                                 if (
@@ -2759,16 +2753,7 @@ private fun VideoPlayerSectionContent(
                                         thresholdPx = swipeThreshold
                                     )
                                 ) {
-                                    if (
-                                        shouldEnterPortraitFullscreenFromSwipe(
-                                            isFullscreen = isFullscreen,
-                                            isVerticalVideo = isVerticalVideo,
-                                        )
-                                    ) {
-                                        latestOnPortraitFullscreen()
-                                    } else {
-                                        latestOnToggleFullscreen()
-                                    }
+                                    latestOnToggleFullscreen()
                                     // 震动反馈 (可选)
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                     com.android.purebilibili.core.util.Logger.d("VideoPlayerSection") {
@@ -2819,10 +2804,6 @@ private fun VideoPlayerSectionContent(
                         },
                         //  [修复点] 使用 dragAmount 而不是 change.positionChange()
                         onDrag = { change, dragAmount ->
-                            if (portraitFullscreenTriggered) {
-                                change.consume()
-                                return@detectEdgeSafeDragGestures
-                            }
                             if (shouldConsumeExclusiveLongPressSpeedDrag(
                                     isLongPressing = isLongPressing,
                                     longPressSpeedLocked = longPressSpeedLocked
@@ -2831,7 +2812,6 @@ private fun VideoPlayerSectionContent(
                                 if (
                                     !shouldEnableLongPressSpeedGesture(
                                         isScreenLocked = isScreenLocked,
-                                        scale = scale,
                                         isMultiTouchActive = isMultiTouchActive
                                     )
                                 ) {
@@ -2878,22 +2858,7 @@ private fun VideoPlayerSectionContent(
                             // [修复] 等待累积一定距离后再确定手势类型，避免初始噪声导致误判
                             val minDragThreshold = 20.dp.toPx()
                             val totalDrag = kotlin.math.hypot(totalDragDistanceX, totalDragDistanceY)
-                            val portraitEntryStartX = if (dragStartX >= 0f) dragStartX else change.position.x
-                            val portraitEntryBoundary = uiLayoutPolicy.gestureBoundaryPaddingDp.dp.toPx()
-                            val portraitEntryInCenter = portraitEntryStartX >= (size.width / 3f - portraitEntryBoundary).coerceAtLeast(0f) &&
-                                portraitEntryStartX <= (size.width * 2f / 3f + portraitEntryBoundary).coerceAtMost(size.width.toFloat())
-                            val portraitEntryDirectionConfirmed = portraitEntryInCenter &&
-                                (centerSwipeToFullscreenEnabled || (portraitSwipeToFullscreenEnabled && !fullscreenGestureReverse)) &&
-                                shouldTriggerPortraitFullscreenDuringDrag(
-                                    isFullscreen = isFullscreen,
-                                    isVerticalVideo = isVerticalVideo,
-                                    reverseGesture = fullscreenGestureReverse,
-                                    totalDragDistanceX = totalDragDistanceX,
-                                    totalDragDistanceY = totalDragDistanceY,
-                                    thresholdPx = 2.5.dp.toPx(),
-                                )
-
-                            if (gestureMode == VideoGestureMode.None && (totalDrag >= minDragThreshold || portraitEntryDirectionConfirmed)) {
+                            if (gestureMode == VideoGestureMode.None && totalDrag >= minDragThreshold) {
                                 // [修复] 使用累积距离判断方向，而非单帧增量
                                 if (shouldEngageHorizontalPlayerSeek(totalDragDistanceX, totalDragDistanceY)) {
                                     gestureMode = VideoGestureMode.Seek
@@ -2914,7 +2879,7 @@ private fun VideoPlayerSectionContent(
                                     val boundaryPadding = uiLayoutPolicy.gestureBoundaryPaddingDp.dp.toPx()
                                     val leftZoneEnd = (width / 3f - boundaryPadding).coerceAtLeast(0f)
                                     val rightZoneStart = (width * 2f / 3f + boundaryPadding).coerceAtMost(width)
-                                    val isSwipeUp = totalDragDistanceY < -(if (portraitEntryDirectionConfirmed) 2.5.dp.toPx() else minDragThreshold)
+                                    val isSwipeUp = totalDragDistanceY < 0f
 
                                     gestureMode = resolveVerticalGestureMode(
                                         isFullscreen = isFullscreen,
@@ -2972,15 +2937,6 @@ private fun VideoPlayerSectionContent(
 
                             when (gestureMode) {
                                 VideoGestureMode.SwipeToFullscreen -> {
-                                    if (portraitEntryDirectionConfirmed) {
-                                        portraitFullscreenTriggered = true
-                                        isGestureVisible = false
-                                        gestureMode = VideoGestureMode.None
-                                        change.consume()
-                                        latestOnPortraitFullscreen()
-                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                        return@detectEdgeSafeDragGestures
-                                    }
                                     // 累积 Y 轴距离已在上方处理；这里驱动跟随提示进度。
                                     swipeToFullscreenHintFraction = resolveSwipeToFullscreenHintFraction(
                                         isFullscreen = isFullscreen,
@@ -3128,7 +3084,6 @@ private fun VideoPlayerSectionContent(
                         if (
                             !shouldEnableLongPressSpeedGesture(
                                 isScreenLocked = isScreenLocked,
-                                scale = scale,
                                 isMultiTouchActive = isMultiTouchActive
                             )
                         ) {
@@ -3255,14 +3210,6 @@ private fun VideoPlayerSectionContent(
                         }
                         // 🔒 锁定时禁用双击
                         if (isScreenLocked) return@detectPlayerTapGestures
-                        // 放大状态下双击直接复位画幅，避免锁在缩放态
-                        if (scale > 1.01f) {
-                            scale = 1f
-                            panX = 0f
-                            panY = 0f
-                            return@detectPlayerTapGestures
-                        }
-
                         val screenWidth = size.width.toFloat()
                         val player = playerState.player
                         val relativeX = if (screenWidth > 0f) {
@@ -3380,6 +3327,7 @@ private fun VideoPlayerSectionContent(
                     var lastPosition = down.position
                     while (true) {
                         val event = awaitPointerEvent()
+                        if (event.changes.size != 1) break
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed || showControls) break
                         val delta = change.position - lastPosition
@@ -4081,6 +4029,8 @@ private fun VideoPlayerSectionContent(
         }.collectAsStateWithLifecycle(initialValue = true)
         val currentVideoInfo = (uiState as? VideoPlaybackUiState.Success)?.info
         val miniPlayerMotion = com.android.purebilibili.feature.video.ui.overlay.LocalVideoMiniPlayerMotion.current
+        val returnFrameCapture = miniPlayerMotion
+            ?: com.android.purebilibili.feature.video.ui.overlay.LocalVideoWindowReturnCapture.current
         val miniMotionCoordinates = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
         val miniMotionSource = playerViewRef?.takeIf {
             playerVisualWorkActive && hasCurrentOutputFrame && !requiresHdrSurface &&
@@ -4089,9 +4039,9 @@ private fun VideoPlayerSectionContent(
         val miniHandoff = miniPlayerMotion?.handoff?.takeIf { it.ownsSource(playerViewRef) }
         val handingOffToMiniPlayer = miniHandoff != null && miniHandoff.preview == null
         val miniPlayerPreviewCoversVideo = miniHandoff?.preview != null
-        DisposableEffect(miniPlayerMotion, miniMotionSource, effectiveFlippedHorizontal, effectiveFlippedVertical) {
+        DisposableEffect(returnFrameCapture, miniMotionSource, effectiveFlippedHorizontal, effectiveFlippedVertical) {
             if (miniMotionSource != null) {
-                miniPlayerMotion?.addSource(miniMotionSource) {
+                returnFrameCapture?.addSource(miniMotionSource) {
                     if (scale == 1f && panX == 0f && panY == 0f &&
                         !effectiveFlippedHorizontal && !effectiveFlippedVertical
                     ) {
@@ -4100,7 +4050,7 @@ private fun VideoPlayerSectionContent(
                 }
             }
             onDispose {
-                if (miniMotionSource != null) miniPlayerMotion?.removeSource(miniMotionSource)
+                if (miniMotionSource != null) returnFrameCapture?.removeSource(miniMotionSource)
             }
         }
         BindPlayerAmbient(
@@ -4338,7 +4288,7 @@ private fun VideoPlayerSectionContent(
                         sizeModifier
                             .onSizeChanged { measuredPlayerViewportSize.value = it }
                             .then(
-                                if (miniPlayerMotion != null) Modifier.onGloballyPositioned {
+                                if (returnFrameCapture != null) Modifier.onGloballyPositioned {
                                     miniMotionCoordinates[0] = it
                                 } else Modifier,
                             )
@@ -4778,6 +4728,7 @@ private fun VideoPlayerSectionContent(
                             .placeholderMemoryCacheKey(sharedCoverCacheKey)
                             .memoryCacheKey(sharedCoverCacheKey)
                             .diskCacheKey(sharedCoverCacheKey)
+                            .suppressGlobalImagePlaceholder()
                             .crossfade(false)
                             .build()
                     }
@@ -5229,6 +5180,7 @@ private fun VideoPlayerSectionContent(
                     mode = gestureMode,
                     percent = gesturePercent,
                     glassBackdrop = pageBackdropCapture.readyBackdrop,
+                    glassEnabled = pageGlassSupported,
                 )
             }
             renderLevelIndicator()
@@ -5410,13 +5362,17 @@ private fun VideoPlayerSectionContent(
         )
 
         PlayerRestorePictureButton(
-            visible = scale > 1.05f && !isInPipMode,
+            visible = showControls && !isScreenLocked && !isMultiTouchActive &&
+                !isInPipMode && !suppressTransientOverlaysForTransition,
+            scaleProvider = { scale },
+            showScaleBadge = pinchZoomSnapAndBadgeEnabled,
             uiLayoutPolicy = uiLayoutPolicy,
-            label = formatPinchZoomRestoreLabel(scale, pinchZoomSnapAndBadgeEnabled),
             onRestore = {
+                cancelZoomSettle()
                 scale = 1f
                 panX = 0f
                 panY = 0f
+                zoomSnapHintText = null
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -5600,8 +5556,6 @@ private fun VideoPlayerSectionContent(
                     isVip = uiState.isVip,
                     //  [新增] 弹幕开关和设置
                     sponsorContributionAvailable = sponsorContributionState.showsMarkAction,
-                    sponsorContributionMarking = sponsorContributionState.phase ==
-                        com.android.purebilibili.feature.video.viewmodel.SponsorContributionPhase.MARKING,
                     danmakuEnabled = danmakuEnabled,
                     danmakuComposerVisible = danmakuComposerVisible,
                     isSendingDanmakuComposer = isSendingDanmakuComposer,
@@ -5689,6 +5643,7 @@ private fun VideoPlayerSectionContent(
                     // 📖 [新增] 视频章节数据
                     viewPoints = viewPoints,
                     sponsorMarkers = sponsorMarkers,
+                    sponsorSegmentInfo = state.sponsorSegmentInfo,
                     pbpRidgeSamples = pbpRidgeSamples,
                     // 📱 [新增] 竖屏全屏模式
                     isVerticalVideo = isVerticalVideo,
@@ -5771,9 +5726,9 @@ private fun VideoPlayerSectionContent(
                     // 缓冲状态
                     onBottomControlsSizeChanged = { measuredBottomControlsHeightPx = it },
                     onPersistentChapterBarHeightChanged = { persistentChapterBarHeightPx = it },
-                    onSponsorContributionMarkBoundary = onSponsorContributionMarkBoundary,
+                    onOpenSponsorContributionEditor = onOpenSponsorContributionEditor,
+                    onSponsorSegmentSkip = actions.onSponsorSegmentSkip,
                     onSponsorContributionMarkWholeVideo = onSponsorContributionMarkWholeVideo,
-                    onSponsorContributionCancel = onSponsorContributionCancel,
                     onDanmakuInputClick = onDanmakuInputClick,
                     onDanmakuTimeOffsetMsChange = { offsetMs ->
                         danmakuManager.updateTimeOffsetMs(offsetMs)
@@ -6022,8 +5977,7 @@ private fun VideoPlayerSectionContent(
                 onSponsorDismiss = onSponsorDismiss,
                 onSponsorVote = onSponsorVote,
                 sponsorContributionState = sponsorContributionState,
-                onSponsorContributionCategoryChange = onSponsorContributionCategoryChange,
-                onSponsorContributionActionTypeChange = onSponsorContributionActionTypeChange,
+                onSponsorContributionEdit = onSponsorContributionEdit,
                 onSponsorContributionSubmit = onSponsorContributionSubmit,
                 onSponsorContributionCancel = onSponsorContributionCancel,
                 pendingPostcardHintDraft = pendingPostcardHintDraft,

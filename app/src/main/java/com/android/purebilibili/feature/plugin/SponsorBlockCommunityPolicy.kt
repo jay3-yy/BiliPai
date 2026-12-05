@@ -1,6 +1,9 @@
 package com.android.purebilibili.feature.plugin
 
+import com.android.purebilibili.core.plugin.SponsorSegmentDraft
+import com.android.purebilibili.data.model.response.SponsorActionType
 import com.android.purebilibili.data.model.response.SponsorCategory
+import com.android.purebilibili.data.repository.SponsorBlockRepository
 import kotlinx.serialization.Serializable
 import java.net.URI
 import java.util.UUID
@@ -9,7 +12,7 @@ import java.util.UUID
 @Serializable
 enum class SponsorBlockSegmentBehavior(val label: String) {
     AUTOMATIC("总是跳过"),
-    SKIP_ONCE("本次跳过"),
+    SKIP_ONCE("跳过一次"),
     MANUAL("手动跳过"),
     MARKER_ONLY("仅显示"),
     DISABLED("忽略")
@@ -77,6 +80,7 @@ internal fun resolveSponsorBlockCategoryDescription(category: String): String = 
     SponsorCategory.EXCLUSIVE_ACCESS -> "整段标记为独家访问、品牌合作或抢先体验"
     SponsorCategory.PADDING -> "前黑、后黑等无内容填充"
     SponsorCategory.MUSIC_OFFTOPIC -> "音乐视频中的非音乐内容"
+    SponsorCategory.JUMPSCARE -> "突发高音量、跳脸或意外惊吓"
     SponsorCategory.POI_HIGHLIGHT -> "精彩时刻或重点位置，仅作进度提示"
     else -> "社区标注的可选片段"
 }
@@ -86,8 +90,15 @@ internal fun normalizeSponsorBlockServerUrl(raw: String): String? {
     if (value.isBlank()) return null
     val uri = runCatching { URI(value) }.getOrNull() ?: return null
     if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) return null
-    return value
+    if (uri.rawQuery != null || uri.rawFragment != null || uri.userInfo != null) return null
+    return if (uri.path.isNullOrEmpty()) "$value/api" else value
 }
+
+internal fun resolveSponsorBlockServerUrl(raw: String): String =
+    when (val url = normalizeSponsorBlockServerUrl(raw)) {
+        null, "https://bsbsb.top/api", "https://www.bsbsb.top/api" -> SponsorBlockRepository.DEFAULT_BASE_URL
+        else -> url
+    }
 
 internal fun generateSponsorBlockUserId(): String = UUID.randomUUID().toString().replace("-", "")
 
@@ -113,6 +124,7 @@ internal fun defaultSponsorBlockCategoryColor(category: String): String = when (
     SponsorCategory.PADDING -> "#222222"
     SponsorCategory.FILLER -> "#7300FF"
     SponsorCategory.MUSIC_OFFTOPIC -> "#FF9900"
+    SponsorCategory.JUMPSCARE -> "#D32F2F"
     else -> "#FDE68A"
 }
 
@@ -123,9 +135,46 @@ internal fun sponsorBlockAllowedActionTypes(category: String): List<String> = wh
     SponsorCategory.INTERACTION, SponsorCategory.INTRO, SponsorCategory.OUTRO,
     SponsorCategory.PREVIEW, SponsorCategory.FILLER -> listOf("skip", "mute")
     SponsorCategory.PADDING, SponsorCategory.MUSIC_OFFTOPIC -> listOf("skip")
+    SponsorCategory.JUMPSCARE -> listOf("mute")
     else -> listOf("skip")
 }
 
+/** 空降助手数据源模式：支持纯本地运行，也兼容用户自建服务器。 */
+@Serializable
+enum class SponsorBlockDataSourceMode(
+    val label: String,
+    val description: String,
+) {
+    HYBRID(
+        label = "远程优先",
+        description = "优先使用社区片段，保留未冲突的本地标注和规则。远程无结果时启用本地识别",
+    ),
+    LOCAL_ONLY(
+        label = "仅本地引擎",
+        description = "完全脱离外部服务器：使用本地标注、UP 规则，以及章节/AI总结/评论/字幕/弹幕本地推断",
+    ),
+    REMOTE_ONLY(
+        label = "仅远程服务器",
+        description = "仅使用社区服务器查询与提交片段",
+    ),
+}
+
+internal fun resolveSponsorBlockDataSourceMode(rawValue: String): SponsorBlockDataSourceMode =
+    SponsorBlockDataSourceMode.entries.firstOrNull { it.name.equals(rawValue, ignoreCase = true) }
+        ?: SponsorBlockDataSourceMode.REMOTE_ONLY
+
 internal fun shouldUploadSponsorBlockView(config: SponsorBlockConfig): Boolean {
-    return config.communityTrackingEnabled && config.userId.isNotBlank()
+    return config.dataSourceMode != SponsorBlockDataSourceMode.LOCAL_ONLY &&
+        config.communityTrackingEnabled &&
+        config.userId.isNotBlank()
+}
+
+internal fun isValidSponsorSegmentDraft(draft: SponsorSegmentDraft, durationMs: Long): Boolean {
+    if (draft.category !in SponsorCategory.ALL_CATEGORIES ||
+        draft.actionType !in sponsorBlockAllowedActionTypes(draft.category)
+    ) return false
+    if (draft.actionType == SponsorActionType.FULL) return draft.startMs == 0L && draft.endMs == 0L
+    if (draft.startMs !in 0 until durationMs || draft.endMs > durationMs) return false
+    return if (draft.actionType == SponsorActionType.POI) draft.endMs == draft.startMs
+    else draft.endMs > draft.startMs
 }

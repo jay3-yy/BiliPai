@@ -26,11 +26,15 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import java.util.concurrent.TimeUnit
 
 /** The request belongs to its caller, including cancellation while the response is queued. */
@@ -104,14 +108,21 @@ internal fun buildSponsorBlockVoteBody(
  * API 文档: https://github.com/hanydd/BilibiliSponsorBlock/wiki/API
  */
 object SponsorBlockRepository {
-    const val DEFAULT_BASE_URL = "https://bsbsb.top/api"
+    const val DEFAULT_BASE_URL = "https://bsb.prts.cc/api"
+    private const val BACKUP_BASE_URL = "https://bsb.mugendaimewtype.com/api"
     private const val TAG = "SponsorBlock"
+    private val _linkedVideos = MutableSharedFlow<Pair<String, Long>>(extraBufferCapacity = 1)
+    internal val linkedVideos = _linkedVideos.asSharedFlow()
     private data class CachedSegments(val segments: List<SponsorSegment>, val expiresAtMs: Long)
     private val segmentCache = LinkedHashMap<String, CachedSegments>()
     private var segmentCacheGeneration = 0L
     private const val SEGMENT_CACHE_LIMIT = 64
     private const val SEGMENT_CACHE_TTL_MS = 5 * 60 * 1000L
     private const val EMPTY_SEGMENT_CACHE_TTL_MS = 30 * 1000L
+    private val segmentRequests = OnDemandRequestCache<Pair<String, Long>, List<SponsorSegment>>(
+        maxEntries = SEGMENT_CACHE_LIMIT,
+        maxAgeMs = 0L,
+    )
 
     fun clearCache() {
         synchronized(segmentCache) {
@@ -194,11 +205,13 @@ object SponsorBlockRepository {
         baseUrl: String = DEFAULT_BASE_URL
     ): List<SponsorSegment> = withContext(Dispatchers.IO) {
         if (categories.isEmpty()) return@withContext emptyList()
+        val server = baseUrl.trimEnd('/')
+        val requestedCategories = categories.distinct().sorted()
         val url = buildSponsorBlockSegmentsUrl(
-            baseUrl = baseUrl.trimEnd('/'),
+            baseUrl = server,
             bvid = bvid,
             cid = cid,
-            categories = categories.distinct().sorted()
+            categories = requestedCategories
         )
         val nowMs = android.os.SystemClock.elapsedRealtime()
         val (cached, cacheGeneration) = synchronized(segmentCache) {
@@ -206,46 +219,68 @@ object SponsorBlockRepository {
         }
         if (cached != null) return@withContext cached.segments
 
-        val request = Request.Builder()
-            .url(url)
-            .get()
-            .build()
-        val segments = client.newCall(request).awaitSponsorResponse().use { response ->
+        segmentRequests.getOrLoad(url to cacheGeneration) {
+            val refreshed = synchronized(segmentCache) {
+                segmentCache[url]?.takeIf { it.expiresAtMs > android.os.SystemClock.elapsedRealtime() }
+            }
+            if (refreshed != null) return@getOrLoad refreshed.segments
+
+            val segments = try {
+                fetchSegments(url, server)
+            } catch (error: Exception) {
+                if (server != DEFAULT_BASE_URL || !isRetryableSegmentError(error)) throw error
+                val backupUrl = buildSponsorBlockSegmentsUrl(BACKUP_BASE_URL, bvid, cid, requestedCategories)
+                fetchSegments(backupUrl, BACKUP_BASE_URL)
+            }
+            currentCoroutineContext().ensureActive()
+            val ttlMs = if (segments.isEmpty()) EMPTY_SEGMENT_CACHE_TTL_MS else SEGMENT_CACHE_TTL_MS
+            synchronized(segmentCache) {
+                // A submission can invalidate data while this request is in flight.
+                if (cacheGeneration == segmentCacheGeneration) {
+                    segmentCache.remove(url)
+                    segmentCache[url] = CachedSegments(
+                        segments = segments,
+                        expiresAtMs = android.os.SystemClock.elapsedRealtime() + ttlMs
+                    )
+                    while (segmentCache.size > SEGMENT_CACHE_LIMIT) {
+                        segmentCache.remove(segmentCache.keys.first())
+                    }
+                }
+            }
+            android.util.Log.d(TAG, "获取到 ${segments.size} 个空降片段 for $bvid/$cid")
+            segments
+        }
+    }
+
+    private fun isRetryableSegmentError(error: Exception): Boolean =
+        error is IOException || error is SerializationException ||
+            (error is SponsorBlockRequestException && error.statusCode >= 500)
+
+    private suspend fun fetchSegments(url: String, serverBaseUrl: String): List<SponsorSegment> {
+        val request = Request.Builder().url(url).get().build()
+        return client.newCall(request).awaitSponsorResponse().use { response ->
             when (response.code) {
                 200 -> json.decodeFromString<List<SponsorSegment>>(response.body.string())
+                    .map { it.copy(remoteServerBaseUrl = serverBaseUrl) }
                 404 -> emptyList()
                 else -> throw SponsorBlockRequestException(response.code, response.body.string().take(160))
             }
         }
-        currentCoroutineContext().ensureActive()
-        val ttlMs = if (segments.isEmpty()) EMPTY_SEGMENT_CACHE_TTL_MS else SEGMENT_CACHE_TTL_MS
-        synchronized(segmentCache) {
-            // A submission can invalidate data while this request is in flight.
-            if (cacheGeneration == segmentCacheGeneration) {
-                segmentCache.remove(url)
-                segmentCache[url] = CachedSegments(
-                    segments = segments,
-                    expiresAtMs = android.os.SystemClock.elapsedRealtime() + ttlMs
-                )
-                while (segmentCache.size > SEGMENT_CACHE_LIMIT) {
-                    segmentCache.remove(segmentCache.keys.first())
-                }
-            }
-        }
-        android.util.Log.d(TAG, "获取到 ${segments.size} 个空降片段 for $bvid/$cid")
-        segments
     }
 
     suspend fun checkServerStatus(baseUrl: String): ServerStatus = withContext(Dispatchers.IO) {
-        runCatching {
-            val response = client.newCall(
+        try {
+            client.newCall(
                 Request.Builder().url("${baseUrl.trimEnd('/')}/status/uptime").get().build()
-            ).execute()
-            response.use {
+            ).awaitSponsorResponse().use {
                 if (it.isSuccessful) ServerStatus(true, "服务正常")
                 else ServerStatus(false, "HTTP ${it.code}")
             }
-        }.getOrElse { error -> ServerStatus(false, error.message ?: "无法连接服务器") }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: IOException) {
+            ServerStatus(false, "无法连接")
+        }
     }
 
     suspend fun getCommunityUserInfo(
@@ -285,6 +320,56 @@ object SponsorBlockRepository {
         body = "{\"UUID\":${json.encodeToString(segmentId)}}"
     ).map { }
 
+    suspend fun getLinkedYouTubeVideo(baseUrl: String, bvid: String, cid: Long): Result<String?> =
+        withContext(Dispatchers.IO) {
+            try {
+                val url = "${baseUrl.trimEnd('/')}/portVideo".toHttpUrl().newBuilder()
+                    .addQueryParameter("videoID", bvid)
+                    .addQueryParameter("cid", cid.toString())
+                    .build()
+                val request = Request.Builder().url(url).build()
+                client.newCall(request).awaitSponsorResponse().use { response ->
+                    val body = response.body.string()
+                    when (response.code) {
+                        200 -> Result.success(readLinkResponseField(body, "ytbID"))
+                        404 -> Result.success(null)
+                        else -> Result.failure(SponsorBlockRequestException(response.code, body.take(160)))
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+        }
+
+    suspend fun linkYouTubeVideo(
+        baseUrl: String,
+        bvid: String,
+        cid: Long,
+        youtubeId: String,
+        userId: String,
+        durationSeconds: Long,
+    ): Result<String> = postJson(
+        url = "${baseUrl.trimEnd('/')}/portVideo",
+        body = buildJsonObject {
+            put("bvID", bvid)
+            put("cid", cid.toString())
+            put("ytbID", youtubeId)
+            put("userID", userId)
+            put("biliDuration", durationSeconds)
+        }.toString(),
+    ).mapCatching { body ->
+        val uuid = readLinkResponseField(body, "UUID")
+        clearCache()
+        _linkedVideos.emit(bvid to cid)
+        uuid
+    }
+
+    private fun readLinkResponseField(body: String, key: String): String =
+        json.parseToJsonElement(body).jsonObject[key]?.jsonPrimitive?.contentOrNull
+            ?.takeIf(String::isNotBlank) ?: throw SerializationException("社区服务器返回的绑定信息不完整")
+
     suspend fun submitSegments(
         baseUrl: String,
         bvid: String,
@@ -323,18 +408,24 @@ object SponsorBlockRepository {
     }
 
     private suspend fun postJson(url: String, body: String): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val request = Request.Builder()
                 .url(url)
                 .post(body.toRequestBody("application/json".toMediaType()))
                 .build()
-            client.newCall(request).execute().use { response ->
+            client.newCall(request).awaitSponsorResponse().use { response ->
                 val responseBody = response.body.string()
                 if (!response.isSuccessful) {
                     throw SponsorBlockRequestException(response.code, responseBody.take(160))
                 }
-                responseBody
+                Result.success(responseBody)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: IOException) {
+            Result.failure(error)
+        } catch (error: SponsorBlockRequestException) {
+            Result.failure(error)
         }
     }
     

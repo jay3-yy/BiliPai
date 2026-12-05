@@ -847,7 +847,7 @@ internal fun VideoSettingsPanel(
                                     "左侧上下滑动" to "调节当前画面亮度",
                                     "右侧上下滑动" to "调节媒体播放音量",
                                     "长按画面" to "触发临时倍速，松手即恢复原速",
-                                    "双指缩放 / 调速" to "全屏缩放画面，或双指调节倍速",
+                                    "双指缩放 / 调速" to "捏合缩放，放大后双指拖动画面，未放大时双指滑动调速",
                                     "底边上滑" to "全屏下展开更多推荐与待播队列",
                                 )
                             }
@@ -1540,7 +1540,7 @@ internal fun VideoSettingsPanel(
                     VideoSettingsSwitchRow(
                         icon = flipVerticalIcon,
                         title = "双指上下滑动调倍速",
-                        subtitle = "仅全屏生效，开启一项时会关闭另一项",
+                        subtitle = "全屏未放大时生效，开启后关闭双指左右调速",
                         checked = twoFingerVerticalSpeedEnabled,
                         onCheckedChange = { checked ->
                             scope.launch {
@@ -1553,7 +1553,7 @@ internal fun VideoSettingsPanel(
                     VideoSettingsSwitchRow(
                         icon = flipHorizontalIcon,
                         title = "双指左右滑动调倍速",
-                        subtitle = "仅全屏生效，开启一项时会关闭另一项",
+                        subtitle = "全屏未放大时生效，开启后关闭双指上下调速",
                         checked = twoFingerHorizontalSpeedEnabled,
                         onCheckedChange = { checked ->
                             scope.launch {
