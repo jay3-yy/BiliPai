@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.collectAsState
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.appElasticPress
@@ -57,7 +56,6 @@ import com.android.purebilibili.feature.audio.screen.resolveAudioNowPlayingPrese
 import com.android.purebilibili.feature.home.LocalHomeScrollOffset
 import com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress
 import com.android.purebilibili.feature.search.BOTTOM_SUGGEST_DIAG_TAG
-import com.android.purebilibili.feature.search.BottomBarSearchPanelViewModel
 import com.android.purebilibili.feature.search.resolveSearchSuggestionSurfaceMode
 import dev.chrisbanes.haze.HazeState
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -172,7 +170,8 @@ internal fun LinkedBottomDock(
         // 首页搜索开启时胶囊实际由本组件渲染（BiliPaiFloatingBottomBar 把搜索交给
         // LinkedBottomDock，Chrome 里的 BiliPaiBottomBarSearchSlot 不会组合），
         // 联想 ViewModel 必须在这里持有并随输入更新，否则永远不会发 main/suggest。
-        val suggestionViewModel: BottomBarSearchPanelViewModel = viewModel()
+        val suggestionViewModel = rememberBottomBarSuggestionViewModel()
+        val suggestionConfig = LocalBottomBarSuggestionConfig.current
         val suggestions by suggestionViewModel.suggestions.collectAsState()
         var suggestionDismissed by remember { mutableStateOf(false) }
         var capsuleBounds by remember { mutableStateOf<Rect?>(null) }
@@ -1006,13 +1005,13 @@ internal fun LinkedBottomDock(
             surfaceMode = suggestionSurfaceMode,
             lowBlurBudgetForced = lowBlurBudgetForced,
             onDismiss = { suggestionDismissed = true },
-            onSuggestionSubmit = { keyword ->
+            onSuggestionSubmit = { suggestion ->
                 suggestionViewModel.clear()
                 suggestionDismissed = true
                 focusManager.clearFocus()
                 keyboardController?.hide()
                 query = ""
-                onSearchKeywordSubmit(keyword)
+                suggestionConfig.onSuggestionClick(suggestion)
                 pendingUserImeRequest = false
                 updatePhase(
                     resolveLinkedDockPhaseOnSearchDismiss(

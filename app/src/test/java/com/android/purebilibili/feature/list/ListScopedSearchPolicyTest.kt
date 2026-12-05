@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.list
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -31,6 +32,30 @@ class ListScopedSearchPolicyTest {
                 bottomBarSearchEnabled = false,
                 listScopedSearchEnabled = false,
             )
+        )
+    }
+
+    @Test
+    fun `dynamic resolves to its own list scoped search channel`() {
+        assertEquals(
+            ListScopedSearchChannelKind.DYNAMIC,
+            resolveListScopedSearchChannelKind("DYNAMIC"),
+        )
+        assertEquals(
+            ListScopedSearchChannelKind.HISTORY,
+            resolveListScopedSearchChannelKind("HISTORY"),
+        )
+        assertEquals(
+            ListScopedSearchChannelKind.FAVORITE,
+            resolveListScopedSearchChannelKind("FAVORITE_SUBSCRIBED"),
+        )
+        assertEquals(
+            ListScopedSearchChannelKind.WATCH_LATER,
+            resolveListScopedSearchChannelKind("WATCHLATER"),
+        )
+        assertEquals(
+            ListScopedSearchChannelKind.NONE,
+            resolveListScopedSearchChannelKind("HOME"),
         )
     }
 }

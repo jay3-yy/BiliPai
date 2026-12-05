@@ -351,6 +351,42 @@ class BottomBarSuggestionPolicyTest {
         )
     }
 
+    @Test
+    fun `suggestion source switches to followed up only on dynamic scoped search`() {
+        assertEquals(
+            BottomBarSuggestionSource.FOLLOWED_UP,
+            resolveBottomBarSuggestionSource(
+                currentNavItem = BottomNavItem.DYNAMIC,
+                bottomBarSearchSuggestionEnabled = true,
+                listScopedSearchActive = true,
+            )
+        )
+        assertEquals(
+            BottomBarSuggestionSource.GLOBAL_SUGGEST,
+            resolveBottomBarSuggestionSource(
+                currentNavItem = BottomNavItem.DYNAMIC,
+                bottomBarSearchSuggestionEnabled = false,
+                listScopedSearchActive = true,
+            )
+        )
+        assertEquals(
+            BottomBarSuggestionSource.GLOBAL_SUGGEST,
+            resolveBottomBarSuggestionSource(
+                currentNavItem = BottomNavItem.DYNAMIC,
+                bottomBarSearchSuggestionEnabled = true,
+                listScopedSearchActive = false,
+            )
+        )
+        assertEquals(
+            BottomBarSuggestionSource.GLOBAL_SUGGEST,
+            resolveBottomBarSuggestionSource(
+                currentNavItem = BottomNavItem.HOME,
+                bottomBarSearchSuggestionEnabled = true,
+                listScopedSearchActive = true,
+            )
+        )
+    }
+
     private fun loadSource(path: String): String {
         val normalizedPath = path.removePrefix("app/")
         return listOf(File(path), File(normalizedPath)).firstOrNull(File::exists)?.readText()

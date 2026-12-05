@@ -13,10 +13,19 @@ data class SearchKeywordUiModel(
     val showLiveBadge: Boolean = false
 )
 
+/** 联想条目来源：关键词走全局 suggest，关注 UP 走动态页页内筛选。 */
+enum class SearchSuggestionKind {
+    KEYWORD,
+    FOLLOWED_UP,
+}
+
 @Immutable
 data class SearchSuggestionUiModel(
     val keyword: String,
-    val richText: String = keyword
+    val richText: String = keyword,
+    val avatarUrl: String? = null,
+    val uid: Long? = null,
+    val kind: SearchSuggestionKind = SearchSuggestionKind.KEYWORD,
 )
 
 internal fun HotItem.toSearchKeywordUiModel(): SearchKeywordUiModel {
