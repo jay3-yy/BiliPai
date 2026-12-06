@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.designsystem.R
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.theme.AppUiStyle
@@ -30,7 +32,7 @@ fun AppNumberPicker(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     range: IntRange = 0..59,
-    label: String = "分钟",
+    label: String = stringResource(R.string.ds_unit_minute),
 ) {
     val changeWithFeedback = appValueChangeWithFeedback<Int>(
         scene = com.android.purebilibili.core.ui.AppHapticScene.ADJUSTMENT,

@@ -3,6 +3,8 @@ package com.android.purebilibili.data.repository
 import com.android.purebilibili.core.network.grpc.BiliGrpcException
 import com.android.purebilibili.data.model.response.ReplyData
 import com.android.purebilibili.data.model.response.ReplyItem
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 internal enum class CommentReadApiMode {
     AUTH,
@@ -121,16 +123,16 @@ internal fun resolveCommentReadErrorMessage(code: Int, serverMessage: String? = 
     }
     if ((code == 12061 || code == 12002) && detail != null) return detail
     return when (code) {
-        -352 -> "请求频率过高，请稍后再试"
-        -111 -> "签名验证失败，请稍后重试"
-        -101 -> "评论加载失败，请稍后重试或切换排序"
-        -400 -> "请求参数错误"
-        -412 -> "请求被拦截，请稍后再试"
-        12002 -> "评论区已关闭"
-        12061 -> "评论区暂不可用"
-        12006 -> "评论不存在或暂不可见"
-        12009 -> "评论内容不存在"
-        else -> detail?.let { "$it ($code)" } ?: "加载评论失败 ($code)"
+        -352 -> coreDataLocalizedString(R.string.cd_err_rate_limit, "请求频率过高，请稍后再试")
+        -111 -> coreDataLocalizedString(R.string.cd_err_sign_fail, "签名验证失败，请稍后重试")
+        -101 -> coreDataLocalizedString(R.string.cd_cmt_load_fail, "评论加载失败，请稍后重试或切换排序")
+        -400 -> coreDataLocalizedString(R.string.cd_err_bad_params, "请求参数错误")
+        -412 -> coreDataLocalizedString(R.string.cd_err_blocked, "请求被拦截，请稍后再试")
+        12002 -> coreDataLocalizedString(R.string.cd_cmt_closed, "评论区已关闭")
+        12061 -> coreDataLocalizedString(R.string.cd_cmt_unavail, "评论区暂不可用")
+        12006 -> coreDataLocalizedString(R.string.cd_cmt_missing, "评论不存在或暂不可见")
+        12009 -> coreDataLocalizedString(R.string.cd_cmt_empty, "评论内容不存在")
+        else -> detail?.let { "$it ($code)" } ?: coreDataLocalizedString(R.string.cd_cmt_load_code_fmt, "加载评论失败 ($code)", code)
     }
 }
 

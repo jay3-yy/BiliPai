@@ -20,6 +20,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /**
  *  动态页面数据模型
@@ -491,7 +493,7 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
             )
             OpusLinkCard(
                 type = "LINK_CARD_TYPE_GOODS", oid = item.goodsString("id"),
-                title = name.ifBlank { "商品" }, description = price.ifBlank { brief },
+                title = name.ifBlank { coreDataLocalizedString(R.string.cd_goods, "商品") }, description = price.ifBlank { brief },
                 label = goods.goodsString("head_text"), cover = cover, jumpUrl = jumpUrl,
                 badgeText = details.jump_desc.takeIf { jumpUrl.isNotBlank() }.orEmpty(),
                 goodsItem = details,
@@ -644,7 +646,7 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
             title = opus.stringValue("title"),
             description = listOf(
                 authorName,
-                statView.takeIf { it.isNotBlank() }?.let { "${it}阅读" }.orEmpty()
+                statView.takeIf { it.isNotBlank() }?.let { coreDataLocalizedString(R.string.cd_reads_fmt, "${it}阅读", it) }.orEmpty()
             ).filter { it.isNotBlank() }.joinToString(" · "),
             cover = normalizeOptionalOpusImageUrl(opus.stringValue("cover")),
             jumpUrl = opus.stringValue("jump_url")
@@ -669,9 +671,9 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
         return OpusLinkCard(
             type = type,
             oid = card.stringValue("oid").ifBlank { vote.stringValue("vote_id") },
-            title = vote.stringValue("title").ifBlank { vote.stringValue("desc") }.ifBlank { "投票" },
+            title = vote.stringValue("title").ifBlank { vote.stringValue("desc") }.ifBlank { coreDataLocalizedString(R.string.cd_poll, "投票") },
             // 与信息流对齐：描述行只放参与人数，不再把投票文案重复一遍。
-            description = if (joinNum > 0) "$joinNum 人参与" else "",
+            description = if (joinNum > 0) coreDataLocalizedString(R.string.cd_votes_fmt, "$joinNum 人参与", joinNum) else "",
             jumpUrl = vote.stringValue("jump_url")
         )
     }
@@ -682,7 +684,7 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
         return OpusLinkCard(
             type = type,
             oid = card.stringValue("oid").ifBlank { reserve.stringValue("rid") },
-            title = reserve.stringValue("title").ifBlank { "预约" },
+            title = reserve.stringValue("title").ifBlank { coreDataLocalizedString(R.string.cd_reserve, "预约") },
             description = listOf(
                 reserve.objectValue("desc1").stringValue("text"),
                 reserve.objectValue("desc2").stringValue("text"),
@@ -705,7 +707,7 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
             oid = card.stringValue("oid").ifBlank { match.stringValue("id") },
             title = match.stringValue("title").ifBlank { matchInfo.stringValue("title") },
             description = match.stringValue("sub_title").ifBlank { matchInfo.stringValue("sub_title") },
-            label = "赛事",
+            label = coreDataLocalizedString(R.string.cd_esports_match, "赛事"),
             cover = normalizeOptionalOpusImageUrl(match.stringValue("cover")),
             jumpUrl = match.stringValue("jump_url"),
             // 补解析 match_info：此前详情侧把比分与左右队伍整段丢掉了，
@@ -720,12 +722,12 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
         return OpusLinkCard(
             type = type,
             oid = card.stringValue("oid").ifBlank { lottery.stringValue("rid") },
-            title = lottery.stringValue("title").ifBlank { "充电专属抽奖" },
+            title = lottery.stringValue("title").ifBlank { coreDataLocalizedString(R.string.cd_charging_lottery, "充电专属抽奖") },
             description = listOf(
                 lottery.objectValue("desc").stringValue("text"),
                 lottery.objectValue("hint").stringValue("text"),
             ).filter(String::isNotBlank).joinToString(" · "),
-            label = "充电专属抽奖",
+            label = coreDataLocalizedString(R.string.cd_charging_lottery, "充电专属抽奖"),
             jumpUrl = lottery.stringValue("jump_url").ifBlank { button.stringValue("jump_url") },
             badgeText = resolveDynamicCardButtonText(decodeButtonPayload(button)),
         )
@@ -736,7 +738,7 @@ object DynamicModulesFlexibleSerializer : KSerializer<DynamicModules> {
         return OpusLinkCard(
             type = type,
             oid = card.stringValue("oid"),
-            title = itemNull.stringValue("text").ifBlank { "内容已失效" },
+            title = itemNull.stringValue("text").ifBlank { coreDataLocalizedString(R.string.cd_content_expired, "内容已失效") },
             cover = normalizeOptionalOpusImageUrl(itemNull.stringValue("icon"))
         )
     }

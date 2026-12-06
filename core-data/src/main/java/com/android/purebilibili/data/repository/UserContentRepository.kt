@@ -5,13 +5,15 @@ import com.android.purebilibili.core.network.WbiKeyManager
 import com.android.purebilibili.core.network.WbiUtils
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.*
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /** Network results only. Each frontend owns navigation and success feedback. */
 object UserContentRepository {
     suspend fun followingVideos(offset: String = ""): Result<Pair<List<VideoItem>, DynamicFeedData>> = dataRequest {
         val response = DynamicFeedPageDataSource.fetch { NetworkModule.dynamicApi.getDynamicFeed(type = "video", offset = offset) }.getOrThrow()
         if (response.code != 0) throw ContentRequestException(response.code, response.message)
-        val data = response.data ?: error("关注视频数据为空")
+        val data = response.data ?: error(coreDataLocalizedString(R.string.cd_feed_following_empty, "关注视频数据为空"))
         data.items.mapNotNull { item ->
             val archive = item.modules.module_dynamic?.major?.archive ?: return@mapNotNull null
             if (archive.bvid.isBlank() || archive.epid > 0 || archive.season_id > 0) return@mapNotNull null
@@ -33,7 +35,7 @@ object UserContentRepository {
         val keys = WbiKeyManager.getWbiKeys().getOrThrow()
         val response = NetworkModule.spaceApi.getSpaceInfo(WbiUtils.sign(mapOf("mid" to mid.toString()), keys.first, keys.second))
         if (response.code != 0) throw ContentRequestException(response.code, response.message)
-        response.data ?: error("UP 主资料为空")
+        response.data ?: error(coreDataLocalizedString(R.string.cd_up_profile_empty, "UP 主资料为空"))
     }
 
     suspend fun webVideos(mid: Long, page: Int, order: String, tag: SpaceVideoTag): Result<SpaceVideoData> = dataRequest {
@@ -48,7 +50,7 @@ object UserContentRepository {
             WbiUtils.sign(params, keys.first, keys.second), "https://space.bilibili.com/$mid",
         )
         if (response.code != 0) throw ContentRequestException(response.code, response.message)
-        response.data ?: error("网页投稿数据为空")
+        response.data ?: error(coreDataLocalizedString(R.string.cd_web_sub_empty, "网页投稿数据为空"))
     }
 
     suspend fun videos(mid: Long, page: Int, pageSize: Int = 30, order: String = "pubdate", tid: Int = 0,
@@ -58,7 +60,7 @@ object UserContentRepository {
         val params = buildSpaceVideoQueryParams(mid, page, pageSize, order, tid, keyword, specialType)
         val response = NetworkModule.spaceApi.getSpaceVideos(WbiUtils.sign(params, keys.first, keys.second))
         if (response.code != 0) throw ContentRequestException(response.code, response.message)
-        response.data ?: error("UP 主投稿数据为空")
+        response.data ?: error(coreDataLocalizedString(R.string.cd_up_sub_empty, "UP 主投稿数据为空"))
     }
 }
 

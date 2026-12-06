@@ -15,6 +15,8 @@ import com.android.purebilibili.data.model.response.VideoItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /**
  * 首页热门/排行榜/每周必看/入站必刷、分区、相关推荐与 UP 主卡片的目录级 API。
@@ -82,7 +84,7 @@ object VideoCatalogRepository {
             BuvidManager.ensureBuvid3()
             val resp = api.getPopularVideos(pn = page, ps = 30)
             if (resp.code != 0) {
-                return@withContext Result.failure(Exception(resp.message.ifBlank { "热门视频加载失败(${resp.code})" }))
+                return@withContext Result.failure(Exception(resp.message.ifBlank { coreDataLocalizedString(R.string.cd_hot_fail_fmt, "热门视频加载失败(${resp.code})", resp.code) }))
             }
             val list = resp.data?.list?.map { it.toVideoItem() }?.filter { it.bvid.isNotEmpty() } ?: emptyList()
             Result.success(list)
@@ -105,7 +107,7 @@ object VideoCatalogRepository {
             )
             val resp = api.getRankingVideos(signedParams)
             if (resp.code != 0) {
-                return@withContext Result.failure(Exception(resp.message.ifBlank { "排行榜加载失败(${resp.code})" }))
+                return@withContext Result.failure(Exception(resp.message.ifBlank { coreDataLocalizedString(R.string.cd_rank_fail_fmt, "排行榜加载失败(${resp.code})", resp.code) }))
             }
             val list = resp.data?.list
                 ?.map { it.toVideoItem() }
@@ -125,7 +127,7 @@ object VideoCatalogRepository {
             BuvidManager.ensureBuvid3()
             val resp = api.getPopularPreciousVideos()
             if (resp.code != 0) {
-                return@withContext Result.failure(Exception(resp.message.ifBlank { "入站必刷加载失败(${resp.code})" }))
+                return@withContext Result.failure(Exception(resp.message.ifBlank { coreDataLocalizedString(R.string.cd_must_watch_fail_fmt, "入站必刷加载失败(${resp.code})", resp.code) }))
             }
             val list = resp.data?.list
                 ?.map { it.toVideoItem() }
@@ -144,7 +146,7 @@ object VideoCatalogRepository {
         dataRequest {
             val response = api.getWeeklySeriesList()
             if (response.code != 0) {
-                throw ContentRequestException(response.code, response.message.ifBlank { "每周必看期数加载失败" })
+                throw ContentRequestException(response.code, response.message.ifBlank { coreDataLocalizedString(R.string.cd_weekly_list_fail, "每周必看期数加载失败") })
             }
             response.data?.list.orEmpty().filter { it.number > 0 }
                 .distinctBy { it.number }.sortedByDescending { it.number }
@@ -156,7 +158,7 @@ object VideoCatalogRepository {
             val response = api.getWeeklySeriesVideos(number)
             val data = response.data
             if (response.code != 0 || data == null) {
-                Result.failure(Exception(response.message.ifBlank { "第${number}期加载失败(${response.code})" }))
+                Result.failure(Exception(response.message.ifBlank { coreDataLocalizedString(R.string.cd_weekly_num_fail_fmt, "第${number}期加载失败(${response.code})", number, response.code) }))
             } else {
                 Result.success(data)
             }
@@ -176,7 +178,7 @@ object VideoCatalogRepository {
             }
             val resp = api.getWeeklySeriesVideos(number = targetNumber)
             if (resp.code != 0) {
-                return@withContext Result.failure(Exception(resp.message.ifBlank { "每周必看加载失败(${resp.code})" }))
+                return@withContext Result.failure(Exception(resp.message.ifBlank { coreDataLocalizedString(R.string.cd_weekly_fail_fmt, "每周必看加载失败(${resp.code})", resp.code) }))
             }
             val list = resp.data?.list
                 ?.map { it.toVideoItem() }
@@ -224,7 +226,7 @@ object VideoCatalogRepository {
                 }
             }
             if (resp.code != 0) {
-                return@withContext Result.failure(Exception(resp.message.ifBlank { "分区视频加载失败(${resp.code})" }))
+                return@withContext Result.failure(Exception(resp.message.ifBlank { coreDataLocalizedString(R.string.cd_region_fail_fmt, "分区视频加载失败(${resp.code})", resp.code) }))
             }
             Result.success(list)
         } catch (e: CancellationException) {
@@ -252,14 +254,14 @@ object VideoCatalogRepository {
             dataRequest {
                 val response = api.getRelatedVideos(bvid)
                 if (response.code != 0 || response.data == null) {
-                    error("相关推荐加载失败 (${response.code})")
+                    error(coreDataLocalizedString(R.string.cd_rel_fail_fmt, "相关推荐加载失败 (${response.code})", response.code))
                 }
-                check(accountScope == recommendationAccountScope()) { "账号已切换，请重新加载" }
+                check(accountScope == recommendationAccountScope()) { coreDataLocalizedString(R.string.cd_acct_sw_reload, "账号已切换，请重新加载") }
                 requireNotNull(response.data)
             }
         }
         if (accountScope == recommendationAccountScope()) result
-        else Result.failure(IllegalStateException("账号已切换，请重新加载"))
+        else Result.failure(IllegalStateException(coreDataLocalizedString(R.string.cd_acct_sw_reload, "账号已切换，请重新加载")))
     }
 
     fun invalidateRelatedVideos(bvid: String) {
@@ -297,7 +299,7 @@ object VideoCatalogRepository {
                 if (response.code == 0 && data != null) {
                     Result.success(data.live)
                 } else {
-                    Result.failure(Exception(response.message.ifBlank { "UP主直播状态加载失败(${response.code})" }))
+                    Result.failure(Exception(response.message.ifBlank { coreDataLocalizedString(R.string.cd_up_live_fail_fmt, "UP主直播状态加载失败(${response.code})", response.code) }))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -329,7 +331,7 @@ object VideoCatalogRepository {
                         )
                     )
                 } else {
-                    Result.failure(Exception(response.message.ifBlank { "UP主信息加载失败(${response.code})" }))
+                    Result.failure(Exception(response.message.ifBlank { coreDataLocalizedString(R.string.cd_up_info_fail_fmt, "UP主信息加载失败(${response.code})", response.code) }))
                 }
             } catch (e: CancellationException) {
                 throw e

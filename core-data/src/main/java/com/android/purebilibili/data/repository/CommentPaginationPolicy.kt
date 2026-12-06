@@ -3,18 +3,26 @@ package com.android.purebilibili.data.repository
 import com.android.purebilibili.data.model.response.ReplyData
 import com.android.purebilibili.data.model.response.ReplyPage
 import com.android.purebilibili.data.model.response.ReplyItem
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /**
  * 评论分页与楼中楼计数的纯判定规则。原实现位于手机端 VideoCommentViewModel /
  * CommentPaginationPolicy / SubReplySortPolicy，TV 评论阅读消费同一判定，
  * 故下沉共享；手机端原包通过同签名委托保留入口。
  */
-enum class SubReplySortMode(val apiMode: Int, val label: String) {
+enum class SubReplySortMode(val apiMode: Int, private val defaultLabel: String) {
     TIME(2, "按时间"),
     HOT(3, "按热度");
 
-    fun toggled(): SubReplySortMode = if (this == TIME) HOT else TIME
-}
+    val label: String
+        get() = when (this) {
+            TIME -> R.string.cd_sort_by_time
+            HOT -> R.string.cd_sort_by_hot
+            else -> null
+        }?.let { coreDataLocalizedString(it, defaultLabel) } ?: defaultLabel
+
+    fun toggled(): SubReplySortMode = if (this == TIME) HOT else TIME}
 
 data class CommentPageResolution(
     val totalCount: Int,

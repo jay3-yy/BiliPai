@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.Request
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 object SubtitleContentRepository {
     private data class PlayerInfoKey(
@@ -59,7 +61,7 @@ object SubtitleContentRepository {
                     )
                     if (response.code != 0) throw ContentRequestException(response.code, response.message)
                     check(key.accountScope == videoMetadataAccountScope()) { "Account changed" }
-                    response.data ?: error("播放器信息为空")
+                    response.data ?: error(coreDataLocalizedString(R.string.cd_player_info_empty, "播放器信息为空"))
                 }
             }
             if (key.accountScope == videoMetadataAccountScope()) result
@@ -81,9 +83,9 @@ object SubtitleContentRepository {
         refresh: Boolean = false,
     ): Result<List<SubtitleCue>> = withContext(Dispatchers.IO) {
         try {
-            require(bvid.isNotBlank() && cid > 0) { "字幕归属视频信息缺失" }
+            require(bvid.isNotBlank() && cid > 0) { coreDataLocalizedString(R.string.cd_sub_missing_vid, "字幕归属视频信息缺失") }
             val url = normalizeBilibiliSubtitleUrl(subtitleUrl)
-            require(isTrustedBilibiliSubtitleUrl(url)) { "字幕地址无效" }
+            require(isTrustedBilibiliSubtitleUrl(url)) { coreDataLocalizedString(R.string.cd_sub_bad_url, "字幕地址无效") }
             val key = "$bvid:$cid:$subtitleId:$subtitleIdStr:$subtitleLan:$url"
             if (!refresh) cache[key]?.let { return@withContext Result.success(it) }
             cueRequests.getOrLoad(key) {
@@ -97,7 +99,7 @@ object SubtitleContentRepository {
                             .header("Referer", "https://www.bilibili.com")
                             .build()
                     ).execute().use { response ->
-                        check(response.isSuccessful) { "字幕请求失败（HTTP ${response.code}）" }
+                        check(response.isSuccessful) { coreDataLocalizedString(R.string.cd_sub_http_err_fmt, "字幕请求失败（HTTP ${response.code}）", response.code) }
                         parseBiliSubtitleBody(response.body.string()).also {
                             cache.put(key, it, generation)
                         }

@@ -7,6 +7,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 class FavoriteRequestException(
     val apiCode: Int? = null,
@@ -20,7 +22,7 @@ private fun favoriteApiFailure(
     code: Int,
     message: String
 ): FavoriteRequestException {
-    val detail = message.ifBlank { "未知错误" }
+    val detail = message.ifBlank { coreDataLocalizedString(R.string.cd_unknown_err, "未知错误") }
     return FavoriteRequestException(
         apiCode = code,
         message = "$operation: $code $detail"
@@ -101,7 +103,7 @@ object FavoriteRepository {
                         } else {
                             Result.failure(
                                 favoriteApiFailure(
-                                    operation = "获取收藏夹失败",
+                                    operation = coreDataLocalizedString(R.string.cd_fav_fetch_fail, "获取收藏夹失败"),
                                     code = response.code,
                                     message = response.message
                                 )
@@ -110,7 +112,7 @@ object FavoriteRepository {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: HttpException) {
-                        Result.failure(favoriteHttpFailure("获取收藏夹失败", e))
+                        Result.failure(favoriteHttpFailure(coreDataLocalizedString(R.string.cd_fav_fetch_fail, "获取收藏夹失败"), e))
                     } catch (e: Exception) {
                         Result.failure(e)
                     }
@@ -132,7 +134,7 @@ object FavoriteRepository {
             if (response.code == 0 && info != null && info.id == mediaId) {
                 Result.success(info)
             } else {
-                Result.failure(favoriteApiFailure("获取收藏夹信息失败", response.code, response.message))
+                Result.failure(favoriteApiFailure(coreDataLocalizedString(R.string.cd_fav_info_fail, "获取收藏夹信息失败"), response.code, response.message))
             }
         } catch (e: CancellationException) {
             throw e
@@ -150,7 +152,7 @@ object FavoriteRepository {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache.orEmpty()
-            if (csrf.isBlank()) return@withContext Result.failure(Exception("请先登录"))
+            if (csrf.isBlank()) return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             val response = api.editFavFolder(
                 mediaId = mediaId,
                 title = title,
@@ -162,7 +164,7 @@ object FavoriteRepository {
             if (response.code == 0) {
                 invalidateFavFolders()
                 Result.success(Unit)
-            } else Result.failure(Exception(response.message.ifBlank { "编辑收藏夹失败" }))
+            } else Result.failure(Exception(response.message.ifBlank { coreDataLocalizedString(R.string.cd_fav_edit_fail, "编辑收藏夹失败") }))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -174,12 +176,12 @@ object FavoriteRepository {
     suspend fun deleteFolder(mediaId: Long): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache.orEmpty()
-            if (csrf.isBlank()) return@withContext Result.failure(Exception("请先登录"))
+            if (csrf.isBlank()) return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             val response = api.deleteFavFolders(mediaIds = mediaId.toString(), csrf = csrf)
             if (response.code == 0) {
                 invalidateFavFolders()
                 Result.success(Unit)
-            } else Result.failure(Exception(response.message.ifBlank { "删除收藏夹失败" }))
+            } else Result.failure(Exception(response.message.ifBlank { coreDataLocalizedString(R.string.cd_fav_del_fail, "删除收藏夹失败") }))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -192,14 +194,14 @@ object FavoriteRepository {
         mediaId: Long,
         subscribe: Boolean,
     ): Result<Boolean> = withContext(Dispatchers.IO) {
-        val operation = if (subscribe) "订阅收藏夹失败" else "取消订阅收藏夹失败"
+        val operation = if (subscribe) coreDataLocalizedString(R.string.cd_fav_sub_fail, "订阅收藏夹失败") else coreDataLocalizedString(R.string.cd_fav_unsub_fail, "取消订阅收藏夹失败")
         try {
             if (mediaId <= 0L) {
-                return@withContext Result.failure(Exception("收藏夹 ID 无效"))
+                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_fav_bad_id, "收藏夹 ID 无效")))
             }
             val csrf = TokenManager.csrfCache.orEmpty()
             if (TokenManager.sessDataCache.isNullOrBlank() || csrf.isBlank()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             }
             val response = if (subscribe) {
                 api.favoriteFolder(mediaId = mediaId, csrf = csrf)
@@ -231,7 +233,7 @@ object FavoriteRepository {
                 val response = api.getCollectedFavFolders(mid = mid, pn = pn, ps = ps, platform = platform)
                 if (response.code == 0) {
                     val data = response.data ?: return@withContext Result.failure(
-                        FavoriteRequestException(message = "获取收藏合集失败: 响应缺少数据")
+                        FavoriteRequestException(message = coreDataLocalizedString(R.string.cd_fav_col_no_data, "获取收藏合集失败: 响应缺少数据"))
                     )
                     Result.success(
                         CollectedFavFoldersPage(
@@ -244,7 +246,7 @@ object FavoriteRepository {
                 } else {
                     Result.failure(
                         favoriteApiFailure(
-                            operation = "获取收藏合集失败",
+                            operation = coreDataLocalizedString(R.string.cd_fav_col_fail, "获取收藏合集失败"),
                             code = response.code,
                             message = response.message
                         )
@@ -253,7 +255,7 @@ object FavoriteRepository {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
-                Result.failure(favoriteHttpFailure("获取收藏合集失败", e))
+                Result.failure(favoriteHttpFailure(coreDataLocalizedString(R.string.cd_fav_col_fail, "获取收藏合集失败"), e))
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Result.failure(e)
@@ -297,7 +299,7 @@ object FavoriteRepository {
                 } else {
                     Result.failure(
                         favoriteApiFailure(
-                            operation = "获取收藏夹内容失败",
+                            operation = coreDataLocalizedString(R.string.cd_fav_items_fail, "获取收藏夹内容失败"),
                             code = response.code,
                             message = response.message
                         )
@@ -306,7 +308,7 @@ object FavoriteRepository {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HttpException) {
-                Result.failure(favoriteHttpFailure("获取收藏夹内容失败", e))
+                Result.failure(favoriteHttpFailure(coreDataLocalizedString(R.string.cd_fav_items_fail, "获取收藏夹内容失败"), e))
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Result.failure(e)
@@ -341,13 +343,13 @@ object FavoriteRepository {
             try {
                 val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache.orEmpty()
                 if (csrf.isBlank()) {
-                    return@withContext Result.failure(Exception("请先登录"))
+                    return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
                 }
                 val response = api.cleanInvalidFavResource(mediaId = mediaId, csrf = csrf)
                 if (response.code == 0) {
                     Result.success(true)
                 } else {
-                    Result.failure(Exception(response.message.ifEmpty { "清理失效内容失败: ${response.code}" }))
+                    Result.failure(Exception(response.message.ifEmpty { coreDataLocalizedString(R.string.cd_fav_clean_fail_fmt, "清理失效内容失败: ${response.code}", response.code) }))
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -383,17 +385,17 @@ object FavoriteRepository {
         identity: com.android.purebilibili.core.store.AccountSessionIdentity,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            require(mediaId > 0L && ownerMid > 0L && identity.mid == ownerMid) { "只能排序自己的收藏夹" }
-            check(TokenManager.accountIdentity.value == identity) { "账号已切换，请重新打开排序" }
+            require(mediaId > 0L && ownerMid > 0L && identity.mid == ownerMid) { coreDataLocalizedString(R.string.cd_fav_sort_owner_only, "只能排序自己的收藏夹") }
+            check(TokenManager.accountIdentity.value == identity) { coreDataLocalizedString(R.string.cd_fav_sort_acct_sw, "账号已切换，请重新打开排序") }
             val session = com.android.purebilibili.core.network.AccountCookieSession.main()
-            check(TokenManager.accountIdentity.value == identity && session.seed["DedeUserID"] == ownerMid.toString()) { "账号已切换，请重新打开排序" }
+            check(TokenManager.accountIdentity.value == identity && session.seed["DedeUserID"] == ownerMid.toString()) { coreDataLocalizedString(R.string.cd_fav_sort_acct_sw, "账号已切换，请重新打开排序") }
             val csrf = session.seed["bili_jct"].orEmpty()
-            check(csrf.isNotBlank()) { "请先登录" }
-            require(sort.isNotBlank() && sort.length <= 60000) { "排序操作过多，请分批保存" }
+            check(csrf.isNotBlank()) { coreDataLocalizedString(R.string.cd_login_req, "请先登录") }
+            require(sort.isNotBlank() && sort.length <= 60000) { coreDataLocalizedString(R.string.cd_fav_sort_too_many, "排序操作过多，请分批保存") }
             val response = api.sortFavResources(mediaId, sort, csrf, session)
-            check(TokenManager.accountIdentity.value == identity) { "账号已切换，排序结果未应用到当前页面" }
+            check(TokenManager.accountIdentity.value == identity) { coreDataLocalizedString(R.string.cd_fav_sort_not_applied, "账号已切换，排序结果未应用到当前页面") }
             if (response.code == 0) Result.success(Unit)
-            else Result.failure(favoriteApiFailure("保存收藏顺序失败", response.code, response.message))
+            else Result.failure(favoriteApiFailure(coreDataLocalizedString(R.string.cd_fav_sort_save_fail, "保存收藏顺序失败"), response.code, response.message))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -406,14 +408,14 @@ object FavoriteRepository {
             if (resourceIds.isEmpty()) return@withContext Result.success(Unit)
             try {
                 val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache.orEmpty()
-                if (csrf.isBlank()) return@withContext Result.failure(Exception("请先登录"))
+                if (csrf.isBlank()) return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
                 val response = api.batchDelFavResource(
                     mediaId = mediaId,
                     resources = resourceIds.joinToString(",") { "$it:2" },
                     csrf = csrf,
                 )
                 if (response.code == 0) Result.success(Unit)
-                else Result.failure(Exception(response.message.ifBlank { "批量删除失败" }))
+                else Result.failure(Exception(response.message.ifBlank { coreDataLocalizedString(R.string.cd_batch_del_fail, "批量删除失败") }))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -432,7 +434,7 @@ object FavoriteRepository {
         if (resourceIds.isEmpty()) return@withContext Result.success(Unit)
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache.orEmpty()
-            if (csrf.isBlank()) return@withContext Result.failure(Exception("请先登录"))
+            if (csrf.isBlank()) return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             val resources = resourceIds.joinToString(",") { "$it:2" }
             val response = if (copy) {
                 api.copyFavResources(sourceMediaId, targetMediaId, mid, resources, csrf = csrf)
@@ -440,7 +442,7 @@ object FavoriteRepository {
                 api.moveFavResources(sourceMediaId, targetMediaId, mid, resources, csrf = csrf)
             }
             if (response.code == 0) Result.success(Unit)
-            else Result.failure(Exception(response.message.ifBlank { if (copy) "复制失败" else "移动失败" }))
+            else Result.failure(Exception(response.message.ifBlank { if (copy) coreDataLocalizedString(R.string.cd_copy_fail, "复制失败") else coreDataLocalizedString(R.string.cd_move_fail, "移动失败") }))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -455,7 +457,7 @@ object FavoriteRepository {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache.orEmpty()
-            if (csrf.isBlank()) return@withContext Result.failure(Exception("请先登录"))
+            if (csrf.isBlank()) return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             val response = NetworkModule.dynamicApi.repostDynamic(
                 csrf = csrf,
                 body = com.android.purebilibili.core.network.buildFavoriteFolderDynamicRequest(
@@ -466,7 +468,7 @@ object FavoriteRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifBlank { "分享至动态失败" }))
+                Result.failure(Exception(response.message.ifBlank { coreDataLocalizedString(R.string.cd_share_dyn_fail, "分享至动态失败") }))
             }
         } catch (e: CancellationException) {
             throw e

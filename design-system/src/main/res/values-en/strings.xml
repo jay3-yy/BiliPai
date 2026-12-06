@@ -94,4 +94,8 @@
     <string name="ds_thumb_mode_dark">Always Dark</string>
     <string name="ds_thumb_mode_light">Always Light</string>
     <string name="ds_tag_chip_smaller">Smaller</string>
+    <string name="ds_back_to_top">Back to top</string>
+    <string name="ds_unit_hour">hr</string>
+    <string name="ds_unit_minute">min</string>
+    <string name="ds_dismiss_bulletin">Dismiss notice</string>
 </resources>

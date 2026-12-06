@@ -1,6 +1,8 @@
 package com.android.purebilibili.data.model.response
 
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 @Serializable
 data class BangumiReviewListResponse(
@@ -51,7 +53,13 @@ data class BangumiReviewStat(
     val disliked: Int = 0
 )
 
-enum class BangumiReviewType(val label: String) {
+enum class BangumiReviewType(private val defaultLabel: String) {
     SHORT("短评"),
-    LONG("长评")
-}
+    LONG("长评");
+
+    val label: String
+        get() = when (this) {
+            SHORT -> R.string.cd_short_review
+            LONG -> R.string.cd_long_review
+            else -> null
+        }?.let { coreDataLocalizedString(it, defaultLabel) } ?: defaultLabel}

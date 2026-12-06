@@ -6,6 +6,8 @@ import com.android.purebilibili.data.model.response.ReplyResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /** Resolve the requested reply itself: parent is a conversation edge, never a root hint. */
 internal suspend fun readLocatedSubReplyPage(
@@ -19,7 +21,7 @@ internal suspend fun readLocatedSubReplyPage(
 ): Result<ReplyData> {
     return try {
         currentCoroutineContext().ensureActive()
-        require(oid > 0 && type > 0 && (rootId > 0 || targetReplyId > 0)) { "评论定位参数无效" }
+        require(oid > 0 && type > 0 && (rootId > 0 || targetReplyId > 0)) { coreDataLocalizedString(R.string.cd_cmt_loc_bad_args, "评论定位参数无效") }
         suspend fun active(result: Result<ReplyData>): Result<ReplyData> {
             currentCoroutineContext().ensureActive()
             (result.exceptionOrNull() as? CancellationException)?.let { throw it }
@@ -27,7 +29,7 @@ internal suspend fun readLocatedSubReplyPage(
         }
         // A cursor belongs to the already resolved root. Never re-resolve or restart it.
         if (!paginationOffset.isNullOrEmpty()) {
-            require(rootId > 0L) { "回复分页缺少根评论信息" }
+            require(rootId > 0L) { coreDataLocalizedString(R.string.cd_rep_missing_root, "回复分页缺少根评论信息") }
             return active(readThread(rootId))
         }
         var resolvedRoot = rootId
@@ -35,12 +37,12 @@ internal suspend fun readLocatedSubReplyPage(
         var targetResponse: ReplyResponse? = null
         fun acceptLocation(id: Long, response: ReplyResponse) {
             if (response.code != 0) throw CommentReadException(response.code, response.message)
-            val reply = response.data?.root ?: error("目标回复响应缺少数据，请重试")
+            val reply = response.data?.root ?: error(coreDataLocalizedString(R.string.cd_rep_no_data, "目标回复响应缺少数据，请重试"))
             require(reply.rpid == id && reply.oid == oid && reply.replyType == type) {
-                "目标回复与评论区不匹配，请重试"
+                coreDataLocalizedString(R.string.cd_rep_section_mismatch, "目标回复与评论区不匹配，请重试")
             }
             require(reply.root >= 0 && (reply.root > 0 || reply.parent == 0L)) {
-                "目标回复缺少根评论信息，请重试"
+                coreDataLocalizedString(R.string.cd_rep_target_no_root, "目标回复缺少根评论信息，请重试")
             }
             resolvedRoot = reply.root.takeIf { it > 0 } ?: reply.rpid
             resolvedTarget = reply.rpid.takeIf { it != resolvedRoot } ?: 0L
@@ -76,7 +78,7 @@ internal suspend fun readLocatedSubReplyPage(
         )
         result.map { data ->
             require(data.root?.let { it.rpid == resolvedRoot && it.root == 0L } != false) {
-                "回复楼层不匹配，请重试"
+                coreDataLocalizedString(R.string.cd_rep_floor_mismatch, "回复楼层不匹配，请重试")
             }
             data.copy(resolvedRootId = resolvedRoot, resolvedTargetReplyId = resolvedTarget)
         }

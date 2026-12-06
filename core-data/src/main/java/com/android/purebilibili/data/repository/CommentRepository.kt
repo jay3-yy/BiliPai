@@ -34,6 +34,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import okio.source
 import java.util.TreeMap
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 private val COMMENT_STANDARD_EMOTE_IDS = listOf(1L, 2L, 53L, 4L)
 
@@ -81,10 +83,10 @@ internal suspend fun recoverUnavailableSubReplyTarget(
             Result.failure(CommentReadException(response.code, response.message))
         } else {
             val target = response.data?.root
-                ?: return Result.failure(IllegalStateException("目标回复响应缺少数据，请重试"))
+                ?: return Result.failure(IllegalStateException(coreDataLocalizedString(R.string.cd_rep_no_data, "目标回复响应缺少数据，请重试")))
             require(target.rpid == targetReplyId && target.oid == oid &&
                 target.replyType == type && target.root == rootId
-            ) { "目标回复与当前楼层不匹配，请重试" }
+            ) { coreDataLocalizedString(R.string.cd_rep_thread_mismatch, "目标回复与当前楼层不匹配，请重试") }
             Result.success(ReplyData(
                 replies = listOf(target),
                 root = null,
@@ -115,7 +117,7 @@ object CommentRepository {
     var onCommentPosted: ((reply: ReplyItem, oid: Long, type: Int, root: Long, parent: Long, message: String, account: AccountSessionIdentity) -> Unit)? = null
 
     private const val MAX_COMMENT_IMAGE_BYTES = 15L * 1024 * 1024
-    private const val IMAGE_TOO_LARGE_MESSAGE = "图片过大（单张最大 15MB）"
+    private const val IMAGE_TOO_LARGE_MESSAGE = coreDataLocalizedString(R.string.cd_img_too_large_15, "图片过大（单张最大 15MB）")
 
     private data class CachedCommentWbiKeys(
         val keys: Pair<String, String>,
@@ -685,7 +687,7 @@ object CommentRepository {
         fallbackOnMissingLocation: Boolean,
     ): Result<ReplyData> = withContext(Dispatchers.IO) {
         try {
-            require(page <= 1 || continuation != null) { "评论缺少分页游标，请刷新后重试" }
+            require(page <= 1 || continuation != null) { coreDataLocalizedString(R.string.cd_cmt_no_cursor, "评论缺少分页游标，请刷新后重试") }
             BuvidManager.ensureBuvid3()
             val supportsGrpc = mode == CommentGrpcRepository.MODE_TIME || mode == CommentGrpcRepository.MODE_HOT
             val useGrpc = continuation?.route == CommentMainListRoute.GRPC ||
@@ -720,7 +722,7 @@ object CommentRepository {
                 }
                 // 已开始的分页绝不能换接口；刷新才允许重新选择读取来源。
                 if (page > 1) return@withContext Result.failure(
-                    result.exceptionOrNull() ?: IllegalStateException("评论分页响应异常，请重试"),
+                    result.exceptionOrNull() ?: IllegalStateException(coreDataLocalizedString(R.string.cd_cmt_bad_page, "评论分页响应异常，请重试")),
                 )
                 if (result.isFailure) commentReadRouteMemo.recordGrpcFailure()
             }
@@ -762,9 +764,9 @@ object CommentRepository {
             }
             currentCoroutineContext().ensureActive()
             if (response.code != 0) return Result.failure(CommentReadException(response.code, response.message))
-            val rawData = response.data ?: return Result.failure(Exception("评论响应缺少数据，请重试"))
+            val rawData = response.data ?: return Result.failure(Exception(coreDataLocalizedString(R.string.cd_cmt_no_data, "评论响应缺少数据，请重试")))
             require(continuation == null || continuation.route == mobileRestCommentRoute(rawData)) {
-                "评论分页接口发生变化，请刷新后重试"
+                coreDataLocalizedString(R.string.cd_cmt_api_changed, "评论分页接口发生变化，请刷新后重试")
             }
             val data = resolveMobileRestCommentPage(rawData, serverPage, ps)
             requireAdvancingMobileCommentCursor(data, continuation)
@@ -896,7 +898,7 @@ object CommentRepository {
     }.map { if (applyDisplayFilter) filterCommentRepliesIfEnabled(it) else it }.let { result ->
         val data = result.getOrNull()
         if (data?.isTargetOnly == true && data.replies.isNullOrEmpty()) {
-            Result.failure(IllegalStateException("该回复已按过滤设置隐藏"))
+            Result.failure(IllegalStateException(coreDataLocalizedString(R.string.cd_rep_filtered_hidden, "该回复已按过滤设置隐藏")))
         } else result
     }
 
@@ -1053,7 +1055,7 @@ object CommentRepository {
         try {
             BuvidManager.ensureBuvid3()
             if (!shouldTryGrpcPagedRequest(page = page, paginationOffset = paginationOffset)) {
-                return@withContext Result.failure(Exception("对话列表缺少分页参数"))
+                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_dlg_missing_cursor, "对话列表缺少分页参数")))
             }
             val grpcResult = CommentGrpcRepository.getDialogList(
                 oid = oid,
@@ -1115,7 +1117,7 @@ object CommentRepository {
             }
             val packages = mergeCommentEmotePackages(userData, details.data?.packages.orEmpty())
             if (missingIds.any { id -> packages.none { it.id == id && !it.emote.isNullOrEmpty() } }) {
-                Result.failure(Exception("基础表情包加载失败"))
+                Result.failure(Exception(coreDataLocalizedString(R.string.cd_emote_base_fail, "基础表情包加载失败")))
             } else {
                 Result.success(packages)
             }
@@ -1139,8 +1141,8 @@ object CommentRepository {
                 Result.success(users)
             } else {
                 val errorMsg = when (response.code) {
-                    -101 -> "请先登录后使用@好友"
-                    else -> response.message.ifEmpty { "搜索@好友失败 (${response.code})" }
+                    -101 -> coreDataLocalizedString(R.string.cd_mention_login_req, "请先登录后使用@好友")
+                    else -> response.message.ifEmpty { coreDataLocalizedString(R.string.cd_mention_srch_fail_fmt, "搜索@好友失败 (${response.code})", response.code) }
                 }
                 Result.failure(Exception(errorMsg))
             }
@@ -1192,7 +1194,7 @@ object CommentRepository {
             val postingAccount = TokenManager.accountIdentity.value
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             }
             val picturePayload = buildPicturesPayload(pictures)
             
@@ -1221,16 +1223,16 @@ object CommentRepository {
                     "addComment failed: oid=$oid, type=$type, root=$root, parent=$parent, pictureCount=${pictures.size}, code=${response.code}, message=${response.message}"
                 )
                 val errorMsg = when (response.code) {
-                    -101 -> "请先登录"
-                    -102 -> "账号被封禁"
-                    -509 -> "请求过于频繁"
-                    12002 -> "评论区已关闭"
-                    12015 -> "需要评论验证码"
-                    12016 -> "评论内容包含敏感信息"
-                    12025 -> "评论字数过多"
-                    12035 -> "您已被UP主拉黑"
-                    12051 -> "重复评论，请勿刷屏"
-                    else -> response.message.ifEmpty { "发送失败 (${response.code})" }
+                    -101 -> coreDataLocalizedString(R.string.cd_login_req, "请先登录")
+                    -102 -> coreDataLocalizedString(R.string.cd_acct_banned, "账号被封禁")
+                    -509 -> coreDataLocalizedString(R.string.cd_err_too_frequent, "请求过于频繁")
+                    12002 -> coreDataLocalizedString(R.string.cd_cmt_closed, "评论区已关闭")
+                    12015 -> coreDataLocalizedString(R.string.cd_cmt_captcha_req, "需要评论验证码")
+                    12016 -> coreDataLocalizedString(R.string.cd_cmt_sensitive, "评论内容包含敏感信息")
+                    12025 -> coreDataLocalizedString(R.string.cd_cmt_too_long, "评论字数过多")
+                    12035 -> coreDataLocalizedString(R.string.cd_blocked_by_up, "您已被UP主拉黑")
+                    12051 -> coreDataLocalizedString(R.string.cd_cmt_duplicate, "重复评论，请勿刷屏")
+                    else -> response.message.ifEmpty { coreDataLocalizedString(R.string.cd_send_fail_fmt, "发送失败 (${response.code})", response.code) }
                 }
                 Result.failure(Exception(errorMsg))
             }
@@ -1273,8 +1275,8 @@ object CommentRepository {
         val size = queryContentImageSize(resolver, uri)
         if (size == null) {
             val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return@withContext Result.failure(Exception("无法读取图片文件"))
-            if (bytes.isEmpty()) return@withContext Result.failure(Exception("图片内容为空"))
+                ?: return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_img_read_fail, "无法读取图片文件")))
+            if (bytes.isEmpty()) return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_img_empty, "图片内容为空")))
             if (bytes.size > MAX_COMMENT_IMAGE_BYTES) {
                 return@withContext Result.failure(Exception(IMAGE_TOO_LARGE_MESSAGE))
             }
@@ -1285,7 +1287,7 @@ object CommentRepository {
                 biz = biz,
             )
         } else {
-            if (size <= 0L) return@withContext Result.failure(Exception("图片内容为空"))
+            if (size <= 0L) return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_img_empty, "图片内容为空")))
             if (size > MAX_COMMENT_IMAGE_BYTES) {
                 return@withContext Result.failure(Exception(IMAGE_TOO_LARGE_MESSAGE))
             }
@@ -1312,7 +1314,7 @@ object CommentRepository {
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             }
 
             val part = okhttp3.MultipartBody.Part.createFormData(
@@ -1348,7 +1350,7 @@ object CommentRepository {
                     "CommentRepo",
                     "uploadCommentImage failed: fileName=$fileName, mimeType=$mimeType, size=${fileBody.contentLength()}, code=${response.code}, message=${response.message}"
                 )
-                Result.failure(Exception(response.message.ifEmpty { "图片上传失败 (${response.code})" }))
+                Result.failure(Exception(response.message.ifEmpty { coreDataLocalizedString(R.string.cd_img_upload_fail_fmt, "图片上传失败 (${response.code})", response.code) }))
             }
         } catch (e: Exception) {
             CoreDataLog.e(
@@ -1388,7 +1390,7 @@ object CommentRepository {
         override fun writeTo(sink: BufferedSink) {
             resolver.openInputStream(uri)?.use { input ->
                 sink.writeAll(input.source())
-            } ?: error("无法读取图片文件")
+            } ?: error(coreDataLocalizedString(R.string.cd_img_read_fail, "无法读取图片文件"))
         }
     }
 
@@ -1471,7 +1473,7 @@ object CommentRepository {
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             }
             
             val response = api.likeReply(
@@ -1485,7 +1487,7 @@ object CommentRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "操作失败" }))
+                Result.failure(Exception(response.message.ifEmpty { coreDataLocalizedString(R.string.cd_op_failed, "操作失败") }))
             }
         } catch (e: CancellationException) {
             throw e
@@ -1509,7 +1511,7 @@ object CommentRepository {
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             }
             
             val response = api.hateReply(
@@ -1523,7 +1525,7 @@ object CommentRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "操作失败" }))
+                Result.failure(Exception(response.message.ifEmpty { coreDataLocalizedString(R.string.cd_op_failed, "操作失败") }))
             }
         } catch (e: CancellationException) {
             throw e
@@ -1546,7 +1548,7 @@ object CommentRepository {
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             }
             
             val response = api.deleteReply(
@@ -1560,9 +1562,9 @@ object CommentRepository {
                 Result.success(Unit)
             } else {
                 val errorMsg = when (response.code) {
-                    -403 -> "无权删除此评论"
-                    12022 -> "评论已被删除"
-                    else -> response.message.ifEmpty { "删除失败" }
+                    -403 -> coreDataLocalizedString(R.string.cd_cmt_del_no_perm, "无权删除此评论")
+                    12022 -> coreDataLocalizedString(R.string.cd_cmt_already_del, "评论已被删除")
+                    else -> response.message.ifEmpty { coreDataLocalizedString(R.string.cd_del_failed, "删除失败") }
                 }
                 Result.failure(Exception(errorMsg))
             }
@@ -1591,7 +1593,7 @@ object CommentRepository {
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             }
 
             val response = api.setReplyTop(
@@ -1605,7 +1607,7 @@ object CommentRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "置顶操作失败" }))
+                Result.failure(Exception(response.message.ifEmpty { coreDataLocalizedString(R.string.cd_pin_failed, "置顶操作失败") }))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -1633,7 +1635,7 @@ object CommentRepository {
         try {
             val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(coreDataLocalizedString(R.string.cd_login_req, "请先登录")))
             }
             
             val response = api.reportReply(
@@ -1649,9 +1651,9 @@ object CommentRepository {
                 Result.success(Unit)
             } else {
                 val errorMsg = when (response.code) {
-                    12008 -> "已经举报过了"
-                    12019 -> "举报过于频繁"
-                    else -> response.message.ifEmpty { "举报失败" }
+                    12008 -> coreDataLocalizedString(R.string.cd_already_reported, "已经举报过了")
+                    12019 -> coreDataLocalizedString(R.string.cd_report_too_frequent, "举报过于频繁")
+                    else -> response.message.ifEmpty { coreDataLocalizedString(R.string.cd_report_failed, "举报失败") }
                 }
                 Result.failure(Exception(errorMsg))
             }

@@ -94,4 +94,8 @@
     <string name="ds_thumb_mode_dark">固定深色</string>
     <string name="ds_thumb_mode_light">固定淺色</string>
     <string name="ds_tag_chip_smaller">更小</string>
+    <string name="ds_back_to_top">回到頂部</string>
+    <string name="ds_unit_hour">小時</string>
+    <string name="ds_unit_minute">分鐘</string>
+    <string name="ds_dismiss_bulletin">關閉提示</string>
 </resources>

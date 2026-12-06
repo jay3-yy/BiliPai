@@ -21,6 +21,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 @Serializable
 data class ReplyResponse(
@@ -142,10 +144,10 @@ data class ReplyPageControl(
     fun sectionNotice(): String {
         // 普通排序已由列表标题展示；这里只保留精选、限制等额外说明。
         fun specialNotice(text: String): String = text.trim().takeUnless {
-            it == "热门评论" || it == "最热评论" || it == "最新评论"
+            it == coreDataLocalizedString(R.string.cd_cmt_hot_title, "热门评论") || it == coreDataLocalizedString(R.string.cd_cmt_hottest_title, "最热评论") || it == coreDataLocalizedString(R.string.cd_cmt_latest_title, "最新评论")
         }.orEmpty()
         return listOf(
-            specialNotice(title).ifBlank { if (webSelection) "精选评论" else "" },
+            specialNotice(title).ifBlank { if (webSelection) coreDataLocalizedString(R.string.cd_cmt_featured_title, "精选评论") else "" },
             specialNotice(showText),
         ).filter { it.isNotBlank() }.distinct().joinToString(" · ")
     }
@@ -297,7 +299,7 @@ data class ReplyMember(
     @Serializable(with = FlexibleStringSerializer::class)
     val mid: String = "0",
     @Serializable(with = FlexibleStringSerializer::class)
-    val uname: String = "未知用户",
+    val uname: String = coreDataLocalizedString(R.string.cd_unknown_user, "未知用户"),
     // "男" / "女" / "保密"；为空表示用户未公开
     @Serializable(with = FlexibleStringSerializer::class)
     val sex: String = "",

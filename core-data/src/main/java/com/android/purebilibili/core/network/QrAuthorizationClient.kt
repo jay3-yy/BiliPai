@@ -6,6 +6,8 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 import okhttp3.OkHttpClient
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /** Authorization must not inherit the general client's Debug trust-all configuration. */
 fun createQrAuthorizationClient(base: OkHttpClient): OkHttpClient {
@@ -31,7 +33,7 @@ fun createQrAuthorizationClient(base: OkHttpClient): OkHttpClient {
                 )
                 else -> false
             }
-            if (!allowed) throw IOException("扫码授权请求地址不受支持")
+            if (!allowed) throw IOException(coreDataLocalizedString(R.string.cd_qr_auth_unsupported, "扫码授权请求地址不受支持"))
             chain.proceed(chain.request())
         }
         .build()

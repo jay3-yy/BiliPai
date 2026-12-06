@@ -2,6 +2,8 @@
 package com.android.purebilibili.data.model.response
 
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /**
  * 空降助手 (BilibiliSponsorBlock) 数据模型
@@ -37,33 +39,33 @@ object SponsorCategory {
     
     /** PiliPlus 同款标题徽标文案（完整 title），仅用于视频详情标题前缀。 */
     fun getSponsorVideoLabelTitle(category: String): String = when (category) {
-        SPONSOR -> "赞助/恰饭"
-        SELFPROMO -> "无偿/自我推广"
-        EXCLUSIVE_ACCESS -> "独家访问/抢先体验"
-        INTERACTION -> "三连/互动提醒"
-        POI_HIGHLIGHT -> "精彩时刻/重点"
-        INTRO -> "过场/开场动画"
-        OUTRO -> "鸣谢/结束画面"
-        PREVIEW -> "回顾/概要"
-        PADDING -> "填充内容/前黑/后黑"
-        FILLER -> "离题闲聊/玩笑"
-        MUSIC_OFFTOPIC -> "音乐:非音乐部分"
+        SPONSOR -> coreDataLocalizedString(R.string.cd_sb_t_sponsor, "赞助/恰饭")
+        SELFPROMO -> coreDataLocalizedString(R.string.cd_sb_t_selfpromo, "无偿/自我推广")
+        EXCLUSIVE_ACCESS -> coreDataLocalizedString(R.string.cd_sb_t_exclusive, "独家访问/抢先体验")
+        INTERACTION -> coreDataLocalizedString(R.string.cd_sb_t_interaction, "三连/互动提醒")
+        POI_HIGHLIGHT -> coreDataLocalizedString(R.string.cd_sb_t_highlight, "精彩时刻/重点")
+        INTRO -> coreDataLocalizedString(R.string.cd_sb_t_intro, "过场/开场动画")
+        OUTRO -> coreDataLocalizedString(R.string.cd_sb_t_outro, "鸣谢/结束画面")
+        PREVIEW -> coreDataLocalizedString(R.string.cd_sb_t_preview, "回顾/概要")
+        PADDING -> coreDataLocalizedString(R.string.cd_sb_t_padding, "填充内容/前黑/后黑")
+        FILLER -> coreDataLocalizedString(R.string.cd_sb_t_filler, "离题闲聊/玩笑")
+        MUSIC_OFFTOPIC -> coreDataLocalizedString(R.string.cd_sb_t_music_off, "音乐:非音乐部分")
         else -> getCategoryName(category)
     }
 
     fun getCategoryName(category: String): String = when (category) {
-        SPONSOR -> "广告/恰饭"
-        SELFPROMO -> "自我推广"
-        INTRO -> "开场动画"
-        OUTRO -> "片尾动画"
-        INTERACTION -> "互动提示"
-        PREVIEW -> "预告/回顾"
-        FILLER -> "无关片段"
-        POI_HIGHLIGHT -> "精彩片段"
-        EXCLUSIVE_ACCESS -> "独家访问/抢先体验"
-        PADDING -> "填充内容"
-        MUSIC_OFFTOPIC -> "音乐：非音乐部分"
-        JUMPSCARE -> "惊吓片段"
+        SPONSOR -> coreDataLocalizedString(R.string.cd_sb_n_sponsor, "广告/恰饭")
+        SELFPROMO -> coreDataLocalizedString(R.string.cd_sb_n_selfpromo, "自我推广")
+        INTRO -> coreDataLocalizedString(R.string.cd_sb_n_intro, "开场动画")
+        OUTRO -> coreDataLocalizedString(R.string.cd_sb_n_outro, "片尾动画")
+        INTERACTION -> coreDataLocalizedString(R.string.cd_sb_n_interaction, "互动提示")
+        PREVIEW -> coreDataLocalizedString(R.string.cd_sb_n_preview, "预告/回顾")
+        FILLER -> coreDataLocalizedString(R.string.cd_sb_n_filler, "无关片段")
+        POI_HIGHLIGHT -> coreDataLocalizedString(R.string.cd_sb_n_highlight, "精彩片段")
+        EXCLUSIVE_ACCESS -> coreDataLocalizedString(R.string.cd_sb_t_exclusive, "独家访问/抢先体验")
+        PADDING -> coreDataLocalizedString(R.string.cd_sb_n_padding, "填充内容")
+        MUSIC_OFFTOPIC -> coreDataLocalizedString(R.string.cd_sb_n_music_off, "音乐：非音乐部分")
+        JUMPSCARE -> coreDataLocalizedString(R.string.cd_sb_n_jumpscare, "惊吓片段")
         else -> category
     }
 }
@@ -103,9 +105,9 @@ fun resolveSponsorBlockMarkerMode(rawValue: String?): SponsorBlockMarkerMode {
 }
 
 fun SponsorBlockMarkerMode.displayLabel(): String = when (this) {
-    SponsorBlockMarkerMode.OFF -> "关闭"
-    SponsorBlockMarkerMode.SPONSOR_ONLY -> "仅恰饭"
-    SponsorBlockMarkerMode.ALL_SKIPPABLE -> "全部可跳过"
+    SponsorBlockMarkerMode.OFF -> coreDataLocalizedString(R.string.cd_off, "关闭")
+    SponsorBlockMarkerMode.SPONSOR_ONLY -> coreDataLocalizedString(R.string.cd_sb_sponsor_only, "仅恰饭")
+    SponsorBlockMarkerMode.ALL_SKIPPABLE -> coreDataLocalizedString(R.string.cd_sb_all_skippable, "全部可跳过")
 }
 
 /**
@@ -129,17 +131,17 @@ object SponsorSegmentSource {
         source == LOCAL_MANUAL || source == LOCAL_CONFIRMED
 
     fun displayLabel(source: String): String = when (source) {
-        REMOTE -> "社区服务器"
-        LOCAL_MANUAL -> "本地手标"
-        LOCAL_CONFIRMED -> "本地已确认"
-        LOCAL_UP_RULE -> "UP 固定规则"
-        LOCAL_COMMUNITY_BACKUP -> "社区备份"
-        LOCAL_CHAPTER -> "视频章节"
-        LOCAL_AI_SUMMARY -> "AI 总结"
-        LOCAL_COMMENT -> "评论指路"
-        LOCAL_SUBTITLE -> "字幕识别"
-        LOCAL_DANMAKU -> "弹幕线索"
-        else -> "本地识别"
+        REMOTE -> coreDataLocalizedString(R.string.cd_sb_src_remote, "社区服务器")
+        LOCAL_MANUAL -> coreDataLocalizedString(R.string.cd_sb_src_manual, "本地手标")
+        LOCAL_CONFIRMED -> coreDataLocalizedString(R.string.cd_sb_src_confirmed, "本地已确认")
+        LOCAL_UP_RULE -> coreDataLocalizedString(R.string.cd_sb_src_up_rule, "UP 固定规则")
+        LOCAL_COMMUNITY_BACKUP -> coreDataLocalizedString(R.string.cd_sb_src_backup, "社区备份")
+        LOCAL_CHAPTER -> coreDataLocalizedString(R.string.cd_sb_src_chapter, "视频章节")
+        LOCAL_AI_SUMMARY -> coreDataLocalizedString(R.string.cd_sb_src_ai, "AI 总结")
+        LOCAL_COMMENT -> coreDataLocalizedString(R.string.cd_sb_src_comment, "评论指路")
+        LOCAL_SUBTITLE -> coreDataLocalizedString(R.string.cd_sb_src_subtitle, "字幕识别")
+        LOCAL_DANMAKU -> coreDataLocalizedString(R.string.cd_sb_src_danmaku, "弹幕线索")
+        else -> coreDataLocalizedString(R.string.cd_sb_src_local, "本地识别")
     }
 }
 

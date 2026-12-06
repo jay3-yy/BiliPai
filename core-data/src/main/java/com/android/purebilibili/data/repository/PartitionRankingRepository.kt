@@ -13,6 +13,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /** 分区剧集榜单使用独立接口；只返回完整榜单，不伪造分页。 */
 object PartitionRankingRepository {
@@ -40,11 +42,11 @@ internal fun decodePartitionSeasonRanking(response: JsonObject): List<VideoItem>
     fun JsonObject.text(key: String): String = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
     fun JsonObject.number(key: String): Long = text(key).toLongOrNull() ?: 0L
     check(response.text("code") == "0") {
-        response.text("message").ifBlank { "剧集排行榜加载失败" }
+        response.text("message").ifBlank { coreDataLocalizedString(R.string.cd_rank_pgc_fail, "剧集排行榜加载失败") }
     }
     val payload = (response["result"] as? JsonObject) ?: (response["data"] as? JsonObject)
-        ?: error("剧集排行榜数据缺失")
-    val entries = payload["list"] as? JsonArray ?: error("剧集排行榜列表缺失")
+        ?: error(coreDataLocalizedString(R.string.cd_rank_pgc_no_data, "剧集排行榜数据缺失"))
+    val entries = payload["list"] as? JsonArray ?: error(coreDataLocalizedString(R.string.cd_rank_pgc_no_list, "剧集排行榜列表缺失"))
     return entries.mapNotNull { element ->
         val item = element as? JsonObject ?: return@mapNotNull null
         val seasonId = item.number("season_id")
