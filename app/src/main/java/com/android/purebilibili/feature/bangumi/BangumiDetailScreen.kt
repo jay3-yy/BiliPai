@@ -274,6 +274,7 @@ private fun TabletBangumiDetailContent(
     onReviewsClick: (Long, String) -> Unit,
     onUserClick: (Long) -> Unit = {}
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     // 状态管理
     val context = LocalContext.current
     val isFollowing = isBangumiFollowed(detail.userStatus)
@@ -387,7 +388,7 @@ private fun TabletBangumiDetailContent(
                                 val isCourse = detail.seasonType == 10
                                 val followVerb = stringResource(if (isCourse) R.string.sm_bgm_verb_collect else R.string.sm_bgm_verb_follow)
                                 AppText(
-                                    text = stringResource(R.string.sm_bgm_stats_line, FormatUtils.formatStat(stat.views), FormatUtils.formatStat(stat.favorites), followVerb),
+                                    text = stringResource(R.string.sm_bgm_stats_line, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views), com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.favorites), followVerb),
                                     color = AppContentColors.secondaryText(),
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -426,7 +427,7 @@ private fun TabletBangumiDetailContent(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 val subText = if (up.follower > 0L) {
-                                    stringResource(R.string.sm_bgm_followers, FormatUtils.formatStat(up.follower))
+                                    stringResource(R.string.sm_bgm_followers, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, up.follower))
                                 } else {
                                     up.brief.orEmpty()
                                 }
@@ -813,6 +814,7 @@ private fun MobileBangumiDetailContent(
     onReviewsClick: (Long, String) -> Unit,
     onUserClick: (Long) -> Unit = {}
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     //  [修复] 使用 detail 本身作为 key，这样当 ViewModel 更新 detail 时，状态会正确同步
     val context = LocalContext.current
     val isFollowing = isBangumiFollowed(detail.userStatus)
@@ -964,7 +966,7 @@ private fun MobileBangumiDetailContent(
                                 val isCourse = detail.seasonType == 10
                                 val followVerb = stringResource(if (isCourse) R.string.sm_bgm_verb_collect else R.string.sm_bgm_verb_follow)
                                 AppText(
-                                    text = stringResource(R.string.sm_bgm_stats_line, FormatUtils.formatStat(stat.views), FormatUtils.formatStat(stat.favorites), followVerb),
+                                    text = stringResource(R.string.sm_bgm_stats_line, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views), com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.favorites), followVerb),
                                     color = Color.White.copy(alpha = 0.7f),
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -1005,7 +1007,7 @@ private fun MobileBangumiDetailContent(
                                 overflow = TextOverflow.Ellipsis
                             )
                             val subText = if (up.follower > 0L) {
-                                stringResource(R.string.sm_bgm_followers, FormatUtils.formatStat(up.follower))
+                                stringResource(R.string.sm_bgm_followers, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, up.follower))
                             } else {
                                 up.brief.orEmpty()
                             }

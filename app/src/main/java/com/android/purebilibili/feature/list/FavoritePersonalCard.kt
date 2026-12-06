@@ -64,8 +64,9 @@ import kotlin.math.roundToInt
 internal fun resolveFavoriteDateLabel(
     timestampSeconds: Long,
     nowMs: Long = System.currentTimeMillis(),
+    publishTimeFormatter: (Long, Long) -> String = { ts, now -> FormatUtils.formatPublishTime(ts, now) },
 ): String =
-    FormatUtils.formatPublishTime(timestampSeconds, nowMs).takeIf { it.isNotBlank() }
+    publishTimeFormatter(timestampSeconds, nowMs).takeIf { it.isNotBlank() }
         ?.let { "${it}收藏" }
         .orEmpty()
 
@@ -83,6 +84,7 @@ internal fun FavoritePersonalCard(
     onRemove: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(item.bvid)
     val cardShape = AppShapes.container(ContainerLevel.Card)
@@ -119,12 +121,12 @@ internal fun FavoritePersonalCard(
                     title = item.title,
                     ownerName = item.owner.name.ifBlank { "未知UP主" },
                     ownerFaceUrl = item.owner.face,
-                    viewText = FormatUtils.formatStat(item.stat.view.toLong()),
-                    danmakuText = FormatUtils.formatStat(item.stat.danmaku.toLong()),
+                    viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.view.toLong()),
+                    danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.danmaku.toLong()),
                     durationText = FormatUtils.formatDuration(item.duration),
                     infoPresentation = com.android.purebilibili.core.ui.transition
                         .resolveVideoCardSourceInfoPresentation(
-                            publishTimeText = resolveFavoriteDateLabel(item.view_at),
+                            publishTimeText = resolveFavoriteDateLabel(item.view_at) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(context, ts, now) },
                             showStatsInInfo = true,
                             ownerBeforePublish = true,
                             showOverflowMenu = !batchMode && canRemove && onRemove != null,
@@ -171,7 +173,7 @@ internal fun FavoritePersonalCard(
                     nameColor = AppContentColors.secondaryText(),
                     overflow = TextOverflow.Visible,
                 )
-                val dateLabel = resolveFavoriteDateLabel(item.view_at)
+                val dateLabel = resolveFavoriteDateLabel(item.view_at) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(context, ts, now) }
                 if (dateLabel.isNotBlank()) {
                     AppText(
                         text = dateLabel,
@@ -181,8 +183,8 @@ internal fun FavoritePersonalCard(
                     )
                 }
                 HorizontalVideoStatRow(
-                    playText = FormatUtils.formatStat(item.stat.view.toLong()),
-                    danmakuText = FormatUtils.formatStat(item.stat.danmaku.toLong()),
+                    playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.view.toLong()),
+                    danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.danmaku.toLong()),
                 )
             }
         },

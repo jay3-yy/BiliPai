@@ -2610,6 +2610,7 @@ private fun TabletIntroHotCommentsPreview(
     fallbackCommentCount: Int,
     onOpenCommentsTab: (() -> Unit)?,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val commentState by commentStateHandle
     val previewComments = remember(commentState.replies) {
         commentState.replies.filter { it.content.message.isNotBlank() }.take(3)
@@ -2635,7 +2636,7 @@ private fun TabletIntroHotCommentsPreview(
                 if (totalCount > 0) {
                     Spacer(modifier = Modifier.width(6.dp))
                     AppText(
-                        text = com.android.purebilibili.core.util.FormatUtils.formatStat(totalCount.toLong()),
+                        text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, totalCount.toLong()),
                         style = MaterialTheme.typography.labelMedium,
                         color = AppContentColors.secondaryText(),
                     )
@@ -2686,7 +2687,7 @@ private fun TabletIntroHotCommentsPreview(
                                 )
                                 if (reply.like > 0) {
                                     AppText(
-                                        text = "赞 ${com.android.purebilibili.core.util.FormatUtils.formatStat(reply.like.toLong())}",
+                                        text = "赞 ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, reply.like.toLong())}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.secondaryText(),
                                     )

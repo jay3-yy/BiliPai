@@ -16,17 +16,18 @@ internal fun resolveUpNameColor(
 
 internal fun resolveUpStatsText(
     followerCount: Int?,
-    videoCount: Int?
+    videoCount: Int?,
+    statFormatter: (Long) -> String = FormatUtils::formatStat,
 ): String? {
     val parts = mutableListOf<String>()
     val safeFollowerCount = followerCount?.takeIf { it > 0 }
     val safeVideoCount = videoCount?.takeIf { it > 0 }
 
     if (safeFollowerCount != null) {
-        parts += "粉丝 ${FormatUtils.formatStat(safeFollowerCount.toLong())}"
+        parts += "粉丝 ${statFormatter(safeFollowerCount.toLong())}"
     }
     if (safeVideoCount != null) {
-        parts += "视频 ${FormatUtils.formatStat(safeVideoCount.toLong())}"
+        parts += "视频 ${statFormatter(safeVideoCount.toLong())}"
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }

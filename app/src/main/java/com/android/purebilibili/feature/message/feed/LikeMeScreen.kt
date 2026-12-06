@@ -521,7 +521,7 @@ private fun LikeMeCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppText(
-                        text = formatMessageFeedTime(item.likeTime),
+                        text = formatMessageFeedTime(item.likeTime, androidx.compose.ui.platform.LocalContext.current),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText()
                     )

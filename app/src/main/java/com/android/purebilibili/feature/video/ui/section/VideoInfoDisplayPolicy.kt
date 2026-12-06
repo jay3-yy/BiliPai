@@ -72,11 +72,12 @@ internal fun shouldUseCompactUpInfoLayout(widthDp: Int): Boolean {
 /** 详情页统计数量在前；未知值隐藏，真实的零值保留。 */
 internal fun resolveVideoDetailOwnerStatsLabels(
     followerCount: Int?,
-    videoCount: Int?
+    videoCount: Int?,
+    statFormatter: (Long) -> String = FormatUtils::formatStat,
 ): List<String> {
     return listOfNotNull(
-        followerCount?.takeIf { it >= 0 }?.let { "${FormatUtils.formatStat(it.toLong())}粉丝" },
-        videoCount?.takeIf { it >= 0 }?.let { "${FormatUtils.formatStat(it.toLong())}视频" }
+        followerCount?.takeIf { it >= 0 }?.let { "${statFormatter(it.toLong())}粉丝" },
+        videoCount?.takeIf { it >= 0 }?.let { "${statFormatter(it.toLong())}视频" }
     )
 }
 
@@ -133,14 +134,12 @@ internal fun resolvePublishTimeRowText(
     title: String,
     nowMs: Long = System.currentTimeMillis(),
     locale: Locale = Locale.getDefault(),
-    timeZone: TimeZone = TimeZone.getDefault()
+    timeZone: TimeZone = TimeZone.getDefault(),
+    publishTimeFormatter: (Long, Long) -> String = { ts, now -> FormatUtils.formatPublishTime(timestampSeconds = ts, nowMs = now) },
 ): String {
     if (pubdate <= 0L) return ""
 
-    val relativeText = FormatUtils.formatPublishTime(
-        timestampSeconds = pubdate,
-        nowMs = nowMs
-    )
+    val relativeText = publishTimeFormatter(pubdate, nowMs)
     if (relativeText.isBlank()) return ""
 
     return if (shouldEmphasizePrecisePublishTime(partitionName = partitionName, title = title)) {
@@ -166,13 +165,11 @@ internal fun resolvePublishTimeRowText(
 
 internal fun resolveCompactPublishTimeRowText(
     pubdate: Long,
-    nowMs: Long = System.currentTimeMillis()
+    nowMs: Long = System.currentTimeMillis(),
+    publishTimeFormatter: (Long, Long) -> String = { ts, now -> FormatUtils.formatPublishTime(timestampSeconds = ts, nowMs = now) },
 ): String {
     if (pubdate <= 0L) return ""
-    val relativeText = FormatUtils.formatPublishTime(
-        timestampSeconds = pubdate,
-        nowMs = nowMs
-    )
+    val relativeText = publishTimeFormatter(pubdate, nowMs)
     return relativeText.takeIf { it.isNotBlank() }?.let { "发布于 $it" }.orEmpty()
 }
 
@@ -181,14 +178,12 @@ internal fun resolveDynamicPublishTimeRowText(
     title: String,
     nowMs: Long = System.currentTimeMillis(),
     locale: Locale = Locale.getDefault(),
-    timeZone: TimeZone = TimeZone.getDefault()
+    timeZone: TimeZone = TimeZone.getDefault(),
+    publishTimeFormatter: (Long, Long) -> String = { ts, now -> FormatUtils.formatPublishTime(timestampSeconds = ts, nowMs = now) },
 ): String {
     if (publishTs <= 0L) return ""
 
-    val relativeText = FormatUtils.formatPublishTime(
-        timestampSeconds = publishTs,
-        nowMs = nowMs
-    )
+    val relativeText = publishTimeFormatter(publishTs, nowMs)
     if (relativeText.isBlank()) return ""
 
     return if (shouldEmphasizePrecisePublishTime(partitionName = "", title = title)) {

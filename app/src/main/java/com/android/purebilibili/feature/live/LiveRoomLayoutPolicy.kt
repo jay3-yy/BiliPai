@@ -167,10 +167,13 @@ fun formatLiveDuration(
     }
 }
 
-fun formatLiveViewerCount(count: Int): String {
+fun formatLiveViewerCount(
+    count: Int,
+    statFormatter: (Long) -> String = FormatUtils::formatStat,
+): String {
     // 0 表示人数未知/未开播，与真实零值区分，保留 "-" 占位。
     if (count <= 0) return "-"
-    return FormatUtils.formatStat(count.toLong())
+    return statFormatter(count.toLong())
 }
 
 /** 未就绪的尺寸不覆盖详情方向；像素宽高比参与实际画面方向判断。 */

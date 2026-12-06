@@ -41,15 +41,30 @@ fun resolveUserVipPink(isDark: Boolean): Color =
 fun userVipPink(): Color =
     resolveUserVipPink(MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
+@Composable
+fun localizedUserVipBadgeLabel(
+    label: String?,
+    vipType: Int = 0,
+): String {
+    val trimmed = label?.trim().orEmpty()
+    if (trimmed.isNotEmpty()) return trimmed
+    return androidx.compose.ui.res.stringResource(
+        when (vipType) {
+            2 -> com.android.purebilibili.designsystem.R.string.ds_vip_annual
+            else -> com.android.purebilibili.designsystem.R.string.ds_vip_member
+        }
+    )
+}
+
 /** Pink filled VIP label with white text, matching PiliPlus space headers. */
 @Composable
 fun UserVipBadge(
-    label: String = "大会员",
+    label: String = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_vip_member),
     modifier: Modifier = Modifier,
     fontSize: TextUnit = MaterialTheme.typography.labelSmall.fontSize,
     compact: Boolean = false,
 ) {
-    val text = resolveUserVipBadgeLabel(label)
+    val text = localizedUserVipBadgeLabel(label)
     val vipPink = userVipPink()
 
     AppSurface(

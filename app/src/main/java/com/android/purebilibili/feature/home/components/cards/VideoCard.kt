@@ -326,12 +326,13 @@ private fun VideoCardOwnerMetadata(
             }
         )
 
+    val lfmtUpCtx = androidx.compose.ui.platform.LocalContext.current
     UpBadgeName(
         name = video.owner.name,
         metaText = resolveUpStatsText(
             followerCount = upFollowerCount,
             videoCount = upVideoCount
-        ),
+        ) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpCtx, it) },
         nameLeadingContent = if (isFollowing || video.isFollowed || video.recommendationReason.isNotBlank()) {
             {
                 Row(
@@ -784,6 +785,7 @@ internal fun ElegantVideoCard(
     val dismissMenuText = styleConfig.dismissMenuText
     val singleColumn = styleConfig.singleColumn
     val cardWidthDp = styleConfig.cardWidthDp
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val globalWallpaperSource = LocalGlobalWallpaperBackdropSource.current
     val globalCardWallpaperVisible = isGlobalWallpaperVisibleForHomeCard()
     val resolvedWallpaperTintEnabled = wallpaperTintEnabled || globalCardWallpaperVisible
@@ -1488,12 +1490,12 @@ internal fun ElegantVideoCard(
                     ownerFaceUrl = video.owner.face,
                     recommendationReason = video.recommendationReason,
                     viewText = if (video.stat.view > 0) {
-                        FormatUtils.formatStat(video.stat.view.toLong())
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong())
                     } else {
                         primaryStatText
                     },
                     danmakuText = secondaryStatText
-                        ?: FormatUtils.formatStat(video.stat.danmaku.toLong()),
+                        ?: com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
                     durationText = durationText,
                     followed = isFollowing || video.isFollowed,
                     // Remember what the list info column actually paints (not cover badges).

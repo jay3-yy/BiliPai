@@ -146,6 +146,7 @@ fun BangumiPlayerContent(
     onTimestampClick: ((Long) -> Unit)? = null,
     currentVideoPositionMsProvider: () -> Long = { 0L }
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.CompositionLocalProvider(
         com.android.purebilibili.feature.share.LocalReplyShareContext provides
             com.android.purebilibili.feature.share.bangumiReplyShareContext(
@@ -202,13 +203,13 @@ fun BangumiPlayerContent(
     val detailReplyCount = detail.stat?.reply?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt()
     val displayedReplyCount = commentState.resolveReplyCount(commentSubject, detailReplyCount)
     val commentTabTitle = if (showCommentCount && displayedReplyCount != null) {
-        "评论 ${FormatUtils.formatStat(displayedReplyCount.toLong())}"
+        "评论 ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, displayedReplyCount.toLong())}"
     } else {
         "评论"
     }
     // Seed geometry from detail metadata, not from later comment-state emissions.
     val commentMeasurementTitle = if (showCommentCount && detailReplyCount != null) {
-        "评论 ${FormatUtils.formatStat(detailReplyCount.toLong())}"
+        "评论 ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, detailReplyCount.toLong())}"
     } else if (isCourse && showCommentCount) {
         // Reserve space while the count is unknown, independently of later comment updates.
         "评论 9999.9万"
@@ -705,7 +706,7 @@ fun BangumiPlayerContent(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 val subText = if (up.follower > 0L) {
-                                    "${FormatUtils.formatStat(up.follower)}粉丝"
+                                    "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, up.follower)}粉丝"
                                 } else {
                                     up.brief.orEmpty()
                                 }
@@ -770,11 +771,11 @@ fun BangumiPlayerContent(
                     detail.stat?.let { stat ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val statText = if (isCourse) {
-                                val playText = "${FormatUtils.formatStat(stat.views)}播放"
-                                val favText = if (stat.favorites > 0L) " · ${FormatUtils.formatStat(stat.favorites)}收藏" else ""
+                                val playText = "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views)}播放"
+                                val favText = if (stat.favorites > 0L) " · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.favorites)}收藏" else ""
                                 playText + favText
                             } else {
-                                "${FormatUtils.formatStat(stat.views)}播放 · ${FormatUtils.formatStat(stat.danmakus)}弹幕"
+                                "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views)}播放 · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.danmakus)}弹幕"
                             }
                             AppText(
                                 text = statText,

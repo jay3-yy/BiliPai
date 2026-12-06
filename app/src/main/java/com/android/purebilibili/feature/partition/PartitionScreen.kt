@@ -1827,6 +1827,7 @@ internal fun PartitionSeasonRankCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     // 剧集榜单共用系统窗口来源登记，覆盖番剧、国创、影视与纪录片；不改变卡片材质和布局。
     val transition = com.android.purebilibili.feature.bangumi.rememberBangumiCardTransition(
         seasonId = video.id,
@@ -1859,8 +1860,8 @@ internal fun PartitionSeasonRankCard(
                 )
             }
             AppText(
-                text = "${com.android.purebilibili.core.util.FormatUtils.formatStat(video.stat.view.toLong())} 播放 · " +
-                    "${com.android.purebilibili.core.util.FormatUtils.formatStat(video.stat.favorite.toLong())} 追剧",
+                text = "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong())} 播放 · " +
+                    "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.favorite.toLong())} 追剧",
                 style = typography.statistic,
                 color = AppContentColors.secondaryText(),
             )

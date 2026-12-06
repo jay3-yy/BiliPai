@@ -71,6 +71,7 @@ fun PortraitDetailSheet(
     onDanmakuToggle: () -> Unit = {},
     onActiveChange: (Boolean) -> Unit = {},
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     if (!visible && info == null) return
 
     val configuration = LocalConfiguration.current
@@ -233,12 +234,13 @@ fun PortraitDetailSheet(
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
 
-                            val publishTimeRowText = remember(info.pubdate, info.tname, info.title) {
+                            val lfmtDetailCtx = androidx.compose.ui.platform.LocalContext.current
+                            val publishTimeRowText = remember(lfmtDetailCtx, info.pubdate, info.tname, info.title) {
                                 resolvePublishTimeRowText(
                                     pubdate = info.pubdate,
                                     partitionName = info.tname,
                                     title = info.title
-                                )
+                                ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtDetailCtx, ts, now) }
                             }
                             val emphasizePublishTime = remember(info.tname, info.title) {
                                 shouldEmphasizePrecisePublishTime(
@@ -301,7 +303,7 @@ fun PortraitDetailSheet(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     AppText(
-                                        text = "${FormatUtils.formatStat(info.stat.view.toLong())}观看 · ${FormatUtils.formatStat(info.stat.danmaku.toLong())}弹幕",
+                                        text = "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.view.toLong())}观看 · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.danmaku.toLong())}弹幕",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.secondaryText()
                                     )
@@ -416,7 +418,7 @@ fun PortraitDetailSheet(
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             AppText(
-                                                text = "${video.owner.name} · ${FormatUtils.formatStat(video.stat.view.toLong())}播放",
+                                                text = "${video.owner.name} · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong())}播放",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = AppContentColors.secondaryText()
                                             )

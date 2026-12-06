@@ -950,6 +950,7 @@ private fun AdFilterRecordCard(
     record: AdFilterRecord,
     upFaceUrl: String
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     var showDetailDialog by remember(record.timestampMs, record.bvid, record.videoTitle) {
         mutableStateOf(false)
@@ -1031,7 +1032,7 @@ private fun AdFilterRecordCard(
                 }
             }
             AppText(
-                text = "播放 ${FormatUtils.formatStat(record.viewCount.toLong())}",
+                text = "播放 ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, record.viewCount.toLong())}",
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText()
             )
@@ -1044,6 +1045,7 @@ private fun AdFilterRecordDetailDialog(
     record: AdFilterRecord,
     onDismiss: () -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = { AppText("过滤详情") },
@@ -1055,7 +1057,7 @@ private fun AdFilterRecordDetailDialog(
                 if (record.matchedText.isNotBlank()) {
                     AdFilterDetailLine("命中内容", record.matchedText)
                 }
-                AdFilterDetailLine("播放量", FormatUtils.formatStat(record.viewCount.toLong()))
+                AdFilterDetailLine("播放量", com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, record.viewCount.toLong()))
                 AdFilterDetailLine("过滤时间", formatAdFilterEventTime(record.timestampMs))
                 if (record.bvid.isNotBlank()) {
                     AdFilterDetailLine("BVID", record.bvid)

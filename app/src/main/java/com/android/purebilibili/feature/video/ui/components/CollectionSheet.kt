@@ -111,6 +111,7 @@ fun CollectionSheet(
     onEpisodeClick: (UgcEpisode) -> Unit,
     inlinePanel: Boolean = false,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val selectionHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.MENUS)
     val sheetMaxHeight = episodeSheetMaxHeight()
     val context = LocalContext.current
@@ -340,7 +341,7 @@ fun CollectionSheet(
                         }
                         // 次行：N 集 · 总播放
                         AppText(
-                            text = "${ugcSeason.ep_count} 集 · 总播放 ${FormatUtils.formatStat(totalPlays)}",
+                            text = "${ugcSeason.ep_count} 集 · 总播放 ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, totalPlays)}",
                             tapToCopyEnabled = false,
                             style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             fontWeight = FontWeight.Bold,
@@ -453,6 +454,7 @@ internal fun CollectionEpisodeRow(
     knownDetail: com.android.purebilibili.data.model.response.ViewInfo? = null,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val arc = episode.arc
     val publishTimeText = remember(episode.arc?.pubdate, episode.arc?.ctime) {
         resolveCollectionEpisodeAbsoluteTimeText(episode)
@@ -537,8 +539,8 @@ internal fun CollectionEpisodeRow(
                     Spacer(modifier = Modifier.height(4.dp))
                     // 复用全局统计原子（图标/字号/间距与其他卡片一致）
                     HorizontalVideoStatRow(
-                        playText = FormatUtils.formatStat(stat.view.toLong()),
-                        danmakuText = FormatUtils.formatStat(stat.danmaku.toLong())
+                        playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.view.toLong()),
+                        danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.danmaku.toLong())
                     )
                 }
             }

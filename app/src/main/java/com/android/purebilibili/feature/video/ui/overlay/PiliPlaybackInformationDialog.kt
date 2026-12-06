@@ -59,7 +59,7 @@ internal fun PiliPlaybackInformationDialog(
     } else null
     val effectiveDebugInfo = if (decoder != null) (debugInfo ?: PlaybackDebugInfo()).copy(
         videoDecoder = decoder.decoderName,
-        videoDecoderType = decoder.kind.label,
+        videoDecoderType = decoder.kind.localizedLabel(context),
         videoDecoderPreference = decoder.preference,
         videoDecoderFallbackReason = decoder.fallbackReason,
         videoDecoderDropWarning = decoder.dropRateWarning,

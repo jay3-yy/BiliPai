@@ -479,13 +479,22 @@ private fun TvSettingsPanel(title: String, content: @Composable androidx.compose
 
 @Composable
 internal fun TvSettingsContent(state: TvUiState, requester: FocusRequester, onQuality: (Int) -> Unit,
-    onAutoContinue: () -> Unit, onDanmaku: () -> Unit, onPrivacy: () -> Unit, onClearSearchHistory: () -> Unit, onReduceMotion: () -> Unit = {}, onSimpleEffects: () -> Unit = {}, onCheckUpdate: () -> Unit = {}, onDensity: (Float) -> Unit = {}, onDynamicColor: () -> Unit = {}) {
+    onAutoContinue: () -> Unit, onDanmaku: () -> Unit, onPrivacy: () -> Unit, onClearSearchHistory: () -> Unit, onReduceMotion: () -> Unit = {}, onSimpleEffects: () -> Unit = {}, onCheckUpdate: () -> Unit = {}, onDensity: (Float) -> Unit = {}, onDynamicColor: () -> Unit = {}, onLanguage: (String) -> Unit = {}) {
     var chooseQuality by remember { mutableStateOf(false) }
     var densityDialog by remember { mutableStateOf(false) }
+    var languageDialog by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf(false) }
     val interactive = LocalTvInteractive.current
     val rowModifier = Modifier.fillMaxWidth()
-    LaunchedEffect(requester, chooseQuality, interactive, feedback) { if (!chooseQuality && !feedback && interactive) requester.requestFocus() }
+    val currentLanguageLabel = when (state.appLanguage) {
+        "zh-CN" -> stringResource(R.string.tv_settings_language_zh_cn)
+        "zh-TW" -> stringResource(R.string.tv_settings_language_zh_tw)
+        "en" -> stringResource(R.string.tv_settings_language_en)
+        else -> stringResource(R.string.tv_settings_language_system)
+    }
+    LaunchedEffect(requester, chooseQuality, densityDialog, languageDialog, interactive, feedback) {
+        if (!chooseQuality && !densityDialog && !languageDialog && !feedback && interactive) requester.requestFocus()
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = TvUiTokens.pagePadding).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Large)) {
         Text(stringResource(R.string.tv_settings_title), style = MaterialTheme.typography.headlineMedium)
         TvSettingsPanel(stringResource(R.string.tv_settings_panel_playback)) {
@@ -503,6 +512,7 @@ internal fun TvSettingsContent(state: TvUiState, requester: FocusRequester, onQu
             TvNavigationItem(state.simpleEffects, onSimpleEffects, rowModifier) { Text(stringResource(R.string.tv_settings_blur_format, stringResource(if (state.simpleEffects) R.string.tv_state_off else R.string.tv_state_on))) }
             TvNavigationItem(state.dynamicColor, onDynamicColor, rowModifier) { Text(stringResource(R.string.tv_settings_dynamic_color_format, stringResource(if (state.dynamicColor) R.string.tv_settings_dynamic_color_follow else R.string.tv_state_off))) }
             TvAppButton(onClick = { densityDialog = true }, modifier = rowModifier) { Text(stringResource(R.string.tv_settings_grid_density_format, gridDensityLabel(state.gridDensity))) }
+            TvAppButton(onClick = { languageDialog = true }, modifier = rowModifier) { Text(stringResource(R.string.tv_settings_language_format, currentLanguageLabel)) }
             Text(stringResource(R.string.tv_settings_visual_hint), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.secondary)
         }
@@ -533,6 +543,18 @@ internal fun TvSettingsContent(state: TvUiState, requester: FocusRequester, onQu
     if (densityDialog) TvChoiceDialog(stringResource(R.string.tv_settings_grid_density_label), GRID_DENSITY_STEPS.map { it to gridDensityLabel(it) },
         onDismiss = { densityDialog = false }, onChoose = { densityDialog = false; onDensity(it) },
         selectedValue = state.gridDensity)
+    if (languageDialog) TvChoiceDialog(
+        stringResource(R.string.tv_settings_language_label),
+        listOf(
+            "" to stringResource(R.string.tv_settings_language_system),
+            "zh-CN" to stringResource(R.string.tv_settings_language_zh_cn),
+            "zh-TW" to stringResource(R.string.tv_settings_language_zh_tw),
+            "en" to stringResource(R.string.tv_settings_language_en),
+        ),
+        onDismiss = { languageDialog = false },
+        onChoose = { languageDialog = false; onLanguage(it) },
+        selectedValue = state.appLanguage,
+    )
 }
 
 @Composable

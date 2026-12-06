@@ -304,6 +304,7 @@ internal fun AudioModeMusicPlayer(
     onUserClick: (Long) -> Unit = {},
     onOpenBilibiliLink: ((String) -> Unit)? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     if (successState == null) {
         Box(
             modifier = Modifier
@@ -1012,7 +1013,7 @@ internal fun AudioModeMusicPlayer(
                 authorId = info.owner.mid,
                 coverUrl = coverUrl,
                 upName = info.owner.name,
-                playCountText = com.android.purebilibili.core.util.FormatUtils.formatStat(
+                playCountText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, 
                     info.stat.view.toLong()
                 ),
             ),

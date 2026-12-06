@@ -151,6 +151,7 @@ internal fun buildPlayerEpisodeMetadataText(
     pubdateSeconds: Long,
     viewCount: Long?,
     danmakuCount: Long?,
+    statFormatter: (Long) -> String = com.android.purebilibili.core.util.FormatUtils::formatStat,
 ): String? {
     val parts = buildList {
         if (pubdateSeconds > 0L) {
@@ -159,10 +160,10 @@ internal fun buildPlayerEpisodeMetadataText(
                 .format(EPISODE_PUBDATE_DATE_FORMATTER))
         }
         if (viewCount != null && viewCount >= 0L) {
-            add(com.android.purebilibili.core.util.FormatUtils.formatStat(viewCount) + "播放")
+            add(statFormatter(viewCount) + "播放")
         }
         if (danmakuCount != null && danmakuCount >= 0L) {
-            add(com.android.purebilibili.core.util.FormatUtils.formatStat(danmakuCount) + "弹幕")
+            add(statFormatter(danmakuCount) + "弹幕")
         }
     }
     return parts.joinToString(" · ").ifBlank { null }

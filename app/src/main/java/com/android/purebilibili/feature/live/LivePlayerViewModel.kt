@@ -1664,7 +1664,7 @@ class LivePlayerViewModel : ViewModel() {
     }
 
     private fun formatLiveCompactCount(value: Long): String =
-        FormatUtils.formatStat(value)
+        NetworkModule.appContext?.let { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(it, value) } ?: FormatUtils.formatStat(value)
 
     private fun updateLiveHeartbeatForRoom(roomInfo: RoomInfo) {
         if (roomInfo.liveStatus == 1 && currentRoomId > 0L) {

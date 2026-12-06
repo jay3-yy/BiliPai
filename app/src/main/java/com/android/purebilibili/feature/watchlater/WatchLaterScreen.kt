@@ -180,8 +180,8 @@ private fun formatDuration(seconds: Int): String {
 }
 
 // 辅助函数：格式化数字
-private fun formatNumber(num: Int): String {
-    return FormatUtils.formatStat(num.toLong())
+private fun formatNumber(context: android.content.Context, num: Int): String {
+    return com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(context, num.toLong())
 }
 
 // 辅助函数：修复封面 URL 协议（B站API可能返回http或缺少协议的URL）
@@ -2175,8 +2175,8 @@ private fun WatchLaterVideoCard(
                 title = item.title,
                 ownerName = item.owner.name.ifBlank { "未知UP主" },
                 ownerFaceUrl = item.owner.face,
-                viewText = formatNumber(item.stat.view),
-                danmakuText = formatNumber(item.stat.danmaku),
+                viewText = formatNumber(context, item.stat.view),
+                danmakuText = formatNumber(context, item.stat.danmaku),
                 durationText = formatDuration(item.duration),
                 infoPresentation = com.android.purebilibili.core.ui.transition
                     .resolveVideoCardSourceInfoPresentation(
@@ -2262,8 +2262,8 @@ private fun WatchLaterVideoCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     HorizontalVideoStatRow(
-                        playText = formatNumber(item.stat.view),
-                        danmakuText = formatNumber(item.stat.danmaku),
+                        playText = formatNumber(androidx.compose.ui.platform.LocalContext.current, item.stat.view),
+                        danmakuText = formatNumber(androidx.compose.ui.platform.LocalContext.current, item.stat.danmaku),
                         modifier = Modifier.weight(1f),
                     )
                     if (!isBatchMode) {

@@ -782,7 +782,7 @@ private fun PortraitRailAction(
         }
         if (count != null) {
             AppText(
-                text = formatPlayerActionCount(count),
+                text = formatPlayerActionCount(count, androidx.compose.ui.platform.LocalContext.current),
                 color = Color.White,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,

@@ -630,8 +630,9 @@ private fun UpPreviewStat(
         modifier = modifier.semantics(mergeDescendants = true) {},
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        val lfmtUpStatCtx = androidx.compose.ui.platform.LocalContext.current
         AppText(
-            text = formatUpPreviewStat(count),
+            text = formatUpPreviewStat(count) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatCtx, it) },
             color = colors.titleColor,
             style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
             fontWeight = FontWeight.SemiBold,
@@ -687,8 +688,9 @@ private fun UpPreviewVideoCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val lfmtUpPlayCtx = androidx.compose.ui.platform.LocalContext.current
                 AppText(
-                    text = formatUpPreviewCount(item.playCount),
+                    text = formatUpPreviewCount(item.playCount) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpPlayCtx, it) },
                     color = Color.White,
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,

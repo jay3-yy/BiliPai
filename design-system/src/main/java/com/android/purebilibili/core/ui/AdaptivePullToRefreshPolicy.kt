@@ -15,6 +15,14 @@ fun resolveMiuixPullToRefreshTexts(): List<String> = listOf(
     "刷新完成",
 )
 
+@androidx.compose.runtime.Composable
+fun localizedMiuixPullToRefreshTexts(): List<String> = listOf(
+    androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_pull_to_refresh),
+    androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_release_to_refresh),
+    androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_refreshing),
+    androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_refresh_complete),
+)
+
 /**
  * Top inset (dp) for the pull-to-refresh indicator relative to the
  * [AdaptivePullToRefreshBox] top edge.

@@ -125,7 +125,13 @@ fun OfficialVerifyBadge(
         shape = AppShapes.container(ContainerLevel.Tag)
     ) {
         Text(
-            text = badge.text,
+            text = when (badge.text) {
+                "个人认证" -> androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_verify_personal)
+                "机构认证" -> androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_verify_organization)
+                "个人" -> androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_verify_personal_short)
+                "机构" -> androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_verify_organization_short)
+                else -> badge.text
+            },
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -150,7 +156,11 @@ fun OfficialVerifyAvatarBadge(
     ) {
         Icon(
             imageVector = Icons.Outlined.Bolt,
-            contentDescription = badge.contentDescription,
+            contentDescription = when (badge.contentDescription) {
+                "个人认证" -> androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_verify_personal)
+                "机构认证" -> androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_verify_organization)
+                else -> badge.contentDescription
+            },
             tint = officialVerifyColor(badge.tone),
             modifier = Modifier.size(14.dp),
         )

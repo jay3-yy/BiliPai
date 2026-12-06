@@ -1523,16 +1523,17 @@ fun VideoLinkPreviewCard(
     modifier: Modifier = Modifier,
     onLongPress: (() -> Unit)? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val supportingText = buildString {
         if (preview.ownerName.isNotBlank()) append(preview.ownerName)
         if (preview.viewCount > 0) {
             if (isNotEmpty()) append(" · ")
-            append(FormatUtils.formatStat(preview.viewCount))
+            append(com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, preview.viewCount))
             append(stringResource(R.string.pm_msg_stat_play))
         }
         if (preview.danmakuCount > 0) {
             if (isNotEmpty()) append(" · ")
-            append(FormatUtils.formatStat(preview.danmakuCount))
+            append(com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, preview.danmakuCount))
             append(stringResource(R.string.pm_msg_stat_danmaku))
         }
     }

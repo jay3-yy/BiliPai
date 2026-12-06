@@ -75,6 +75,7 @@ fun BangumiReviewScreen(
     contentActive: Boolean = true,
     onUserClick: (Long) -> Unit = {},
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     val darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme()
     val scope = rememberCoroutineScope()
@@ -299,7 +300,7 @@ fun BangumiReviewScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppText(
-                reviewCount?.let { "${com.android.purebilibili.core.util.FormatUtils.formatStat(it.toLong())}条点评" }.orEmpty(),
+                reviewCount?.let { "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it.toLong())}条点评" }.orEmpty(),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.labelMedium,
             )

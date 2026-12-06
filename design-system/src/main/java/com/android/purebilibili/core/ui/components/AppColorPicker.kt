@@ -58,27 +58,27 @@ fun AppColorPicker(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().height(36.dp).background(color))
         if (miuix) {
-            AppText("色相")
+            AppText(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_color_hue))
             HsvHueSlider(currentHue = hsv[0], onHueChanged = { update(0, it * 360f) })
-            AppText("饱和度")
+            AppText(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_color_saturation))
             HsvSaturationSlider(
                 currentHue = hsv[0], currentSaturation = hsv[1],
                 onSaturationChanged = { update(1, it) },
             )
-            AppText("亮度")
+            AppText(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_color_brightness))
             HsvValueSlider(
                 currentHue = hsv[0], currentSaturation = hsv[1], currentValue = hsv[2],
                 onValueChanged = { update(2, it) },
             )
         } else {
-            Text("色相")
+            Text(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_color_hue))
             AppSlider(value = hsv[0], onValueChange = { update(0, it) }, valueRange = 0f..360f)
-            Text("饱和度")
+            Text(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_color_saturation))
             AppSlider(value = hsv[1], onValueChange = { update(1, it) })
-            Text("亮度")
+            Text(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_color_brightness))
             AppSlider(value = hsv[2], onValueChange = { update(2, it) })
             if (alphaEnabled) {
-                Text("透明度")
+                Text(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_color_alpha))
                 AppSlider(value = color.alpha, onValueChange = { onColorChanged(color.copy(alpha = it)) })
             }
         }

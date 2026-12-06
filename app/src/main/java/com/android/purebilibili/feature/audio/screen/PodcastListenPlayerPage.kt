@@ -1310,6 +1310,7 @@ private fun PodcastEngagementSpeedRow(
     isDarkEnvironment: Boolean,
 ) {
     val haptics = LocalHapticFeedback.current
+    val lfmtCtx = androidx.compose.ui.platform.LocalContext.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1321,7 +1322,7 @@ private fun PodcastEngagementSpeedRow(
         ) {
             PodcastEngagementActionItem(
                 icon = if (isLiked) resolveAppLikeFilledIcon() else rememberAppLikeIcon(),
-                label = formatPodcastActionCount(likeCount, "点赞"),
+                label = formatPodcastActionCount(likeCount, "点赞") { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtCtx, it) },
                 tint = when {
                     !isLikeStatusKnown -> MusicContentColor.copy(alpha = 0.36f)
                     isLiked -> MusicAccentColor
@@ -1335,14 +1336,14 @@ private fun PodcastEngagementSpeedRow(
             )
             PodcastEngagementActionItem(
                 icon = MusicPlayerIcons.Comments,
-                label = formatPodcastActionCount(commentCount, "评论"),
+                label = formatPodcastActionCount(commentCount, "评论") { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtCtx, it) },
                 tint = MusicContentColor.copy(alpha = 0.92f),
                 enabled = onCommentsClick != null,
                 onClick = { onCommentsClick?.invoke() },
             )
             PodcastEngagementActionItem(
                 icon = if (isFavorited) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                label = formatPodcastActionCount(favoriteCount, "收藏"),
+                label = formatPodcastActionCount(favoriteCount, "收藏") { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtCtx, it) },
                 tint = if (isFavorited) Color(0xFFFFD54F) else MusicContentColor.copy(alpha = 0.92f),
                 enabled = onFavoriteClick != null,
                 onClick = {
@@ -1352,7 +1353,7 @@ private fun PodcastEngagementSpeedRow(
             )
             PodcastEngagementActionItem(
                 icon = rememberAppShareIcon(),
-                label = formatPodcastActionCount(shareCount, "分享"),
+                label = formatPodcastActionCount(shareCount, "分享") { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtCtx, it) },
                 tint = MusicContentColor.copy(alpha = 0.92f),
                 enabled = onShareClick != null,
                 onClick = { onShareClick?.invoke() },

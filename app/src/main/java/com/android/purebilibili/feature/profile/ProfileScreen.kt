@@ -3118,7 +3118,10 @@ private fun ProfileSpaceHeader(
                             AppText(
                                 text = stringResource(
                                     R.string.profile_coin_count,
-                                    FormatUtils.formatStat(user.coin.toLong()),
+                                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(
+                                        androidx.compose.ui.platform.LocalContext.current,
+                                        user.coin.toLong(),
+                                    ),
                                 ),
                                 modifier = if (openLedger != null) coinsControl.modifier.clickable(onClick = coinsControl.onClick) else Modifier,
                                 style = MaterialTheme.typography.labelMedium,
@@ -3280,6 +3283,7 @@ private fun ProfileSpaceStat(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val width = if (LocalConfiguration.current.screenWidthDp < 360) 60.dp else 72.dp
     Column(
         modifier = modifier
@@ -3294,7 +3298,7 @@ private fun ProfileSpaceStat(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         AppText(
-            text = FormatUtils.formatStat(value.toLong()),
+            text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, value.toLong()),
             style = MaterialTheme.typography.titleMedium,
             color = color,
             fontWeight = FontWeight.Bold
@@ -3712,6 +3716,7 @@ private fun ProfileSpaceSection(
     moreModifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier
@@ -3720,7 +3725,7 @@ private fun ProfileSpaceSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppText(
-                text = if (count > 0) "$title  ${FormatUtils.formatStat(count.toLong())}" else title,
+                text = if (count > 0) "$title  ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, count.toLong())}" else title,
                 style = MaterialTheme.typography.titleMedium,
                 color = textColor,
                 fontWeight = FontWeight.Bold,
@@ -3926,6 +3931,7 @@ private fun ProfileVideoList(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     when (resolveProfileContributionContentState(loadState, videos.isNotEmpty())) {
         ProfileContributionContentState.LOADING -> {
             Box(modifier = modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -3994,7 +4000,7 @@ private fun ProfileVideoList(
                                         },
                                         supportingContent = {
                                             com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow(
-                                                playText = FormatUtils.formatStat(video.play.toLong()),
+                                                playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.play.toLong()),
                                                 danmakuText = "",
                                             )
                                         },
@@ -4028,7 +4034,7 @@ private fun ProfileVideoList(
                                             AppText(
                                                 stringResource(
                                                     R.string.profile_video_views_duration,
-                                                    FormatUtils.formatStat(video.play.toLong()),
+                                                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.play.toLong()),
                                                     video.length,
                                                 ),
                                                 style = MaterialTheme.typography.bodySmall,
@@ -5801,6 +5807,7 @@ fun LevelTag(level: Int, isSeniorMember: Boolean = false) {
 
 @Composable
 fun UserStatsSection(user: UserState, onFollowingClick: () -> Unit = {}, transparent: Boolean = false) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     // 如果背景透明，文字强制为白色
     val textColor = if (transparent) Color.White else AppContentColors.primaryText()
     val labelColor = if (transparent) Color.White.copy(alpha = 0.8f) else AppContentColors.secondaryText()
@@ -5813,10 +5820,10 @@ fun UserStatsSection(user: UserState, onFollowingClick: () -> Unit = {}, transpa
             .padding(bottom = 8.dp), // [Modified] 减少底部间距，使下方服务紧贴 (16.dp -> 8.dp)
         horizontalArrangement = Arrangement.SpaceAround
     ) {
-        StatItem(count = FormatUtils.formatStat(user.dynamic.toLong()), label = stringResource(R.string.profile_stat_dynamic), textColor = textColor, labelColor = labelColor)
-        StatItem(count = FormatUtils.formatStat(user.following.toLong()), label = stringResource(R.string.profile_stat_following), onClick = onFollowingClick, textColor = textColor, labelColor = labelColor)
-        StatItem(count = FormatUtils.formatStat(user.follower.toLong()), label = stringResource(R.string.profile_stat_followers), textColor = textColor, labelColor = labelColor)
-        StatItem(count = FormatUtils.formatStat(user.coin.toLong()), label = stringResource(R.string.profile_stat_coins), textColor = textColor, labelColor = labelColor)
+        StatItem(count = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, user.dynamic.toLong()), label = stringResource(R.string.profile_stat_dynamic), textColor = textColor, labelColor = labelColor)
+        StatItem(count = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, user.following.toLong()), label = stringResource(R.string.profile_stat_following), onClick = onFollowingClick, textColor = textColor, labelColor = labelColor)
+        StatItem(count = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, user.follower.toLong()), label = stringResource(R.string.profile_stat_followers), textColor = textColor, labelColor = labelColor)
+        StatItem(count = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, user.coin.toLong()), label = stringResource(R.string.profile_stat_coins), textColor = textColor, labelColor = labelColor)
     }
 }
 

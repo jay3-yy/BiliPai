@@ -661,6 +661,7 @@ private fun PortraitTopControlBar(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -702,7 +703,7 @@ private fun PortraitTopControlBar(
                 PlayerControlGlassDock(enabled = true) {
                     AppText(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        text = "${FormatUtils.formatStat(viewCount.toLong())}播放",
+                        text = "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, viewCount.toLong())}播放",
                         color = Color.White.copy(alpha = 0.8f),
                         fontSize = layoutPolicy.topViewCountFontSp.sp
                     )

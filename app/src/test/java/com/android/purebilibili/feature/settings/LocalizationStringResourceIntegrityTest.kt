@@ -152,7 +152,7 @@ class LocalizationStringResourceIntegrityTest {
     }
 
     private fun resolveModuleResRoots(): List<Pair<String, File>> {
-        val modules = listOf("app", "app-wear", "app-tv")
+        val modules = listOf("app", "app-wear", "app-tv", "design-system", "core-player")
         return modules.map { module ->
             val root = if (module == "app") {
                 listOf(File("src/main/res"), File("app/src/main/res")).firstOrNull { it.isDirectory }

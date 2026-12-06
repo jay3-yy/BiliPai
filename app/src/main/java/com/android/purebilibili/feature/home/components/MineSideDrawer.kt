@@ -329,7 +329,7 @@ fun MineSideDrawer(
                                 }
                                 if (user.isVip) {
                                     UserVipBadge(
-                                        label = resolveUserVipBadgeLabel(
+                                        label = com.android.purebilibili.core.ui.components.localizedUserVipBadgeLabel(
                                             label = user.vipLabel,
                                             vipType = user.vipType,
                                         ),

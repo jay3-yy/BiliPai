@@ -46,6 +46,7 @@ internal fun BangumiIntroductionPanel(
     onUserClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val pagerState = rememberPagerState { 2 }
     val scope = rememberCoroutineScope()
     val customPagerInteractions = remember(pagerState) { MutableInteractionSource() }
@@ -134,7 +135,7 @@ internal fun BangumiIntroductionPanel(
                             detail.stat?.let { stat ->
                                 item {
                                     AppText(
-                                        "${FormatUtils.formatStat(stat.views)}播放 · ${FormatUtils.formatStat(stat.danmakus)}弹幕",
+                                        "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views)}播放 · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.danmakus)}弹幕",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = AppContentColors.secondaryText(),
                                     )

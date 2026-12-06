@@ -679,6 +679,7 @@ internal fun SessionListItem(
     onAvatarClick: (() -> Unit)? = null,
     conversationTarget: BiliPaiNavKey? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     val useGroupedListCards = rememberAppSemanticVisualPolicy().prefersGroupedListCards
 
@@ -844,7 +845,7 @@ internal fun SessionListItem(
 
         Column(horizontalAlignment = Alignment.End) {
             AppText(
-                text = FormatUtils.formatPublishTime(session.last_msg?.timestamp ?: 0),
+                text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, session.last_msg?.timestamp ?: 0),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText()
             )

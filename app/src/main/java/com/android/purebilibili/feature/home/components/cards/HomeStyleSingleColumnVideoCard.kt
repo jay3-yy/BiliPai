@@ -116,6 +116,7 @@ internal fun HomeStyleSingleColumnVideoCard(
     transparentCardBackground: Boolean = false,
     compactPartition: Boolean = false,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(video.bvid)
     var cardVisibleInWindow by remember(video.bvid, video.aid) { mutableStateOf(false) }
@@ -240,8 +241,8 @@ internal fun HomeStyleSingleColumnVideoCard(
                 ownerName = video.owner.name,
                 ownerFaceUrl = video.owner.face,
                 recommendationReason = video.recommendationReason,
-                viewText = FormatUtils.formatStat(video.stat.view.toLong()),
-                danmakuText = FormatUtils.formatStat(video.stat.danmaku.toLong()),
+                viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
+                danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
                 durationText = FormatUtils.formatDuration(video.duration),
                 followed = isFollowing || video.isFollowed,
                 // Single-column paints play/danmaku in the info column (not on cover only).
@@ -452,8 +453,8 @@ internal fun HomeStyleSingleColumnVideoCard(
             }
 
             HorizontalVideoStatRow(
-                playText = FormatUtils.formatStat(video.stat.view.toLong()),
-                danmakuText = FormatUtils.formatStat(video.stat.danmaku.toLong()),
+                playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
+                danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
             )
         },
         trailingContent = when {

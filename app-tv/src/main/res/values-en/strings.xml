@@ -181,6 +181,12 @@
     <string name="tv_settings_grid_density_label">Grid Density</string>
     <string name="tv_settings_grid_density_format">Grid Density: %1$s</string>
     <string name="tv_settings_visual_hint">When off, ambient backgrounds and frosted panels switch to solid surfaces. You can also long-press OK on any video grid to adjust columns.</string>
+    <string name="tv_settings_language_label">Language</string>
+    <string name="tv_settings_language_format">Language: %1$s</string>
+    <string name="tv_settings_language_system">Follow System</string>
+    <string name="tv_settings_language_zh_cn">Simplified Chinese</string>
+    <string name="tv_settings_language_zh_tw">Traditional Chinese</string>
+    <string name="tv_settings_language_en">English</string>
     <string name="tv_settings_panel_privacy">Privacy &amp; History</string>
     <string name="tv_settings_privacy_mode_format">Pause watch history reporting: %1$s</string>
     <string name="tv_action_clear_search_history">Clear search history</string>

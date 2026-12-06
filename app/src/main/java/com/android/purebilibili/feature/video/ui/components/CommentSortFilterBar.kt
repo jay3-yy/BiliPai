@@ -110,6 +110,7 @@ internal fun CommentListTitle(
     compactTypography: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     // 紧凑字阶用于玻璃评论栏与详情页共享浮动评论栏；关闭玻璃的原生列表栏默认保持
     // MD3/Miuix 原字阶，只有明确传入 compactTypography 的调用点才跟随紧凑字阶。
     val compact = liquidGlassEnabled || compactTypography
@@ -127,7 +128,7 @@ internal fun CommentListTitle(
         )
         Spacer(modifier = Modifier.width(6.dp))
         AppText(
-            text = FormatUtils.formatStat(count.toLong()),
+            text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, count.toLong()),
             style = countStyle,
             fontWeight = FontWeight.Normal,
             color = appearance.secondaryTextColor,

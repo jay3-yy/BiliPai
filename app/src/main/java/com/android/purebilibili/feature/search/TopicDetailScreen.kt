@@ -554,6 +554,7 @@ private fun TopicHeaderCard(
     details: TopicTopDetails?,
     onUserClick: (Long) -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val topic = details?.topicItem
     val creator = details?.topicCreator
     val topicDescription = topic?.description
@@ -606,8 +607,8 @@ private fun TopicHeaderCard(
                     Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
                     AppText(
                         text = buildString {
-                            append("浏览 ${FormatUtils.formatStat(topic?.view ?: 0)}")
-                            append(" · 讨论 ${FormatUtils.formatStat(topic?.discuss ?: 0)}")
+                            append("浏览 ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, topic?.view ?: 0)}")
+                            append(" · 讨论 ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, topic?.discuss ?: 0)}")
                             if (!creatorName.isNullOrBlank()) {
                                 append(" · $creatorName")
                             }

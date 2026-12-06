@@ -172,8 +172,9 @@ internal fun LiveRoomCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    val lfmtLiveCtx = androidx.compose.ui.platform.LocalContext.current
                     val viewerLabel = model.viewerText.ifBlank {
-                        model.viewerCount?.let { "${formatLiveViewerCount(it)}人看过" }.orEmpty()
+                        model.viewerCount?.let { "${formatLiveViewerCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtLiveCtx, v) }}人看过" }.orEmpty()
                     }
                     if (viewerLabel.isNotEmpty()) {
                         Spacer(Modifier.width(AppSpacingTokens.Small))

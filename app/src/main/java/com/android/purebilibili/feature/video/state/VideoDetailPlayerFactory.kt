@@ -92,7 +92,7 @@ internal fun createVideoDetailPlayer(context: Context): ExoPlayer {
             )
         )
         .build()
-        .let { VideoDecoderDiagnostics.attach(it, preferHardware) }
+        .let { VideoDecoderDiagnostics.attach(it, preferHardware, context) }
 }
 
 /** 调用方持有未交接资源；取消创建也等待构造结束并在主线程释放。 */

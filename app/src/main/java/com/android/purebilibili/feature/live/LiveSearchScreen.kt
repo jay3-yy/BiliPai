@@ -329,10 +329,11 @@ private fun LiveSearchUserCard(item: LiveAppSearchUser, pageActive: Boolean, onC
                         )
                     }
                 }
+                val lfmtLiveSearchCtx = androidx.compose.ui.platform.LocalContext.current
                 AppText(
                     buildList {
                         if (item.areaName.isNotBlank()) add("分区：${cleanSearchText(item.areaName)}")
-                        item.fansNum?.let { add("关注数：${formatLiveViewerCount(it)}") }
+                        item.fansNum?.let { add("关注数：${formatLiveViewerCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtLiveSearchCtx, v) }}") }
                     }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),

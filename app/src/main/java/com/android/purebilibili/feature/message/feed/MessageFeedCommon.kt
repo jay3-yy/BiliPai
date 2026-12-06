@@ -48,8 +48,12 @@ internal const val MESSAGE_FEED_CARD_CONTENT_TYPE = "message_feed_card"
 /** 消息通知首屏骨架卡片数量。 */
 internal const val MESSAGE_FEED_SKELETON_ITEM_COUNT = 8
 
-internal fun formatMessageFeedTime(timestampSeconds: Int): String =
-    FormatUtils.formatPublishTime(timestampSeconds.toLong())
+internal fun formatMessageFeedTime(
+    timestampSeconds: Int,
+    context: android.content.Context? = null,
+): String = context?.let {
+    com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(it, timestampSeconds.toLong())
+} ?: FormatUtils.formatPublishTime(timestampSeconds.toLong())
 
 internal fun firstNonBlank(vararg values: String?): String? {
     return values.firstOrNull { !it.isNullOrBlank() }?.trim()

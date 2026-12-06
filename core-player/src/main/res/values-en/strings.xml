@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="core_player_no_playable_stream">No playable video stream available; content may be restricted</string>
+    <string name="core_player_no_compatible_stream">No compatible playback stream found</string>
+    <string name="core_player_playback_failed">Playback failed</string>
+    <string name="core_player_switching_audio">Switching to compatible audio…</string>
+    <string name="core_player_switching_cdn">Switching to backup CDN…</string>
+    <string name="core_player_switching_decoder">Switching to compatible decoder…</string>
+    <string name="core_player_recovering_format">Recovering playback (%1$d/3)…</string>
+    <string name="core_player_decoder_hardware">Hardware decoder</string>
+    <string name="core_player_decoder_software">Software decoder</string>
+    <string name="core_player_decoder_unknown">Unknown</string>
+    <string name="core_player_pref_hardware">Hardware preferred</string>
+    <string name="core_player_pref_software">Software preferred</string>
+    <string name="core_player_preparing">Preparing video decoder</string>
+    <string name="core_player_drop_warn_software">High software decoding load (%1$d dropped frames recently). Try enabling hardware decoding or lowering quality/frame rate.</string>
+    <string name="core_player_drop_warn_other">Sustained dropped frames during playback (%1$d dropped frames recently). Try lowering quality, frame rate, or speed.</string>
+    <string name="core_player_decoder_fallback_failed">Original decoder failed to start; switched to another decoder.\nDetails: %1$s</string>
+    <string name="core_player_decoder_reason_unknown">Unable to determine whether hardware or software decoding is active.</string>
+    <string name="core_player_decoder_reason_matched">Using %1$s, matching playback settings.</string>
+    <string name="core_player_decoder_reason_mismatched">Using %1$s; reason for not using %2$s could not be determined.</string>
+    <string name="core_player_init_failed">Initialization failed</string>
+    <string name="core_player_codec_init_trying">Decoder failed to start; trying another decoder.\nDetails: %1$s</string>
+    <string name="core_player_codec_runtime_error">A decoding error occurred; unclear if decoder switched.\nDetails: %1$s</string>
+    <string name="core_player_decoder_released">No decoder currently active; waiting to restart.</string>
+    <string name="core_player_decoder_continued">Continuing with current decoder; no decoder switch recorded for this video.</string>
+</resources>

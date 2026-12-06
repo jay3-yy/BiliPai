@@ -281,12 +281,12 @@ fun DynamicCardV2(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val dynamicPreviewTextVisible = LocalDynamicImagePreviewTextVisible.current
-    val authorTimeText = remember(author?.pub_time, author?.pub_ts) {
+    val authorTimeText = remember(context, author?.pub_time, author?.pub_ts) {
         author?.let {
             resolveDynamicAuthorTimeText(
                 pubTime = it.pub_time,
                 pubTs = it.pub_ts
-            )
+            ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(context, ts, now) }
         }.orEmpty()
     }
     val opus = content?.major?.opus
@@ -3018,12 +3018,13 @@ fun DynamicCardCompact(
                         maxLines = 1
                     )
                     Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
+                    val lfmtCompactCtx = androidx.compose.ui.platform.LocalContext.current
                     AppText(
                         author?.let {
                             resolveDynamicAuthorTimeText(
                                 pubTime = it.pub_time,
                                 pubTs = it.pub_ts
-                            )
+                            ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtCompactCtx, ts, now) }
                         }.orEmpty(),
                         fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         color = AppContentColors.secondaryText().copy(0.5f)

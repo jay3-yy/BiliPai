@@ -136,6 +136,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
     onBodyPlaced: () -> Unit,
     detailRelatedVisibility: DetailRelatedVisibility = rememberDetailRelatedVisibility(),
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val engagementSuccess = success.withEngagementUiState(engagementState)
     var pendingVideoShare by remember { mutableStateOf<VideoSharePayload?>(null) }
     val shareAnchorState = remember(success.info.bvid) { com.android.purebilibili.feature.video.share.VideoShareAnchorState() }
@@ -352,7 +353,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                                 authorId = success.info.owner.mid,
                                                 coverUrl = success.info.pic,
                                                 upName = success.info.owner.name,
-                                                playCountText = FormatUtils.formatStat(success.info.stat.view.toLong()),
+                                                playCountText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, success.info.stat.view.toLong()),
                                             )
                                         },
                                         onTimestampClick = { positionMs -> seekPlayerFromUserAction(playerState.player, positionMs) },
@@ -454,7 +455,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                         authorId = success.info.owner.mid,
                                         coverUrl = success.info.pic,
                                         upName = success.info.owner.name,
-                                        playCountText = FormatUtils.formatStat(success.info.stat.view.toLong()),
+                                        playCountText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, success.info.stat.view.toLong()),
                                     )
                                 },
                                 onCommentClick = {

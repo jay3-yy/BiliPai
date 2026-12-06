@@ -26,6 +26,7 @@ import java.util.Locale
 
 @Composable
 internal fun BgmHeatChart(rawPoints: List<BgmSongHeat>, modifier: Modifier = Modifier) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val points = remember(rawPoints) { resolveBgmHeatPoints(rawPoints) }
     if (points.isEmpty()) return
     val colors = MaterialTheme.colorScheme
@@ -40,12 +41,12 @@ internal fun BgmHeatChart(rawPoints: List<BgmSongHeat>, modifier: Modifier = Mod
     val range = resolveBgmHeatRange(points)
     val lower = range.minimum
     val upper = range.maximum
-    val summary = "近${points.size}日热度趋势，${dates.first()}至${dates.last()}，最低${FormatUtils.formatStat(minimum.toLong())}，最高${FormatUtils.formatStat(maximum.toLong())}"
+    val summary = "近${points.size}日热度趋势，${dates.first()}至${dates.last()}，最低${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, minimum.toLong())}，最高${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, maximum.toLong())}"
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AppText("近${points.size}日热度趋势", style = MaterialTheme.typography.titleMedium)
         Canvas(Modifier.fillMaxWidth().height(240.dp).semantics { contentDescription = summary }) {
             val labels = (0..3).map { i ->
-                measurer.measure(FormatUtils.formatStat((upper - (upper - lower) * i / 3).toLong()), labelStyle)
+                measurer.measure(com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, (upper - (upper - lower) * i / 3).toLong()), labelStyle)
             }
             val left = labels.maxOf { it.size.width }.toFloat() + 8.dp.toPx()
             val top = labels.maxOf { it.size.height }.toFloat() / 2

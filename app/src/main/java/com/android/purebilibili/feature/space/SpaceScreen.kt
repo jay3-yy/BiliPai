@@ -1425,6 +1425,7 @@ private fun SpaceWatchHistorySheet(
     onLocateRecord: (SpaceWatchProgress) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     com.android.purebilibili.core.ui.AppModalBottomSheet(
         onDismissRequest = onDismiss,
     ) {
@@ -1468,7 +1469,7 @@ private fun SpaceWatchHistorySheet(
                         resolveSpaceWatchLocateProgressText(record) ?: watchedFallback
                     }
                     val watchedAtText = remember(record.viewAt) {
-                        if (record.viewAt > 0L) FormatUtils.formatPublishTime(record.viewAt) else ""
+                        if (record.viewAt > 0L) com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, record.viewAt) else ""
                     }
                     val subtitle = remember(progressText, watchedAtText) {
                         listOf(progressText, watchedAtText).filter { it.isNotBlank() }.joinToString(" · ")
@@ -1594,6 +1595,7 @@ private fun SpaceContent(
     spaceContentActive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     val windowSizeClass = com.android.purebilibili.core.util.LocalWindowSizeClass.current
     val windowWidthDp = windowSizeClass.widthDp.value.roundToInt().coerceAtLeast(0)
@@ -2940,7 +2942,7 @@ private fun SpaceContent(
                                             title = video.title,
                                             cover = video.pic,
                                             duration = video.length,
-                                            publishTime = FormatUtils.formatPublishTime(video.created),
+                                            publishTime = com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, video.created),
                                             play = video.play.toLong(),
                                             secondaryCount = video.comment.toLong(),
                                             progressState = resolveSpaceVideoProgressState(
@@ -4288,7 +4290,7 @@ private fun SpaceHeaderIdentityInfo(
                 if (userInfo.vip.status == 1) {
                     com.android.purebilibili.core.ui.components.UserVipBadge(
                         label = com.android.purebilibili.core.ui.components
-                            .resolveUserVipBadgeLabel(
+                            .localizedUserVipBadgeLabel(
                                 label = userInfo.vip.label.text,
                                 vipType = userInfo.vip.type,
                             ),
@@ -4686,6 +4688,7 @@ private fun SpaceChargeGuardRow(
     onMemberGuardClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     if (chargeGroup == null && guardGroup == null) return
     Row(
         modifier = modifier,
@@ -4705,7 +4708,7 @@ private fun SpaceChargeGuardRow(
             ) {
                 SpaceSupporterAvatarStack(avatarUrls = group.avatarUrls)
                 AppText(
-                    text = stringResource(R.string.pm_spc_charged_count, FormatUtils.formatStat(group.count)),
+                    text = stringResource(R.string.pm_spc_charged_count, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, group.count)),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText()
                 )
@@ -4730,7 +4733,7 @@ private fun SpaceChargeGuardRow(
             ) {
                 SpaceSupporterAvatarStack(avatarUrls = group.avatarUrls)
                 AppText(
-                    text = stringResource(R.string.pm_spc_guard_count, FormatUtils.formatStat(group.count)),
+                    text = stringResource(R.string.pm_spc_guard_count, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, group.count)),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText()
                 )
@@ -4879,6 +4882,7 @@ private fun SpaceHomeVideoCard(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(video.bvid)
     val locateHighlightColor by animateColorAsState(
@@ -4995,12 +4999,12 @@ private fun SpaceHomeVideoCard(
                         title = video.title,
                         ownerName = video.author,
                         ownerFaceUrl = "",
-                        viewText = FormatUtils.formatStat(video.play.toLong()),
-                        danmakuText = FormatUtils.formatStat(video.comment.toLong()),
+                        viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.play.toLong()),
+                        danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.comment.toLong()),
                         durationText = video.length,
                         infoPresentation = com.android.purebilibili.core.ui.transition
                             .resolveVideoCardSourceInfoPresentation(
-                                publishTimeText = FormatUtils.formatPublishTime(video.created),
+                                publishTimeText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, video.created),
                                 showStatsInInfo = true,
                             ),
                         coverUrl = stationaryCoverUrl,
@@ -5117,7 +5121,7 @@ private fun SpaceHomeVideoCard(
             val watchedDoneLabel = stringResource(R.string.pm_spc_watched_done)
             val metadata = remember(video.created, progressState.progressSec, watchedDoneLabel) {
                 buildList {
-                    if (video.created > 0L) add(FormatUtils.formatPublishTime(video.created))
+                    if (video.created > 0L) add(com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, video.created))
                     if (progressState.progressSec == -1) add(watchedDoneLabel)
                 }.joinToString(" · ")
             }
@@ -5132,8 +5136,8 @@ private fun SpaceHomeVideoCard(
             }
             Spacer(modifier = Modifier.height(4.dp))
             HorizontalVideoStatRow(
-                playText = FormatUtils.formatStat(video.play.toLong()),
-                danmakuText = FormatUtils.formatStat(video.comment.toLong()),
+                playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.play.toLong()),
+                danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.comment.toLong()),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -5150,6 +5154,7 @@ private fun SpaceAggregateMediaCard(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(item.bvid)
     val configuration = LocalConfiguration.current
@@ -5228,8 +5233,8 @@ private fun SpaceAggregateMediaCard(
                         title = item.title,
                         ownerName = item.author,
                         ownerFaceUrl = "",
-                        viewText = FormatUtils.formatStat(item.play.toLong()),
-                        danmakuText = FormatUtils.formatStat((item.danmaku ?: 0).toLong()),
+                        viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.play.toLong()),
+                        danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, (item.danmaku ?: 0).toLong()),
                         durationText = durationText,
                         infoPresentation = com.android.purebilibili.core.ui.transition
                             .resolveVideoCardSourceInfoPresentation(
@@ -5349,12 +5354,13 @@ private fun SpaceTopVideoCard(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     // 与单列投稿同款横向视频卡：封面时长角标 + "置顶" badge，不再卡片套卡片
     SpaceArchiveListItemRow(
         title = video.title,
         cover = video.pic,
         duration = FormatUtils.formatDuration(video.duration),
-        publishTime = video.reason.ifBlank { FormatUtils.formatPublishTime(video.pubdate) },
+        publishTime = video.reason.ifBlank { com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, video.pubdate) },
         play = video.stat.view,
         secondaryCount = video.stat.danmaku,
         statusLabels = listOfNotNull(rememberSponsorFeedBadgeLabel(video.bvid)),
@@ -5425,6 +5431,7 @@ private fun SpaceContributionArchiveVideoItem(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     when (layoutMode) {
         SpaceContributionVideoLayoutMode.GRID -> {
             SpaceHomeVideoCard(
@@ -5449,7 +5456,7 @@ private fun SpaceContributionArchiveVideoItem(
                 duration = video.length,
                 statusLabels = video.statusLabels +
                     listOfNotNull(rememberSponsorFeedBadgeLabel(video.bvid)),
-                publishTime = FormatUtils.formatPublishTime(video.created),
+                publishTime = com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, video.created),
                 play = video.play.toLong(),
                 secondaryCount = video.comment.toLong(),
                 modifier = boundedListModifier,
@@ -5506,6 +5513,7 @@ private fun SpaceArchiveListItemRow(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     val locateHighlightColor by animateColorAsState(
         targetValue = if (isLocateHighlight) {
@@ -5611,8 +5619,8 @@ private fun SpaceArchiveListItemRow(
                         title = title,
                         ownerName = "",
                         ownerFaceUrl = "",
-                        viewText = FormatUtils.formatStat(play),
-                        danmakuText = FormatUtils.formatStat(secondaryCount),
+                        viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, play),
+                        danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, secondaryCount),
                         durationText = duration,
                         infoPresentation = com.android.purebilibili.core.ui.transition
                             .resolveVideoCardSourceInfoPresentation(
@@ -5709,8 +5717,8 @@ private fun SpaceArchiveListItemRow(
                 color = AppContentColors.secondaryText()
             )
             HorizontalVideoStatRow(
-                playText = FormatUtils.formatStat(play),
-                danmakuText = FormatUtils.formatStat(secondaryCount),
+                playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, play),
+                danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, secondaryCount),
             )
         },
         trailingContent = if (showTrailingMore) {
@@ -5735,6 +5743,7 @@ private fun SpaceAudioListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -5781,7 +5790,7 @@ private fun SpaceAudioListItem(
                 (audio.statistic?.play ?: audio.play_count.toLong()).coerceAtLeast(0L)
             AppText(
                 text = if (audioPlayCount > 0L) {
-                    stringResource(R.string.pm_spc_audio_meta, FormatUtils.formatStat(audioPlayCount), FormatUtils.formatDuration(audio.duration))
+                    stringResource(R.string.pm_spc_audio_meta, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, audioPlayCount), FormatUtils.formatDuration(audio.duration))
                 } else {
                     FormatUtils.formatDuration(audio.duration)
                 },
@@ -5873,8 +5882,9 @@ private fun SpaceArticleListItem(
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
+        val lfmtArticleCtx = androidx.compose.ui.platform.LocalContext.current
         AppText(
-            text = buildSpaceArticleStatsText(article),
+            text = buildSpaceArticleStatsText(article) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtArticleCtx, it) },
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText()
         )
@@ -5993,6 +6003,7 @@ private fun SpaceCheeseCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     AppSurface(
         modifier = modifier
             .fillMaxWidth()
@@ -6071,7 +6082,7 @@ private fun SpaceCheeseCard(
                 }
                 val ctimeFormatted = remember(item.ctime) {
                     item.ctime?.toLongOrNull()?.let {
-                        FormatUtils.formatPublishTime(it)
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, it)
                     }
                 }
                 if (!ctimeFormatted.isNullOrBlank()) {
@@ -6498,6 +6509,7 @@ private fun SpaceHeaderStat(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     Column(
         modifier = modifier
@@ -6514,7 +6526,7 @@ private fun SpaceHeaderStat(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         AppText(
-            text = value?.let { FormatUtils.formatStat(it) } ?: "—",
+            text = value?.let { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it) } ?: "—",
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             color = AppContentColors.primaryText(),
             maxLines = 1,

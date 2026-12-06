@@ -643,6 +643,7 @@ internal fun VideoContentSection(
     // 手机正文传原始句柄，将分页/点赞读取限制在评论页；未接入的双栏入口沿用参数。
     commentUpdates: State<com.android.purebilibili.feature.video.viewmodel.CommentUiState>? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val info = data.info
     val introListState = data.introListState
     val commentListState = data.commentListState
@@ -759,7 +760,7 @@ internal fun VideoContentSection(
         listOf(
             "简介",
             if (showVideoDetailCommentCount) {
-                "评论 ${FormatUtils.formatStat(replyCount.coerceAtLeast(0).toLong())}"
+                "评论 ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, replyCount.coerceAtLeast(0).toLong())}"
             } else {
                 "评论"
             },
@@ -1223,7 +1224,7 @@ internal fun VideoContentSection(
                     measurementLabels = listOf(
                         "简介",
                         if (showVideoDetailCommentCount) {
-                            "评论 ${FormatUtils.formatStat(info.stat.reply.coerceAtLeast(0).toLong())}"
+                            "评论 ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.reply.coerceAtLeast(0).toLong())}"
                         } else "评论",
                     ),
                     replyCount = replyCount,
@@ -2029,6 +2030,7 @@ internal fun LandscapeCommentPanel(
     pageControl: com.android.purebilibili.data.model.response.ReplyPageControl? = null,
     pinnedReplyIds: Set<Long> = emptySet(),
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var previewImages by remember { mutableStateOf(emptyList<String>()) }
     var previewInitialIndex by remember { mutableIntStateOf(0) }
     var previewSourceRect by remember { mutableStateOf<ImagePreviewSourceAnchor?>(null) }
@@ -2076,7 +2078,7 @@ internal fun LandscapeCommentPanel(
                     ) {
                         AppText(
                             if (showVideoDetailCommentCount && replyCount > 0) {
-                                "评论 ${FormatUtils.formatStat(replyCount.toLong())}"
+                                "评论 ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, replyCount.toLong())}"
                             } else {
                                 "评论"
                             },

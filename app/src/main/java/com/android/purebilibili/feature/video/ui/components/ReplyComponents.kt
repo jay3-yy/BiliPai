@@ -1520,7 +1520,8 @@ internal fun resolveReplyPreviewTextContent(
     isLiked: Boolean = item.action == 1,
     onLikeClick: (() -> Unit)? = null,
     onReplyClick: (() -> Unit)? = null,
-    detailedTimeEnabled: Boolean = false
+    detailedTimeEnabled: Boolean = false,
+    commentTimeFormatter: (Long, Boolean) -> String = { ts, detailed -> FormatUtils.formatCommentTime(timestampSeconds = ts, detailedTimeEnabled = detailed) },
 ): ImagePreviewTextContent {
     val originalSizeLabels = item.content.pictures.orEmpty().map { picture ->
         resolveCommentImageOriginalSizeLabel(picture.imgSize.takeIf { it > 0f })
@@ -1533,10 +1534,7 @@ internal fun resolveReplyPreviewTextContent(
             replyId = item.rpid,
             authorName = item.member.uname,
             avatarUrl = item.member.avatar,
-            timeText = FormatUtils.formatCommentTime(
-                timestampSeconds = item.ctime,
-                detailedTimeEnabled = detailedTimeEnabled
-            ),
+            timeText = commentTimeFormatter(item.ctime, detailedTimeEnabled),
             body = item.content.message,
             originalSizeLabels = originalSizeLabels,
             likeCount = item.like,
@@ -1554,6 +1552,7 @@ internal fun resolveReplyPreviewTextContent(
 
 @Composable
 fun ReplyHeader(count: Int) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     Row(
         modifier = Modifier
         .fillMaxWidth()
@@ -1567,7 +1566,7 @@ fun ReplyHeader(count: Int) {
         )
         Spacer(modifier = Modifier.width(8.dp))
         AppText(
-            text = FormatUtils.formatStat(count.toLong()),
+            text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, count.toLong()),
             style = MaterialTheme.typography.bodyMedium,
             color = AppContentColors.secondaryText()
         )
@@ -1617,6 +1616,7 @@ fun ReplyItemView(
     enableAiFeedback: Boolean = false,
     onAvatarClick: (String) -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val replyShareContext = com.android.purebilibili.feature.share.LocalReplyShareContext.current
     var showImagePreview by remember(item.oid, item.rpid) { mutableStateOf(false) }
     if (showImagePreview) {
@@ -1675,7 +1675,7 @@ fun ReplyItemView(
     val metadataText = remember(item.ctime, displayLocation, detailedCommentTimeEnabled) {
         buildString {
             append(
-                FormatUtils.formatCommentTime(
+                com.android.purebilibili.core.util.LocalizedFormatUtils.formatCommentTime(lfmtContext, 
                     timestampSeconds = item.ctime,
                     detailedTimeEnabled = detailedCommentTimeEnabled
                 )
@@ -2290,7 +2290,8 @@ fun ReplyItemView(
                                         isLiked = effectiveIsLiked,
                                         onLikeClick = effectiveOnLikeClick,
                                         onReplyClick = onReplyClick,
-                                        detailedTimeEnabled = detailedCommentTimeEnabled
+                                        detailedTimeEnabled = detailedCommentTimeEnabled,
+                                        commentTimeFormatter = { ts, detailed -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatCommentTime(lfmtContext, ts, detailed) },
                                     )
                                 )
                             }
@@ -2764,10 +2765,11 @@ private fun rememberInlinePreviewLikeContent(
     dividerColor: Color,
     fontSize: TextUnit,
 ): InlineTextContent {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val outline = com.android.purebilibili.core.ui.rememberAppLikeIcon()
     val filled = rememberAppLikeFilledIcon()
     val icon = if (liked) filled else outline
-    val countText = FormatUtils.formatStat(count.toLong())
+    val countText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, count.toLong())
     val density = androidx.compose.ui.platform.LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val countStyle = TextStyle(

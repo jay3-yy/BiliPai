@@ -191,10 +191,11 @@ private fun ArticleCollectionBody(
                     AppTextButton(onClick = onLocateCurrent) { AppText("定位正在阅读", tapToCopyEnabled = false) }
                 }
                 if (collection.summary.isNotBlank()) AppText(collection.summary)
+                val lfmtMetaCtx = androidx.compose.ui.platform.LocalContext.current
                 val metadata = listOfNotNull(
                     collection.articlesCount?.let { "${it}篇专栏" },
-                    collection.words?.let { "${formatArticleActionCount(it)}字" },
-                    collection.read?.let { "${formatArticleActionCount(it)}阅读" },
+                    collection.words?.let { "${formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtMetaCtx, v) }}字" },
+                    collection.read?.let { "${formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtMetaCtx, v) }}阅读" },
                 ).joinToString(" · ")
                 if (metadata.isNotBlank()) AppText(metadata, color = AppContentColors.secondaryText())
                 collection.updateTime?.takeIf { it > 0L }?.let {
@@ -242,10 +243,11 @@ private fun ArticleCollectionBody(
                     AppText(item.title, maxLines = 2, fontWeight = FontWeight.Medium, tapToCopyEnabled = false)
                     if (current) AppText("正在阅读", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                     if (item.summary.isNotBlank()) AppText(item.summary, maxLines = 2, color = AppContentColors.secondaryText(), style = MaterialTheme.typography.bodySmall)
+                    val lfmtStatsCtx = androidx.compose.ui.platform.LocalContext.current
                     val stats = listOfNotNull(
-                        item.stats?.view?.let { "${formatArticleActionCount(it)}阅读" },
-                        item.stats?.like?.let { "${formatArticleActionCount(it)}赞" },
-                        item.stats?.reply?.let { "${formatArticleActionCount(it)}评论" },
+                        item.stats?.view?.let { "${formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtStatsCtx, v) }}阅读" },
+                        item.stats?.like?.let { "${formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtStatsCtx, v) }}赞" },
+                        item.stats?.reply?.let { "${formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtStatsCtx, v) }}评论" },
                     ).joinToString(" · ")
                     if (stats.isNotBlank()) AppText(stats, style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText())
                 }

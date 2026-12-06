@@ -406,11 +406,12 @@ private fun MainMenu(
 
         MenuSeparator()
 
+        val lfmtVoteCtx = androidx.compose.ui.platform.LocalContext.current
         val voteLabel = when {
             voteLoading -> "正在提交..."
             !canVote -> "当前弹幕不支持点赞"
-            hasLiked -> "取消点赞 (${formatVoteCount(voteCount)})"
-            else -> "点赞弹幕 (${formatVoteCount(voteCount)})"
+            hasLiked -> "取消点赞 (${formatVoteCount(lfmtVoteCtx, voteCount)})"
+            else -> "点赞弹幕 (${formatVoteCount(lfmtVoteCtx, voteCount)})"
         }
         MenuItem(
             label = voteLabel,
@@ -484,8 +485,8 @@ private fun MainMenu(
 }
 
 
-private fun formatVoteCount(rawCount: Int): String =
-    FormatUtils.formatStat(rawCount.toLong())
+private fun formatVoteCount(context: android.content.Context, rawCount: Int): String =
+    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(context, rawCount.toLong())
 
 private fun formatDanmakuTimestampJumpLabel(timeMs: Long): String {
     val totalSeconds = timeMs / 1000L

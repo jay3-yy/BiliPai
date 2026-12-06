@@ -106,6 +106,7 @@ fun VideoPreviewDialog(
     backgroundBlurEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS)
     val context = LocalContext.current
     val clearIcon = rememberAppClearIcon()
@@ -318,7 +319,7 @@ fun VideoPreviewDialog(
                                     text = stringResource(
                                         R.string.preview_video_views_meta,
                                         video.owner.name,
-                                        FormatUtils.formatStat(video.stat.view.toLong()),
+                                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppContentColors.secondaryText()

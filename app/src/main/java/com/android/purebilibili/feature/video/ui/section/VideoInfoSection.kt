@@ -314,13 +314,15 @@ fun VideoTitleSection(
     animateLayout: Boolean = true,
     onUpClick: (Long) -> Unit = {}
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var expanded by remember { mutableStateOf(false) }
-    val publishTimeRowText = remember(info.pubdate, info.tname, info.title) {
+    val lfmtSecCtx1 = androidx.compose.ui.platform.LocalContext.current
+    val publishTimeRowText = remember(lfmtSecCtx1, info.pubdate, info.tname, info.title) {
         resolvePublishTimeRowText(
             pubdate = info.pubdate,
             partitionName = info.tname,
             title = info.title
-        )
+        ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtSecCtx1, ts, now) }
     }
     val emphasizePublishTime = remember(info.tname, info.title) {
         shouldEmphasizePrecisePublishTime(
@@ -374,7 +376,7 @@ fun VideoTitleSection(
 
         // Stats row (views, danmaku)
         AppText(
-            text = "${FormatUtils.formatStat(info.stat.view.toLong())}  \u2022  ${FormatUtils.formatStat(info.stat.danmaku.toLong())}\u5f39\u5e55",
+            text = "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.view.toLong())}  \u2022  ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.danmaku.toLong())}\u5f39\u5e55",
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
             maxLines = 1
@@ -535,6 +537,7 @@ fun VideoTitleWithDesc(
     // 信息行末尾的紧凑入口插槽（AI 总结 / 视频笔记图标）
     trailingStatsContent: (@Composable () -> Unit)? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     val isMaterial3 = LocalAppUiStyle.current == AppUiStyle.MATERIAL3
     val horizontalPadding = if (isMaterial3) 16.dp else 12.dp
@@ -563,12 +566,13 @@ fun VideoTitleWithDesc(
         if (expandedOverride == null) localExpansion.value = next
         onExpandedChange?.invoke(next)
     }
-    val publishTimeRowText = remember(info.pubdate, info.tname, info.title) {
+    val lfmtSecCtx2 = androidx.compose.ui.platform.LocalContext.current
+    val publishTimeRowText = remember(lfmtSecCtx2, info.pubdate, info.tname, info.title) {
         resolvePublishTimeRowText(
             pubdate = info.pubdate,
             partitionName = info.tname,
             title = info.title
-        )
+        ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtSecCtx2, ts, now) }
     }
     val emphasizePublishTime = remember(info.tname, info.title) {
         shouldEmphasizePrecisePublishTime(
@@ -778,7 +782,7 @@ fun VideoTitleWithDesc(
                             )
                             Spacer(Modifier.width(2.dp))
                             AppText(
-                                text = FormatUtils.formatStat(info.stat.view.toLong()),
+                                text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.view.toLong()),
                                 style = statsTextStyle,
                                 color = AppContentColors.secondaryText()
                             )
@@ -817,7 +821,7 @@ fun VideoTitleWithDesc(
                             )
                             Spacer(Modifier.width(2.dp))
                             AppText(
-                                text = FormatUtils.formatStat(info.stat.danmaku.toLong()),
+                                text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.danmaku.toLong()),
                                 style = statsTextStyle,
                                 color = AppContentColors.secondaryText()
                             )
@@ -1307,9 +1311,10 @@ fun UpInfoSection(
     }
     // 统计是所有材质共有的详情信息，不调整 MD3、Miuix 或玻璃的原生控件参数。
     val cachedOwner = VideoRepository.getCachedCreatorCardStats(info.owner.mid)
+    val lfmtUpStatsCtx = androidx.compose.ui.platform.LocalContext.current
     val upStatsLabels = listOf(
-        resolveVideoDetailOwnerStatsLabels(followerCount ?: cachedOwner?.followerCount, null).firstOrNull() ?: stringResource(R.string.vp_info_fans_placeholder),
-        resolveVideoDetailOwnerStatsLabels(null, videoCount ?: cachedOwner?.videoCount).firstOrNull() ?: stringResource(R.string.vp_info_videos_placeholder),
+        resolveVideoDetailOwnerStatsLabels(followerCount ?: cachedOwner?.followerCount, null) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it) }.firstOrNull() ?: stringResource(R.string.vp_info_fans_placeholder),
+        resolveVideoDetailOwnerStatsLabels(null, videoCount ?: cachedOwner?.videoCount) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it) }.firstOrNull() ?: stringResource(R.string.vp_info_videos_placeholder),
     )
     val showInlineOwnerIdentity = shouldShowInlineOwnerIdentity(showOwnerAvatar = showOwnerAvatar)
 

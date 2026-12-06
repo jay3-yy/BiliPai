@@ -74,6 +74,7 @@ internal fun SpaceProfileDialogs(
     onLiveClick: (Long, String, String) -> Unit,
     onWebClick: (String, String) -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
     if (state.showFollowedUsers) {
         AppAlertDialog(
@@ -159,7 +160,7 @@ internal fun SpaceProfileDialogs(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AppText(reservation.name, style = MaterialTheme.typography.titleSmall)
                             AppText(listOfNotNull(reservation.description?.text?.takeIf { it.isNotBlank() },
-                                "${FormatUtils.formatStat(reservation.total)}人预约").joinToString(" · "),
+                                "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, reservation.total)}人预约").joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
                             reservation.lottery?.let { lottery ->
                                 AppTextButton(onClick = { onWebClick(lottery.jumpUrl, lottery.text) }, enabled = lottery.jumpUrl.isNotBlank()) {

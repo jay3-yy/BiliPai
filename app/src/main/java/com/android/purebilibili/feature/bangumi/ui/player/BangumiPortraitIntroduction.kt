@@ -31,6 +31,7 @@ internal fun BangumiPortraitIntroduction(
     onPreviewCover: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -40,7 +41,7 @@ internal fun BangumiPortraitIntroduction(
             heading()
             detail.stat?.let { stat ->
                 AppText(
-                    "${FormatUtils.formatStat(stat.views)}播放 · ${FormatUtils.formatStat(stat.danmakus)}弹幕",
+                    "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views)}播放 · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.danmakus)}弹幕",
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )

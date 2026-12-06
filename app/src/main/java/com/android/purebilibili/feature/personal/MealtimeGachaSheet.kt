@@ -77,6 +77,7 @@ internal fun MealtimeGachaSheet(
     onPlay: (MealtimeGachaCandidate) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val reduceMotion = rememberSystemReduceMotion()
     val menuHaptics = rememberAppHapticFeedback(AppHapticScene.MENUS)
     val confirmHaptics = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
@@ -337,7 +338,7 @@ internal fun MealtimeGachaSheet(
                                 )
                                 val meta = buildList {
                                     if (card.upName.isNotBlank()) add("UP ${card.upName}")
-                                    if (card.viewCount > 0L) add("${FormatUtils.formatStat(card.viewCount)} 播放")
+                                    if (card.viewCount > 0L) add("${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, card.viewCount)} 播放")
                                 }.joinToString(" · ")
                                 if (meta.isNotEmpty()) {
                                     AppText(

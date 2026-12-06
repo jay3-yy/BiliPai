@@ -131,6 +131,7 @@ internal data class VideoDetailReturnSourceCardChromeModel(
 internal fun resolveVideoDetailReturnSourceCardChromeModel(
     info: ViewInfo?,
     snapshot: VideoCardSourceChromeSnapshot?,
+    publishTimeFormatter: (Long) -> String = { FormatUtils.formatPublishTime(it) },
 ): VideoDetailReturnSourceCardChromeModel? {
     if (snapshot != null) {
         return VideoDetailReturnSourceCardChromeModel(
@@ -151,7 +152,7 @@ internal fun resolveVideoDetailReturnSourceCardChromeModel(
         ownerName = info.owner.name,
         infoPresentation = VideoCardSourceInfoPresentation(
             publishTimeText = if (info.pubdate > 0L) {
-                FormatUtils.formatPublishTime(info.pubdate)
+                publishTimeFormatter(info.pubdate)
             } else {
                 ""
             },
@@ -317,7 +318,8 @@ internal fun BoxScope.VideoDetailReturnSourceCardChrome(
     /** 返回是否已提交；IDLE 时重建壳必须与详情 chrome 同时归零。见 [resolveVideoDetailFlyingSourceChromeAlpha]。 */
     isCommittedCardReturn: Boolean = false,
 ) {
-    val model = resolveVideoDetailReturnSourceCardChromeModel(info, sourceChromeSnapshot) ?: return
+    val lfmtReturnContext = androidx.compose.ui.platform.LocalContext.current
+    val model = resolveVideoDetailReturnSourceCardChromeModel(info, sourceChromeSnapshot) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtReturnContext, it) } ?: return
     val isNowPlayingBar = sourceChromeSnapshot?.isNowPlayingBar == true
     // The complete bar (including buttons and material) is rendered by the media overlay.
     // Rebuilding an info band here would double-paint it over the frozen native pixels.

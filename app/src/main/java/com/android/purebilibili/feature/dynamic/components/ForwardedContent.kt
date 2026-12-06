@@ -140,11 +140,12 @@ fun ForwardedContent(
     ) {
         // 原作者
         if (author != null) {
-            val authorTimeText = remember(author.pub_time, author.pub_ts) {
+            val lfmtFwdCtx = androidx.compose.ui.platform.LocalContext.current
+            val authorTimeText = remember(lfmtFwdCtx, author.pub_time, author.pub_ts) {
                 resolveDynamicAuthorTimeText(
                     pubTime = author.pub_time,
                     pubTs = author.pub_ts
-                )
+                ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtFwdCtx, ts, now) }
             }
             val origAuthorClickMid = remember(orig) { resolveDynamicAuthorClickMid(orig) }
             Row(verticalAlignment = Alignment.CenterVertically) {

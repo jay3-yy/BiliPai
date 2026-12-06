@@ -31,7 +31,8 @@ internal fun rememberVideoCardPublishTimeText(
     isVisibleInWindow: Boolean,
 ): String {
     if (!enabled) return ""
-    if (video.pubdate > 0L) return resolveCompactPublishTimeRowText(video.pubdate)
+    val lfmtCtx = androidx.compose.ui.platform.LocalContext.current
+    if (video.pubdate > 0L) return resolveCompactPublishTimeRowText(video.pubdate) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtCtx, ts, now) }
     return rememberMissingVideoCardPublishTimeText(video, isVisibleInWindow)
 }
 
@@ -60,5 +61,6 @@ private fun rememberMissingVideoCardPublishTimeText(
         fetchedPubdate = result.getOrNull()?.pubdate?.takeIf { it > 0L } ?: 0L
         attempted = true
     }
-    return resolveCompactPublishTimeRowText(pubdate)
+    val lfmtCtx = androidx.compose.ui.platform.LocalContext.current
+    return resolveCompactPublishTimeRowText(pubdate) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtCtx, ts, now) }
 }

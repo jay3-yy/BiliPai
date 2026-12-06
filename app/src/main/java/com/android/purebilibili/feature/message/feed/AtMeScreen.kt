@@ -392,7 +392,7 @@ private fun AtMeCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppText(
-                        text = formatMessageFeedTime(item.atTime.toInt()),
+                        text = formatMessageFeedTime(item.atTime.toInt(), androidx.compose.ui.platform.LocalContext.current),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText()
                     )

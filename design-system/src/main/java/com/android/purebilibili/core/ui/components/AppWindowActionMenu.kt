@@ -374,7 +374,7 @@ private fun AppCascadingActionMenuBody(
             AppCompactMenuColumn(scrollable = scrollable) {
                 if (levelStack.isNotEmpty()) {
                     AppCompactMenuItem(
-                        text = "返回",
+                        text = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_action_back),
                         dismissOnClick = false,
                         onClick = onPopLevel,
                         leadingIcon = {
@@ -425,7 +425,7 @@ private fun AppCascadingActionMenuBody(
             Column {
                 if (levelStack.isNotEmpty()) {
                     AppDropdownMenuItem(
-                        text = { AppText("返回") },
+                        text = { AppText(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_action_back)) },
                         leadingIcon = {
                             AppIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                         },

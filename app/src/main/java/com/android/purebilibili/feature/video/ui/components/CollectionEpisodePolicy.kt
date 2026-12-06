@@ -118,12 +118,10 @@ internal fun resolveCurrentUgcEpisodeAid(
 
 internal fun resolveCollectionEpisodePublishTimeText(
     episode: UgcEpisode,
-    nowMs: Long = System.currentTimeMillis()
+    nowMs: Long = System.currentTimeMillis(),
+    publishTimeFormatter: (Long, Long) -> String = { ts, now -> FormatUtils.formatPublishTime(timestampSeconds = ts, nowMs = now) },
 ): String {
     val timestamp = episode.publishTimestamp() ?: return ""
-    val formattedTime = FormatUtils.formatPublishTime(
-        timestampSeconds = timestamp,
-        nowMs = nowMs
-    )
+    val formattedTime = publishTimeFormatter(timestamp, nowMs)
     return formattedTime.takeIf { it.isNotBlank() }?.let { "发布于 $it" }.orEmpty()
 }

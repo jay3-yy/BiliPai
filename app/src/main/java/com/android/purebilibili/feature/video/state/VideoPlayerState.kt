@@ -625,7 +625,7 @@ class VideoPlayerState(
     ) { info, decoder ->
         info.copy(
             videoDecoder = decoder.decoderName,
-            videoDecoderType = decoder.kind.label,
+            videoDecoderType = decoder.kind.localizedLabel(context),
             videoDecoderPreference = decoder.preference,
             videoDecoderFallbackReason = decoder.fallbackReason,
             videoDecoderDropWarning = decoder.dropRateWarning,

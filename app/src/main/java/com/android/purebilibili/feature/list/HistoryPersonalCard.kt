@@ -172,6 +172,7 @@ internal fun HistoryPersonalCard(
     matchRowHeight: Boolean = false,
     deleteActionLabel: String = "删除记录",
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val video = item.videoItem
     val context = LocalContext.current
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(video.bvid)
@@ -211,12 +212,12 @@ internal fun HistoryPersonalCard(
                     ownerName = video.owner.name.takeIf { it.isNotBlank() }
                         ?: if (item.business == HistoryBusiness.PGC) "番剧" else "未知作者",
                     ownerFaceUrl = video.owner.face,
-                    viewText = FormatUtils.formatStat(video.stat.view.toLong()),
-                    danmakuText = FormatUtils.formatStat(video.stat.danmaku.toLong()),
+                    viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
+                    danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
                     durationText = FormatUtils.formatDuration(video.duration),
                     infoPresentation = com.android.purebilibili.core.ui.transition
                         .resolveVideoCardSourceInfoPresentation(
-                            publishTimeText = FormatUtils.formatHistoryViewTime(video.view_at),
+                            publishTimeText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatHistoryViewTime(lfmtContext, video.view_at),
                             // 统一历史卡形态：只显示 UP + 观看时间，不展示播放/弹幕统计行。
                             showStatsInInfo = false,
                             ownerBeforePublish = true,
@@ -252,7 +253,7 @@ internal fun HistoryPersonalCard(
     val contentTypography = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography()
     val owner = video.owner.name.takeIf { it.isNotBlank() }
         ?: if (item.business == HistoryBusiness.PGC) "番剧" else "未知作者"
-    val viewedAt = FormatUtils.formatHistoryViewTime(video.view_at)
+    val viewedAt = com.android.purebilibili.core.util.LocalizedFormatUtils.formatHistoryViewTime(lfmtContext, video.view_at)
     val titleMaxLines = com.android.purebilibili.core.ui.videoCardTitleMaxLines()
     // 历史卡（含收藏搜索结果）固定为标题 + UP + 观看时间，不追加播放/弹幕统计行。
     val actionContent: (@Composable () -> Unit)? = if (batchMode) null else {

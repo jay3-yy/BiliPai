@@ -181,6 +181,12 @@
     <string name="tv_settings_grid_density_label">網格密度</string>
     <string name="tv_settings_grid_density_format">網格密度：%1$s</string>
     <string name="tv_settings_visual_hint">關閉後氛圍背景與毛玻璃面板改為純色表面；網格清單頁長按 OK 鍵也可隨時調整欄數。</string>
+    <string name="tv_settings_language_label">介面語言</string>
+    <string name="tv_settings_language_format">介面語言：%1$s</string>
+    <string name="tv_settings_language_system">跟隨系統</string>
+    <string name="tv_settings_language_zh_cn">簡體中文</string>
+    <string name="tv_settings_language_zh_tw">繁體中文</string>
+    <string name="tv_settings_language_en">English</string>
     <string name="tv_settings_panel_privacy">隱私與記錄</string>
     <string name="tv_settings_privacy_mode_format">暫停上報觀看歷史：%1$s</string>
     <string name="tv_action_clear_search_history">清空搜尋歷史</string>

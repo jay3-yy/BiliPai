@@ -2509,10 +2509,11 @@ private fun ImagePreviewCommentPanel(
     onReply: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var localLiked by remember(context.replyId, context.liked) { mutableStateOf(context.liked) }
     var localLikeCount by remember(context.replyId, context.likeCount) { mutableIntStateOf(context.likeCount) }
     val displayLikeCount = remember(localLikeCount) {
-        FormatUtils.formatStat(localLikeCount.coerceAtLeast(0).toLong())
+        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, localLikeCount.coerceAtLeast(0).toLong())
     }
 
     Column(

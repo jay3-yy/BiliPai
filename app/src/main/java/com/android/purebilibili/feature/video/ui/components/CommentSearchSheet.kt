@@ -517,6 +517,7 @@ private fun CommentSearchResultRow(
     onClick: () -> Unit,
     onCopy: () -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val detailedCommentTimeEnabled = LocalDetailedCommentTimeEnabled.current
     val item = entry.reply
     val primaryColor = AppContentColors.accent()
@@ -614,7 +615,7 @@ private fun CommentSearchResultRow(
                     }
 
                     // 发布时间
-                    val timeStr = FormatUtils.formatCommentTime(
+                    val timeStr = com.android.purebilibili.core.util.LocalizedFormatUtils.formatCommentTime(lfmtContext, 
                         timestampSeconds = item.ctime,
                         detailedTimeEnabled = detailedCommentTimeEnabled
                     )
@@ -660,7 +661,7 @@ private fun CommentSearchResultRow(
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 AppText(
-                                    text = FormatUtils.formatStat(item.like.toLong()),
+                                    text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.like.toLong()),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AppContentColors.secondaryText(),
                                 )

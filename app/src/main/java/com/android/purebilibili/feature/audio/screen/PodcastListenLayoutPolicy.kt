@@ -19,9 +19,10 @@ internal fun resolvePodcastSeekTargetMs(
 internal fun formatPodcastActionCount(
     count: Int,
     fallbackLabel: String,
+    statFormatter: (Long) -> String = FormatUtils::formatStat,
 ): String {
     if (count <= 0) return fallbackLabel
-    return FormatUtils.formatStat(count.toLong())
+    return statFormatter(count.toLong())
 }
 
 internal fun formatPodcastSpeedLabel(speed: Float): String {

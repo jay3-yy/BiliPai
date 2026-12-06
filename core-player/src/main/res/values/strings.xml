@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="core_player_no_playable_stream">没有可播放的视频流，内容可能受访问限制</string>
+    <string name="core_player_no_compatible_stream">没有兼容的播放流</string>
+    <string name="core_player_playback_failed">播放失败</string>
+    <string name="core_player_switching_audio">正在切换兼容音频…</string>
+    <string name="core_player_switching_cdn">正在切换备用线路…</string>
+    <string name="core_player_switching_decoder">正在切换兼容解码…</string>
+    <string name="core_player_recovering_format">正在恢复播放（%1$d/3）…</string>
+    <string name="core_player_decoder_hardware">硬件解码</string>
+    <string name="core_player_decoder_software">软件解码</string>
+    <string name="core_player_decoder_unknown">未知</string>
+    <string name="core_player_pref_hardware">硬件优先</string>
+    <string name="core_player_pref_software">软件优先</string>
+    <string name="core_player_preparing">正在准备视频解码</string>
+    <string name="core_player_drop_warn_software">软件解码负载较高（近期掉帧 %1$d 帧），建议开启硬件解码或降低画质/帧率。</string>
+    <string name="core_player_drop_warn_other">视频渲染出现持续掉帧（近期掉帧 %1$d 帧），可尝试降低画质、帧率或倍速。</string>
+    <string name="core_player_decoder_fallback_failed">原解码器启动失败，已换用其他解码器。\n错误详情：%1$s</string>
+    <string name="core_player_decoder_reason_unknown">暂时无法确认正在使用硬件解码还是软件解码。</string>
+    <string name="core_player_decoder_reason_matched">当前使用%1$s，符合播放设置。</string>
+    <string name="core_player_decoder_reason_mismatched">当前使用%1$s；未能确认为什么没有使用%2$s。</string>
+    <string name="core_player_init_failed">初始化失败</string>
+    <string name="core_player_codec_init_trying">解码器启动失败，正在尝试其他解码器。\n错误详情：%1$s</string>
+    <string name="core_player_codec_runtime_error">解码时发生错误，暂未确认是否已换用其他解码器。\n错误详情：%1$s</string>
+    <string name="core_player_decoder_released">当前未使用解码器，等待重新启动。</string>
+    <string name="core_player_decoder_continued">继续使用当前解码器，未记录到本视频的解码器切换。</string>
+</resources>

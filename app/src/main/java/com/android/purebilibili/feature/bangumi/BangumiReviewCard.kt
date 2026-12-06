@@ -43,6 +43,7 @@ internal fun BangumiReviewCard(
     onShowMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val longReview = reviewType == BangumiReviewType.LONG
     val secondary = AppContentColors.secondaryText()
     Column(
@@ -128,7 +129,7 @@ internal fun BangumiReviewCard(
                         modifier = Modifier.size(16.dp),
                     )
                     AppText(
-                        FormatUtils.formatStat((item.stat?.likes ?: 0).toLong()),
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, (item.stat?.likes ?: 0).toLong()),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (item.stat?.liked == 1) AppContentColors.accent() else secondary,
                     )

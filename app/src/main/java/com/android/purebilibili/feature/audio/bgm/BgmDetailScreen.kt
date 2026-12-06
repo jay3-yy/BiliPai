@@ -192,6 +192,7 @@ private fun BgmDetailContent(
     onLinkClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var previewImages by remember { mutableStateOf<List<String>>(emptyList()) }
     var previewIndex by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
@@ -220,7 +221,7 @@ private fun BgmDetailContent(
                         ) {
                             if (detail.flowAttr?.noShare != true) AppTextButton(onClick = onShare, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { AppText("分享") }
                             AppTextButton(onClick = onWish, enabled = !state.updatingWish && !state.loading, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                AppText("${if (detail.wishListen) "已点赞" else "点赞"} ${FormatUtils.formatStat(detail.wishCount.toLong())}",
+                                AppText("${if (detail.wishListen) "已点赞" else "点赞"} ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, detail.wishCount.toLong())}",
                                     color = if (detail.wishListen) AppContentColors.accent() else AppContentColors.primaryText())
                             }
                         }
@@ -329,6 +330,7 @@ private fun BgmInfoCard(
     onUserClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     var cover by rememberSaveable { mutableStateOf(false) }
     fun copy(text: String) {
@@ -398,10 +400,10 @@ private fun BgmInfoCard(
             AppHorizontalDivider()
             AppText("热歌榜排名", style = MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { AppText(FormatUtils.formatStat(detail.hotSongHeat?.lastHeat ?: detail.musicHot)); AppText("热度", style = MaterialTheme.typography.bodySmall) }
-                Column(Modifier.weight(1f)) { AppText(FormatUtils.formatStat(detail.listenPv)); AppText("总播放量", style = MaterialTheme.typography.bodySmall) }
+                Column(Modifier.weight(1f)) { AppText(com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, detail.hotSongHeat?.lastHeat ?: detail.musicHot)); AppText("热度", style = MaterialTheme.typography.bodySmall) }
+                Column(Modifier.weight(1f)) { AppText(com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, detail.listenPv)); AppText("总播放量", style = MaterialTheme.typography.bodySmall) }
                 AppTextButton(onClick = onVideosClick, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) {
-                    Column { AppText(FormatUtils.formatStat(detail.musicRelation.toLong())); AppText("使用稿件量 ›", style = MaterialTheme.typography.bodySmall) }
+                    Column { AppText(com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, detail.musicRelation.toLong())); AppText("使用稿件量 ›", style = MaterialTheme.typography.bodySmall) }
                 }
             }
         }

@@ -2919,6 +2919,7 @@ fun SearchResultCard(
     index: Int,
     onClick: (String) -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val coverUrl = remember(video.bvid) {
         FormatUtils.fixImageUrl(if (video.pic.startsWith("//")) "https:${video.pic}" else video.pic)
@@ -2997,9 +2998,9 @@ fun SearchResultCard(
             )
         )
         HorizontalVideoStatRow(
-            playText = FormatUtils.formatStat(video.stat.view.toLong()),
+            playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
             danmakuText = if (video.stat.danmaku > 0) {
-                FormatUtils.formatStat(video.stat.danmaku.toLong())
+                com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong())
             } else {
                 ""
             },
@@ -3059,7 +3060,7 @@ fun SearchResultCard(
             //  显示发布时间
             if (video.pubdate > 0) {
                 SearchResultText(
-                    text = "· ${FormatUtils.formatPublishTime(video.pubdate)}",
+                    text = "· ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, video.pubdate)}",
                     role = SearchResultTextRole.BADGE,
                     color = AppContentColors.secondaryText()
                 )
@@ -3079,6 +3080,7 @@ internal fun UpSearchResultCard(
     onTransitionClick: ((String) -> Unit)? = null,
     onLiveClick: (() -> Unit)? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val cleanedItem = remember(upItem) { upItem.cleanupFields() }
     val container = com.android.purebilibili.core.ui.rememberNativeCardContainerTransition(
@@ -3214,7 +3216,7 @@ internal fun UpSearchResultCard(
                 SearchResultText(
                     text = stringResource(
                         R.string.search_user_stats,
-                        FormatUtils.formatStat(cleanedItem.fans.toLong()),
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, cleanedItem.fans.toLong()),
                         cleanedItem.videos,
                     ),
                     role = SearchResultTextRole.METADATA,
@@ -3505,6 +3507,7 @@ internal fun LiveSearchResultCard(
     appearance: SearchResultCardAppearance,
     onClick: () -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     SearchResultCardSurface(
         appearance = appearance,
@@ -3571,7 +3574,7 @@ internal fun LiveSearchResultCard(
                         shape = AppShapes.container(ContainerLevel.Tag)
                     ) {
                         SearchResultText(
-                            text = FormatUtils.formatStat(item.online.toLong()),
+                            text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.online.toLong()),
                             role = SearchResultTextRole.BADGE,
                             color = Color.White,
                             modifier = Modifier.padding(
@@ -3698,6 +3701,7 @@ internal fun LiveUserSearchResultCard(
     target: SearchResultNavigationTarget,
     onClick: () -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val cleaned = remember(item.uid, item.uname, item.uface) { item.cleanupFields() }
     val navigationTarget = when (target) {
@@ -3770,7 +3774,7 @@ internal fun LiveUserSearchResultCard(
                 SearchResultText(
                     text = stringResource(
                         R.string.search_live_followers,
-                        FormatUtils.formatStat(cleaned.attentions.toLong()),
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, cleaned.attentions.toLong()),
                     ),
                     role = SearchResultTextRole.METADATA,
                     color = AppContentColors.secondaryText()
@@ -3786,6 +3790,7 @@ internal fun TopicSearchResultCard(
     appearance: SearchResultCardAppearance,
     onClick: () -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val cleaned = remember(item.topicId, item.title, item.cover) { item.cleanupFields() }
     SearchResultCardSurface(
@@ -3843,7 +3848,7 @@ internal fun TopicSearchResultCard(
                 SearchResultText(
                     text = stringResource(
                         R.string.search_topic_views,
-                        FormatUtils.formatStat(cleaned.view.toLong()),
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, cleaned.view.toLong()),
                     ),
                     role = SearchResultTextRole.METADATA,
                     color = AppContentColors.secondaryText()
@@ -3858,6 +3863,7 @@ internal fun PhotoSearchResultCard(
     item: SearchPhotoItem,
     appearance: SearchResultCardAppearance
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val cleaned = remember(item.id, item.title, item.cover) { item.cleanupFields() }
     SearchResultCardSurface(
@@ -3915,8 +3921,8 @@ internal fun PhotoSearchResultCard(
                     text = stringResource(
                         R.string.search_photo_stats,
                         cleaned.count,
-                        FormatUtils.formatStat(cleaned.view.toLong()),
-                        FormatUtils.formatStat(cleaned.like.toLong()),
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, cleaned.view.toLong()),
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, cleaned.like.toLong()),
                     ),
                     role = SearchResultTextRole.BADGE,
                     color = AppContentColors.secondaryText(),
@@ -3940,6 +3946,7 @@ internal fun ArticleSearchResultCard(
     appearance: SearchResultCardAppearance,
     onClick: () -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val nativeTarget = when (val target = resolveArticleNavigationTarget(item.id)) {
         is ArticleNavigationTarget.NativeArticle -> com.android.purebilibili.navigation3.BiliPaiNavKey.ArticleDetail(target.articleId, item.title)
         is ArticleNavigationTarget.NativeDynamic -> com.android.purebilibili.navigation3.BiliPaiNavKey.DynamicDetail(target.dynamicId)
@@ -3956,7 +3963,7 @@ internal fun ArticleSearchResultCard(
         modifier = container?.modifier ?: Modifier,
     ) {
         val metaLine = buildString {
-            val publishTime = FormatUtils.formatPublishTime(item.pubTime)
+            val publishTime = com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, item.pubTime)
             if (publishTime.isNotBlank()) append(publishTime)
             if (item.categoryName.isNotBlank()) {
                 if (isNotEmpty()) append(" · ")
@@ -3993,9 +4000,9 @@ internal fun ArticleSearchResultCard(
             SearchResultText(
                 text = stringResource(
                     R.string.search_article_stats,
-                    FormatUtils.formatStat(item.view.toLong()),
-                    FormatUtils.formatStat(item.reply.toLong()),
-                    FormatUtils.formatStat(item.like.toLong()),
+                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.view.toLong()),
+                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.reply.toLong()),
+                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.like.toLong()),
                 ),
                 role = SearchResultTextRole.METADATA,
                 color = AppContentColors.secondaryText(),

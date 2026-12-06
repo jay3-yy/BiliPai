@@ -216,6 +216,7 @@ fun RelatedVideoItem(
     moreMenuSource: AppGlassMenuSource? = null,
     moreMenu: @Composable () -> Unit = {},
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val screenWidthPx = remember(configuration.screenWidthDp, density) {
@@ -314,14 +315,14 @@ fun RelatedVideoItem(
                 title = video.title,
                 ownerName = video.owner.name,
                 ownerFaceUrl = video.owner.face,
-                viewText = FormatUtils.formatStat(video.stat.view.toLong()),
-                danmakuText = FormatUtils.formatStat(video.stat.danmaku.toLong()),
+                viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
+                danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
                 durationText = FormatUtils.formatDuration(video.duration),
                 followed = isFollowed,
                 // Related horizontal card keeps play/danmaku in the info column.
                 infoPresentation = com.android.purebilibili.core.ui.transition
                     .resolveVideoCardSourceInfoPresentation(
-                        publishTimeText = FormatUtils.formatPublishTime(video.pubdate),
+                        publishTimeText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, video.pubdate),
                         showStatsInInfo = true,
                         showOverflowMenu = onMoreClick != null,
                     ),
@@ -407,7 +408,7 @@ fun RelatedVideoItem(
                         horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
                     ) {
                         val publishTime = remember(video.pubdate) {
-                            FormatUtils.formatPublishTime(video.pubdate)
+                            com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, video.pubdate)
                         }
                         if (publishTime.isNotBlank()) {
                             AppText(
@@ -478,8 +479,8 @@ fun RelatedVideoItem(
                         )
                     }
                     HorizontalVideoStatRow(
-                        playText = FormatUtils.formatStat(video.stat.view.toLong()),
-                        danmakuText = FormatUtils.formatStat(video.stat.danmaku.toLong()),
+                        playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
+                        danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
                     )
                 }
             },

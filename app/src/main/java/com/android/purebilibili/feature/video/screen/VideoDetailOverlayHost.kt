@@ -747,6 +747,7 @@ internal fun ExternalPlaylistQueueSheetContent(
     onVideoSelected: (Int, PlaylistItem) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val selectionHaptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.MENUS)
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = currentIndex.coerceIn(0, playlist.lastIndex.coerceAtLeast(0)),
@@ -892,7 +893,7 @@ internal fun ExternalPlaylistQueueSheetContent(
                         AppText(
                             text = listOfNotNull(
                                 item.owner.takeIf { it.isNotBlank() },
-                                item.publishedAt?.takeIf { it > 0L }?.let { FormatUtils.formatPublishTime(it) },
+                                item.publishedAt?.takeIf { it > 0L }?.let { com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, it) },
                             ).joinToString(" · "),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -900,8 +901,8 @@ internal fun ExternalPlaylistQueueSheetContent(
                             style = MaterialTheme.typography.bodySmall
                         )
                         val stats = listOfNotNull(
-                            item.playCount?.let { "${FormatUtils.formatStat(it)}播放" },
-                            item.commentCount?.let { "${FormatUtils.formatStat(it)}评论" },
+                            item.playCount?.let { "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it)}播放" },
+                            item.commentCount?.let { "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it)}评论" },
                             "正在播放".takeIf { selected },
                         ).joinToString(" · ")
                         if (stats.isNotBlank()) {

@@ -4718,13 +4718,14 @@ private fun VideoPageItem(
                 state = portraitOverlayState,
                 actions = portraitOverlayActions,
             )
+            val portraitDecoderContext = androidx.compose.ui.platform.LocalContext.current
             val portraitDecoderState by remember(exoPlayer) {
                 com.android.purebilibili.core.player.VideoDecoderDiagnostics.observe(exoPlayer)
             }.collectAsStateWithLifecycle()
-            val portraitDebugInfo = remember(portraitDecoderState) {
+            val portraitDebugInfo = remember(portraitDecoderContext, portraitDecoderState) {
                 com.android.purebilibili.feature.video.ui.overlay.PlaybackDebugInfo(
                     videoDecoder = portraitDecoderState.decoderName,
-                    videoDecoderType = portraitDecoderState.kind.label,
+                    videoDecoderType = portraitDecoderState.kind.localizedLabel(portraitDecoderContext),
                     videoDecoderPreference = portraitDecoderState.preference,
                     videoDecoderFallbackReason = portraitDecoderState.fallbackReason,
                     videoDecoderDropWarning = portraitDecoderState.dropRateWarning,

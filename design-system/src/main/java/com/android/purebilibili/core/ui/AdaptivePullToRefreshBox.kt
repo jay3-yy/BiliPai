@@ -163,7 +163,7 @@ fun AdaptivePullToRefreshBox(
                             pullToRefreshState = miuixState,
                             contentPadding = mergedContentPadding,
                             color = AppSurfaceTokens.primary(),
-                            refreshTexts = resolveMiuixPullToRefreshTexts(),
+                            refreshTexts = localizedMiuixPullToRefreshTexts(),
                             content = {
                                 CompositionLocalProvider(LocalHapticFeedback provides contentHaptic) {
                                     stableContent(contentAlignment, content)
@@ -184,7 +184,7 @@ fun AdaptivePullToRefreshBox(
                             )
                         ) {
                             com.android.purebilibili.core.ui.components.AppText(
-                                text = "正在刷新…",
+                                text = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_refreshing),
                                 color = AppSurfaceTokens.primary(),
                                 style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                                 tapToCopyEnabled = false,
@@ -217,7 +217,7 @@ fun AdaptivePullToRefreshBox(
                         ) {
                             if (reduceMotion && isRefreshing) {
                                 com.android.purebilibili.core.ui.components.AppText(
-                                    text = "正在刷新…",
+                                    text = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_refreshing),
                                     color = AppSurfaceTokens.primary(),
                                     style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                                     tapToCopyEnabled = false,

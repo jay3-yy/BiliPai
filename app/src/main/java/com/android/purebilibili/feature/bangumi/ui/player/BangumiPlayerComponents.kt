@@ -1079,13 +1079,14 @@ fun BangumiPlayerView(
         )
 
         if (!features.isInPipMode) {
+            val decoderContext = androidx.compose.ui.platform.LocalContext.current
             val decoderState by remember(exoPlayer) {
                 com.android.purebilibili.core.player.VideoDecoderDiagnostics.observe(exoPlayer)
             }.collectAsStateWithLifecycle()
-            val effectiveBangumiDebugInfo = remember(debugInfo, decoderState) {
+            val effectiveBangumiDebugInfo = remember(decoderContext, debugInfo, decoderState) {
                 debugInfo.copy(
                     videoDecoder = decoderState.decoderName.ifBlank { debugInfo.videoDecoder },
-                    videoDecoderType = decoderState.kind.label,
+                    videoDecoderType = decoderState.kind.localizedLabel(decoderContext),
                     videoDecoderPreference = decoderState.preference,
                     videoDecoderFallbackReason = decoderState.fallbackReason,
                     videoDecoderDropWarning = decoderState.dropRateWarning,

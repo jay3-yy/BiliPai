@@ -108,7 +108,7 @@ internal fun LikeDetailScreen(cardId: Long, contentLink: String?, onBack: () -> 
                         MessageFeedAvatar(item.user?.avatar.orEmpty())
                         Column(Modifier.padding(start = 12.dp)) {
                             AppText("${item.user?.nickname.orEmpty()} 赞了我", style = MaterialTheme.typography.bodyLarge)
-                            AppText(formatMessageFeedTime(item.likeTime.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()), style = MaterialTheme.typography.bodySmall)
+                            AppText(formatMessageFeedTime(item.likeTime.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), androidx.compose.ui.platform.LocalContext.current), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

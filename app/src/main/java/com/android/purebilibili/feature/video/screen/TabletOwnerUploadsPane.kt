@@ -33,6 +33,7 @@ internal fun TabletOwnerUploadsPane(
     onVideoClick: (String, android.os.Bundle?) -> Unit,
     spaceViewModel: SpaceViewModel = viewModel(key = "tablet_owner_uploads_$mid")
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val state by spaceViewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(mid) {
         if (mid > 0L) spaceViewModel.loadSpaceInfo(mid)
@@ -80,9 +81,9 @@ internal fun TabletOwnerUploadsPane(
                         Spacer(Modifier.height(4.dp))
                         AppText(
                             text = buildString {
-                                append("${FormatUtils.formatStat(video.play.toLong())}播放")
+                                append("${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.play.toLong())}播放")
                                 video.danmaku?.let { count ->
-                                    append(" · ${FormatUtils.formatStat(count.toLong())}弹幕")
+                                    append(" · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, count.toLong())}弹幕")
                                 }
                             },
                             style = MaterialTheme.typography.labelSmall,

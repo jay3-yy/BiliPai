@@ -101,8 +101,9 @@ fun ActionButton(
     val countFadeAnimationSpec = AppMotionTokens.standardSpec<Float>()
     val countSlideAnimationSpec = AppMotionTokens.standardSpec<IntOffset>()
     Box(modifier = modifier) {
-        val actionText = remember(count) {
-            resolveDynamicActionButtonCountText(count)
+        val lfmtBtnCtx = androidx.compose.ui.platform.LocalContext.current
+        val actionText = remember(lfmtBtnCtx, count) {
+            resolveDynamicActionButtonCountText(count) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtBtnCtx, it) }
         }
 
         // Miuix 动态底栏使用原生 Button 承载图标和计数。

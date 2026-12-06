@@ -1929,6 +1929,7 @@ private fun TodayWatchQueueVideoRow(
     onDismiss: () -> Unit,
     onDismissCreator: () -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val haptics = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
     var menuExpanded by remember(video.bvid) { mutableStateOf(false) }
     val coverUrl = remember(video.pic) { FormatUtils.fixImageUrl(video.pic) }
@@ -1936,7 +1937,7 @@ private fun TodayWatchQueueVideoRow(
         if (video.duration > 0) FormatUtils.formatDuration(video.duration) else ""
     }
     val viewLabel = remember(video.stat.view) {
-        if (video.stat.view > 0) "${FormatUtils.formatStat(video.stat.view.toLong())}播放" else ""
+        if (video.stat.view > 0) "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong())}播放" else ""
     }
 
     val reasonTags = remember(explanation) {

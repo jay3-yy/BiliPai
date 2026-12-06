@@ -73,6 +73,7 @@ fun BangumiDetailHeader(
     paddingValues: PaddingValues,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -158,7 +159,7 @@ fun BangumiDetailHeader(
                 // 播放量
                 detail.stat?.let { stat ->
                     AppText(
-                        text = "${FormatUtils.formatStat(stat.views)}播放 · ${FormatUtils.formatStat(stat.favorites)}追番",
+                        text = "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views)}播放 · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.favorites)}追番",
                         color = Color.White.copy(alpha = 0.7f),
                         style = MaterialTheme.typography.bodySmall
                     )

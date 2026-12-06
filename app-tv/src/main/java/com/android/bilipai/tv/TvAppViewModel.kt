@@ -132,6 +132,7 @@ data class TvUiState(
     val update: TvUpdateState = TvUpdateState(),
     val danmakuSettings: TvDanmakuSettings = TvDanmakuSettings(),
     val gridDensity: Float = 1f,
+    val appLanguage: String = "",
     val comments: TvCommentsState = TvCommentsState(),
 )
 
@@ -154,7 +155,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         danmakuSettings = TvDanmakuSettings(
             displayArea = preferences.danmakuArea, textSizeDp = preferences.danmakuTextSize,
             opacity = preferences.danmakuOpacity, speedScale = preferences.danmakuSpeed,
-        ), gridDensity = preferences.gridDensity))
+        ), gridDensity = preferences.gridDensity, appLanguage = preferences.appLanguage))
     val state = mutableState.asStateFlow()
     private var contentJob: Job? = null
     private var qrJob: Job? = null
@@ -163,7 +164,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
     private var accountRevision = 0L
     private var started = false
     private fun str(@androidx.annotation.StringRes id: Int, vararg args: Any): String =
-        getApplication<Application>().getString(id, *args)
+        TvLocaleHelper.wrapContext(getApplication()).getString(id, *args)
 
     private var revision = 0L
     // 自动分页失败后阻断继续自动请求，避免滚动位置未变时形成重试风暴；刷新/重试后解除
@@ -980,6 +981,10 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
     fun toggleAutoContinue() { preferences.autoContinue = !preferences.autoContinue; mutableState.update { it.copy(autoContinue = preferences.autoContinue) } }
     fun toggleDanmaku() { preferences.danmakuEnabled = !preferences.danmakuEnabled; mutableState.update { it.copy(danmakuEnabled = preferences.danmakuEnabled) } }
     fun togglePrivacy() { preferences.privacyMode = !preferences.privacyMode; mutableState.update { it.copy(privacyMode = preferences.privacyMode) } }
+    fun updateAppLanguage(tag: String) {
+        preferences.appLanguage = tag
+        mutableState.update { it.copy(appLanguage = tag) }
+    }
 
     /** 弹幕档位更新：落偏好并热更新，播放中的覆盖层经 LaunchedEffect(settings) 立即生效。 */
     fun updateDanmakuSettings(settings: TvDanmakuSettings) {

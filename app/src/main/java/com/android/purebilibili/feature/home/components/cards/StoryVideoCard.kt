@@ -249,6 +249,7 @@ internal fun StoryVideoCard(
     val titleMinLines = styleConfig.titleMinLines
     val titleMaxLines = styleConfig.titleMaxLines
     val showPublishTime = styleConfig.showPublishTime
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(video.bvid)
     val contentTypography = feedContentTypography(
         titleHierarchy = if (compactMetadata) {
@@ -265,8 +266,8 @@ internal fun StoryVideoCard(
     val cardShape = AppShapes.container(ContainerLevel.ProminentCard)
     val coverShape = cardShape
     val durationText = remember(video.duration) { FormatUtils.formatDuration(video.duration) }
-    val viewText = remember(video.stat.view) { FormatUtils.formatStat(video.stat.view.toLong()) }
-    val danmakuText = remember(video.stat.danmaku) { FormatUtils.formatStat(video.stat.danmaku.toLong()) }
+    val viewText = remember(video.stat.view) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()) }
+    val danmakuText = remember(video.stat.danmaku) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()) }
     val showDurationOnCover = homeDurationStyle == HomeDurationStyle.OVERLAY_TEXT_ONLY
     val coverOverlayTextStyle = remember {
         TextStyle(shadow = resolveVideoCardCoverOverlayTextShadow())
@@ -702,12 +703,13 @@ internal fun StoryVideoCard(
                 Modifier.fillMaxWidth()
             }
 
+            val lfmtUpCtx = androidx.compose.ui.platform.LocalContext.current
             UpBadgeName(
                 name = video.owner.name,
                 metaText = resolveUpStatsText(
                     followerCount = upFollowerCount,
                     videoCount = upVideoCount
-                ),
+                ) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpCtx, it) },
                 leadingContent = if ((showUpAvatar ?: com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showAvatars) && video.owner.face.isNotEmpty()) {
                     {
                         val avatarContext = LocalContext.current

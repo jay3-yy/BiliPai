@@ -467,6 +467,7 @@ internal fun PlayerPanelMediaRow(title: String, cover: String, durationSeconds: 
     episodeViewCount: Long? = null,
     episodeDanmakuCount: Long? = null,
     onClick: () -> Unit) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     val durationText = if (durationSeconds > 0) {
         FormatUtils.formatDuration(durationSeconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
@@ -523,8 +524,8 @@ internal fun PlayerPanelMediaRow(title: String, cover: String, durationSeconds: 
             }
             if (episodePresentation && episodeViewCount != null && episodeViewCount >= 0L) {
                 com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow(
-                    playText = FormatUtils.formatStat(episodeViewCount),
-                    danmakuText = episodeDanmakuCount?.takeIf { it >= 0L }?.let { FormatUtils.formatStat(it) }.orEmpty(),
+                    playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, episodeViewCount),
+                    danmakuText = episodeDanmakuCount?.takeIf { it >= 0L }?.let { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it) }.orEmpty(),
                 )
             }
             if (cover.isBlank()) {

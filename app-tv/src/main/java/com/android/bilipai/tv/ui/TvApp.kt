@@ -164,10 +164,17 @@ private fun TvAppContent(state: TvUiState, viewModel: TvAppViewModel) {
                     TvScreen.Login -> TvLoginContent(pageState, contentFocus, viewModel::refreshQr, viewModel::signOut)
                     TvScreen.Comments -> TvCommentsContent(pageState, contentFocus, viewModel,
                         modifier = Modifier.fillMaxSize().padding(TvUiTokens.pagePadding))
-                    TvScreen.Settings -> TvSettingsContent(pageState, contentFocus, viewModel::updateQuality,
-                        viewModel::toggleAutoContinue, viewModel::toggleDanmaku, viewModel::togglePrivacy, viewModel::clearSearchHistory,
-                        viewModel::toggleReduceMotion, viewModel::toggleSimpleEffects, viewModel::checkUpdate,
-                        onDensity = viewModel::updateGridDensity, onDynamicColor = viewModel::toggleDynamicColor)
+                    TvScreen.Settings -> {
+                        val activityContext = androidx.compose.ui.platform.LocalContext.current
+                        TvSettingsContent(pageState, contentFocus, viewModel::updateQuality,
+                            viewModel::toggleAutoContinue, viewModel::toggleDanmaku, viewModel::togglePrivacy, viewModel::clearSearchHistory,
+                            viewModel::toggleReduceMotion, viewModel::toggleSimpleEffects, viewModel::checkUpdate,
+                            onDensity = viewModel::updateGridDensity, onDynamicColor = viewModel::toggleDynamicColor,
+                            onLanguage = { tag ->
+                                viewModel.updateAppLanguage(tag)
+                                com.android.bilipai.tv.TvLocaleHelper.applyAppLanguage(activityContext, tag)
+                            })
+                    }
                     TvScreen.Home -> TvHomeContent(pageState, navigationFocus, contentFocus, viewModel,
                         onAmbientChange = { ambientUrl = it }, autoAdvanceEnabled = !railHasFocus)
                     else -> TvCatalogContent(pageState, contentFocus, navigationFocus, viewModel)

@@ -1112,6 +1112,7 @@ private fun CommentMentionSearchPanel(
     onConfirm: (List<MentionSearchUser>) -> Boolean,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var selected by remember(selectionKey) { mutableStateOf<List<MentionSearchUser>>(emptyList()) }
     var insertionError by remember(selectionKey) { mutableStateOf(false) }
     fun toggle(user: MentionSearchUser) {
@@ -1231,7 +1232,7 @@ private fun CommentMentionSearchPanel(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     AppText(
-                                        text = "${FormatUtils.formatStat(user.fans.toLong())} 粉丝",
+                                        text = "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, user.fans.toLong())} 粉丝",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.secondaryText(),
                                         maxLines = 1
