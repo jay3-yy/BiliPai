@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -19,7 +20,7 @@ data class BiliPaiIconColorSettings(val foreground: Int? = null, val background:
 fun getBiliPaiIconColorSettings(context: Context): Flow<BiliPaiIconColorSettings> =
     context.settingsDataStore.data.map {
         BiliPaiIconColorSettings(it[customIconColorKey], it[customIconBackgroundKey])
-    }
+    }.distinctUntilChanged()
 
 fun getBiliPaiIconColorSettingsSync(context: Context): BiliPaiIconColorSettings {
     val values = context.getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE).all

@@ -88,7 +88,7 @@ fun getIconGroups(): List<IconGroup> {
                 IconOption(R.string.icon_bilipai, "icon_bilipai", R.string.icon_bilipai_description, R.mipmap.ic_launcher_bilipai_round),
                 IconOption(R.string.icon_bilipai_pink, "icon_bilipai_pink", R.string.icon_bilipai_pink_description, R.mipmap.ic_launcher_bilipai_pink_round),
                 IconOption(R.string.icon_bilipai_white, "icon_bilipai_white", R.string.icon_bilipai_white_description, R.mipmap.ic_launcher_bilipai_white_round),
-                IconOption(R.string.icon_bilipai_theme, "icon_bilipai_theme", R.string.icon_bilipai_theme_description, R.mipmap.ic_bilipai_theme_017),
+                IconOption(R.string.icon_bilipai_theme, "icon_bilipai_theme", R.string.icon_bilipai_theme_description, R.mipmap.ic_bilipai_theme_000),
                 IconOption(R.string.icon_bilipai_monet, "icon_bilipai_monet", R.string.icon_bilipai_monet_description, R.mipmap.ic_launcher_bilipai_monet_round)
             )
         )
@@ -101,7 +101,9 @@ internal fun resolveIconOptionPreviewRes(
     themeIconIndex: Int = com.android.purebilibili.core.store.DEFAULT_BILIPAI_THEME_ICON_INDEX,
 ): Int {
     if (iconKey == com.android.purebilibili.core.store.BILIPAI_THEME_ICON_KEY) {
-        return com.android.purebilibili.biliPaiThemeIconResources[themeIconIndex]
+        return com.android.purebilibili.biliPaiThemeIconResources[
+            com.android.purebilibili.core.store.normalizeBiliPaiThemeIconIndex(themeIconIndex)
+        ]
     }
     return when (iconKey to appearance) {
         "icon_3d" to AppIconAppearance.LIGHT -> R.mipmap.ic_launcher_3d_light_round

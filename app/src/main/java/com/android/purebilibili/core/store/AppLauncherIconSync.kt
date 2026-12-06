@@ -14,8 +14,10 @@ private val launcherIconMutex = Mutex()
 private const val THEME_INDEX_PREF = "theme_palette_index"
 
 fun getBiliPaiThemeIconIndexSync(context: Context): Int =
-    context.getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
-        .getInt(THEME_INDEX_PREF, DEFAULT_BILIPAI_THEME_ICON_INDEX)
+    normalizeBiliPaiThemeIconIndex(
+        context.getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
+            .getInt(THEME_INDEX_PREF, DEFAULT_BILIPAI_THEME_ICON_INDEX)
+    )
 
 /** 所有入口切换读取同一份已保存选择，并串行提交，避免主题更新与用户选图标交错。 */
 suspend fun syncAppLauncherIcon(context: Context) = withContext(Dispatchers.IO) {
@@ -23,10 +25,11 @@ suspend fun syncAppLauncherIcon(context: Context) = withContext(Dispatchers.IO) 
 }
 
 suspend fun syncAppThemeLauncherIcon(context: Context, index: Int) = withContext(Dispatchers.IO) {
+    val normalizedIndex = normalizeBiliPaiThemeIconIndex(index)
     launcherIconMutex.withLock {
         val prefs = context.getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
-        if (prefs.getInt(THEME_INDEX_PREF, DEFAULT_BILIPAI_THEME_ICON_INDEX) != index) {
-            check(prefs.edit().putInt(THEME_INDEX_PREF, index).commit())
+        if (prefs.getInt(THEME_INDEX_PREF, DEFAULT_BILIPAI_THEME_ICON_INDEX) != normalizedIndex) {
+            check(prefs.edit().putInt(THEME_INDEX_PREF, normalizedIndex).commit())
         }
         if (SettingsManager.getAppIconSync(context) == BILIPAI_THEME_ICON_KEY) {
             applySavedLauncherIcon(context)
@@ -60,7 +63,13 @@ private fun applySavedLauncherIcon(context: Context) {
             changes += ComponentName(context.packageName, alias) to PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         }
     }
-    if (changes.isEmpty()) return
+    if (changes.isEmpty()) {
+        context.getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
+            .edit()
+            .putString("last_synced_alias", target)
+            .apply()
+        return
+    }
     if (Build.VERSION.SDK_INT >= 33) {
         pm.setComponentEnabledSettings(changes.map { (component, state) ->
             PackageManager.ComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
@@ -71,4 +80,8 @@ private fun applySavedLauncherIcon(context: Context) {
             pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
         }
     }
+    context.getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
+        .edit()
+        .putString("last_synced_alias", target)
+        .apply()
 }

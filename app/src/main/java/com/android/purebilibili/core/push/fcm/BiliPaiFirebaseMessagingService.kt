@@ -14,6 +14,11 @@ import org.json.JSONObject
 
 class BiliPaiFirebaseMessagingService : FirebaseMessagingService() {
 
+    override fun onCreate() {
+        com.android.purebilibili.core.util.FirebaseRuntime.ensureInitialized(this)
+        super.onCreate()
+    }
+
     override fun onNewToken(token: String) {
         val trimmed = token.trim()
         if (trimmed.isEmpty()) return

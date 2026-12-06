@@ -6,45 +6,54 @@ import android.os.Handler
 import android.os.Looper
 import com.android.purebilibili.BuildConfig
 import com.android.purebilibili.core.util.Logger
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 /** Only minimal platform APIs here: this path must survive failures in normal app setup. */
 internal object StartupRecovery {
-    private const val PREFS = "startup_recovery"
-    private const val BUILD = "build"
-    private const val ATTEMPTS = "attempts"
-    private const val PENDING = "pending"
-    private const val ATTEMPT_AT = "attempt_at"
-    private const val RECOVERY = "recovery"
+    private const val MARKER_FILE_NAME = "startup_recovery.marker"
+    private const val MARKER_TMP_FILE_NAME = "startup_recovery.marker.tmp"
     private val buildKey: String
         get() = "${BuildConfig.VERSION_CODE}/${BuildConfig.BUILD_TYPE}/${BuildConfig.BUILD_COMMIT_SHA}"
 
     var isRecoveryMode: Boolean = false
         private set
     private var observingStartup = false
+    private val ioLock = Any()
     private val handler by lazy { Handler(Looper.getMainLooper()) }
+    private val asyncWriter by lazy {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "BiliPai-StartupRecovery").apply { isDaemon = true }
+        }
+    }
     private var stableCallback: Runnable? = null
 
     fun beginLaunch(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val dir = context.noBackupFilesDir
+        val previous = readMarker(dir)
         val now = System.currentTimeMillis()
         val decision = resolveStartupRecovery(
-            previousAttempts = prefs.getInt(ATTEMPTS, 0),
-            previousAttemptPending = prefs.getBoolean(PENDING, false),
-            recoveryLatched = prefs.getBoolean(RECOVERY, false),
-            sameBuild = prefs.getString(BUILD, null) == buildKey,
-            previousAttemptAt = prefs.getLong(ATTEMPT_AT, 0),
+            previousAttempts = previous?.attempts ?: 0,
+            previousAttemptPending = previous?.pending ?: false,
+            recoveryLatched = previous?.recovery ?: false,
+            sameBuild = previous?.buildKey == buildKey,
+            previousAttemptAt = previous?.attemptAt ?: 0L,
             now = now,
         )
         isRecoveryMode = decision.recover
         observingStartup = !decision.recover
-        // Synchronous by design: a crash immediately after this point must leave a marker.
-        prefs.edit()
-            .putString(BUILD, buildKey)
-            .putInt(ATTEMPTS, if (decision.recover) decision.failedAttempts else decision.failedAttempts + 1)
-            .putBoolean(PENDING, !decision.recover)
-            .putBoolean(RECOVERY, decision.recover)
-            .putLong(ATTEMPT_AT, now)
-            .commit()
+        // Write a tiny atomic marker file synchronously without SharedPreferences XML/fsync overhead.
+        writeMarkerAtomic(
+            dir = dir,
+            marker = StartupRecoveryMarker(
+                buildKey = buildKey,
+                attempts = if (decision.recover) decision.failedAttempts else decision.failedAttempts + 1,
+                pending = !decision.recover,
+                recovery = decision.recover,
+                attemptAt = now,
+            ),
+        )
         Logger.recordStartupStage(if (decision.recover) "recovery_entered" else "application_start")
     }
 
@@ -52,11 +61,16 @@ internal object StartupRecovery {
         cancelStableCheck()
         // Keep the recovery latch on disk until success. Only this process leaves recovery;
         // an interrupted explicit retry must return to diagnostics even much later.
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(RECOVERY, true)
-            .putBoolean(PENDING, true)
-            .putLong(ATTEMPT_AT, System.currentTimeMillis())
-            .commit()
+        writeMarkerAtomic(
+            dir = context.noBackupFilesDir,
+            marker = StartupRecoveryMarker(
+                buildKey = buildKey,
+                attempts = STARTUP_RECOVERY_THRESHOLD,
+                pending = true,
+                recovery = true,
+                attemptAt = System.currentTimeMillis(),
+            ),
+        )
         isRecoveryMode = false
         observingStartup = true
         Logger.recordStartupStage("recovery_retry")
@@ -92,12 +106,37 @@ internal object StartupRecovery {
 
     private fun completeObservation(context: Context, stage: String) {
         observingStartup = false
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(PENDING, false)
-            .putBoolean(RECOVERY, false)
-            .putInt(ATTEMPTS, 0)
-            .apply()
+        val dir = context.noBackupFilesDir
+        val cleared = StartupRecoveryMarker(
+            buildKey = buildKey,
+            attempts = 0,
+            pending = false,
+            recovery = false,
+            attemptAt = System.currentTimeMillis(),
+        )
+        asyncWriter.execute { writeMarkerAtomic(dir, cleared) }
         Logger.recordStartupStage(stage)
+    }
+
+    private fun readMarker(dir: File): StartupRecoveryMarker? = synchronized(ioLock) {
+        val file = File(dir, MARKER_FILE_NAME)
+        if (!file.isFile) return@synchronized null
+        val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+        decodeStartupRecoveryMarker(raw)
+    }
+
+    private fun writeMarkerAtomic(dir: File, marker: StartupRecoveryMarker) = synchronized(ioLock) {
+        runCatching {
+            if (!dir.exists()) dir.mkdirs()
+            val payload = encodeStartupRecoveryMarker(marker)
+            val tmp = File(dir, MARKER_TMP_FILE_NAME)
+            val target = File(dir, MARKER_FILE_NAME)
+            FileOutputStream(tmp).use { it.write(payload) }
+            if (!tmp.renameTo(target)) {
+                FileOutputStream(target).use { it.write(payload) }
+                tmp.delete()
+            }
+        }
     }
 
     private fun cancelStableCheck() {

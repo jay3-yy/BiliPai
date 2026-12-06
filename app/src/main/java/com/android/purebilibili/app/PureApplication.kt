@@ -95,6 +95,11 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
             private set
 
         private val STARTUP_PREWARM_PREFS_NAMES = arrayOf(
+            "theme_cache",
+            "enhanced_diagnostic_log",
+            "app_icon_cache",
+            "splash_wallpaper",
+            "user_agreement",
             "data_saver",
             "player_settings_cache",
             "auto_play_cache",
@@ -275,6 +280,14 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
             return
         }
 
+        // 尽早在 IO 线程触发冷启必读 SP 文件的异步加载，让后续主线程读取命中内存缓存。
+        AppScope.ioScope.launch {
+            for (prefsName in STARTUP_PREWARM_PREFS_NAMES) {
+                getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+            }
+            com.android.purebilibili.core.network.WbiKeyManager.prewarmStorage(this@PureApplication)
+        }
+
         ComposeUiFlags.isMediaQueryIntegrationEnabled = true
 
         // 在效果节点挂载前开放官方窗口背景渲染；只有显式选择窗口背景的
@@ -297,8 +310,8 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
         LogCollector.init(this)
         com.android.purebilibili.core.performance.ProcessExitContextRecorder.initialize(this)
         CrashReporter.installGlobalExceptionHandler()
-        // 冷启动期间先关闭收集，等 DataStore 读取已恢复的隐私设置再启用。
-        CrashReporter.prepare(false)
+        // 冷启动期间先关闭收集，等 DataStore 读取已恢复的隐私设置再按需初始化 Firebase。
+        CrashReporter.prepare(this, false)
         AnalyticsHelper.prepare(this, false)
         StartupRecovery.beginLaunch(this)
         if (StartupRecovery.isRecoveryMode) {
@@ -336,14 +349,6 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                     }
                 }
             }
-        // 预热启动、首屏与播放器路径会在主线程同步读取的 SP 文件：
-        // 在 IO 线程提前触发 XML 异步加载，主线程实际读取时直接命中内存缓存。
-        AppScope.ioScope.launch {
-            com.android.purebilibili.core.network.WbiKeyManager.prewarmStorage(this@PureApplication)
-            for (prefsName in STARTUP_PREWARM_PREFS_NAMES) {
-                getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-            }
-        }
         // 系统退出 Trace 的读取与脱敏可能很慢，不能阻塞 Application.onCreate。
         AppScope.ioScope.launch {
             com.android.purebilibili.core.performance.Android17Diagnostics
@@ -568,6 +573,11 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
             } catch (error: java.io.IOException) {
                 Logger.e("PureApplication", "Unable to read telemetry preferences", error)
                 return@launch
+            }
+            if (preferences.crashTrackingEnabled || preferences.analyticsEnabled) {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    com.android.purebilibili.core.util.FirebaseRuntime.ensureInitialized(this@PureApplication)
+                }
             }
             initCrashlytics(preferences)
             com.android.purebilibili.core.performance.Android17Diagnostics.initialize(
@@ -886,13 +896,17 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                 )
                 val appearance = SettingsManager.getAppIconAppearance(this@PureApplication).first()
                 val splashIconVisible = SettingsManager.isSplashIconAnimationEnabledSync(this@PureApplication)
-                val cacheSynced = this@PureApplication
+                val iconCachePrefs = this@PureApplication
                     .getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
-                    .edit()
-                    .putString("current_icon", currentIcon)
-                    .putInt("appearance", appearance.storedValue)
-                    .commit()
-                Logger.d(PureApplicationRuntimeConfig.TAG, " Synced app icon cache from DataStore: $currentIcon (success=$cacheSynced)")
+                val cachedIcon = iconCachePrefs.getString("current_icon", null)
+                val cachedAppearance = iconCachePrefs.getInt("appearance", Int.MIN_VALUE)
+                if (cachedIcon != currentIcon || cachedAppearance != appearance.storedValue) {
+                    val cacheSynced = iconCachePrefs.edit()
+                        .putString("current_icon", currentIcon)
+                        .putInt("appearance", appearance.storedValue)
+                        .commit()
+                    Logger.d(PureApplicationRuntimeConfig.TAG, " Synced app icon cache from DataStore: $currentIcon (success=$cacheSynced)")
+                }
 
                 val targetAlias = resolveAppIconLauncherAlias(
                     packageName = packageName,
@@ -901,7 +915,7 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                     appearance = appearance,
                     themeIconIndex = com.android.purebilibili.core.store.getBiliPaiThemeIconIndexSync(this@PureApplication),
                 )
-                
+
                 val targetAliasComponent = android.content.ComponentName(packageName, targetAlias)
                 val targetState = pm.getComponentEnabledSetting(targetAliasComponent)
 
@@ -909,14 +923,24 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                 // 其他固定图标沿用既有重装恢复规则。
                 if (currentIcon != DEFAULT_APP_ICON_KEY && currentIcon != com.android.purebilibili.core.store.BILIPAI_THEME_ICON_KEY && targetState == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
                     Logger.d(PureApplicationRuntimeConfig.TAG, " Detected reinstall: target icon '$currentIcon' is disabled, resetting to '$DEFAULT_APP_ICON_KEY'")
-                    
+
                     SettingsManager.setAppIcon(this@PureApplication, DEFAULT_APP_ICON_KEY)
-                    
+
                     com.android.purebilibili.core.store.syncAppLauncherIcon(this@PureApplication)
+                    iconCachePrefs.edit().putString("last_synced_alias", null).apply()
                     Logger.d(PureApplicationRuntimeConfig.TAG, " Reset to default icon: $DEFAULT_APP_ICON_KEY")
                     return@launch
                 }
-                
+
+                val lastSyncedAlias = iconCachePrefs.getString("last_synced_alias", null)
+                val targetAlreadyActive = targetState == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                    (currentIcon == DEFAULT_APP_ICON_KEY && splashIconVisible &&
+                        appearance == AppIconAppearance.FOLLOW_SYSTEM &&
+                        targetState == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+                if (targetAlreadyActive && lastSyncedAlias == targetAlias) {
+                    return@launch
+                }
+
                 com.android.purebilibili.core.store.syncAppLauncherIcon(this@PureApplication)
 
                 Logger.d(PureApplicationRuntimeConfig.TAG, " Synced app icon state: $currentIcon")

@@ -147,12 +147,28 @@ object AnalyticsHelper {
     }
     
     /**
-     * 初始化 Analytics (在 Application 中调用)
+     * 初始化 Analytics (在延迟遥测任务或开关开启时调用)。
+     * 禁用且 Firebase 未初始化时不唤醒 Firebase/GMS。
      */
     fun init(context: Context, enabled: Boolean): Unit = synchronized(telemetryLock) {
         try {
-            appContext = context.applicationContext
-            val instance = FirebaseAnalytics.getInstance(context)
+            val applicationContext = context.applicationContext
+            appContext = applicationContext
+            if (!enabled && !FirebaseRuntime.isInitialized(applicationContext)) {
+                if (isEnabled) collectionGeneration++
+                startupEvents.setEnabled(false)
+                collectionEnabledState.value = false
+                analyticsReady = true
+                return
+            }
+            if (!FirebaseRuntime.ensureInitialized(applicationContext)) {
+                if (isEnabled != enabled) collectionGeneration++
+                startupEvents.setEnabled(false)
+                collectionEnabledState.value = false
+                analyticsReady = true
+                return
+            }
+            val instance = FirebaseAnalytics.getInstance(applicationContext)
             // Collection state must be applied before properties or queued events.
             instance.setAnalyticsCollectionEnabled(enabled)
             if (isEnabled != enabled) collectionGeneration++
@@ -172,6 +188,13 @@ object AnalyticsHelper {
 
     /** Disabling collection also discards startup events and duplicate suppression history. */
     fun setEnabled(enabled: Boolean): Unit = synchronized(telemetryLock) {
+        if (enabled && analytics == null) {
+            appContext?.let { init(it, enabled = true) }
+            if (analytics != null) {
+                CrashReporter.setLastEvent("analytics_collection_enabled")
+            }
+            return
+        }
         if (isEnabled != enabled) collectionGeneration++
         startupEvents.setEnabled(enabled)
         collectionEnabledState.value = enabled

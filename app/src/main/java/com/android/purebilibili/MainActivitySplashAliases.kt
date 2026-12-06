@@ -14,7 +14,8 @@ internal const val EXTRA_LAUNCHER_COMPONENT = "com.android.purebilibili.extra.LA
 internal fun resolveSplashThemeResIdForActivityClassName(className: String?): Int {
     val themePrefix = "com.android.purebilibili.MainActivitySplashBiliPaiTheme"
     if (className?.startsWith(themePrefix) == true) {
-        return biliPaiThemeSplashThemes[className.removePrefix(themePrefix).toInt()]
+        val index = className.removePrefix(themePrefix).toIntOrNull() ?: return 0
+        return biliPaiThemeSplashThemes.getOrElse(index) { 0 }
     }
     return when (className) {
         "com.android.purebilibili.MainActivitySplashBlueSnowMaid" -> R.style.Theme_PureBiliBili_Splash_BlueSnowMaid

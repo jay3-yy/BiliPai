@@ -4,20 +4,17 @@ import kotlin.math.cbrt
 import kotlin.math.pow
 
 const val BILIPAI_THEME_ICON_KEY = "icon_bilipai_theme"
-const val BILIPAI_THEME_ICON_BASE_PALETTE_SIZE = 216
-const val DEFAULT_BILIPAI_THEME_ICON_INDEX = 17
+const val DEFAULT_BILIPAI_THEME_ICON_INDEX = 0
 
-/** 自动背景保留六级 RGB 匹配；独立背景使用前景、背景色板的感知色距（OKLab）组合。 */
+fun normalizeBiliPaiThemeIconIndex(index: Int): Int =
+    if (index in 0 until BILIPAI_THEME_ICON_PALETTE_SIZE) index else DEFAULT_BILIPAI_THEME_ICON_INDEX
+
+/** 使用前景、背景精选色板的感知色距（OKLab）匹配最接近的主题图标档位。 */
 fun resolveBiliPaiThemeIconIndex(argb: Int, background: Int? = null): Int {
-    if (background != null) {
-        val foregroundIndex = nearestIconColorIndex(argb, biliPaiIconForegroundChoices)
-        val backgroundIndex = nearestIconColorIndex(background, biliPaiIconBackgroundChoices)
-        return BILIPAI_THEME_ICON_BASE_PALETTE_SIZE + backgroundIndex * biliPaiIconForegroundChoices.size + foregroundIndex
-    }
-    val red = ((argb ushr 16 and 255) + 25) / 51
-    val green = ((argb ushr 8 and 255) + 25) / 51
-    val blue = ((argb and 255) + 25) / 51
-    return red * 36 + green * 6 + blue
+    val foregroundIndex = nearestIconColorIndex(argb, biliPaiIconForegroundChoices)
+    val effectiveBackground = background ?: automaticBiliPaiIconBackground(biliPaiIconForegroundChoices[foregroundIndex])
+    val backgroundIndex = nearestIconColorIndex(effectiveBackground, biliPaiIconBackgroundChoices)
+    return backgroundIndex * biliPaiIconForegroundChoices.size + foregroundIndex
 }
 
 /** 当前所选前景/背景与主图标预置色板是否完全一致（零色差）。 */
@@ -69,12 +66,8 @@ private fun nearestIconColorIndex(color: Int, choices: List<Int>): Int {
 }
 
 fun biliPaiThemeIconColor(index: Int): Int {
-    require(index in 0 until BILIPAI_THEME_ICON_PALETTE_SIZE)
-    if (index >= BILIPAI_THEME_ICON_BASE_PALETTE_SIZE) {
-        return biliPaiIconForegroundChoices[(index - BILIPAI_THEME_ICON_BASE_PALETTE_SIZE) % biliPaiIconForegroundChoices.size]
-    }
-    return (255 shl 24) or (index / 36 * 51 shl 16) or
-        (index / 6 % 6 * 51 shl 8) or (index % 6 * 51)
+    val normalized = normalizeBiliPaiThemeIconIndex(index)
+    return biliPaiIconForegroundChoices[normalized % biliPaiIconForegroundChoices.size]
 }
 
 fun automaticBiliPaiIconBackground(color: Int): Int {
@@ -88,13 +81,12 @@ fun automaticBiliPaiIconBackground(color: Int): Int {
 }
 
 fun biliPaiThemeIconBackground(index: Int): Int {
-    require(index in 0 until BILIPAI_THEME_ICON_PALETTE_SIZE)
-    return if (index < BILIPAI_THEME_ICON_BASE_PALETTE_SIZE) automaticBiliPaiIconBackground(biliPaiThemeIconColor(index))
-    else biliPaiIconBackgroundChoices[(index - BILIPAI_THEME_ICON_BASE_PALETTE_SIZE) / biliPaiIconForegroundChoices.size]
+    val normalized = normalizeBiliPaiThemeIconIndex(index)
+    return biliPaiIconBackgroundChoices[normalized / biliPaiIconForegroundChoices.size]
 }
 
 internal fun biliPaiThemeAliasSuffix(index: Int, splashIconVisible: Boolean): String {
-    require(index in 0 until BILIPAI_THEME_ICON_PALETTE_SIZE)
-    return "MainActivityAliasBiliPaiTheme${index.toString().padStart(3, '0')}" +
+    val normalized = normalizeBiliPaiThemeIconIndex(index)
+    return "MainActivityAliasBiliPaiTheme${normalized.toString().padStart(3, '0')}" +
         if (splashIconVisible) "" else "NoIcon"
 }

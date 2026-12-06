@@ -32,6 +32,14 @@ baselineProfile {
     saveInSrc = true
     mergeIntoMain = true
     dexLayoutOptimization = true
+    filter {
+        // 排除遥测、GMS、运行时追踪与启动器初始化等非热路径类，避免污染 Primary DEX 与 AOT Profile。
+        exclude("com.google.firebase.**")
+        exclude("com.google.android.gms.**")
+        exclude("com.google.android.datatransport.**")
+        exclude("androidx.compose.runtime.tracing.**")
+        exclude("androidx.tracing.**")
+    }
 }
 
 abstract class PrepareKspGeneratedDirTask : org.gradle.api.DefaultTask() {
@@ -110,6 +118,10 @@ val debugUiToolingRuntimeEnabled = providers.gradleProperty("bili.debug.uiToolin
     .map(String::toBoolean)
     .orElse(false)
     .get()
+val composeRuntimeTracingEnabled = providers.gradleProperty("bili.compose.runtimeTracing")
+    .map(String::toBoolean)
+    .orElse(false)
+    .get()
 val buildCommitSha = providers.gradleProperty("bili.build.commitSha")
     .orElse("local")
     .get()
@@ -149,9 +161,6 @@ android {
         versionName = "0.12.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        vectorDrawables {
-            useSupportLibrary = true
-        }
 
         // 指定打包的 CPU 架构（64 位 only）
         ndk {
@@ -466,7 +475,11 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.runtime:runtime-tracing")
+    if (composeRuntimeTracingEnabled) {
+        implementation("androidx.compose.runtime:runtime-tracing")
+    } else {
+        debugImplementation("androidx.compose.runtime:runtime-tracing")
+    }
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3:$material3Version")
     implementation("androidx.compose.material3.adaptive:adaptive:$material3AdaptiveVersion")
