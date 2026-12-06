@@ -1105,6 +1105,45 @@ internal val updateHighlightCatalog = listOf(
         actionLabel = "插件中心",
         icon = UpdateHighlightIcon.CONTENT_CUT,
     ),
+    UpdateHighlight(
+        id = "scoped_list_search_646",
+        introducedVersionCode = 646,
+        title = "动态与收藏列表内搜索",
+        description = "支持在动态页直接搜索关注 UP 主，在收藏夹内快速检索已收藏视频。",
+        icon = UpdateHighlightIcon.FAVORITE,
+    ),
+    UpdateHighlight(
+        id = "startup_cold_launch_646",
+        introducedVersionCode = 646,
+        title = "冷启动与清单深度瘦身",
+        description = "主题图标收敛为 48 档并大幅精简清单组件，启动恢复改用原子标记，遥测改为按需延迟初始化。",
+        icon = UpdateHighlightIcon.SPEED,
+    ),
+    UpdateHighlight(
+        id = "list_scroll_perf_646",
+        introducedVersionCode = 646,
+        title = "全页面滑动与图片解码优化",
+        description = "优化首页、动态、评论、直播弹幕与个人空间的卡片状态与图片解码尺寸，并补齐直播与空间页 Baseline Profile。",
+        icon = UpdateHighlightIcon.AUTO_FIX_HIGH,
+    ),
+    UpdateHighlight(
+        id = "podcast_preview_toggle_646",
+        introducedVersionCode = 646,
+        title = "播客随听视频预览开关",
+        description = "听视频播客模式支持选择卡片视频预览或仅显示音频封面，兼顾观感与耗电控制。",
+        action = UpdateHighlightAction.OPEN_PLAYBACK_SETTINGS,
+        actionLabel = "播放设置",
+        icon = UpdateHighlightIcon.HEADPHONES,
+    ),
+    UpdateHighlight(
+        id = "settings_tablet_gesture_646",
+        introducedVersionCode = 646,
+        title = "设置页与手势体验打磨",
+        description = "完善平板设置分类引导与播放设置编排，优化首页边缘抽屉手势与搜索动效节奏。",
+        action = UpdateHighlightAction.OPEN_SETTINGS,
+        actionLabel = "打开设置",
+        icon = UpdateHighlightIcon.TUNE,
+    ),
 )
 
 internal data class UpdateHighlightHistory(
