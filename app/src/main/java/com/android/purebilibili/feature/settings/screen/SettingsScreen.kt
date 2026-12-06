@@ -73,7 +73,6 @@ import com.android.purebilibili.feature.download.DownloadManager
 import com.android.purebilibili.feature.dynamic.defaultDynamicTabVisibleIds
 import com.android.purebilibili.feature.dynamic.resolveDynamicVisibleTabIdsAfterToggle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.android.purebilibili.feature.settings.screen.CommentFraudHistoryScreen
 
 const val GITHUB_URL = OFFICIAL_GITHUB_URL
 
@@ -97,6 +96,8 @@ fun SettingsScreen(
     onNavigateToBottomBarSettings: () -> Unit = {},
     onTipsClick: () -> Unit = {},
     onKeyboardShortcutsClick: () -> Unit = {},
+    onBlockedListClick: () -> Unit = {},
+    onCommentFraudHistoryClick: () -> Unit = {},
     onProcessMemoryClick: () -> Unit = {},
     onPerformanceHistoryClick: () -> Unit = {},
     onReplayOnboardingClick: () -> Unit = {},
@@ -196,10 +197,6 @@ fun SettingsScreen(
     val currentReleaseEvidence = state.currentReleaseEvidence
     val installedApkSha256 = state.installedApkSha256
 
-    // [新增] 黑名单页面状态
-    var showBlockedList by remember { mutableStateOf(false) }
-    // [新增] 发评反诈页面状态
-    var showCommentFraudHistory by remember { mutableStateOf(false) }
     val installedBuildProvenance = remember { readInstalledAppBuildProvenance() }
 
     // Effects
@@ -398,8 +395,6 @@ fun SettingsScreen(
         )
     }
     val onDisclaimerClick: () -> Unit = { showReleaseDisclaimerDialog = true }
-    val onBlockedListClickAction: () -> Unit = { showBlockedList = true }
-    val onCommentFraudHistoryClickAction: () -> Unit = { showCommentFraudHistory = true }
     suspend fun runUpdateCheck(
         silent: Boolean,
         shouldOpenReleaseNotes: Boolean = false
@@ -608,6 +603,10 @@ fun SettingsScreen(
     }
 
     if (showPathDialog) {
+        val currentExportDisplay = remember(downloadExportTreeUri, customDownloadPath) {
+            formatSavedDirectoryDisplayName(downloadExportTreeUri)
+                ?: customDownloadPath?.takeIf { it.isNotBlank() }
+        }
         com.android.purebilibili.core.ui.AppAlertDialog(
             onDismissRequest = { showPathDialog = false },
             title = { AppText(stringResource(R.string.settings_download_location_title), color = AppContentColors.primaryText()) },
@@ -621,13 +620,22 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.warning()
                     )
-                    if (!downloadExportTreeUri.isNullOrBlank()) {
+                    if (!currentExportDisplay.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         AppText(
-                            stringResource(R.string.settings_download_location_export_set),
+                            "${stringResource(R.string.settings_download_location_export_set)} ($currentExportDisplay)",
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText()
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        com.android.purebilibili.core.ui.AppDialogAction(onClick = {
+                            scope.launch {
+                                SettingsManager.setDownloadPath(context, null)
+                                SettingsManager.setDownloadExportTreeUri(context, null)
+                            }
+                            showPathDialog = false
+                            Toast.makeText(context, context.getString(R.string.settings_download_location_reset_toast), Toast.LENGTH_SHORT).show()
+                        }) { AppText(stringResource(R.string.common_reset_default), color = AppContentColors.error()) }
                     }
                 }
             },
@@ -638,18 +646,16 @@ fun SettingsScreen(
                 }) { AppText(stringResource(R.string.settings_download_location_choose_export)) }
             },
             dismissButton = {
-                com.android.purebilibili.core.ui.AppDialogAction(onClick = {
-                    scope.launch {
-                        SettingsManager.setDownloadPath(context, null)
-                        SettingsManager.setDownloadExportTreeUri(context, null)
-                    }
-                    showPathDialog = false
-                    Toast.makeText(context, context.getString(R.string.settings_download_location_reset_toast), Toast.LENGTH_SHORT).show()
-                }) { AppText(stringResource(R.string.common_reset_default)) }
+                com.android.purebilibili.core.ui.AppDialogAction(
+                    onClick = { showPathDialog = false }
+                ) { AppText(stringResource(R.string.common_cancel)) }
             }
         )
     }
     if (showImageSavePathDialog) {
+        val currentImageDisplay = remember(imageSaveTreeUri) {
+            formatSavedDirectoryDisplayName(imageSaveTreeUri)
+        }
         com.android.purebilibili.core.ui.AppAlertDialog(
             onDismissRequest = { showImageSavePathDialog = false },
             title = { AppText(stringResource(R.string.settings_image_location_title), color = AppContentColors.primaryText()) },
@@ -666,13 +672,21 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.warning()
                     )
-                    if (!imageSaveTreeUri.isNullOrBlank()) {
+                    if (!currentImageDisplay.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         AppText(
-                            stringResource(R.string.settings_image_location_custom_set),
+                            "${stringResource(R.string.settings_image_location_custom_set)} ($currentImageDisplay)",
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText()
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        com.android.purebilibili.core.ui.AppDialogAction(onClick = {
+                            scope.launch {
+                                SettingsManager.setImageSaveTreeUri(context, null)
+                            }
+                            showImageSavePathDialog = false
+                            Toast.makeText(context, context.getString(R.string.settings_image_location_reset_toast), Toast.LENGTH_SHORT).show()
+                        }) { AppText(stringResource(R.string.common_reset_default), color = AppContentColors.error()) }
                     }
                 }
             },
@@ -683,13 +697,9 @@ fun SettingsScreen(
                 }) { AppText(stringResource(R.string.settings_image_location_choose)) }
             },
             dismissButton = {
-                com.android.purebilibili.core.ui.AppDialogAction(onClick = {
-                    scope.launch {
-                        SettingsManager.setImageSaveTreeUri(context, null)
-                    }
-                    showImageSavePathDialog = false
-                    Toast.makeText(context, context.getString(R.string.settings_image_location_reset_toast), Toast.LENGTH_SHORT).show()
-                }) { AppText(stringResource(R.string.common_reset_default)) }
+                com.android.purebilibili.core.ui.AppDialogAction(
+                    onClick = { showImageSavePathDialog = false }
+                ) { AppText(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -754,8 +764,6 @@ fun SettingsScreen(
         showReleaseDisclaimerDialog = showReleaseDisclaimerDialog,
         showUpdateResult = updateCheckResult != null,
         showChangelogResult = changelogCheckResult != null,
-        showBlockedList = showBlockedList,
-        showCommentFraudHistory = showCommentFraudHistory,
     )
     SettingsLocalBackHandler(enabled = settingsBackTarget != SettingsBackTarget.NONE) {
         when (settingsBackTarget) {
@@ -776,8 +784,6 @@ fun SettingsScreen(
             SettingsBackTarget.RELEASE_DISCLAIMER_DIALOG -> showReleaseDisclaimerDialog = false
             SettingsBackTarget.UPDATE_RESULT -> updateCheckResult = null
             SettingsBackTarget.CHANGELOG_RESULT -> changelogCheckResult = null
-            SettingsBackTarget.BLOCKED_LIST -> showBlockedList = false
-            SettingsBackTarget.COMMENT_FRAUD_HISTORY -> showCommentFraudHistory = false
         }
     }
 
@@ -786,11 +792,6 @@ fun SettingsScreen(
         LocalSettingsLiquidGlassEnabled provides com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
         LocalDonationDialogOrigin provides donationOrigin,
     ) {
-        if (showBlockedList) {
-            BlockedListScreen(onBack = { showBlockedList = false })
-        } else if (showCommentFraudHistory) {
-            CommentFraudHistoryScreen(onBack = { showCommentFraudHistory = false })
-        } else {
         // Layout Switching
         // 底栏从导航内容层采样，顶栏由设置脚手架提供自己的来源。
         Box(modifier = Modifier.fillMaxSize()) {
@@ -849,8 +850,8 @@ fun SettingsScreen(
                     },
                     onDonateClick = { showDonateDialog = true },
                     onOpenLinksClick = onOpenLinksAction,
-                    onBlockedListClick = onBlockedListClickAction,
-                    onCommentFraudHistoryClick = onCommentFraudHistoryClickAction,
+                    onBlockedListClick = onBlockedListClick,
+                    onCommentFraudHistoryClick = onCommentFraudHistoryClick,
                     onPrivacyModeChange = onPrivacyModeChange,
                     onSearchSuggestionsChange = onSearchSuggestionsChange,
                     onPrivacyContentAuthenticationChange = onPrivacyContentAuthenticationChange,
@@ -960,13 +961,22 @@ fun SettingsScreen(
                 )
             }
         }
-        }
     }
 
 
 }
 
 internal fun shouldMarkCacheClearAnimationComplete(clearSucceeded: Boolean): Boolean = clearSucceeded
+
+internal fun formatSavedDirectoryDisplayName(rawUri: String?): String? {
+    val trimmed = rawUri?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val decoded = android.net.Uri.decode(trimmed)
+    val treePart = decoded.substringAfter("/tree/", missingDelimiterValue = decoded)
+    return treePart.substringAfter(':', missingDelimiterValue = treePart)
+        .trim('/')
+        .takeIf { it.isNotBlank() }
+        ?: treePart
+}
 
 internal fun resolveCacheClearFailureMessage(
     error: Throwable?,

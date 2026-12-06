@@ -490,7 +490,7 @@ fun OfflineVideoPlayerScreen(
         ExoPlayer.Builder(context)
             .withLocalFileLoadControl()
             .setRenderersFactory(
-                com.android.purebilibili.core.player.HiResCompatibleRenderersFactory(context)
+                com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
                     .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                     .withAppVideoDecoderPreference(context)
             )

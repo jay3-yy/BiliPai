@@ -579,4 +579,37 @@ class SettingsSearchPolicyTest {
         }
     }
 
+    @Test
+    fun sceneSearchEntriesWithoutDetailFocusNavigateToOwningCategory() {
+        val backup = resolveSettingsSearchResults("下载与备份").first { it.target == SettingsSearchTarget.DATA_BACKUP }
+        assertEquals(
+            com.android.purebilibili.navigation3.BiliPaiNavKey.SettingsCategory(SettingsRootCategory.STORAGE_BACKUP),
+            resolveSettingsSearchNavigation(backup),
+        )
+
+        val privacy = resolveSettingsSearchResults("隐私与权限").first { it.target == SettingsSearchTarget.PRIVACY_PERMISSION }
+        assertEquals(
+            com.android.purebilibili.navigation3.BiliPaiNavKey.SettingsCategory(SettingsRootCategory.PRIVACY_PERMISSION),
+            resolveSettingsSearchNavigation(privacy),
+        )
+
+        val diagnostics = resolveSettingsSearchResults("诊断与日志").first { it.settingId == "legacy.011" }
+        assertEquals(
+            com.android.purebilibili.navigation3.BiliPaiNavKey.SettingsCategory(SettingsRootCategory.SYSTEM_ABOUT),
+            resolveSettingsSearchNavigation(diagnostics),
+        )
+
+        val blockedList = resolveSettingsSearchResults("黑名单管理").first { it.target == SettingsSearchTarget.BLOCKED_LIST }
+        assertEquals(
+            com.android.purebilibili.navigation3.BiliPaiNavKey.BlockedListSettings,
+            resolveSettingsSearchNavigation(blockedList),
+        )
+
+        val commentCheckHistory = resolveSettingsSearchResults("评论检查记录").first { it.settingId == "privacy.comment_fraud_history" }
+        assertEquals(
+            com.android.purebilibili.navigation3.BiliPaiNavKey.CommentFraudHistorySettings,
+            resolveSettingsSearchNavigation(commentCheckHistory),
+        )
+    }
+
 }

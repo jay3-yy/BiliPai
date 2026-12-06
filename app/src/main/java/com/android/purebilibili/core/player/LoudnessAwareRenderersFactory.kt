@@ -13,10 +13,11 @@ import androidx.media3.exoplayer.audio.AudioSink
  */
 @OptIn(UnstableApi::class)
 internal class LoudnessAwareRenderersFactory(
-    context: Context
+    context: Context,
+    enabled: () -> Boolean = { true },
 ) : HiResCompatibleRenderersFactory(context) {
 
-    private val loudnessProcessor = LoudnessNormalizationAudioProcessor()
+    private val loudnessProcessor = LoudnessNormalizationAudioProcessor(enabled = enabled)
 
     override fun buildAudioSink(
         context: Context,
@@ -29,3 +30,11 @@ internal class LoudnessAwareRenderersFactory(
             .build()
     }
 }
+
+@OptIn(UnstableApi::class)
+internal fun createAppAudioRenderersFactory(context: Context): HiResCompatibleRenderersFactory =
+    if (com.android.purebilibili.core.store.SettingsManager.getLoudnessNormalizationEnabledSync(context)) {
+        LoudnessAwareRenderersFactory(context)
+    } else {
+        HiResCompatibleRenderersFactory(context)
+    }

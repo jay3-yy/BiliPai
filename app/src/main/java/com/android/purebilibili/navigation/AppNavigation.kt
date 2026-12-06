@@ -6814,7 +6814,9 @@ fun AppNavigation(
                         BiliPaiNavEntryContentRole.WEB_DAV_BACKUP,
                         BiliPaiNavEntryContentRole.TIPS_SETTINGS,
                         BiliPaiNavEntryContentRole.KEYBOARD_SHORTCUTS_SETTINGS,
-                        BiliPaiNavEntryContentRole.GAMEPAD_CONTROL_SETTINGS ->
+                        BiliPaiNavEntryContentRole.GAMEPAD_CONTROL_SETTINGS,
+                        BiliPaiNavEntryContentRole.BLOCKED_LIST_SETTINGS,
+                        BiliPaiNavEntryContentRole.COMMENT_FRAUD_HISTORY_SETTINGS ->
                             RenderAppSettingsNavigationDestination(
                                 key = key,
                                 role = contentRole,

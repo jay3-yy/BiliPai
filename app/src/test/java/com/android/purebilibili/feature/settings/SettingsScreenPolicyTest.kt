@@ -8,9 +8,9 @@ class SettingsScreenPolicyTest {
     @Test
     fun `settings back target chooses the topmost overlay`() {
         assertEquals(
-            SettingsBackTarget.BLOCKED_LIST,
+            SettingsBackTarget.CHANGELOG_RESULT,
             resolveSettingsBackTarget(
-                showBlockedList = true,
+                showChangelogResult = true,
                 showCacheDialog = true,
                 showCacheAnimation = true,
             )

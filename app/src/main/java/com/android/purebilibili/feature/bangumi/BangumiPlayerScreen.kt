@@ -311,7 +311,7 @@ fun BangumiPlayerScreen(
         ExoPlayer.Builder(context)
             .setLoadControl(com.android.purebilibili.feature.video.state.createVideoLoadControl(context))
             .setRenderersFactory(
-                HiResCompatibleRenderersFactory(context)
+                com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
                     .setExtensionRendererMode(
                         androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
                     )

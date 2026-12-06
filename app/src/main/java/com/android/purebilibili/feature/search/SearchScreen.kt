@@ -681,11 +681,9 @@ fun SearchScreen(
     var searchFieldFocused by remember { mutableStateOf(false) }
     // 搜索输入框的窗口坐标：联想框以它为锚点走同窗玻璃菜单宿主。
     var searchInputBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var retainSearchImeAfterClear by remember { mutableStateOf(false) }
     var searchQueryClearedAtElapsedMs by remember { mutableLongStateOf(-1L) }
     // Startup autofocus is one-shot; returning from results owns its explicit edit-context restore.
     var autoFocusConsumed by rememberSaveable { mutableStateOf(false) }
-    var previousShowResults by rememberSaveable { mutableStateOf(false) }
     var restoreLandingFocusOnBack by rememberSaveable { mutableStateOf(false) }
     var pendingLandingFocusRestore by remember { mutableStateOf(false) }
     val searchLayoutPolicy = remember(windowSizeClass.widthDp) {
@@ -1081,21 +1079,14 @@ fun SearchScreen(
         pendingSearchImeRestore = false
         restoreVisibleSearchIme = false
         pendingLandingFocusRestore = false
-        retainSearchImeAfterClear = false
         keyboardController?.hide()
         focusManager.clearFocus(force = true)
         searchFieldFocused = false
         autoFocusConsumed = true
     }
     val updateSearchQuery: (String) -> Unit = { query ->
-        if (
-            shouldRetainSearchImeWhenQueryCleared(
-                fieldFocused = searchFieldFocused,
-                previousQuery = searchState.value.query,
-                newQuery = query,
-            )
-        ) {
-            retainSearchImeAfterClear = true
+        val currentSearch = viewModel.uiState.value
+        if (!currentSearch.showResults && searchFieldFocused && currentSearch.query.isNotEmpty() && query.isEmpty()) {
             searchQueryClearedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
         }
         viewModel.onQueryChange(query)
@@ -1106,19 +1097,18 @@ fun SearchScreen(
             if (query != viewModel.uiState.value.query) latestUpdateSearchQuery(query)
         }
     }
-    // Clear is an edit action, including when invoked from an unfocused result field.
-    val clearSearchQuery = {
-        retainSearchImeAfterClear = true
-        searchQueryClearedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
+    val searchImeVisible = WindowInsets.isImeVisible
+    val clearSearchQuery: () -> Unit = {
+        val wasFocused = searchFieldFocused
+        if (!wasFocused && !viewModel.uiState.value.showResults) {
+            searchQueryClearedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
+        }
         searchInputState.setTextAndPlaceCursorAtEnd("")
         updateSearchQuery("")
-    }
-    LaunchedEffect(retainSearchImeAfterClear) {
-        if (!retainSearchImeAfterClear) return@LaunchedEffect
-        androidx.compose.runtime.withFrameNanos { }
-        runCatching { searchFocusRequester.requestFocus() }
-        keyboardController?.show()
-        retainSearchImeAfterClear = false
+        // 输入框留在原处，只有清空按钮需要主动进入编辑。
+        if ((!wasFocused || !searchImeVisible) && (wasFocused || searchFocusRequester.requestFocus())) {
+            keyboardController?.show()
+        }
     }
     val submitSearch: (String) -> Unit = submitSearch@{ keyword ->
         val action = resolveSearchSubmitAction(keyword)
@@ -1191,18 +1181,6 @@ fun SearchScreen(
         onBackCompleted = handleSearchBack,
     )
 
-    // Entering results must drop focus so the keyboard cannot reappear.
-    LaunchedEffect(state.showResults) {
-        if (shouldClearSearchFocusWhenShowingResults(
-                showResults = state.showResults,
-                previousShowResults = previousShowResults
-            )
-        ) {
-            dismissSearchKeyboardAndFocus()
-        }
-        previousShowResults = state.showResults
-    }
-
     LaunchedEffect(state.showResults, pendingLandingFocusRestore) {
         if (state.showResults || !pendingLandingFocusRestore) return@LaunchedEffect
         // The same movable input keeps selection; wait until it is placed on the landing surface.
@@ -1213,7 +1191,6 @@ fun SearchScreen(
         pendingLandingFocusRestore = false
     }
 
-    val searchImeVisible = WindowInsets.isImeVisible
     androidx.compose.runtime.SideEffect {
         if (searchWindowInteractive && !pendingSearchImeRestore) {
             restoreVisibleSearchIme = !state.showResults && searchFieldFocused && searchImeVisible

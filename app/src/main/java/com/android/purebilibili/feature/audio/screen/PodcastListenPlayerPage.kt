@@ -139,20 +139,22 @@ import top.yukonga.miuix.kmp.window.WindowListPopup
 internal fun PodcastModeSwitcherTitle(
     currentStyle: SettingsManager.MusicPlayerUiStyle,
     onSelectStyle: (SettingsManager.MusicPlayerUiStyle) -> Unit,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    podcastVideoPreviewEnabled: Boolean = false,
+    onPodcastVideoPreviewChange: ((Boolean) -> Unit)? = null,
     glassEnabled: Boolean,
     miuixBackdrop: MiuixBackdrop?,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
     AppGlassMenuAnchor(
-        onOpen = { expanded = true },
+        onOpen = { onExpandedChange(true) },
         modifier = modifier,
     ) {
         Row(
             modifier = Modifier
                 .clip(CircleShape)
-                .appActionClickable { expanded = true }
+                .appActionClickable { onExpandedChange(true) }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -171,18 +173,52 @@ internal fun PodcastModeSwitcherTitle(
                 modifier = Modifier.size(18.dp),
             )
         }
+        val showVideoPreviewToggle = currentStyle == SettingsManager.MusicPlayerUiStyle.PODCAST &&
+            onPodcastVideoPreviewChange != null
         PodcastAnchoredOptionMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
+            onDismissRequest = { onExpandedChange(false) },
             title = "听视频界面",
             options = SettingsManager.MusicPlayerUiStyle.entries.map { style ->
                 PodcastMenuOption(value = style, label = style.label)
             },
             selectedValue = currentStyle,
             onSelect = { style ->
-                expanded = false
+                onExpandedChange(false)
                 onSelectStyle(style)
             },
+            footerContent = if (showVideoPreviewToggle) {
+                {
+                    androidx.compose.material3.HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = AppContentColors.secondaryText().copy(alpha = 0.16f),
+                    )
+                    AppDropdownMenuItem(
+                        text = {
+                            Column {
+                                AppText(
+                                    text = "卡片画面",
+                                    color = AppContentColors.primaryText(),
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                AppText(
+                                    text = if (podcastVideoPreviewEnabled) {
+                                        "当前：卡片视频预览"
+                                    } else {
+                                        "当前：仅音频封面（省电）"
+                                    },
+                                    color = AppContentColors.secondaryText(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        },
+                        onClick = {
+                            onExpandedChange(false)
+                            onPodcastVideoPreviewChange?.invoke(!podcastVideoPreviewEnabled)
+                        },
+                    )
+                }
+            } else null,
             glassEnabled = glassEnabled,
             miuixBackdrop = miuixBackdrop,
             fallbackAlignment = PopupPositionProvider.Align.Start,
@@ -203,6 +239,7 @@ private fun <T> PodcastAnchoredOptionMenu(
     options: List<PodcastMenuOption<T>>,
     selectedValue: T,
     onSelect: (T) -> Unit,
+    footerContent: (@Composable () -> Unit)? = null,
     glassEnabled: Boolean,
     miuixBackdrop: MiuixBackdrop?,
     fallbackAlignment: PopupPositionProvider.Align,
@@ -241,6 +278,7 @@ private fun <T> PodcastAnchoredOptionMenu(
                             onClick = { onSelect(option.value) },
                         )
                     }
+                    footerContent?.invoke()
                 }
             }
         } else if (expanded) {
@@ -278,6 +316,7 @@ private fun <T> PodcastAnchoredOptionMenu(
                             onClick = { onSelect(option.value) },
                         )
                     }
+                    footerContent?.invoke()
                 }
             }
         }

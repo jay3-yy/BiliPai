@@ -112,7 +112,7 @@ private val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
             "播放与画质", "播放设置", "播放", "解码", "画质", "音质", "默认画质", "默认音质",
             "Hi-Res", "杜比", "最高画质", "自动最高画质", "省流量", "定向流量", "字幕", "倍速",
             "自动连播", "动态环境光", "环境光", "光晕", "ambient", "ambilight",
-            "声音忽大忽小", "音量均衡", "响度均衡", "定时淡出", "渐弱淡出", "白噪音", "助眠", "黑胶", "播放配方",
+            "声音忽大忽小", "音量均衡", "响度均衡", "定时淡出", "渐弱淡出", "助眠", "黑胶", "播放配方",
         )
     ),
     SettingsSearchEntry(
@@ -184,6 +184,7 @@ private val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
         title = settingsDestinationCopy(SettingsSearchTarget.DIAGNOSTICS).title,
         subtitle = settingsDestinationCopy(SettingsSearchTarget.DIAGNOSTICS).summary,
         section = "设置",
+        page = SettingsRootCategory.SYSTEM_ABOUT,
         aliases = listOf(
             "问题排查",
             "诊断与日志",
@@ -238,7 +239,6 @@ private val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
             "记录播放问题",
             "记住上次倍速",
             "画质切换失败时提示",
-            "评论检查记录",
             "点竖屏视频直接全屏",
             "打开应用直接刷视频",
             "状态栏背景模糊",
@@ -453,6 +453,15 @@ private val SETTINGS_SEARCH_INDEX: List<SettingsSearchEntry> = listOf(
         subtitle = settingsDestinationCopy(SettingsSearchTarget.BLOCKED_LIST).summary,
         section = settingsDestinationCopy(SettingsSearchTarget.PRIVACY_PERMISSION).title,
         aliases = listOf("黑名单", "屏蔽", "up", "拉黑", "屏蔽up", "已屏蔽up", "屏蔽用户")
+    ),
+    SettingsSearchEntry(
+        settingId = "privacy.comment_fraud_history",
+        target = SettingsSearchTarget.PRIVACY_PERMISSION,
+        title = "评论检查记录",
+        subtitle = "查看已发评论及其显示状态",
+        section = settingsDestinationCopy(SettingsSearchTarget.PRIVACY_PERMISSION).title,
+        page = SettingsRootCategory.PRIVACY_PERMISSION,
+        aliases = listOf("评论检查记录", "发评反诈记录", "评论历史检测", "阴影屏蔽记录")
     ),
     SettingsSearchEntry(
         settingId = "legacy.019",

@@ -89,15 +89,17 @@ data class SpatialAudioHardwareStatus(
     }
 }
 
-/** 仅在 1x 恒速、原声直出、未开启音量放大且未开启单耳合单声道时允许音频硬件省电卸载。 */
+/** 仅在 1x 恒速、原声直出、未开启音量放大、单耳合单声道与响度均衡时允许音频硬件省电卸载。 */
 internal fun shouldEnableBackgroundAudioOffload(
     speed: Float,
     preset: PlayerAudioEffectPreset,
     amplification: Float,
     monoAudioEnabled: Boolean = false,
+    loudnessNormalizationEnabled: Boolean = false,
 ): Boolean {
     if (!speed.isFinite() || !amplification.isFinite()) return false
     return !monoAudioEnabled &&
+        !loudnessNormalizationEnabled &&
         speed in 0.99f..1.01f &&
         preset == PlayerAudioEffectPreset.OFF &&
         amplification <= 1.01f

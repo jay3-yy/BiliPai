@@ -2089,7 +2089,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             
             val useIncrementalRecommendRefresh = !isLoadMore &&
                 currentCategory == HomeCategory.RECOMMEND &&
-                keepRecommendOldContent
+                keepRecommendOldContent && currentCategoryState.videos.isNotEmpty()
             val startupKey = response.getOrNull()?.startupFeedKey
             val reuseRecommendationAvatars = currentCategory == HomeCategory.RECOMMEND &&
                 (currentCategoryState.videos.isEmpty() || committedRecommendFeedKey == startupKey)

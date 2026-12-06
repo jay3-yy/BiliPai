@@ -38,6 +38,7 @@ import com.android.purebilibili.core.ui.components.AppHorizontalPager
 import com.android.purebilibili.feature.home.homeNativePagerDrawerGesture
 import com.android.purebilibili.feature.home.HomeCategoryPager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -68,6 +69,75 @@ class HomeNestedPagerGestureTest {
     @Test
     fun glassPopularPagerHandsEdgeSwipesToHomeOnMiuix() =
         checkPopularPagerBoundaries(AppUiStyle.MIUIX, glassEnabled = true)
+
+    @Test
+    fun materialDrawerAcceptsTheNextSwipeWhileTheFirstPageIsSettling() =
+        checkDrawerHandoffDuringSettle(AppUiStyle.MATERIAL3, glassEnabled = false)
+
+    @Test
+    fun glassDrawerAcceptsTheNextSwipeWhileTheFirstPageIsSettling() =
+        checkDrawerHandoffDuringSettle(AppUiStyle.MIUIX, glassEnabled = true)
+
+    private fun checkDrawerHandoffDuringSettle(style: AppUiStyle, glassEnabled: Boolean) {
+        lateinit var home: PagerState
+        var drawerOpens = 0
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalAppUiStyle provides style,
+                LocalAppThemeConfig provides AppThemeConfig(liquidGlassEnabled = glassEnabled),
+            ) {
+                home = rememberPagerState(initialPage = 1) { 2 }
+                HomeCategoryPager(
+                    state = home,
+                    userScrollEnabled = false,
+                    useNativeGestures = false,
+                    modifier = Modifier.fillMaxSize().testTag("homePager").verticalPriorityHorizontalPagerSwipe(
+                        state = home,
+                        horizontalLockSlopMultiplier = HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER,
+                        onEdgeBackwardSwipe = {
+                            drawerOpens++
+                            true
+                        },
+                    ),
+                ) { Box(Modifier.fillMaxSize()) }
+            }
+        }
+
+        val pager = rule.onNodeWithTag("homePager")
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        try {
+            pager.performTouchInput {
+                down(Offset(width * 0.1f, center.y))
+                moveBy(Offset(width * 0.7f, 0f), delayMillis = 180)
+                up()
+            }
+            rule.runOnIdle {
+                assertEquals(0, home.currentPage)
+                assertTrue(home.isScrollInProgress)
+                assertTrue(home.canScrollBackward)
+                assertEquals(0, drawerOpens)
+            }
+
+            pager.performTouchInput { swipeRight() }
+            rule.runOnIdle {
+                assertEquals(1, drawerOpens)
+                assertEquals(0, home.settledPage)
+                assertFalse(home.canScrollBackward)
+            }
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+
+        // A swipe starting on a neighboring tab may reach the boundary without opening the drawer.
+        rule.runOnIdle { home.requestScrollToPage(1, pageOffsetFraction = -0.4f) }
+        rule.runOnIdle { assertEquals(1, home.currentPage) }
+        pager.performTouchInput { swipeRight(startX = width * 0.05f, endX = width * 0.95f) }
+        rule.runOnIdle {
+            assertEquals(0, home.settledPage)
+            assertEquals(1, drawerOpens)
+        }
+    }
 
     private fun checkPopularPagerBoundaries(style: AppUiStyle, glassEnabled: Boolean) {
         lateinit var home: PagerState

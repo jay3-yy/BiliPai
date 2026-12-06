@@ -100,6 +100,7 @@ import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.player.PlaylistManager
 import com.android.purebilibili.feature.video.screen.AudioModeSleepTimerDialog
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -127,22 +128,72 @@ internal fun ListenVideoRoute(
     var showPlayHistory by rememberSaveable { mutableStateOf(false) }
     var showSleepTimerDialog by rememberSaveable { mutableStateOf(false) }
     val localSleepTimer by miniPlayerManager.sleepTimer.collectAsStateWithLifecycle()
+    val remoteSleepTimer by miniPlayerManager.remoteSleepTimer.collectAsStateWithLifecycle()
     val sleepTimerFinishedEvent by miniPlayerManager.sleepTimerFinishedEvent.collectAsStateWithLifecycle()
+    val audioSessionActive by com.android.purebilibili.feature.audio.player.AudioNowPlayingSession.active
+        .collectAsStateWithLifecycle()
     val activeSleepTimer = localSleepTimer?.takeIf { it.player === miniPlayerManager.player }?.timer
+        ?: remoteSleepTimer.takeIf { miniPlayerManager.isActive }
     val sleepTimerMinutes = (activeSleepTimer as? PlaybackSleepTimer.Countdown)?.minutes
     val sleepAfterCurrent = activeSleepTimer is PlaybackSleepTimer.AfterCurrent
     val playlistState by PlaylistManager.uiState.collectAsStateWithLifecycle(
         initialValue = com.android.purebilibili.feature.video.player.PlaylistUiState()
     )
-    val nowPlaying = remember(playlistState.playlist, playlistState.currentIndex) {
-        playlistState.playlist.getOrNull(playlistState.currentIndex)?.let { item ->
+    val activeBvid = miniPlayerManager.currentBvid?.takeIf { it.isNotBlank() }
+    val activeTitle = miniPlayerManager.currentTitle
+    val activeOwner = miniPlayerManager.currentOwner
+    val activeCover = miniPlayerManager.currentCover
+    val hasActivePlayback = miniPlayerManager.isActive && (audioSessionActive || miniPlayerManager.isPlaying || activeBvid != null)
+    val nowPlaying = remember(
+        hasActivePlayback,
+        activeBvid,
+        activeTitle,
+        activeOwner,
+        activeCover,
+        playlistState.playlist,
+        playlistState.currentIndex,
+    ) {
+        if (!hasActivePlayback) {
+            null
+        } else if (activeBvid != null) {
+            val playlistMatch = playlistState.playlist.firstOrNull { it.bvid == activeBvid }
             ListenVideoNowPlaying(
-                bvid = item.bvid,
-                title = item.title,
-                artist = item.owner,
-                coverUrl = item.cover
+                bvid = activeBvid,
+                title = activeTitle.ifBlank { playlistMatch?.title.orEmpty() },
+                artist = activeOwner.ifBlank { playlistMatch?.owner.orEmpty() },
+                coverUrl = activeCover.ifBlank { playlistMatch?.cover.orEmpty() },
             )
+        } else {
+            playlistState.playlist.getOrNull(playlistState.currentIndex)?.let { item ->
+                ListenVideoNowPlaying(
+                    bvid = item.bvid,
+                    title = item.title,
+                    artist = item.owner,
+                    coverUrl = item.cover
+                )
+            }
         }
+    }
+
+    LaunchedEffect(Unit) {
+        if (com.android.purebilibili.feature.video.screen.AudioStartupAutoPlayGuard.handled) return@LaunchedEffect
+        val enabled = com.android.purebilibili.core.store.SettingsManager
+            .getStartupAutoPlayEnabled(context)
+            .firstOrNull() == true
+        if (!enabled || miniPlayerManager.isActive || playlistState.playlist.isNotEmpty()) {
+            com.android.purebilibili.feature.video.screen.AudioStartupAutoPlayGuard.handled = true
+            return@LaunchedEffect
+        }
+        val session = com.android.purebilibili.core.store.PlayHistoryStore
+            .lastSession(context)
+            .firstOrNull()
+        if (session == null || session.bvid.isBlank()) {
+            com.android.purebilibili.feature.video.screen.AudioStartupAutoPlayGuard.handled = true
+            return@LaunchedEffect
+        }
+        // 交由 AudioModeMusicPlayer 落地续播位置后标记 handled，确保同时恢复 session.positionMs。
+        viewModel.pauseBackgroundLoading()
+        onPlayFromHistory(session.bvid, session.cid)
     }
 
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -217,22 +268,30 @@ internal fun ListenVideoRoute(
 
     if (showSleepTimerDialog) {
         val currentPlayingItem = playlistState.playlist.getOrNull(playlistState.currentIndex)
+        val activeAfterCurrentTarget = currentPlayingItem?.let { it.bvid to it.cid }
+            ?: activeBvid?.let { it to miniPlayerManager.currentCid }
         AudioModeSleepTimerDialog(
             currentMinutes = sleepTimerMinutes,
             sleepAfterCurrent = sleepAfterCurrent,
-            onSleepAfterCurrent = if (currentPlayingItem != null || sleepAfterCurrent) {
+            onSleepAfterCurrent = if (activeAfterCurrentTarget != null || sleepAfterCurrent) {
                 {
-                    val activePlayer = miniPlayerManager.player
-                    if (activePlayer == null) {
+                    val applied = if (sleepAfterCurrent) {
+                        miniPlayerManager.setActiveSleepTimer(null)
+                    } else if (activeAfterCurrentTarget != null) {
+                        miniPlayerManager.setActiveSleepTimer(
+                            PlaybackSleepTimer.AfterCurrent(
+                                activeAfterCurrentTarget.first,
+                                activeAfterCurrentTarget.second,
+                            )
+                        )
+                    } else {
+                        false
+                    }
+                    if (!applied) {
                         Toast.makeText(context, "请先开始播放后再设置定时关闭", Toast.LENGTH_SHORT).show()
                     } else if (sleepAfterCurrent) {
-                        miniPlayerManager.setSleepTimer(activePlayer, null)
                         Toast.makeText(context, "定时关闭已取消", Toast.LENGTH_SHORT).show()
-                    } else if (currentPlayingItem != null) {
-                        miniPlayerManager.setSleepTimer(
-                            activePlayer,
-                            PlaybackSleepTimer.AfterCurrent(currentPlayingItem.bvid, currentPlayingItem.cid)
-                        )
+                    } else {
                         Toast.makeText(context, "播完当前内容后暂停", Toast.LENGTH_SHORT).show()
                     }
                     showSleepTimerDialog = false
@@ -242,14 +301,12 @@ internal fun ListenVideoRoute(
             },
             onDismiss = { showSleepTimerDialog = false },
             onSelectPreset = { minutes ->
-                val activePlayer = miniPlayerManager.player
-                if (activePlayer == null) {
+                val timer = minutes?.let {
+                    PlaybackSleepTimer.Countdown(it, SystemClock.elapsedRealtime() + it * 60_000L)
+                }
+                if (!miniPlayerManager.setActiveSleepTimer(timer)) {
                     Toast.makeText(context, "请先开始播放后再设置定时关闭", Toast.LENGTH_SHORT).show()
                 } else {
-                    val timer = minutes?.let {
-                        PlaybackSleepTimer.Countdown(it, SystemClock.elapsedRealtime() + it * 60_000L)
-                    }
-                    miniPlayerManager.setSleepTimer(activePlayer, timer)
                     Toast.makeText(
                         context,
                         if (minutes == null) "定时关闭已取消" else "将在 ${minutes} 分钟后停止播放",
@@ -259,15 +316,13 @@ internal fun ListenVideoRoute(
                 showSleepTimerDialog = false
             },
             onConfirmCustom = { minutes ->
-                val activePlayer = miniPlayerManager.player
-                if (activePlayer == null) {
+                val timer = PlaybackSleepTimer.Countdown(
+                    minutes,
+                    SystemClock.elapsedRealtime() + minutes * 60_000L
+                )
+                if (!miniPlayerManager.setActiveSleepTimer(timer)) {
                     Toast.makeText(context, "请先开始播放后再设置定时关闭", Toast.LENGTH_SHORT).show()
                 } else {
-                    val timer = PlaybackSleepTimer.Countdown(
-                        minutes,
-                        SystemClock.elapsedRealtime() + minutes * 60_000L
-                    )
-                    miniPlayerManager.setSleepTimer(activePlayer, timer)
                     Toast.makeText(context, "将在 ${minutes} 分钟后停止播放", Toast.LENGTH_SHORT).show()
                 }
                 showSleepTimerDialog = false

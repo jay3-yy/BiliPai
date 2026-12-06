@@ -181,6 +181,24 @@ class SettingsNavHierarchyPolicyTest {
             SettingsRootCategory.PRIVACY_PERMISSION,
             resolveSettingsRootCategoryForNavKey(BiliPaiNavKey.MessageNotificationSettings),
         )
+        assertTrue(isSettingsSubtreeRoute("keyboard_shortcuts_settings"))
+        assertEquals(2, resolveSettingsNavDepth("keyboard_shortcuts_settings"))
+        assertEquals(
+            SettingsRootCategory.SYSTEM_ABOUT,
+            resolveSettingsRootCategoryForNavKey(BiliPaiNavKey.KeyboardShortcutsSettings),
+        )
+        assertTrue(isSettingsSubtreeRoute("blocked_list_settings"))
+        assertEquals(2, resolveSettingsNavDepth("blocked_list_settings"))
+        assertEquals(
+            SettingsRootCategory.PRIVACY_PERMISSION,
+            resolveSettingsRootCategoryForNavKey(BiliPaiNavKey.BlockedListSettings),
+        )
+        assertTrue(isSettingsSubtreeRoute("comment_fraud_history_settings"))
+        assertEquals(2, resolveSettingsNavDepth("comment_fraud_history_settings"))
+        assertEquals(
+            SettingsRootCategory.PRIVACY_PERMISSION,
+            resolveSettingsRootCategoryForNavKey(BiliPaiNavKey.CommentFraudHistorySettings),
+        )
     }
 
     @Test

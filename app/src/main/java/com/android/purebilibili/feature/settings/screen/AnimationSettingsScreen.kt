@@ -53,19 +53,12 @@ import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.core.ui.adaptive.resolveDeviceUiProfile
-import com.android.purebilibili.core.ui.transition.VIDEO_SHARED_TRANSITION_CUSTOM_MAX_MILLIS
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import com.android.purebilibili.feature.settings.share.SettingsShareService
 import com.android.purebilibili.feature.settings.share.SettingsShareImportSession
 import com.android.purebilibili.feature.settings.share.flattenSettingsShareSections
-import com.android.purebilibili.core.ui.transition.VIDEO_SHARED_TRANSITION_CUSTOM_MIN_MILLIS
-import com.android.purebilibili.core.ui.transition.VideoSharedTransitionSpeed
-import com.android.purebilibili.core.ui.transition.VideoSharedTransitionSpeedSettings
-import com.android.purebilibili.core.ui.transition.VideoTransitionAdaptiveInfo
-import com.android.purebilibili.core.ui.transition.resolveVideoSharedTransitionDurationMillis
 import com.android.purebilibili.core.ui.adaptive.toAdaptiveFoldPosture
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
-import com.android.purebilibili.core.ui.transition.normalizeVideoSharedTransitionCustomDurationMillis
 import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.navigation3.predictiveback.BiliPaiPredictiveBackAnimationStyle
 import com.android.purebilibili.navigation3.predictiveback.BiliPaiPredictiveBackExitDirection
@@ -663,8 +656,13 @@ fun AnimationSettingsContent(
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESSIVE_TOP_FADE),
                                 title = localizedAnimationSettingTitle("animation.progressive_top_fade_enabled"),
-                                subtitle = stringResource(R.string.animation_progressive_fade_summary),
+                                subtitle = if (state.headerBlurEnabled) {
+                                    "关闭顶栏磨砂后生效"
+                                } else {
+                                    stringResource(R.string.animation_progressive_fade_summary)
+                                },
                                 checked = state.progressiveTopFadeEnabled,
+                                enabled = !state.headerBlurEnabled,
                                 onCheckedChange = { viewModel.toggleProgressiveTopFade(it) },
                                 iconTint = AppContentColors.secondaryText()
                             )

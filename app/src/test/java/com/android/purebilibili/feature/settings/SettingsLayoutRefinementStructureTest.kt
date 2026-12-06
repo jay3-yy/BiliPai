@@ -39,7 +39,7 @@ class SettingsLayoutRefinementStructureTest {
         assertTrue(commentSection.contains("SettingsSearchFocusIds.PLAYBACK_COMMENTS"))
         assertTrue(commentSection.contains("playbackControls = false"))
         val content = playback.substringAfter("    LazyColumn(")
-        val sectionKeys = Regex("item\\(key = SettingsSearchFocusIds\\.(PLAYBACK_[A-Z_]+)\\)")
+        val sectionKeys = Regex("""item\(key = SettingsSearchFocusIds\.(PLAYBACK_[A-Z_]+) \+ "_title"\)""")
             .findAll(content).map { match -> match.groupValues[1] }.toList()
         val focusSource = source("src/main/java/com/android/purebilibili/feature/settings/SettingsSearchFocusPolicy.kt")
         val focusKeys = Regex("SettingsSearchFocusIds\\.(PLAYBACK_[A-Z_]+)")

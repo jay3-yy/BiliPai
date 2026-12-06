@@ -812,59 +812,64 @@ fun BangumiPlayerView(
             val useIndependentDanmakuSurface = shouldUseIndependentDanmakuSurface(
                 useTextureVideoSurface = useTextureSurface,
                 anime4kActive = shouldRenderAnime4kPipeline,
-                capturePlayerPage = capturePlayerPage,
+                capturePlayerPage = pageGlassSupported,
                 isInPipMode = features.isInPipMode,
             )
             val danmakuTargetFrameRateHz = rememberPlayerDanmakuTargetFrameRateHz(
                 player = exoPlayer,
                 isPlaying = isPlaying && sharedSurfaceVisible && !features.isAudioOnly,
             )
-            key(danmakuManager, useIndependentDanmakuSurface) {
-                val lastTargetFrameRateRef = remember { floatArrayOf(0f) }
-                AndroidView(
-                    factory = { ctx ->
-                        DanmakuRenderView(
-                            context = ctx,
-                            usesIndependentSurface = useIndependentDanmakuSurface,
-                        ).apply {
-                            danmakuManager.useFullscreenTextSize = isFullscreen
-                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                            setSurfaceOverlayVisible(sharedSurfaceVisible)
-                            engine.setTargetFrameRateHz(danmakuTargetFrameRateHz)
-                            lastTargetFrameRateRef[0] = danmakuTargetFrameRateHz
-                            android.util.Log.w("BangumiPlayer", "🎯 DanmakuView factory: creating new view (surface=$useIndependentDanmakuSurface)")
-                            danmakuManager.attachView(this)
-                        }
-                    },
-                    update = { view ->
-                        danmakuManager.useFullscreenTextSize = isFullscreen
-                        view.setSurfaceOverlayVisible(sharedSurfaceVisible)
-                        if (lastTargetFrameRateRef[0] != danmakuTargetFrameRateHz) {
-                            view.engine.setTargetFrameRateHz(danmakuTargetFrameRateHz)
-                            lastTargetFrameRateRef[0] = danmakuTargetFrameRateHz
-                        }
-                        if (view.width > 0 && view.height > 0) {
-                            val sizeTag = "${view.width}x${view.height}"
-                            if (view.tag != sizeTag) {
-                                view.tag = sizeTag
-                                android.util.Log.d("BangumiPlayer", " DanmakuView update: size=${view.width}x${view.height}")
-                                danmakuManager.attachView(view)
+            // 控制栏只切换外层的玻璃采样，弹幕视图沿用同一渲染器和时间线。
+            Box(
+                modifier = bangumiTabletopUpperModifier
+                    .fillMaxSize()
+                    .then(if (pageGlassSupported) playerPageBackdrop.danmaku.modifier else Modifier)
+                    .padding(top = danmakuTopInset),
+            ) {
+                key(danmakuManager, useIndependentDanmakuSurface) {
+                    val lastTargetFrameRateRef = remember { floatArrayOf(0f) }
+                    AndroidView(
+                        factory = { ctx ->
+                            DanmakuRenderView(
+                                context = ctx,
+                                usesIndependentSurface = useIndependentDanmakuSurface,
+                            ).apply {
+                                danmakuManager.useFullscreenTextSize = isFullscreen
+                                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                setSurfaceOverlayVisible(sharedSurfaceVisible)
+                                engine.setTargetFrameRateHz(danmakuTargetFrameRateHz)
+                                lastTargetFrameRateRef[0] = danmakuTargetFrameRateHz
+                                android.util.Log.w("BangumiPlayer", "🎯 DanmakuView factory: creating new view (surface=$useIndependentDanmakuSurface)")
+                                addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                                    val width = right - left
+                                    val height = bottom - top
+                                    if (width > 0 && height > 0 &&
+                                        (width != oldRight - oldLeft || height != oldBottom - oldTop)
+                                    ) {
+                                        danmakuManager.attachView(this)
+                                    }
+                                }
+                                danmakuManager.attachView(this)
                             }
-                        }
-                    },
-                    onRelease = { view ->
-                        if (lastTargetFrameRateRef[0] != 0f) {
-                            view.engine.setTargetFrameRateHz(0f)
-                            lastTargetFrameRateRef[0] = 0f
-                        }
-                        danmakuManager.detachView(view)
-                    },
-                    modifier = bangumiTabletopUpperModifier
-                        .fillMaxSize()
-                        .then(if (capturePlayerPage) playerPageBackdrop.danmaku.modifier else Modifier)
-                        .padding(top = danmakuTopInset)
-                        .clipToBounds()
-                )
+                        },
+                        update = { view ->
+                            danmakuManager.useFullscreenTextSize = isFullscreen
+                            view.setSurfaceOverlayVisible(sharedSurfaceVisible)
+                            if (lastTargetFrameRateRef[0] != danmakuTargetFrameRateHz) {
+                                view.engine.setTargetFrameRateHz(danmakuTargetFrameRateHz)
+                                lastTargetFrameRateRef[0] = danmakuTargetFrameRateHz
+                            }
+                        },
+                        onRelease = { view ->
+                            if (lastTargetFrameRateRef[0] != 0f) {
+                                view.engine.setTargetFrameRateHz(0f)
+                                lastTargetFrameRateRef[0] = 0f
+                            }
+                            danmakuManager.detachView(view)
+                        },
+                        modifier = Modifier.fillMaxSize().clipToBounds(),
+                    )
+                }
             }
         }
 

@@ -36,27 +36,38 @@ data class PlayLastSession(
 )
 
 object PlayHistoryStore {
-    private val KEY_LAST_SESSION = stringPreferencesKey("audio_last_session_v1")
+    private const val KEY_LAST_SESSION_PREFIX = "audio_last_session_v1_"
 
     private const val MAX_ENTRIES = 300
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    private fun currentAccountMid(): Long = TokenManager.midCache ?: 0L
+
+    private fun lastSessionKey(accountMid: Long) =
+        stringPreferencesKey("$KEY_LAST_SESSION_PREFIX$accountMid")
+
     fun recent(context: Context, limit: Int = 100): Flow<List<PlayHistoryEntry>> = kotlinx.coroutines.flow.flow {
         val dao = AudioLibraryDatabase.ready(context).library()
-        emitAll(dao.recent(limit.coerceIn(0, MAX_ENTRIES)).map { rows -> rows.map { it.entry } })
+        val prefix = "${currentAccountMid()}:"
+        emitAll(dao.recentForAccount(prefix, limit.coerceIn(0, MAX_ENTRIES)).map { rows -> rows.map { it.entry } })
     }
 
-    fun lastSession(context: Context): Flow<PlayLastSession?> =
-        context.settingsDataStore.data.map { prefs -> decodeSession(prefs[KEY_LAST_SESSION]) }
+    fun lastSession(context: Context): Flow<PlayLastSession?> {
+        val key = lastSessionKey(currentAccountMid())
+        return context.settingsDataStore.data.map { prefs -> decodeSession(prefs[key]) }
+    }
 
     suspend fun record(context: Context, entry: PlayHistoryEntry) {
-        AudioLibraryDatabase.ready(context).library().record(entry)
+        if (SettingsManager.isPrivacyModeEnabledSync(context)) return
+        AudioLibraryDatabase.ready(context).library().record(entry, accountMid = currentAccountMid())
     }
 
     suspend fun saveLastSession(context: Context, session: PlayLastSession) {
+        if (SettingsManager.isPrivacyModeEnabledSync(context)) return
+        val key = lastSessionKey(currentAccountMid())
         context.settingsDataStore.edit { prefs ->
-            prefs[KEY_LAST_SESSION] = json.encodeToString(session)
+            prefs[key] = json.encodeToString(session)
         }
     }
 

@@ -171,13 +171,6 @@ internal fun formatBluetoothAvSyncBadge(offsetMs: Int): String? {
     }
 }
 
-/** 耳机或蓝牙断开切回外放时自动静音环境白噪音，避免公放漏音。 */
-internal fun shouldPauseAmbientNoiseOnRouteTransition(
-    previous: AudioOutputDeviceInfo,
-    current: AudioOutputDeviceInfo,
-): Boolean = previous.isHeadphoneLike &&
-    (current.kind == AudioOutputRouteKind.SPEAKER || current.kind == AudioOutputRouteKind.BLUETOOTH_SPEAKER)
-
 /**
  * 决定蓝牙/线控耳机触发「上一曲 / 下一曲」时是切集还是步进快进/快退。
  * 直播流不支持进度回退，始终维持默认切台/队列语义。

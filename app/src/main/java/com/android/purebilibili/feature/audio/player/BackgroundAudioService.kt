@@ -140,7 +140,10 @@ class BackgroundAudioService : MediaLibraryService() {
         val http = OkHttpDataSource.Factory(NetworkModule.okHttpClient)
             .setDefaultRequestProperties(mapOf("Referer" to "https://www.bilibili.com/"))
         player = ExoPlayer.Builder(this,
-            com.android.purebilibili.core.player.HiResCompatibleRenderersFactory(this)
+            com.android.purebilibili.core.player.LoudnessAwareRenderersFactory(
+                context = this,
+                enabled = { audioEffectPrefs.loudnessNormalizationEnabled },
+            )
                 .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
             .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)))
             .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
@@ -150,7 +153,7 @@ class BackgroundAudioService : MediaLibraryService() {
             .experimentalSetDynamicSchedulingEnabled(true)
             .build().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), audioEffectPrefs.audioFocusEnabled)
                 setHandleAudioBecomingNoisy(true)
                 trackSelectionParameters = trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
@@ -206,12 +209,20 @@ class BackgroundAudioService : MediaLibraryService() {
                     routeLimitedAmplification = !audioEffectPrefsLoaded && prefs.bluetoothSafeGainEnabled &&
                         lastAudioOutputDevice.isHeadphoneLike && prefs.amplification > 1.01f
                 }
+                val audioFocusChanged = !audioEffectPrefsLoaded || prefs.audioFocusEnabled != audioEffectPrefs.audioFocusEnabled
                 audioEffectPrefsLoaded = true
                 audioEffectPrefs = prefs
                 if (!prefs.bluetoothDisconnectRewindEnabled) bluetoothDisconnectRewindTracker.clear()
                 com.android.purebilibili.core.player.HiResCompatibleRenderersFactory.updateMonoAudioEnabled(
                     prefs.monoAudioEnabled
                 )
+                if (audioFocusChanged && !nativeReleased && ::player.isInitialized) {
+                    player.setAudioAttributes(
+                        AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                        prefs.audioFocusEnabled,
+                    )
+                }
                 applyAudioHardwarePipeline()
             }
         }
@@ -365,8 +376,9 @@ class BackgroundAudioService : MediaLibraryService() {
         libraryPlaybackOwned = true
         cancelSmoothResumeFadeIn()
         bluetoothDisconnectRewindTracker.clear()
+        val handleAudioFocus = SystemMediaPreferences.audioFocusEnabled(this)
         player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), handleAudioFocus)
         player.volume = request.volume
         player.setPlaybackSpeed(request.speed)
         applySleepPlaybackMode(next)
@@ -474,7 +486,7 @@ class BackgroundAudioService : MediaLibraryService() {
             }
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
             if (controller.uid == android.os.Process.myUid()) {
-                listOf(AUDIO_PREPARE, AUDIO_COMMIT, AUDIO_RETURN, AUDIO_SNAPSHOT, AUDIO_CLOSE, AUDIO_TRANSPORT)
+                listOf(AUDIO_PREPARE, AUDIO_COMMIT, AUDIO_RETURN, AUDIO_SNAPSHOT, AUDIO_CLOSE, AUDIO_TRANSPORT, AUDIO_SLEEP_TIMER)
                     .forEach { commands.add(SessionCommand(it, Bundle.EMPTY)) }
             }
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -571,6 +583,25 @@ class BackgroundAudioService : MediaLibraryService() {
                                 applySleepPlaybackMode(next)
                                 prefetchNext()
                             }
+                            persist()
+                        }
+                        AUDIO_SLEEP_TIMER -> {
+                            val current = checkNotNull(snapshot)
+                            val timer = args.getString("sleep_timer")?.let { raw ->
+                                runCatching {
+                                    backgroundAudioJson.decodeFromString(PlaybackSleepTimer.serializer(), raw)
+                                }.getOrNull()
+                            }
+                            val fadeEnabled = args.getBoolean("fade_enabled", current.sleepTimerFadeEnabled)
+                            val fadeDurationSec = args.getInt("fade_duration_sec", current.sleepTimerFadeDurationSec)
+                            val next = current.copy(
+                                sleepTimer = timer,
+                                sleepTimerFadeEnabled = fadeEnabled,
+                                sleepTimerFadeDurationSec = fadeDurationSec,
+                            )
+                            snapshot = next
+                            applySleepPlaybackMode(next)
+                            scheduleSleepCountdown()
                             persist()
                         }
                         AUDIO_CLOSE -> closeSession()
@@ -1227,6 +1258,7 @@ class BackgroundAudioService : MediaLibraryService() {
             preset = preset,
             amplification = amplification,
             monoAudioEnabled = audioEffectPrefs.monoAudioEnabled,
+            loudnessNormalizationEnabled = audioEffectPrefs.loudnessNormalizationEnabled,
         )
         val offloadPrefs = androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.Builder()
             .setAudioOffloadMode(

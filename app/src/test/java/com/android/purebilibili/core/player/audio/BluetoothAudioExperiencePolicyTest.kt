@@ -180,18 +180,6 @@ class BluetoothAudioExperiencePolicyTest {
     }
 
     @Test
-    fun ambientNoiseAutoPausesOnlyWhenLeavingHeadphoneRoute() {
-        val a2dp = AudioOutputDeviceInfo(AudioOutputRouteKind.BLUETOOTH_A2DP, "AirPods Pro")
-        val wired = AudioOutputDeviceInfo(AudioOutputRouteKind.WIRED_HEADSET)
-        val speaker = AudioOutputDeviceInfo.SPEAKER
-
-        assertTrue(shouldPauseAmbientNoiseOnRouteTransition(a2dp, speaker))
-        assertTrue(shouldPauseAmbientNoiseOnRouteTransition(wired, speaker))
-        assertFalse(shouldPauseAmbientNoiseOnRouteTransition(speaker, a2dp))
-        assertFalse(shouldPauseAmbientNoiseOnRouteTransition(a2dp, wired))
-    }
-
-    @Test
     fun routeAwareAudioQualityUpgradesOnHeadphoneAndSavesBandwidthOnSpeaker() {
         val a2dp = AudioOutputDeviceInfo(AudioOutputRouteKind.BLUETOOTH_A2DP, "AirPods Pro")
         val speaker = AudioOutputDeviceInfo.SPEAKER

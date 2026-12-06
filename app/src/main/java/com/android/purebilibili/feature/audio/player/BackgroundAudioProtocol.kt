@@ -11,6 +11,7 @@ internal const val AUDIO_COMMIT = "bilipai.audio.COMMIT"
 internal const val AUDIO_RETURN = "bilipai.audio.RETURN"
 internal const val AUDIO_SNAPSHOT = "bilipai.audio.SNAPSHOT"
 internal const val AUDIO_TRANSPORT = "bilipai.audio.TRANSPORT"
+internal const val AUDIO_SLEEP_TIMER = "bilipai.audio.SLEEP_TIMER"
 internal const val AUDIO_CLOSE = "bilipai.audio.CLOSE"
 internal const val AUDIO_PAYLOAD = "payload"
 internal val backgroundAudioJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }

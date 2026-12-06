@@ -32,7 +32,10 @@ internal val SETTINGS_SUBTREE_ROUTE_BASES: Set<String> = setOf(
     "settings_share",
     "webdav_backup",
     "tips_settings",
+    "keyboard_shortcuts_settings",
     "gamepad_control_settings",
+    "blocked_list_settings",
+    "comment_fraud_history_settings",
     "open_source_licenses",
     "process_memory",
     "performance_history",
@@ -47,11 +50,14 @@ private val SETTINGS_DEPTH2_ROUTE_BASES: Set<String> = setOf(
     "space_privacy_settings",
     "login_activity_settings",
     "message_notification_settings",
+    "blocked_list_settings",
+    "comment_fraud_history_settings",
     "plugins_settings",
     "bottom_bar_settings",
     "settings_share",
     "webdav_backup",
     "tips_settings",
+    "keyboard_shortcuts_settings",
     "gamepad_control_settings",
     "open_source_licenses",
     "process_memory",
@@ -93,7 +99,6 @@ internal fun resolveSettingsCategoryDirectTargetKey(
     SettingsRootCategory.PLUGINS_EXTENSIONS -> BiliPaiNavKey.PluginsSettings()
     SettingsRootCategory.NAVIGATION_INTERACTION -> BiliPaiNavKey.BottomBarSettings
     SettingsRootCategory.HOME_RECOMMENDATION -> BiliPaiNavKey.HomeSettings
-    SettingsRootCategory.MESSAGE_NOTIFICATION -> BiliPaiNavKey.MessageNotificationSettings
     // 播放设置页同时承载画质与互动评论分组，分类页不再提供二选一入口。
     SettingsRootCategory.PLAYBACK_QUALITY -> BiliPaiNavKey.PlaybackSettings
     else -> null
@@ -114,8 +119,10 @@ private val ROUTE_TO_CATEGORY: Map<String, SettingsRootCategory> = mapOf(
     "permission_settings" to SettingsRootCategory.PRIVACY_PERMISSION,
     "space_privacy_settings" to SettingsRootCategory.PRIVACY_PERMISSION,
     "login_activity_settings" to SettingsRootCategory.PRIVACY_PERMISSION,
-    "message_notification_settings" to SettingsRootCategory.MESSAGE_NOTIFICATION,
-    "custom_push_settings" to SettingsRootCategory.MESSAGE_NOTIFICATION,
+    "message_notification_settings" to SettingsRootCategory.PRIVACY_PERMISSION,
+    "custom_push_settings" to SettingsRootCategory.PRIVACY_PERMISSION,
+    "blocked_list_settings" to SettingsRootCategory.PRIVACY_PERMISSION,
+    "comment_fraud_history_settings" to SettingsRootCategory.PRIVACY_PERMISSION,
     "settings_share" to SettingsRootCategory.STORAGE_BACKUP,
     "webdav_backup" to SettingsRootCategory.STORAGE_BACKUP,
     "plugins_settings" to SettingsRootCategory.PLUGINS_EXTENSIONS,
@@ -127,6 +134,7 @@ private val ROUTE_TO_CATEGORY: Map<String, SettingsRootCategory> = mapOf(
     "external_media" to SettingsRootCategory.PLUGINS_EXTENSIONS,
     "gamepad_control_settings" to SettingsRootCategory.PLUGINS_EXTENSIONS,
     "tips_settings" to SettingsRootCategory.SYSTEM_ABOUT,
+    "keyboard_shortcuts_settings" to SettingsRootCategory.SYSTEM_ABOUT,
     "open_source_licenses" to SettingsRootCategory.SYSTEM_ABOUT,
     "process_memory" to SettingsRootCategory.SYSTEM_ABOUT,
     "performance_history" to SettingsRootCategory.SYSTEM_ABOUT,

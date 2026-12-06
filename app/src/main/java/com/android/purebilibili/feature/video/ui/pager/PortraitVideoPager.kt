@@ -883,7 +883,7 @@ fun PortraitVideoPager(
             // 始终使用 FirstQuarterAwareLoadControl，避免短视频切页时默认预缓冲 50 秒浪费流量与功耗
             .setLoadControl(com.android.purebilibili.feature.video.state.createVideoLoadControl(context))
             .setRenderersFactory(
-                HiResCompatibleRenderersFactory(context)
+                com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
                     .setExtensionRendererMode(
                         androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
                     )

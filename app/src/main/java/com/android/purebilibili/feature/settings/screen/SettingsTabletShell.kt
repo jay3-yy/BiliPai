@@ -95,6 +95,7 @@ fun SettingsTabletShell(
     onSearchOpen: () -> Unit,
     modifier: Modifier = Modifier,
     isSearchActive: Boolean = false,
+    isNestedInCategory: Boolean = false,
     rightPane: @Composable () -> Unit,
 ) {
     val windowWidthDp = LocalWindowSizeClass.current.widthDp.value.toInt()
@@ -124,12 +125,12 @@ fun SettingsTabletShell(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AppText(
-                    text = "选择设置分类",
+                    text = stringResource(R.string.settings_tablet_select_category_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
                 AppText(
-                    text = "从左侧选择一个分类以查看和修改设置",
+                    text = stringResource(R.string.settings_tablet_select_category_subtitle),
                     style = MaterialTheme.typography.bodyLarge,
                     color = AppContentColors.secondaryText(),
                 )
@@ -279,7 +280,7 @@ fun SettingsTabletShell(
                                 },
                                 selected = selected,
                                 onClick = {
-                                    if (!selected) {
+                                    if (!selected || isNestedInCategory) {
                                         onCategoryClick(category)
                                     }
                                 },

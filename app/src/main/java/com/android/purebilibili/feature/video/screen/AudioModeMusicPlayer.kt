@@ -431,15 +431,27 @@ internal fun AudioModeMusicPlayer(
             }
         }
     }
-    LaunchedEffect(player) {
+    LaunchedEffect(player, info.bvid, info.cid) {
         if (AudioStartupAutoPlayGuard.handled) return@LaunchedEffect
         val enabled = SettingsManager.getStartupAutoPlayEnabled(context).firstOrNull() == true
         if (AudioStartupAutoPlayGuard.handled) return@LaunchedEffect
         AudioStartupAutoPlayGuard.handled = true
         if (!enabled) return@LaunchedEffect
-        if (PlaylistManager.playlist.value.isNotEmpty()) return@LaunchedEffect
         val session = PlayHistoryStore.lastSession(context).firstOrNull() ?: return@LaunchedEffect
         if (session.bvid.isBlank()) return@LaunchedEffect
+        // 用户已明确打开另一条视频时绝不劫持为旧会话；仅当未指定视频或打开的就是上次曲目时才恢复续播。
+        if (info.bvid.isNotBlank() && info.bvid != session.bvid) return@LaunchedEffect
+        if (info.bvid == session.bvid) {
+            val activePlayer = player ?: return@LaunchedEffect
+            if (session.positionMs > 0L && activePlayer.currentPosition <= 1_000L) {
+                activePlayer.seekTo(session.positionMs)
+            }
+            if (!activePlayer.isPlaying) {
+                playPlayerFromUserAction(activePlayer)
+            }
+            return@LaunchedEffect
+        }
+        if (PlaylistManager.playlist.value.isNotEmpty()) return@LaunchedEffect
         PlaylistManager.addToPlaylist(
             PlaylistItem(
                 bvid = session.bvid,
@@ -449,7 +461,12 @@ internal fun AudioModeMusicPlayer(
                 owner = session.owner
             )
         )
-        viewModel.loadVideo(bvid = session.bvid, cid = session.cid, autoPlay = true)
+        viewModel.loadVideo(
+            bvid = session.bvid,
+            cid = session.cid,
+            autoPlay = true,
+            fallbackResumePositionMs = session.positionMs,
+        )
     }
     val coinSuccessHaptic = rememberUpdatedState(
         com.android.purebilibili.feature.video.ui.components.rememberVideoActionSuccessHaptic()

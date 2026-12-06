@@ -332,8 +332,8 @@ fun PlaybackSettingsContent(
         )
     ) {
 
-            if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.DECODER) {
-            item(key = SettingsSearchFocusIds.PLAYBACK_DECODER + "_title") {
+            if (page == PlaybackSettingsPage.PLAYBACK) {
+            item(key = SettingsSearchFocusIds.PLAYBACK_NETWORK + "_title") {
                 Column(modifier = Modifier.entrance()) {
                     if (page == PlaybackSettingsPage.PLAYBACK) {
                         PlaybackSceneRecipesSection()
@@ -356,74 +356,335 @@ fun PlaybackSettingsContent(
                             },
                         )
                     }
-                    AppPreferenceSectionTitle("视频解码")
+                    AppPreferenceSectionTitle("网络与画质")
                 }
             }
-            item(key = SettingsSearchFocusIds.PLAYBACK_DECODER) {
+            item(key = SettingsSearchFocusIds.PLAYBACK_NETWORK) {
                 Box(modifier = Modifier.entrance()) {
                     val scope = rememberCoroutineScope()
-                    val codecOptions = listOf(
-                        AppSegmentOption("avc1", "AVC"),
-                        AppSegmentOption("hev1", "HEVC"),
-                        AppSegmentOption("av01", "AV1")
+                    val wifiQuality = playbackPreferences.wifiQuality
+                    val mobileQuality = playbackPreferences.mobileQuality
+                    val defaultAudioQuality = playbackPreferences.defaultAudioQuality
+                    val autoHighestQualityEnabled = playbackPreferences.autoHighestQualityEnabled
+                    val resilientVideoBuffer by remember(context) { SettingsManager.getResilientVideoBuffer(context) }
+                        .collectAsStateWithLifecycle(
+                            initialValue = remember(context) { SettingsManager.getResilientVideoBufferSync(context) }
+                        )
+                    val weakNetworkDegradePromptEnabled by remember(context) {
+                        SettingsManager.getWeakNetworkDegradePromptEnabled(context)
+                    }.collectAsStateWithLifecycle(initialValue = true)
+                    val weakNetworkAdaptiveState by remember(context) {
+                        SettingsManager.getWeakNetworkAdaptiveLearningState(context)
+                    }.collectAsStateWithLifecycle(
+                        initialValue = com.android.purebilibili.feature.video.ui.overlay.WeakNetworkAdaptiveState()
                     )
-                    fun codecDescription(codec: String): String = when (codec) {
-                        "avc1" -> "兼容设备最多，其他编码无法播放时优先尝试"
-                        "hev1" -> "画质与流量更平衡，多数新设备推荐"
-                        "av01" -> "更节省流量，但需要较新的设备支持"
-                        else -> "未知"
-                    }
+                    val isLoggedIn = com.android.purebilibili.data.repository.VideoRepository.isPlaybackLoggedIn()
+                    val isVip = com.android.purebilibili.data.repository.VideoRepository.isPlaybackVip()
+
+                    val qualityOptions = resolveDefaultPlaybackQualityOptions()
+                    val audioQualityOptions = resolveDefaultAudioQualityOptions(defaultAudioQuality)
+                    val normalizedDefaultAudioQuality =
+                        normalizeDefaultAudioQualityOption(defaultAudioQuality)
+
+                    fun getQualityLabel(id: Int): String = resolveSelectionLabel(
+                        options = qualityOptions,
+                        selectedValue = id,
+                        fallbackLabel = "720P"
+                    )
+
+                    fun getAudioQualityLabel(id: Int): String = resolveSelectionLabel(
+                        options = audioQualityOptions,
+                        selectedValue = id,
+                        fallbackLabel = "跟随上次"
+                    )
+
                     AppPreferenceGroup {
-                                SettingsItemAnchor("playback.hw_decode") {
-                                    AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.HARDWARE_DECODER),
-                                title = playbackSettingTitle("playback.hw_decode"),
-                                subtitle = "开启优先硬解，遇到绿屏可尝试关闭以优先系统软解；不可用时尝试其他解码器。软解可能更耗电，下次创建播放器时生效",
-                                checked = state.hwDecode,
+                        SettingsItemAnchor("playback.playback_cdn_preference") {
+                            PlaybackCdnPreferenceMenu(
+                                icon = rememberSettingsVector(R.drawable.ms_router_24),
+                                title = settingItemTitle("playback.playback_cdn_preference"),
+                                preference = playbackCdnPreference,
+                                onPreferenceChange = { preference ->
+                                    scope.launch {
+                                        SettingsManager.setPlaybackCdnPreference(context, preference.storageValue)
+                                    }
+                                },
+                            )
+                        }
+
+                        AppPreferenceDivider()
+
+                        SettingsItemAnchor("playback.resilient_video_buffer") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.RESILIENT_VIDEO_BUFFER),
+                                title = playbackSettingTitle("playback.resilient_video_buffer"),
+                                subtitle = "增加视频预缓冲以应对网络波动，可能消耗更多流量；新播放器生效",
+                                checked = resilientVideoBuffer,
+                                onCheckedChange = { enabled ->
+                                    scope.launch { SettingsManager.setResilientVideoBuffer(context, enabled) }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        AppPreferenceDivider()
+
+                        SettingsItemAnchor("playback.weak_network_degrade_prompt_enabled") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.WEAK_NETWORK_DEGRADE_PROMPT),
+                                title = playbackSettingTitle("playback.weak_network_degrade_prompt_enabled"),
+                                subtitle = com.android.purebilibili.feature.video.ui.overlay.resolveWeakNetworkDegradeSettingSubtitle(
+                                    enabled = weakNetworkDegradePromptEnabled,
+                                    state = weakNetworkAdaptiveState,
+                                ),
+                                checked = weakNetworkDegradePromptEnabled,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        SettingsManager.setWeakNetworkDegradePromptEnabled(context, enabled)
+                                    }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                                titleTrailingContent = if (weakNetworkDegradePromptEnabled && weakNetworkAdaptiveState.hasLearnedFeedback) {
+                                    {
+                                        AppSurface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                            onClick = {
+                                                scope.launch {
+                                                    SettingsManager.resetWeakNetworkPromptLearning(context)
+                                                }
+                                                android.widget.Toast.makeText(
+                                                    context,
+                                                    "已重置弱网提示习惯",
+                                                    android.widget.Toast.LENGTH_SHORT,
+                                                ).show()
+                                            },
+                                        ) {
+                                            Text(
+                                                text = "重置习惯",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                        AppPreferenceDivider()
+
+                        SettingsItemAnchor("playback.directed_traffic_enabled") {
+                            AppPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.DIRECTED_TRAFFIC),
+                                title = playbackSettingTitle("playback.directed_traffic_enabled"),
+                                subtitle = "支持套餐定向流量，实际用量可在运营商流量记录中查看",
+                                value = "自动",
+                                showChevron = false,
+                            )
+                        }
+
+                        AppPreferenceDivider()
+
+                            SettingsItemAnchor("playback.auto_highest_quality_enabled") {
+                                val dataSaverForAutoHighest = playbackPreferences.dataSaverMode
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_HIGHEST_QUALITY),
+                                title = playbackSettingTitle("playback.auto_highest_quality_enabled"),
+                                subtitle = when {
+                                    autoHighestQualityEnabled &&
+                                        dataSaverForAutoHighest == com.android.purebilibili.core.store.SettingsManager.DataSaverMode.ALWAYS ->
+                                        "自动选择最高画质（当前已始终开启省流量模式，仍会限制在 480P）"
+                                    autoHighestQualityEnabled &&
+                                        dataSaverForAutoHighest == com.android.purebilibili.core.store.SettingsManager.DataSaverMode.MOBILE_ONLY ->
+                                        "自动选择最高画质（已开启移动数据省流量，移动网络仍会限制在 480P）"
+                                    autoHighestQualityEnabled ->
+                                        "自动选择账号和设备支持的最高画质"
+                                    else ->
+                                        "关闭后按下方的无线网络和移动网络默认画质播放"
+                                },
+                                checked = autoHighestQualityEnabled,
                                 onCheckedChange = {
-                                    viewModel.toggleHwDecode(it)
-                                    //  [埋点] 设置变更追踪
-                                    com.android.purebilibili.core.util.AnalyticsHelper.logSettingChange("hw_decode", it.toString())
+                                    scope.launch {
+                                        com.android.purebilibili.core.store.SettingsManager
+                                            .setAutoHighestQuality(context, it)
+                                    }
                                 },
                                 iconTint = AppContentColors.secondaryText()
                             )
-                                }
+                            }
+
                         AppPreferenceDivider()
-SettingsItemAnchor("playback.video_codec_preference") {
+
+SettingsItemAnchor("playback.wifi_quality") {
                         SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_CODEC),
-                            title = settingItemTitle("playback.video_codec_preference"),
-                            subtitle = codecDescription(videoCodecPreference),
-                            options = codecOptions,
-                            selectedValue = videoCodecPreference,
-                            onSelectionChange = { codec ->
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.WIFI_PLAYBACK_QUALITY),
+                            title = settingItemTitle("playback.wifi_quality"),
+                            subtitle = if (autoHighestQualityEnabled) {
+                                "关闭“自动最高画质”后生效"
+                            } else {
+                                resolveDefaultQualitySubtitle(
+                                    rawQuality = wifiQuality,
+                                    fallbackSubtitle = "仅无线网络环境生效",
+                                    isLoggedIn = isLoggedIn,
+                                    isVip = isVip
+                                )
+                            },
+                            options = qualityOptions,
+                            selectedValue = wifiQuality,
+                            enabled = !autoHighestQualityEnabled,
+                            onSelectionChange = { qualityId ->
                                 scope.launch {
                                     com.android.purebilibili.core.store.SettingsManager
-                                        .setVideoCodec(context, codec)
+                                        .setWifiQuality(context, qualityId)
                                 }
                             }
                         )
 }
+
                         AppPreferenceDivider()
-SettingsItemAnchor("playback.video_second_codec_preference") {
+
+                        // 📉 读取省流量模式，用于显示提示
+                        val dataSaverModeForHint = playbackPreferences.dataSaverMode
+                        val isDataSaverActive = dataSaverModeForHint != com.android.purebilibili.core.store.SettingsManager.DataSaverMode.OFF
+                        val effectiveQuality = resolveEffectiveMobileQuality(
+                            rawMobileQuality = mobileQuality,
+                            isDataSaverActive = isDataSaverActive
+                        )
+                        val effectiveQualityLabel = getQualityLabel(effectiveQuality)
+
+SettingsItemAnchor("playback.mobile_quality") {
                         SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.FALLBACK_VIDEO_CODEC),
-                            title = settingItemTitle("playback.video_second_codec_preference"),
-                            subtitle = codecDescription(videoSecondCodecPreference),
-                            options = codecOptions,
-                            selectedValue = videoSecondCodecPreference,
-                            onSelectionChange = { codec ->
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.MOBILE_PLAYBACK_QUALITY),
+                            title = settingItemTitle("playback.mobile_quality"),
+                            subtitle = when {
+                                autoHighestQualityEnabled ->
+                                    "关闭“自动最高画质”后生效"
+                                isDataSaverActive && mobileQuality > effectiveQuality ->
+                                    "省流量模式当前实际最高为 $effectiveQualityLabel"
+                                else -> resolveDefaultQualitySubtitle(
+                                    rawQuality = mobileQuality,
+                                    fallbackSubtitle = "仅移动网络环境生效",
+                                    isLoggedIn = isLoggedIn,
+                                    isVip = isVip
+                                )
+                            },
+                            options = qualityOptions,
+                            selectedValue = mobileQuality,
+                            enabled = !autoHighestQualityEnabled,
+                            onSelectionChange = { qualityId ->
                                 scope.launch {
                                     com.android.purebilibili.core.store.SettingsManager
-                                        .setVideoSecondCodec(context, codec)
+                                        .setMobileQuality(context, qualityId)
                                 }
                             }
                         )
 }
+
+                        AppPreferenceDivider()
+
+                        SettingsItemAnchor("playback.default_audio_quality") {
+SettingsSingleChoicePreference(
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_QUALITY),
+                            title = settingItemTitle("playback.default_audio_quality"),
+                            subtitle = if (
+                                normalizedDefaultAudioQuality ==
+                                DEFAULT_AUDIO_QUALITY_FOLLOW_LAST
+                            ) {
+                                "新视频跟随播放器上次手动选择"
+                            } else {
+                                "新视频使用所选音质，播放时可临时切换"
+                            },
+                            options = audioQualityOptions,
+                            selectedValue = normalizedDefaultAudioQuality,
+                            onSelectionChange = { audioQuality ->
+                                scope.launch {
+                                    PlayerSettingsStore
+                                        .setDefaultAudioQuality(context, audioQuality)
+                                }
+                            }
+                        )
+}
+
+                        if (isDataSaverActive && mobileQuality > effectiveQuality) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AppText(
+                                    text = "省流量模式下，画质最高为 480P",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AppContentColors.success().copy(alpha = 0.8f)
+                                )
+                            }
+                        }
                     }
                 }
             }
 
+            // 📉 省流量模式
+            }
+
+            if (page == PlaybackSettingsPage.PLAYBACK) {
+            item(key = SettingsSearchFocusIds.PLAYBACK_DATA_SAVER + "_title") {
+                Box(modifier = Modifier.entrance()) {
+                    AppPreferenceSectionTitle("省流量")
+                }
+            }
+            item(key = SettingsSearchFocusIds.PLAYBACK_DATA_SAVER) {
+                Box(modifier = Modifier.entrance()) {
+                    val scope = rememberCoroutineScope()
+                    val dataSaverMode = playbackPreferences.dataSaverMode
+                    val homeSettings = rememberSettingsHomeConfiguration()
+                    val dataSaverModeOptions = listOf(
+                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.OFF, "关闭"),
+                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.MOBILE_ONLY, "仅移动数据"),
+                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.ALWAYS, "始终开启")
+                    )
+
+                    AppPreferenceGroup {
+SettingsItemAnchor("playback.data_saver_mode") {
+                        SettingsSingleChoicePreference(
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.DATA_SAVER_MODE),
+                            title = settingItemTitle("playback.data_saver_mode"),
+                            subtitle = dataSaverMode.description,
+                            options = dataSaverModeOptions,
+                            selectedValue = dataSaverMode,
+                            onSelectionChange = { mode ->
+                                scope.launch {
+                                    com.android.purebilibili.core.store.SettingsManager
+                                        .setDataSaverMode(context, mode)
+                                }
+                            }
+                        )
+}
+
+                        AppPreferenceDivider()
+
+                            SettingsItemAnchor("playback.home_settings.low_quality_home_cover_in_data_saver") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.DATA_SAVER_COVER_QUALITY),
+                                title = playbackSettingTitle("playback.home_settings.low_quality_home_cover_in_data_saver"),
+                                subtitle = if (homeSettings.lowQualityHomeCoverInDataSaver) {
+                                    "省流量时进一步降低首页封面分辨率"
+                                } else {
+                                    "保留高清尺寸，图片压缩质量仍遵循省流量模式"
+                                },
+                                checked = homeSettings.lowQualityHomeCoverInDataSaver,
+                                onCheckedChange = { enabled ->
+                                    scope.launch {
+                                        com.android.purebilibili.core.store.SettingsManager
+                                            .setLowQualityHomeCoverInDataSaver(context, enabled)
+                                    }
+                                },
+                                iconTint = AppContentColors.secondaryText()
+                            )
+                            }
+                    }
+                }
+            }
             }
 
             if (page == PlaybackSettingsPage.PLAYBACK) {
@@ -735,6 +996,19 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
             }
 
             if (page == PlaybackSettingsPage.PLAYBACK) {
+                item(key = SettingsSearchFocusIds.PLAYBACK_INTERACTION + "_title") {
+                    AppPreferenceSectionTitle("字幕与连播")
+                }
+                item(key = SettingsSearchFocusIds.PLAYBACK_INTERACTION) {
+                    PlaybackInteractionSettingsSection(
+                        context = context,
+                        state = state,
+                        viewModel = viewModel,
+                        playbackControls = true,
+                    )
+                }
+            }
+            if (page == PlaybackSettingsPage.PLAYBACK) {
             item(key = SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER + "_title") {
                 Box(modifier = Modifier.entrance()) {
                     AppPreferenceSectionTitle("小窗与后台")
@@ -869,7 +1143,6 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                 val returnHomeFromVideoChain by remember(context) {
                     NavigationSettingsStore.getReturnHomeFromVideoChain(context)
                 }.collectAsStateWithLifecycle(initialValue = false)
-                AppPreferenceDivider()
                 SettingsItemAnchor("playback.return_home_from_video_chain") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_FEED),
@@ -909,12 +1182,15 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_MODE_ENTRY),
                         title = playbackSettingTitle("playback.audio_now_playing_bar_opens_audio_mode"),
-                        subtitle = if (audioNowPlayingBarOpensAudioMode) {
+                        subtitle = if (!audioNowPlayingBarEnabled) {
+                            "开启底部播放条后生效"
+                        } else if (audioNowPlayingBarOpensAudioMode) {
                             "点击底部视频入口时跳转到听视频"
                         } else {
                             "关闭后点击底部视频入口时跳转到视频详情页（默认）"
                         },
                         checked = audioNowPlayingBarOpensAudioMode,
+                        enabled = audioNowPlayingBarEnabled,
                         onCheckedChange = {
                             settingsScope.launch {
                                 SettingsManager.setAudioNowPlayingBarOpensAudioMode(context, it)
@@ -928,8 +1204,13 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_BAR_DELETE_BUTTON),
                         title = playbackSettingTitle("playback.audio_now_playing_bar_delete_button"),
-                        subtitle = "在底部播放条右上角显示关闭按钮，点击停止播放并移除",
+                        subtitle = if (audioNowPlayingBarEnabled) {
+                            "在底部播放条右上角显示关闭按钮，点击停止播放并移除"
+                        } else {
+                            "开启底部播放条后生效"
+                        },
                         checked = audioNowPlayingBarDeleteButton,
+                        enabled = audioNowPlayingBarEnabled,
                         onCheckedChange = { enabled ->
                             settingsScope.launch { SettingsManager.setAudioNowPlayingBarDeleteButton(context, enabled) }
                         },
@@ -941,12 +1222,15 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_TITLE_AUTO_HIDE),
                         title = playbackSettingTitle("playback.audio_now_playing_bar_immersive_enabled"),
-                        subtitle = if (audioNowPlayingBarImmersiveEnabled) {
+                        subtitle = if (!audioNowPlayingBarEnabled) {
+                            "开启底部播放条后生效"
+                        } else if (audioNowPlayingBarImmersiveEnabled) {
                             "播放中 5 秒不操作时收起标题；点底部播放条恢复"
                         } else {
                             "关闭后底部播放条标题始终显示"
                         },
                         checked = audioNowPlayingBarImmersiveEnabled,
+                        enabled = audioNowPlayingBarEnabled,
                         onCheckedChange = {
                             settingsScope.launch {
                                 com.android.purebilibili.core.store.SettingsManager
@@ -959,7 +1243,6 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
             }
 
             miniPlayerPreferenceGroup(PlaybackMiniPlayerGroup.AUDIO) {
-                AppPreferenceDivider()
                 SettingsItemAnchor("playback.loudness_normalization_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.LOUDNESS_NORMALIZATION),
@@ -992,7 +1275,7 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                 )
                 SettingsItemAnchor("playback.sleep_timer_fade_out_enabled") {
                     AppSwitchPreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.LOUDNESS_NORMALIZATION),
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_DURATION_BADGES),
                         title = playbackSettingTitle("playback.sleep_timer_fade_out_enabled"),
                         subtitle = if (sleepTimerFadeOutEnabled) {
                             "定时关闭前平滑降低音量，避免突然中断"
@@ -1036,117 +1319,6 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                             }
                         },
                         iconTint = AppContentColors.secondaryText()
-                    )
-                }
-                val bluetoothMonoAudioEnabled by remember(context) {
-                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.monoAudioEnabled(context)
-                }.collectAsStateWithLifecycle(initialValue = false)
-                val bluetoothSafeGainEnabled by remember(context) {
-                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothSafeGainEnabled(context)
-                }.collectAsStateWithLifecycle(initialValue = true)
-                val bluetoothDisconnectRewindEnabled by remember(context) {
-                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothDisconnectRewindEnabled(context)
-                }.collectAsStateWithLifecycle(initialValue = true)
-                val bluetoothHeadphoneHiResPolicyEnabled by remember(context) {
-                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothHeadphoneHiResPolicyEnabled(context)
-                }.collectAsStateWithLifecycle(initialValue = false)
-                val bluetoothMediaButtonBehavior by remember(context) {
-                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothMediaButtonBehavior(context)
-                }.collectAsStateWithLifecycle(
-                    initialValue = com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK
-                )
-                AppPreferenceDivider()
-                SettingsItemAnchor("playback.bluetooth_mono_audio_enabled") {
-                    AppSwitchPreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_MONO_AUDIO),
-                        title = playbackSettingTitle("playback.bluetooth_mono_audio_enabled"),
-                        subtitle = "只戴一只耳机时实时合并左右声道，避免分轨人声缺失",
-                        checked = bluetoothMonoAudioEnabled,
-                        onCheckedChange = { enabled ->
-                            settingsScope.launch {
-                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
-                                    .setMonoAudioEnabled(context, enabled)
-                            }
-                        },
-                        iconTint = AppContentColors.secondaryText(),
-                    )
-                }
-                AppPreferenceDivider()
-                SettingsItemAnchor("playback.bluetooth_safe_gain_enabled") {
-                    AppSwitchPreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_SAFE_GAIN),
-                        title = playbackSettingTitle("playback.bluetooth_safe_gain_enabled"),
-                        subtitle = "连接蓝牙或有线耳机时自动将高于 100% 的软件增益重置为 100%",
-                        checked = bluetoothSafeGainEnabled,
-                        onCheckedChange = { enabled ->
-                            settingsScope.launch {
-                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
-                                    .setBluetoothSafeGainEnabled(context, enabled)
-                            }
-                        },
-                        iconTint = AppContentColors.secondaryText(),
-                    )
-                }
-                AppPreferenceDivider()
-                SettingsItemAnchor("playback.bluetooth_disconnect_rewind_enabled") {
-                    AppSwitchPreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_DISCONNECT_REWIND),
-                        title = playbackSettingTitle("playback.bluetooth_disconnect_rewind_enabled"),
-                        subtitle = "蓝牙断连后 10 分钟内续播自动回退 2.5 秒并柔和淡入（含后台听视频）",
-                        checked = bluetoothDisconnectRewindEnabled,
-                        onCheckedChange = { enabled ->
-                            settingsScope.launch {
-                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
-                                    .setBluetoothDisconnectRewindEnabled(context, enabled)
-                            }
-                        },
-                        iconTint = AppContentColors.secondaryText(),
-                    )
-                }
-                AppPreferenceDivider()
-                SettingsItemAnchor("playback.bluetooth_headphone_hires_policy_enabled") {
-                    AppSwitchPreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_HEADPHONE_HIRES),
-                        title = playbackSettingTitle("playback.bluetooth_headphone_hires_policy_enabled"),
-                        subtitle = "普通视频和后台收听会随输出切换音质。耳机优先尝试 Hi-Res，外放优先常规音轨",
-                        checked = bluetoothHeadphoneHiResPolicyEnabled,
-                        onCheckedChange = { enabled ->
-                            settingsScope.launch {
-                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
-                                    .setBluetoothHeadphoneHiResPolicyEnabled(context, enabled)
-                            }
-                        },
-                        iconTint = AppContentColors.secondaryText(),
-                    )
-                }
-                AppPreferenceDivider()
-                SettingsItemAnchor("playback.bluetooth_media_button_behavior") {
-                    SettingsSingleChoicePreference(
-                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_MEDIA_BUTTON),
-                        title = playbackSettingTitle("playback.bluetooth_media_button_behavior"),
-                        subtitle = bluetoothMediaButtonBehavior.description,
-                        options = listOf(
-                            AppSegmentOption(
-                                com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK,
-                                "切曲",
-                            ),
-                            AppSegmentOption(
-                                com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.SMART_VIDEO_SEEK,
-                                "智能",
-                            ),
-                            AppSegmentOption(
-                                com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.SEEK_15S,
-                                "快进退15s",
-                            ),
-                        ),
-                        selectedValue = bluetoothMediaButtonBehavior,
-                        onSelectionChange = { behavior ->
-                            settingsScope.launch {
-                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
-                                    .setBluetoothMediaButtonBehavior(context, behavior)
-                            }
-                        },
-                        iconTint = AppContentColors.secondaryText(),
                     )
                 }
                 AppPreferenceDivider()
@@ -1200,6 +1372,36 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                     )
                 }
                 AppPreferenceDivider()
+                SettingsItemAnchor("playback.podcast_video_preview_enabled") {
+                    val podcastVideoPreviewEnabled by remember(context) {
+                        com.android.purebilibili.core.store.AudioLyricsSettingsStore
+                            .observePodcastVideoPreviewEnabled(context)
+                    }.collectAsStateWithLifecycle(initialValue = false)
+                    val isPodcastStyle = musicPlayerUiStyle == SettingsManager.MusicPlayerUiStyle.PODCAST
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.PODCAST_VIDEO_PREVIEW),
+                        title = settingItemTitle("playback.podcast_video_preview_enabled"),
+                        subtitle = if (isPodcastStyle) {
+                            if (podcastVideoPreviewEnabled) {
+                                "当前：卡片视频预览（将解码视频轨）"
+                            } else {
+                                "当前：仅音频封面（默认不解码视频轨，更省电省流量）"
+                            }
+                        } else {
+                            "切换到「播客随听」界面后生效；默认仅音频封面不解码视频轨"
+                        },
+                        checked = podcastVideoPreviewEnabled,
+                        enabled = isPodcastStyle,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.AudioLyricsSettingsStore
+                                    .setPodcastVideoPreviewEnabled(context, enabled)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+                AppPreferenceDivider()
                 SettingsItemAnchor("playback.music_lyrics_ui_style") {
                     SettingsSingleChoicePreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_LYRICS),
@@ -1250,7 +1452,7 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                     )
                     Column {
                         SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_SPECTRUM),
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.INTERFACE_THEME),
                             title = "听视频背景主题色",
                             subtitle = when (musicThemeColorMode) {
                                 com.android.purebilibili.core.store.MusicThemeColorMode.FOLLOW_COVER ->
@@ -1364,15 +1566,128 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                 }
             }
 
+            miniPlayerPreferenceGroup(PlaybackMiniPlayerGroup.BLUETOOTH_AUDIO) {
+                val bluetoothMonoAudioEnabled by remember(context) {
+                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.monoAudioEnabled(context)
+                }.collectAsStateWithLifecycle(initialValue = false)
+                val bluetoothSafeGainEnabled by remember(context) {
+                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothSafeGainEnabled(context)
+                }.collectAsStateWithLifecycle(initialValue = true)
+                val bluetoothDisconnectRewindEnabled by remember(context) {
+                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothDisconnectRewindEnabled(context)
+                }.collectAsStateWithLifecycle(initialValue = true)
+                val bluetoothHeadphoneHiResPolicyEnabled by remember(context) {
+                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothHeadphoneHiResPolicyEnabled(context)
+                }.collectAsStateWithLifecycle(initialValue = false)
+                val bluetoothMediaButtonBehavior by remember(context) {
+                    com.android.purebilibili.core.store.player.PiliPlayerMenuStore.bluetoothMediaButtonBehavior(context)
+                }.collectAsStateWithLifecycle(
+                    initialValue = com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK
+                )
+                SettingsItemAnchor("playback.bluetooth_mono_audio_enabled") {
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_MONO_AUDIO),
+                        title = playbackSettingTitle("playback.bluetooth_mono_audio_enabled"),
+                        subtitle = "只戴一只耳机时实时合并左右声道，避免分轨人声缺失",
+                        checked = bluetoothMonoAudioEnabled,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
+                                    .setMonoAudioEnabled(context, enabled)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.bluetooth_safe_gain_enabled") {
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_SAFE_GAIN),
+                        title = playbackSettingTitle("playback.bluetooth_safe_gain_enabled"),
+                        subtitle = "连接蓝牙或有线耳机时自动将高于 100% 的软件增益重置为 100%",
+                        checked = bluetoothSafeGainEnabled,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
+                                    .setBluetoothSafeGainEnabled(context, enabled)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.bluetooth_disconnect_rewind_enabled") {
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_DISCONNECT_REWIND),
+                        title = playbackSettingTitle("playback.bluetooth_disconnect_rewind_enabled"),
+                        subtitle = "蓝牙断连后 10 分钟内续播自动回退 2.5 秒并柔和淡入（含后台听视频）",
+                        checked = bluetoothDisconnectRewindEnabled,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
+                                    .setBluetoothDisconnectRewindEnabled(context, enabled)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.bluetooth_headphone_hires_policy_enabled") {
+                    AppSwitchPreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_HEADPHONE_HIRES),
+                        title = playbackSettingTitle("playback.bluetooth_headphone_hires_policy_enabled"),
+                        subtitle = "普通视频和后台收听会随输出切换音质。耳机优先尝试 Hi-Res，外放优先常规音轨",
+                        checked = bluetoothHeadphoneHiResPolicyEnabled,
+                        onCheckedChange = { enabled ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
+                                    .setBluetoothHeadphoneHiResPolicyEnabled(context, enabled)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+                AppPreferenceDivider()
+                SettingsItemAnchor("playback.bluetooth_media_button_behavior") {
+                    SettingsSingleChoicePreference(
+                        icon = rememberSettingsSemanticIcon(SettingsIconRole.BLUETOOTH_MEDIA_BUTTON),
+                        title = playbackSettingTitle("playback.bluetooth_media_button_behavior"),
+                        subtitle = bluetoothMediaButtonBehavior.description,
+                        options = listOf(
+                            AppSegmentOption(
+                                com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK,
+                                "切曲",
+                            ),
+                            AppSegmentOption(
+                                com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.SMART_VIDEO_SEEK,
+                                "智能",
+                            ),
+                            AppSegmentOption(
+                                com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.SEEK_15S,
+                                "快进退15s",
+                            ),
+                        ),
+                        selectedValue = bluetoothMediaButtonBehavior,
+                        onSelectionChange = { behavior ->
+                            settingsScope.launch {
+                                com.android.purebilibili.core.store.player.PiliPlayerMenuStore
+                                    .setBluetoothMediaButtonBehavior(context, behavior)
+                            }
+                        },
+                        iconTint = AppContentColors.secondaryText(),
+                    )
+                }
+            }
+
             miniPlayerPreferenceGroup(PlaybackMiniPlayerGroup.PICTURE_IN_PICTURE) {
                 val pipNoDanmakuEnabled = playerConfiguration.pipNoDanmakuEnabled
                 val audioModeAutoPipToggleEnabled =
-                    SettingsManager.shouldEnableAudioModeAutoPipToggle(miniPlayerMode) && backgroundPlaybackEnabled
+                    SettingsManager.shouldEnableAudioModeAutoPipToggle(miniPlayerMode) &&
+                        backgroundPlaybackEnabled && !stopPlaybackOnExit
                 val pipDanmakuToggleEnabled =
-                    backgroundPlaybackEnabled && miniPlayerMode != SettingsManager.MiniPlayerMode.OFF
+                    backgroundPlaybackEnabled && !stopPlaybackOnExit && miniPlayerMode != SettingsManager.MiniPlayerMode.OFF
 
                 if (modeControlsEnabled && miniPlayerMode.supportsSystemPip && pipPermissionGranted == false) {
-                    AppPreferenceDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1406,13 +1721,15 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                    AppPreferenceDivider()
                 }
-                AppPreferenceDivider()
                 SettingsItemAnchor("playback.pip_no_danmaku_enabled") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.PIP_DANMAKU),
                         title = playbackSettingTitle("playback.pip_no_danmaku_enabled"),
-                        subtitle = if (!backgroundPlaybackEnabled) {
+                        subtitle = if (stopPlaybackOnExit) {
+                            "关闭“离开播放页后停止”后生效"
+                        } else if (!backgroundPlaybackEnabled) {
                             "需先开启后台播放"
                         } else if (miniPlayerMode != com.android.purebilibili.core.store.SettingsManager.MiniPlayerMode.OFF) {
                             if (pipNoDanmakuEnabled) "小窗和画中画中不显示弹幕" else "小窗和画中画中显示弹幕"
@@ -1438,7 +1755,9 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                     AppSwitchPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_MODE_PIP),
                         title = playbackSettingTitle("playback.audio_mode_auto_pip_enabled"),
-                        subtitle = if (audioModeAutoPipToggleEnabled) {
+                        subtitle = if (stopPlaybackOnExit) {
+                            "关闭“离开播放页后停止”后生效"
+                        } else if (audioModeAutoPipToggleEnabled) {
                             if (audioModeAutoPipEnabled) {
                                 "回到桌面或使用离开手势时，自动进入画中画"
                             } else {
@@ -1492,360 +1811,16 @@ SettingsItemAnchor("playback.video_second_codec_preference") {
                 }
             }
 
-            if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.DIAGNOSTICS) {
-            item(key = SettingsSearchFocusIds.PLAYBACK_DEBUG + "_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("诊断")
+            if (fullscreenBrightness != null) {
+                item(key = SettingsSearchFocusIds.PLAYBACK_FULLSCREEN + "_title") {
+                    AppPreferenceSectionTitle("全屏与手势")
                 }
-            }
-            item(key = SettingsSearchFocusIds.PLAYBACK_DEBUG) {
-                Box(modifier = Modifier.entrance()) {
-                    val scope = rememberCoroutineScope()
-                    PlaybackDiagnosticsSection()
-                }
-            }
-
-            //  网络与画质
-            }
-
-            if (page == PlaybackSettingsPage.PLAYBACK) {
-            item(key = SettingsSearchFocusIds.PLAYBACK_NETWORK + "_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("网络与画质")
-                }
-            }
-            item(key = SettingsSearchFocusIds.PLAYBACK_NETWORK) {
-                Box(modifier = Modifier.entrance()) {
-                    val scope = rememberCoroutineScope()
-                    val wifiQuality = playbackPreferences.wifiQuality
-                    val mobileQuality = playbackPreferences.mobileQuality
-                    val defaultAudioQuality = playbackPreferences.defaultAudioQuality
-                    val autoHighestQualityEnabled = playbackPreferences.autoHighestQualityEnabled
-                    val resilientVideoBuffer by remember(context) { SettingsManager.getResilientVideoBuffer(context) }
-                        .collectAsStateWithLifecycle(
-                            initialValue = remember(context) { SettingsManager.getResilientVideoBufferSync(context) }
-                        )
-                    val weakNetworkDegradePromptEnabled by remember(context) {
-                        SettingsManager.getWeakNetworkDegradePromptEnabled(context)
-                    }.collectAsStateWithLifecycle(initialValue = true)
-                    val weakNetworkAdaptiveState by remember(context) {
-                        SettingsManager.getWeakNetworkAdaptiveLearningState(context)
-                    }.collectAsStateWithLifecycle(
-                        initialValue = com.android.purebilibili.feature.video.ui.overlay.WeakNetworkAdaptiveState()
-                    )
-                    val isLoggedIn = com.android.purebilibili.data.repository.VideoRepository.isPlaybackLoggedIn()
-                    val isVip = com.android.purebilibili.data.repository.VideoRepository.isPlaybackVip()
-
-                    val qualityOptions = resolveDefaultPlaybackQualityOptions()
-                    val audioQualityOptions = resolveDefaultAudioQualityOptions(defaultAudioQuality)
-                    val normalizedDefaultAudioQuality =
-                        normalizeDefaultAudioQualityOption(defaultAudioQuality)
-
-                    fun getQualityLabel(id: Int): String = resolveSelectionLabel(
-                        options = qualityOptions,
-                        selectedValue = id,
-                        fallbackLabel = "720P"
-                    )
-
-                    fun getAudioQualityLabel(id: Int): String = resolveSelectionLabel(
-                        options = audioQualityOptions,
-                        selectedValue = id,
-                        fallbackLabel = "跟随上次"
-                    )
-
-                    AppPreferenceGroup {
-                        SettingsItemAnchor("playback.playback_cdn_preference") {
-                            PlaybackCdnPreferenceMenu(
-                                icon = rememberSettingsVector(R.drawable.ms_router_24),
-                                title = settingItemTitle("playback.playback_cdn_preference"),
-                                preference = playbackCdnPreference,
-                                onPreferenceChange = { preference ->
-                                    scope.launch {
-                                        SettingsManager.setPlaybackCdnPreference(context, preference.storageValue)
-                                    }
-                                },
-                            )
-                        }
-
-                        AppPreferenceDivider()
-
-                        SettingsItemAnchor("playback.resilient_video_buffer") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.RESILIENT_VIDEO_BUFFER),
-                                title = playbackSettingTitle("playback.resilient_video_buffer"),
-                                subtitle = "增加视频预缓冲以应对网络波动，可能消耗更多流量；新播放器生效",
-                                checked = resilientVideoBuffer,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { SettingsManager.setResilientVideoBuffer(context, enabled) }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                            )
-                        }
-                        AppPreferenceDivider()
-
-                        SettingsItemAnchor("playback.weak_network_degrade_prompt_enabled") {
-                            AppSwitchPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.WEAK_NETWORK_DEGRADE_PROMPT),
-                                title = playbackSettingTitle("playback.weak_network_degrade_prompt_enabled"),
-                                subtitle = com.android.purebilibili.feature.video.ui.overlay.resolveWeakNetworkDegradeSettingSubtitle(
-                                    enabled = weakNetworkDegradePromptEnabled,
-                                    state = weakNetworkAdaptiveState,
-                                ),
-                                checked = weakNetworkDegradePromptEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch {
-                                        SettingsManager.setWeakNetworkDegradePromptEnabled(context, enabled)
-                                    }
-                                },
-                                iconTint = AppContentColors.secondaryText(),
-                                titleTrailingContent = if (weakNetworkDegradePromptEnabled && weakNetworkAdaptiveState.hasLearnedFeedback) {
-                                    {
-                                        AppSurface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                            onClick = {
-                                                scope.launch {
-                                                    SettingsManager.resetWeakNetworkPromptLearning(context)
-                                                }
-                                                android.widget.Toast.makeText(
-                                                    context,
-                                                    "已重置弱网提示习惯",
-                                                    android.widget.Toast.LENGTH_SHORT,
-                                                ).show()
-                                            },
-                                        ) {
-                                            Text(
-                                                text = "重置习惯",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    null
-                                },
-                            )
-                        }
-                        AppPreferenceDivider()
-
-                        SettingsItemAnchor("playback.directed_traffic_enabled") {
-                            AppPreference(
-                                icon = rememberSettingsSemanticIcon(SettingsIconRole.DIRECTED_TRAFFIC),
-                                title = playbackSettingTitle("playback.directed_traffic_enabled"),
-                                subtitle = "支持套餐定向流量，实际用量可在运营商流量记录中查看",
-                                value = "自动",
-                                showChevron = false,
-                            )
-                        }
-
-                        AppPreferenceDivider()
-
-                            SettingsItemAnchor("playback.auto_highest_quality_enabled") {
-                                AppSwitchPreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.AUTO_HIGHEST_QUALITY),
-                                title = playbackSettingTitle("playback.auto_highest_quality_enabled"),
-                                subtitle = if (autoHighestQualityEnabled) {
-                                    "自动选择账号和设备支持的最高画质"
-                                } else {
-                                    "关闭后按下方的无线网络和移动网络默认画质播放"
-                                },
-                                checked = autoHighestQualityEnabled,
-                                onCheckedChange = {
-                                    scope.launch {
-                                        com.android.purebilibili.core.store.SettingsManager
-                                            .setAutoHighestQuality(context, it)
-                                    }
-                                },
-                                iconTint = AppContentColors.secondaryText()
-                            )
-                            }
-
-                        AppPreferenceDivider()
-
-SettingsItemAnchor("playback.wifi_quality") {
-                        SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.WIFI_PLAYBACK_QUALITY),
-                            title = settingItemTitle("playback.wifi_quality"),
-                            subtitle = if (autoHighestQualityEnabled) {
-                                "关闭“自动最高画质”后生效"
-                            } else {
-                                resolveDefaultQualitySubtitle(
-                                    rawQuality = wifiQuality,
-                                    fallbackSubtitle = "仅无线网络环境生效",
-                                    isLoggedIn = isLoggedIn,
-                                    isVip = isVip
-                                )
-                            },
-                            options = qualityOptions,
-                            selectedValue = wifiQuality,
-                            enabled = !autoHighestQualityEnabled,
-                            onSelectionChange = { qualityId ->
-                                scope.launch {
-                                    com.android.purebilibili.core.store.SettingsManager
-                                        .setWifiQuality(context, qualityId)
-                                }
-                            }
-                        )
-}
-
-                        AppPreferenceDivider()
-
-                        // 📉 读取省流量模式，用于显示提示
-                        val dataSaverModeForHint = playbackPreferences.dataSaverMode
-                        val isDataSaverActive = dataSaverModeForHint != com.android.purebilibili.core.store.SettingsManager.DataSaverMode.OFF
-                        val effectiveQuality = resolveEffectiveMobileQuality(
-                            rawMobileQuality = mobileQuality,
-                            isDataSaverActive = isDataSaverActive
-                        )
-                        val effectiveQualityLabel = getQualityLabel(effectiveQuality)
-
-SettingsItemAnchor("playback.mobile_quality") {
-                        SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.MOBILE_PLAYBACK_QUALITY),
-                            title = settingItemTitle("playback.mobile_quality"),
-                            subtitle = when {
-                                autoHighestQualityEnabled ->
-                                    "关闭“自动最高画质”后生效"
-                                isDataSaverActive && mobileQuality > effectiveQuality ->
-                                    "省流量模式当前实际最高为 $effectiveQualityLabel"
-                                else -> resolveDefaultQualitySubtitle(
-                                    rawQuality = mobileQuality,
-                                    fallbackSubtitle = "仅移动网络环境生效",
-                                    isLoggedIn = isLoggedIn,
-                                    isVip = isVip
-                                )
-                            },
-                            options = qualityOptions,
-                            selectedValue = mobileQuality,
-                            enabled = !autoHighestQualityEnabled,
-                            onSelectionChange = { qualityId ->
-                                scope.launch {
-                                    com.android.purebilibili.core.store.SettingsManager
-                                        .setMobileQuality(context, qualityId)
-                                }
-                            }
-                        )
-}
-
-                        AppPreferenceDivider()
-
-                        SettingsItemAnchor("playback.default_audio_quality") {
-SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_QUALITY),
-                            title = settingItemTitle("playback.default_audio_quality"),
-                            subtitle = if (
-                                normalizedDefaultAudioQuality ==
-                                DEFAULT_AUDIO_QUALITY_FOLLOW_LAST
-                            ) {
-                                "新视频跟随播放器上次手动选择"
-                            } else {
-                                "新视频使用所选音质，播放时可临时切换"
-                            },
-                            options = audioQualityOptions,
-                            selectedValue = normalizedDefaultAudioQuality,
-                            onSelectionChange = { audioQuality ->
-                                scope.launch {
-                                    PlayerSettingsStore
-                                        .setDefaultAudioQuality(context, audioQuality)
-                                }
-                            }
-                        )
-}
-
-                        if (isDataSaverActive && mobileQuality > effectiveQuality) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                AppText(
-                                    text = "省流量模式下，画质最高为 480P",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AppContentColors.success().copy(alpha = 0.8f)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 📉 省流量模式
-            }
-
-            if (page == PlaybackSettingsPage.PLAYBACK) {
-            item(key = SettingsSearchFocusIds.PLAYBACK_DATA_SAVER + "_title") {
-                Box(modifier = Modifier.entrance()) {
-                    AppPreferenceSectionTitle("省流量")
-                }
-            }
-            item(key = SettingsSearchFocusIds.PLAYBACK_DATA_SAVER) {
-                Box(modifier = Modifier.entrance()) {
-                    val scope = rememberCoroutineScope()
-                    val dataSaverMode = playbackPreferences.dataSaverMode
-                    val homeSettings = rememberSettingsHomeConfiguration()
-                    val dataSaverModeOptions = listOf(
-                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.OFF, "关闭"),
-                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.MOBILE_ONLY, "仅移动数据"),
-                        AppSegmentOption(com.android.purebilibili.core.store.SettingsManager.DataSaverMode.ALWAYS, "始终开启")
-                    )
-
-                    AppPreferenceGroup {
-SettingsItemAnchor("playback.data_saver_mode") {
-                        SettingsSingleChoicePreference(
-                            icon = rememberSettingsSemanticIcon(SettingsIconRole.DATA_SAVER_MODE),
-                            title = settingItemTitle("playback.data_saver_mode"),
-                            subtitle = dataSaverMode.description,
-                            options = dataSaverModeOptions,
-                            selectedValue = dataSaverMode,
-                            onSelectionChange = { mode ->
-                                scope.launch {
-                                    com.android.purebilibili.core.store.SettingsManager
-                                        .setDataSaverMode(context, mode)
-                                }
-                            }
-                        )
-}
-
-                        AppPreferenceDivider()
-
-                            SettingsItemAnchor("playback.home_settings.low_quality_home_cover_in_data_saver") {
-                                AppSwitchPreference(
-                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.DATA_SAVER_COVER_QUALITY),
-                                title = playbackSettingTitle("playback.home_settings.low_quality_home_cover_in_data_saver"),
-                                subtitle = if (homeSettings.lowQualityHomeCoverInDataSaver) {
-                                    "省流量时进一步降低首页封面分辨率"
-                                } else {
-                                    "保留高清尺寸，图片压缩质量仍遵循省流量模式"
-                                },
-                                checked = homeSettings.lowQualityHomeCoverInDataSaver,
-                                onCheckedChange = { enabled ->
-                                    scope.launch {
-                                        com.android.purebilibili.core.store.SettingsManager
-                                            .setLowQualityHomeCoverInDataSaver(context, enabled)
-                                    }
-                                },
-                                iconTint = AppContentColors.secondaryText()
-                            )
-                            }
-                    }
-                }
-            }
-            }
-
-            if (page == PlaybackSettingsPage.PLAYBACK) {
-                item(key = SettingsSearchFocusIds.PLAYBACK_INTERACTION + "_title") {
-                    AppPreferenceSectionTitle("字幕与连播")
-                }
-                item(key = SettingsSearchFocusIds.PLAYBACK_INTERACTION) {
-                    PlaybackInteractionSettingsSection(
-                        context = context,
-                        state = state,
-                        viewModel = viewModel,
-                        playbackControls = true,
-                    )
-                }
+                playbackFullscreenGestureSettings(
+                    context = context,
+                    viewModel = viewModel,
+                    scope = settingsScope,
+                    brightness = fullscreenBrightness,
+                )
             }
             if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.COMMENTS) {
                 item(key = SettingsSearchFocusIds.PLAYBACK_COMMENTS + "_title") {
@@ -1860,17 +1835,94 @@ SettingsItemAnchor("playback.data_saver_mode") {
                     )
                 }
             }
-            if (fullscreenBrightness != null) {
-                item(key = SettingsSearchFocusIds.PLAYBACK_FULLSCREEN + "_title") {
-                    AppPreferenceSectionTitle("全屏与手势")
+            if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.DECODER) {
+            item(key = SettingsSearchFocusIds.PLAYBACK_DECODER + "_title") {
+                Box(modifier = Modifier.entrance()) {
+                    AppPreferenceSectionTitle("视频解码")
                 }
-                playbackFullscreenGestureSettings(
-                    context = context,
-                    viewModel = viewModel,
-                    scope = settingsScope,
-                    brightness = fullscreenBrightness,
-                )
             }
+            item(key = SettingsSearchFocusIds.PLAYBACK_DECODER) {
+                Box(modifier = Modifier.entrance()) {
+                    val scope = rememberCoroutineScope()
+                    val codecOptions = listOf(
+                        AppSegmentOption("avc1", "AVC"),
+                        AppSegmentOption("hev1", "HEVC"),
+                        AppSegmentOption("av01", "AV1")
+                    )
+                    fun codecDescription(codec: String): String = when (codec) {
+                        "avc1" -> "兼容设备最多，其他编码无法播放时优先尝试"
+                        "hev1" -> "画质与流量更平衡，多数新设备推荐"
+                        "av01" -> "更节省流量，但需要较新的设备支持"
+                        else -> "未知"
+                    }
+                    AppPreferenceGroup {
+                                SettingsItemAnchor("playback.hw_decode") {
+                                    AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.HARDWARE_DECODER),
+                                title = playbackSettingTitle("playback.hw_decode"),
+                                subtitle = "开启优先硬解，遇到绿屏可尝试关闭以优先系统软解；不可用时尝试其他解码器。软解可能更耗电，下次创建播放器时生效",
+                                checked = state.hwDecode,
+                                onCheckedChange = {
+                                    viewModel.toggleHwDecode(it)
+                                    //  [埋点] 设置变更追踪
+                                    com.android.purebilibili.core.util.AnalyticsHelper.logSettingChange("hw_decode", it.toString())
+                                },
+                                iconTint = AppContentColors.secondaryText()
+                            )
+                                }
+                        AppPreferenceDivider()
+SettingsItemAnchor("playback.video_codec_preference") {
+                        SettingsSingleChoicePreference(
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.VIDEO_CODEC),
+                            title = settingItemTitle("playback.video_codec_preference"),
+                            subtitle = codecDescription(videoCodecPreference),
+                            options = codecOptions,
+                            selectedValue = videoCodecPreference,
+                            onSelectionChange = { codec ->
+                                scope.launch {
+                                    com.android.purebilibili.core.store.SettingsManager
+                                        .setVideoCodec(context, codec)
+                                }
+                            }
+                        )
+}
+                        AppPreferenceDivider()
+SettingsItemAnchor("playback.video_second_codec_preference") {
+                        SettingsSingleChoicePreference(
+                            icon = rememberSettingsSemanticIcon(SettingsIconRole.FALLBACK_VIDEO_CODEC),
+                            title = settingItemTitle("playback.video_second_codec_preference"),
+                            subtitle = codecDescription(videoSecondCodecPreference),
+                            options = codecOptions,
+                            selectedValue = videoSecondCodecPreference,
+                            onSelectionChange = { codec ->
+                                scope.launch {
+                                    com.android.purebilibili.core.store.SettingsManager
+                                        .setVideoSecondCodec(context, codec)
+                                }
+                            }
+                        )
+}
+                    }
+                }
+            }
+
+            }
+
+            if (page == PlaybackSettingsPage.PLAYBACK || page == PlaybackSettingsPage.DIAGNOSTICS) {
+            item(key = SettingsSearchFocusIds.PLAYBACK_DEBUG + "_title") {
+                Box(modifier = Modifier.entrance()) {
+                    AppPreferenceSectionTitle("诊断")
+                }
+            }
+            item(key = SettingsSearchFocusIds.PLAYBACK_DEBUG) {
+                Box(modifier = Modifier.entrance()) {
+                    val scope = rememberCoroutineScope()
+                    PlaybackDiagnosticsSection()
+                }
+            }
+
+            }
+
             item { Spacer(modifier = Modifier.height(32.dp)) }
 }
 }
@@ -2747,11 +2799,11 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
 
 // 搜索先定位懒列表分组，再由组内的设置行处理高亮和精确滚动。
 internal enum class PlaybackMiniPlayerGroup(
-    val segment: AppPreferenceGroupSegment,
+    val sectionTitle: String?,
     private vararg val settingIds: String,
 ) {
     BACKGROUND(
-        AppPreferenceGroupSegment.FIRST,
+        null,
         "playback.stop_playback_on_exit",
         "playback.background_playback_enabled",
         "playback.audio_focus_enabled",
@@ -2759,7 +2811,7 @@ internal enum class PlaybackMiniPlayerGroup(
         "playback.mini_player_mode",
     ),
     NOW_PLAYING_BAR(
-        AppPreferenceGroupSegment.MIDDLE,
+        "底部播放条",
         "playback.return_home_from_video_chain",
         "playback.audio_now_playing_bar_enabled",
         "playback.audio_now_playing_bar_opens_audio_mode",
@@ -2767,18 +2819,27 @@ internal enum class PlaybackMiniPlayerGroup(
         "playback.audio_now_playing_bar_immersive_enabled",
     ),
     AUDIO(
-        AppPreferenceGroupSegment.MIDDLE,
+        "听视频与音效",
         "playback.loudness_normalization_enabled",
         "playback.sleep_timer_fade_out_enabled",
         "playback.sleep_timer_fade_duration_sec",
         "playback.audio_spectrum_enabled",
         "playback.startup_auto_play_enabled",
         "playback.music_player_ui_style",
+        "playback.podcast_video_preview_enabled",
         "playback.music_lyrics_ui_style",
         "playback.music_theme_color_mode",
     ),
+    BLUETOOTH_AUDIO(
+        "耳机与蓝牙",
+        "playback.bluetooth_mono_audio_enabled",
+        "playback.bluetooth_safe_gain_enabled",
+        "playback.bluetooth_disconnect_rewind_enabled",
+        "playback.bluetooth_headphone_hires_policy_enabled",
+        "playback.bluetooth_media_button_behavior",
+    ),
     PICTURE_IN_PICTURE(
-        AppPreferenceGroupSegment.LAST,
+        "画中画",
         "playback.pip_no_danmaku_enabled",
         "playback.audio_mode_auto_pip_enabled",
     );
@@ -2798,8 +2859,9 @@ private fun LazyListScope.miniPlayerPreferenceGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     item(key = group.itemKey, contentType = "settings_preference_group") {
-        Box(modifier = Modifier.entrance()) {
-            AppPreferenceGroup(segment = group.segment, content = content)
+        Column(modifier = Modifier.entrance()) {
+            group.sectionTitle?.let { AppPreferenceSectionTitle(it) }
+            AppPreferenceGroup(content = content)
         }
     }
 }
@@ -4344,14 +4406,14 @@ private fun PlaybackSectionQuickJumpBar(
 ) {
     val entries = remember {
         listOf(
-            SettingsSearchFocusIds.PLAYBACK_DECODER to "解码",
-            SettingsSearchFocusIds.PLAYBACK_SPEED to "倍速",
-            SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER to "小窗与听视频",
             SettingsSearchFocusIds.PLAYBACK_NETWORK to "画质与网络",
             SettingsSearchFocusIds.PLAYBACK_DATA_SAVER to "省流量",
+            SettingsSearchFocusIds.PLAYBACK_SPEED to "倍速",
             SettingsSearchFocusIds.PLAYBACK_INTERACTION to "字幕与连播",
-            SettingsSearchFocusIds.PLAYBACK_COMMENTS to "互动与评论",
+            SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER to "小窗与听视频",
             SettingsSearchFocusIds.PLAYBACK_FULLSCREEN to "全屏与手势",
+            SettingsSearchFocusIds.PLAYBACK_COMMENTS to "互动与评论",
+            SettingsSearchFocusIds.PLAYBACK_DECODER to "解码",
             SettingsSearchFocusIds.PLAYBACK_DEBUG to "诊断",
         )
     }

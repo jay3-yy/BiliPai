@@ -87,29 +87,13 @@ internal fun resolveSearchBackAction(
     SearchBackAction.LEAVE_SEARCH
 }
 
-internal fun shouldClearSearchFocusWhenShowingResults(
-    showResults: Boolean,
-    previousShowResults: Boolean
-): Boolean = showResults && !previousShowResults
-
 /** Editing the draft, including clearing it, never changes the active search surface. */
 internal fun SearchUiState.withEditedSearchQuery(newQuery: String): SearchUiState = copy(
     query = newQuery,
     suggestions = if (newQuery.trim() == query.trim()) suggestions else emptyList(),
 )
 
-/**
- * Keep the IME when a focused field goes from a non-empty query to empty.
- * Unfocused clears, already-empty text, and non-empty edits return false so submit and
- * Back still dismiss the keyboard through the existing path.
- */
-internal fun shouldRetainSearchImeWhenQueryCleared(
-    fieldFocused: Boolean,
-    previousQuery: String,
-    newQuery: String,
-): Boolean = fieldFocused && previousQuery.isNotEmpty() && newQuery.isEmpty()
-
-/** Ignore landing keyword clicks for this long after a focused clear (adjustResize). */
+/** Ignore landing keyword clicks for this long after clearing the field (adjustResize). */
 internal const val SEARCH_LANDING_KEYWORD_CLICK_GUARD_MS = 300L
 
 /**

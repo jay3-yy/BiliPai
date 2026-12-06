@@ -88,20 +88,22 @@ class SettingsSearchFocusPolicyTest {
     fun playbackSearchLocatesMiniPlayerGroupsAndLaterSections() {
         val page = PlaybackSettingsPage.PLAYBACK
         val focusId = SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER
-        assertEquals(5, resolvePlaybackSettingsItemScrollIndex(page, focusId, "playback.mini_player_mode"))
-        assertEquals(6, resolvePlaybackSettingsItemScrollIndex(page, focusId, "playback.audio_now_playing_bar_delete_button"))
-        assertEquals(7, resolvePlaybackSettingsItemScrollIndex(page, focusId, "playback.music_lyrics_ui_style"))
-        assertEquals(8, resolvePlaybackSettingsItemScrollIndex(page, focusId, "playback.audio_mode_auto_pip_enabled"))
-        assertEquals(12, resolvePlaybackSettingsItemScrollIndex(page, SettingsSearchFocusIds.PLAYBACK_NETWORK, null))
-        assertEquals(18, resolvePlaybackSettingsItemScrollIndex(page, SettingsSearchFocusIds.PLAYBACK_COMMENTS, null))
+        assertEquals(1, resolvePlaybackSettingsItemScrollIndex(page, SettingsSearchFocusIds.PLAYBACK_NETWORK, null))
+        assertEquals(9, resolvePlaybackSettingsItemScrollIndex(page, focusId, "playback.mini_player_mode"))
+        assertEquals(10, resolvePlaybackSettingsItemScrollIndex(page, focusId, "playback.audio_now_playing_bar_delete_button"))
+        assertEquals(11, resolvePlaybackSettingsItemScrollIndex(page, focusId, "playback.music_lyrics_ui_style"))
+        assertEquals(12, resolvePlaybackSettingsItemScrollIndex(page, focusId, "playback.bluetooth_mono_audio_enabled"))
+        assertEquals(13, resolvePlaybackSettingsItemScrollIndex(page, focusId, "playback.audio_mode_auto_pip_enabled"))
+        assertEquals(28, resolvePlaybackSettingsItemScrollIndex(page, SettingsSearchFocusIds.PLAYBACK_COMMENTS, null))
+        assertEquals(32, resolvePlaybackSettingsItemScrollIndex(page, SettingsSearchFocusIds.PLAYBACK_DEBUG, null))
     }
 
     @Test
     fun fullscreenSearchLocatesOffscreenItemsInBothPlaybackPages() {
         val focusId = SettingsSearchFocusIds.PLAYBACK_FULLSCREEN
-        assertEquals(20, resolvePlaybackSettingsItemScrollIndex(PlaybackSettingsPage.PLAYBACK, focusId, null))
+        assertEquals(17, resolvePlaybackSettingsItemScrollIndex(PlaybackSettingsPage.PLAYBACK, focusId, null))
         assertEquals(1, resolvePlaybackSettingsItemScrollIndex(PlaybackSettingsPage.FULLSCREEN, focusId, null))
-        assertEquals(22, resolvePlaybackSettingsItemScrollIndex(
+        assertEquals(19, resolvePlaybackSettingsItemScrollIndex(
             PlaybackSettingsPage.PLAYBACK, focusId, "playback.set_system_brightness_enabled"
         ))
         assertEquals(10, resolvePlaybackSettingsItemScrollIndex(
@@ -192,13 +194,13 @@ class SettingsSearchFocusPolicyTest {
     fun playbackScrollIndexAccountsForNearbyHandoffSectionWhenEnabled() {
         val withoutNearby = resolvePlaybackSettingsItemScrollIndex(
             page = PlaybackSettingsPage.PLAYBACK,
-            focusId = SettingsSearchFocusIds.PLAYBACK_DEBUG,
+            focusId = SettingsSearchFocusIds.PLAYBACK_FULLSCREEN,
             settingId = null,
             includeNearbyHandoff = false,
         )
         val withNearby = resolvePlaybackSettingsItemScrollIndex(
             page = PlaybackSettingsPage.PLAYBACK,
-            focusId = SettingsSearchFocusIds.PLAYBACK_DEBUG,
+            focusId = SettingsSearchFocusIds.PLAYBACK_FULLSCREEN,
             settingId = null,
             includeNearbyHandoff = true,
         )

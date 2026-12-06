@@ -167,6 +167,8 @@ sealed class ScreenRoutes(val route: String) {
     object TipsSettings : ScreenRoutes("tips_settings") // [Feature] 小贴士 & 隐藏操作
     object KeyboardShortcutsSettings : ScreenRoutes("keyboard_shortcuts_settings") // [Feature] 键盘快捷键帮助
     object GamepadControlSettings : ScreenRoutes("gamepad_control_settings") // [Feature] 手柄控制设置
+    object BlockedListSettings : ScreenRoutes("blocked_list_settings") // [Feature] 黑名单管理
+    object CommentFraudHistorySettings : ScreenRoutes("comment_fraud_history_settings") // [Feature] 评论检查记录
     //  [新增] 更多外观设置子页面
 
     object IconSettings : ScreenRoutes("icon_settings")  // 图标设置

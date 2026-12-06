@@ -56,6 +56,8 @@
     <string name="common_refresh">重新整理</string>
 
     <string name="settings_title">設定</string>
+    <string name="settings_tablet_select_category_title">選擇設定分類</string>
+    <string name="settings_tablet_select_category_subtitle">從左側選擇一個分類以檢視與修改設定</string>
     <string name="playback_settings_title">播放設定</string>
     <string name="animation_effects_title">動態效果與回饋</string>
     <string name="settings_category_appearance_title">介面外觀</string>

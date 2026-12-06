@@ -869,6 +869,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
 
     private val _sleepTimer = MutableStateFlow<LocalSleepTimer?>(null)
     internal val sleepTimer = _sleepTimer.asStateFlow()
+    private val _remoteSleepTimer = MutableStateFlow<PlaybackSleepTimer?>(null)
+    internal val remoteSleepTimer = _remoteSleepTimer.asStateFlow()
     private val _sleepTimerFinishedEvent = MutableStateFlow<com.android.purebilibili.feature.audio.player.SleepTimerFinishedEvent?>(null)
     val sleepTimerFinishedEvent = _sleepTimerFinishedEvent.asStateFlow()
     private var sleepTimerFinishedSeq = 0L
@@ -877,6 +879,37 @@ class MiniPlayerManager private constructor(private val context: Context) :
 
     internal fun sleepTimerFor(target: ExoPlayer): PlaybackSleepTimer? =
         _sleepTimer.value?.takeIf { it.player === target }?.timer
+
+    internal fun setActiveSleepTimer(timer: PlaybackSleepTimer?): Boolean {
+        val activePlayer = player
+        if (activePlayer != null) {
+            setSleepTimer(activePlayer, timer)
+            return true
+        }
+        val controller = remoteAudio.controller?.takeIf { remoteAudio.active } ?: return false
+        _remoteSleepTimer.value = timer
+        val args = android.os.Bundle().apply {
+            if (timer != null) {
+                putString(
+                    "sleep_timer",
+                    com.android.purebilibili.feature.audio.player.backgroundAudioJson.encodeToString(
+                        PlaybackSleepTimer.serializer(),
+                        timer,
+                    ),
+                )
+            }
+            putBoolean("fade_enabled", SettingsManager.getSleepTimerFadeOutEnabledSync(context))
+            putInt("fade_duration_sec", SettingsManager.getSleepTimerFadeDurationSecSync(context))
+        }
+        controller.sendCustomCommand(
+            androidx.media3.session.SessionCommand(
+                com.android.purebilibili.feature.audio.player.AUDIO_SLEEP_TIMER,
+                android.os.Bundle.EMPTY,
+            ),
+            args,
+        )
+        return true
+    }
 
     fun consumeSleepTimerFinishedEvent(id: Long) {
         _sleepTimerFinishedEvent.update { current -> if (current?.id == id) null else current }
@@ -946,7 +979,6 @@ class MiniPlayerManager private constructor(private val context: Context) :
 
     private fun pauseForSleepTimer(target: ExoPlayer, wasAfterCurrent: Boolean) {
         if (backgroundOptimizationPlayer === target) foregroundResumeIntent = false
-        com.android.purebilibili.feature.audio.ambient.AmbientNoiseMixer.stop()
         PlayerBackgroundPlaybackSessions.pauseForSleepTimer(target)
         val isLateNight = com.android.purebilibili.feature.audio.player.isCurrentlyLateNightForSleepSuggestion()
         val message = com.android.purebilibili.feature.audio.player.resolveSleepTimerWindDownMessage(
@@ -1001,6 +1033,19 @@ class MiniPlayerManager private constructor(private val context: Context) :
             currentOwner = remote.mediaMetadata.artist?.toString().orEmpty()
         }
         isPlaying = remote.isPlaying
+        if (!remote.playWhenReady && _remoteSleepTimer.value != null) {
+            val remoteTimer = _remoteSleepTimer.value
+            val expired = when (remoteTimer) {
+                is PlaybackSleepTimer.Countdown ->
+                    remoteTimer.deadlineMs - SystemClock.elapsedRealtime() <= 1_000L
+                is PlaybackSleepTimer.AfterCurrent ->
+                    remote.playbackState == Player.STATE_ENDED || remote.playbackState == Player.STATE_READY
+                null -> false
+            }
+            if (expired) {
+                _remoteSleepTimer.value = null
+            }
+        }
         currentPosition = remote.currentPosition.coerceAtLeast(0L)
         duration = remote.duration.takeIf { it > 0L } ?: duration
         progress = if (duration > 0L) currentPosition.toFloat() / duration else 0f
@@ -1018,8 +1063,6 @@ class MiniPlayerManager private constructor(private val context: Context) :
         val local = player ?: return
         val state = cachedUiState ?: return
         if (!local.playWhenReady || !shouldContinueBackgroundAudio()) return
-        // Preserve the native loudness pipeline until it has a separate-process equivalent.
-        if (SettingsManager.getLoudnessNormalizationEnabledSync(context)) return
         val rawQueue = PlaylistManager.playlist.value
         val rawIndex = rawQueue.indexOfFirst {
             it.bvid == currentBvid && currentCid > 0L && it.cid == currentCid
@@ -1084,6 +1127,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 }
                 if (transferred) {
                     setSleepTimer(local, null)
+                    _remoteSleepTimer.value = request.sleepTimer
                     remoteBackgroundOverride = request.backgroundPlaybackOverride?.let { value ->
                         request.backgroundOverrideBvid?.let { it to value }
                     }
@@ -1139,6 +1183,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 state.backgroundOverrideBvid?.takeIf { it == state.current?.bvid }?.let { it to value }
             }
             remoteBackgroundOverride = null
+            _remoteSleepTimer.value = null
             state.current?.let { item ->
                 com.android.purebilibili.core.player.PlaybackProgressManager.getInstance(context).apply {
                     // A return near the beginning must replace an older (>5s) cached position too.
@@ -1175,6 +1220,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
                 PlaylistManager.adoptCurrentPlayback(item)
             }
             isActive = true
+            _remoteSleepTimer.value = state.sleepTimer
             AudioNowPlayingSession.markListening()
             observeRemoteAudioPreferences()
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1417,6 +1463,19 @@ class MiniPlayerManager private constructor(private val context: Context) :
             com.android.purebilibili.core.store.player.PiliPlayerMenuStore.deviceAudioEffectPresets(context).collect {
                 deviceAudioEffectPresets = it
                 player?.let(::syncAudioOffloadForVideoDisabledPlayer)
+            }
+        }
+        scope.launch {
+            SettingsManager.getAudioFocusEnabled(context).collect { audioFocusEnabled ->
+                val activePlayer = player ?: return@collect
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build()
+                activePlayer.setAudioAttributes(
+                    attrs,
+                    resolveHandleAudioFocusByPolicy(audioFocusEnabled = audioFocusEnabled),
+                )
             }
         }
         scope.launch {
@@ -3266,6 +3325,7 @@ class MiniPlayerManager private constructor(private val context: Context) :
 
     private fun dismiss(taskRemoved: Boolean) {
         _sleepTimer.value?.let { setSleepTimer(it.player, null) }
+        _remoteSleepTimer.value = null
         PlayerBackgroundPlaybackSessions.clear(_externalPlayer)
         PlayerBackgroundPlaybackSessions.clear(_player)
         remoteBackgroundOverride = null

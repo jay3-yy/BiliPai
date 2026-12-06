@@ -68,6 +68,8 @@ internal fun RenderAppSettingsNavigationDestination(
                     onNavigateToBottomBarSettings = { onPushKey(BiliPaiNavKey.BottomBarSettings) },
                     onTipsClick = { onPushKey(BiliPaiNavKey.TipsSettings) },
                     onKeyboardShortcutsClick = { onPushKey(BiliPaiNavKey.KeyboardShortcutsSettings) },
+                    onBlockedListClick = { onPushKey(BiliPaiNavKey.BlockedListSettings) },
+                    onCommentFraudHistoryClick = { onPushKey(BiliPaiNavKey.CommentFraudHistorySettings) },
                     onProcessMemoryClick = { onPushKey(BiliPaiNavKey.ProcessMemory) },
                     onPerformanceHistoryClick = { onPushKey(BiliPaiNavKey.PerformanceHistory) },
                     onReplayOnboardingClick = { onPushTarget(BiliPaiNavKey.Onboarding) },
@@ -115,6 +117,8 @@ internal fun RenderAppSettingsNavigationDestination(
                     onNavigateToBottomBarSettings = { onPushKey(BiliPaiNavKey.BottomBarSettings) },
                     onTipsClick = { onPushKey(BiliPaiNavKey.TipsSettings) },
                     onKeyboardShortcutsClick = { onPushKey(BiliPaiNavKey.KeyboardShortcutsSettings) },
+                    onBlockedListClick = { onPushKey(BiliPaiNavKey.BlockedListSettings) },
+                    onCommentFraudHistoryClick = { onPushKey(BiliPaiNavKey.CommentFraudHistorySettings) },
                     onProcessMemoryClick = { onPushKey(BiliPaiNavKey.ProcessMemory) },
                     onPerformanceHistoryClick = { onPushKey(BiliPaiNavKey.PerformanceHistory) },
                     onReplayOnboardingClick = { onPushTarget(BiliPaiNavKey.Onboarding) },
@@ -436,6 +440,28 @@ internal fun RenderAppSettingsNavigationDestination(
                 onPushKey = onPushKey,
             ) {
                 com.android.purebilibili.feature.settings.GamepadControlSettingsScreen(
+                    onBack = onSystemBack,
+                )
+            }
+        }
+        BiliPaiNavEntryContentRole.BLOCKED_LIST_SETTINGS -> {
+            SettingsTabletNavEntryShell(
+                key = key,
+                onSystemBack = onSystemBack,
+                onPushKey = onPushKey,
+            ) {
+                com.android.purebilibili.feature.settings.BlockedListScreen(
+                    onBack = onSystemBack,
+                )
+            }
+        }
+        BiliPaiNavEntryContentRole.COMMENT_FRAUD_HISTORY_SETTINGS -> {
+            SettingsTabletNavEntryShell(
+                key = key,
+                onSystemBack = onSystemBack,
+                onPushKey = onPushKey,
+            ) {
+                com.android.purebilibili.feature.settings.screen.CommentFraudHistoryScreen(
                     onBack = onSystemBack,
                 )
             }

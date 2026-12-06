@@ -193,15 +193,15 @@ internal fun resolveHomeSettingsScrollIndex(focusId: String): Int? = when (focus
 
 /** Ordered section keys shared by search positioning and the merged playback page. */
 internal val playbackSettingsSectionKeys = listOf(
-    SettingsSearchFocusIds.PLAYBACK_DECODER,
-    SettingsSearchFocusIds.PLAYBACK_SPEED,
-    SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER,
-    SettingsSearchFocusIds.PLAYBACK_DEBUG,
     SettingsSearchFocusIds.PLAYBACK_NETWORK,
     SettingsSearchFocusIds.PLAYBACK_DATA_SAVER,
+    SettingsSearchFocusIds.PLAYBACK_SPEED,
     SettingsSearchFocusIds.PLAYBACK_INTERACTION,
-    SettingsSearchFocusIds.PLAYBACK_COMMENTS,
+    SettingsSearchFocusIds.PLAYBACK_MINI_PLAYER,
     SettingsSearchFocusIds.PLAYBACK_FULLSCREEN,
+    SettingsSearchFocusIds.PLAYBACK_COMMENTS,
+    SettingsSearchFocusIds.PLAYBACK_DECODER,
+    SettingsSearchFocusIds.PLAYBACK_DEBUG,
 )
 
 internal fun resolvePlaybackSettingsItemScrollIndex(

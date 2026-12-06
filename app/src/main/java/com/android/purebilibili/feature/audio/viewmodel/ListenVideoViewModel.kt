@@ -60,6 +60,7 @@ internal class ListenVideoViewModel(
     private var refreshJob: Job? = null
     private var previewJob: Job? = null
     private var backgroundPaused = false
+    private var pagePaused = false
     private var loadedMid = 0L
     private var isFoldersLoading = false
     private var indexJob: Job? = null
@@ -90,6 +91,7 @@ internal class ListenVideoViewModel(
         indexJob?.cancel()
         detailJob?.cancel()
         backgroundPaused = false
+        pagePaused = !load
         loader = ListenVideoLibraryLoader(dataSource)
         ownedFolders = emptyList()
         collectedFolders = emptyList()
@@ -204,6 +206,7 @@ internal class ListenVideoViewModel(
 
     fun pauseBackgroundLoading() {
         isPageActive = false
+        pagePaused = true
         pauseIndexing()
     }
 
@@ -216,6 +219,7 @@ internal class ListenVideoViewModel(
 
     fun resumeBackgroundLoading() {
         isPageActive = true
+        pagePaused = false
         backgroundPaused = false
         if (needsAccountReload || !accountRequests.isCurrent() ||
             _uiState.value.generation == 0L || loadedMid != currentMid()
@@ -265,6 +269,12 @@ internal class ListenVideoViewModel(
                 isDetailLoading = false,
                 detailError = null
             )
+        }
+        if (!pagePaused) {
+            backgroundPaused = false
+            if (_uiState.value.section != ListenVideoSection.PLAYLISTS && !indexCompleted) {
+                indexLibrary()
+            }
         }
     }
 

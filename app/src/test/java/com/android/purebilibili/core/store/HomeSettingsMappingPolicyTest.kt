@@ -5,10 +5,6 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.android.purebilibili.core.ui.transition.VIDEO_SHARED_TRANSITION_CUSTOM_DEFAULT_MILLIS
-import com.android.purebilibili.core.ui.transition.VIDEO_SHARED_TRANSITION_CUSTOM_MAX_MILLIS
-import com.android.purebilibili.core.ui.transition.VIDEO_SHARED_TRANSITION_CUSTOM_MIN_MILLIS
-import com.android.purebilibili.core.ui.transition.VideoSharedTransitionSpeed
 import com.android.purebilibili.core.theme.UiPreset
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,11 +83,6 @@ class HomeSettingsMappingPolicyTest {
         assertFalse(result.cardAnimationEnabled)
         assertFalse(result.cardTransitionEnabled)
         assertEquals(CardRemovalDissolveMode.STANDARD, result.cardRemovalDissolveMode)
-        assertEquals(VideoSharedTransitionSpeed.STANDARD, result.videoSharedTransitionSpeed)
-        assertEquals(
-            VIDEO_SHARED_TRANSITION_CUSTOM_DEFAULT_MILLIS,
-            result.videoSharedTransitionCustomDurationMillis
-        )
         assertFalse(result.smartVisualGuardEnabled)
         assertFalse(result.compactVideoStatsOnCover)
         assertEquals(HomeFeedCardStyle.CURRENT, result.homeFeedCardStyle)
@@ -166,8 +157,6 @@ class HomeSettingsMappingPolicyTest {
             booleanPreferencesKey("card_animation_enabled") to true,
             booleanPreferencesKey("card_transition_enabled") to false,
             booleanPreferencesKey("card_removal_dissolve_quick") to true,
-            intPreferencesKey("video_shared_transition_speed") to VideoSharedTransitionSpeed.CUSTOM.value,
-            intPreferencesKey("video_shared_transition_custom_duration_millis") to 620,
             booleanPreferencesKey("smart_visual_guard_enabled") to false,
             booleanPreferencesKey("compact_video_stats_on_cover") to false,
             booleanPreferencesKey("home_video_duration_badges_visible") to false,
@@ -223,8 +212,6 @@ class HomeSettingsMappingPolicyTest {
         assertTrue(result.cardAnimationEnabled)
         assertFalse(result.cardTransitionEnabled)
         assertEquals(CardRemovalDissolveMode.QUICK, result.cardRemovalDissolveMode)
-        assertEquals(VideoSharedTransitionSpeed.CUSTOM, result.videoSharedTransitionSpeed)
-        assertEquals(620, result.videoSharedTransitionCustomDurationMillis)
         assertFalse(result.smartVisualGuardEnabled)
         assertFalse(result.compactVideoStatsOnCover)
         assertEquals(HomeFeedCardStyle.OFFICIAL, result.homeFeedCardStyle)
@@ -294,36 +281,6 @@ class HomeSettingsMappingPolicyTest {
         assertEquals(1f, result.contentReadability)
         assertEquals(0f, result.chromaticAberration)
         assertEquals(0.45f, result.contentDistortion)
-    }
-
-    @Test
-    fun invalidVideoSharedTransitionSpeedFallsBackToStandard() {
-        val prefs = mutablePreferencesOf(
-            intPreferencesKey("video_shared_transition_speed") to 99
-        )
-
-        val result = mapHomeSettingsFromPreferences(prefs)
-
-        assertEquals(VideoSharedTransitionSpeed.STANDARD, result.videoSharedTransitionSpeed)
-    }
-
-    @Test
-    fun videoSharedTransitionCustomDurationIsClamped() {
-        val lowPrefs = mutablePreferencesOf(
-            intPreferencesKey("video_shared_transition_custom_duration_millis") to 120
-        )
-        val highPrefs = mutablePreferencesOf(
-            intPreferencesKey("video_shared_transition_custom_duration_millis") to 1200
-        )
-
-        assertEquals(
-            VIDEO_SHARED_TRANSITION_CUSTOM_MIN_MILLIS,
-            mapHomeSettingsFromPreferences(lowPrefs).videoSharedTransitionCustomDurationMillis
-        )
-        assertEquals(
-            VIDEO_SHARED_TRANSITION_CUSTOM_MAX_MILLIS,
-            mapHomeSettingsFromPreferences(highPrefs).videoSharedTransitionCustomDurationMillis
-        )
     }
 
     @Test

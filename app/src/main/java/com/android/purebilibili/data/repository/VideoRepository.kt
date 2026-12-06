@@ -116,6 +116,11 @@ internal class HomePreloadState<T>(
         return currentEntry
     }
 
+    private fun availableEntryLocked(session: HomePreloadSession): Entry<T>? {
+        val current = currentSession()
+        return currentEntryLocked(current)?.takeIf { session == current }
+    }
+
     fun captureSession(): HomePreloadSession = synchronized(lock) {
         val session = currentSession()
         currentEntryLocked(session)
@@ -123,13 +128,13 @@ internal class HomePreloadState<T>(
         session
     }
 
-    fun ensureCurrent(session: HomePreloadSession) {
+    private fun ensureCurrent(session: HomePreloadSession) {
         synchronized(lock) { requestedEntryLocked(session) }
     }
 
     fun start(
         scope: CoroutineScope,
-        load: suspend () -> Result<T>,
+        load: suspend (HomePreloadSession) -> Result<T>,
     ): Boolean {
         val deferred = synchronized(lock) {
             val session = currentSession()
@@ -145,7 +150,7 @@ internal class HomePreloadState<T>(
             next.deferred = scope.async(start = CoroutineStart.LAZY) {
                 currentCoroutineContext().ensureActive()
                 ensureCurrent(session)
-                val result = load()
+                val result = load(session)
                 (result.exceptionOrNull() as? CancellationException)?.let { throw it }
                 currentCoroutineContext().ensureActive()
                 synchronized(lock) {
@@ -174,7 +179,7 @@ internal class HomePreloadState<T>(
     suspend fun consumeOrAwait(session: HomePreloadSession): Result<T>? {
         currentCoroutineContext().ensureActive()
         val deferred = synchronized(lock) {
-            val current = requestedEntryLocked(session) ?: return null
+            val current = availableEntryLocked(session) ?: return null
             current.cached?.let {
                 current.cached = null
                 return it
@@ -187,10 +192,11 @@ internal class HomePreloadState<T>(
             ) return null
             current.deferred
         }
-        deferred.await()
+        // 预加载失效只代表缓存未命中，等待方仍可发起正式请求。
+        deferred.join()
         currentCoroutineContext().ensureActive()
         return synchronized(lock) {
-            val current = requestedEntryLocked(session)
+            val current = availableEntryLocked(session)
             if (current == null || current.deferred !== deferred) return null
             current.cached.also { current.cached = null }
         }
@@ -460,14 +466,12 @@ object VideoRepository {
     fun preloadHomeData(scope: CoroutineScope = AppScope.ioScope) {
         scope.launch(Dispatchers.IO) { NetworkModule.prewarmHomeHosts() }
         scope.launch(Dispatchers.IO) {
-            TokenManager.awaitRestore()
+            TokenManager.sessionRestored.first { it }
             val wideMobileCovers = readWideMobileRecommendationCovers()
-            homePreloadState(wideMobileCovers).start(this) {
+            homePreloadState(wideMobileCovers).start(this) { session ->
                 com.android.purebilibili.core.util.Logger.d("VideoRepo", "🚀 Starting home data preload...")
                 try {
-                    val feedSources = NetworkModule.appContext
-                        ?.let { SettingsManager.getFeedSourcesSync(it) }
-                        ?: listOf(SettingsManager.FeedSource.WEB)
+                    val feedSources = session.feedSources
                     if (shouldPrimeBuvidForHomePreload(feedSources)) {
                         // 移动端推荐流可能依赖 buvid 会话，保留预热。
                         ensurePlaybackBuvid()
@@ -482,6 +486,7 @@ object VideoRepository {
                         refreshCount = com.android.purebilibili.core.store.DEFAULT_HOME_REFRESH_COUNT,
                         flush = HOME_FEED_FLUSH_DEFAULT,
                         wideMobileCovers = wideMobileCovers,
+                        orderedSources = feedSources.toHomeFeedSources(),
                     ).also { result ->
                         com.android.purebilibili.core.util.Logger.d(
                             "VideoRepo",
@@ -691,23 +696,54 @@ object VideoRepository {
         sourceCursors: HomeFeedSourceCursors? = null,
         allowPreload: Boolean = idx == 0 && (sourceCursors == null || sourceCursors.cursors.isEmpty()),
     ): Result<HomeFeedPage> = withContext(Dispatchers.IO) {
-        TokenManager.awaitRestore()
+        TokenManager.sessionRestored.first { it }
         val wideMobileCovers = readWideMobileRecommendationCovers()
         val homePreloadState = homePreloadState(wideMobileCovers)
-        val session = homePreloadState.captureSession()
-        val startupKey = session.startupFeedKey(wideMobileCovers)
-        if (allowPreload) {
-            val preloaded = homePreloadState.consumeOrAwait(session)
-            if (preloaded != null) {
-                homePreloadState.ensureCurrent(session)
-                com.android.purebilibili.core.util.Logger.d("VideoRepo", "✅ Using preloaded home data!")
-                return@withContext preloaded.map { it.copy(startupFeedKey = startupKey) }
+        var session = homePreloadState.captureSession()
+        val requestAccount = session.identity
+        val requestSessData = session.sessData
+
+        fun currentRequestSession(): HomePreloadSession {
+            val current = homePreloadState.captureSession()
+            if (current.identity != requestAccount || current.sessData != requestSessData) {
+                throw CancellationException("Home request account changed")
             }
+            return current
         }
-        getHomeVideosInternal(idx, refreshCount, flush, wideMobileCovers, hdFeedIndex, sourceCursors).also {
+
+        if (allowPreload) {
+            val preloaded = homePreloadState.consumeOrAwait(session)?.getOrNull()
+            val current = currentRequestSession()
+            if (current == session && preloaded != null && preloaded.videos.isNotEmpty()) {
+                com.android.purebilibili.core.util.Logger.d("VideoRepo", "✅ Using preloaded home data!")
+                return@withContext Result.success(preloaded.copy(startupFeedKey = session.startupFeedKey(wideMobileCovers)))
+            }
+            session = current
+        }
+
+        // 首载期间若推荐设置改变，丢弃旧来源的响应并按新设置完成首载。
+        var result: Result<HomeFeedPage>
+        var startupKey: HomeStartupFeedKey
+        var sourceChanged: Boolean
+        do {
+            startupKey = session.startupFeedKey(wideMobileCovers)
+            result = getHomeVideosInternal(
+                idx = idx,
+                refreshCount = refreshCount,
+                flush = flush,
+                wideMobileCovers = wideMobileCovers,
+                orderedSources = session.feedSources.toHomeFeedSources(),
+                hdFeedIndex = hdFeedIndex,
+                sourceCursors = sourceCursors,
+            )
             currentCoroutineContext().ensureActive()
-            homePreloadState.ensureCurrent(session)
-        }.map { it.copy(startupFeedKey = startupKey) }
+            session = currentRequestSession()
+            sourceChanged = session.startupFeedKey(wideMobileCovers) != startupKey
+            if (sourceChanged && !allowPreload) {
+                return@withContext Result.failure(IllegalStateException("推荐来源已变更，请重新加载"))
+            }
+        } while (sourceChanged)
+        result.map { it.copy(startupFeedKey = startupKey) }
     }
 
     // [重构] 内部加载逻辑
@@ -716,17 +752,11 @@ object VideoRepository {
         refreshCount: Int,
         flush: Int,
         wideMobileCovers: Boolean,
+        orderedSources: List<HomeFeedSource>,
         hdFeedIndex: Int = idx,
         sourceCursors: HomeFeedSourceCursors? = null,
     ): Result<HomeFeedPage> {
         try {
-            val context = com.android.purebilibili.core.network.NetworkModule.appContext
-            val orderedSources = (if (context != null) {
-                com.android.purebilibili.core.store.SettingsManager.getFeedSourcesSync(context)
-            } else {
-                listOf(com.android.purebilibili.core.store.SettingsManager.FeedSource.WEB)
-            }).toHomeFeedSources()
-
             fun cursorFor(source: HomeFeedSource): Int =
                 sourceCursors?.indexFor(source) ?: idx
 

@@ -202,6 +202,16 @@ internal sealed interface BiliPaiNavKey : NavKey {
     }
 
     @Serializable
+    data object BlockedListSettings : BiliPaiNavKey {
+        override val routeBase: String = "blocked_list_settings"
+    }
+
+    @Serializable
+    data object CommentFraudHistorySettings : BiliPaiNavKey {
+        override val routeBase: String = "comment_fraud_history_settings"
+    }
+
+    @Serializable
     data object Login : BiliPaiNavKey {
         override val routeBase: String = "login"
     }

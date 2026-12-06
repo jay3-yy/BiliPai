@@ -29,7 +29,9 @@ class AudioModeSleepTimerPolicyTest {
     @Test
     fun `formatAudioModeSleepTimerButtonLabel formats common states`() {
         assertEquals("定时关闭", formatAudioModeSleepTimerButtonLabel(null))
+        assertEquals("不定时", formatAudioModeSleepTimerPresetChipLabel(null))
         assertEquals("30分钟", formatAudioModeSleepTimerButtonLabel(30))
+        assertEquals("30分钟", formatAudioModeSleepTimerPresetChipLabel(30))
         assertEquals("1小时", formatAudioModeSleepTimerButtonLabel(60))
         assertEquals("1:30", formatAudioModeSleepTimerButtonLabel(90))
     }

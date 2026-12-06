@@ -338,6 +338,30 @@ class ListenVideoLibraryLoaderTest {
     }
 
     @Test
+    fun `closing playlist detail allows album and artist indexing to resume`() = runTest {
+        val source = object : FakeListenVideoDataSource(
+            folderPages = mapOf(1L to mapOf(1 to Result.success(page("BV1", hasMore = false)))),
+        ) {
+            override suspend fun ownedFolders(mid: Long) = Result.success(
+                listOf(FavFolder(id = 1L, title = "Mix", cover = "cover")),
+            )
+        }
+        val viewModel = createViewModel(source, mid = 42L)
+        viewModel.resumeBackgroundLoading()
+        advanceUntilIdle()
+
+        val playlist = viewModel.uiState.value.playlists.first()
+        viewModel.openPlaylist(playlist)
+        advanceUntilIdle()
+        viewModel.closeDetail()
+
+        viewModel.selectSection(ListenVideoSection.ARTISTS)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.artists.isNotEmpty())
+    }
+
+    @Test
     fun `index emits initial batch promptly then batches remaining pages per folder`() = runTest {
         val source = FakeListenVideoDataSource(
             folderPages = mapOf(

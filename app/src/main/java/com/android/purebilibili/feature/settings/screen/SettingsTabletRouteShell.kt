@@ -70,12 +70,16 @@ internal fun SettingsTabletRouteShell(
     if (shouldUseSettingsSplitLayout(widthDp = windowWidthDp, hasVerticalSeparatingHinge = hasVerticalHinge) &&
         isSettingsSubtreeNavKey(key)
     ) {
+        val selectedCategory = resolveSettingsTabletShellCategory(key)
+        val isNestedInCategory = selectedCategory != null &&
+            key != resolveSettingsCategoryNavKey(selectedCategory)
         SettingsTabletShell(
-            selectedCategory = resolveSettingsTabletShellCategory(key),
+            selectedCategory = selectedCategory,
             onCategoryClick = onCategoryClick,
             onBack = onBack,
             onSearchOpen = onSearchOpen,
             isSearchActive = isSettingsSearchNavKey(key),
+            isNestedInCategory = isNestedInCategory,
             rightPane = {
                 Box(modifier = Modifier.fillMaxSize()) {
                     phoneContent()

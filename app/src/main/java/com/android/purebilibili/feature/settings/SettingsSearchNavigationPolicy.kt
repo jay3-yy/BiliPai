@@ -7,6 +7,9 @@ internal fun resolveSettingsSearchNavigation(result: SettingsSearchResult): Bili
     if (result.settingId == com.android.purebilibili.core.performance.PERFORMANCE_HISTORY_SETTING_ID) {
         return BiliPaiNavKey.PerformanceHistory
     }
+    if (result.settingId == "privacy.comment_fraud_history") {
+        return BiliPaiNavKey.CommentFraudHistorySettings
+    }
     // 场景内具体条目已指定分类时，不再被通用入口映射到其他子页。
     if (isSceneSettingsSearchTarget(result.target)) {
         result.page?.let { return resolveSettingsCategoryNavKey(it) }
@@ -22,7 +25,8 @@ internal fun resolveSettingsSearchNavigation(result: SettingsSearchResult): Bili
         }
     }
     if (isSceneSettingsSearchTarget(result.target)) {
-        return null
+        return resolveSettingsRootCategoryForSearchTarget(result.target)
+            ?.let(::resolveSettingsCategoryNavKey)
     }
     return when (result.target) {
         SettingsSearchTarget.APPEARANCE -> BiliPaiNavKey.AppearanceSettings
@@ -34,6 +38,7 @@ internal fun resolveSettingsSearchNavigation(result: SettingsSearchResult): Bili
         SettingsSearchTarget.LOGIN_ACTIVITY -> BiliPaiNavKey.LoginActivitySettings
         SettingsSearchTarget.MESSAGE_NOTIFICATION -> BiliPaiNavKey.MessageNotificationSettings
         SettingsSearchTarget.CUSTOM_PUSH -> BiliPaiNavKey.CustomPushSettings
+        SettingsSearchTarget.BLOCKED_LIST -> BiliPaiNavKey.BlockedListSettings
         SettingsSearchTarget.PLUGINS -> BiliPaiNavKey.PluginsSettings()
         SettingsSearchTarget.SETTINGS_SHARE -> BiliPaiNavKey.SettingsShare
         SettingsSearchTarget.WEBDAV_BACKUP -> BiliPaiNavKey.WebDavBackup

@@ -129,4 +129,32 @@ class AudioModePlaybackPolicyTest {
     fun `audio mode collection switch forces playback to resume`() {
         assertTrue(resolveAudioModeCollectionSwitchAutoPlay())
     }
+
+    @Test
+    fun `podcast video track stays disabled unless podcast style and preview toggle are both enabled`() {
+        assertFalse(
+            shouldEnablePodcastVideoTrack(
+                uiStyle = com.android.purebilibili.core.store.SettingsManager.MusicPlayerUiStyle.ALBUM,
+                podcastVideoPreviewEnabled = false,
+            )
+        )
+        assertFalse(
+            shouldEnablePodcastVideoTrack(
+                uiStyle = com.android.purebilibili.core.store.SettingsManager.MusicPlayerUiStyle.ALBUM,
+                podcastVideoPreviewEnabled = true,
+            )
+        )
+        assertFalse(
+            shouldEnablePodcastVideoTrack(
+                uiStyle = com.android.purebilibili.core.store.SettingsManager.MusicPlayerUiStyle.PODCAST,
+                podcastVideoPreviewEnabled = false,
+            )
+        )
+        assertTrue(
+            shouldEnablePodcastVideoTrack(
+                uiStyle = com.android.purebilibili.core.store.SettingsManager.MusicPlayerUiStyle.PODCAST,
+                podcastVideoPreviewEnabled = true,
+            )
+        )
+    }
 }

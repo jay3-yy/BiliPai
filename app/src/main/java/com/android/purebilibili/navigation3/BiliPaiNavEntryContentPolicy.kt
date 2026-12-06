@@ -35,6 +35,8 @@ internal enum class BiliPaiNavEntryContentRole {
     TIPS_SETTINGS,
     KEYBOARD_SHORTCUTS_SETTINGS,
     GAMEPAD_CONTROL_SETTINGS,
+    BLOCKED_LIST_SETTINGS,
+    COMMENT_FRAUD_HISTORY_SETTINGS,
     PROFILE,
     ACCOUNT_LEDGER,
     VIDEO_DETAIL,
@@ -127,6 +129,8 @@ internal fun resolveBiliPaiNavEntryContentRole(key: BiliPaiNavKey): BiliPaiNavEn
         BiliPaiNavKey.TipsSettings -> BiliPaiNavEntryContentRole.TIPS_SETTINGS
         BiliPaiNavKey.KeyboardShortcutsSettings -> BiliPaiNavEntryContentRole.KEYBOARD_SHORTCUTS_SETTINGS
         BiliPaiNavKey.GamepadControlSettings -> BiliPaiNavEntryContentRole.GAMEPAD_CONTROL_SETTINGS
+        BiliPaiNavKey.BlockedListSettings -> BiliPaiNavEntryContentRole.BLOCKED_LIST_SETTINGS
+        BiliPaiNavKey.CommentFraudHistorySettings -> BiliPaiNavEntryContentRole.COMMENT_FRAUD_HISTORY_SETTINGS
         BiliPaiNavKey.Profile -> BiliPaiNavEntryContentRole.PROFILE
         BiliPaiNavKey.ProfileAccountEdit -> BiliPaiNavEntryContentRole.PROFILE
         is BiliPaiNavKey.AccountLedger -> BiliPaiNavEntryContentRole.ACCOUNT_LEDGER

@@ -481,15 +481,8 @@ private fun ImagePreviewOverlayContent(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val layoutDirection = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
     val haptic = com.android.purebilibili.core.util.rememberVisibleHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.RESULTS)
-    val shareIcon = rememberAppShareIcon()
-    val likeIcon = rememberAppLikeIcon()
-    val likeFilledIcon = rememberAppLikeFilledIcon()
-    val commentContext = textContent?.commentContext
-    // 普通图片与评论图片共用同一套 PiliPlus 风格画廊，不再分叉评论专用 chrome。
-    val useCommentPreviewChrome = false
     var isSaving by remember { mutableStateOf(false) }
     var isSharing by remember { mutableStateOf(false) }
     var showOrdinaryImageActions by remember { mutableStateOf(false) }
@@ -563,18 +556,6 @@ private fun ImagePreviewOverlayContent(
     // 放大态退出: 先把 ZoomableImage 子层缩放回弹到 fit,再开始飞回。
     var zoomResetTrigger by remember { mutableIntStateOf(0) }
     var isVerticalDismissDragging by remember { mutableStateOf(false) }
-    val longPressSaveEnabled by SettingsManager.getImagePreviewLongPressSaveEnabled(context)
-        .collectAsStateWithLifecycle(initialValue = true)
-    val gallery3dPageEnabled by SettingsManager.getImagePreview3dPageEnabled(context)
-        .collectAsStateWithLifecycle(initialValue = false)
-    var imagePreviewTextVisible by remember(textContent, defaultTextVisible) {
-        mutableStateOf(
-            resolveImagePreviewInitialTextVisibility(
-                hasText = textContent != null,
-                defaultVisible = defaultTextVisible
-            )
-        )
-    }
 
     // 竖滑跟手用状态值，避免每帧 launch snapTo 竞态导致滑不动。
     var verticalDismissOffsetYPx by remember { mutableFloatStateOf(0f) }
@@ -701,11 +682,6 @@ private fun ImagePreviewOverlayContent(
         val raw = images.getOrNull(pagerState.currentPage).orEmpty()
         resolveLivePhotoVideoUrl(raw, pagerState.currentPage, livePhotoVideos)
     }
-    var isLivePhotoPlaying by remember(pagerState.currentPage) { mutableStateOf(true) }
-    var isLivePhotoEnabled by remember(pagerState.currentPage) { mutableStateOf(true) }
-    var isLivePhotoMuted by remember(pagerState.currentPage) { mutableStateOf(false) }
-    var showLivePhotoMenu by remember(pagerState.currentPage) { mutableStateOf(false) }
-    var livePhotoPlayer by remember { mutableStateOf<Player?>(null) }
 
     var pendingSaveAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val storagePermission = com.android.purebilibili.core.util.rememberStoragePermissionState { granted ->
@@ -812,6 +788,32 @@ private fun ImagePreviewOverlayContent(
             if (originOnScreen.isFinite) previewOriginOnScreen = originOnScreen
         }
     ) {
+            val layoutDirection = LocalLayoutDirection.current
+            val shareIcon = rememberAppShareIcon()
+            val likeIcon = rememberAppLikeIcon()
+            val likeFilledIcon = rememberAppLikeFilledIcon()
+            val commentContext = textContent?.commentContext
+            // 普通图片与评论图片共用同一套画廊控件。
+            val useCommentPreviewChrome = false
+            val longPressSaveEnabled by SettingsManager.getImagePreviewLongPressSaveEnabled(context)
+                .collectAsStateWithLifecycle(initialValue = true)
+            val gallery3dPageEnabled by SettingsManager.getImagePreview3dPageEnabled(context)
+                .collectAsStateWithLifecycle(initialValue = false)
+            var imagePreviewTextVisible by remember(textContent, defaultTextVisible) {
+                mutableStateOf(
+                    resolveImagePreviewInitialTextVisibility(
+                        hasText = textContent != null,
+                        defaultVisible = defaultTextVisible,
+                    )
+                )
+            }
+            val currentPage = pagerState.currentPage
+            var isLivePhotoPlaying by remember(currentPage) { mutableStateOf(true) }
+            var isLivePhotoEnabled by remember(currentPage) { mutableStateOf(true) }
+            var isLivePhotoMuted by remember(currentPage) { mutableStateOf(false) }
+            var showLivePhotoMenu by remember(currentPage) { mutableStateOf(false) }
+            var livePhotoPlayer by remember { mutableStateOf<Player?>(null) }
+
             val constraints = this
             val fullWidth = constraints.maxWidth
             val fullHeight = constraints.maxHeight

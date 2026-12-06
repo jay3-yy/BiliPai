@@ -73,6 +73,14 @@ class BiliPaiNavEntryContentPolicyTest {
             BiliPaiNavEntryContentRole.GAMEPAD_CONTROL_SETTINGS,
             resolveBiliPaiNavEntryContentRole(BiliPaiNavKey.GamepadControlSettings)
         )
+        assertEquals(
+            BiliPaiNavEntryContentRole.BLOCKED_LIST_SETTINGS,
+            resolveBiliPaiNavEntryContentRole(BiliPaiNavKey.BlockedListSettings)
+        )
+        assertEquals(
+            BiliPaiNavEntryContentRole.COMMENT_FRAUD_HISTORY_SETTINGS,
+            resolveBiliPaiNavEntryContentRole(BiliPaiNavKey.CommentFraudHistorySettings)
+        )
     }
 
     @Test

@@ -88,6 +88,10 @@ object AudioLyricsSettingsStore {
     private val KEY_MUSIC_THEME_COLOR_MODE = intPreferencesKey("music_theme_color_mode")
     private val KEY_MUSIC_CUSTOM_THEME_COLOR_HEX =
         androidx.datastore.preferences.core.stringPreferencesKey("music_custom_theme_color_hex")
+    private val KEY_MUSIC_COVER_STYLE =
+        androidx.datastore.preferences.core.stringPreferencesKey("music_cover_style")
+    private val KEY_PODCAST_VIDEO_PREVIEW_ENABLED =
+        booleanPreferencesKey("podcast_video_preview_enabled")
 
     private fun translationKey(videoAudioMode: Boolean) = booleanPreferencesKey(
         if (videoAudioMode) "audio_mode_subtitle_show_translations" else "music_lyrics_show_translations"
@@ -143,6 +147,22 @@ object AudioLyricsSettingsStore {
             it[KEY_MUSIC_CUSTOM_THEME_COLOR_HEX] = normalized
             it[KEY_MUSIC_THEME_COLOR_MODE] = MusicThemeColorMode.CUSTOM.value
         }
+    }
+
+    fun observeCoverStyleName(context: Context) = context.settingsDataStore.data
+        .map { it[KEY_MUSIC_COVER_STYLE] }
+        .distinctUntilChanged()
+
+    suspend fun setCoverStyleName(context: Context, styleName: String) {
+        context.settingsDataStore.edit { it[KEY_MUSIC_COVER_STYLE] = styleName }
+    }
+
+    fun observePodcastVideoPreviewEnabled(context: Context) = context.settingsDataStore.data
+        .map { it[KEY_PODCAST_VIDEO_PREVIEW_ENABLED] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setPodcastVideoPreviewEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[KEY_PODCAST_VIDEO_PREVIEW_ENABLED] = enabled }
     }
 
     fun normalizeHexColor(raw: String?): String? {

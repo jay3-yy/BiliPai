@@ -59,6 +59,8 @@
     <string name="common_refresh">刷新</string>
 
     <string name="settings_title">设置</string>
+    <string name="settings_tablet_select_category_title">选择设置分类</string>
+    <string name="settings_tablet_select_category_subtitle">从左侧选择一个分类以查看和修改设置</string>
     <string name="playback_settings_title">播放设置</string>
     <string name="animation_effects_title">动效与反馈</string>
     <string name="icon_settings_title">应用图标</string>

@@ -609,6 +609,7 @@ internal fun MusicPlayerContent(
     var showLyricsSearch by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showPlayHistory by remember { mutableStateOf(false) }
+    var showStyleSwitcherMenu by remember { mutableStateOf(false) }
     var progressSeekRevision by remember { mutableIntStateOf(0) }
     // 沉浸模式：播放中静置数秒后控制元素自动减淡，任意点击恢复。
     var musicChromeVisible by remember(state.title) { mutableStateOf(true) }
@@ -621,14 +622,18 @@ internal fun MusicPlayerContent(
         musicChromeHidden = false
         chromeInteractionTick += 1
     }
-    LaunchedEffect(state.isPlaying, chromeInteractionTick, musicChromeVisible) {
-        if (state.isPlaying && musicChromeVisible) {
+    val hasActiveOverlay = showActions || showQueue || showMoreMenuEditor || showLyricsOffsetSettings ||
+        showAbLoopSheet || showAudioQuality || showAudioBluetoothDialog ||
+        showThemeColorPicker || showLyricsSearch || showImportDialog || showPlayHistory ||
+        showStyleSwitcherMenu
+    LaunchedEffect(state.isPlaying, chromeInteractionTick, musicChromeVisible, hasActiveOverlay) {
+        if (state.isPlaying && musicChromeVisible && !hasActiveOverlay) {
             kotlinx.coroutines.delay(5000)
             musicChromeVisible = false
         }
     }
-    LaunchedEffect(state.isPlaying, chromeInteractionTick, musicChromeVisible, musicChromeHidden) {
-        if (state.isPlaying && !musicChromeVisible && !musicChromeHidden) {
+    LaunchedEffect(state.isPlaying, chromeInteractionTick, musicChromeVisible, musicChromeHidden, hasActiveOverlay) {
+        if (state.isPlaying && !musicChromeVisible && !musicChromeHidden && !hasActiveOverlay) {
             kotlinx.coroutines.delay(5000)
             musicChromeHidden = true
         }
@@ -689,6 +694,10 @@ internal fun MusicPlayerContent(
         .collectAsStateWithLifecycle<SettingsManager.MusicPlayerUiStyle?>(initialValue = null)
     val playerUiStyle = storedPlayerUiStyle ?: SettingsManager.MusicPlayerUiStyle.ALBUM
     val isPodcastPlayerUi = playerUiStyle == SettingsManager.MusicPlayerUiStyle.PODCAST
+    val podcastVideoPreviewEnabled by remember(context) {
+        com.android.purebilibili.core.store.AudioLyricsSettingsStore
+            .observePodcastVideoPreviewEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = false)
     val storedLyricsUiStyle by remember(context) { SettingsManager.getMusicLyricsUiStyle(context) }
         .collectAsStateWithLifecycle<SettingsManager.MusicLyricsUiStyle?>(initialValue = null)
     val lyricsUiStyle = storedLyricsUiStyle ?: SettingsManager.MusicLyricsUiStyle.ARC
@@ -779,7 +788,20 @@ internal fun MusicPlayerContent(
         isAppInBackground = BackgroundManager.isInBackground,
         reduceMotion = effectiveReduceMotion
     )
-    var coverStyle by remember { mutableStateOf(MusicCoverStyle.APPLE_MUSIC_CARD) }
+    val storedCoverStyleName by remember(context) {
+        com.android.purebilibili.core.store.AudioLyricsSettingsStore.observeCoverStyleName(context)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val coverStyle = remember(storedCoverStyleName) {
+        storedCoverStyleName?.let { name ->
+            runCatching { MusicCoverStyle.valueOf(name) }.getOrNull()
+        } ?: MusicCoverStyle.APPLE_MUSIC_CARD
+    }
+    val cycleCoverStyle: () -> Unit = {
+        val next = resolveNextCoverStyle(coverStyle)
+        settingsScope.launch {
+            com.android.purebilibili.core.store.AudioLyricsSettingsStore.setCoverStyleName(context, next.name)
+        }
+    }
     // 封面律动只影响背景绘制，关闭时保留各材质原有组件参数。
     val storedAudioSpectrumEnabled by remember(context) { SettingsManager.getAudioSpectrumEnabled(context) }
         .collectAsStateWithLifecycle<Boolean?>(initialValue = null)
@@ -816,7 +838,9 @@ internal fun MusicPlayerContent(
         com.android.purebilibili.feature.audio.lyrics.halcyon.LocalPlayerSurfaceActive provides playerSurfaceActive,
         LocalMusicPlayerMaterial provides musicMaterial,
         LocalMusicPlaybackPositionState provides livePositionState,
-        LocalMusicPlaybackPlayer provides playbackPositionSource,
+        LocalMusicPlaybackPlayer provides playbackPositionSource.takeIf {
+            isPodcastPlayerUi && podcastVideoPreviewEnabled
+        },
         com.android.purebilibili.core.ui.LocalAppButtonSlotColorCorrectionEnabled provides false,
     ) {
     BoxWithConstraints(
@@ -1011,7 +1035,7 @@ internal fun MusicPlayerContent(
                                 playbackSpeed = state.playbackSpeed,
                                 reduceMotion = effectiveReduceMotion,
                                 isDarkEnvironment = isDarkEnvironment,
-                                onClick = { coverStyle = resolveNextCoverStyle(coverStyle) },
+                                onClick = cycleCoverStyle,
                                 onScrubDeltaMs = { deltaMs ->
                                     val basePos = landscapeLivePositionState?.value ?: state.positionMs
                                     val maxDur = state.durationMs.coerceAtLeast(0L)
@@ -1165,7 +1189,7 @@ internal fun MusicPlayerContent(
                                 isDarkEnvironment = isDarkEnvironment,
                                 coverStyle = coverStyle,
                                 onToggleCoverStyle = {
-                                    coverStyle = resolveNextCoverStyle(coverStyle)
+                                    cycleCoverStyle()
                                 },
                                 showLyricsPreview = false,
                                 onOpenLyrics = { landscapeLyrics = true },
@@ -1292,7 +1316,7 @@ internal fun MusicPlayerContent(
                                 isDarkEnvironment = isDarkEnvironment,
                                 coverStyle = coverStyle,
                                 onToggleCoverStyle = {
-                                    coverStyle = resolveNextCoverStyle(coverStyle)
+                                    cycleCoverStyle()
                                 },
                                 showLyricsPreview = true,
                                 onOpenLyrics = {
@@ -1606,7 +1630,7 @@ internal fun MusicPlayerContent(
                 onNext = onNext,
                 onQueueItemSelected = onQueueItemSelected,
                 onLikeClick = onLikeClick,
-                onToggleCoverStyle = { coverStyle = resolveNextCoverStyle(coverStyle) },
+                onToggleCoverStyle = cycleCoverStyle,
                 onLyricsOffsetChange = onLyricsOffsetChange,
                 onLyricsRetry = onLyricsRetry,
                 onOpenLyricsSearch = { showLyricsSearch = true },
@@ -1784,7 +1808,7 @@ internal fun MusicPlayerContent(
                                 isDarkEnvironment = isDarkEnvironment,
                                 coverStyle = coverStyle,
                                 onToggleCoverStyle = {
-                                    coverStyle = resolveNextCoverStyle(coverStyle)
+                                    cycleCoverStyle()
                                 },
                                 showLyricsPreview = false,
                                 onOpenLyrics = null,
@@ -1964,7 +1988,10 @@ internal fun MusicPlayerContent(
                 glassTintColor = backgroundColor,
                 isDarkEnvironment = isDarkEnvironment,
                 onBack = onBack,
-                onMore = { showActions = true },
+                onMore = {
+                    showMusicChrome()
+                    showActions = true
+                },
                 actionsPopup = {
                     if (showActions || showMoreMenuEditor) {
                         val menuConfiguration = if (customizeMoreMenu) {
@@ -1972,16 +1999,28 @@ internal fun MusicPlayerContent(
                         } else null
                         val actionsByEntry = buildMap<MusicMoreMenuEntry, PlayerMenuAction> {
                             fun add(entry: MusicMoreMenuEntry, title: String = entry.title, currentValue: String? = null, action: () -> Unit) {
-                                put(entry, PlayerMenuAction(title, action, currentValue))
+                                if (isMusicMoreMenuEntrySupportedForStyle(entry, playerUiStyle)) {
+                                    put(entry, PlayerMenuAction(title, action, currentValue))
+                                }
                             }
 
                             add(MusicMoreMenuEntry.COVER_STYLE, currentValue = resolveCoverStyleLabel(coverStyle)) {
-                                coverStyle = resolveNextCoverStyle(coverStyle)
+                                cycleCoverStyle()
                             }
                             add(MusicMoreMenuEntry.PLAYER_UI_STYLE, currentValue = playerUiStyle.label) {
                                 val nextStyle = playerUiStyle.next()
                                 settingsScope.launch {
                                     SettingsManager.setMusicPlayerUiStyle(context, nextStyle)
+                                }
+                            }
+                            add(
+                                MusicMoreMenuEntry.PODCAST_VIDEO_PREVIEW,
+                                currentValue = if (podcastVideoPreviewEnabled) "卡片视频预览" else "仅音频封面",
+                            ) {
+                                val nextEnabled = !podcastVideoPreviewEnabled
+                                settingsScope.launch {
+                                    com.android.purebilibili.core.store.AudioLyricsSettingsStore
+                                        .setPodcastVideoPreviewEnabled(context, nextEnabled)
                                 }
                             }
                             add(MusicMoreMenuEntry.COVER_MOTION, currentValue = storedAudioSpectrumEnabled?.playerMenuToggleValue()) {
@@ -2079,14 +2118,21 @@ internal fun MusicPlayerContent(
                                 // 未开启菜单自定义的入口继续展示全部可用操作。
                                 MusicMoreMenuEntry.entries.filter { it in actionsByEntry.keys }
                             }
+                            val menuSections = resolveMusicMoreMenuSections(
+                                entries = entries,
+                                hasCustomOrder = menuConfiguration?.order?.isNotEmpty() == true,
+                            )
                             val actionsContent: @Composable () -> Unit = {
-                                AppText(
-                                    text = "播放器操作",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = sheetContentColor,
-                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
-                                )
+                                val inGlassMenu = com.android.purebilibili.core.ui.components.LocalAppGlassMenuScope.current != null
+                                if (!inGlassMenu) {
+                                    AppText(
+                                        text = "播放器操作",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = sheetContentColor,
+                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+                                    )
+                                }
                                 if (customizeMoreMenu) {
                                     MusicActionSheetItem(
                                         PLAYER_MENU_EDITOR_TITLE,
@@ -2096,12 +2142,20 @@ internal fun MusicPlayerContent(
                                         showMoreMenuEditor = true
                                     }
                                 }
-                                entries.forEach { entry ->
-                                    val action = actionsByEntry.getValue(entry)
-                                    key(entry.id) {
-                                        MusicActionSheetItem(action.title, contentColor = sheetContentColor, currentValue = action.currentValue) {
-                                            showActions = false
-                                            action.run()
+                                menuSections.forEachIndexed { sectionIndex, section ->
+                                    section.group?.let { group ->
+                                        MusicActionSheetSectionHeader(
+                                            title = group.title,
+                                            showTopDivider = sectionIndex > 0 || customizeMoreMenu,
+                                        )
+                                    }
+                                    section.entries.forEach { entry ->
+                                        val action = actionsByEntry.getValue(entry)
+                                        key(entry.id) {
+                                            MusicActionSheetItem(action.title, contentColor = sheetContentColor, currentValue = action.currentValue) {
+                                                showActions = false
+                                                action.run()
+                                            }
                                         }
                                     }
                                 }
@@ -2190,8 +2244,11 @@ internal fun MusicPlayerContent(
                         }
                     }
                 } else null,
-                // 音质与封面样式不再常驻顶栏：⋯ 菜单内已有同等入口，避免歌词页顶部拥挤
-                centerContent = if (isPodcastPlayerUi && (layout != MusicPlayerLayout.COMPACT_PAGER || pagerState.currentPage == 0)) {
+                // 主播放页顶栏居中提供双向「听视频 ▾」界面切换胶囊，歌词页保持留白避免拥挤
+                centerContent = if (
+                    (layout != MusicPlayerLayout.COMPACT_PAGER || pagerState.currentPage == 0) &&
+                    (isPodcastPlayerUi || !musicChromeHidden)
+                ) {
                     {
                         PodcastModeSwitcherTitle(
                             currentStyle = playerUiStyle,
@@ -2200,8 +2257,23 @@ internal fun MusicPlayerContent(
                                     SettingsManager.setMusicPlayerUiStyle(context, style)
                                 }
                             },
+                            expanded = showStyleSwitcherMenu,
+                            onExpandedChange = { open ->
+                                if (open) showMusicChrome()
+                                showStyleSwitcherMenu = open
+                            },
+                            podcastVideoPreviewEnabled = podcastVideoPreviewEnabled,
+                            onPodcastVideoPreviewChange = { enabled ->
+                                settingsScope.launch {
+                                    com.android.purebilibili.core.store.AudioLyricsSettingsStore
+                                        .setPodcastVideoPreviewEnabled(context, enabled)
+                                }
+                            },
                             glassEnabled = glassEnabled,
                             miuixBackdrop = musicBackdrop,
+                            modifier = Modifier.graphicsLayer {
+                                alpha = if (isPodcastPlayerUi) 1f else musicChromeAlpha
+                            },
                         )
                     }
                 } else null,
@@ -6484,6 +6556,34 @@ private fun ExpandedQueuePane(
             }
         }
     }
+}
+
+@Composable
+private fun MusicActionSheetSectionHeader(
+    title: String,
+    showTopDivider: Boolean,
+) {
+    val glassMenu = com.android.purebilibili.core.ui.components.LocalAppGlassMenuScope.current != null
+    val horizontalPadding = if (glassMenu) 16.dp else 24.dp
+    if (showTopDivider) {
+        androidx.compose.material3.HorizontalDivider(
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 4.dp),
+            color = AppContentColors.secondaryText().copy(alpha = 0.14f),
+        )
+    }
+    AppText(
+        text = title,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = AppContentColors.secondaryText(),
+        tapToCopyEnabled = false,
+        modifier = Modifier.padding(
+            start = horizontalPadding,
+            end = horizontalPadding,
+            top = if (showTopDivider) 6.dp else 8.dp,
+            bottom = 4.dp,
+        ),
+    )
 }
 
 @Composable

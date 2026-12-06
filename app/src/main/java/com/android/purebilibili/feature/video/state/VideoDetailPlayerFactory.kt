@@ -59,7 +59,7 @@ internal fun createVideoDetailPlayer(context: Context): ExoPlayer {
 
     // 构造和诊断共用同一偏好快照，后台准备期间的设置变化不改写本实例的记录。
     val preferHardware = com.android.purebilibili.core.store.PlayerSettingsCache.isHwDecodeEnabled(context)
-    val renderersFactory = HiResCompatibleRenderersFactory(context)
+    val renderersFactory = com.android.purebilibili.core.player.createAppAudioRenderersFactory(context)
         .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         .withVideoDecoderPreference(preferHardware)
 

@@ -67,6 +67,8 @@ internal abstract class AudioLibraryDao {
     abstract suspend fun tracks(id: String): List<PlaylistTrackRecord>
     @Query("SELECT * FROM audio_history ORDER BY position DESC LIMIT :limit")
     abstract fun recent(limit: Int): Flow<List<AudioHistoryRecord>>
+    @Query("SELECT * FROM audio_history WHERE id LIKE :accountPrefix || '%' ORDER BY position DESC LIMIT :limit")
+    abstract fun recentForAccount(accountPrefix: String, limit: Int): Flow<List<AudioHistoryRecord>>
     @Query("SELECT * FROM audio_history WHERE id = :id")
     abstract suspend fun history(id: String): AudioHistoryRecord?
     @Query("SELECT COALESCE(MAX(position), 0) + 1 FROM audio_history")
@@ -75,6 +77,8 @@ internal abstract class AudioLibraryDao {
     abstract suspend fun putHistory(row: AudioHistoryRecord)
     @Query("DELETE FROM audio_history WHERE id NOT IN (SELECT id FROM audio_history ORDER BY position DESC LIMIT 300)")
     abstract suspend fun trimHistory()
+    @Query("DELETE FROM audio_history WHERE id LIKE :accountPrefix || '%' AND id NOT IN (SELECT id FROM audio_history WHERE id LIKE :accountPrefix || '%' ORDER BY position DESC LIMIT 300)")
+    abstract suspend fun trimAccountHistory(accountPrefix: String)
     @Query("SELECT EXISTS(SELECT 1 FROM library_migrations WHERE name = :name)")
     abstract suspend fun migrated(name: String): Boolean
     @Insert abstract suspend fun markMigrated(row: LibraryMigration)
@@ -98,14 +102,16 @@ internal abstract class AudioLibraryDao {
     }
 
     @Transaction
-    open suspend fun record(entry: PlayHistoryEntry) {
-        val old = history(entry.bvid)?.entry
+    open suspend fun record(entry: PlayHistoryEntry, accountMid: Long = 0L) {
+        val prefix = "$accountMid:"
+        val rowId = "$prefix${entry.bvid}"
+        val old = history(rowId)?.entry ?: if (accountMid == 0L) history(entry.bvid)?.entry else null
         val next = if (old == null) entry else entry.copy(
             title = entry.title.ifBlank { old.title }, cover = entry.cover.ifBlank { old.cover },
             owner = entry.owner.ifBlank { old.owner }, playCount = old.playCount + 1,
         )
-        putHistory(AudioHistoryRecord(entry.bvid, next, nextHistoryPosition()))
-        trimHistory()
+        putHistory(AudioHistoryRecord(rowId, next, nextHistoryPosition()))
+        trimAccountHistory(prefix)
     }
 }
 

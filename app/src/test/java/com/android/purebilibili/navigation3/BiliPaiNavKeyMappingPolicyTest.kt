@@ -296,6 +296,14 @@ class BiliPaiNavKeyMappingPolicyTest {
             BiliPaiNavKey.GamepadControlSettings,
             legacyRouteToBiliPaiNavKey(ScreenRoutes.GamepadControlSettings.route)
         )
+        assertEquals(
+            BiliPaiNavKey.BlockedListSettings,
+            legacyRouteToBiliPaiNavKey(ScreenRoutes.BlockedListSettings.route)
+        )
+        assertEquals(
+            BiliPaiNavKey.CommentFraudHistorySettings,
+            legacyRouteToBiliPaiNavKey(ScreenRoutes.CommentFraudHistorySettings.route)
+        )
     }
 
     @Test

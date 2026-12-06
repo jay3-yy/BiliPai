@@ -79,6 +79,8 @@ internal fun BiliPaiNavKey.toLegacyRoute(): String {
         BiliPaiNavKey.TipsSettings -> ScreenRoutes.TipsSettings.route
         BiliPaiNavKey.KeyboardShortcutsSettings -> ScreenRoutes.KeyboardShortcutsSettings.route
         BiliPaiNavKey.GamepadControlSettings -> ScreenRoutes.GamepadControlSettings.route
+        BiliPaiNavKey.BlockedListSettings -> ScreenRoutes.BlockedListSettings.route
+        BiliPaiNavKey.CommentFraudHistorySettings -> ScreenRoutes.CommentFraudHistorySettings.route
         BiliPaiNavKey.Login -> ScreenRoutes.Login.route
         BiliPaiNavKey.Profile -> ScreenRoutes.Profile.route
         BiliPaiNavKey.ProfileAccountEdit -> "profile_account_edit"
@@ -244,6 +246,8 @@ internal fun legacyRouteToBiliPaiNavKey(route: String?): BiliPaiNavKey {
         normalized == ScreenRoutes.TipsSettings.route -> BiliPaiNavKey.TipsSettings
         normalized == ScreenRoutes.KeyboardShortcutsSettings.route -> BiliPaiNavKey.KeyboardShortcutsSettings
         normalized == ScreenRoutes.GamepadControlSettings.route -> BiliPaiNavKey.GamepadControlSettings
+        normalized == ScreenRoutes.BlockedListSettings.route -> BiliPaiNavKey.BlockedListSettings
+        normalized == ScreenRoutes.CommentFraudHistorySettings.route -> BiliPaiNavKey.CommentFraudHistorySettings
         normalized == ScreenRoutes.Login.route -> BiliPaiNavKey.Login
         normalized == ScreenRoutes.Profile.route -> BiliPaiNavKey.Profile
         normalized == "profile_account_edit" -> BiliPaiNavKey.ProfileAccountEdit

@@ -29,6 +29,8 @@ internal data class BackgroundAudioEffectPreferences(
     val bluetoothDisconnectRewindEnabled: Boolean = true,
     val bluetoothMediaButtonBehavior: com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior =
         com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK,
+    val loudnessNormalizationEnabled: Boolean = false,
+    val audioFocusEnabled: Boolean = true,
 )
 
 /** 主进程读取设置，音频进程只读镜像，避免跨进程同时打开单进程设置 DataStore。 */
@@ -45,6 +47,8 @@ internal object SystemMediaPreferences {
     private val bluetoothMediaButtonBehaviorKey = stringPreferencesKey("bt_media_button_behavior")
     private val headphoneHiResPolicyKey = booleanPreferencesKey("bt_headphone_hires_policy_enabled")
     private val superIslandMediaShareKey = booleanPreferencesKey("super_island_media_share_enabled")
+    private val loudnessNormalizationKey = booleanPreferencesKey("loudness_normalization_enabled")
+    private val audioFocusEnabledKey = booleanPreferencesKey("audio_focus_enabled")
 
     suspend fun observe(context: Context) {
         val baseFlow = combine(
@@ -75,6 +79,10 @@ internal object SystemMediaPreferences {
             mirror.copy(bluetoothSafeGainEnabled = enabled)
         }.combine(PiliPlayerMenuStore.bluetoothHeadphoneHiResPolicyEnabled(context)) { mirror, enabled ->
             mirror.copy(headphoneHiResPolicyEnabled = enabled)
+        }.combine(SettingsManager.getLoudnessNormalizationEnabled(context)) { mirror, enabled ->
+            mirror.copy(loudnessNormalizationEnabled = enabled)
+        }.combine(SettingsManager.getAudioFocusEnabled(context)) { mirror, enabled ->
+            mirror.copy(audioFocusEnabled = enabled)
         }.distinctUntilChanged()
             .collect { mirror ->
                 MultiProcessPreferences.get(context, "system_media_preferences").edit {
@@ -91,6 +99,8 @@ internal object SystemMediaPreferences {
                     it[bluetoothMediaButtonBehaviorKey] = mirror.bluetoothMediaButtonBehavior.storageKey
                     it[headphoneHiResPolicyKey] = mirror.headphoneHiResPolicyEnabled
                     it[superIslandMediaShareKey] = mirror.superIslandMediaShareEnabled
+                    it[loudnessNormalizationKey] = mirror.loudnessNormalizationEnabled
+                    it[audioFocusEnabledKey] = mirror.audioFocusEnabled
                 }
                 com.android.purebilibili.feature.widget.PlaybackWidgetProvider.requestUpdate(context)
                 com.android.purebilibili.feature.widget.WatchLaterBangumiWidgetProvider.requestUpdate(context)
@@ -113,6 +123,8 @@ internal object SystemMediaPreferences {
             com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior.QUEUE_TRACK,
         val superIslandMediaShareEnabled: Boolean = true,
         val headphoneHiResPolicyEnabled: Boolean = false,
+        val loudnessNormalizationEnabled: Boolean = false,
+        val audioFocusEnabled: Boolean = true,
     )
 
     fun observeHeadphoneHiResPolicyEnabled(context: Context): Flow<Boolean> =
@@ -138,8 +150,13 @@ internal object SystemMediaPreferences {
                 bluetoothDisconnectRewindEnabled = prefs[bluetoothDisconnectRewindKey] ?: true,
                 bluetoothMediaButtonBehavior = com.android.purebilibili.core.player.audio.BluetoothMediaButtonBehavior
                     .fromStorageKey(prefs[bluetoothMediaButtonBehaviorKey]),
+                loudnessNormalizationEnabled = prefs[loudnessNormalizationKey] ?: false,
+                audioFocusEnabled = prefs[audioFocusEnabledKey] ?: true,
             )
         }.distinctUntilChanged()
+
+    suspend fun audioFocusEnabled(context: Context): Boolean =
+        MultiProcessPreferences.get(context, "system_media_preferences").data.first()[audioFocusEnabledKey] ?: true
 
     suspend fun updatePrivateHistory(context: Context, privateEnabled: Boolean) {
         MultiProcessPreferences.get(context, "system_media_preferences").edit {

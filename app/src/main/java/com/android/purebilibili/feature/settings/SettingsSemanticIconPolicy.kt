@@ -235,6 +235,7 @@ internal enum class SettingsIconRole(
     AUTO_PLAY_ON_OPEN(R.drawable.ms_play_arrow_24, R.drawable.ph_play_24),
     STARTUP_PORTRAIT_FEED(R.drawable.ms_vertical_align_top_24, R.drawable.ph_arrow_line_up_24),
     HOME_HERO_AUTOPLAY(R.drawable.ms_smart_display_24, R.drawable.ph_monitor_play_24),
+    PODCAST_VIDEO_PREVIEW(R.drawable.ms_smart_display_24, R.drawable.ph_monitor_play_24),
     AUTO_PLAY_NEXT(R.drawable.ms_playlist_play_24, R.drawable.ph_playlist_24),
     VIDEO_NOTE_COLLAPSE(R.drawable.ms_short_text_24, R.drawable.ph_text_align_right_24),
     DANMAKU_TAP(R.drawable.ic_settings_danmaku_tap_24),

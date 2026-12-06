@@ -59,6 +59,8 @@
     <string name="common_refresh">Refresh</string>
 
     <string name="settings_title">Settings</string>
+    <string name="settings_tablet_select_category_title">Select a settings category</string>
+    <string name="settings_tablet_select_category_subtitle">Choose a category on the left to view and change settings</string>
     <string name="playback_settings_title">Playback Settings</string>
     <string name="animation_effects_title">Motion &amp; Feedback</string>
     <string name="icon_settings_title">App Icon</string>

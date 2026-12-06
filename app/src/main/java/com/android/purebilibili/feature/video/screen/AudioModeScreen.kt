@@ -192,6 +192,9 @@ internal fun formatAudioModeSleepTimerButtonLabel(minutes: Int?): String {
     }
 }
 
+internal fun formatAudioModeSleepTimerPresetChipLabel(minutes: Int?): String =
+    if (minutes == null) "不定时" else formatAudioModeSleepTimerButtonLabel(minutes)
+
 internal fun formatAudioModeSleepTimerInput(minutes: Int?): String {
     minutes ?: return ""
     return if (minutes >= 60 && minutes % 60 != 0) {
@@ -417,6 +420,10 @@ fun AudioModeScreen(
     val player = standalonePlayerState?.player ?: (viewModel.currentPlayer as? ExoPlayer)
     val musicPlayerUiStyle by remember(context) { SettingsManager.getMusicPlayerUiStyle(context) }
         .collectAsStateWithLifecycle<SettingsManager.MusicPlayerUiStyle?>(initialValue = null)
+    val podcastVideoPreviewEnabled by remember(context) {
+        com.android.purebilibili.core.store.AudioLyricsSettingsStore
+            .observePodcastVideoPreviewEnabled(context)
+    }.collectAsStateWithLifecycle<Boolean?>(initialValue = null)
     DisposableEffect(player) {
         val audioModePlayer = player ?: return@DisposableEffect onDispose {}
         val playbackDiagnostics = AudioModePlaybackDiagnostics(audioModePlayer)
@@ -426,11 +433,12 @@ fun AudioModeScreen(
             audioModePlayer.removeAnalyticsListener(playbackDiagnostics)
         }
     }
-    DisposableEffect(player, musicPlayerUiStyle) {
+    DisposableEffect(player, musicPlayerUiStyle, podcastVideoPreviewEnabled) {
         val audioModePlayer = player ?: return@DisposableEffect onDispose {}
         val style = musicPlayerUiStyle ?: return@DisposableEffect onDispose {}
+        val videoPreviewEnabled = podcastVideoPreviewEnabled ?: return@DisposableEffect onDispose {}
         val miniPlayerManager = MiniPlayerManager.getInstance(context)
-        if (style == SettingsManager.MusicPlayerUiStyle.PODCAST) {
+        if (shouldEnablePodcastVideoTrack(style, videoPreviewEnabled)) {
             miniPlayerManager.restoreVideoTrackForPodcastUi(audioModePlayer)
             onDispose {}
         } else {
@@ -618,7 +626,6 @@ internal fun AudioModeSleepTimerDialog(
                         }
                     },
                 )
-                com.android.purebilibili.feature.audio.ambient.AmbientNoiseMixerSection()
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -639,7 +646,7 @@ internal fun AudioModeSleepTimerDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 AppText(
-                                    text = formatAudioModeSleepTimerButtonLabel(minutes),
+                                    text = formatAudioModeSleepTimerPresetChipLabel(minutes),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (isSelected) {
                                         AppContentColors.onAccent()
@@ -687,3 +694,8 @@ internal fun AudioModeSleepTimerDialog(
         dismissButton = { AppTextButton(onClick = onDismiss) { AppText("取消") } }
     )
 }
+
+internal fun shouldEnablePodcastVideoTrack(
+    uiStyle: SettingsManager.MusicPlayerUiStyle,
+    podcastVideoPreviewEnabled: Boolean,
+): Boolean = uiStyle == SettingsManager.MusicPlayerUiStyle.PODCAST && podcastVideoPreviewEnabled

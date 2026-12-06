@@ -156,6 +156,7 @@ internal val settingsStaticDescriptionIndex: Map<String, String> = mapOf(
     "playback.mini_player_mode" to "请先关闭“离开播放页后停止”；请先开启“后台播放”",
     "playback.mobile_quality" to "关闭“自动最高画质”后生效；仅移动网络环境生效",
     "playback.music_player_ui_style" to "专辑封面双页沉浸；播客随听卡片与快捷互动控制，可在听视频顶栏或更多菜单切换",
+    "playback.podcast_video_preview_enabled" to "仅在播客随听界面生效；关闭时仅展示音频封面且不解码视频轨，更省电省流量；开启后在卡片内显示实时视频预览",
     "playback.music_lyrics_ui_style" to "经典全屏歌词；可在听视频右上角更多菜单临时切换；大字歌词，随播放逐字高亮",
     "playback.show_detail_related_videos" to "隐藏视频详情页中的相关推荐区域，不影响自动连播",
     "playback.next_watch_hint_enabled" to "视频临近结束时选择关闭、右上角轻量提示或右下角倒计时卡片，关闭不影响自动续播",
