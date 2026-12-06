@@ -1019,7 +1019,9 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
                     onSuccess = { data ->
                         ListUiState(
                             title = "收藏搜索",
-                            items = data.medias.orEmpty().map { it.toVideoItem() },
+                            // 收藏搜索结果复用历史卡，历史卡读 VideoItem.view_at；
+                            // 但收藏夹接口只返回 fav_time（收藏时间，秒），这里把展示时间归一到 view_at。
+                            items = data.medias.orEmpty().map { it.toSearchResultVideoItem() },
                         )
                     },
                     onFailure = { error ->

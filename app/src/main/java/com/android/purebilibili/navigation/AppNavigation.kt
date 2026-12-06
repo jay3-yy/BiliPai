@@ -114,6 +114,10 @@ import com.android.purebilibili.feature.search.ArticleNavigationTarget
 import com.android.purebilibili.feature.search.resolveArticleNavigationTarget
 import com.android.purebilibili.feature.search.SearchEntryMotionSource
 import com.android.purebilibili.feature.search.SearchScreen
+import com.android.purebilibili.feature.search.BOTTOM_BAR_SUGGEST_LIMIT
+import com.android.purebilibili.feature.search.SearchSuggestionKind
+import com.android.purebilibili.feature.search.SearchSuggestionUiModel
+import com.android.purebilibili.feature.search.loadGlobalBottomBarSuggestions
 import com.android.purebilibili.feature.settings.SettingsScreen
 import com.android.purebilibili.feature.settings.resolveSettingsCategoryNavKey
 import com.android.purebilibili.feature.settings.resolveSettingsSearchNavigation
@@ -137,6 +141,8 @@ import com.android.purebilibili.feature.list.FavoriteViewModel
 import com.android.purebilibili.feature.list.FavoriteCollectionRoute
 import com.android.purebilibili.feature.list.HistoryNavigationKind
 import com.android.purebilibili.feature.list.resolveHistoryCardContainerTarget
+import com.android.purebilibili.feature.list.ListScopedSearchChannelKind
+import com.android.purebilibili.feature.list.resolveListScopedSearchChannelKind
 import com.android.purebilibili.feature.list.resolveHistoryNavigationKind
 import com.android.purebilibili.feature.list.resolveHistoryPlaybackCid
 import com.android.purebilibili.feature.list.resolveHistoryResumePositionMs
@@ -146,9 +152,13 @@ import com.android.purebilibili.feature.video.SystemNowPlayingReturnHost
 import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.ui.overlay.NowPlayingBarLanding
 import com.android.purebilibili.feature.video.player.PlaylistManager
+import com.android.purebilibili.feature.dynamic.DYNAMIC_SEARCH_DIAG_TAG
 import com.android.purebilibili.feature.dynamic.DynamicScreen
 import com.android.purebilibili.feature.dynamic.DynamicScrollRequest
+import com.android.purebilibili.feature.dynamic.DynamicViewModel
 import com.android.purebilibili.feature.dynamic.LocalDynamicScrollChannel
+import com.android.purebilibili.feature.dynamic.searchDynamicAuthors
+import com.android.purebilibili.feature.dynamic.toSearchSuggestionUiModel
 import com.android.purebilibili.feature.dynamic.components.ImagePreviewOverlayHost
 import com.android.purebilibili.feature.dynamic.components.ImagePreviewPageMotion
 import com.android.purebilibili.feature.live.shouldStopLivePlaybackOnRouteDispose
@@ -239,6 +249,10 @@ import com.android.purebilibili.core.plugin.skin.rememberUiSkinState
 // import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi (Removed)
 import com.android.purebilibili.feature.home.components.FrostedBottomBar
 import com.android.purebilibili.feature.home.components.BottomNavItem
+import com.android.purebilibili.feature.home.components.BottomBarSuggestionConfig
+import com.android.purebilibili.feature.home.components.BottomBarSuggestionSource
+import com.android.purebilibili.feature.home.components.LocalBottomBarSuggestionConfig
+import com.android.purebilibili.feature.home.components.resolveBottomBarSuggestionSource
 import com.android.purebilibili.feature.home.components.BottomBarMatchedDockEdge
 import com.android.purebilibili.feature.home.components.BottomBarMatchedDockVisibility
 import com.android.purebilibili.feature.home.components.LiquidGlassRenderConfig
@@ -2877,6 +2891,15 @@ fun AppNavigation(
         val watchLaterListScopedSearchChannel = remember {
             kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.CONFLATED)
         }
+        // 动态页关注 UP 搜索：关键词走页内作者搜索，UP 点击直接页内筛选。
+        val dynamicListScopedSearchChannel = remember {
+            kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        }
+        val dynamicUserSelectionChannel = remember {
+            kotlinx.coroutines.channels.Channel<Long>(kotlinx.coroutines.channels.Channel.CONFLATED)
+        }
+        // 与 DynamicScreen 显式共享同一实例：底栏联想与动态页侧栏读同一份关注列表。
+        val dynamicViewModel: DynamicViewModel = viewModel()
         val dynamicBadgeIdentity by com.android.purebilibili.core.store.TokenManager.accountIdentity
             .collectAsStateWithLifecycle()
         var dynamicUnreadCount by remember(dynamicBadgeIdentity) { mutableIntStateOf(0) }
@@ -3114,22 +3137,50 @@ fun AppNavigation(
                 bottomBarSearchEnabled = effectiveHomeSettings.isBottomBarSearchEnabled,
                 listScopedSearchEnabled = effectiveHomeSettings.listScopedSearchEnabled,
             )
-            val scopedChannel = if (
-                listScopedSearchActive &&
-                currentNavigation3Key == BiliPaiNavKey.MainHost
-            ) {
-                when (currentBottomNavItem) {
-                    BottomNavItem.HISTORY -> historyListScopedSearchChannel
-                    BottomNavItem.FAVORITE,
-                    BottomNavItem.FAVORITE_SUBSCRIBED -> favoriteListScopedSearchChannel
-                    BottomNavItem.WATCHLATER -> watchLaterListScopedSearchChannel
-                    else -> null
+            // currentBottomNavItem 只跟随 pager selectedPage：动态 tab 不在底栏时，
+            // 独立 Dynamic NavKey 置顶而 selectedPage 仍指向别的 tab，必须按当前
+            // 可见目的地判定通道，否则独立动态页的回车会落回全站搜索。
+            val channelKind = if (currentNavigation3Key == BiliPaiNavKey.Dynamic) {
+                ListScopedSearchChannelKind.DYNAMIC
+            } else {
+                resolveListScopedSearchChannelKind(currentBottomNavItem.name)
+            }
+            // 动态页既可能由 MainHost 的底部 pager 承载，也可能以独立 NavKey 置顶；
+            // 两种形态都把关键词交给同一条动态页内搜索通道，避免被 MainHost 门控吞掉。
+            val dynamicScopeReachable = channelKind == ListScopedSearchChannelKind.DYNAMIC &&
+                (currentNavigation3Key == BiliPaiNavKey.MainHost ||
+                    currentNavigation3Key == BiliPaiNavKey.Dynamic)
+            val scopedHostReachable = currentNavigation3Key == BiliPaiNavKey.MainHost || dynamicScopeReachable
+            val scopedChannel = if (listScopedSearchActive && scopedHostReachable) {
+                when (channelKind) {
+                    ListScopedSearchChannelKind.HISTORY -> historyListScopedSearchChannel
+                    ListScopedSearchChannelKind.FAVORITE -> favoriteListScopedSearchChannel
+                    ListScopedSearchChannelKind.WATCH_LATER -> watchLaterListScopedSearchChannel
+                    ListScopedSearchChannelKind.DYNAMIC -> dynamicListScopedSearchChannel
+                    ListScopedSearchChannelKind.NONE -> null
                 }
             } else {
                 null
             }
-            if (scopedChannel != null && resolveSearchSubmitAction(keyword) is SearchSubmitAction.OpenSearch) {
-                scopedChannel.trySend(keyword.trim())
+            val submitAction = resolveSearchSubmitAction(keyword)
+            com.android.purebilibili.core.util.Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                "stage=submit, active=$listScopedSearchActive, " +
+                    "bottomSearch=${effectiveHomeSettings.isBottomBarSearchEnabled}, " +
+                    "listScoped=${effectiveHomeSettings.listScopedSearchEnabled}, " +
+                    "host=${currentNavigation3Key?.javaClass?.simpleName}, " +
+                    "hostMatch=${currentNavigation3Key == BiliPaiNavKey.MainHost}, " +
+                    "dynamicNav=${currentNavigation3Key == BiliPaiNavKey.Dynamic}, " +
+                    "bottomItem=${currentBottomNavItem.name}, kind=$channelKind, " +
+                    "channelNull=${scopedChannel == null}, " +
+                    "actionKind=${submitAction::class.simpleName}, qLen=${keyword.trim().length}"
+            }
+            if (scopedChannel != null && submitAction is SearchSubmitAction.OpenSearch) {
+                val normalizedKeyword = keyword.trim()
+                val sendResult = scopedChannel.trySend(normalizedKeyword)
+                com.android.purebilibili.core.util.Logger.w(DYNAMIC_SEARCH_DIAG_TAG) {
+                    "stage=send, kind=$channelKind, sent=${sendResult.isSuccess}, " +
+                        "qLen=${normalizedKeyword.length}"
+                }
             } else {
                 submitSearchKeywordInNavigation3(keyword)
             }
@@ -4629,8 +4680,19 @@ fun AppNavigation(
                 }
 
                 @Composable
-                fun RenderDynamicEntryContent(key: BiliPaiNavKey, isBottomPagerPageActive: Boolean) {
+                fun RenderDynamicEntryContent(
+                    key: BiliPaiNavKey,
+                    isBottomPagerPageActive: Boolean,
+                    isBottomPagerHosted: Boolean,
+                ) {
+                    // 只有当前真正在前台的动态页实例收集通道，避免 pager 页与独立 Dynamic
+                    // 路由两个实例竞争同一条 CONFLATED channel，把关键词交给隐藏实例。
+                    val receivesDynamicScope = (isBottomPagerHosted && currentNavigation3Key == BiliPaiNavKey.MainHost) ||
+                        (key == BiliPaiNavKey.Dynamic && currentNavigation3Key == BiliPaiNavKey.Dynamic)
                     DynamicScreen(
+                        viewModel = dynamicViewModel,
+                        listScopedSearchChannel = dynamicListScopedSearchChannel.takeIf { receivesDynamicScope },
+                        dynamicUserSelectionChannel = dynamicUserSelectionChannel.takeIf { receivesDynamicScope },
                         onOpenLink = ::openDynamicContentLinkInNavigation3,
                         isCurrentPage = isBottomPagerPageActive,
                         onVideoClick = { bvid ->
@@ -6714,7 +6776,7 @@ fun AppNavigation(
                         BiliPaiNavEntryContentRole.HISTORY ->
                             RenderHistoryEntryContent(key, isBottomPagerPageActive, isBottomPagerHosted)
                         BiliPaiNavEntryContentRole.DYNAMIC ->
-                            RenderDynamicEntryContent(key, isBottomPagerPageActive)
+                            RenderDynamicEntryContent(key, isBottomPagerPageActive, isBottomPagerHosted)
                         BiliPaiNavEntryContentRole.SEARCH ->
                             RenderSearchEntryContent(key)
                         BiliPaiNavEntryContentRole.SEARCH_TRENDING ->
@@ -7124,6 +7186,49 @@ fun AppNavigation(
             val sideDockSearchAnchor = remember(phoneDockPlacement) {
                 mutableStateOf<com.android.purebilibili.feature.home.components.SideDockSearchAnchor?>(null)
             }
+            // 底栏联想按页切换数据源：动态页 + 页内搜索生效时展示关注 UP。
+            val bottomBarListScopedSearchActive =
+                com.android.purebilibili.feature.list.isListScopedSearchActive(
+                    bottomBarSearchEnabled = effectiveHomeSettings.isBottomBarSearchEnabled,
+                    listScopedSearchEnabled = effectiveHomeSettings.listScopedSearchEnabled,
+                )
+            val bottomBarSuggestionSource = resolveBottomBarSuggestionSource(
+                currentNavItem = currentBottomNavItem,
+                bottomBarSearchSuggestionEnabled = bottomBarSearchPanelEnabled,
+                listScopedSearchActive = bottomBarListScopedSearchActive,
+            )
+            val dynamicSuggestionLoader: suspend (String) -> List<SearchSuggestionUiModel> = { keyword ->
+                dynamicViewModel.prepareAuthorSearch()
+                searchDynamicAuthors(dynamicViewModel.followedUsers.value, keyword)
+                    .take(BOTTOM_BAR_SUGGEST_LIMIT)
+                    .map { it.toSearchSuggestionUiModel() }
+            }
+            val stableDynamicSuggestionLoader = remember(dynamicViewModel) { dynamicSuggestionLoader }
+            val latestBottomBarKeywordSubmit = rememberUpdatedState(submitBottomBarSearchKeyword)
+            val bottomBarSuggestionConfig = remember(
+                bottomBarSuggestionSource,
+                stableDynamicSuggestionLoader,
+                dynamicUserSelectionChannel,
+                latestBottomBarKeywordSubmit,
+            ) {
+                BottomBarSuggestionConfig(
+                    source = bottomBarSuggestionSource,
+                    loader = if (bottomBarSuggestionSource == BottomBarSuggestionSource.FOLLOWED_UP) {
+                        stableDynamicSuggestionLoader
+                    } else {
+                        ::loadGlobalBottomBarSuggestions
+                    },
+                    onSuggestionClick = { suggestion ->
+                        when (suggestion.kind) {
+                            SearchSuggestionKind.FOLLOWED_UP -> {
+                                suggestion.uid?.let { uid -> dynamicUserSelectionChannel.trySend(uid) }
+                            }
+                            SearchSuggestionKind.KEYWORD ->
+                                latestBottomBarKeywordSubmit.value(suggestion.keyword)
+                        }
+                    },
+                )
+            }
             // 独立小横条可停留在任意二级页，owner 绑定触发时的实际宿主页并在转场期间锁定，
             // 避免硬编码 MainHost 导致非首页二级页过不了共享容器边界校验而丢失动画。
             val nowPlayingContainerOwner = activeSharedNowPlayingOrigin?.owner
@@ -7133,6 +7238,7 @@ fun AppNavigation(
                 LocalSettingsContainerOwner provides nowPlayingContainerOwner,
                 com.android.purebilibili.feature.home.components.LocalSideDockSearchAnchor provides
                     sideDockSearchAnchor.takeIf { centerAudioBelowSideDock && hasActiveAudioPlayback },
+                LocalBottomBarSuggestionConfig provides bottomBarSuggestionConfig,
             ) {
             if (bottomBarCanMount) {
                 AppNavigationBottomBarDock(

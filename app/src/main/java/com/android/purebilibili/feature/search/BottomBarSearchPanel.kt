@@ -32,13 +32,14 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.CommentWindowNavigation
 import com.android.purebilibili.core.ui.components.AppLiquidAwareSearchField
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.data.model.response.SearchSuggestTag
 import com.android.purebilibili.data.repository.SearchRepository
+import com.android.purebilibili.feature.home.components.LocalBottomBarSuggestionConfig
+import com.android.purebilibili.feature.home.components.rememberBottomBarSuggestionViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +63,12 @@ internal fun List<SearchSuggestTag>.toBottomBarSuggestions(): List<SearchSuggest
         .filter { it.keyword.isNotBlank() }
         .take(BOTTOM_BAR_SUGGEST_LIMIT)
 
+/** 全局关键词联想的默认 loader，供注入配置与 ViewModel 默认值共用。 */
+internal suspend fun loadGlobalBottomBarSuggestions(keyword: String): List<SearchSuggestionUiModel> =
+    SearchRepository.getSuggest(keyword)
+        .getOrDefault(emptyList())
+        .toBottomBarSuggestions()
+
 /**
  * 底栏搜索面板的输入状态：只负责联想词防抖加载，提交与跳转由宿主导航层处理。
  *
@@ -73,6 +80,10 @@ internal fun List<SearchSuggestTag>.toBottomBarSuggestions(): List<SearchSuggest
 internal class BottomBarSearchPanelViewModel(
     private val loadSuggest: suspend (String) -> Result<List<SearchSuggestTag>> = { keyword ->
         SearchRepository.getSuggest(keyword)
+    },
+    /** 可注入的联想数据源；默认仍走官方 suggest，动态页可换成关注 UP 过滤。 */
+    private val suggestionLoader: suspend (String) -> List<SearchSuggestionUiModel> = { keyword ->
+        loadSuggest(keyword).getOrDefault(emptyList()).toBottomBarSuggestions()
     },
 ) : ViewModel() {
     private val _suggestions = MutableStateFlow<List<SearchSuggestionUiModel>>(emptyList())
@@ -95,22 +106,16 @@ internal class BottomBarSearchPanelViewModel(
         if (trimmed.isEmpty()) return
         suggestJob = viewModelScope.launch {
             delay(BOTTOM_BAR_SUGGEST_DEBOUNCE_MS)
-            val result = loadSuggest(trimmed)
+            val loaded = runCatching { suggestionLoader(trimmed) }
+            val models = loaded.getOrDefault(emptyList())
             val stale = nextGeneration != generation
             // 过期结果依旧不能覆盖较新输入的结果，诊断只额外记录是否被采用。
-            result.onSuccess { tags ->
-                if (!stale) _suggestions.value = tags.toBottomBarSuggestions()
-                Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
-                    "stage=result, ok=true, gen=$nextGeneration, stale=$stale, " +
-                        "raw=${tags.size}, applied=${!stale}, size=${_suggestions.value.size}"
-                }
-            }.onFailure { error ->
-                if (!stale) _suggestions.value = emptyList()
-                Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
-                    "stage=result, ok=false, gen=$nextGeneration, stale=$stale, " +
-                        "raw=0, applied=${!stale}, err=${error.javaClass.simpleName}, " +
-                        "size=${_suggestions.value.size}"
-                }
+            if (!stale) _suggestions.value = models
+            Logger.w(BOTTOM_SUGGEST_DIAG_TAG) {
+                "stage=result, ok=${loaded.isSuccess}, gen=$nextGeneration, stale=$stale, " +
+                    "raw=${models.size}, applied=${!stale}, " +
+                    "err=${loaded.exceptionOrNull()?.javaClass?.simpleName ?: "-"}, " +
+                    "size=${_suggestions.value.size}"
             }
         }
     }
@@ -139,7 +144,8 @@ fun BottomBarSearchPanel(
     onSubmit: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val viewModel: BottomBarSearchPanelViewModel = viewModel()
+    val viewModel = rememberBottomBarSuggestionViewModel()
+    val suggestionConfig = LocalBottomBarSuggestionConfig.current
     // 面板正文由 AppModalBottomSheet 挂在独立 Dialog 窗口；用 lifecycle 版本收集会受该窗口
     // 生命周期状态影响（IME/焦点切换时可能停在 STARTED 以下而停止收集），这里直接收集。
     val suggestions by viewModel.suggestions.collectAsState()
@@ -227,7 +233,11 @@ fun BottomBarSearchPanel(
                 ) {
                     SearchSuggestionList(
                         suggestions = suggestions,
-                        onSuggestionClick = { keyword -> finishWith(keyword) },
+                        onSuggestionClick = { suggestion ->
+                            keyboardController?.hide()
+                            onDismiss()
+                            suggestionConfig.onSuggestionClick(suggestion)
+                        },
                     )
                 }
             }

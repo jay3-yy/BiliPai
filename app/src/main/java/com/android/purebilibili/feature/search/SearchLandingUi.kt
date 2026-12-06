@@ -91,6 +91,7 @@ import com.android.purebilibili.core.ui.components.AppGlassMenuPlacement
 import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
+import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
@@ -514,8 +515,14 @@ fun SearchSuggestionDropdown(
     darkTheme: Boolean = false,
     anchorBounds: Rect? = null,
     onDismiss: () -> Unit = {},
+    /** 需要区分 UP 条目与关键词时由底栏传入；搜索页保持原有字符串回调。 */
+    onSuggestionModelClick: ((SearchSuggestionUiModel) -> Unit)? = null,
 ) {
     if (suggestions.isEmpty()) return
+    val handleSuggestionClick: (SearchSuggestionUiModel) -> Unit = { suggestion ->
+        if (onSuggestionModelClick != null) onSuggestionModelClick(suggestion)
+        else onSuggestionClick(suggestion.keyword)
+    }
     val lowBlurBudgetForced = isLowBlurBudgetForced()
     val surfaceMode = resolveSearchSuggestionSurfaceMode(
         glassEnabled = glassEnabled,
@@ -573,7 +580,7 @@ fun SearchSuggestionDropdown(
                 ProvideAppGlassPopupContentColors(surfaceColor) {
                     SearchSuggestionList(
                         suggestions = suggestions,
-                        onSuggestionClick = onSuggestionClick,
+                        onSuggestionClick = handleSuggestionClick,
                         modifier = Modifier.padding(vertical = 8.dp),
                         dividerColor = outline,
                     )
@@ -607,7 +614,7 @@ fun SearchSuggestionDropdown(
         val content: @Composable () -> Unit = {
             SearchSuggestionList(
                 suggestions = suggestions,
-                onSuggestionClick = onSuggestionClick,
+                onSuggestionClick = handleSuggestionClick,
                 modifier = Modifier.padding(vertical = 8.dp),
                 dividerColor = outline,
             )
@@ -624,7 +631,7 @@ fun SearchSuggestionDropdown(
 @Composable
 internal fun SearchSuggestionList(
     suggestions: List<SearchSuggestionUiModel>,
-    onSuggestionClick: (String) -> Unit,
+    onSuggestionClick: (SearchSuggestionUiModel) -> Unit,
     modifier: Modifier = Modifier,
     dividerColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
 ) {
@@ -638,10 +645,10 @@ internal fun SearchSuggestionList(
                 Modifier.glassMenuItem(
                     enabled = true,
                     dismissOnClick = true,
-                    onClick = { onSuggestionClick(suggestion.keyword) },
+                    onClick = { onSuggestionClick(suggestion) },
                 )
             } else {
-                Modifier.appActionClickable { onSuggestionClick(suggestion.keyword) }
+                Modifier.appActionClickable { onSuggestionClick(suggestion) }
             }
             Row(
                 modifier = Modifier
@@ -650,18 +657,40 @@ internal fun SearchSuggestionList(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AppIcon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = AppContentColors.secondaryText().copy(alpha = 0.7f),
-                    modifier = Modifier.size(18.dp)
-                )
+                if (suggestion.kind == SearchSuggestionKind.FOLLOWED_UP) {
+                    // 关注 UP 用圆形头像，点击后由导航层直接页内筛选，不需要再输入一次。
+                    if (suggestion.avatarUrl.isNullOrBlank()) {
+                        AppIcon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = AppContentColors.secondaryText().copy(alpha = 0.7f),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    } else {
+                        PageAwareAsyncImage(
+                            model = suggestion.avatarUrl,
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp).clip(CircleShape),
+                        )
+                    }
+                } else {
+                    AppIcon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = AppContentColors.secondaryText().copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(AppSpacingTokens.Medium))
                 AppText(
-                    text = rememberSuggestionAnnotatedText(
-                        richText = suggestion.richText,
-                        fallback = suggestion.keyword
-                    ),
+                    text = if (suggestion.kind == SearchSuggestionKind.FOLLOWED_UP) {
+                        androidx.compose.ui.text.AnnotatedString(suggestion.keyword)
+                    } else {
+                        rememberSuggestionAnnotatedText(
+                            richText = suggestion.richText,
+                            fallback = suggestion.keyword
+                        )
+                    },
                     color = AppContentColors.primaryText(),
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 2,

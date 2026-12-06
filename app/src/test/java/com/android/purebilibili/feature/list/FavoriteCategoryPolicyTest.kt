@@ -25,4 +25,36 @@ class FavoriteCategoryPolicyTest {
         assertEquals(0, resolveFavoriteSearchApiType(FavoriteSearchScope.CURRENT_FOLDER))
         assertEquals(1, resolveFavoriteSearchApiType(FavoriteSearchScope.ALL_VIDEO_FOLDERS))
     }
+
+    @Test
+    fun `favorite list keeps personal card while search results reuse history card`() {
+        assertEquals(
+            CommonListVideoCardVariant.FAVORITE_PERSONAL,
+            resolveCommonListVideoCardVariant(
+                isFavoritePersonalList = true,
+                useSearchResultCard = false,
+            )
+        )
+        assertEquals(
+            CommonListVideoCardVariant.FAVORITE_SEARCH_RESULT,
+            resolveCommonListVideoCardVariant(
+                isFavoritePersonalList = true,
+                useSearchResultCard = true,
+            )
+        )
+    }
+
+    @Test
+    fun `non favorite lists keep the default card`() {
+        listOf(false, true).forEach { useSearchResultCard ->
+            assertEquals(
+                "useSearchResultCard=$useSearchResultCard should stay default",
+                CommonListVideoCardVariant.DEFAULT,
+                resolveCommonListVideoCardVariant(
+                    isFavoritePersonalList = false,
+                    useSearchResultCard = useSearchResultCard,
+                )
+            )
+        }
+    }
 }

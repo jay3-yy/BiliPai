@@ -153,7 +153,6 @@ import com.android.purebilibili.navigation.ScreenRoutes
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import com.android.purebilibili.core.ui.rememberDecorativeAnimationGate
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.purebilibili.core.ui.ProvideAppGlassPopupContentColors
 import com.android.purebilibili.core.ui.components.AppGlassMenu
 import com.android.purebilibili.core.ui.components.AppGlassMenuPlacement
@@ -4298,6 +4297,7 @@ private fun BiliPaiFloatingBottomBarChrome(
 ) {
     // BiliPai 对齐：材质/动效由 FloatingBottomBar 三层结构承担；
     // 本函数仅编排 BiliPai 特性（search / skin / badge / tablet sidebar）。
+    val suggestionConfig = LocalBottomBarSuggestionConfig.current
     val isDarkTheme = resolveBottomBarDarkTheme(AppSurfaceTokens.background())
     val effectiveGlassEnabled = shouldRenderBottomBarLiquidGlassEffects(
         glassEnabled = glassEnabled,
@@ -4933,9 +4933,9 @@ private fun BiliPaiFloatingBottomBarChrome(
                         }
                     },
                     suggestionEnabled = bottomBarSearchSuggestionEnabled,
-                    onSuggestionSubmit = { keyword ->
+                    onSuggestionSubmit = { suggestion ->
                         searchQuery = ""
-                        onSearchKeywordSubmit(keyword)
+                        suggestionConfig.onSuggestionClick(suggestion)
                         resolveBottomBarSearchExpansionOverrideAfterSubmit(
                             hasKeyword = true
                         )?.let { searchExpansionOverride = it }
@@ -5391,10 +5391,11 @@ private fun BiliPaiBottomBarSearchSlot(
     liquidGlassTuning: LiquidGlassTuning,
     iconStyle: SharedFloatingBottomBarIconStyle,
     suggestionEnabled: Boolean = false,
-    onSuggestionSubmit: (String) -> Unit = {}
+    onSuggestionSubmit: (SearchSuggestionUiModel) -> Unit = {}
 ) {
     if (!visible) return
-    val viewModel: BottomBarSearchPanelViewModel = viewModel()
+    val viewModel = rememberBottomBarSuggestionViewModel()
+    val suggestionConfig = LocalBottomBarSuggestionConfig.current
     val suggestions by viewModel.suggestions.collectAsState()
     var capsuleBounds by remember { mutableStateOf<Rect?>(null) }
     var suggestionDismissed by remember { mutableStateOf(false) }
@@ -5505,10 +5506,10 @@ private fun BiliPaiBottomBarSearchSlot(
             surfaceMode = surfaceMode,
             lowBlurBudgetForced = lowBlurBudgetForced,
             onDismiss = { suggestionDismissed = true },
-            onSuggestionSubmit = { keyword ->
+            onSuggestionSubmit = { suggestion ->
                 viewModel.clear()
                 suggestionDismissed = true
-                onSuggestionSubmit(keyword)
+                onSuggestionSubmit(suggestion)
             },
         )
     }
@@ -5532,7 +5533,7 @@ internal fun BottomBarSuggestionOverlay(
     surfaceMode: SearchSuggestionSurfaceMode,
     lowBlurBudgetForced: Boolean,
     onDismiss: () -> Unit,
-    onSuggestionSubmit: (String) -> Unit,
+    onSuggestionSubmit: (SearchSuggestionUiModel) -> Unit,
 ) {
     val density = LocalDensity.current
     val bounds = capsuleBounds
@@ -5653,7 +5654,7 @@ internal fun BottomBarSuggestionOverlay(
 @Composable
 private fun BottomBarSuggestionInline(
     suggestions: List<SearchSuggestionUiModel>,
-    onSuggestionClick: (String) -> Unit,
+    onSuggestionClick: (SearchSuggestionUiModel) -> Unit,
     width: Dp,
     gapPx: Int,
     maxHeightPx: Int,

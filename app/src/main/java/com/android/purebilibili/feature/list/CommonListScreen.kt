@@ -689,6 +689,20 @@ fun CommonListScreen(
     val isSubscribedBrowse = favoriteViewModel != null &&
         favoriteSection == FavoriteSection.VIDEO &&
         favoriteBrowseSection == FavoriteBrowseSection.SUBSCRIBED
+    // 搜索关键词提前声明：滚动状态、顶栏加载态与内容区都要按"是否展示收藏视频搜索结果"联动，
+    // 不能只看 isSearchDestination，否则底栏 scoped 搜索写进来的词不会触发视频搜索。
+    var searchQuery by rememberSaveable { androidx.compose.runtime.mutableStateOf(initialSearchQuery) }
+    val canSearchFavoriteVideos = supportsFavoriteVideoSearch(
+        favoriteViewModelAvailable = favoriteViewModel != null,
+        isSubscribedBrowse = isSubscribedBrowse,
+        favoriteSection = favoriteSection,
+    )
+    val shouldShowFavoriteSearchResults = shouldRunFavoriteVideoSearch(
+        favoriteViewModelAvailable = favoriteViewModel != null,
+        isSubscribedBrowse = isSubscribedBrowse,
+        favoriteSection = favoriteSection,
+        searchQuery = searchQuery,
+    )
     LaunchedEffect(favoriteViewModel, isSubscribedBrowse, isCurrentPage, accountIdentity) {
         if (isSubscribedBrowse && isCurrentPage) {
             favoriteViewModel?.ensureSubscribedFoldersLoaded()
@@ -798,7 +812,7 @@ fun CommonListScreen(
         favoriteViewModel,
         favoriteSection,
         isSubscribedBrowse,
-        isSearchDestination,
+        shouldShowFavoriteSearchResults,
         historyViewModel,
         historyPagerState.currentPage,
         primaryGridState,
@@ -811,7 +825,7 @@ fun CommonListScreen(
             when {
                 favoriteViewModel != null && favoriteSection != FavoriteSection.VIDEO ->
                     CommonListScrollState.Grid(favoriteCategoryGridState)
-                favoriteViewModel != null && isSearchDestination && !isSubscribedBrowse ->
+                shouldShowFavoriteSearchResults ->
                     CommonListScrollState.Grid(primaryGridState)
                 isSubscribedBrowse -> CommonListScrollState.List(subscribedFolderListState)
                 // 视频 Tab 是收藏夹卡片列表；不要再跟已废弃的 HorizontalPager 网格状态。
@@ -922,8 +936,7 @@ fun CommonListScreen(
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
-    // 🔍 搜索状态
-    var searchQuery by rememberSaveable { androidx.compose.runtime.mutableStateOf(initialSearchQuery) }
+    // 🔍 搜索状态（searchQuery 已提前声明，供滚动状态与内容区按搜索态联动）
     var favoriteSearchScope by rememberSaveable {
         androidx.compose.runtime.mutableStateOf(initialFavoriteSearchScope)
     }
@@ -982,19 +995,31 @@ fun CommonListScreen(
         searchQuery,
         favoriteSearchScope,
         isSearchDestination,
-        isSubscribedBrowse,
+        canSearchFavoriteVideos,
+        shouldShowFavoriteSearchResults,
         favoriteViewModel,
         historyViewModel,
         isCurrentPage,
         accountIdentity,
     ) {
         if (!isCurrentPage) return@LaunchedEffect
-        if (isSearchDestination && favoriteViewModel != null && !isSubscribedBrowse) {
-            kotlinx.coroutines.delay(350)
-            favoriteViewModel.searchVideos(searchQuery, favoriteSearchScope)
-        } else if (historyViewModel != null) {
-            kotlinx.coroutines.delay(350)
-            historyViewModel.searchHistory(searchQuery)
+        when {
+            canSearchFavoriteVideos -> {
+                // 搜索目标页沿用用户选中的范围；底栏 scoped 搜索固定查全部视频收藏夹。
+                val scope = resolveFavoriteVideoSearchScope(
+                    isSearchDestination = isSearchDestination,
+                    selectedScope = favoriteSearchScope,
+                )
+                if (shouldShowFavoriteSearchResults) {
+                    kotlinx.coroutines.delay(350)
+                }
+                // 空白词不做防抖，直接交给 searchVideos 的清空分支重置上一次结果。
+                favoriteViewModel?.searchVideos(searchQuery, scope)
+            }
+            historyViewModel != null -> {
+                kotlinx.coroutines.delay(350)
+                historyViewModel.searchHistory(searchQuery)
+            }
         }
     }
     // [New] 动态顶栏高度测量：始终使用展开态高度作为列表顶部留白，避免折叠滚动每帧布局回写组合。
@@ -1248,7 +1273,7 @@ fun CommonListScreen(
     }
     val loadingChromeContent = when {
         isSubscribedBrowse -> subscribedFolderProgressState.isLoadingMore && subscribedFoldersState.isEmpty()
-        favoriteViewModel != null && isSearchDestination && !isSubscribedBrowse && searchQuery.isNotBlank() ->
+        shouldShowFavoriteSearchResults ->
             favoriteSearchUiState.isLoading && favoriteSearchUiState.items.isEmpty()
         favoriteViewModel != null -> state.isLoading && foldersState.isEmpty()
         else -> state.isLoading && state.items.isEmpty()
@@ -1416,13 +1441,7 @@ fun CommonListScreen(
                 .globalWallpaperAwareBackground(AppSurfaceTokens.groupedListContainer())
 
             Box(modifier = contentModifier) {
-                if (
-                    favoriteViewModel != null &&
-                    isSearchDestination &&
-                    !isSubscribedBrowse &&
-                    favoriteSection == FavoriteSection.VIDEO &&
-                    searchQuery.isNotBlank()
-                ) {
+                if (shouldShowFavoriteSearchResults && favoriteViewModel != null) {
                     CommonListContent(
                         allowAutomaticLoadMore = isCurrentPage,
                         items = favoriteSearchUiState.items,
@@ -1431,6 +1450,8 @@ fun CommonListScreen(
                         searchQuery = "",
                         columns = personalListColumns,
                         isFavoritePersonalList = true,
+                        // 搜索结果与历史页搜索结果共用同一套卡片组件。
+                        useSearchResultCard = true,
                         spacing = spacing.medium,
                         padding = PaddingValues(top = headerHeightDp, bottom = commonListBottomPadding),
                         scrollUnderHeader = commonListScrollUnderHeader,
@@ -1443,7 +1464,15 @@ fun CommonListScreen(
                             onVideoClick(bvid, cid, coverUrl, isVertical)
                         },
                         onCollectionClick = onCollectionClick,
-                        onRetry = { favoriteViewModel.searchVideos(searchQuery, favoriteSearchScope) },
+                        onRetry = {
+                            favoriteViewModel.searchVideos(
+                                searchQuery,
+                                resolveFavoriteVideoSearchScope(
+                                    isSearchDestination = isSearchDestination,
+                                    selectedScope = favoriteSearchScope,
+                                ),
+                            )
+                        },
                         onLoadMore = {},
                         onUnfavorite = { favoriteViewModel.removeVideo(it) },
                         onUpClick = onUpClick,
@@ -3205,6 +3234,8 @@ internal fun CommonListContent(
     searchQuery: String,
     columns: Int,
     isFavoritePersonalList: Boolean = false,
+    // 收藏搜索结果复用通用列表内容，但卡片要和历史页搜索结果保持一致。
+    useSearchResultCard: Boolean = false,
     favoriteBatchMode: Boolean = false,
     favoriteSelectedResourceIds: Set<Long> = emptySet(),
     onFavoriteToggleSelect: ((Long) -> Unit)? = null,
@@ -3253,6 +3284,10 @@ internal fun CommonListContent(
     val context = LocalContext.current
     val isHistoryPersonalList = resolveHistoryItem != null
     val isPersonalList = isHistoryPersonalList || isFavoritePersonalList
+    val cardVariant = resolveCommonListVideoCardVariant(
+        isFavoritePersonalList = isFavoritePersonalList,
+        useSearchResultCard = useSearchResultCard,
+    )
     val homeFeedCardStyle by remember(context) { SettingsManager.getHomeFeedCardStyle(context) }
         .collectAsStateWithLifecycle(initialValue = HomeFeedCardStyle.CURRENT)
     val cardLayout = remember(homeFeedCardStyle) {
@@ -3480,10 +3515,16 @@ internal fun CommonListContent(
                                 modifier = Modifier.animateItem(),
                                 blockColor = historySkeletonBlockColor,
                             )
-                        } else if (isFavoritePersonalList) {
+                        } else if (cardVariant == CommonListVideoCardVariant.FAVORITE_PERSONAL) {
                             FavoritePersonalCardSkeleton(
                                 stacked = columns > 1,
                                 blockColor = requireNotNull(historySkeletonBlockColor),
+                                modifier = Modifier.animateItem(),
+                            )
+                        } else if (cardVariant == CommonListVideoCardVariant.FAVORITE_SEARCH_RESULT) {
+                            HistoryPersonalCardSkeleton(
+                                stacked = columns > 1,
+                                blockColor = historySkeletonBlockColor,
                                 modifier = Modifier.animateItem(),
                             )
                         } else {
@@ -3591,7 +3632,7 @@ internal fun CommonListContent(
                                             ?.let { eligible -> { onHistoryAddToWatchLater?.invoke(eligible) } },
                                         onDelete = { onHistoryDelete?.invoke(historyKey) },
                                     )
-                                } else if (isFavoritePersonalList) {
+                                } else if (cardVariant == CommonListVideoCardVariant.FAVORITE_PERSONAL) {
                                     FavoritePersonalCard(
                                         item = video,
                                         modifier = if (alignRows) Modifier.fillMaxHeight() else Modifier,
@@ -3621,6 +3662,45 @@ internal fun CommonListContent(
                                         onRemove = onUnfavorite?.let { remove ->
                                             { remove(video) }
                                         },
+                                    )
+                                } else if (cardVariant == CommonListVideoCardVariant.FAVORITE_SEARCH_RESULT) {
+                                    // 收藏搜索结果与历史页搜索结果共用 HistoryPersonalCard 的默认形态：
+                                    // 用收藏视频合成 HistoryItem，不加播放/弹幕统计行，也不做取色。
+                                    // 只保留「移出收藏夹」这一功能入口。
+                                    val searchResultItem = HistoryItem(
+                                        videoItem = video,
+                                        business = HistoryBusiness.UNKNOWN,
+                                        cid = video.cid,
+                                        progress = video.progress.coerceAtLeast(0),
+                                    )
+                                    HistoryPersonalCard(
+                                        item = searchResultItem,
+                                        modifier = if (alignRows) Modifier.fillMaxHeight() else Modifier,
+                                        stacked = columns > 1,
+                                        matchRowHeight = alignRows,
+                                        selected = false,
+                                        batchMode = false,
+                                        transitionEnabled = cardTransitionEnabled,
+                                        onClick = {
+                                            resolveCommonListVideoNavigationRequest(
+                                                video = video,
+                                                fallbackLookupKey = resolveHistoryLookupKey?.invoke(video)
+                                            )?.let { request ->
+                                                onVideoClick(
+                                                    request.lookupKey,
+                                                    request.cid,
+                                                    request.coverUrl,
+                                                    request.isVertical
+                                                )
+                                            }
+                                        },
+                                        onLongClick = {},
+                                        onUpClick = video.owner.mid
+                                            .takeIf { it > 0L }
+                                            ?.let { mid -> { onUpClick?.invoke(mid) } },
+                                        onAddToWatchLater = null,
+                                        onDelete = { onUnfavorite?.invoke(video) },
+                                        deleteActionLabel = "移出收藏夹",
                                     )
                                 } else {
                                     ElegantVideoCard(
