@@ -22,8 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.AppLazyColumn
 import com.android.purebilibili.core.ui.components.AppText
@@ -47,7 +49,7 @@ internal fun DynamicAuthorSearchDialog(
     AppAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
-        title = { AppText("搜索 UP 主") },
+        title = { AppText(stringResource(R.string.w9u_dyn_author_search_title)) },
         text = {
             DynamicAuthorSearchContent(
                 users = users,
@@ -57,7 +59,7 @@ internal fun DynamicAuthorSearchDialog(
                 onComposed = onComposed,
             )
         },
-        confirmButton = { AppTextButton(onClick = onDismiss) { AppText("关闭") } },
+        confirmButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w9u_common_close)) } },
     )
 }
 
@@ -86,14 +88,19 @@ internal fun DynamicAuthorSearchContent(
         com.android.purebilibili.core.ui.components.AppLiquidAwareSearchField(
             query = query,
             onQueryChange = { query = it },
-            placeholder = "输入关注的 UP 主名字",
+            placeholder = stringResource(R.string.w9u_dyn_author_search_placeholder),
             compactHeight = 40.dp,
             inheritPopupGlass = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        if (isLoading) AppText("正在加载关注列表…")
+        if (isLoading) AppText(stringResource(R.string.w9u_dyn_author_search_loading))
         if (matches.isEmpty() && !isLoading) {
-            AppText(if (query.isBlank()) "暂无可搜索的 UP 主" else "没有找到匹配的 UP 主")
+            AppText(
+                stringResource(
+                    if (query.isBlank()) R.string.w9u_dyn_author_search_empty_all
+                    else R.string.w9u_dyn_author_search_empty_query
+                )
+            )
         }
         StatusBarScrollableContent(listState, overlay = true)
         AppLazyColumn(

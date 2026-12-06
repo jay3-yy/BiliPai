@@ -10,6 +10,7 @@ import com.android.purebilibili.core.store.FullscreenActionCountSettings
 import com.android.purebilibili.core.store.FullscreenTopBarSettings
 import com.android.purebilibili.feature.nearby.NEARBY_HANDOFF_ENABLED
 import com.android.purebilibili.feature.nearby.NEARBY_TITLE
+import com.android.purebilibili.feature.audio.screen.localizedTitle as localizedMusicMenuTitle
 import com.android.purebilibili.feature.settings.playbackSettingTitle
 
 internal enum class FullscreenMoreMenuEntry(override val id: String, override val title: String) : PlayerMenuEntry {
@@ -111,4 +112,86 @@ internal enum class PortraitMoreMenuEntry(override val id: String, override val 
     SPONSOR_ENABLE("sponsor_enable", "开启空降助手"),
     SPONSOR_SEGMENTS("sponsor_segments", "片段信息"),
     HOME("home", "返回首页"),
+}
+
+@androidx.compose.runtime.Composable
+internal fun PlayerMenuEntry.localizedTitle(): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return when (this) {
+        is FullscreenMoreMenuEntry -> localizedTitle(context)
+        is PortraitMoreMenuEntry -> androidx.compose.ui.res.stringResource(
+            when (this) {
+                PortraitMoreMenuEntry.CLEAN_SCREEN -> com.android.purebilibili.R.string.w9v_entry_clean_screen
+                PortraitMoreMenuEntry.DETAILS -> com.android.purebilibili.R.string.w9v_entry_details
+                PortraitMoreMenuEntry.PLAYER_SETTINGS -> com.android.purebilibili.R.string.w9v_entry_player_settings
+                PortraitMoreMenuEntry.DANMAKU_TOGGLE -> com.android.purebilibili.R.string.w9v_entry_danmaku_toggle
+                PortraitMoreMenuEntry.SEND_DANMAKU -> com.android.purebilibili.R.string.w9v_entry_send_danmaku
+                PortraitMoreMenuEntry.DANMAKU_SETTINGS -> com.android.purebilibili.R.string.w9v_danmaku_settings_title
+                PortraitMoreMenuEntry.DISLIKE -> com.android.purebilibili.R.string.w9v_dislike
+                PortraitMoreMenuEntry.COIN -> com.android.purebilibili.R.string.w9v_coin
+                PortraitMoreMenuEntry.LIKE -> com.android.purebilibili.R.string.w9v_like
+                PortraitMoreMenuEntry.FAVORITE -> com.android.purebilibili.R.string.w9v_favorite
+                PortraitMoreMenuEntry.SHARE -> com.android.purebilibili.R.string.w9v_share
+                PortraitMoreMenuEntry.EPISODES -> com.android.purebilibili.R.string.w9v_episodes
+                PortraitMoreMenuEntry.PREVIOUS_EPISODE -> com.android.purebilibili.R.string.w9v_entry_previous_episode
+                PortraitMoreMenuEntry.NEXT_EPISODE -> com.android.purebilibili.R.string.w9v_entry_next_episode
+                PortraitMoreMenuEntry.SUBTITLES -> com.android.purebilibili.R.string.w9v_entry_subtitles
+                PortraitMoreMenuEntry.TRANSLATION -> com.android.purebilibili.R.string.w9v_entry_translation
+                PortraitMoreMenuEntry.ASPECT_RATIO -> com.android.purebilibili.R.string.w9v_aspect_ratio
+                PortraitMoreMenuEntry.CHAPTERS -> com.android.purebilibili.R.string.w9v_chapters_title
+                PortraitMoreMenuEntry.HEATMAP -> com.android.purebilibili.R.string.w9v_entry_heatmap
+                PortraitMoreMenuEntry.RELATED -> com.android.purebilibili.R.string.w9v_entry_related
+                PortraitMoreMenuEntry.AI_SUMMARY -> com.android.purebilibili.R.string.w9v_entry_ai_summary
+                PortraitMoreMenuEntry.LANDSCAPE -> com.android.purebilibili.R.string.w9v_entry_landscape
+                PortraitMoreMenuEntry.CAST -> com.android.purebilibili.R.string.w9v_entry_cast
+                PortraitMoreMenuEntry.PIP -> com.android.purebilibili.R.string.w9v_entry_pip
+                PortraitMoreMenuEntry.AUDIO_ONLY -> com.android.purebilibili.R.string.w9v_entry_audio_only
+                PortraitMoreMenuEntry.LOCK -> com.android.purebilibili.R.string.w9v_entry_lock
+                PortraitMoreMenuEntry.SCREENSHOT -> com.android.purebilibili.R.string.w9v_entry_screenshot
+                PortraitMoreMenuEntry.SPONSOR_CONTRIBUTE -> com.android.purebilibili.R.string.w9v_entry_sponsor_contribute
+                PortraitMoreMenuEntry.SPONSOR_ENABLE -> com.android.purebilibili.R.string.w9v_entry_sponsor_enable
+                PortraitMoreMenuEntry.SPONSOR_SEGMENTS -> com.android.purebilibili.R.string.w9v_entry_sponsor_segments
+                PortraitMoreMenuEntry.HOME -> com.android.purebilibili.R.string.w9v_home
+            }
+        )
+        is com.android.purebilibili.feature.audio.screen.MusicMoreMenuEntry -> this.localizedMusicMenuTitle()
+        else -> title
+    }
+}
+
+@androidx.compose.runtime.Composable
+internal fun FullscreenMoreMenuEntry.localizedTitle(
+    context: android.content.Context = androidx.compose.ui.platform.LocalContext.current,
+): String = when (this) {
+    FullscreenMoreMenuEntry.NEARBY_HANDOFF -> context.getString(com.android.purebilibili.R.string.w9v_nearby_handoff_title)
+    FullscreenMoreMenuEntry.WATCH_LATER -> context.getString(com.android.purebilibili.R.string.w9v_entry_watch_later)
+    FullscreenMoreMenuEntry.NOTES -> context.getString(com.android.purebilibili.R.string.w9v_entry_notes)
+    FullscreenMoreMenuEntry.DOWNLOAD -> context.getString(com.android.purebilibili.R.string.w9v_entry_download)
+    FullscreenMoreMenuEntry.SAVE_COVER -> context.getString(com.android.purebilibili.R.string.w9v_entry_save_cover)
+    FullscreenMoreMenuEntry.SLEEP_TIMER -> context.getString(com.android.purebilibili.R.string.w9v_entry_sleep_timer)
+    FullscreenMoreMenuEntry.AB_LOOP -> context.getString(com.android.purebilibili.R.string.w9v_entry_ab_loop)
+    FullscreenMoreMenuEntry.PLAY_URL -> context.getString(com.android.purebilibili.R.string.w9v_entry_play_url)
+    FullscreenMoreMenuEntry.CHAPTERS -> playbackSettingTitle("playback.chapter_display_mode", context)
+    FullscreenMoreMenuEntry.CENTER_PLAYBACK -> playbackSettingTitle("playback.show_center_playback_button", context)
+    FullscreenMoreMenuEntry.RELOAD -> context.getString(com.android.purebilibili.R.string.w9v_entry_reload)
+    FullscreenMoreMenuEntry.ENHANCEMENT -> context.getString(com.android.purebilibili.R.string.w9v_entry_enhancement)
+    FullscreenMoreMenuEntry.VOLUME -> context.getString(com.android.purebilibili.R.string.w9v_entry_volume)
+    FullscreenMoreMenuEntry.CDN -> context.getString(com.android.purebilibili.R.string.w9v_entry_cdn)
+    FullscreenMoreMenuEntry.TRANSFORM -> context.getString(com.android.purebilibili.R.string.w9v_entry_transform)
+    FullscreenMoreMenuEntry.QUALITY -> context.getString(com.android.purebilibili.R.string.w9v_entry_quality)
+    FullscreenMoreMenuEntry.AUDIO_QUALITY -> context.getString(com.android.purebilibili.R.string.w9v_entry_audio_quality)
+    FullscreenMoreMenuEntry.CODEC -> context.getString(com.android.purebilibili.R.string.w9v_entry_codec)
+    FullscreenMoreMenuEntry.PLAYBACK_ORDER -> context.getString(com.android.purebilibili.R.string.w9v_entry_playback_order)
+    FullscreenMoreMenuEntry.DANMAKU_LIST -> context.getString(com.android.purebilibili.R.string.w9v_danmaku_list_title)
+    FullscreenMoreMenuEntry.DANMAKU_SETTINGS -> context.getString(com.android.purebilibili.R.string.w9v_danmaku_settings_title)
+    FullscreenMoreMenuEntry.SUBTITLE_SETTINGS -> context.getString(com.android.purebilibili.R.string.w9v_entry_subtitle_settings)
+    FullscreenMoreMenuEntry.LOAD_SUBTITLES -> context.getString(com.android.purebilibili.R.string.w9v_entry_load_subtitles)
+    FullscreenMoreMenuEntry.SAVE_SUBTITLES -> context.getString(com.android.purebilibili.R.string.w9v_entry_save_subtitles)
+    FullscreenMoreMenuEntry.PLAYBACK_INFO -> context.getString(com.android.purebilibili.R.string.w9v_entry_playback_info)
+    FullscreenMoreMenuEntry.DIAGNOSTICS -> context.getString(com.android.purebilibili.R.string.w9v_entry_diagnostics)
+    FullscreenMoreMenuEntry.REPORT -> context.getString(com.android.purebilibili.R.string.w9v_entry_report)
+    FullscreenMoreMenuEntry.ACTION_COUNTS -> context.getString(com.android.purebilibili.R.string.w9v_entry_action_counts)
+    FullscreenMoreMenuEntry.TOP_BAR_ITEMS -> context.getString(com.android.purebilibili.R.string.w9v_entry_top_bar_items)
+    FullscreenMoreMenuEntry.ADVANCED -> context.getString(com.android.purebilibili.R.string.w9v_entry_advanced)
+    FullscreenMoreMenuEntry.SPEED -> context.getString(com.android.purebilibili.R.string.w9v_entry_speed)
 }

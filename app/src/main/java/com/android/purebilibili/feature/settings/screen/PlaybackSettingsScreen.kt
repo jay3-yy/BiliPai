@@ -444,6 +444,7 @@ fun PlaybackSettingsContent(
                                 subtitle = com.android.purebilibili.feature.video.ui.overlay.resolveWeakNetworkDegradeSettingSubtitle(
                                     enabled = weakNetworkDegradePromptEnabled,
                                     state = weakNetworkAdaptiveState,
+                                    context = context,
                                 ),
                                 checked = weakNetworkDegradePromptEnabled,
                                 onCheckedChange = { enabled ->
@@ -503,10 +504,10 @@ fun PlaybackSettingsContent(
                                 subtitle = when {
                                     autoHighestQualityEnabled &&
                                         dataSaverForAutoHighest == com.android.purebilibili.core.store.SettingsManager.DataSaverMode.ALWAYS ->
-                                        "自动选择最高画质（当前已始终开启省流量模式，仍会限制在 480P）"
+                                        stringResource(R.string.w9u_auto_highest_data_saver_always)
                                     autoHighestQualityEnabled &&
                                         dataSaverForAutoHighest == com.android.purebilibili.core.store.SettingsManager.DataSaverMode.MOBILE_ONLY ->
-                                        "自动选择最高画质（已开启移动数据省流量，移动网络仍会限制在 480P）"
+                                        stringResource(R.string.w9u_auto_highest_data_saver_mobile)
                                     autoHighestQualityEnabled ->
                                         stringResource(R.string.pb_auto_highest_on)
                                     else ->
@@ -1188,7 +1189,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_MODE_ENTRY),
                         title = playbackSettingTitle("playback.audio_now_playing_bar_opens_audio_mode", context),
                         subtitle = if (!audioNowPlayingBarEnabled) {
-                            "开启底部播放条后生效"
+                            stringResource(R.string.w9u_require_now_playing_bar)
                         } else if (audioNowPlayingBarOpensAudioMode) {
                             stringResource(R.string.pb_now_playing_audio_on)
                         } else {
@@ -1212,7 +1213,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         subtitle = if (audioNowPlayingBarEnabled) {
                             stringResource(R.string.pb_now_playing_delete_subtitle)
                         } else {
-                            "开启底部播放条后生效"
+                            stringResource(R.string.w9u_require_now_playing_bar)
                         },
                         checked = audioNowPlayingBarDeleteButton,
                         enabled = audioNowPlayingBarEnabled,
@@ -1228,7 +1229,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_TITLE_AUTO_HIDE),
                         title = playbackSettingTitle("playback.audio_now_playing_bar_immersive_enabled", context),
                         subtitle = if (!audioNowPlayingBarEnabled) {
-                            "开启底部播放条后生效"
+                            stringResource(R.string.w9u_require_now_playing_bar)
                         } else if (audioNowPlayingBarImmersiveEnabled) {
                             stringResource(R.string.pb_now_playing_immersive_on)
                         } else {
@@ -1388,12 +1389,12 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         title = settingItemTitle("playback.podcast_video_preview_enabled", context),
                         subtitle = if (isPodcastStyle) {
                             if (podcastVideoPreviewEnabled) {
-                                "当前：卡片视频预览（将解码视频轨）"
+                                stringResource(R.string.w9u_podcast_preview_on_full)
                             } else {
-                                "当前：仅音频封面（默认不解码视频轨，更省电省流量）"
+                                stringResource(R.string.w9u_podcast_preview_off_full)
                             }
                         } else {
-                            "切换到「播客随听」界面后生效；默认仅音频封面不解码视频轨"
+                            stringResource(R.string.w9u_podcast_preview_requires_style)
                         },
                         checked = podcastVideoPreviewEnabled,
                         enabled = isPodcastStyle,
@@ -1733,7 +1734,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.PIP_DANMAKU),
                         title = playbackSettingTitle("playback.pip_no_danmaku_enabled", context),
                         subtitle = if (stopPlaybackOnExit) {
-                            "关闭“离开播放页后停止”后生效"
+                            stringResource(R.string.w9u_require_stop_playback_off)
                         } else if (!backgroundPlaybackEnabled) {
                             stringResource(R.string.pb_require_bg_play)
                         } else if (miniPlayerMode != com.android.purebilibili.core.store.SettingsManager.MiniPlayerMode.OFF) {
@@ -1761,7 +1762,7 @@ SettingsItemAnchor("playback.data_saver_mode") {
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.AUDIO_MODE_PIP),
                         title = playbackSettingTitle("playback.audio_mode_auto_pip_enabled", context),
                         subtitle = if (stopPlaybackOnExit) {
-                            "关闭“离开播放页后停止”后生效"
+                            stringResource(R.string.w9u_require_stop_playback_off)
                         } else if (audioModeAutoPipToggleEnabled) {
                             if (audioModeAutoPipEnabled) {
                                 stringResource(R.string.pb_audio_auto_pip_on)
@@ -2802,9 +2803,11 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
 // 搜索先定位懒列表分组，再由组内的设置行处理高亮和精确滚动。
 internal enum class PlaybackMiniPlayerGroup(
     val sectionTitle: String?,
+    @androidx.annotation.StringRes val sectionTitleRes: Int?,
     private vararg val settingIds: String,
 ) {
     BACKGROUND(
+        null,
         null,
         "playback.stop_playback_on_exit",
         "playback.background_playback_enabled",
@@ -2814,6 +2817,7 @@ internal enum class PlaybackMiniPlayerGroup(
     ),
     NOW_PLAYING_BAR(
         "底部播放条",
+        R.string.w9u_mini_group_now_playing_bar,
         "playback.return_home_from_video_chain",
         "playback.audio_now_playing_bar_enabled",
         "playback.audio_now_playing_bar_opens_audio_mode",
@@ -2822,6 +2826,7 @@ internal enum class PlaybackMiniPlayerGroup(
     ),
     AUDIO(
         "听视频与音效",
+        R.string.w9u_mini_group_audio,
         "playback.loudness_normalization_enabled",
         "playback.sleep_timer_fade_out_enabled",
         "playback.sleep_timer_fade_duration_sec",
@@ -2834,6 +2839,7 @@ internal enum class PlaybackMiniPlayerGroup(
     ),
     BLUETOOTH_AUDIO(
         "耳机与蓝牙",
+        R.string.w9u_mini_group_bluetooth_audio,
         "playback.bluetooth_mono_audio_enabled",
         "playback.bluetooth_safe_gain_enabled",
         "playback.bluetooth_disconnect_rewind_enabled",
@@ -2842,6 +2848,7 @@ internal enum class PlaybackMiniPlayerGroup(
     ),
     PICTURE_IN_PICTURE(
         "画中画",
+        R.string.w9u_mini_group_pip,
         "playback.pip_no_danmaku_enabled",
         "playback.audio_mode_auto_pip_enabled",
     );
@@ -2862,7 +2869,7 @@ private fun LazyListScope.miniPlayerPreferenceGroup(
 ) {
     item(key = group.itemKey, contentType = "settings_preference_group") {
         Column(modifier = Modifier.entrance()) {
-            group.sectionTitle?.let { AppPreferenceSectionTitle(it) }
+            group.sectionTitleRes?.let { AppPreferenceSectionTitle(stringResource(it)) }
             AppPreferenceGroup(content = content)
         }
     }

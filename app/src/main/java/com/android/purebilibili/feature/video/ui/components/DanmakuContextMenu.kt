@@ -46,6 +46,8 @@ import com.android.purebilibili.core.ui.common.TextSelectionBottomSheet
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.util.FormatUtils
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 // Popup surfaces and content follow the active application theme.
 
@@ -71,14 +73,17 @@ internal fun resolveDanmakuRecallConfirmationPreview(
 
 internal fun resolveDanmakuBlockActionFeedbackMessage(
     target: DanmakuBlockActionTarget,
-    changed: Boolean
+    changed: Boolean,
+    context: android.content.Context? = null,
 ): String {
     return when (target) {
         DanmakuBlockActionTarget.KEYWORD -> {
-            if (changed) "已加入屏蔽词，可在屏蔽管理里编辑" else "该屏蔽词已存在"
+            if (changed) (context?.getString(R.string.w9v_danmaku_keyword_added) ?: "已加入屏蔽词，可在屏蔽管理里编辑")
+            else (context?.getString(R.string.w9v_danmaku_keyword_exists) ?: "该屏蔽词已存在")
         }
         DanmakuBlockActionTarget.USER -> {
-            if (changed) "已屏蔽该发送者，可在屏蔽管理里编辑" else "该发送者已在屏蔽列表中"
+            if (changed) (context?.getString(R.string.w9v_danmaku_sender_blocked) ?: "已屏蔽该发送者，可在屏蔽管理里编辑")
+            else (context?.getString(R.string.w9v_danmaku_sender_exists) ?: "该发送者已在屏蔽列表中")
         }
     }
 }
@@ -98,6 +103,22 @@ internal val DanmakuReportReasons: List<Pair<String, Int>> = listOf(
     "青少年不良信息" to 12,
     "违法信息外链" to 13,
     "其它" to 11
+)
+
+internal fun localizedDanmakuReportReasons(context: android.content.Context): List<Pair<String, Int>> = listOf(
+    context.getString(R.string.w9v_report_reason_illegal) to 1,
+    context.getString(R.string.w9v_report_reason_porn) to 2,
+    context.getString(R.string.w9v_report_reason_gambling) to 3,
+    context.getString(R.string.w9v_report_reason_attack) to 4,
+    context.getString(R.string.w9v_report_reason_privacy) to 5,
+    context.getString(R.string.w9v_report_reason_spam) to 6,
+    context.getString(R.string.w9v_report_reason_bait) to 7,
+    context.getString(R.string.w9v_report_reason_spoiler) to 8,
+    context.getString(R.string.w9v_report_reason_flood) to 9,
+    context.getString(R.string.w9v_report_reason_offtopic) to 10,
+    context.getString(R.string.w9v_report_reason_minor) to 12,
+    context.getString(R.string.w9v_report_reason_extlink) to 13,
+    context.getString(R.string.w9v_report_reason_other) to 11,
 )
 
 private val DanmakuTimestampJumpRegex = Regex("(?<![\\d:])(\\d{1,2}):(\\d{2})(?::(\\d{2}))?(?![\\d:])")
@@ -174,7 +195,7 @@ fun DanmakuContextMenu(
     if (showTextSelectionSheet) {
         TextSelectionBottomSheet(
             text = text,
-            title = "选择弹幕内容",
+            title = stringResource(R.string.w9v_danmaku_select_content_title),
             onDismiss = {
                 showTextSelectionSheet = false
                 onDismiss()
@@ -208,7 +229,7 @@ fun DanmakuContextMenu(
                             Modifier.width(300.dp).background(MaterialTheme.colorScheme.surface).padding(12.dp)
                         ) {
                             AppTextButton(onClick = { currentPage = DanmakuContextMenuPage.MAIN }) {
-                                AppText("返回")
+                                AppText(stringResource(R.string.w9v_back))
                             }
                             DanmakuReportForm(canBlockUser = canBlockUser, onSubmit = { reason, explanation, block ->
                                 if (onReportWithDetails != null) onReportWithDetails(reason, explanation, block)
@@ -248,7 +269,7 @@ fun DanmakuContextMenu(
                             },
                             onReportClick = { currentPage = DanmakuContextMenuPage.REPORT },
                             onCopy = {
-                                copyPlainTextToClipboard(context, text, "弹幕")
+                                copyPlainTextToClipboard(context, text, context.getString(R.string.w9v_danmaku_label))
                                 onDismiss()
                             },
                             onSelectText = {
@@ -296,13 +317,13 @@ private fun RecallConfirmMenu(
             ) {
                 AppIcon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = stringResource(R.string.w9v_back),
                     tint = AppContentColors.neutralAction(),
                     modifier = Modifier.size(24.dp),
                 )
             }
             AppText(
-                text = "确认撤回",
+                text = stringResource(R.string.w9v_danmaku_confirm_recall_title),
                 color = AppContentColors.primaryText(),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.align(Alignment.Center)
@@ -318,13 +339,13 @@ private fun RecallConfirmMenu(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             AppText(
-                text = "撤回后不可恢复",
+                text = stringResource(R.string.w9v_danmaku_recall_irreversible),
                 color = AppContentColors.primaryText(),
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
             )
             Spacer(modifier = Modifier.height(8.dp))
             AppText(
-                text = "确认撤回这条弹幕？",
+                text = stringResource(R.string.w9v_danmaku_confirm_recall_msg),
                 color = AppContentColors.secondaryText(),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center
@@ -343,7 +364,7 @@ private fun RecallConfirmMenu(
         MenuSeparator()
 
         MenuItem(
-            label = "撤回弹幕",
+            label = stringResource(R.string.w9v_danmaku_recall),
             icon = Icons.AutoMirrored.Filled.Reply,
             color = AppContentColors.error(),
             onClick = onConfirm
@@ -387,7 +408,7 @@ private fun MainMenu(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             AppText(
-                text = "弹幕内容",
+                text = stringResource(R.string.w9v_danmaku_content_title),
                 color = AppContentColors.secondaryText(),
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium)
             )
@@ -408,10 +429,10 @@ private fun MainMenu(
 
         val lfmtVoteCtx = androidx.compose.ui.platform.LocalContext.current
         val voteLabel = when {
-            voteLoading -> "正在提交..."
-            !canVote -> "当前弹幕不支持点赞"
-            hasLiked -> "取消点赞 (${formatVoteCount(lfmtVoteCtx, voteCount)})"
-            else -> "点赞弹幕 (${formatVoteCount(lfmtVoteCtx, voteCount)})"
+            voteLoading -> stringResource(R.string.w9v_submitting)
+            !canVote -> stringResource(R.string.w9v_danmaku_vote_unsupported)
+            hasLiked -> stringResource(R.string.w9v_danmaku_unlike_count_fmt, formatVoteCount(lfmtVoteCtx, voteCount))
+            else -> stringResource(R.string.w9v_danmaku_like_count_fmt, formatVoteCount(lfmtVoteCtx, voteCount))
         }
         MenuItem(
             label = voteLabel,
@@ -423,7 +444,7 @@ private fun MainMenu(
         MenuSeparator()
 
         MenuItem(
-            label = "复制全部",
+            label = stringResource(R.string.w9v_copy_all),
             icon = Icons.Filled.ContentCopy,
             onClick = onCopy
         )
@@ -432,7 +453,7 @@ private fun MainMenu(
 
         if (timestampJumpMs != null) {
             MenuItem(
-                label = "跳转到 ${formatDanmakuTimestampJumpLabel(timestampJumpMs)}",
+                label = stringResource(R.string.w9v_jump_to_fmt, formatDanmakuTimestampJumpLabel(timestampJumpMs)),
                 icon = Icons.Filled.PlayArrow,
                 onClick = { onSeekToTimestamp(timestampJumpMs) }
             )
@@ -440,7 +461,7 @@ private fun MainMenu(
         }
 
         MenuItem(
-            label = "选择内容",
+            label = stringResource(R.string.w9v_select_content),
             icon = Icons.Filled.SelectAll,
             onClick = onSelectText
         )
@@ -448,7 +469,7 @@ private fun MainMenu(
         MenuSeparator()
 
         MenuItem(
-            label = "加入屏蔽词",
+            label = stringResource(R.string.w9v_add_to_blocklist),
             icon = Icons.Filled.Block,
             enabled = canBlockKeyword,
             onClick = onBlockKeyword
@@ -459,7 +480,7 @@ private fun MainMenu(
         if (canRecall) {
             // 仅自己的弹幕才允许撤回
             MenuItem(
-                label = "撤回弹幕",
+                label = stringResource(R.string.w9v_danmaku_recall),
                 icon = Icons.AutoMirrored.Filled.Reply,
                 onClick = onRecall
             )
@@ -467,7 +488,7 @@ private fun MainMenu(
         }
 
         MenuItem(
-            label = "屏蔽发送者",
+            label = stringResource(R.string.w9v_block_sender),
             icon = Icons.Filled.Block,
             enabled = canBlockUser,
             onClick = onBlockUser
@@ -476,7 +497,7 @@ private fun MainMenu(
         MenuSeparator()
 
         MenuItem(
-            label = "举报弹幕",
+            label = stringResource(R.string.w9v_danmaku_report),
             icon = Icons.Filled.Report,
             color = AppContentColors.error(), // Red for Report
             onClick = onReportClick

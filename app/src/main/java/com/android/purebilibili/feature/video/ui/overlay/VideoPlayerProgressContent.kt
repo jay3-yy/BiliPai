@@ -40,6 +40,8 @@ import com.android.purebilibili.data.model.response.ViewPoint
 import com.android.purebilibili.feature.video.progress.PbpRidgeSample
 import com.android.purebilibili.feature.video.ui.components.ChapterListPanel
 import com.android.purebilibili.feature.video.ui.components.PlayerListPopupPlacement
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** Each consumer reads progress in its own restart scope, outside the control bar shell. */
 @Composable
@@ -259,7 +261,7 @@ internal fun OverlayPersistentChapterBar(
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
-                onClickLabel = "查看完整章节",
+                onClickLabel = stringResource(R.string.w9v_view_full_chapters),
                 onClick = onChapterClick,
             )
             .heightIn(min = 40.dp),

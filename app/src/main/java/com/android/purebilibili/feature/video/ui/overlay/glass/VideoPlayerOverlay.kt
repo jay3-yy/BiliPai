@@ -806,13 +806,13 @@ private fun VideoPlayerOverlayContent(
         )
     }
     val panelFrameRateLabel = rememberPanelFrameRateLabel(active = sampleInsightDetails)
-    val debugRows = remember(sampleInsightDetails, effectiveDebugInfo, panelFrameRateLabel) {
-        if (!sampleInsightDetails) emptyList() else resolvePlaybackDebugRows(effectiveDebugInfo)
+    val debugRows = remember(context, sampleInsightDetails, effectiveDebugInfo, panelFrameRateLabel) {
+        if (!sampleInsightDetails) emptyList() else resolvePlaybackDebugRows(effectiveDebugInfo, context)
             .plus(DebugStatRow("Panel rate", panelFrameRateLabel))
             .filter { it.value.isNotBlank() }
     }
-    val insightPresentation = remember(sampleInsightDetails, effectiveDebugInfo) {
-        if (sampleInsightDetails) resolvePlaybackInsightPresentation(effectiveDebugInfo)
+    val insightPresentation = remember(context, sampleInsightDetails, effectiveDebugInfo) {
+        if (sampleInsightDetails) resolvePlaybackInsightPresentation(effectiveDebugInfo, context)
         else PlaybackInsightPresentation(
             summary = "", level = PlaybackInsightLevel.UNAVAILABLE, statusText = "", sections = emptyMap(),
         )
@@ -1693,9 +1693,9 @@ private fun VideoPlayerOverlayContent(
                     // 🔁 [新增] 播放模式
                     currentPlayMode = currentPlayMode,
                     onPlayModeClick = onPlayModeClick,
-                    playbackOrderLabel = resolvePlaybackOrderDisplayLabel(
+                    playbackOrderLabel = localizedPlaybackOrderDisplayLabel(
                         behavior = playbackCompletionBehavior,
-                        compact = !isFullscreen
+                        compact = !isFullscreen,
                     ),
                     onPlaybackOrderClick = { showPlaybackOrderSheet = true },
                     onFloatingPanelVisibilityChange = { visible ->
@@ -1936,7 +1936,8 @@ private fun VideoPlayerOverlayContent(
                     resolvePlaybackInsightPresentation(
                         effectiveDebugInfo.copy(
                             forwardBuffer = "${(localProgress.buffered - localProgress.current).coerceAtLeast(0L)} ms",
-                        )
+                        ),
+                        context,
                     )
                 },
                 diagnosticEvents = diagnosticEvents,

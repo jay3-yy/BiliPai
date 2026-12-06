@@ -49,12 +49,24 @@ internal enum class PlaybackInsightLevel {
     UNAVAILABLE
 }
 
-internal enum class PlaybackInsightSection(val title: String) {
-    OVERVIEW("概览"),
-    VIDEO("视频"),
-    AUDIO("音频"),
-    RUNTIME("播放"),
-    EVENTS("事件")
+internal enum class PlaybackInsightSection(
+    val title: String,
+    @androidx.annotation.StringRes val titleRes: Int,
+) {
+    OVERVIEW("概览", com.android.purebilibili.R.string.w9v_insight_tab_overview),
+    VIDEO("视频", com.android.purebilibili.R.string.w9v_insight_tab_video),
+    AUDIO("音频", com.android.purebilibili.R.string.w9v_insight_tab_audio),
+    RUNTIME("播放", com.android.purebilibili.R.string.w9v_insight_tab_runtime),
+    EVENTS("事件", com.android.purebilibili.R.string.w9v_insight_tab_events),
+}
+
+@androidx.compose.runtime.Composable
+internal fun PlaybackInsightSection.localizedTitle(): String =
+    androidx.compose.ui.res.stringResource(titleRes)
+
+internal fun isSoftwareVideoDecoderType(videoDecoderType: String): Boolean {
+    val trimmed = videoDecoderType.trim()
+    return trimmed == "软件解码" || trimmed == "軟體解碼" || trimmed.equals("Software", ignoreCase = true)
 }
 
 internal data class PlaybackInsightPresentation(
@@ -117,7 +129,8 @@ private const val PLAYBACK_BLACK_SCREEN_THRESHOLD_MS = 5_000L
 private const val PLAYBACK_NO_RESPONSE_THRESHOLD_MS = 2_000L
 
 internal fun resolvePlaybackDebugRows(
-    info: PlaybackDebugInfo
+    info: PlaybackDebugInfo,
+    context: android.content.Context? = null,
 ): List<DebugStatRow> {
     val candidates = listOf(
         DebugStatRow("Resolution", info.resolution),
@@ -129,8 +142,8 @@ internal fun resolvePlaybackDebugRows(
         DebugStatRow("Video decoder", info.videoDecoder),
         DebugStatRow("Video decoder type", info.videoDecoderType),
         DebugStatRow("Video decoder preference", info.videoDecoderPreference),
-        DebugStatRow("解码方式说明", info.videoDecoderFallbackReason),
-        DebugStatRow("掉帧诊断", info.videoDecoderDropWarning),
+        DebugStatRow(context?.getString(com.android.purebilibili.R.string.w9v_stat_decoder_fallback) ?: "解码方式说明", info.videoDecoderFallbackReason),
+        DebugStatRow(context?.getString(com.android.purebilibili.R.string.w9v_stat_drop_diag) ?: "掉帧诊断", info.videoDecoderDropWarning),
         DebugStatRow("Audio decoder", info.audioDecoder),
         DebugStatRow("Playback state", info.playbackState),
         DebugStatRow("Play when ready", info.playWhenReady),
@@ -154,7 +167,7 @@ internal fun resolvePlaybackDebugRows(
 internal fun resolvePlaybackInsightLevel(info: PlaybackDebugInfo): PlaybackInsightLevel {
     val decoder = info.videoDecoder.lowercase(Locale.ROOT)
     return when {
-        (info.droppedFrames.toIntOrNull() ?: 0) > 0 || info.videoDecoderType == "软件解码" || (info.videoDecoderType.isBlank() &&
+        (info.droppedFrames.toIntOrNull() ?: 0) > 0 || isSoftwareVideoDecoderType(info.videoDecoderType) || (info.videoDecoderType.isBlank() &&
             (decoder.contains("software") || decoder.contains("omx.google") || decoder.contains("c2.android"))) -> PlaybackInsightLevel.ATTENTION
         info == PlaybackDebugInfo() -> PlaybackInsightLevel.UNAVAILABLE
         else -> PlaybackInsightLevel.LIVE
@@ -162,66 +175,69 @@ internal fun resolvePlaybackInsightLevel(info: PlaybackDebugInfo): PlaybackInsig
 }
 
 internal fun resolvePlaybackInsightPresentation(
-    info: PlaybackDebugInfo
+    info: PlaybackDebugInfo,
+    context: android.content.Context? = null,
 ): PlaybackInsightPresentation {
+    fun lbl(@androidx.annotation.StringRes id: Int, fallback: String): String =
+        context?.getString(id) ?: fallback
     val summaryParts = listOf(info.resolution, info.videoCodec, info.frameRate)
         .filter { it.isNotBlank() }
         .take(3)
     val droppedFrames = info.droppedFrames.toIntOrNull()?.coerceAtLeast(0) ?: 0
-    val usesSoftwareVideoDecoder = info.videoDecoderType == "软件解码" ||
+    val usesSoftwareVideoDecoder = isSoftwareVideoDecoderType(info.videoDecoderType) ||
         (info.videoDecoderType.isBlank() && info.videoDecoder.lowercase(Locale.ROOT).let { decoder ->
             decoder.contains("software") || decoder.contains("omx.google") || decoder.contains("c2.android")
         })
-    val rows = resolvePlaybackDebugRows(info)
+    val rows = resolvePlaybackDebugRows(info, context)
     val (level, statusText) = when {
-        rows.isEmpty() -> PlaybackInsightLevel.UNAVAILABLE to "等待播放器数据"
+        rows.isEmpty() -> PlaybackInsightLevel.UNAVAILABLE to lbl(com.android.purebilibili.R.string.w9v_insight_waiting_data, "等待播放器数据")
         info.videoDecoderDropWarning.isNotBlank() -> PlaybackInsightLevel.ATTENTION to info.videoDecoderDropWarning
-        droppedFrames > 0 -> PlaybackInsightLevel.ATTENTION to "已记录 $droppedFrames 个掉帧"
-        usesSoftwareVideoDecoder -> PlaybackInsightLevel.ATTENTION to "当前使用软件视频解码"
-        else -> PlaybackInsightLevel.LIVE to "实时数据"
+        droppedFrames > 0 -> PlaybackInsightLevel.ATTENTION to (context?.getString(com.android.purebilibili.R.string.w9v_insight_dropped_frames_fmt, droppedFrames) ?: "已记录 $droppedFrames 个掉帧")
+        usesSoftwareVideoDecoder -> PlaybackInsightLevel.ATTENTION to lbl(com.android.purebilibili.R.string.w9v_insight_sw_decoder_active, "当前使用软件视频解码")
+        else -> PlaybackInsightLevel.LIVE to lbl(com.android.purebilibili.R.string.w9v_insight_live_data, "实时数据")
     }
     val sections = linkedMapOf(
         PlaybackInsightSection.OVERVIEW to listOf(
-            DebugStatRow("分辨率", info.resolution),
-            DebugStatRow("视频码率", info.videoBitrate),
-            DebugStatRow("音频码率", info.audioBitrate),
-            DebugStatRow("带宽估算", info.bandwidthEstimate),
-            DebugStatRow("播放器视口", info.playerViewport),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_resolution, "分辨率"), info.resolution),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_video_bitrate, "视频码率"), info.videoBitrate),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_audio_bitrate, "音频码率"), info.audioBitrate),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_bandwidth, "带宽估算"), info.bandwidthEstimate),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_viewport, "播放器视口"), info.playerViewport),
             DebugStatRow("CDN", listOf(info.cdnHost, info.cdnIndex).filter { it.isNotBlank() }.joinToString(" · ")),
-            DebugStatRow("网络", info.networkType),
-            DebugStatRow("前向缓冲", info.forwardBuffer)
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_network, "网络"), info.networkType),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_forward_buffer, "前向缓冲"), info.forwardBuffer)
         ),
         PlaybackInsightSection.VIDEO to listOf(
-            DebugStatRow("视频编码", info.videoCodec),
-            DebugStatRow("帧率", info.frameRate),
-            DebugStatRow("视频解码器", info.videoDecoder),
-            DebugStatRow("实际解码类型", info.videoDecoderType),
-            DebugStatRow("创建时解码偏好", info.videoDecoderPreference),
-            DebugStatRow("解码方式说明", info.videoDecoderFallbackReason),
-            DebugStatRow("掉帧诊断", info.videoDecoderDropWarning),
-            DebugStatRow("掉帧", info.droppedFrames)
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_video_codec, "视频编码"), info.videoCodec),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_frame_rate, "帧率"), info.frameRate),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_video_decoder, "视频解码器"), info.videoDecoder),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_actual_decoder_type, "实际解码类型"), info.videoDecoderType),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_decoder_pref, "创建时解码偏好"), info.videoDecoderPreference),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_decoder_fallback, "解码方式说明"), info.videoDecoderFallbackReason),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_drop_diag, "掉帧诊断"), info.videoDecoderDropWarning),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_dropped_frames, "掉帧"), info.droppedFrames)
         ),
         PlaybackInsightSection.AUDIO to listOf(
-            DebugStatRow("音频编码", info.audioCodec),
-            DebugStatRow("音频解码器", info.audioDecoder)
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_audio_codec, "音频编码"), info.audioCodec),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_audio_decoder, "音频解码器"), info.audioDecoder)
         ),
         PlaybackInsightSection.RUNTIME to listOf(
-            DebugStatRow("播放状态", info.playbackState),
-            DebugStatRow("准备播放", info.playWhenReady),
-            DebugStatRow("正在播放", info.isPlaying),
-            DebugStatRow("首帧", info.firstFrame)
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_playback_state, "播放状态"), info.playbackState),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_play_when_ready, "准备播放"), info.playWhenReady),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_is_playing, "正在播放"), info.isPlaying),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_first_frame, "首帧"), info.firstFrame)
         ),
         PlaybackInsightSection.EVENTS to listOf(
-            DebugStatRow("最近加载错误", info.lastLoadError),
-            DebugStatRow("最近视频事件", info.lastVideoEvent),
-            DebugStatRow("最近音频事件", info.lastAudioEvent)
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_last_load_error, "最近加载错误"), info.lastLoadError),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_last_video_event, "最近视频事件"), info.lastVideoEvent),
+            DebugStatRow(lbl(com.android.purebilibili.R.string.w9v_stat_last_audio_event, "最近音频事件"), info.lastAudioEvent)
         )
     ).mapValues { (_, sectionRows) -> sectionRows.filter { it.value.isNotBlank() } }
         .filterValues { it.isNotEmpty() }
 
     return PlaybackInsightPresentation(
         summary = summaryParts.joinToString(" · ").ifBlank {
-            info.playbackState.ifBlank { "等待播放器数据" }
+            info.playbackState.ifBlank { lbl(com.android.purebilibili.R.string.w9v_insight_waiting_data, "等待播放器数据") }
         },
         level = level,
         statusText = statusText,
@@ -357,7 +373,8 @@ internal fun resolvePlaybackIssueSignal(
     playWhenReady: Boolean,
     firstFrameRendered: Boolean,
     bufferingDurationMs: Long,
-    waitingFirstFrameDurationMs: Long
+    waitingFirstFrameDurationMs: Long,
+    context: android.content.Context? = null,
 ): PlaybackIssueSignal? {
     if (!playWhenReady) return null
 
@@ -366,8 +383,8 @@ internal fun resolvePlaybackIssueSignal(
     ) {
         return PlaybackIssueSignal(
             type = PlaybackIssueType.STUTTER,
-            title = "检测到播放卡顿",
-            message = "播放器长时间处于缓冲状态，可以一键导出诊断日志。"
+            title = context?.getString(com.android.purebilibili.R.string.w9v_issue_stutter_title) ?: "检测到播放卡顿",
+            message = context?.getString(com.android.purebilibili.R.string.w9v_issue_stutter_msg) ?: "播放器长时间处于缓冲状态，可以一键导出诊断日志。"
         )
     }
 
@@ -377,8 +394,8 @@ internal fun resolvePlaybackIssueSignal(
     ) {
         return PlaybackIssueSignal(
             type = PlaybackIssueType.BLACK_SCREEN,
-            title = "检测到疑似黑屏",
-            message = "播放器已经准备完成但首帧迟迟未出现，可以一键导出诊断日志。"
+            title = context?.getString(com.android.purebilibili.R.string.w9v_issue_black_title) ?: "检测到疑似黑屏",
+            message = context?.getString(com.android.purebilibili.R.string.w9v_issue_black_msg) ?: "播放器已经准备完成但首帧迟迟未出现，可以一键导出诊断日志。"
         )
     }
 
@@ -388,18 +405,20 @@ internal fun resolvePlaybackIssueSignal(
 internal fun resolvePlaybackActionNoResponseSignal(
     actionType: PlaybackUserActionType,
     actionAgeMs: Long,
-    hasPlayerResponded: Boolean
+    hasPlayerResponded: Boolean,
+    context: android.content.Context? = null,
 ): PlaybackIssueSignal? {
     if (hasPlayerResponded || actionAgeMs < PLAYBACK_NO_RESPONSE_THRESHOLD_MS) return null
 
     val actionLabel = when (actionType) {
-        PlaybackUserActionType.PLAY -> "播放"
-        PlaybackUserActionType.PAUSE -> "暂停"
+        PlaybackUserActionType.PLAY -> context?.getString(com.android.purebilibili.R.string.w9v_play) ?: "播放"
+        PlaybackUserActionType.PAUSE -> context?.getString(com.android.purebilibili.R.string.w9v_pause) ?: "暂停"
     }
     return PlaybackIssueSignal(
         type = PlaybackIssueType.NO_RESPONSE,
-        title = "检测到点击无响应",
-        message = "用户点击${actionLabel}后播放器状态没有及时变化，可以一键导出诊断日志。"
+        title = context?.getString(com.android.purebilibili.R.string.w9v_issue_unresponsive_title) ?: "检测到点击无响应",
+        message = context?.getString(com.android.purebilibili.R.string.w9v_issue_unresponsive_msg_fmt, actionLabel)
+            ?: "用户点击${actionLabel}后播放器状态没有及时变化，可以一键导出诊断日志。"
     )
 }
 
@@ -411,29 +430,31 @@ internal fun resolveCenterLoadingUiState(
     isPlaying: Boolean,
     bandwidthEstimate: String,
     playbackState: Int = androidx.media3.common.Player.STATE_READY,
+    context: android.content.Context? = null,
 ): CenterLoadingUiState? {
     if (playbackState == androidx.media3.common.Player.STATE_ENDED) return null
     val bandwidthLabel = bandwidthEstimate.trim().ifBlank { null }
     return when {
         isBuffering && isQualitySwitching -> {
+            val switching = context?.getString(com.android.purebilibili.R.string.w9v_loading_switching_quality) ?: "正在切换清晰度..."
             CenterLoadingUiState(
                 reason = CenterLoadingReason.QUALITY_SWITCH,
-                primaryText = bandwidthLabel ?: "正在切换清晰度...",
-                secondaryText = bandwidthLabel?.let { "正在切换清晰度..." }
+                primaryText = bandwidthLabel ?: switching,
+                secondaryText = bandwidthLabel?.let { switching }
             )
         }
         isSeekTransitionPending && playWhenReady && !isPlaying -> {
             CenterLoadingUiState(
                 reason = CenterLoadingReason.SEEK_BUFFERING,
                 primaryText = if (isBuffering) {
-                    bandwidthLabel ?: "正在缓冲..."
+                    bandwidthLabel ?: (context?.getString(com.android.purebilibili.R.string.w9v_loading_buffering) ?: "正在缓冲...")
                 } else {
-                    "正在恢复播放..."
+                    context?.getString(com.android.purebilibili.R.string.w9v_loading_resuming) ?: "正在恢复播放..."
                 },
                 secondaryText = if (isBuffering) {
-                    "正在定位新进度..."
+                    context?.getString(com.android.purebilibili.R.string.w9v_loading_seeking) ?: "正在定位新进度..."
                 } else {
-                    "正在等待视频重新跟上进度..."
+                    context?.getString(com.android.purebilibili.R.string.w9v_loading_catching_up) ?: "正在等待视频重新跟上进度..."
                 }
             )
         }
@@ -474,6 +495,7 @@ internal fun resolveCenterBufferingSlotState(
     showRebufferingIndicator: Boolean,
     centerLoadingUiState: CenterLoadingUiState?,
     isQualitySwitching: Boolean,
+    context: android.content.Context? = null,
 ): CenterBufferingSlotState? {
     if (!loadingIndicatorsActive || showCenterPlaybackControl || startupLoadingActive || !hasRenderedFirstFrame) {
         return null
@@ -484,7 +506,7 @@ internal fun resolveCenterBufferingSlotState(
             secondaryText = centerLoadingUiState.secondaryText,
         )
         isQualitySwitching -> CenterBufferingSlotState.DetailedLoading(
-            primaryText = "正在切换清晰度...",
+            primaryText = context?.getString(com.android.purebilibili.R.string.w9v_loading_switching_quality) ?: "正在切换清晰度...",
         )
         showRebufferingIndicator -> CenterBufferingSlotState.Rebuffering
         else -> null

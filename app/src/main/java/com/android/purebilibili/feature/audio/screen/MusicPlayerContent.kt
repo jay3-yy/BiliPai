@@ -2000,8 +2000,14 @@ internal fun MusicPlayerContent(
                         val menuConfiguration = if (customizeMoreMenu) {
                             rememberPlayerMenuConfiguration(PlayerMenuStore.LISTEN_VIDEO)
                         } else null
+                        val localizedEntryTitles = MusicMoreMenuEntry.entries.associateWith { it.localizedTitle() }
                         val actionsByEntry = buildMap<MusicMoreMenuEntry, PlayerMenuAction> {
-                            fun add(entry: MusicMoreMenuEntry, title: String = entry.title, currentValue: String? = null, action: () -> Unit) {
+                            fun add(
+                                entry: MusicMoreMenuEntry,
+                                title: String = localizedEntryTitles.getValue(entry),
+                                currentValue: String? = null,
+                                action: () -> Unit,
+                            ) {
                                 if (isMusicMoreMenuEntrySupportedForStyle(entry, playerUiStyle)) {
                                     put(entry, PlayerMenuAction(title, action, currentValue))
                                 }
@@ -2010,7 +2016,7 @@ internal fun MusicPlayerContent(
                             add(MusicMoreMenuEntry.COVER_STYLE, currentValue = resolveCoverStyleLabel(coverStyle)) {
                                 cycleCoverStyle()
                             }
-                            add(MusicMoreMenuEntry.PLAYER_UI_STYLE, currentValue = playerUiStyle.label) {
+                            add(MusicMoreMenuEntry.PLAYER_UI_STYLE, currentValue = playerUiStyle.localizedLabel()) {
                                 val nextStyle = playerUiStyle.next()
                                 settingsScope.launch {
                                     SettingsManager.setMusicPlayerUiStyle(context, nextStyle)
@@ -2018,7 +2024,10 @@ internal fun MusicPlayerContent(
                             }
                             add(
                                 MusicMoreMenuEntry.PODCAST_VIDEO_PREVIEW,
-                                currentValue = if (podcastVideoPreviewEnabled) "卡片视频预览" else "仅音频封面",
+                                currentValue = stringResource(
+                                    if (podcastVideoPreviewEnabled) R.string.w9u_podcast_card_preview_short
+                                    else R.string.w9u_podcast_card_cover_short
+                                ),
                             ) {
                                 val nextEnabled = !podcastVideoPreviewEnabled
                                 settingsScope.launch {
@@ -2026,7 +2035,7 @@ internal fun MusicPlayerContent(
                                         .setPodcastVideoPreviewEnabled(context, nextEnabled)
                                 }
                             }
-                            add(MusicMoreMenuEntry.COVER_MOTION, currentValue = storedAudioSpectrumEnabled?.playerMenuToggleValue()) {
+                            add(MusicMoreMenuEntry.COVER_MOTION, currentValue = storedAudioSpectrumEnabled?.playerMenuToggleValue(context)) {
                                 val nextEnabled = !audioSpectrumEnabled
                                 settingsScope.launch {
                                     SettingsManager.setAudioSpectrumEnabled(context, nextEnabled)
@@ -2090,7 +2099,7 @@ internal fun MusicPlayerContent(
                             if (state.lyrics != null || subtitleLanguageOptions.isNotEmpty() ||
                                 onVideoSubtitlesEnabledChange != null
                             ) {
-                                val subtitleValue = if (onVideoSubtitlesEnabledChange != null) stringResource(R.string.pm_aud_video_subtitles_prefix, videoSubtitlesEnabled.playerMenuToggleValue()) else null
+                                val subtitleValue = if (onVideoSubtitlesEnabledChange != null) stringResource(R.string.pm_aud_video_subtitles_prefix, videoSubtitlesEnabled.playerMenuToggleValue(context)) else null
                                 add(MusicMoreMenuEntry.SUBTITLE_SETTINGS, currentValue = subtitleValue) { showLyricsOffsetSettings = true }
                             }
                         }
@@ -2148,7 +2157,7 @@ internal fun MusicPlayerContent(
                                 menuSections.forEachIndexed { sectionIndex, section ->
                                     section.group?.let { group ->
                                         MusicActionSheetSectionHeader(
-                                            title = group.title,
+                                            title = group.localizedTitle(),
                                             showTopDivider = sectionIndex > 0 || customizeMoreMenu,
                                         )
                                     }

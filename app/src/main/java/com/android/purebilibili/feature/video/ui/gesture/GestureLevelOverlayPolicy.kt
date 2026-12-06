@@ -226,3 +226,11 @@ fun resolveGestureLevelLabel(kind: GestureLevelKind): String {
         GestureLevelKind.Volume -> "音量"
     }
 }
+
+@androidx.compose.runtime.Composable
+fun localizedGestureLevelLabel(kind: GestureLevelKind): String {
+    return when (kind) {
+        GestureLevelKind.Brightness -> androidx.compose.ui.res.stringResource(com.android.purebilibili.R.string.w9v_gesture_brightness)
+        GestureLevelKind.Volume -> androidx.compose.ui.res.stringResource(com.android.purebilibili.R.string.w9v_gesture_volume)
+    }
+}

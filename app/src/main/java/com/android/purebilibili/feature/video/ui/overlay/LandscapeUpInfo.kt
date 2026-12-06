@@ -23,6 +23,8 @@ import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  *  横屏 UP 主信息组件
@@ -50,7 +52,7 @@ fun LandscapeUpInfo(
             // UP 主头像
             AsyncImage(
                 model = avatarUrl,
-                contentDescription = "UP主头像",
+                contentDescription = stringResource(R.string.w9v_up_avatar_cd),
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)

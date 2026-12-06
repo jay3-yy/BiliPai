@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
 
 internal const val PILI_HEADER_TRIPLE_DELAY_MILLIS = 200L
 internal const val PILI_HEADER_TRIPLE_HOLD_MILLIS = 1200L
@@ -136,7 +137,7 @@ internal fun piliHeaderLikeGesture(
                 hasTriple = latestHasTriple,
                 onStart = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                 onTriple = { latestTriple() },
-                onAlreadyTripled = { Toast.makeText(context, "已完成三连", Toast.LENGTH_SHORT).show() },
+                onAlreadyTripled = { Toast.makeText(context, context.getString(R.string.w9v_already_tripled), Toast.LENGTH_SHORT).show() },
                 onChargeTick = {
                     performTriplePressRichHapticCue(
                         richHaptics = richHaptics,

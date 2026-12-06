@@ -62,6 +62,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.danmaku.engine.DanmakuItem
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal val DANMAKU_POOL_ROW_HORIZONTAL_PADDING = 12.dp
 internal val DANMAKU_POOL_ROW_VERTICAL_PADDING = 8.dp
@@ -70,9 +72,9 @@ internal val DANMAKU_POOL_ROW_MIN_HEIGHT =
     DANMAKU_POOL_ROW_INNER_HEIGHT + DANMAKU_POOL_ROW_VERTICAL_PADDING * 2
 internal val DANMAKU_POOL_SEARCH_BORDER_WIDTH = 0.5.dp
 
-private enum class DanmakuPoolSortMode(val label: String) {
-    TIME("时间"),
-    HOT("热度"),
+private enum class DanmakuPoolSortMode(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    TIME("时间", R.string.w9v_danmaku_pool_sort_time),
+    HOT("热度", R.string.w9v_danmaku_pool_sort_hot),
 }
 
 /**
@@ -144,21 +146,21 @@ fun DanmakuPoolSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppText(
-                        text = "弹幕列表",
+                        text = stringResource(R.string.w9v_danmaku_list_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = AppContentColors.primaryText(),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     AppText(
-                        text = "共 ${snapshot.size} 条",
+                        text = stringResource(R.string.w9v_danmaku_pool_count_fmt, snapshot.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppTextButton(onClick = { snapshot = (onRefreshSnapshot?.invoke() ?: danmakuList).toList() }) {
-                        AppText("刷新")
+                        AppText(stringResource(R.string.w9v_refresh))
                     }
                     // 排序切换按钮
                     Row(
@@ -181,7 +183,7 @@ fun DanmakuPoolSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 AppText(
-                                    text = mode.label,
+                                    text = stringResource(mode.labelRes),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                     color = if (isSelected) AppContentColors.onAccent()
@@ -197,7 +199,7 @@ fun DanmakuPoolSheet(
                     ) {
                         AppIcon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "关闭",
+                            contentDescription = stringResource(R.string.w9v_close),
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -222,7 +224,7 @@ fun DanmakuPoolSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     AppText(
-                        text = if (searchQuery.isNotEmpty()) "未找到包含「$searchQuery」的弹幕" else "暂无弹幕数据",
+                        text = if (searchQuery.isNotEmpty()) stringResource(R.string.w9v_danmaku_pool_search_empty_fmt, searchQuery) else stringResource(R.string.w9v_danmaku_pool_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppContentColors.secondaryText(),
                     )
@@ -251,7 +253,7 @@ fun DanmakuPoolSheet(
                                 onSeekTo(item.showAtTime)
                                 Toast.makeText(
                                     context,
-                                    "已跳转至 ${FormatUtils.formatDuration(item.showAtTime)}",
+                                    context.getString(R.string.w9v_danmaku_jumped_to_fmt, FormatUtils.formatDuration(item.showAtTime)),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             },
@@ -286,7 +288,7 @@ fun DanmakuPoolSheet(
             },
             title = {
                 AppText(
-                    text = if (showReportReasons) "举报原因" else "弹幕操作",
+                    text = stringResource(if (showReportReasons) R.string.w9v_report_reasons_title else R.string.w9v_danmaku_actions_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -335,7 +337,7 @@ fun DanmakuPoolSheet(
                             AppIcon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             AppText(
-                                text = "跳转到该时间 (${FormatUtils.formatDuration(item.showAtTime)})",
+                                text = stringResource(R.string.w9v_jump_to_time_paren_fmt, FormatUtils.formatDuration(item.showAtTime)),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -350,7 +352,7 @@ fun DanmakuPoolSheet(
                             ) {
                                 PiliPlusDanmakuSendIcon(size = 20.dp)
                                 Spacer(modifier = Modifier.width(10.dp))
-                                AppText("发送同款", style = MaterialTheme.typography.bodyMedium)
+                                AppText(stringResource(R.string.w9v_send_same), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
 
@@ -362,7 +364,7 @@ fun DanmakuPoolSheet(
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     val clip = ClipData.newPlainText("danmaku", item.text.orEmpty())
                                     clipboard.setPrimaryClip(clip)
-                                    Toast.makeText(context, "已复制弹幕内容", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.w9v_danmaku_copied_toast), Toast.LENGTH_SHORT).show()
                                     selectedItemForAction = null
                                 }
                                 .padding(vertical = 8.dp),
@@ -370,7 +372,7 @@ fun DanmakuPoolSheet(
                         ) {
                             AppIcon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
-                            AppText(text = "复制弹幕内容", style = MaterialTheme.typography.bodyMedium)
+                            AppText(text = stringResource(R.string.w9v_copy_danmaku_content), style = MaterialTheme.typography.bodyMedium)
                         }
 
                         // 撤回弹幕（仅自己发送的弹幕）
@@ -393,7 +395,7 @@ fun DanmakuPoolSheet(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 AppText(
-                                    text = "撤回该弹幕",
+                                    text = stringResource(R.string.w9v_recall_this_danmaku),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = AppContentColors.error(),
                                 )
@@ -418,7 +420,7 @@ fun DanmakuPoolSheet(
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
-                                AppText(text = "屏蔽发送者", style = MaterialTheme.typography.bodyMedium)
+                                AppText(text = stringResource(R.string.w9v_block_sender), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
 
@@ -439,7 +441,7 @@ fun DanmakuPoolSheet(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 AppText(
-                                    text = "举报弹幕",
+                                    text = stringResource(R.string.w9v_danmaku_report),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = AppContentColors.error(),
                                 )
@@ -452,7 +454,7 @@ fun DanmakuPoolSheet(
                 AppTextButton(onClick = {
                     if (showReportReasons) showReportReasons = false else selectedItemForAction = null
                 }) {
-                    AppText(if (showReportReasons) "返回" else "关闭")
+                    AppText(stringResource(if (showReportReasons) R.string.w9v_back else R.string.w9v_close))
                 }
             },
         )
@@ -508,7 +510,7 @@ private fun DanmakuPoolSearchBar(
                     ) {
                         AppIcon(
                             imageVector = Icons.Default.Search,
-                            contentDescription = "搜索",
+                            contentDescription = stringResource(R.string.w9v_search),
                             modifier = Modifier.size(16.dp),
                             tint = secondaryColor,
                         )
@@ -521,7 +523,7 @@ private fun DanmakuPoolSearchBar(
                         ) {
                             if (query.isEmpty()) {
                                 AppText(
-                                    text = "搜索当前已加载的弹幕...",
+                                    text = stringResource(R.string.w9v_danmaku_search_hint),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = secondaryColor,
                                     maxLines = 1,
@@ -541,7 +543,7 @@ private fun DanmakuPoolSearchBar(
                             ) {
                                 AppIcon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "清空",
+                                    contentDescription = stringResource(R.string.w9v_clear),
                                     modifier = Modifier.size(14.dp),
                                     tint = secondaryColor,
                                 )
@@ -634,7 +636,7 @@ private fun DanmakuPoolItemRow(
                         .padding(horizontal = 4.dp, vertical = 1.dp),
                 ) {
                     AppText(
-                        text = "我的",
+                        text = stringResource(R.string.w9v_mine),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.accent(),
                         fontWeight = FontWeight.Bold,
@@ -677,7 +679,7 @@ private fun DanmakuPoolItemRow(
             ) {
                 AppIcon(
                     imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = "赞同",
+                    contentDescription = stringResource(R.string.w9v_upvote),
                     modifier = Modifier.size(16.dp),
                     tint = if (isLiked) AppContentColors.accent() else AppContentColors.secondaryText(),
                 )

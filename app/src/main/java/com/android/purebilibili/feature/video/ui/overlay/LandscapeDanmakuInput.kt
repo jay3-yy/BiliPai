@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.appDesktopFocusableItemVisuals
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  *  横屏弹幕输入框组件
@@ -31,7 +33,7 @@ import com.android.purebilibili.core.ui.components.appDesktopFocusableItemVisual
 fun LandscapeDanmakuInput(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "发个友善的弹幕见证当下"
+    placeholder: String = stringResource(R.string.w9v_danmaku_placeholder)
 ) {
     Box(
         modifier = modifier

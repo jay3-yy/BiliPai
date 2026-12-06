@@ -88,6 +88,8 @@ import com.android.purebilibili.feature.video.ui.components.playerOptionShape
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.feature.settings.SettingsIconRole
 import com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 private enum class VideoSettingsPanelTextRole {
     TITLE,
@@ -239,7 +241,7 @@ private fun VideoSettingsPanelHost(
     val windowSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     if (isFullscreen && windowSize.width > windowSize.height && LocalPlayerPanelViewport.current != null) {
         PlayerDetailPanel(
-            title = "更多操作",
+            title = stringResource(R.string.w9v_more_actions),
             isFullscreen = true,
             playerBounds = null,
             onDismiss = onDismissRequest,
@@ -253,9 +255,9 @@ private fun VideoSettingsPanelHost(
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppText("更多操作", style = MaterialTheme.typography.titleMedium)
+                AppText(stringResource(R.string.w9v_more_actions), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.weight(1f))
-                PanelAction(Icons.Default.Close, "关闭", requestDismiss)
+                PanelAction(Icons.Default.Close, stringResource(R.string.w9v_close), requestDismiss)
             }
             content()
         }
@@ -497,8 +499,8 @@ fun VideoSettingsPanel(
                 groups.item {
                     SettingsItem(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.NEARBY_HANDOFF),
-                        title = "设备接力",
-                        subtitle = "与附近手机或平板接力续播",
+                        title = stringResource(R.string.w9v_nearby_handoff_title),
+                        subtitle = stringResource(R.string.w9v_nearby_handoff_sub),
                         onClick = {
                             onDismiss()
                             nearbyHandoff.openDevices()
@@ -513,8 +515,8 @@ fun VideoSettingsPanel(
                         icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(
                             com.android.purebilibili.feature.settings.SettingsIconRole.PLAYER_DIAGNOSTICS
                         ),
-                        title = "播放器诊断",
-                        subtitle = "显示解码方式、码率、掉帧等播放信息，点击可查看详情",
+                        title = stringResource(R.string.w9v_entry_diagnostics),
+                        subtitle = stringResource(R.string.w9v_diagnostics_sub),
                         checked = playerDiagnosticsEnabled,
                         onCheckedChange = change,
                     )
@@ -561,7 +563,7 @@ fun VideoSettingsPanel(
                         )
                         Spacer(modifier = Modifier.width(panelSpec.iconGap))
                         VideoSettingsPanelText(
-                            text = "定时关闭",
+                            text = stringResource(R.string.w9v_entry_sleep_timer),
                             role = VideoSettingsPanelTextRole.TITLE,
 
                             legacyFontWeight = FontWeight.Medium,
@@ -601,7 +603,7 @@ fun VideoSettingsPanel(
                             )
                             Spacer(modifier = Modifier.width(panelSpec.iconGap))
                             VideoSettingsPanelText(
-                                text = "A-B 区间循环",
+                                text = stringResource(R.string.w9v_entry_ab_loop),
                                 role = VideoSettingsPanelTextRole.TITLE,
                                 legacyFontWeight = FontWeight.Medium,
                                 color = AppContentColors.primaryText(),
@@ -632,7 +634,7 @@ fun VideoSettingsPanel(
                                 modifier = Modifier.padding(horizontal = panelSpec.chipHorizontalPadding),
                             ) {
                                 VideoSettingsPanelText(
-                                    text = "设 A 点",
+                                    text = stringResource(R.string.w9v_ab_set_a_short),
                                     role = VideoSettingsPanelTextRole.OPTION,
                                     color = if (abLoopState.pointAMs != null) AppContentColors.accent() else AppContentColors.primaryText(),
                                 )
@@ -650,7 +652,7 @@ fun VideoSettingsPanel(
                                 modifier = Modifier.padding(horizontal = panelSpec.chipHorizontalPadding),
                             ) {
                                 VideoSettingsPanelText(
-                                    text = "设 B 点",
+                                    text = stringResource(R.string.w9v_ab_set_b_short),
                                     role = VideoSettingsPanelTextRole.OPTION,
                                     color = if (abLoopState.pointBMs != null) AppContentColors.accent() else AppContentColors.primaryText(),
                                 )
@@ -668,7 +670,7 @@ fun VideoSettingsPanel(
                                     modifier = Modifier.padding(horizontal = panelSpec.chipHorizontalPadding),
                                 ) {
                                     VideoSettingsPanelText(
-                                        text = "清除",
+                                        text = stringResource(R.string.w9v_clear_short),
                                         role = VideoSettingsPanelTextRole.OPTION,
                                         color = AppContentColors.primaryText(),
                                     )
@@ -686,8 +688,8 @@ fun VideoSettingsPanel(
                         icon = settingsIcon,
                         title = com.android.purebilibili.core.store.FullscreenTopBarSettings.TITLE,
                         subtitle = visibleTopBarItems?.let {
-                            "已显示 ${it.size}/${com.android.purebilibili.core.store.FullscreenTopBarItem.entries.size}"
-                        } ?: "默认",
+                            stringResource(R.string.w9v_shown_ratio_fmt, it.size, com.android.purebilibili.core.store.FullscreenTopBarItem.entries.size)
+                        } ?: stringResource(R.string.w9v_default),
                         onClick = { showTopBarItemsDetails = !showTopBarItemsDetails },
                     )
                     if (showTopBarItemsDetails) {
@@ -710,7 +712,7 @@ fun VideoSettingsPanel(
                         ) {
                             SettingsItem(
                                 icon = refreshIcon,
-                                title = "恢复默认",
+                                title = stringResource(R.string.w9v_reset_default),
                                 onClick = {
                                     scope.launch {
                                         com.android.purebilibili.core.store.FullscreenTopBarSettings.resetDefaults(context)
@@ -727,8 +729,8 @@ fun VideoSettingsPanel(
                         icon = qualityIcon,
                         title = com.android.purebilibili.core.store.FullscreenActionCountSettings.TITLE,
                         subtitle = visibleActionCounts?.let {
-                            "已显示 ${it.size}/${com.android.purebilibili.core.store.FullscreenActionCount.entries.size}"
-                        } ?: "默认",
+                            stringResource(R.string.w9v_shown_ratio_fmt, it.size, com.android.purebilibili.core.store.FullscreenActionCount.entries.size)
+                        } ?: stringResource(R.string.w9v_default),
                         onClick = { showActionCountsDetails = !showActionCountsDetails },
                     )
                     if (showActionCountsDetails) {
@@ -755,7 +757,7 @@ fun VideoSettingsPanel(
                 //  重载视频
                 SettingsItem(
                     icon = refreshIcon,
-                    title = "重载视频",
+                    title = stringResource(R.string.w9v_entry_reload),
                     onClick = {
                         onReload()
                         onDismiss()
@@ -767,7 +769,7 @@ fun VideoSettingsPanel(
             groups.item {
                 SettingsItem(
                     icon = settingsIcon,
-                    title = "弹幕设置",
+                    title = stringResource(R.string.w9v_danmaku_settings_title),
                     onClick = onDanmakuSettingsClick,
                 )
                 SettingsDivider()
@@ -777,8 +779,8 @@ fun VideoSettingsPanel(
                 groups.item {
                     SettingsItem(
                         icon = rememberAppCommentIcon(),
-                        title = "查看弹幕列表",
-                        subtitle = "搜索、筛选并快速跳转弹幕",
+                        title = stringResource(R.string.w9v_view_danmaku_list),
+                        subtitle = stringResource(R.string.w9v_danmaku_list_sub),
                         onClick = {
                             onDismiss()
                             onShowDanmakuPool()
@@ -792,7 +794,7 @@ fun VideoSettingsPanel(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     VideoSettingsSwitchRow(
                         icon = qualityIcon,
-                        title = "画质增强",
+                        title = stringResource(R.string.w9v_entry_enhancement),
                         subtitle = resolveAnime4KSettingsSubtitle(
                             enabled = anime4kEnabled,
                             available = anime4kAvailable,
@@ -853,7 +855,7 @@ fun VideoSettingsPanel(
                         )
                         Spacer(modifier = Modifier.width(customSectionIconGap))
                         VideoSettingsPanelText(
-                            text = "资源下载",
+                            text = stringResource(R.string.w9v_resource_download),
                             role = VideoSettingsPanelTextRole.TITLE,
 
                             legacyFontWeight = FontWeight.Medium,
@@ -868,7 +870,7 @@ fun VideoSettingsPanel(
                     ) {
                         SettingsActionPill(
                             icon = photoIcon,
-                            label = "保存封面",
+                            label = stringResource(R.string.w9v_entry_save_cover),
                             onClick = {
                                 onSaveCover()
                                 onDismiss()
@@ -877,7 +879,7 @@ fun VideoSettingsPanel(
                         )
                         SettingsActionPill(
                             icon = Icons.Filled.PhotoCamera,
-                            label = "视频截图",
+                            label = stringResource(R.string.w9v_video_screenshot),
                             onClick = {
                                 onCaptureScreenshot()
                                 onDismiss()
@@ -886,7 +888,7 @@ fun VideoSettingsPanel(
                         )
                         SettingsActionPill(
                             icon = musicIcon,
-                            label = "下载音频",
+                            label = stringResource(R.string.w9v_download_audio),
                             onClick = {
                                 onDownloadAudio()
                                 onDismiss()
@@ -901,17 +903,17 @@ fun VideoSettingsPanel(
             groups.item {
                 SettingsItem(
                     icon = flipHorizontalIcon,
-                    title = "画面变换",
+                    title = stringResource(R.string.w9v_entry_transform),
                     subtitle = buildList {
-                        if (isFlippedHorizontal) add("左右翻转")
-                        if (isFlippedVertical) add("上下翻转")
+                        if (isFlippedHorizontal) add(stringResource(R.string.w9v_flip_horizontal))
+                        if (isFlippedVertical) add(stringResource(R.string.w9v_flip_vertical))
                         if (kotlin.math.abs(videoScale - 1f) >= 0.01f) add("${(videoScale * 100).toInt()}%")
-                    }.joinToString("、").ifEmpty { "默认" },
+                    }.joinToString("、").ifEmpty { stringResource(R.string.w9v_default) },
                     onClick = { showTransformDetails = !showTransformDetails },
                 )
                 if (showTransformDetails) {
-                    VideoSettingsSwitchRow(flipHorizontalIcon, "左右翻转", null, isFlippedHorizontal) { onFlipHorizontal() }
-                    VideoSettingsSwitchRow(flipVerticalIcon, "上下翻转", null, isFlippedVertical) { onFlipVertical() }
+                    VideoSettingsSwitchRow(flipHorizontalIcon, stringResource(R.string.w9v_flip_horizontal), null, isFlippedHorizontal) { onFlipHorizontal() }
+                    VideoSettingsSwitchRow(flipVerticalIcon, stringResource(R.string.w9v_flip_vertical), null, isFlippedVertical) { onFlipVertical() }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -926,7 +928,7 @@ fun VideoSettingsPanel(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            VideoSettingsPanelText("画面缩放", VideoSettingsPanelTextRole.TITLE, color = AppContentColors.primaryText())
+                            VideoSettingsPanelText(stringResource(R.string.w9v_video_zoom), VideoSettingsPanelTextRole.TITLE, color = AppContentColors.primaryText())
                             VideoSettingsPanelText(
                                 "${(videoScale * 100).toInt()}%",
                                 VideoSettingsPanelTextRole.BODY,
@@ -968,7 +970,7 @@ fun VideoSettingsPanel(
                     if (isFlippedHorizontal || isFlippedVertical || kotlin.math.abs(videoScale - 1f) >= 0.01f) {
                         SettingsItem(
                             icon = refreshIcon,
-                            title = "恢复默认",
+                            title = stringResource(R.string.w9v_reset_default),
                             onClick = {
                                 if (isFlippedHorizontal) onFlipHorizontal()
                                 if (isFlippedVertical) onFlipVertical()
@@ -1002,7 +1004,7 @@ fun VideoSettingsPanel(
                             )
                             Spacer(modifier = Modifier.width(customSectionIconGap))
                             VideoSettingsPanelText(
-                                text = "选择画质",
+                                text = stringResource(R.string.w9v_entry_quality),
                                 role = VideoSettingsPanelTextRole.TITLE,
 
                                 legacyFontWeight = FontWeight.Medium,
@@ -1010,7 +1012,7 @@ fun VideoSettingsPanel(
                             )
                             Spacer(modifier = Modifier.width(customInlineTextGap))
                             VideoSettingsPanelText(
-                                text = "当前 $currentQualityLabel",
+                                text = stringResource(R.string.w9v_current_value, currentQualityLabel),
                                 role = VideoSettingsPanelTextRole.BODY,
 
                                 color = AppContentColors.secondaryText()
@@ -1089,7 +1091,7 @@ fun VideoSettingsPanel(
                         )
                         Spacer(modifier = Modifier.width(customSectionIconGap))
                         VideoSettingsPanelText(
-                            text = "编码格式",
+                            text = stringResource(R.string.w9v_codec_title),
                             role = VideoSettingsPanelTextRole.TITLE,
 
                             legacyFontWeight = FontWeight.Medium,
@@ -1098,10 +1100,10 @@ fun VideoSettingsPanel(
                         Spacer(modifier = Modifier.width(customInlineTextGap))
 
                         val codecLabel = when(currentCodec) {
-                            "avc1" -> "AVC (兼容)"
-                            "hev1" -> "HEVC (推荐)"
-                            "av01" -> "AV1 (极致)"
-                            else -> "未知"
+                            "avc1" -> stringResource(R.string.w9v_codec_avc_compat)
+                            "hev1" -> stringResource(R.string.w9v_codec_hevc_rec)
+                            "av01" -> stringResource(R.string.w9v_codec_av1_ult)
+                            else -> stringResource(R.string.w9v_unknown)
                         }
                         VideoSettingsPanelText(
                             text = codecLabel,
@@ -1173,7 +1175,7 @@ fun VideoSettingsPanel(
                         )
                         Spacer(modifier = Modifier.width(customSectionIconGap))
                         VideoSettingsPanelText(
-                            text = "次选编码",
+                            text = stringResource(R.string.w9v_secondary_codec),
                             role = VideoSettingsPanelTextRole.TITLE,
 
                             legacyFontWeight = FontWeight.Medium,
@@ -1182,10 +1184,10 @@ fun VideoSettingsPanel(
                         Spacer(modifier = Modifier.width(customInlineTextGap))
 
                         val secondCodecLabel = when(currentSecondCodec) {
-                            "avc1" -> "AVC (兼容)"
-                            "hev1" -> "HEVC (高效)"
-                            "av01" -> "AV1 (高压缩)"
-                            else -> "未知"
+                            "avc1" -> stringResource(R.string.w9v_codec_avc_compat)
+                            "hev1" -> stringResource(R.string.w9v_codec_hevc_eff)
+                            "av01" -> stringResource(R.string.w9v_codec_av1_comp)
+                            else -> stringResource(R.string.w9v_unknown)
                         }
                         VideoSettingsPanelText(
                             text = secondCodecLabel,
@@ -1257,7 +1259,7 @@ fun VideoSettingsPanel(
                         )
                         Spacer(modifier = Modifier.width(customSectionIconGap))
                         VideoSettingsPanelText(
-                            text = "音频音质",
+                            text = stringResource(R.string.w9v_audio_quality_panel_title),
                             role = VideoSettingsPanelTextRole.TITLE,
 
                             legacyFontWeight = FontWeight.Medium,
@@ -1268,7 +1270,7 @@ fun VideoSettingsPanel(
                         val audioLabel = availableAudioQualities
                             .firstOrNull { it.preferenceId == currentAudioQuality }
                             ?.label
-                            ?: "自动"
+                            ?: stringResource(R.string.w9v_auto)
                         VideoSettingsPanelText(
                             text = audioLabel,
                             role = VideoSettingsPanelTextRole.BODY,
@@ -1331,7 +1333,7 @@ fun VideoSettingsPanel(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             VideoSettingsPanelText(
-                                text = "AI原生翻译",
+                                text = stringResource(R.string.w9v_ai_native_translation),
                                 role = VideoSettingsPanelTextRole.TITLE,
 
                                 legacyFontWeight = FontWeight.Medium,
@@ -1340,7 +1342,7 @@ fun VideoSettingsPanel(
                             Spacer(modifier = Modifier.width(customInlineTextGap))
 
                             val currentLangItem = aiAudioInfo.items.find { it.langCode == currentAudioLang }
-                            val langLabel = currentLangItem?.langDoc ?: "原声"
+                            val langLabel = currentLangItem?.langDoc ?: stringResource(R.string.w9v_original_audio)
 
                             VideoSettingsPanelText(
                                 text = langLabel,
@@ -1416,7 +1418,7 @@ fun VideoSettingsPanel(
                             )
                             Spacer(modifier = Modifier.width(customSectionIconGap))
                             VideoSettingsPanelText(
-                                text = "播放线路",
+                                text = stringResource(R.string.w9v_playback_lines_title),
                                 role = VideoSettingsPanelTextRole.TITLE,
 
                                 legacyFontWeight = FontWeight.Medium,
@@ -1425,7 +1427,7 @@ fun VideoSettingsPanel(
                             Spacer(modifier = Modifier.width(customInlineTextGap))
                             VideoSettingsPanelText(
                                 text = diagnosticsByIndex[currentCdnIndex]?.displayName
-                                    ?: "当前线路${currentCdnIndex + 1}",
+                                    ?: stringResource(R.string.w9v_cdn_current_line_fmt, currentCdnIndex + 1),
                                 role = VideoSettingsPanelTextRole.BODY,
 
                                 color = AppContentColors.secondaryText(),
@@ -1440,7 +1442,7 @@ fun VideoSettingsPanel(
                             onClick = { showDiagnostics = !showDiagnostics },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            AppText(if (showDiagnostics) "收起线路可视化" else "查看实时线路与播放加速")
+                            AppText(stringResource(if (showDiagnostics) R.string.w9v_cdn_hide_diag else R.string.w9v_cdn_show_diag))
                         }
                         Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
                         if (showDiagnostics) {
@@ -1454,7 +1456,7 @@ fun VideoSettingsPanel(
                             )
                         }
                         Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
-                        AppText("点按线路切换，保留播放进度；所选节点优先使用，失败时允许备用线路接替。")
+                        AppText(stringResource(R.string.w9v_cdn_switch_hint))
                         Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
                             repeat(cdnCount) { index ->
                                 val diagnostic = diagnosticsByIndex[index]
@@ -1495,7 +1497,7 @@ fun VideoSettingsPanel(
                         )
                         Spacer(modifier = Modifier.width(customSectionIconGap))
                         VideoSettingsPanelText(
-                            text = "播放倍速",
+                            text = stringResource(R.string.w9v_entry_speed),
                             role = VideoSettingsPanelTextRole.TITLE,
 
                             legacyFontWeight = FontWeight.Medium,
@@ -1517,7 +1519,7 @@ fun VideoSettingsPanel(
                     )
                     Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
                     VideoSettingsPanelText(
-                        text = "可在播放设置中调整倍速列表",
+                        text = stringResource(R.string.w9v_speed_list_hint),
                         role = VideoSettingsPanelTextRole.BODY,
 
                         color = AppContentColors.secondaryText()
@@ -1530,11 +1532,11 @@ fun VideoSettingsPanel(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     VideoSettingsSwitchRow(
                         icon = settingsIcon,
-                        title = "默认播放速度",
+                        title = stringResource(R.string.w9v_default_speed_title),
                         subtitle = if (rememberLastPlaybackSpeed) {
-                            "已开启记忆上次速度（当前优先）"
+                            stringResource(R.string.w9v_remember_last_speed_on_sub)
                         } else {
-                            "当前默认 ${formatPlaybackSpeed(defaultPlaybackSpeed)}"
+                            stringResource(R.string.w9v_default_speed_fmt, formatPlaybackSpeed(defaultPlaybackSpeed))
                         },
                         checked = rememberLastPlaybackSpeed,
                         onCheckedChange = { checked ->
@@ -1578,11 +1580,11 @@ fun VideoSettingsPanel(
 
                     VideoSettingsSwitchRow(
                         icon = speedIcon,
-                        title = "双击跳转",
+                        title = stringResource(R.string.w9v_double_tap_seek_title),
                         subtitle = if (doubleTapSeekEnabled) {
-                            "快进 ${seekForwardSeconds}s / 后退 ${seekBackwardSeconds}s"
+                            stringResource(R.string.w9v_double_tap_seek_fmt, seekForwardSeconds, seekBackwardSeconds)
                         } else {
-                            "已关闭"
+                            stringResource(R.string.w9v_already_off)
                         },
                         checked = doubleTapSeekEnabled,
                         onCheckedChange = { checked ->
@@ -1604,7 +1606,7 @@ fun VideoSettingsPanel(
 
                             // 快进秒数选择
                             VideoSettingsPanelText(
-                                text = "快进秒数（双击右侧）",
+                                text = stringResource(R.string.w9v_seek_forward_sec_label),
                                 role = VideoSettingsPanelTextRole.BODY,
 
                                 color = AppContentColors.secondaryText(),
@@ -1623,7 +1625,7 @@ fun VideoSettingsPanel(
 
                             // 后退秒数选择
                             VideoSettingsPanelText(
-                                text = "后退秒数（双击左侧）",
+                                text = stringResource(R.string.w9v_seek_backward_sec_label),
                                 role = VideoSettingsPanelTextRole.BODY,
 
                                 color = AppContentColors.secondaryText(),
@@ -1669,7 +1671,7 @@ fun VideoSettingsPanel(
                         Spacer(modifier = Modifier.width(customSectionIconGap))
                         Column(modifier = Modifier.weight(1f)) {
                             VideoSettingsPanelText(
-                                text = "长按倍速",
+                                text = stringResource(R.string.w9v_long_press_speed_section),
                                 role = VideoSettingsPanelTextRole.TITLE,
 
                                 legacyFontWeight = FontWeight.Medium,
@@ -1695,8 +1697,8 @@ fun VideoSettingsPanel(
             groups.item {
                 VideoSettingsSwitchRow(
                     icon = gestureTapIcon,
-                    title = "长按倍速锁定",
-                    subtitle = "长按后拖至上下区域保持倍速",
+                    title = stringResource(R.string.w9v_long_press_speed_lock_title),
+                    subtitle = stringResource(R.string.w9v_long_press_speed_lock_sub),
                     checked = longPressSpeedLockEnabled,
                     onCheckedChange = { checked ->
                         scope.launch {
@@ -1715,8 +1717,8 @@ fun VideoSettingsPanel(
             groups.item {
                 VideoSettingsSwitchRow(
                     icon = gestureTapIcon,
-                    title = "倍速锁定与解锁气泡",
-                    subtitle = "锁定或解除倍速锁定时显示底部提示气泡",
+                    title = stringResource(R.string.w9v_speed_lock_toast_title),
+                    subtitle = stringResource(R.string.w9v_speed_lock_toast_sub),
                     checked = longPressSpeedLockFeedbackEnabled,
                     onCheckedChange = { checked ->
                         scope.launch {
@@ -1732,8 +1734,8 @@ fun VideoSettingsPanel(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     VideoSettingsSwitchRow(
                         icon = flipVerticalIcon,
-                        title = "双指上下滑动调倍速",
-                        subtitle = "仅全屏生效，开启一项时会关闭另一项",
+                        title = stringResource(R.string.w9v_two_finger_v_speed_title),
+                        subtitle = stringResource(R.string.w9v_two_finger_fs_exclusive_sub),
                         checked = twoFingerVerticalSpeedEnabled,
                         onCheckedChange = { checked ->
                             scope.launch {
@@ -1745,8 +1747,8 @@ fun VideoSettingsPanel(
 
                     VideoSettingsSwitchRow(
                         icon = flipHorizontalIcon,
-                        title = "双指左右滑动调倍速",
-                        subtitle = "仅全屏生效，开启一项时会关闭另一项",
+                        title = stringResource(R.string.w9v_two_finger_h_speed_title),
+                        subtitle = stringResource(R.string.w9v_two_finger_fs_exclusive_sub),
                         checked = twoFingerHorizontalSpeedEnabled,
                         onCheckedChange = { checked ->
                             scope.launch {
@@ -1762,8 +1764,8 @@ fun VideoSettingsPanel(
             groups.item {
                 VideoSettingsSwitchRow(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESS_PEAK_DANMAKU),
-                    title = "高能进度条趋势",
-                    subtitle = if (progressPeakDanmakuEnabled) "在进度条上展示弹幕高能热度曲线" else "关闭高能弹幕热度曲线",
+                    title = stringResource(R.string.w9v_heatmap_trend_title),
+                    subtitle = stringResource(if (progressPeakDanmakuEnabled) R.string.w9v_heatmap_trend_on else R.string.w9v_heatmap_trend_off),
                     checked = progressPeakDanmakuEnabled,
                     onCheckedChange = { checked ->
                         scope.launch {
@@ -1778,8 +1780,8 @@ fun VideoSettingsPanel(
             groups.item {
                 VideoSettingsSwitchRow(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESS_PEAK_DANMAKU),
-                    title = "显示计数弹幕",
-                    subtitle = if (danmakuHotBarEnabled) "固定预留顶部一行，按内容长度自动显示 1～3 条完整横幅" else "已关闭，普通弹幕照常显示",
+                    title = stringResource(R.string.w9v_hot_danmaku_title),
+                    subtitle = stringResource(if (danmakuHotBarEnabled) R.string.w9v_hot_danmaku_on else R.string.w9v_hot_danmaku_off),
                     checked = danmakuHotBarEnabled,
                     onCheckedChange = { checked ->
                         scope.launch {
@@ -1853,10 +1855,10 @@ private fun CdnLineRow(
     diagnostic: CdnLineDiagnostic?,
     onClick: () -> Unit
 ) {
-    val status = listOfNotNull(diagnostic?.sourceLabel, diagnostic?.statusLabel ?: "未检测")
+    val status = listOfNotNull(diagnostic?.sourceLabel, diagnostic?.statusLabel ?: stringResource(R.string.w9v_cdn_not_tested))
         .joinToString(" · ")
-    val host = diagnostic?.host ?: "线路${index + 1}"
-    val displayName = diagnostic?.displayName ?: "线路${index + 1}"
+    val host = diagnostic?.host ?: stringResource(R.string.w9v_cdn_line_compact_fmt, index + 1)
+    val displayName = diagnostic?.displayName ?: stringResource(R.string.w9v_cdn_line_compact_fmt, index + 1)
     val metric = buildString {
         diagnostic?.latencyMs?.let { append("${it}ms") }
         diagnostic?.speedKbps?.let {
@@ -1865,13 +1867,13 @@ private fun CdnLineRow(
         }
         if ((diagnostic?.errorCount ?: 0) > 0) {
             if (isNotEmpty()) append(" · ")
-            append("失败${diagnostic?.errorCount}")
+            append(stringResource(R.string.w9v_cdn_fail_count_fmt, diagnostic?.errorCount ?: 0))
         }
         if ((diagnostic?.bufferingCount ?: 0) > 0) {
             if (isNotEmpty()) append(" · ")
-            append("缓冲${diagnostic?.bufferingCount}")
+            append(stringResource(R.string.w9v_cdn_buffer_count_fmt, diagnostic?.bufferingCount ?: 0))
         }
-    }.ifBlank { "手动检测后显示延迟/速度" }
+    }.ifBlank { stringResource(R.string.w9v_cdn_manual_test_hint) }
 
     AppSingleChoiceRow(
         selected = isSelected,
@@ -1926,11 +1928,11 @@ private fun SleepTimerOptions(
     }
     val spec = rememberVideoSettingsPanelVisualSpec()
     val options = listOf(
-        null to "关闭",
-        15 to "15分钟",
-        30 to "30分钟",
-        60 to "1小时",
-        90 to "1.5小时"
+        null to stringResource(R.string.w9v_disabled_off),
+        15 to stringResource(R.string.w9v_sleep_15m),
+        30 to stringResource(R.string.w9v_sleep_30m),
+        60 to stringResource(R.string.w9v_sleep_1h),
+        90 to stringResource(R.string.w9v_sleep_1_5h),
     )
 
     Row(
@@ -1959,7 +1961,7 @@ private fun SleepTimerOptions(
             }
         }
         AppTextButton(onClick = { showCustomTimer = true }) {
-            AppText("自定义")
+            AppText(stringResource(R.string.w9v_custom))
         }
     }
 }

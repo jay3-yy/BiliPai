@@ -29,6 +29,8 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.motion.continuityTween
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** 横竖屏和各材质读取同一份选择；设置未到达时也默认隐藏中央按钮。 */
 @Composable
@@ -83,7 +85,7 @@ internal fun CenterPlaybackControl(
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 AppIcon(
                                     imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (isPlaying) "暂停播放" else "开始播放",
+                                    contentDescription = stringResource(if (isPlaying) R.string.w9v_play_pause else R.string.w9v_play_start),
                                     tint = Color.White,
                                     modifier = Modifier.size(diameter * 0.48f),
                                 )

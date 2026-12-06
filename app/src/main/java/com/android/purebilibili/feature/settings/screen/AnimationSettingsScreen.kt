@@ -659,7 +659,7 @@ fun AnimationSettingsContent(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PROGRESSIVE_TOP_FADE),
                                 title = localizedAnimationSettingTitle("animation.progressive_top_fade_enabled"),
                                 subtitle = if (state.headerBlurEnabled) {
-                                    "关闭顶栏磨砂后生效"
+                                    stringResource(R.string.w9u_require_header_blur_off)
                                 } else {
                                     stringResource(R.string.animation_progressive_fade_summary)
                                 },

@@ -13,6 +13,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppText
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 fun QualitySelectionMenu(
@@ -25,27 +27,30 @@ fun QualitySelectionMenu(
     anchorBounds: IntRect? = null,
 ) {
     PlayerSelectionPopup(
-        title = "画质选择", showTitle = false,
+        title = stringResource(R.string.w9v_quality_select_title), showTitle = false,
         onDismissRequest = onDismiss, placement = placement,
         anchorBounds = anchorBounds,
     ) {
-        val unlockGuidance = remember(qualityIds, switchableQualityIds, isLoggedIn, isVip) {
+        val unlockGuidanceRes = remember(qualityIds, switchableQualityIds, isLoggedIn, isVip) {
             when {
                 !isLoggedIn && qualityIds.any { it >= 80 && it !in switchableQualityIds } ->
-                    "登录账号即可解锁 1080P 及以上高清画质"
+                    R.string.w9v_quality_login_unlock_1080p
                 isLoggedIn && isVip && qualityIds.any { (it == 100 || it >= 112) && it !in switchableQualityIds } ->
-                    "部分高帧率 / 4K / HDR 需在登录页通过扫码授权高画质"
+                    R.string.w9v_quality_qr_unlock_4k
                 else -> null
             }
         }
+        val unlockGuidance = unlockGuidanceRes?.let { stringResource(it) }
         qualities.forEachIndexed { index, quality ->
             val qualityId = qualityIds.getOrNull(index) ?: 0
             val selected = quality == currentQuality
+            val hintCtx = androidx.compose.ui.platform.LocalContext.current
             val hint = qualityUnavailableReason(
                 qualityId = qualityId,
                 playableQualityIds = switchableQualityIds,
                 isLoggedIn = isLoggedIn,
-                isVip = isVip
+                isVip = isVip,
+                context = hintCtx,
             )
             PlayerSelectionItem(
                 modifier = Modifier.playerPopupSelectedOption(selected),
@@ -91,7 +96,7 @@ fun SpeedSelectionMenu(
         resolveSpeedSelectionMenuOptions(speedOptions, currentSpeed)
     } ?: return
     PlayerSelectionPopup(
-        title = "播放速度", showTitle = false, onDismissRequest = onDismiss,
+        title = stringResource(R.string.w9v_playback_speed_title), showTitle = false, onDismissRequest = onDismiss,
         placement = when (placement) {
             SpeedSelectionMenuPlacement.RIGHT_SIDE -> PlayerListPopupPlacement.END
             SpeedSelectionMenuPlacement.CENTER -> PlayerListPopupPlacement.CENTER

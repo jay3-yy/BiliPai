@@ -96,11 +96,13 @@ fun VideoProgressBar(
     var activeSnapLabel by remember { mutableStateOf<String?>(null) }
     val scrubbingConfig = LocalVideoProgressScrubbingConfig.current
     val currentScrubbingConfig by rememberUpdatedState(scrubbingConfig)
-    val snapPoints = remember(duration, viewPoints, pbpRidgeSamples) {
+    val lfmtProgressCtx = androidx.compose.ui.platform.LocalContext.current
+    val snapPoints = remember(duration, viewPoints, pbpRidgeSamples, lfmtProgressCtx) {
         extractProgressSnapPoints(
             durationMs = duration,
             viewPoints = viewPoints,
             pbpRidgeSamples = pbpRidgeSamples,
+            context = lfmtProgressCtx,
         )
     }
     val currentSnapPoints by rememberUpdatedState(snapPoints)
@@ -237,6 +239,7 @@ fun VideoProgressBar(
                         isFineScrubbingActive = isFineScrubbingActive,
                         fineScrubbingAllowed = scrubbingConfig.fineScrubbingEnabled && !horizontalSeekOnly,
                         relativeDragEnabled = scrubbingConfig.relativeDragEnabled,
+                        context = lfmtProgressCtx,
                     ),
                 )
 

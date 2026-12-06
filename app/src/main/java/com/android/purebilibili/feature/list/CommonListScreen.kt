@@ -3725,6 +3725,7 @@ internal fun CommonListContent(
                                         onAddToWatchLater = null,
                                         onDelete = { onUnfavorite?.invoke(video) },
                                         deleteActionLabel = "移出收藏夹",
+                                        deleteActionLabelRes = R.string.w9u_remove_from_favorite,
                                     )
                                 } else {
                                     val showUpBadgeOverride = historyCardPresentation?.showUpBadge

@@ -51,6 +51,8 @@ import com.android.purebilibili.feature.video.ui.components.PlayerListPopupPlace
 import com.android.purebilibili.feature.video.ui.components.glass.PlayerMiuixListPopup
 import com.android.purebilibili.feature.video.ui.components.PlayerNativeDropdownItem
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,7 +71,7 @@ internal fun PlaybackOrderSelectionSheet(
         PlaybackCompletionBehavior.CONTINUE_CURRENT_LOGIC,
     )
     PlayerMiuixListPopup(
-        title = "选择播放顺序",
+        title = stringResource(R.string.w9v_order_select_title),
         onDismissRequest = onDismiss,
         placement = if (isFullscreen) PlayerListPopupPlacement.END else PlayerListPopupPlacement.CENTER,
     ) {
@@ -187,7 +189,7 @@ private fun PlaybackOrderSheetContent(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         AppText(
-            text = "选择播放顺序",
+            text = stringResource(R.string.w9v_order_select_title),
             style = MaterialTheme.typography.titleMedium,
             color = AppContentColors.primaryText(),
             modifier = Modifier.padding(vertical = layoutSpec.titleVerticalPaddingDp.dp),
@@ -218,7 +220,7 @@ private fun PlaybackOrderSheetContent(
                 if (currentBehavior == behavior) {
                     AppIcon(
                         imageVector = Icons.Outlined.Check,
-                        contentDescription = "已选择",
+                        contentDescription = stringResource(R.string.w9v_selected),
                         tint = AppContentColors.accent(),
                         modifier = Modifier.size(22.dp),
                     )

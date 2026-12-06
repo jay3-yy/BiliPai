@@ -29,6 +29,8 @@ import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.Backdrop
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal val LocalDanmakuPanelBlurBackdrop = compositionLocalOf<Backdrop?> { null }
 
@@ -52,7 +54,7 @@ internal fun DanmakuSettingsPanelHost(
     if (!blurContainerOnly && com.android.purebilibili.core.ui.components.AppGlassMenu(
             expanded = true,
             onDismissRequest = onDismiss,
-            title = "弹幕设置",
+            title = stringResource(R.string.w9v_danmaku_settings_title),
             source = source,
             placement = if (source?.isAvailable == true) {
                 com.android.purebilibili.core.ui.components.AppGlassMenuPlacement.ANCHOR_END
@@ -152,7 +154,8 @@ internal fun DanmakuSettingsPanelHost(
             LocalPlayerGlassSettingsSurface provides false,
         ) {
             PlayerNativeMenuTheme(uiStyle, useNativeControls = useNativeControls) {
-                panel(modifier.zIndex(1f).semantics { paneTitle = "弹幕设置" })
+                val danmakuPaneTitle = stringResource(R.string.w9v_danmaku_settings_title)
+    panel(modifier.zIndex(1f).semantics { paneTitle = danmakuPaneTitle })
             }
         }
     } else {

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.components.AppText
+import androidx.compose.ui.res.stringResource
 
 /** 视频播放共用的小电视动画；仅改变图案和文案，不叠加背景遮罩。 */
 @Composable
@@ -39,7 +40,7 @@ internal fun BiliTvAnimatedBufferingIndicator(
         // 静态回退使用独立首帧，避免 painterResource 将动画 WebP 强转为 BitmapDrawable。
         androidx.compose.foundation.Image(
             painter = androidx.compose.ui.res.painterResource(R.drawable.bili_tv_buffering_static),
-            contentDescription = "加载中",
+            contentDescription = stringResource(R.string.w9v_loading),
             contentScale = ContentScale.Fit,
             colorFilter = ColorFilter.tint(tint),
             modifier = modifier.size(size),
@@ -60,7 +61,7 @@ internal fun BiliTvAnimatedBufferingIndicator(
     }
     AsyncImage(
         model = model,
-        contentDescription = "加载中",
+        contentDescription = stringResource(R.string.w9v_loading),
         contentScale = ContentScale.Fit,
         colorFilter = ColorFilter.tint(tint),
         modifier = modifier.size(size),
@@ -104,7 +105,7 @@ internal fun BiliTvBufferingIndicator(
     bufferedProvider: () -> Long = { 0L },
 ) {
     PlayerLoadingIndicator(
-        label = if (bufferedProvider() > 0L) "正在缓冲" else "正在加载",
+        label = stringResource(if (bufferedProvider() > 0L) R.string.w9v_buffering_dots else R.string.w9v_loading_dots),
         tint = tint,
         modifier = modifier.padding(20.dp),
     )

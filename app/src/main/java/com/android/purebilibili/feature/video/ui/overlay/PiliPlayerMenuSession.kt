@@ -42,6 +42,8 @@ import com.android.purebilibili.feature.plugin.buildPlaybackCdnCandidates
 import com.android.purebilibili.feature.video.ui.pager.buildPortraitCachedMediaSourceFactory
 import com.android.purebilibili.feature.web.WebViewScreen
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** Actions must belong to the displayed media, never to an unrelated detail ViewModel. */
 data class PiliPlayerMenuActions(
@@ -224,7 +226,7 @@ fun rememberPiliPlayerMenuSession(
     val cdnService = remember(storedCdnService) {
         PiliCdnService.entries.firstOrNull { it.name == storedCdnService } ?: PiliCdnService.AUTO
     }
-    val cdnLabels = remember { PiliCdnService.entries.map { it.label } }
+    val cdnLabels = PiliCdnService.entries.map { it.localizedLabel() }
     val originalVideos = remember(actions.videoUrlCandidates, videoUrl) {
         actions.videoUrlCandidates.ifEmpty { listOf(videoUrl) }.filter { it.isNotBlank() }
     }
@@ -309,7 +311,7 @@ fun rememberPiliPlayerMenuSession(
         val identity = bvid to cid
         AlertDialog(
             onDismissRequest = { editUrls = false },
-            title = { Text("编辑播放地址") },
+            title = { Text(stringResource(R.string.w9v_edit_play_urls)) },
             text = {
                 Column {
                     Text(title)
@@ -317,7 +319,7 @@ fun rememberPiliPlayerMenuSession(
                         OutlinedTextField(editedVideo, { editedVideo = it }, label = { Text("VIDEO URL") })
                     }
                     com.android.purebilibili.core.ui.ProvideAppHapticScene(com.android.purebilibili.core.ui.AppHapticScene.TEXT) {
-                        OutlinedTextField(editedAudio, { editedAudio = it }, label = { Text("AUDIO URL（可留空）") })
+                        OutlinedTextField(editedAudio, { editedAudio = it }, label = { Text(stringResource(R.string.w9v_audio_url_optional)) })
                     }
                 }
             },
@@ -329,11 +331,11 @@ fun rememberPiliPlayerMenuSession(
                         if (replacement != null) replacement(identity.first, identity.second, editedVideo.trim(), editedAudio.trim())
                         else if (player != null) replacePiliPlayerSources(context, player, editedVideo.trim(), editedAudio.trim())
                     }.onSuccess { editUrls = false }.onFailure {
-                        Toast.makeText(context, it.toUserFriendlyMessage("播放地址替换失败"), Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, it.toUserFriendlyMessage(context.getString(R.string.w9v_play_url_replace_failed)), Toast.LENGTH_LONG).show()
                     }
-                }) { Text("应用") }
+                }) { Text(stringResource(R.string.w9v_apply)) }
             },
-            dismissButton = { TextButton(onClick = { editUrls = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { editUrls = false }) { Text(stringResource(R.string.w9v_cancel)) } },
         )
     }
     if (showReport) {
@@ -348,7 +350,7 @@ fun rememberPiliPlayerMenuSession(
             ) {
                 WebViewScreen(
                     url = "https://www.bilibili.com/appeal/?avid=$aid",
-                    title = "举报视频",
+                    title = stringResource(R.string.w9v_report_video),
                     onBack = { showReport = false },
                 )
             }
@@ -364,7 +366,7 @@ fun rememberPiliPlayerMenuSession(
         playerVolumeUnavailableReason = if (audioSessionReady) {
             effectAvailability?.unavailableReason
         } else {
-            "音频会话尚未就绪"
+            stringResource(R.string.w9v_audio_session_not_ready)
         },
         audioEffectPreset = audioEffectPreset,
         onAudioEffectPresetChange = if (dspPresetAvailable) ({ preset ->
@@ -416,12 +418,12 @@ fun rememberPiliPlayerMenuSession(
         sleepTimerMinutes = timerMinutes,
         onSleepTimerChange = { minutes ->
             if (sleepTimer != null) sleepTimer.setTimer(minutes)
-            else Toast.makeText(context, "尚无活动播放器", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(context, context.getString(R.string.w9v_no_active_player), Toast.LENGTH_SHORT).show()
         },
         sleepWaitForCurrentVideoEnd = waitForCurrentEnd,
         onSleepWaitForCurrentVideoEndChange = { enabled ->
             if (sleepTimer == null) {
-                Toast.makeText(context, "尚无活动播放器", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.w9v_no_active_player), Toast.LENGTH_SHORT).show()
             } else if (enabled) {
                 sleepTimer.exitApp = exitApp ?: false
                 sleepTimer.waitForCurrentVideoEnd()
@@ -441,7 +443,7 @@ fun rememberPiliPlayerMenuSession(
                 runCatching { applyCdn(selected) }.onSuccess {
                     scope.launch { PiliPlayerMenuStore.setCdnService(context, selected.name) }
                 }.onFailure {
-                    Toast.makeText(context, it.toUserFriendlyMessage("CDN 地址替换失败"), Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, it.toUserFriendlyMessage(context.getString(R.string.w9v_cdn_url_replace_failed)), Toast.LENGTH_LONG).show()
                 }
             }
         }) else null,
@@ -451,7 +453,7 @@ fun rememberPiliPlayerMenuSession(
 
 /** Replaces only this ExoPlayer, retaining its metadata, playhead, speed and playback intent. */
 fun replacePiliPlayerSources(context: Context, player: ExoPlayer, videoUrl: String, audioUrl: String) {
-    require(isEditablePlaybackUrl(videoUrl) && isEditablePlaybackUrl(audioUrl, true)) { "请输入有效的 HTTP(S) 播放地址" }
+    require(isEditablePlaybackUrl(videoUrl) && isEditablePlaybackUrl(audioUrl, true)) { context.getString(R.string.w9v_invalid_http_play_url) }
     val factory = buildPortraitCachedMediaSourceFactory(context)
     val oldItem = player.currentMediaItem
     val videoItem = (oldItem?.buildUpon() ?: MediaItem.Builder())

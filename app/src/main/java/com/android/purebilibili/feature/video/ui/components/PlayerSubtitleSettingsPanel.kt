@@ -37,12 +37,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 const val SUBTITLE_APPEARANCE_TITLE = "字幕样式"
 
-enum class SubtitlePlacement(val storedValue: String, val label: String) {
-    BOTTOM("bottom", "底部"),
-    TOP("top", "顶部"),
+enum class SubtitlePlacement(val storedValue: String, val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    BOTTOM("bottom", "底部", R.string.w9v_subtitle_pos_bottom),
+    TOP("top", "顶部", R.string.w9v_subtitle_pos_top),
     ;
 
     companion object {
@@ -91,7 +93,7 @@ fun PlayerSubtitleSettingsPanel(
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                fontError = error.message ?: "无法导入字体"
+                fontError = error.message ?: context.getString(R.string.w9v_subtitle_font_import_failed)
             } finally {
                 fontImporting = false
             }
@@ -108,18 +110,18 @@ fun PlayerSubtitleSettingsPanel(
                 Text(SUBTITLE_APPEARANCE_TITLE, style = MaterialTheme.typography.titleSmall)
             }
             com.android.purebilibili.feature.video.subtitle.PiliStyledSubtitleText(
-                text = "字幕样式预览 Aa 123", baseFontSizeSp = 18,
+                text = stringResource(R.string.w9v_subtitle_preview_sample), baseFontSizeSp = 18,
                 appearance = appearance, isFullscreen = isFullscreen,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             )
             PlayerSettingsRow(
-                if (fontImporting) "正在导入字体…" else "字幕字体：${appearance.fontDisplayName.ifBlank { "默认字体" }}",
-                subtitle = "支持 TTF、OTF、TTC，最大 32 MB，仅用于字幕",
+                if (fontImporting) stringResource(R.string.w9v_subtitle_font_importing) else stringResource(R.string.w9v_subtitle_font_fmt, appearance.fontDisplayName.ifBlank { stringResource(R.string.w9v_subtitle_default_font) }),
+                subtitle = stringResource(R.string.w9v_subtitle_font_supported_hint),
                 onClick = { if (!fontImporting) fontPicker.launch(arrayOf("*/*")) },
             )
             if (appearance.fontFileName.isNotBlank()) {
                 TextButton(onClick = { onAppearanceChange(appearance.copy(fontFileName = "", fontDisplayName = "")) }) {
-                    Text("恢复默认字体")
+                    Text(stringResource(R.string.w9v_subtitle_restore_default_font))
                 }
             }
             fontError?.let {
@@ -130,19 +132,19 @@ fun PlayerSubtitleSettingsPanel(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            SubtitleColorPreference("文字颜色", appearance.textColor) { onAppearanceChange(appearance.copy(textColor = it)) }
-            SubtitleColorPreference("描边颜色", appearance.strokeColor) { onAppearanceChange(appearance.copy(strokeColor = it)) }
-            SubtitleAppearanceSlider("字体大小", appearance.inlineFontScale, 0.5f..2.5f, 1f, { "${(it * 100).roundToInt()}%" }) {
+            SubtitleColorPreference(stringResource(R.string.w9v_subtitle_text_color), appearance.textColor) { onAppearanceChange(appearance.copy(textColor = it)) }
+            SubtitleColorPreference(stringResource(R.string.w9v_subtitle_stroke_color), appearance.strokeColor) { onAppearanceChange(appearance.copy(strokeColor = it)) }
+            SubtitleAppearanceSlider(stringResource(R.string.w9v_subtitle_font_size), appearance.inlineFontScale, 0.5f..2.5f, 1f, { "${(it * 100).roundToInt()}%" }) {
                 onAppearanceChange(appearance.copy(inlineFontScale = it))
             }
-            SubtitleAppearanceSlider("全屏字体大小", appearance.fullscreenFontScale, 0.5f..2.5f, 1.5f, { "${(it * 100).roundToInt()}%" }) {
+            SubtitleAppearanceSlider(stringResource(R.string.w9v_subtitle_fullscreen_font_size), appearance.fullscreenFontScale, 0.5f..2.5f, 1.5f, { "${(it * 100).roundToInt()}%" }) {
                 onAppearanceChange(appearance.copy(fullscreenFontScale = it))
             }
-            SubtitleAppearanceSlider("字体粗细", appearance.fontWeight.toFloat(), 1f..9f, 6f, { "${it.roundToInt()}" }, steps = 7) {
+            SubtitleAppearanceSlider(stringResource(R.string.w9v_subtitle_font_weight), appearance.fontWeight.toFloat(), 1f..9f, 6f, { "${it.roundToInt()}" }, steps = 7) {
                 onAppearanceChange(appearance.copy(fontWeight = it.roundToInt()))
             }
             SubtitleAppearanceSlider(
-                "描边粗细",
+                stringResource(R.string.w9v_subtitle_stroke_width),
                 appearance.strokeWidth,
                 0f..5f,
                 2f,
@@ -158,20 +160,20 @@ fun PlayerSubtitleSettingsPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("字幕位置", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.w9v_subtitle_position), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 SubtitlePlacement.entries.forEach { option ->
                     com.android.purebilibili.core.ui.components.AppFilterChip(
                         selected = appearance.placement == option,
                         onClick = { onAppearanceChange(appearance.copy(placement = option)) },
-                        label = { Text(option.label) },
+                        label = { Text(stringResource(option.labelRes)) },
                     )
                 }
             }
-            SubtitleAppearanceSlider("左右边距", appearance.horizontalPadding.toFloat(), 0f..100f, 24f, { "${it.roundToInt()}" }, steps = 99) {
+            SubtitleAppearanceSlider(stringResource(R.string.w9v_subtitle_horizontal_padding), appearance.horizontalPadding.toFloat(), 0f..100f, 24f, { "${it.roundToInt()}" }, steps = 99) {
                 onAppearanceChange(appearance.copy(horizontalPadding = it.roundToInt()))
             }
             SubtitleAppearanceSlider(
-                if (appearance.placement == SubtitlePlacement.TOP) "顶部边距" else "底部边距",
+                stringResource(if (appearance.placement == SubtitlePlacement.TOP) R.string.w9v_subtitle_top_padding else R.string.w9v_subtitle_bottom_padding),
                 appearance.bottomPadding.toFloat(),
                 0f..200f,
                 24f,
@@ -180,12 +182,12 @@ fun PlayerSubtitleSettingsPanel(
             ) {
                 onAppearanceChange(appearance.copy(bottomPadding = it.roundToInt()))
             }
-            SubtitleAppearanceSlider("背景不透明度", appearance.backgroundOpacity, 0f..1f, 0.67f, { "${(it * 100).roundToInt()}%" }, steps = 99) {
+            SubtitleAppearanceSlider(stringResource(R.string.w9v_subtitle_bg_opacity), appearance.backgroundOpacity, 0f..1f, 0.67f, { "${(it * 100).roundToInt()}%" }, steps = 99) {
                 onAppearanceChange(appearance.copy(backgroundOpacity = it))
             }
             onTimingSettings?.let { action ->
                 HorizontalDivider()
-                PlayerSettingsRow("字幕时间偏移", onClick = action)
+                PlayerSettingsRow(stringResource(R.string.w9v_subtitle_time_offset), onClick = action)
             }
         }
     }
@@ -205,7 +207,7 @@ private fun SubtitleAppearanceSlider(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("$label  ${format(value)}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             IconButton(onClick = { onChange(default) }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Outlined.Refresh, "恢复默认值 ${format(default)}", Modifier.size(18.dp))
+                Icon(Icons.Outlined.Refresh, stringResource(R.string.w9v_reset_default_value_fmt, format(default)), Modifier.size(18.dp))
             }
         }
         Slider(value.coerceIn(range), onChange, valueRange = range, steps = steps, modifier = Modifier.padding(vertical = 4.dp))
@@ -261,7 +263,7 @@ private fun SubtitleColorPreference(label: String, value: Int, onChange: (Int) -
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("字幕样式预览 Aa 123", color = activeColor, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.w9v_subtitle_preview_sample), color = activeColor, style = MaterialTheme.typography.titleMedium)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -269,11 +271,11 @@ private fun SubtitleColorPreference(label: String, value: Int, onChange: (Int) -
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     listOf(
-                        "白" to 0xFFFFFFFF.toInt(),
-                        "黑" to 0xFF000000.toInt(),
-                        "黄" to 0xFFFFEB3B.toInt(),
-                        "青" to 0xFF80DEEA.toInt(),
-                        "粉" to 0xFFFB7299.toInt(),
+                        stringResource(R.string.w9v_color_short_white) to 0xFFFFFFFF.toInt(),
+                        stringResource(R.string.w9v_color_short_black) to 0xFF000000.toInt(),
+                        stringResource(R.string.w9v_color_short_yellow) to 0xFFFFEB3B.toInt(),
+                        stringResource(R.string.w9v_color_short_cyan) to 0xFF80DEEA.toInt(),
+                        stringResource(R.string.w9v_color_short_pink) to 0xFFFB7299.toInt(),
                     ).forEach { (name, preset) ->
                         val isSelected = (parsed ?: value) == preset
                         Column(
@@ -310,7 +312,7 @@ private fun SubtitleColorPreference(label: String, value: Int, onChange: (Int) -
                     OutlinedTextField(
                         value = hex,
                         onValueChange = { hex = it },
-                        label = { Text("十六进制颜色 #RRGGBB") },
+                        label = { Text(stringResource(R.string.w9v_subtitle_hex_label)) },
                         singleLine = true,
                         isError = parsed == null,
                         modifier = Modifier.fillMaxWidth(),
@@ -318,7 +320,7 @@ private fun SubtitleColorPreference(label: String, value: Int, onChange: (Int) -
                 }
             }
         },
-        confirmButton = { TextButton(enabled = parsed != null, onClick = { parsed?.let(onChange); editing = false }) { Text("保存") } },
-        dismissButton = { TextButton(onClick = { editing = false }) { Text("取消") } },
+        confirmButton = { TextButton(enabled = parsed != null, onClick = { parsed?.let(onChange); editing = false }) { Text(stringResource(R.string.w9v_save)) } },
+        dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(R.string.w9v_cancel)) } },
     )
 }

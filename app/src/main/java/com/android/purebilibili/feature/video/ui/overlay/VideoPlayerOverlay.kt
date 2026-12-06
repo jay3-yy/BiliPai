@@ -90,6 +90,7 @@ import com.android.purebilibili.feature.video.ui.components.PLAYER_MENU_EDITOR_T
 import com.android.purebilibili.feature.video.ui.components.PlayerMenuAction
 import com.android.purebilibili.feature.video.ui.components.PlayerMenuEditorPanel
 import com.android.purebilibili.feature.video.ui.components.PortraitMoreMenuEntry
+import com.android.purebilibili.feature.video.ui.components.localizedTitle as localizedMenuEntryTitle
 import com.android.purebilibili.feature.video.ui.components.playerMenuToggleValue
 import com.android.purebilibili.feature.video.ui.components.rememberPlayerMenuConfiguration
 import com.android.purebilibili.feature.video.ui.components.visibleEntries
@@ -952,13 +953,13 @@ private fun VideoPlayerOverlayContent(
         )
     }
     val panelFrameRateLabel = rememberPanelFrameRateLabel(active = sampleInsightDetails)
-    val debugRows = remember(sampleInsightDetails, effectiveDebugInfo, panelFrameRateLabel) {
-        if (!sampleInsightDetails) emptyList() else resolvePlaybackDebugRows(effectiveDebugInfo)
+    val debugRows = remember(context, sampleInsightDetails, effectiveDebugInfo, panelFrameRateLabel) {
+        if (!sampleInsightDetails) emptyList() else resolvePlaybackDebugRows(effectiveDebugInfo, context)
             .plus(DebugStatRow("Panel rate", panelFrameRateLabel))
             .filter { it.value.isNotBlank() }
     }
-    val insightPresentation = remember(sampleInsightDetails, effectiveDebugInfo) {
-        if (sampleInsightDetails) resolvePlaybackInsightPresentation(effectiveDebugInfo)
+    val insightPresentation = remember(context, sampleInsightDetails, effectiveDebugInfo) {
+        if (sampleInsightDetails) resolvePlaybackInsightPresentation(effectiveDebugInfo, context)
         else PlaybackInsightPresentation(
             summary = "", level = PlaybackInsightLevel.UNAVAILABLE, statusText = "", sections = emptyMap(),
         )
@@ -2157,7 +2158,8 @@ private fun VideoPlayerOverlayContent(
                     resolvePlaybackInsightPresentation(
                         effectiveDebugInfo.copy(
                             forwardBuffer = "${(localProgress.buffered - localProgress.current).coerceAtLeast(0L)} ms",
-                        )
+                        ),
+                        context,
                     )
                 },
                 diagnosticEvents = diagnosticEvents,
@@ -2487,8 +2489,10 @@ private fun VideoPlayerOverlayContent(
 
         if (showPortraitMore || showPortraitMoreEditor) {
             val menuConfiguration = rememberPlayerMenuConfiguration(PlayerMenuStore.PORTRAIT)
+            val lfmtPortraitMenuCtx = androidx.compose.ui.platform.LocalContext.current
+            val localizedPortraitTitles = PortraitMoreMenuEntry.entries.associateWith { it.localizedMenuEntryTitle() }
             val actionsByEntry = buildMap<PortraitMoreMenuEntry, PlayerMenuAction> {
-                fun add(entry: PortraitMoreMenuEntry, title: String = entry.title, currentValue: String? = null, action: () -> Unit) {
+                fun add(entry: PortraitMoreMenuEntry, title: String = localizedPortraitTitles.getValue(entry), currentValue: String? = null, action: () -> Unit) {
                     put(entry, PlayerMenuAction(title, action, currentValue))
                 }
 
@@ -2497,7 +2501,7 @@ private fun VideoPlayerOverlayContent(
                     actions.onOpenVideoDetails?.let { add(PortraitMoreMenuEntry.DETAILS, action = it) }
                 }
                 add(PortraitMoreMenuEntry.PLAYER_SETTINGS, action = ::openPlayerSettings)
-                add(PortraitMoreMenuEntry.DANMAKU_TOGGLE, currentValue = danmakuEnabled.playerMenuToggleValue(), action = onDanmakuToggle)
+                add(PortraitMoreMenuEntry.DANMAKU_TOGGLE, currentValue = danmakuEnabled.playerMenuToggleValue(lfmtPortraitMenuCtx), action = onDanmakuToggle)
                 add(PortraitMoreMenuEntry.SEND_DANMAKU, action = onDanmakuInputClick)
                 add(PortraitMoreMenuEntry.DANMAKU_SETTINGS) { showDanmakuSettings = true }
                 if (bvid.isNotBlank()) {
@@ -2527,7 +2531,7 @@ private fun VideoPlayerOverlayContent(
                     add(PortraitMoreMenuEntry.NEXT_EPISODE) { navigateEpisode(forward = true) }
                 }
                 if (subtitleControlState.trackAvailable) {
-                    add(PortraitMoreMenuEntry.SUBTITLES, currentValue = subtitleControlState.enabled.playerMenuToggleValue()) {
+                    add(PortraitMoreMenuEntry.SUBTITLES, currentValue = subtitleControlState.enabled.playerMenuToggleValue(lfmtPortraitMenuCtx)) {
                         portraitControlMenuRequest = PlayerControlAnchor.SUBTITLE
                     }
                 }
@@ -2542,7 +2546,7 @@ private fun VideoPlayerOverlayContent(
                 add(PortraitMoreMenuEntry.ASPECT_RATIO, currentValue = currentAspectRatio.displayName) { showRatioMenu = true }
                 if (viewPoints.isNotEmpty()) add(PortraitMoreMenuEntry.CHAPTERS) { showChapterList = true }
                 if (pbpRidgeSamples.isNotEmpty()) {
-                    add(PortraitMoreMenuEntry.HEATMAP, currentValue = showHeatmap.playerMenuToggleValue()) {
+                    add(PortraitMoreMenuEntry.HEATMAP, currentValue = showHeatmap.playerMenuToggleValue(lfmtPortraitMenuCtx)) {
                         showHeatmap = !showHeatmap
                     }
                 }
@@ -2840,7 +2844,7 @@ private fun VideoPlayerOverlayContent(
                     onEditPlayUrl = menuSession.onEditPlayUrl,
                     onReport = menuSession.onReport,
                     onSubtitleSettings = subtitleTools.onSubtitleSettings,
-                    subtitleValue = subtitleControlState.enabled.playerMenuToggleValue().takeIf { subtitleControlState.trackAvailable },
+                    subtitleValue = subtitleControlState.enabled.playerMenuToggleValue(androidx.compose.ui.platform.LocalContext.current).takeIf { subtitleControlState.trackAvailable },
                     onLoadSubtitle = subtitleTools.onLoadSubtitle,
                     onSaveSubtitle = subtitleTools.onSaveSubtitle.takeIf { subtitleControlState.trackAvailable },
                     onShowPlaybackInfo = onShowPlaybackInfo,

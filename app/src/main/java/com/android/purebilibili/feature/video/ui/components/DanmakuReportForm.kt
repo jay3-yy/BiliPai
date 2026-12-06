@@ -11,6 +11,9 @@ import com.android.purebilibili.core.ui.components.AppCheckbox
 import com.android.purebilibili.core.ui.components.AppOutlinedTextField
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import androidx.compose.ui.platform.LocalContext
 
 internal fun canSubmitDanmakuReport(reason: Int?, explanation: String): Boolean =
     reason != null && DanmakuReportReasons.any { it.second == reason } &&
@@ -25,7 +28,7 @@ internal fun DanmakuReportForm(
     var explanation by remember { mutableStateOf("") }
     var blockUser by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-        DanmakuReportReasons.forEach { (label, code) ->
+        localizedDanmakuReportReasons(LocalContext.current).forEach { (label, code) ->
             AppTextButton(onClick = { reason = code }, modifier = Modifier.fillMaxWidth()) {
                 AppText((if (reason == code) "✓ " else "") + label)
             }
@@ -34,14 +37,14 @@ internal fun DanmakuReportForm(
             AppOutlinedTextField(
                 value = explanation,
                 onValueChange = { explanation = it },
-                placeholderText = "请说明举报原因",
+                placeholderText = stringResource(R.string.w9v_report_reason_hint),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         if (canBlockUser) {
             Row {
                 AppCheckbox(checked = blockUser, onCheckedChange = { blockUser = it })
-                AppText("同时屏蔽该发送者", style = MaterialTheme.typography.bodyMedium,
+                AppText(stringResource(R.string.w9v_report_also_block_sender), style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 12.dp))
             }
         }
@@ -49,6 +52,6 @@ internal fun DanmakuReportForm(
             enabled = canSubmitDanmakuReport(reason, explanation),
             onClick = { reason?.let { onSubmit(it, explanation.trim(), blockUser) } },
             modifier = Modifier.fillMaxWidth(),
-        ) { AppText("提交举报") }
+        ) { AppText(stringResource(R.string.w9v_submit_report)) }
     }
 }

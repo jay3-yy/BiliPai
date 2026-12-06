@@ -97,6 +97,8 @@ import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
 import com.android.purebilibili.core.ui.motion.iosMorphTween
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 private const val TAG = "MiniPlayerOverlay"
 private const val MINI_PLAYER_VISIBILITY_DURATION_MILLIS = 280
@@ -1089,54 +1091,54 @@ private fun MiniPlayerSessionOverlay(
                                     onClick = { dismissMiniPlayer(fromCloseButton = true) },
                                     modifier = Modifier.size(48.dp).onGloballyPositioned { closeCoordinates[0] = it },
                                 ) {
-                                    AppIcon(clearIcon, "关闭小窗", tint = Color.White, modifier = Modifier.size(24.dp))
+                                    AppIcon(clearIcon, stringResource(R.string.w9v_mini_close), tint = Color.White, modifier = Modifier.size(24.dp))
                                 }
                             }
                             Spacer(Modifier.weight(1f))
                             if (chrome.showCenterControls && controlLayout.showHeaderTransport) {
                                 AppIconButton(onClick = ::toggleMiniPlayback, modifier = Modifier.size(48.dp)) {
                                     AppIcon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        if (isPlaying) "暂停" else "播放", tint = Color.White, modifier = Modifier.size(28.dp))
+                                        stringResource(if (isPlaying) R.string.w9v_pause else R.string.w9v_play), tint = Color.White, modifier = Modifier.size(28.dp))
                                 }
                             }
                             com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(onOpen = { moreExpanded = true }) {
                                 AppIconButton(onClick = { moreExpanded = true }, modifier = Modifier.size(48.dp)) {
-                                    AppIcon(Icons.Outlined.MoreVert, "小窗更多操作", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    AppIcon(Icons.Outlined.MoreVert, stringResource(R.string.w9v_mini_more), tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
                                 AppDropdownMenu(expanded = moreExpanded, onDismissRequest = {
                                     moreExpanded = false
                                     lastInteractionTime = System.currentTimeMillis()
                                 }) {
                                     if (!controlLayout.showCloseButton) {
-                                        AppDropdownMenuItem(text = { AppText("关闭小窗") }, onClick = {
+                                        AppDropdownMenuItem(text = { AppText(stringResource(R.string.w9v_mini_close)) }, onClick = {
                                             moreExpanded = false
                                             dismissMiniPlayer()
                                         })
                                     }
                                     if (!controlLayout.showBottomTransport && !controlLayout.showHeaderTransport) {
-                                        AppDropdownMenuItem(text = { AppText(if (isPlaying) "暂停" else "播放") }, onClick = {
+                                        AppDropdownMenuItem(text = { AppText(stringResource(if (isPlaying) R.string.w9v_pause else R.string.w9v_play)) }, onClick = {
                                             moreExpanded = false
                                             toggleMiniPlayback()
                                         })
                                     }
-                                    AppDropdownMenuItem(text = { AppText("返回播放详情") }, onClick = {
+                                    AppDropdownMenuItem(text = { AppText(stringResource(R.string.w9v_mini_return_detail)) }, onClick = {
                                         moreExpanded = false
                                         onOpenDetailClick()
                                     })
-                                    AppDropdownMenuItem(text = { AppText("恢复默认大小") }, onClick = {
+                                    AppDropdownMenuItem(text = { AppText(stringResource(R.string.w9v_mini_reset_size)) }, onClick = {
                                         moreExpanded = false
                                         miniPlayerWidthDp = layoutPolicy.miniPlayerWidthDp.toFloat()
                                             .coerceIn(resizeBounds.minWidthDp, resizeBounds.maxWidthDp)
                                         lastInteractionTime = System.currentTimeMillis()
                                     })
-                                    AppDropdownMenuItem(text = { AppText("贴边隐藏") }, onClick = {
+                                    AppDropdownMenuItem(text = { AppText(stringResource(R.string.w9v_mini_stash_edge)) }, onClick = {
                                         moreExpanded = false
                                         stashMiniPlayer(if (offsetX + miniPlayerWidthPx / 2 < screenWidthPx / 2) {
                                             com.android.purebilibili.core.util.CardPositionManager.CardHorizontalPosition.LEFT
                                         } else com.android.purebilibili.core.util.CardPositionManager.CardHorizontalPosition.RIGHT)
                                     })
                                     if (onPictureInPictureClick != null) {
-                                        AppDropdownMenuItem(text = { AppText("系统画中画") }, onClick = {
+                                        AppDropdownMenuItem(text = { AppText(stringResource(R.string.w9v_mini_system_pip)) }, onClick = {
                                             moreExpanded = false
                                             onPictureInPictureClick()
                                         })
@@ -1145,7 +1147,7 @@ private fun MiniPlayerSessionOverlay(
                             }
                             if (controlLayout.showExpandButton) {
                                 AppIconButton(onClick = { latestExpand() }, modifier = Modifier.size(48.dp)) {
-                                    AppIcon(Icons.Outlined.OpenInFull, "展开播放器", tint = Color.White, modifier = Modifier.size(24.dp))
+                                    AppIcon(Icons.Outlined.OpenInFull, stringResource(R.string.w9v_mini_expand), tint = Color.White, modifier = Modifier.size(24.dp))
                                 }
                             }
                         }
@@ -1184,7 +1186,7 @@ private fun MiniPlayerSessionOverlay(
                                     lastInteractionTime = System.currentTimeMillis()
                                     player?.let { seekPlayerFromUserAction(it, (it.currentPosition - 10_000L).coerceAtLeast(0L)) }
                                 }, modifier = Modifier.size(44.dp)) {
-                                    AppIcon(Icons.Filled.Replay10, "后退10秒", tint = Color.White, modifier = Modifier.size(24.dp))
+                                    AppIcon(Icons.Filled.Replay10, stringResource(R.string.w9v_mini_back_10s), tint = Color.White, modifier = Modifier.size(24.dp))
                                 }
                             }
                             Box(
@@ -1198,7 +1200,7 @@ private fun MiniPlayerSessionOverlay(
                                 AppIconButton(onClick = ::toggleMiniPlayback, modifier = Modifier.size(44.dp)) {
                                     AppIcon(
                                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        contentDescription = if (isPlaying) "暂停" else "播放",
+                                        contentDescription = stringResource(if (isPlaying) R.string.w9v_pause else R.string.w9v_play),
                                         tint = Color.White,
                                         modifier = Modifier.size(28.dp)
                                     )
@@ -1209,14 +1211,14 @@ private fun MiniPlayerSessionOverlay(
                                     lastInteractionTime = System.currentTimeMillis()
                                     player?.let { seekPlayerFromUserAction(it, (it.currentPosition + 10_000L).coerceAtMost(duration)) }
                                 }, modifier = Modifier.size(44.dp)) {
-                                    AppIcon(Icons.Filled.Forward10, "前进10秒", tint = Color.White, modifier = Modifier.size(24.dp))
+                                    AppIcon(Icons.Filled.Forward10, stringResource(R.string.w9v_mini_forward_10s), tint = Color.White, modifier = Modifier.size(24.dp))
                                 }
                             }
                         }
 
                         if (miniPlayerWidthDpEffective >= 184f) {
                             val badgeText = if (miniPlayerManager.isLiveMode) {
-                                "直播中"
+                                stringResource(R.string.w9v_live_now)
                             } else if (duration > 0L) {
                                 "${formatMiniTime(currentPositionMs)} / ${formatMiniTime(duration)}"
                             } else {
@@ -1320,7 +1322,7 @@ private fun MiniPlayerEdgeStashPreview(
                     contentAlignment = Alignment.Center,
                 ) {
                     AppText(
-                        text = "松手收起",
+                        text = stringResource(R.string.w9v_release_to_hide),
                         color = Color.White,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -1349,6 +1351,8 @@ private fun StashedMiniPlayerView(
     val latestOnUnstash by rememberUpdatedState(onUnstash)
     val isLeft = side == com.android.purebilibili.core.util.CardPositionManager.CardHorizontalPosition.LEFT
     val pullUnstashThresholdPx = with(LocalDensity.current) { 28.dp.toPx() }
+    val restoreMiniLabel = stringResource(R.string.w9v_mini_restore)
+    val restoreMiniDesc = stringResource(R.string.w9v_mini_restore_desc)
     Box(
         modifier = modifier
             .width(layoutPolicy.stashedWidthDp.dp)
@@ -1382,8 +1386,8 @@ private fun StashedMiniPlayerView(
                     }
                 }
             }
-            .clickable(role = Role.Button, onClickLabel = "恢复小窗", onClick = onUnstash)
-            .semantics { contentDescription = "恢复小窗，可上下拖动或向内拉出" },
+            .clickable(role = Role.Button, onClickLabel = restoreMiniLabel, onClick = onUnstash)
+            .semantics { contentDescription = restoreMiniDesc },
     ) {
         MiniPlayerEdgeHandle(
             left = isLeft,
