@@ -91,6 +91,8 @@ import coil3.compose.AsyncImage
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -146,9 +148,9 @@ internal fun LiquidGlassAdjustmentPanel(
         resolveLiquidGlassTuning(previewProgress, advancedSettings, readabilityMode)
     }
     val modeLabel = when (tuning.mode) {
-        LiquidGlassMode.CLEAR -> "通透"
-        LiquidGlassMode.BALANCED -> "平衡"
-        LiquidGlassMode.FROSTED -> "磨砂"
+        LiquidGlassMode.CLEAR -> localizedString(R.string.w16a_glass_clear, "通透")
+        LiquidGlassMode.BALANCED -> localizedString(R.string.w15_eye_preset_balanced, "平衡")
+        LiquidGlassMode.FROSTED -> localizedString(R.string.w16a_glass_frosted, "磨砂")
     }
     val percentage = (previewProgress * 100f).roundToInt()
 
@@ -163,12 +165,12 @@ internal fun LiquidGlassAdjustmentPanel(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
-                    text = "实时预览与调节",
+                    text = localizedString(R.string.w16b_lg_live_tuning, "实时预览与调节"),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                 )
                 AppText(
-                    text = "先选择一个预设，再按需要微调；修改会自动保存并应用到首页",
+                    text = localizedString(R.string.w16b_lg_live_tuning_sub, "先选择一个预设，再按需要微调；修改会自动保存并应用到首页"),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
@@ -194,7 +196,7 @@ internal fun LiquidGlassAdjustmentPanel(
         )
 
         AppText(
-            text = "图标与文字颜色",
+            text = localizedString(R.string.w16b_lg_icon_text_clr, "图标与文字颜色"),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
         )
@@ -203,11 +205,11 @@ internal fun LiquidGlassAdjustmentPanel(
                 listOf(
                     com.android.purebilibili.core.ui.components.AppSegmentOption(
                         LiquidGlassReadabilityMode.STABLE,
-                        "固定主题色",
+                        localizedString(R.string.w16b_lg_fixed_theme_clr, "固定主题色"),
                     ),
                     com.android.purebilibili.core.ui.components.AppSegmentOption(
                         LiquidGlassReadabilityMode.ADAPTIVE,
-                        "随背景调整",
+                        localizedString(R.string.w16b_lg_adapt_bg_clr, "随背景调整"),
                     ),
                 )
             },
@@ -220,9 +222,9 @@ internal fun LiquidGlassAdjustmentPanel(
         )
         AppText(
             text = if (readabilityMode == LiquidGlassReadabilityMode.STABLE) {
-                "推荐：始终使用主题文字色，显示稳定，也更省电。"
+                stringResource(R.string.w16b_lg_clr_theme_hint)
             } else {
-                "根据当前显示区域的明暗自动切换文字颜色，复杂背景下更易辨认。"
+                stringResource(R.string.w16b_lg_clr_adapt_hint)
             },
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
@@ -231,7 +233,7 @@ internal fun LiquidGlassAdjustmentPanel(
         SettingsItemAnchor("glass.dock_motion_style") {
             AppSingleChoicePreference(
                 title = settingItemTitle("glass.dock_motion_style"),
-                subtitle = "控制底栏合体、解体与搜索框伸缩；标准保留当前节奏，弹性让展开与收回分别回弹",
+                subtitle = stringResource(R.string.w16b_lg_dock_motion_sub),
                 selectedValue = dockMotionStyle,
                 options = remember { GlassMotionStyle.entries.map { AppChoiceOption(it, it.label) } },
                 onValueChange = { style ->
@@ -243,7 +245,7 @@ internal fun LiquidGlassAdjustmentPanel(
         SettingsItemAnchor("glass.popup_motion_style") {
             AppSingleChoicePreference(
                 title = settingItemTitle("glass.popup_motion_style"),
-                subtitle = "控制玻璃菜单的展开与收回：标准保留当前动画，弹性让展开与收回更柔和。下次打开菜单时生效",
+                subtitle = stringResource(R.string.w16b_lg_popup_motion_sub),
                 selectedValue = popupMotionStyle,
                 options = remember { GlassMotionStyle.entries.map { AppChoiceOption(it, it.label) } },
                 onValueChange = { style ->
@@ -255,7 +257,7 @@ internal fun LiquidGlassAdjustmentPanel(
         SettingsItemAnchor("glass.popup_palette") {
             AppSingleChoicePreference(
                 title = settingItemTitle("glass.popup_palette"),
-                subtitle = "原有底色保持当前效果；主题磨砂随主题切换深浅底色",
+                subtitle = stringResource(R.string.w16b_lg_popup_palette_sub),
                 selectedValue = popupPalette,
                 options = remember { GlassPopupPalette.entries.map { AppChoiceOption(it, it.label) } },
                 onValueChange = { palette ->
@@ -297,7 +299,7 @@ internal fun LiquidGlassAdjustmentPanel(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 AppText(
-                    text = "${selectedArtwork.label} · 左右滑动切换",
+                    text = stringResource(R.string.w16b_lg_art_swipe_fmt, selectedArtwork.label),
                     style = MaterialTheme.typography.labelMedium,
                     color = AppContentColors.secondaryText(),
                 )
@@ -312,21 +314,21 @@ internal fun LiquidGlassAdjustmentPanel(
             AppTextButton(onClick = onPickPreviewImage) {
                 Icon(rememberSettingsVector(R.drawable.ph_images_24, R.drawable.ms_photo_library_24), contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                AppText(if (previewImageUri == null) "选择相册图片" else "更换图片")
+                AppText(if (previewImageUri == null) localizedString(R.string.w16b_lg_pick_photo, "选择相册图片") else localizedString(R.string.w11_change_image, "更换图片"))
             }
             if (previewImageUri != null) {
                 AppTextButton(onClick = { onPreviewImageChanged(null) }) {
                     Icon(rememberSettingsVector(R.drawable.ph_arrow_u_down_left_24, R.drawable.ms_restore_24), contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    AppText("恢复默认")
+                    AppText(stringResource(R.string.w9v_reset_default))
                 }
             }
         }
         AppText(
             text = if (previewImageUri == null) {
-                "左右滑动可更换测试背景，上下拖动可检查不同内容区域。"
+                stringResource(R.string.w16b_lg_prev_gest_hint)
             } else {
-                "这张图片只用于效果预览，不会设为首页背景或分享给别人。"
+                stringResource(R.string.w16b_lg_prev_privacy_hint)
             },
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
@@ -340,7 +342,7 @@ internal fun LiquidGlassAdjustmentPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppText(
-                text = "效果预设",
+                text = localizedString(R.string.w16b_lg_effect_presets, "效果预设"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
             )
@@ -351,7 +353,7 @@ internal fun LiquidGlassAdjustmentPanel(
             ) {
                 AppTextButton(onClick = { presetMenuExpanded = true }) {
                     AppText(if (advancedSettings.preset == LiquidGlassAdvancedPreset.CUSTOM) {
-                        "自定 · ${(presetSliderValue * 100f).roundToInt()}% ▾"
+                        stringResource(R.string.w16b_lg_custom_pct_drop_fmt, (presetSliderValue * 100f).roundToInt())
                     } else "${advancedSettings.preset.label} ▾")
                 }
                 com.android.purebilibili.core.ui.components.AppDropdownMenu(
@@ -378,6 +380,12 @@ internal fun LiquidGlassAdjustmentPanel(
 
         // 经典磨砂是独立配方，不伪装成清晰到棱镜插值轴上的某个百分比。
         if (advancedSettings.preset != LiquidGlassAdvancedPreset.CLASSIC_FROSTED) {
+            val presetSliderDesc = stringResource(R.string.w16b_lg_effect_presets_dlg)
+            val presetSliderState = if (advancedSettings.preset == LiquidGlassAdvancedPreset.CUSTOM) {
+                stringResource(R.string.w16b_lg_custom_pct_fmt, (presetSliderValue * 100f).roundToInt())
+            } else {
+                advancedSettings.preset.label
+            }
             AppSlider(
                 value = presetSliderValue,
                 onValueChange = { value ->
@@ -391,14 +399,8 @@ internal fun LiquidGlassAdjustmentPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
-                        contentDescription = "液态玻璃效果预设"
-                        stateDescription = if (
-                            advancedSettings.preset == LiquidGlassAdvancedPreset.CUSTOM
-                        ) {
-                            "自定 ${(presetSliderValue * 100f).roundToInt()}%"
-                        } else {
-                            advancedSettings.preset.label
-                        }
+                        contentDescription = presetSliderDesc
+                        stateDescription = presetSliderState
                     },
             )
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -424,17 +426,17 @@ internal fun LiquidGlassAdjustmentPanel(
         }
         AppText(
             text = when (advancedSettings.preset) {
-                LiquidGlassAdvancedPreset.READABLE -> "清晰：通透玻璃质感并保留折射和彩光，选中时同时切换到通透端材质"
-                LiquidGlassAdvancedPreset.BALANCED -> "均衡：兼顾通透感、可读性和运行性能，选中时同时回到中点推荐材质"
-                LiquidGlassAdvancedPreset.PRISM -> "棱镜：加强边缘彩光和折射，效果更醒目"
-                LiquidGlassAdvancedPreset.CLASSIC_FROSTED -> "经典磨砂：均匀重模糊背景并加厚奶感底色，无折射和彩光；下方滑块调节模糊强度"
-                LiquidGlassAdvancedPreset.CUSTOM -> "自定：已使用下方的高级参数"
+                LiquidGlassAdvancedPreset.READABLE -> localizedString(R.string.w16b_lg_pres_clear_desc, "清晰：通透玻璃质感并保留折射和彩光，选中时同时切换到通透端材质")
+                LiquidGlassAdvancedPreset.BALANCED -> localizedString(R.string.w16b_lg_pres_bal_desc, "均衡：兼顾通透感、可读性和运行性能，选中时同时回到中点推荐材质")
+                LiquidGlassAdvancedPreset.PRISM -> localizedString(R.string.w16b_lg_pres_prism_desc, "棱镜：加强边缘彩光和折射，效果更醒目")
+                LiquidGlassAdvancedPreset.CLASSIC_FROSTED -> localizedString(R.string.w16b_lg_pres_frost_desc, "经典磨砂：均匀重模糊背景并加厚奶感底色，无折射和彩光；下方滑块调节模糊强度")
+                LiquidGlassAdvancedPreset.CUSTOM -> localizedString(R.string.w16b_lg_pres_custom_desc, "自定：已使用下方的高级参数")
             },
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
         )
         AppText(
-            text = "导入与分享",
+            text = localizedString(R.string.w16b_lg_import_share, "导入与分享"),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
         )
@@ -451,7 +453,7 @@ internal fun LiquidGlassAdjustmentPanel(
                 Icon(rememberSettingsVector(R.drawable.ph_file_arrow_down_24, R.drawable.ms_file_download_24), contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
                 AppText(
-                    text = if (isImportingSettings) "正在读取" else "导入他人设置",
+                    text = if (isImportingSettings) stringResource(R.string.w16b_reading_status) else stringResource(R.string.w16b_lg_import_others),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -464,7 +466,7 @@ internal fun LiquidGlassAdjustmentPanel(
                 Icon(rememberSettingsVector(R.drawable.ph_share_network_24, R.drawable.ms_share_24), contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
                 AppText(
-                    text = "分享我的设置",
+                    text = localizedString(R.string.w16b_lg_share_mine, "分享我的设置"),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -472,7 +474,7 @@ internal fun LiquidGlassAdjustmentPanel(
             }
         }
         AppText(
-            text = "导入前会先确认，只替换液态玻璃参数；分享文件不包含预览图片和其他设置。",
+            text = localizedString(R.string.w16b_lg_import_hint, "导入前会先确认，只替换液态玻璃参数；分享文件不包含预览图片和其他设置。"),
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
         )
@@ -481,7 +483,7 @@ internal fun LiquidGlassAdjustmentPanel(
         ) {
             Icon(rememberSettingsVector(R.drawable.ph_sliders_24, R.drawable.ms_tune_24), contentDescription = null)
             Spacer(modifier = Modifier.width(6.dp))
-            AppText(if (advancedSettingsExpanded) "收起高级调节" else "展开高级调节")
+            AppText(if (advancedSettingsExpanded) stringResource(R.string.w16b_lg_collapse_adv) else stringResource(R.string.w16b_lg_expand_adv))
         }
         AnimatedVisibility(
             visible = alwaysShowAdvanced || advancedSettingsExpanded,
@@ -492,10 +494,10 @@ internal fun LiquidGlassAdjustmentPanel(
                 LiquidGlassAdvancedSlider(
                     settingId = "glass.progressive_blur_radius",
                     title = settingItemTitle("glass.progressive_blur_radius"),
-                    description = "数值越高，顶部背景越柔和；0% 关闭顶部模糊",
+                    description = stringResource(R.string.w16b_lg_top_blur_hint),
                     value = advancedSettings.progressiveBlurRadius,
                     valueText = if (advancedSettings.progressiveBlurRadius <= 0.001f) {
-                        "关闭"
+                        stringResource(R.string.w15_off)
                     } else {
                         "${(advancedSettings.progressiveBlurRadius * 100f).roundToInt()}%"
                     },
@@ -512,7 +514,7 @@ internal fun LiquidGlassAdjustmentPanel(
                 LiquidGlassAdvancedSlider(
                     settingId = "glass.progressive_blur_extent",
                     title = settingItemTitle("glass.progressive_blur_extent"),
-                    description = "数值越高，顶部有更多区域保持模糊",
+                    description = stringResource(R.string.w16b_lg_top_cov_hint),
                     value = advancedSettings.progressiveBlurExtent,
                     onValueChange = { value ->
                         val updatedSettings = advancedSettings.copy(
@@ -527,7 +529,7 @@ internal fun LiquidGlassAdjustmentPanel(
                 LiquidGlassAdvancedSlider(
                     settingId = "glass.progressive_blur_curve",
                     title = settingItemTitle("glass.progressive_blur_curve"),
-                    description = "向左过渡更快，向右过渡更柔和",
+                    description = stringResource(R.string.w16b_lg_trans_hint),
                     value = advancedSettings.progressiveBlurCurve,
                     onValueChange = { value ->
                         val updatedSettings = advancedSettings.copy(
@@ -542,7 +544,7 @@ internal fun LiquidGlassAdjustmentPanel(
                 LiquidGlassAdvancedSlider(
                     settingId = "glass.content_readability",
                     title = settingItemTitle("glass.content_readability"),
-                    description = "调高后，文字和图标更容易看清",
+                    description = stringResource(R.string.w16b_lg_contrast_hint),
                     value = advancedSettings.contentReadability,
                     onValueChange = { value ->
                         val updatedSettings = advancedSettings.copy(
@@ -559,7 +561,7 @@ internal fun LiquidGlassAdjustmentPanel(
                 LiquidGlassAdvancedSlider(
                     settingId = "glass.chromatic_aberration",
                     title = settingItemTitle("glass.chromatic_aberration"),
-                    description = "调整玻璃边缘彩色光晕的强弱",
+                    description = stringResource(R.string.w16b_lg_edge_hint),
                     value = advancedSettings.chromaticAberration,
                     onValueChange = { value ->
                         val updatedSettings = advancedSettings.copy(
@@ -576,10 +578,10 @@ internal fun LiquidGlassAdjustmentPanel(
                 LiquidGlassAdvancedSlider(
                     settingId = "glass.content_distortion",
                     title = settingItemTitle("glass.content_distortion"),
-                    description = "调整文字和图标的变形程度；0% 关闭",
+                    description = stringResource(R.string.w16b_lg_deform_hint),
                     value = advancedSettings.contentDistortion,
                     valueText = if (advancedSettings.contentDistortion <= 0.001f) {
-                        "关闭"
+                        stringResource(R.string.w15_off)
                     } else {
                         "${(advancedSettings.contentDistortion * 100f).roundToInt()}%"
                     },
@@ -609,7 +611,7 @@ internal fun LiquidGlassAdjustmentPanel(
                 ) {
                     Icon(rememberSettingsVector(R.drawable.ph_arrow_u_down_left_24, R.drawable.ms_restore_24), contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    AppText("关闭玻璃形变")
+                    AppText(stringResource(R.string.w16b_lg_disable_deform))
                 }
             }
         }
@@ -619,7 +621,7 @@ internal fun LiquidGlassAdjustmentPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppText(
-                text = "通透",
+                text = localizedString(R.string.w16a_glass_clear, "通透"),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText(),
             )
@@ -632,19 +634,19 @@ internal fun LiquidGlassAdjustmentPanel(
                     .weight(1f)
                     .padding(horizontal = 8.dp)
                     .semantics {
-                        contentDescription = "液态玻璃质感"
+                        contentDescription = localizedString(R.string.w16b_lg_texture_title, "液态玻璃质感")
                         stateDescription = "$modeLabel，$percentage%"
                     },
             )
             AppText(
-                text = "磨砂",
+                text = localizedString(R.string.w16a_glass_frosted, "磨砂"),
                 style = MaterialTheme.typography.labelSmall,
                 color = AppContentColors.secondaryText(),
             )
         }
 
         AppText(
-            text = "拖动时实时预览，松手后自动保存；中间位置是推荐强度。",
+            text = localizedString(R.string.w16b_lg_drag_hint, "拖动时实时预览，松手后自动保存；中间位置是推荐强度。"),
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
         )
@@ -788,17 +790,22 @@ private fun lerpLiquidGlassPresetValue(start: Float, end: Float, fraction: Float
     start + (end - start) * fraction.coerceIn(0f, 1f)
 
 private enum class LiquidGlassPreviewArtwork(
-    val label: String,
+    private val defaultLabel: String,
+    val labelRes: Int,
     val drawableResId: Int,
 ) {
     SKY(
-        label = "蓝天白云",
+        defaultLabel = "蓝天白云",
+        labelRes = R.string.w16b_lg_art_sky,
         drawableResId = R.drawable.liquid_glass_preview_sky,
     ),
     PRISMATIC_GLASS(
-        label = "彩色玻璃",
+        defaultLabel = "彩色玻璃",
+        labelRes = R.string.w16b_lg_art_prism,
         drawableResId = R.drawable.liquid_glass_preview_prismatic,
-    ),
+    );
+
+    val label: String get() = localizedString(labelRes, defaultLabel)
 }
 
 @Composable
@@ -883,11 +890,11 @@ private fun LiquidGlassHomeSample(
                 val panPercentage =
                     (previewPanOffsetPx / previewPanLimitPx * 100f).roundToInt()
                 if (previewImageUri == null || customImageFailed) {
-                    contentDescription = "首页效果预览，可左右切换、上下拖动图片"
-                    stateDescription = "${previewArtwork.label}，图片位置 $panPercentage%"
+                    contentDescription = localizedString(R.string.w16b_a11y_lg_prev_swipe, "首页效果预览，可左右切换、上下拖动图片")
+                    stateDescription = localizedString(R.string.w16b_a11y_lg_art_pos_fmt, "${previewArtwork.label}，图片位置 $panPercentage%", previewArtwork.label, panPercentage)
                 } else {
-                    contentDescription = "首页效果预览，可上下拖动图片"
-                    stateDescription = "相册图片，图片位置 $panPercentage%"
+                    contentDescription = localizedString(R.string.w16b_a11y_lg_prev_drag, "首页效果预览，可上下拖动图片")
+                    stateDescription = localizedString(R.string.w16b_a11y_lg_photo_pos_fmt, "相册图片，图片位置 $panPercentage%", panPercentage)
                 }
             },
     ) {
@@ -986,7 +993,7 @@ private fun LiquidGlassHomeSample(
             Icon(rememberSettingsVector(R.drawable.ph_magnifying_glass_24, R.drawable.ms_search_24), contentDescription = null, tint = topContentColor)
             Spacer(modifier = Modifier.width(8.dp))
             AppText(
-                text = "搜索感兴趣的视频",
+                text = localizedString(R.string.w16b_lg_prev_srch_hint, "搜索感兴趣的视频"),
                 style = MaterialTheme.typography.bodySmall,
                 color = topContentColor.copy(alpha = 0.8f),
             )
@@ -1068,7 +1075,7 @@ private fun LiquidGlassHomeSample(
                 ) {
                     Icon(
                         imageVector = rememberSettingsVector(R.drawable.ph_magnifying_glass_24, R.drawable.ms_search_24),
-                        contentDescription = "底栏搜索",
+                        contentDescription = localizedString(R.string.w16b_lg_prev_bar_search, "底栏搜索"),
                         tint = bottomContentColor,
                     )
                 }
@@ -1089,7 +1096,7 @@ private fun LiquidGlassOpenSourceAcknowledgements(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         AppText(
-            text = "感谢开源社区",
+            text = localizedString(R.string.w16b_lg_prev_sample_title, "感谢开源社区"),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
@@ -1103,7 +1110,7 @@ private fun LiquidGlassOpenSourceAcknowledgements(
             textAlign = TextAlign.Center,
         )
         AppText(
-            text = "以及每一位开源贡献者",
+            text = localizedString(R.string.w16b_lg_prev_sample_sub, "以及每一位开源贡献者"),
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.76f),
             textAlign = TextAlign.Center,

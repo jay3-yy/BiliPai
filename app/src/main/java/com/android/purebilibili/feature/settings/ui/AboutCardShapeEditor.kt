@@ -42,6 +42,9 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppTextField
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 internal val LocalAboutCardShape = staticCompositionLocalOf { AboutCardShapeSettings() }
 
@@ -78,10 +81,10 @@ internal fun MaterialAboutAppearanceHost(content: @Composable (() -> Unit) -> Un
 }
 
 private val aboutShapePresets = linkedMapOf(
-    "默认不对称" to AboutCardShapeSettings(),
-    "圆角" to AboutCardShapeSettings(28, 28, 28, 28),
-    "叶片" to AboutCardShapeSettings(72, 8, 8, 72),
-    "直角" to AboutCardShapeSettings(0, 0, 0, 0),
+    localizedString(R.string.w16b_shape_asym, "默认不对称") to AboutCardShapeSettings(),
+    localizedString(R.string.w16b_shape_rounded, "圆角") to AboutCardShapeSettings(28, 28, 28, 28),
+    localizedString(R.string.w16b_shape_leaf, "叶片") to AboutCardShapeSettings(72, 8, 8, 72),
+    localizedString(R.string.w16b_shape_sharp, "直角") to AboutCardShapeSettings(0, 0, 0, 0),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,7 +102,7 @@ private fun AboutCardShapeEditor(
     val values = inputs.map { it.toIntOrNull()?.takeIf { value -> value in 0..96 } }
     val valid = values.all { it != null }
     val draft = if (valid) AboutCardShapeSettings(values[0]!!, values[1]!!, values[2]!!, values[3]!!) else null
-    val selectedPreset = aboutShapePresets.entries.firstOrNull { it.value == draft }?.key ?: "自定义"
+    val selectedPreset = aboutShapePresets.entries.firstOrNull { it.value == draft }?.key ?: stringResource(R.string.w15_custom)
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
     AppModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -113,7 +116,7 @@ private fun AboutCardShapeEditor(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AppText("关于页卡片形状", style = MaterialTheme.typography.titleLarge)
+            AppText(stringResource(R.string.w16b_abt_shape_title), style = MaterialTheme.typography.titleLarge)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -134,9 +137,9 @@ private fun AboutCardShapeEditor(
                     }
                 }
                 SettingsSingleChoicePreference(
-                    title = "形状预设",
+                    title = stringResource(R.string.w16b_abt_shape_presets),
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.ABOUT_CARD_SHAPE),
-                    options = (aboutShapePresets.keys + "自定义").map { AppSegmentOption(it, it) },
+                    options = (aboutShapePresets.keys + localizedString(R.string.w15_custom, "自定义")).map { AppSegmentOption(it, it) },
                     selectedValue = selectedPreset,
                     onSelectionChange = { name ->
                         aboutShapePresets[name]?.let {
@@ -144,9 +147,9 @@ private fun AboutCardShapeEditor(
                         }
                     },
                 )
-                AppText("四角圆角大小（0–96 dp），保存后生效；取消保留原形状。",
+                AppText(stringResource(R.string.w16b_abt_corner_hint),
                     style = MaterialTheme.typography.bodySmall)
-                listOf("起始侧顶部", "结束侧顶部", "起始侧底部", "结束侧底部").forEachIndexed { index, label ->
+                listOf(stringResource(R.string.w16b_corner_top_start), stringResource(R.string.w16b_corner_top_end), stringResource(R.string.w16b_corner_bot_start), stringResource(R.string.w16b_corner_bot_end)).forEachIndexed { index, label ->
                     AppTextField(
                         value = inputs[index],
                         onValueChange = { value -> inputs = inputs.toMutableList().also { it[index] = value } },
@@ -157,22 +160,22 @@ private fun AboutCardShapeEditor(
                     )
                 }
                 if (!valid) {
-                    AppText("每个角请输入 0–96 的整数。", color = MaterialTheme.colorScheme.error)
+                    AppText(stringResource(R.string.w16b_abt_corner_err), color = MaterialTheme.colorScheme.error)
                 }
                 AppTextButton(onClick = {
                     val defaults = AboutCardShapeSettings()
                     inputs = listOf(defaults.topStart, defaults.topEnd, defaults.bottomStart, defaults.bottomEnd).map(Int::toString)
-                }) { AppText("恢复默认", tapToCopyEnabled = false) }
+                }) { AppText(localizedString(R.string.w9v_reset_default, "恢复默认"), tapToCopyEnabled = false) }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AppTextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    AppText("取消", tapToCopyEnabled = false)
+                    AppText(localizedString(R.string.w11_cancel, "取消"), tapToCopyEnabled = false)
                 }
                 AppButton(onClick = { draft?.let(onSave) }, enabled = valid, modifier = Modifier.weight(1f)) {
-                    AppText("保存", tapToCopyEnabled = false)
+                    AppText(stringResource(R.string.w11_save), tapToCopyEnabled = false)
                 }
             }
         }

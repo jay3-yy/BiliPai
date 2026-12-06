@@ -58,9 +58,12 @@ import com.android.purebilibili.core.ui.components.appGlassMenuAvailable
 import com.android.purebilibili.core.ui.components.appGlassMenuSource
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import com.android.purebilibili.core.ui.components.rememberAppGlassMenuSource
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 internal const val HOME_FEED_SOURCES_SETTING_ID = "home.feed_sources"
-internal const val HOME_FEED_SOURCES_TITLE = "首页推荐来源"
+internal const val HOME_FEED_SOURCES_TITLE = localizedString(R.string.w16b_home_feed_sources, "首页推荐来源")
 
 internal data class FeedSourceDialogItem(
     val source: SettingsManager.FeedSource,
@@ -93,7 +96,7 @@ internal fun formatFeedSourcesSubtitle(sources: List<SettingsManager.FeedSource>
     return if (normalized.size == 1) {
         normalized.single().description
     } else {
-        "${formatFeedSourcesSummary(normalized)}（按勾选顺序交错混排）"
+        localizedString(R.string.w16b_feed_src_summary_fmt, "${formatFeedSourcesSummary(normalized)}（按勾选顺序交错混排）", formatFeedSourcesSummary(normalized))
     }
 }
 
@@ -296,12 +299,12 @@ internal fun FeedSourcePreference(
                     onClick = {
                         panelDismissAction?.invoke { dismiss() } ?: dismiss()
                     }
-                ) { AppText("取消") }
+                ) { AppText(stringResource(R.string.w11_cancel)) }
                 AppTextButton(
                     onClick = {
                         panelDismissAction?.invoke { confirmSelection() } ?: confirmSelection()
                     }
-                ) { AppText("确定") }
+                ) { AppText(stringResource(R.string.w13_ok)) }
             }
         }
     }
@@ -319,8 +322,8 @@ internal fun FeedSourcePreference(
                         .verticalScroll(scrollState),
                 )
             },
-            dismissButton = { AppDialogAction(onClick = dismiss) { AppText("取消") } },
-            confirmButton = { AppDialogAction(onClick = confirmSelection) { AppText("确定") } },
+            dismissButton = { AppDialogAction(onClick = dismiss) { AppText(localizedString(R.string.w11_cancel, "取消")) } },
+            confirmButton = { AppDialogAction(onClick = confirmSelection) { AppText(localizedString(R.string.w13_ok, "确定")) } },
         )
     }
 }
@@ -334,7 +337,7 @@ private fun FeedSourceOrderList(
     val items = remember(draft) { buildFeedSourceDialogItems(draft) }
     Column(modifier = modifier.fillMaxWidth()) {
         AppText(
-            text = "可多选并调整顺序，勾选顺序决定每轮交错拉取的先后，至少保留 1 项。",
+            text = localizedString(R.string.w16b_feed_src_hint, "可多选并调整顺序，勾选顺序决定每轮交错拉取的先后，至少保留 1 项。"),
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -381,7 +384,7 @@ private fun FeedSourceOrderList(
                     ) {
                         AppIcon(
                             Icons.Default.KeyboardArrowUp,
-                            contentDescription = "上移${item.source.label}",
+                            contentDescription = stringResource(R.string.w16b_move_up_fmt, item.source.label),
                         )
                     }
                     AppIconButton(
@@ -390,7 +393,7 @@ private fun FeedSourceOrderList(
                     ) {
                         AppIcon(
                             Icons.Default.KeyboardArrowDown,
-                            contentDescription = "下移${item.source.label}",
+                            contentDescription = stringResource(R.string.w16b_move_down_fmt, item.source.label),
                         )
                     }
                 }

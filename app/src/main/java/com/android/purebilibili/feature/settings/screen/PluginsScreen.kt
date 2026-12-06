@@ -112,6 +112,7 @@ import okhttp3.Request
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.util.localizedString
 
 internal fun downloadUiSkinRemotePackage(url: String): ByteArray {
     val request = Request.Builder()
@@ -127,9 +128,9 @@ internal fun downloadUiSkinRemotePackage(url: String): ByteArray {
 }
 
 internal fun resolveUiSkinImportErrorMessage(rawMessage: String?): String {
-    val message = rawMessage?.takeIf { it.isNotBlank() } ?: return "皮肤包导入失败"
+    val message = rawMessage?.takeIf { it.isNotBlank() } ?: return localizedString(R.string.plug_skin_import_failed, "皮肤包导入失败")
     if (message.contains("装扮存档解压后内容超过 33554432 字节")) {
-        return "装扮存档资源较大，已放宽导入限制；请重新选择该装扮包导入"
+        return localizedString(R.string.plug_skin_archive_limit_relaxed, "装扮存档资源较大，已放宽导入限制；请重新选择该装扮包导入")
     }
     return message
 }

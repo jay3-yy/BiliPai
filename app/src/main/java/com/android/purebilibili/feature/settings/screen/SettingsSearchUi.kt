@@ -60,6 +60,7 @@ import com.android.purebilibili.core.ui.wallpaper.LocalGlobalWallpaperBackdropSo
 import com.android.purebilibili.feature.home.components.BottomBarMatchedReusableLiquidDock
 import com.android.purebilibili.feature.home.components.liquid.rememberCombinedBackdrop
 import top.yukonga.miuix.kmp.blur.Backdrop
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 internal fun useSettingsSearchContentBackdrop(): Boolean =
@@ -214,7 +215,7 @@ internal fun resolveSettingsSearchResultTextLayout(
     path: String,
     summarySnippet: String,
     currentValue: String,
-    currentValueFormatter: (String) -> String = { "当前：$it" },
+    currentValueFormatter: (String) -> String = { localizedString(R.string.w16b_cur_val_fmt, "当前：$it", it) },
 ): SettingsSearchResultValueLayout {
     val trimmedValue = currentValue.trim()
     val moveValueToSubtitle = trimmedValue.isNotEmpty() &&
@@ -337,18 +338,18 @@ private fun localizeSettingsSearchPath(
     if (rawPath.isBlank()) return rawPath
     return rawPath.split(" / ").joinToString(" / ") { segment ->
         when (segment) {
-            "设置" -> context.getString(R.string.settings_title)
-            "播放设置" -> context.getString(R.string.playback_settings_title)
-            "播放速度" -> context.getString(R.string.pb_section_speed)
-            "小窗与后台" -> context.getString(R.string.pb_section_mini_bg)
-            "网络与画质" -> context.getString(R.string.pb_section_network_quality)
-            "省流量" -> context.getString(R.string.pb_section_data_saver)
-            "视频解码" -> context.getString(R.string.pb_section_decoder)
-            "播放器诊断" -> context.getString(R.string.pb_page_diagnostics)
-            "全屏与手势" -> context.getString(R.string.pb_page_fullscreen)
-            "互动与评论" -> context.getString(R.string.pb_section_interaction_comments)
-            "字幕与连播" -> context.getString(R.string.pb_section_subtitles_autoplay)
-            "评论与内容" -> context.getString(R.string.pb_page_comments)
+            localizedString(R.string.settings_title, "设置") -> context.getString(R.string.settings_title)
+            localizedString(R.string.w10v_playback_settings, "播放设置") -> context.getString(R.string.playback_settings_title)
+            localizedString(R.string.pb_section_speed, "播放速度") -> context.getString(R.string.pb_section_speed)
+            localizedString(R.string.pb_section_mini_bg, "小窗与后台") -> context.getString(R.string.pb_section_mini_bg)
+            localizedString(R.string.pb_section_network_quality, "网络与画质") -> context.getString(R.string.pb_section_network_quality)
+            localizedString(R.string.pb_jump_data_saver, "省流量") -> context.getString(R.string.pb_section_data_saver)
+            localizedString(R.string.pb_page_decoder, "视频解码") -> context.getString(R.string.pb_section_decoder)
+            localizedString(R.string.pb_page_diagnostics, "播放器诊断") -> context.getString(R.string.pb_page_diagnostics)
+            localizedString(R.string.pb_page_fullscreen, "全屏与手势") -> context.getString(R.string.pb_page_fullscreen)
+            localizedString(R.string.pb_jump_comments, "互动与评论") -> context.getString(R.string.pb_section_interaction_comments)
+            localizedString(R.string.pb_jump_interaction, "字幕与连播") -> context.getString(R.string.pb_section_subtitles_autoplay)
+            localizedString(R.string.pb_page_comments, "评论与内容") -> context.getString(R.string.pb_page_comments)
             else -> SettingsRootCategory.entries.firstOrNull { it.title == segment }
                 ?.let { context.getString(it.titleResource()) }
                 ?: segment

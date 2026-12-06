@@ -92,6 +92,7 @@ import com.android.purebilibili.core.ui.common.rememberClipboardCopyHandler
 import com.android.purebilibili.core.ui.components.AppPreferenceDivider as SettingsDivider
 import com.android.purebilibili.core.ui.components.AppSliderDialogPreference as SettingSliderItem
 import com.android.purebilibili.core.ui.components.AppPreferenceGroupPresentation
+import com.android.purebilibili.core.util.localizedString
 
 
 
@@ -2337,8 +2338,8 @@ fun AboutSection(
                 )
             },
             iconTint = when (verificationLabel) {
-                "已验证" -> AppContentColors.success()
-                "基本可验证" -> AppContentColors.accent()
+                localizedString(R.string.w16a_verified, "已验证") -> AppContentColors.success()
+                localizedString(R.string.w16a_likely_verified, "基本可验证") -> AppContentColors.accent()
                 else -> AppContentColors.warning()
             }
         )

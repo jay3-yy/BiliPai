@@ -75,6 +75,9 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sin
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 internal val CacheClearLightPalette = listOf(
     Color(0xFF61C752),
@@ -263,9 +266,9 @@ internal fun CacheClearUsageDonut(
             .then(gate.modifier)
             .semantics {
                 contentDescription = when {
-                    loading -> "正在统计缓存"
-                    complete -> "缓存清理完成"
-                    else -> "$centerCaption $centerSize；可点击扇区或分类行修改选择"
+                    loading -> localizedString(R.string.w16b_donut_measuring, "正在统计缓存")
+                    complete -> localizedString(R.string.w16b_donut_done, "缓存清理完成")
+                    else -> localizedString(R.string.w16b_donut_a11y_fmt, "$centerCaption $centerSize；可点击扇区或分类行修改选择", centerCaption, centerSize)
                 }
             }
             .pointerInput(active, loading, complete, donutSize, ringThickness) {
@@ -547,7 +550,7 @@ internal fun CacheClearUsageDonut(
                         maxLines = 1
                     )
                     val unitAndCaption = if (isLoading) {
-                        "统计中"
+                        stringResource(R.string.w16b_measuring)
                     } else {
                         val unit = parts.getOrElse(1) { "" }
                         if (unit.isNotEmpty()) "$unit · $centerCaption" else centerCaption

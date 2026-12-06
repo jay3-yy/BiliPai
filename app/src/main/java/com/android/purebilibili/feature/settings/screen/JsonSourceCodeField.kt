@@ -32,6 +32,9 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 /** 共用代码编辑表面，不以玻璃材质参数改变 MD3 或 Miuix 的输入行为。 */
 @Composable
@@ -112,13 +115,13 @@ internal fun JsonSourceCodeField(
         }
         val beforeCursor = editor.text.substring(0, editor.selection.start)
         AppText(
-            "光标：第 ${beforeCursor.count { it == '\n' } + 1} 行，第 ${beforeCursor.length - beforeCursor.lastIndexOf('\n')} 列",
+            stringResource(R.string.w16b_json_cursor_fmt, beforeCursor.count { it == '\n' } + 1, beforeCursor.length - beforeCursor.lastIndexOf('\n')),
             style = MaterialTheme.typography.labelSmall,
             color = AppContentColors.secondaryText(),
         )
         currentDiagnostic?.let { issue ->
             AppText(
-                text = if (issue.line != null) "第 ${issue.line} 行，第 ${issue.column} 列：${issue.message}" else issue.message,
+                text = if (issue.line != null) stringResource(R.string.w16b_json_err_loc_fmt, issue.line, issue.column, issue.message) else issue.message,
                 style = MaterialTheme.typography.bodySmall,
                 color = errorColor,
             )
@@ -126,11 +129,11 @@ internal fun JsonSourceCodeField(
                 AppTextButton(onClick = {
                     editor = editor.copy(selection = TextRange(span.start, span.end), composition = null)
                     focusRequester.requestFocus()
-                }) { AppText("跳到错误") }
+                }) { AppText(localizedString(R.string.w16b_json_jump_err, "跳到错误")) }
             }
         }
         if (suggestions.isNotEmpty() && !readOnly) {
-            AppText("补全建议", style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText())
+            AppText(stringResource(R.string.w16b_json_complete), style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText())
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -63,6 +63,7 @@ import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.feature.audio.player.SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.util.localizedString
 
 private fun AppearanceSceneRecipe.semanticIcon(): ImageVector = when (this) {
     AppearanceSceneRecipe.NATIVE_MD3 -> Icons.Outlined.Palette
@@ -117,13 +118,13 @@ internal fun AppearanceSceneRecipesSection(
 
     Column(modifier = modifier.fillMaxWidth()) {
         RecipeSectionHeader(
-            title = "快速风格配方",
+            title = stringResource(R.string.w16b_recipe_app_title),
             customizedCount = customizedItems.size,
             onShowCustomized = { showCustomizedDialog = true },
             onHide = {
                 scope.launch {
                     SettingsManager.setSettingsRecipeGuidesEnabled(context, false)
-                    Toast.makeText(context, "已隐藏配方引导，可在使用技巧中重新开启", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, localizedString(R.string.w16b_recipe_hidden_msg, "已隐藏配方引导，可在使用技巧中重新开启"), Toast.LENGTH_SHORT).show()
                 }
             },
         )
@@ -172,8 +173,8 @@ internal fun AppearanceSceneRecipesSection(
             }
             SceneRecipeCard(
                 icon = Icons.Outlined.Restore,
-                title = "恢复默认风格",
-                subtitle = "Material 3 · 跟随系统",
+                title = stringResource(R.string.w16b_recipe_reset_app),
+                subtitle = stringResource(R.string.w16b_recipe_m3_sys),
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     scope.launch {
@@ -185,7 +186,7 @@ internal fun AppearanceSceneRecipesSection(
                             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                         )
                         SettingsManager.setDynamicColor(context, true)
-                        Toast.makeText(context, "已恢复默认外观风格", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, localizedString(R.string.w16b_recipe_reset_app_msg, "已恢复默认外观风格"), Toast.LENGTH_SHORT).show()
                     }
                 },
             )
@@ -194,7 +195,7 @@ internal fun AppearanceSceneRecipesSection(
 
     if (showCustomizedDialog) {
         CustomizedSettingsSummaryDialog(
-            title = "已自定义的外观项",
+            title = stringResource(R.string.w16b_recipe_custom_app),
             items = customizedItems,
             onDismiss = { showCustomizedDialog = false },
         )
@@ -253,13 +254,13 @@ internal fun PlaybackSceneRecipesSection(
 
     Column(modifier = modifier.fillMaxWidth()) {
         RecipeSectionHeader(
-            title = "快速播放配方",
+            title = stringResource(R.string.w16b_recipe_pb_title),
             customizedCount = customizedItems.size,
             onShowCustomized = { showCustomizedDialog = true },
             onHide = {
                 scope.launch {
                     SettingsManager.setSettingsRecipeGuidesEnabled(context, false)
-                    Toast.makeText(context, "已隐藏配方引导，可在使用技巧中重新开启", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, localizedString(R.string.w16b_recipe_hidden_msg, "已隐藏配方引导，可在使用技巧中重新开启"), Toast.LENGTH_SHORT).show()
                 }
             },
         )
@@ -307,8 +308,8 @@ internal fun PlaybackSceneRecipesSection(
             }
             SceneRecipeCard(
                 icon = Icons.Outlined.Restore,
-                title = "恢复默认播放",
-                subtitle = "还原环境光与手势默认值",
+                title = stringResource(R.string.w16b_recipe_reset_pb),
+                subtitle = stringResource(R.string.w16b_recipe_reset_pb_sub),
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     scope.launch {
@@ -318,7 +319,7 @@ internal fun PlaybackSceneRecipesSection(
                         SettingsManager.setTwoFingerVerticalSpeedEnabled(context, false)
                         SettingsManager.setSleepTimerFadeOutEnabled(context, true)
                         SettingsManager.setSleepTimerFadeDurationSec(context, SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC)
-                        Toast.makeText(context, "已恢复默认播放配方项", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, localizedString(R.string.w16b_recipe_reset_pb_msg, "已恢复默认播放配方项"), Toast.LENGTH_SHORT).show()
                     }
                 },
             )
@@ -327,7 +328,7 @@ internal fun PlaybackSceneRecipesSection(
 
     if (showCustomizedDialog) {
         CustomizedSettingsSummaryDialog(
-            title = "已自定义的播放项",
+            title = stringResource(R.string.w16b_recipe_custom_pb),
             items = customizedItems,
             onDismiss = { showCustomizedDialog = false },
         )
@@ -353,7 +354,7 @@ private fun RecipeSectionHeader(
             if (customizedCount > 0) {
                 AppTextButton(onClick = onShowCustomized) {
                     AppText(
-                        text = "已改 $customizedCount 项",
+                        text = stringResource(R.string.w16b_modified_cnt_fmt, customizedCount),
                         style = MaterialTheme.typography.labelMedium,
                         color = AppContentColors.accent(),
                     )
@@ -361,7 +362,7 @@ private fun RecipeSectionHeader(
             }
             AppTextButton(onClick = onHide) {
                 AppText(
-                    text = "隐藏",
+                    text = localizedString(R.string.w11_hide, "隐藏"),
                     style = MaterialTheme.typography.labelMedium,
                     color = AppContentColors.secondaryText(),
                 )
@@ -383,7 +384,7 @@ private fun CustomizedSettingsSummaryDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (items.isEmpty()) {
                     AppText(
-                        text = "当前常用设置均为默认值。",
+                        text = localizedString(R.string.w16b_all_common_default, "当前常用设置均为默认值。"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppContentColors.secondaryText(),
                     )
@@ -397,7 +398,7 @@ private fun CustomizedSettingsSummaryDialog(
                                 color = AppContentColors.primaryText(),
                             )
                             AppText(
-                                text = "当前：${entry.currentValue}（默认：${entry.defaultValue}）",
+                                text = stringResource(R.string.w16b_cur_vs_def_fmt, entry.currentValue, entry.defaultValue),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                             )
@@ -408,7 +409,7 @@ private fun CustomizedSettingsSummaryDialog(
             }
         },
         confirmButton = {
-            AppTextButton(onClick = onDismiss) { AppText("知道了") }
+            AppTextButton(onClick = onDismiss) { AppText(localizedString(R.string.w11_got_it, "知道了")) }
         },
     )
 }

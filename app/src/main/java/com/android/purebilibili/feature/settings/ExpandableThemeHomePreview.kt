@@ -37,6 +37,9 @@ import com.android.purebilibili.core.ui.motion.rememberExpandablePreviewMotion
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 /** 只展开当前分组的配色小样；宿主继续决定玻璃、MD3、Miuix 的材质与圆角。 */
 @Composable
@@ -75,7 +78,7 @@ internal fun ExpandableThemeHomePreview(modifier: Modifier = Modifier) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !motion.expanded, role = Role.Button, onClickLabel = "展开首页配色预览") {
+                    .clickable(enabled = !motion.expanded, role = Role.Button, onClickLabel = localizedString(R.string.w16b_expand_home_pal_prev, "展开首页配色预览")) {
                         scope.launch {
                             previewScroll.scrollTo(0)
                             motion.open()
@@ -88,7 +91,7 @@ internal fun ExpandableThemeHomePreview(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ThemeHomePreview(selectedNavigationIndex = selectedNavigationIndex)
-                AppText("点击展开配色预览", style = MaterialTheme.typography.labelMedium, color = AppContentColors.secondaryText())
+                AppText(stringResource(R.string.w16b_tap_expand_pal_prev), style = MaterialTheme.typography.labelMedium, color = AppContentColors.secondaryText())
             }
             Column(
                 Modifier
@@ -103,8 +106,8 @@ internal fun ExpandableThemeHomePreview(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    AppText("首页配色预览", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    AppTextButton(onClick = motion.close, enabled = motion.expanded) { AppText("收起") }
+                    AppText(stringResource(R.string.w16b_home_pal_prev_title), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    AppTextButton(onClick = motion.close, enabled = motion.expanded) { AppText(localizedString(R.string.w12_collapse, "收起")) }
                 }
                 ThemeHomePreview(
                     expanded = true,
@@ -113,7 +116,7 @@ internal fun ExpandableThemeHomePreview(modifier: Modifier = Modifier) {
                 )
                 ThemePreviewRoleSwatches()
                 AppText(
-                    "可点击底栏查看选中配色，仅在此处演示，不改变设置或打开页面。",
+                    stringResource(R.string.w16b_home_pal_prev_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
@@ -141,10 +144,10 @@ internal fun ExpandableThemeHomePreview(modifier: Modifier = Modifier) {
 @Composable
 private fun ThemePreviewRoleSwatches(modifier: Modifier = Modifier) {
     val roles = listOf(
-        "主色" to AppSurfaceTokens.primary(),
-        "背景" to AppSurfaceTokens.groupedListContainer(),
-        "容器" to AppSurfaceTokens.cardContainer(),
-        "文字" to AppContentColors.primaryText(),
+        stringResource(R.string.appearance_dynamic_color_primary) to AppSurfaceTokens.primary(),
+        stringResource(R.string.w16b_background) to AppSurfaceTokens.groupedListContainer(),
+        stringResource(R.string.appearance_dynamic_color_container) to AppSurfaceTokens.cardContainer(),
+        stringResource(R.string.pm_msg_type_text) to AppContentColors.primaryText(),
     )
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         roles.forEach { (label, color) ->

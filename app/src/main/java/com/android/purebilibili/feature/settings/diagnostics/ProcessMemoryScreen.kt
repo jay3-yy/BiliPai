@@ -70,9 +70,10 @@ import java.text.NumberFormat
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.nav.core.LocalNavEntryContentVisible
+import com.android.purebilibili.core.util.localizedString
 
 internal const val PROCESS_MEMORY_SETTING_ID = "diagnostics.process_memory"
-internal const val PROCESS_MEMORY_TITLE = "实时内存占用"
+internal const val PROCESS_MEMORY_TITLE = localizedString(R.string.process_memory_title, "实时内存占用")
 private val memoryLegendColumnsMinWidth = 250.dp
 
 private val lightCategoryColors = listOf(

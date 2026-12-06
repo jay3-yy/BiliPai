@@ -73,6 +73,7 @@ import com.android.purebilibili.feature.download.DownloadManager
 import com.android.purebilibili.feature.dynamic.defaultDynamicTabVisibleIds
 import com.android.purebilibili.feature.dynamic.resolveDynamicVisibleTabIdsAfterToggle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.core.util.localizedString
 
 const val GITHUB_URL = OFFICIAL_GITHUB_URL
 
@@ -980,7 +981,7 @@ internal fun formatSavedDirectoryDisplayName(rawUri: String?): String? {
 
 internal fun resolveCacheClearFailureMessage(
     error: Throwable?,
-    fallbackMessage: String = "清理缓存失败，请稍后重试",
+    fallbackMessage: String = localizedString(R.string.settings_cache_clear_failed, "清理缓存失败，请稍后重试"),
 ): String {
     return error?.message?.takeIf { it.isNotBlank() } ?: fallbackMessage
 }

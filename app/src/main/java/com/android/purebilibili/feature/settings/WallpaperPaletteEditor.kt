@@ -35,13 +35,16 @@ import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 private val WallpaperPaletteRole.label: String
     get() = when (this) {
-        WallpaperPaletteRole.PRIMARY -> "主色"
-        WallpaperPaletteRole.SECONDARY -> "副色"
-        WallpaperPaletteRole.TERTIARY -> "第三色"
-        WallpaperPaletteRole.CONTAINER -> "容器色"
+        WallpaperPaletteRole.PRIMARY -> localizedString(R.string.appearance_dynamic_color_primary, "主色")
+        WallpaperPaletteRole.SECONDARY -> localizedString(R.string.w16b_clr_role_secondary, "副色")
+        WallpaperPaletteRole.TERTIARY -> localizedString(R.string.appearance_dynamic_color_tertiary, "第三色")
+        WallpaperPaletteRole.CONTAINER -> localizedString(R.string.w16b_clr_role_container, "容器色")
     }
 
 private data class WallpaperPaletteEdit(
@@ -55,7 +58,7 @@ internal fun WallpaperPaletteEditor(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val darkTheme = scheme.background.luminance() < 0.5f
-    val modeLabel = if (darkTheme) "深色" else "浅色"
+    val modeLabel = if (darkTheme) stringResource(R.string.w15_ob_dark) else stringResource(R.string.w15_ob_light)
     val overridesFlow = remember(context) { SettingsManager.getWallpaperPaletteOverrides(context) }
     val overrides by overridesFlow
         .collectAsStateWithLifecycle(initialValue = WallpaperPaletteOverrides())
@@ -64,9 +67,9 @@ internal fun WallpaperPaletteEditor(modifier: Modifier = Modifier) {
     var editing by remember { mutableStateOf<WallpaperPaletteEdit?>(null) }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppText("壁纸重新调色 · $modeLabel", style = MaterialTheme.typography.labelMedium,
+        AppText(stringResource(R.string.w16b_wp_retone_title_fmt, modeLabel), style = MaterialTheme.typography.labelMedium,
             color = AppContentColors.secondaryText())
-        AppText("点按色块修改；未修改的颜色继续跟随壁纸。浅色与深色分别保存。",
+        AppText(stringResource(R.string.w16b_wp_retone_sub),
             style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             WallpaperPaletteRole.entries.forEach { role ->
@@ -81,7 +84,7 @@ internal fun WallpaperPaletteEditor(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .weight(1f)
                         .clip(AppShapes.container(ContainerLevel.Field))
-                        .clickable(role = Role.Button, onClickLabel = "编辑${role.label}") {
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.w16b_edit_role_fmt, role.label)) {
                             editing = WallpaperPaletteEdit(role, darkTheme, hex)
                         }
                         .heightIn(min = 96.dp)
@@ -91,7 +94,7 @@ internal fun WallpaperPaletteEditor(modifier: Modifier = Modifier) {
                 ) {
                     Box(Modifier.size(40.dp).clip(AppShapes.container(ContainerLevel.Field)).background(color))
                     AppText(role.label, style = MaterialTheme.typography.labelSmall)
-                    AppText(if (role in custom) "自定义" else "跟随壁纸",
+                    AppText(if (role in custom) stringResource(R.string.w15_custom) else stringResource(R.string.w16b_follow_wallpaper),
                         style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText())
                 }
             }
@@ -99,7 +102,7 @@ internal fun WallpaperPaletteEditor(modifier: Modifier = Modifier) {
         if (custom.isNotEmpty()) {
             AppTextButton(onClick = {
                 scope.launch { SettingsManager.resetWallpaperPaletteColors(context, darkTheme) }
-            }) { AppText("恢复${modeLabel}模式壁纸配色") }
+            }) { AppText(stringResource(R.string.w16b_wp_reset_mode_fmt, modeLabel)) }
         }
     }
 

@@ -92,15 +92,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.navigation.NavigationSettingsStore
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.util.localizedString
 
 /**
  *  播放设置二级页面
  * iOS 风格设计
  */
-enum class PlaybackSettingsPage(val title: String) {
-    PLAYBACK(settingsDestinationCopy(SettingsSearchTarget.PLAYBACK).title),
+enum class PlaybackSettingsPage(private val defaultTitle: String) {
+    PLAYBACK("播放器与画质"),
     FULLSCREEN("全屏与手势"), COMMENTS("评论与内容"),
-    DECODER("视频解码"), DIAGNOSTICS("播放器诊断")
+    DECODER("视频解码"), DIAGNOSTICS("播放器诊断");
+
+    val title: String
+        get() = when (this) {
+            PLAYBACK -> localizedString(R.string.playback_settings_title, defaultTitle)
+            FULLSCREEN -> localizedString(R.string.pb_page_fullscreen, defaultTitle)
+            COMMENTS -> localizedString(R.string.pb_page_comments, defaultTitle)
+            DECODER -> localizedString(R.string.pb_page_decoder, defaultTitle)
+            DIAGNOSTICS -> localizedString(R.string.pb_page_diagnostics, defaultTitle)
+        }
 }
 
 @Composable
@@ -2802,7 +2812,7 @@ SettingsItemAnchor("playback.comment_collapsed_reply_preview_limit") {
 
 // 搜索先定位懒列表分组，再由组内的设置行处理高亮和精确滚动。
 internal enum class PlaybackMiniPlayerGroup(
-    val sectionTitle: String?,
+    private val defaultSectionTitle: String?,
     @androidx.annotation.StringRes val sectionTitleRes: Int?,
     private vararg val settingIds: String,
 ) {
