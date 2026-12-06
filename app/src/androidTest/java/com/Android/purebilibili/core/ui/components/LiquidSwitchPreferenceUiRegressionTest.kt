@@ -208,4 +208,64 @@ class LiquidSwitchPreferenceUiRegressionTest {
         preference.assertIsOn()
         rule.runOnIdle { assertEquals(listOf(true), changes) }
     }
+
+    @Test
+    fun tapWithHorizontalJitterPastTouchSlopStillTogglesOnce() {
+        val checked = mutableStateOf(false)
+        val changes = mutableListOf<Boolean>()
+        rule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalAppUiStyle provides AppUiStyle.MATERIAL3,
+                    LocalAppListItemStyle provides AppListItemStyle.CUSTOM,
+                    LocalAppThemeConfig provides AppThemeConfig(liquidGlassEnabled = true),
+                    LocalComponentMotionEnabled provides false,
+                    LocalLayoutDirection provides LayoutDirection.Ltr,
+                ) {
+                    Box(Modifier.width(288.dp)) {
+                        AppSwitchPreference(
+                            title = "抖动点按开关",
+                            checked = checked.value,
+                            onCheckedChange = {
+                                changes.add(it)
+                                checked.value = it
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        val preference = rule.onNodeWithText("抖动点按开关")
+        // 关闭状态下向左轻微抖动略超 touchSlop，仍应触发开启
+        preference.performTouchInput {
+            val switchCenterX = width - 48.dp.toPx()
+            val jitterPastSlop = viewConfiguration.touchSlop + 2.dp.toPx()
+            down(Offset(switchCenterX, center.y))
+            moveTo(Offset(switchCenterX - jitterPastSlop, center.y))
+            up()
+        }
+        preference.assertIsOn()
+
+        // 开启状态下向左轻拨略超 touchSlop（未满半程）松手，仍应触发关闭
+        preference.performTouchInput {
+            val switchCenterX = width - 48.dp.toPx()
+            val jitterPastSlop = viewConfiguration.touchSlop + 1.dp.toPx()
+            down(Offset(switchCenterX, center.y))
+            moveTo(Offset(switchCenterX - jitterPastSlop, center.y))
+            up()
+        }
+        preference.assertIsOff()
+
+        // 拖出后再拉回原侧松手，应取消切换并保持关闭
+        preference.performTouchInput {
+            val switchCenterX = width - 48.dp.toPx()
+            down(Offset(switchCenterX, center.y))
+            moveTo(Offset(switchCenterX + 16.dp.toPx(), center.y))
+            moveTo(Offset(switchCenterX, center.y))
+            up()
+        }
+        preference.assertIsOff()
+        rule.runOnIdle { assertEquals(listOf(true, false), changes) }
+    }
 }

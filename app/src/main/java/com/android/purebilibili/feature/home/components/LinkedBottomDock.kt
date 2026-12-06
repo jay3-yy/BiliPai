@@ -83,6 +83,7 @@ internal fun LinkedBottomDock(
     dockPhase: LinkedDockPhase? = null,
     onDockPhaseChange: ((LinkedDockPhase) -> Unit)? = null,
     isTopLevelDestination: Boolean = true,
+    isSearchSelected: Boolean = false,
     mergeOnScrollDownEnabled: Boolean = true,
     compactOnScrollEnabled: Boolean = false,
     currentLabel: String = "",
@@ -196,11 +197,12 @@ internal fun LinkedBottomDock(
         val currentPhase by rememberUpdatedState(phase)
         val latestUpdatePhase by rememberUpdatedState(updatePhase)
         val threshold = with(LocalDensity.current) { 24.dp.toPx() }
-        LaunchedEffect(currentItem, hasAudio, searchEnabled, scroll, scrolling, threshold, isTopLevelDestination, mergeOnScrollDownEnabled, glassEnabled, useNavigationCompact) {
+        val consumesDockScroll = isTopLevelDestination || (isSearchSelected && hasAudio)
+        LaunchedEffect(currentItem, hasAudio, searchEnabled, scroll, scrolling, threshold, consumesDockScroll, mergeOnScrollDownEnabled, glassEnabled, useNavigationCompact) {
             collectLinkedDockScroll(
                 offset = scroll,
                 scrolling = scrolling,
-                enabled = { isTopLevelDestination && currentPhase != LinkedDockPhase.Search },
+                enabled = { consumesDockScroll && currentPhase != LinkedDockPhase.Search },
             ) { offset, delta, accumulated ->
                 if (useNavigationCompact) {
                     val compact = resolveScrollCompactIntent(accumulated, threshold)

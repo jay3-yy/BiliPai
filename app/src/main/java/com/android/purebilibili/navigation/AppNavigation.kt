@@ -3395,7 +3395,7 @@ fun AppNavigation(
             currentBottomNavItem == BottomNavItem.HOME &&
             (currentNavigation3Key is BiliPaiNavKey.Search || currentNavigation3Key == BiliPaiNavKey.LiveSearch)
         val hasOwnBottomBarDestination = !sharedNowPlayingTransitionVisible && (
-            isHomeSearchWithSideDock ||
+            (isHomeSearchWithSideDock && !(isBottomBarSearchSelected && centerAudioBelowSideDock)) ||
                 com.android.purebilibili.feature.audio.screen.hasAudioNowPlayingConflictingBottomBarDestination(currentRoute)
             )
         val showAudioNowPlayingIndependent = resolveAudioNowPlayingVisible(
@@ -4833,6 +4833,8 @@ fun AppNavigation(
                                 onUpResultClick = openUpResult,
                                 onBangumiResultClick = openBangumiResult,
                                 backEnabled = sourceVisible,
+                                publishBottomBarScroll = bottomBarCanMount && isBottomBarSearchSelected &&
+                                    currentNavigation3Key == key,
                                 onCheeseClick = { seasonId, epId ->
                                     pushNavigation3Key(
                                         BiliPaiNavKey.BangumiPlayer(

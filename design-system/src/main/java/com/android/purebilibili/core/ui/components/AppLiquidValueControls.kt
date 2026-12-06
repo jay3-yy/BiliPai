@@ -7,14 +7,20 @@ import com.android.purebilibili.core.ui.AppContentColors
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -459,7 +465,6 @@ internal fun AppLiquidSwitch(
     var requestedChecked by remember(motion, interactive) { mutableStateOf<Boolean?>(null) }
     val displayedChecked = requestedChecked ?: checked
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    val latestLtr by rememberUpdatedState(isLtr)
     val opticsActive by remember(motion) { derivedStateOf { motion.press.value > 0.001f } }
     val allowBackdrop = LocalChromeBackdropRecordingAllowed.current
     val trackSource = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
@@ -495,7 +500,46 @@ internal fun AppLiquidSwitch(
         LiquidValueBackdrop(track, background, { motion.press.value }, compressTrack = true, scene = sceneBackdrop)
     }
     val rowActivation = LocalLiquidSwitchActivation.current
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     var previewJob by remember(motion) { mutableStateOf<Job?>(null) }
+    val dragSession = remember(motion) {
+        object {
+            var dragging = false
+            var cancelled = false
+            var startChecked = checked
+            var maxProgressAway = 0f
+        }
+    }
+    val dragInteractionSource = remember(resolvedInteractionSource, dragSession) {
+        object : MutableInteractionSource by resolvedInteractionSource {
+            private fun observe(interaction: Interaction) {
+                when (interaction) {
+                    is DragInteraction.Start -> dragSession.cancelled = false
+                    is DragInteraction.Cancel -> dragSession.cancelled = true
+                }
+            }
+
+            override suspend fun emit(interaction: Interaction) {
+                observe(interaction)
+                resolvedInteractionSource.emit(interaction)
+            }
+
+            override fun tryEmit(interaction: Interaction): Boolean {
+                observe(interaction)
+                return resolvedInteractionSource.tryEmit(interaction)
+            }
+        }
+    }
+    LaunchedEffect(resolvedInteractionSource, motion) {
+        resolvedInteractionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> motion.pressed(true)
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    if (!dragSession.dragging) motion.pressed(false)
+                }
+            }
+        }
+    }
     LaunchedEffect(checked, motion) {
         if (requestedChecked == null) motion.synchronize(if (checked) 1f else 0f)
     }
@@ -541,34 +585,71 @@ internal fun AppLiquidSwitch(
             motion.snapSelection(if (latestChecked) 1f else 0f)
         }
     }
-    Box(modifier
-        .sizeIn(minWidth = geometry.switchTrack.width, minHeight = geometry.controlHeight)
-        .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
-        .semantics {
+    val draggableState = rememberDraggableState { delta ->
+        val travel = switchTravel()
+        if (travel > 0f) {
+            motion.trackPointer(motion.target + delta / travel)
+            val startPosition = if (dragSession.startChecked) 1f else 0f
+            dragSession.maxProgressAway = maxOf(
+                dragSession.maxProgressAway,
+                abs(motion.target - startPosition),
+            )
+        }
+    }
+    val switchInteractionModifier = if (interactive) {
+        // 使用原生 toggleable（外层）+ draggable（内层），确保直接点按胶囊与点击整行一样稳定，
+        // 同时横向拖动越过 slop 后平滑接管并取消点按，纵向列表滚动不受干扰。
+        Modifier
+            .toggleable(
+                value = displayedChecked,
+                enabled = true,
+                role = Role.Switch,
+                interactionSource = resolvedInteractionSource,
+                indication = null,
+                onValueChange = { activate() },
+            )
+            .draggable(
+                state = draggableState,
+                orientation = Orientation.Horizontal,
+                enabled = true,
+                interactionSource = dragInteractionSource,
+                reverseDirection = !isLtr,
+                onDragStarted = {
+                    dragSession.dragging = true
+                    dragSession.cancelled = false
+                    dragSession.startChecked = currentSelection()
+                    dragSession.maxProgressAway = 0f
+                    motion.beginGesture()
+                    motion.pressed(true)
+                },
+                onDragStopped = {
+                    dragSession.dragging = false
+                    if (dragSession.cancelled) {
+                        motion.finishGesture(if (currentSelection()) 1f else 0f)
+                    } else {
+                        select(
+                            resolveLiquidSwitchTargetChecked(
+                                initialChecked = dragSession.startChecked,
+                                dragged = true,
+                                finalPosition = motion.target,
+                                maxProgressAway = dragSession.maxProgressAway,
+                            ),
+                        )
+                    }
+                    motion.pressed(false)
+                },
+            )
+    } else {
+        Modifier.semantics {
             role = Role.Switch
             toggleableState = if (displayedChecked) ToggleableState.On else ToggleableState.Off
             if (!enabled) disabled()
-            if (interactive) onClick { activate(); true }
         }
-        .onKeyEvent {
-            if (interactive && it.type == KeyEventType.KeyUp && (it.key == Key.Spacebar || it.key == Key.Enter || it.key == Key.DirectionCenter)) {
-                activate(); true
-            } else false
-        }
-        .focusable(enabled = interactive)
-        .then(if (interactive) Modifier.liquidValueGesture(
-            motion = motion,
-            absoluteDrag = false,
-            interactionSource = interactionSource,
-            onDrag = LiquidValueDrag { delta, _ ->
-                val travel = switchTravel()
-                if (travel > 0f) {
-                    motion.trackPointer(motion.target + delta / travel * if (latestLtr) 1f else -1f)
-                }
-            },
-            onFinish = { dragged, _, _ -> select(if (dragged) motion.target >= 0.5f else !currentSelection()) },
-            onCancel = { motion.finishGesture(if (currentSelection()) 1f else 0f) },
-        ) else Modifier), contentAlignment = Alignment.CenterStart) {
+    }
+    Box(modifier
+        .sizeIn(minWidth = geometry.switchTrack.width, minHeight = geometry.controlHeight)
+        .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+        .then(switchInteractionModifier), contentAlignment = Alignment.CenterStart) {
         Box(Modifier.align(Alignment.CenterStart).size(geometry.switchTrack)
             .onSizeChanged { trackWidthPx = it.width.toFloat() }
             .then(trackSource.modifier).clip(CircleShape)

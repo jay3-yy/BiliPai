@@ -2701,6 +2701,7 @@ private fun MaterialBottomBar(
                 dockPhase = linkedDockPhase,
                 onDockPhaseChange = onLinkedDockPhaseChange,
                 isTopLevelDestination = isTopLevelDestination,
+                isSearchSelected = isSearchSelected,
                 mergeOnScrollDownEnabled = mergeOnScrollDownEnabled,
                 compactOnScrollEnabled = homeSettings.bottomBarScrollCompactEnabled,
                 currentLabel = resolveBottomNavItemLabel(currentItem, itemLabels),
@@ -3025,8 +3026,13 @@ private fun OfficialMd3FloatingToolbarContent(
     ) {
         val density = LocalDensity.current
         val labelMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
-        val selectedLabel = resolveBottomNavItemLabel(currentItem, itemLabels)
-        val selectedLabelWidth = if (showIcon && showText && currentItem in visibleItems) {
+        val searchLabel = stringResource(R.string.common_search)
+        val selectedLabel = when {
+            isSearchSelected && onInlineSearchClick != null -> searchLabel
+            currentItem in visibleItems -> resolveBottomNavItemLabel(currentItem, itemLabels)
+            else -> null
+        }
+        val selectedLabelWidth = if (showIcon && showText && selectedLabel != null) {
             with(density) {
                 labelMeasurer.measure(
                     text = selectedLabel,
@@ -3165,7 +3171,6 @@ private fun OfficialMd3FloatingToolbarContent(
                 }
             }
             if (onInlineSearchClick != null) {
-                val searchLabel = "搜索"
                 when {
                     showIcon && showText && fit.showSelectedLabel && isSearchSelected -> FilledTonalButton(
                         onClick = onInlineSearchClick,
@@ -4124,6 +4129,7 @@ private fun BiliPaiFloatingBottomBar(
             dockPhase = linkedDockPhase,
             onDockPhaseChange = onLinkedDockPhaseChange,
             isTopLevelDestination = isTopLevelDestination,
+            isSearchSelected = isSearchSelected,
             mergeOnScrollDownEnabled = mergeOnScrollDownEnabled,
             compactOnScrollEnabled = compactOnScrollEnabled,
             currentLabel = resolveBottomNavItemLabel(currentItem, itemLabels),
@@ -4758,6 +4764,16 @@ private fun BiliPaiFloatingBottomBarChrome(
                             )
                         } else {
                             BottomBarDockHeightContent(searchLayoutState.dockHeight) { dockHeight ->
+                                val contentHorizontalPadding = when {
+                                    floatingMode == FloatingBottomBarMode.LiquidGlass ->
+                                        com.android.purebilibili.core.ui.resolveLiquidGlassIndicatorHorizontalInsetDp(
+                                            requestedInsetDp = 12f,
+                                            liquidGlassEnabled = true,
+                                        ).dp
+                                    iconStyle == SharedFloatingBottomBarIconStyle.MIUIX ->
+                                        resolveFloatingDockRestIndicatorVerticalInsetDp(dockHeight.value).dp
+                                    else -> 12.dp
+                                }
                                 FloatingBottomBar(
                                     selectedIndex = floatingSelectedIndex,
                                     onSelected = floatingOnSelected,
@@ -4766,12 +4782,7 @@ private fun BiliPaiFloatingBottomBarChrome(
                                     tabsCount = totalItems,
                                     modifier = dockModifier,
                                     mode = floatingMode,
-                                    // Glass-only breathing room; native path follows the
-                                    // floating-dock 12dp content padding (glass clamps to 4dp for the lens).
-                                    contentHorizontalPadding = com.android.purebilibili.core.ui.resolveLiquidGlassIndicatorHorizontalInsetDp(
-                                        requestedInsetDp = 12f,
-                                        liquidGlassEnabled = floatingMode == FloatingBottomBarMode.LiquidGlass,
-                                    ).dp,
+                                    contentHorizontalPadding = contentHorizontalPadding,
                                     colors = floatingColors,
                                     indicatorIdleSurfaceColorOverride = themedIndicatorContainerColor,
                                     shellHeight = dockHeight,

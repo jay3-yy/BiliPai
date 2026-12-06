@@ -3,6 +3,7 @@ package com.android.purebilibili.app
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyListState
@@ -17,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalView
+import androidx.core.view.ancestors
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.android.purebilibili.core.ui.LocalVisualWorkAllowed
@@ -47,10 +49,11 @@ internal fun StatusBarScrollToTopHandler(
         var receiver: XiaomiStatusBarScrollView? = null
         // 挂载时父容器可能正在遍历子 View；等当前布局操作结束再插入接收器。
         val installReceiver = Runnable {
-            val content = view.rootView.findViewById<ViewGroup>(android.R.id.content)
-            if (view.isAttachedToWindow && content != null) {
-                receiver = content.statusBarScrollReceiver().also { it.register(handler) }
-            }
+            if (!view.isAttachedToWindow) return@Runnable
+            // Compose Popup 也使用 content ID。只在当前窗口的原生内容容器内安装接收器。
+            val content = view.ancestors.filterIsInstance<FrameLayout>()
+                .firstOrNull { it.id == android.R.id.content } ?: return@Runnable
+            receiver = content.statusBarScrollReceiver().also { it.register(handler) }
         }
         val listener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
@@ -107,7 +110,7 @@ internal fun rememberStatusBarLazyGridState(): LazyGridState {
     return state
 }
 
-private fun ViewGroup.statusBarScrollReceiver(): XiaomiStatusBarScrollView {
+private fun FrameLayout.statusBarScrollReceiver(): XiaomiStatusBarScrollView {
     for (index in 0 until childCount) {
         val child = getChildAt(index)
         if (child is XiaomiStatusBarScrollView) return child

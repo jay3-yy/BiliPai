@@ -2737,6 +2737,9 @@ internal fun HomeScreen(
                                          homeHeroCarouselEnabled = homeSettings.homeHeroCarouselEnabled,
                                          homeHeroCarouselAutoplayEnabled = homeSettings.homeHeroCarouselAutoplayEnabled,
                                          onHeroCarouselGestureActiveChange = onHeroCarouselGestureActiveChange,
+                                         onOpenDrawerFromHeroSwipe = openDrawerFromPager.takeIf {
+                                             page == 0 && drawerSwipeConfigured
+                                         },
                                          onGetPreviewUrl = { bvid, cid -> viewModel.getPreviewVideoUrl(bvid, cid) },
                                          oldContentAnchorBvid = recommendOldContentAnchorBvid.takeIf {
                                              hasRefreshDivider && category == HomeCategory.RECOMMEND

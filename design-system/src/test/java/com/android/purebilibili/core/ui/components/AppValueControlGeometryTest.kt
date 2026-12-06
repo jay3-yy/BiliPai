@@ -3,6 +3,7 @@ package com.android.purebilibili.core.ui.components
 import com.android.purebilibili.core.theme.AppUiStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AppValueControlGeometryTest {
@@ -35,5 +36,22 @@ class AppValueControlGeometryTest {
     fun collapsedTrackKeepsAValidStartValueInBothDirections() {
         assertEquals(0f, resolveAppSliderPointerFraction(2f, 4f, 2f, true))
         assertEquals(0f, resolveAppSliderPointerFraction(2f, 4f, 2f, false))
+    }
+
+    @Test
+    fun liquidSwitchTogglesOnJitterAndShortForwardFlick() {
+        assertTrue(resolveLiquidSwitchTargetChecked(initialChecked = false, dragged = false, finalPosition = 0f, maxProgressAway = 0f))
+        assertTrue(resolveLiquidSwitchTargetChecked(initialChecked = false, dragged = true, finalPosition = 0f, maxProgressAway = 0f))
+        assertTrue(resolveLiquidSwitchTargetChecked(initialChecked = false, dragged = true, finalPosition = 0.42f, maxProgressAway = 0.42f))
+        assertFalse(resolveLiquidSwitchTargetChecked(initialChecked = true, dragged = true, finalPosition = 1f, maxProgressAway = 0f))
+        assertFalse(resolveLiquidSwitchTargetChecked(initialChecked = true, dragged = true, finalPosition = 0.58f, maxProgressAway = 0.42f))
+    }
+
+    @Test
+    fun liquidSwitchKeepsOriginalStateOnlyWhenRetractedBackBeforeHalfway() {
+        assertFalse(resolveLiquidSwitchTargetChecked(initialChecked = false, dragged = true, finalPosition = 0.1f, maxProgressAway = 0.7f))
+        assertFalse(resolveLiquidSwitchTargetChecked(initialChecked = false, dragged = true, finalPosition = 0.0f, maxProgressAway = 0.4f))
+        assertTrue(resolveLiquidSwitchTargetChecked(initialChecked = true, dragged = true, finalPosition = 0.9f, maxProgressAway = 0.65f))
+        assertTrue(resolveLiquidSwitchTargetChecked(initialChecked = false, dragged = true, finalPosition = 0.6f, maxProgressAway = 0.85f))
     }
 }

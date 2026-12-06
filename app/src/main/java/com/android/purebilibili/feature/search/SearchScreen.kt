@@ -12,6 +12,9 @@ import com.android.purebilibili.core.ui.components.resolveAppCountedTabLabel
 import com.android.purebilibili.core.ui.components.appCountedTabOption
 import com.android.purebilibili.core.ui.adaptive.adaptiveCardHoverEffect
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.rememberBottomBarScrollHideConnection
+import com.android.purebilibili.feature.home.LocalHomeFeedScrollInProgress
+import com.android.purebilibili.feature.home.LocalHomeScrollOffset
 
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -648,6 +651,7 @@ fun SearchScreen(
     onUpResultClick: ((Long, String) -> Unit)? = null,
     onBangumiResultClick: ((Long, String) -> Unit)? = null,
     backEnabled: Boolean = true,
+    publishBottomBarScroll: Boolean = false,
 ) {
     val topChromePolicy = rememberAppTopChromePolicy()
     val semanticVisualPolicy = rememberAppSemanticVisualPolicy()
@@ -869,6 +873,25 @@ fun SearchScreen(
                 resultGridState.isScrollInProgress ||
                 resultListState.isScrollInProgress ||
                 searchPagerState.isScrollInProgress
+        }
+    }
+    val dockScrollOffset = LocalHomeScrollOffset.current
+    val dockScrolling = LocalHomeFeedScrollInProgress.current
+    val publishDockScroll = publishBottomBarScroll && backEnabled
+    val dockScrollConnection = rememberBottomBarScrollHideConnection(
+        chromeScrollOffset = dockScrollOffset,
+        autoHideEnabled = false,
+        isAtTop = { false },
+        isActivePage = publishDockScroll,
+        onVisibilityIntent = {},
+        feedScrollInProgress = dockScrolling,
+    )
+    DisposableEffect(publishDockScroll, dockScrollOffset, dockScrolling) {
+        onDispose {
+            if (publishDockScroll) {
+                dockScrollOffset.floatValue = 0f
+                dockScrolling.value = false
+            }
         }
     }
     val searchHeaderCollapseMode = homeSettings.commonListHeaderCollapseMode
@@ -1381,6 +1404,7 @@ fun SearchScreen(
                     }
                 )
                 .padding(padding)
+                .nestedScroll(dockScrollConnection)
         ) {
             val searchChromeSource = if (
                 shouldKeepSearchChromeBackdropSource(

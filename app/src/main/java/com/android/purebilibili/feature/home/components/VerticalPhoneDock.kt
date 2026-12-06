@@ -289,9 +289,10 @@ internal fun VerticalPhoneDock(
     val scrolling = LocalHomeFeedScrollInProgress.current
     val scrollThreshold = with(LocalDensity.current) { 24.dp.toPx() }
     val pagerNavigating by rememberUpdatedState(isPagerNavigatingProvider)
+    val consumesDockScroll = isTopLevelDestination || (isSearchSelected && hasPlayback)
     LaunchedEffect(
         interactive,
-        isTopLevelDestination,
+        consumesDockScroll,
         currentItem,
         isSearchSelected,
         scroll,
@@ -302,7 +303,7 @@ internal fun VerticalPhoneDock(
         mergeOnScroll,
         homeSettings.bottomBarScrollCompactEnabled,
     ) {
-        if (!interactive || !isTopLevelDestination) return@LaunchedEffect
+        if (!interactive || !consumesDockScroll) return@LaunchedEffect
         collectLinkedDockScroll(
             offset = scroll,
             scrolling = scrolling,
@@ -1068,12 +1069,13 @@ private fun VerticalDockEntries(
     onItemDragSelect: (BottomNavItem) -> Unit,
     onSearchClick: () -> Unit,
 ) {
-    val indicatorWidth = dockWidth - 8.dp
+    val indicatorEdgeInset = 4.dp
+    val indicatorWidth = dockWidth - indicatorEdgeInset * 2
     // 保留图标和文字的横向采样范围，沿切页方向拉长胶囊和等高槽位。
     val indicatorHeight = indicatorWidth + 12.dp
     val itemHeight = indicatorHeight + 4.dp
-    val topPadding = 4.dp
-    val bottomPadding = 4.dp
+    val indicatorSlotInset = (itemHeight - indicatorHeight) / 2
+    val shellEndPadding = indicatorEdgeInset - indicatorSlotInset
     val indicatorCornerRadiusDp = resolveFloatingDockIndicatorCornerRadiusDp(
         shellThicknessDp = dockWidth.value,
         indicatorThicknessDp = indicatorWidth.value,
@@ -1090,7 +1092,7 @@ private fun VerticalDockEntries(
     val entryCount = items.size + if (showSearch) 1 else 0
     val selectedIndex = if (isSearchSelected) searchIndex else items.indexOf(currentItem)
     val scrollState = rememberScrollState()
-    val needsScroll = itemHeight * entryCount + topPadding + bottomPadding > maxHeight
+    val needsScroll = itemHeight * entryCount + shellEndPadding * 2 > maxHeight
     val scrollModifier = if (needsScroll) {
         Modifier.heightIn(max = maxHeight).verticalScroll(scrollState)
     } else {
@@ -1112,7 +1114,7 @@ private fun VerticalDockEntries(
     var entriesWindowLeftPx by remember { mutableFloatStateOf(0f) }
 
     val slotHeightPx = with(density) { itemHeight.roundToPx().toFloat() }
-    val topPaddingPx = with(density) { topPadding.roundToPx() }
+    val topPaddingPx = with(density) { shellEndPadding.roundToPx() }
     val touchSlopSlots = LocalViewConfiguration.current.touchSlop / slotHeightPx
     val latestSelectedIndex by rememberUpdatedState(selectedIndex)
     val latestPagerPosition by rememberUpdatedState(indicatorPositionProvider)
@@ -1310,6 +1312,8 @@ private fun VerticalDockEntries(
             val bottom = top + slotHeightPx.roundToInt()
             val viewportEnd = scrollState.value + viewportSize
             when {
+                selectedIndex == 0 -> scrollState.scrollTo(0)
+                selectedIndex == lastIndex -> scrollState.scrollTo(scrollState.maxValue)
                 top < scrollState.value -> scrollState.scrollTo(top)
                 bottom > viewportEnd -> scrollState.scrollTo(bottom - viewportSize)
             }
@@ -1502,7 +1506,7 @@ private fun VerticalDockEntries(
     Box(
         modifier = scrollModifier
             .onGloballyPositioned { entriesWindowLeftPx = it.positionInWindow().x }
-            .padding(top = topPadding, bottom = bottomPadding)
+            .padding(vertical = shellEndPadding)
             .graphicsLayer { clip = false }
             .then(gravityGate.modifier),
     ) {
@@ -1512,7 +1516,7 @@ private fun VerticalDockEntries(
             }
             val indicatorLayout = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = (itemHeight - indicatorHeight) / 2)
+                .padding(top = indicatorSlotInset)
                 .graphicsLayer {
                     val edgeTranslation = if (wobble.enabled) {
                         liquidWobbleEdgeTranslationPx(
@@ -1520,7 +1524,7 @@ private fun VerticalDockEntries(
                             position = indicator.value,
                             lastIndex = lastIndex,
                             extentPx = (entryCount * slotHeightPx),
-                            edgeInsetPx = 4.dp.toPx(),
+                            edgeInsetPx = indicatorEdgeInset.toPx(),
                             baseScale = indicator.scaleX,
                         )
                     } else {

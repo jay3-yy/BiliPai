@@ -306,6 +306,7 @@ internal fun HomeCategoryPageContent(
     homeHeroCarouselEnabled: Boolean = true,
     homeHeroCarouselAutoplayEnabled: Boolean = false,
     onHeroCarouselGestureActiveChange: (Boolean) -> Unit = {},
+    onOpenDrawerFromHeroSwipe: (() -> Boolean)? = null,
     onGetPreviewUrl: suspend (String, Long) -> String? = { _, _ -> null },
     oldContentAnchorBvid: String? = null,
     oldContentStartIndex: Int? = null,
@@ -1041,6 +1042,10 @@ internal fun HomeCategoryPageContent(
                         // Visible covers resume first; automatic motion shares the existing quiet window.
                         val heroMotionAllowed = heroWorkAllowed && auxiliaryWorkAllowed &&
                             componentMotionEnabled && !reduceMotion
+                        val heroModifier = firstGridItemModifier.homeHeroCarouselDrawerGesture(
+                            pagerState = heroPagerState,
+                            onBackwardSwipe = onOpenDrawerFromHeroSwipe,
+                        )
                         CompositionLocalProvider(LocalPageImageLoadingAllowed provides heroWorkAllowed) {
                             if (LocalConfiguration.current.screenWidthDp >= HOME_HERO_CAROUSEL_WIDE_BREAKPOINT_DP.toInt()) {
                                 // 折叠屏/平板展开态:全幅沉浸式 hero(与 TV 首页同一视觉语言)
@@ -1048,7 +1053,7 @@ internal fun HomeCategoryPageContent(
                                 HomeHeroCarouselImmersive(
                                     videos = carouselVideos,
                                     pagerState = heroPagerState,
-                                    modifier = firstGridItemModifier,
+                                    modifier = heroModifier,
                                     autoAdvanceAllowed = heroMotionAllowed && downloadSelection?.active != true,
                                     onGestureActiveChange = onHeroCarouselGestureActiveChange,
                                     horizontalEscapeDp = contentPadding.calculateLeftPadding(heroLayoutDirection),
@@ -1074,7 +1079,7 @@ internal fun HomeCategoryPageContent(
                                 HomeHeroCarousel(
                                     videos = carouselVideos,
                                     pagerState = heroPagerState,
-                                    modifier = firstGridItemModifier,
+                                    modifier = heroModifier,
                                     autoplayEnabled = homeHeroCarouselAutoplayEnabled && heroMotionAllowed && downloadSelection?.active != true,
                                     onGestureActiveChange = onHeroCarouselGestureActiveChange,
                                     dissolvingVideos = dissolvingVideos,

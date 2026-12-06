@@ -337,6 +337,9 @@ fun PlainMiuixFloatingBottomBar(
         }
         Box(
             modifier = indicatorVisualModifier
+                // One slot already fills the content band. Allow the pill to extend
+                // into the shell padding while the row and hit target keep the slot width.
+                .wrapContentWidth(align = Alignment.Start, unbounded = true)
                 .width(itemWidth + indicatorHorizontalOverflow * 2)
                 .fillMaxHeight()
                 .clip(shape)
