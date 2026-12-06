@@ -561,28 +561,28 @@ private fun FirstLaunchSetupContent(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     AppText(
-                        text = when (step) {
-                            stringResource(when (currentStep) {
+                        text = stringResource(
+                            when (step) {
                                 FirstLaunchSetupStep.THEME_STYLE -> R.string.w15_ob_step_style
                                 FirstLaunchSetupStep.APPEARANCE_COLOR -> R.string.w15_ob_step_color
                                 FirstLaunchSetupStep.LIQUID_GLASS -> R.string.w15_ob_step_glass
                                 FirstLaunchSetupStep.HOME_LAYOUT -> R.string.w15_ob_step_home
-                            })
-                        },
+                            }
+                        ),
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
                         color = AppContentColors.primaryText(),
                         textAlign = TextAlign.Center,
                     )
                     AppText(
-                        text = when (step) {
-                            stringResource(when (currentStep) {
+                        text = stringResource(
+                            when (step) {
                                 FirstLaunchSetupStep.THEME_STYLE -> R.string.w15_ob_step_style_desc
                                 FirstLaunchSetupStep.APPEARANCE_COLOR -> R.string.w15_ob_step_color_desc
                                 FirstLaunchSetupStep.LIQUID_GLASS -> R.string.w15_ob_step_glass_desc
                                 FirstLaunchSetupStep.HOME_LAYOUT -> R.string.w15_ob_step_home_desc
-                            })
-                        },
+                            }
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppContentColors.secondaryText(),
                         textAlign = TextAlign.Center,

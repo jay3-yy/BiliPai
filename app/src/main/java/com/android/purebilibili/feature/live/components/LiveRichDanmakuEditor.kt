@@ -122,7 +122,7 @@ private class LiveRichEditText(context: Context) : ClipboardSafeEditText(context
         imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         maxLines = 3
         minHeight = (48 * resources.displayMetrics.density).roundToInt()
-        hint = stringResource(R.string.w12_live_input_dm_hint)
+        hint = context.getString(R.string.w12_live_input_dm_hint)
         setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_SEND) {
                 publish()

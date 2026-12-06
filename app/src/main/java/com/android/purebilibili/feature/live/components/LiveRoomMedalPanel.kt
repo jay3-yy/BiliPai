@@ -134,6 +134,7 @@ private fun LiveRoomMedalPanel(
     onUserClick: (Long) -> Unit,
     onSelect: (Long?, () -> Unit) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var entries by remember { mutableStateOf<List<LiveRoomMedalEntry>>(emptyList()) }

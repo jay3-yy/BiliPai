@@ -52,7 +52,7 @@ object EasterEggs {
     )
     
     // 🎂 特殊日期彩蛋
-    private val specialDayMessages: Map<Pair<Int, Int>, String>
+    private val specialDayMessages: Map<String, String>
         get() = mapOf(
         "01-01" to localizedString(R.string.w17_egg_hol_ny, "新年快乐！🎊 愿新的一年万事如意！"),
         "02-14" to localizedString(R.string.w17_egg_hol_val, "情人节快乐！💕"),

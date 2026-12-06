@@ -33,7 +33,7 @@ class BiliGrpcException(
     val httpCode: Int,
     val grpcStatus: String?,
     val grpcMessage: String?,
-) : IllegalStateException(coreDataLocalizedString(R.string.cd_grpc_req_fail_fmt, "请求失败：HTTP $httpCode，gRPC $grpcStatus，${grpcMessage.orEmpty()}", httpCode, grpcStatus, grpcMessage.orEmpty())) {
+) : IllegalStateException(coreDataLocalizedString(R.string.cd_grpc_req_fail_fmt, "请求失败：HTTP $httpCode，gRPC $grpcStatus，${grpcMessage.orEmpty()}", httpCode, grpcStatus.orEmpty(), grpcMessage.orEmpty())) {
     val businessCode: Int? =
         if (httpCode in 200..299 && grpcStatus == "2") grpcMessage?.toIntOrNull() else null
 }

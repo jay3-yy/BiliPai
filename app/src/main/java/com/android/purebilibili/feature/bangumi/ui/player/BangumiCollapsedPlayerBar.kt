@@ -121,14 +121,14 @@ fun BangumiCollapsedPlayerBar(
                         tint = AppContentColors.accent(),
                         modifier = Modifier.size(22.dp)
                     )
-                    val playLabel = when {
-                        stringResource(when {
-                        !hasPlayed -> R.string.w12_play_now
-                        isCompleted -> R.string.w12_replay
-                        isPlaying -> R.string.w12_pause_playback
-                        else -> R.string.w12_resume_playback
-                    })
-                    }
+                    val playLabel = stringResource(
+                        when {
+                            !hasPlayed -> R.string.w12_play_now
+                            isCompleted -> R.string.w12_replay
+                            isPlaying -> R.string.w12_pause_playback
+                            else -> R.string.w12_resume_playback
+                        }
+                    )
                     AppText(
                         text = playLabel,
                         color = AppContentColors.accent(),

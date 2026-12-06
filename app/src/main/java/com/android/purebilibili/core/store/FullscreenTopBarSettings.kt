@@ -68,7 +68,7 @@ enum class FullscreenTopBarItem(
 }
 
 object FullscreenTopBarSettings {
-    const val TITLE = localizedString(R.string.w17_ls_top_bar_btns, "横屏顶部按钮")
+    val TITLE: String get() = localizedString(R.string.w17_ls_top_bar_btns, "横屏顶部按钮")
 
     val defaultVisibleItems: Set<FullscreenTopBarItem> = FullscreenTopBarItem.entries.toSet()
 

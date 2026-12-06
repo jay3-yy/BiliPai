@@ -62,7 +62,7 @@ import com.android.purebilibili.core.util.localizedString
 import androidx.compose.ui.res.stringResource
 
 internal const val HAPTIC_SCENES_SETTING_ID = "animation.haptic_scenes"
-internal const val HAPTIC_SCENES_TITLE = localizedString(R.string.w16a_haptic_scenes, "振动场景")
+internal val HAPTIC_SCENES_TITLE: String get() = localizedString(R.string.w16a_haptic_scenes, "振动场景")
 
 /** 只有主开关打开时显示；细分偏好独立保存，关闭主开关不会清空选择。 */
 @Composable

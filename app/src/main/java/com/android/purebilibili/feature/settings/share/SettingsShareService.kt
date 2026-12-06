@@ -18,8 +18,8 @@ import java.time.Instant
 import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
-internal const val DEFAULT_SETTINGS_SHARE_PROFILE_NAME = localizedString(R.string.w16a_shr_share_subject, "BiliPai 设置分享")
-internal const val LIQUID_GLASS_SETTINGS_SHARE_PROFILE_NAME = localizedString(R.string.w16a_shr_lg_subject, "BiliPai 液态玻璃设置")
+internal val DEFAULT_SETTINGS_SHARE_PROFILE_NAME: String get() = localizedString(R.string.w16a_shr_share_subject, "BiliPai 设置分享")
+internal val LIQUID_GLASS_SETTINGS_SHARE_PROFILE_NAME: String get() = localizedString(R.string.w16a_shr_lg_subject, "BiliPai 液态玻璃设置")
 private const val DEFAULT_PROFILE_ASSET = "default_settings_profile.json"
 private const val DEFAULT_PROFILE_PREFS = "settings_profile_defaults"
 private const val DEFAULT_PROFILE_APPLIED_KEY = "bundled_default_applied_v1"

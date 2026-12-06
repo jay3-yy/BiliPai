@@ -2177,7 +2177,7 @@ private fun WatchLaterVideoCard(
             sourceLayout = if (stacked) VideoCardSourceLayout.STACKED else VideoCardSourceLayout.SIDE_BY_SIDE,
             sourceChromeSnapshot = VideoCardSourceChromeSnapshot(
                 title = item.title,
-                ownerName = item.owner.name.ifBlank { stringResource(R.string.w13_unknown_up) },
+                ownerName = item.owner.name.ifBlank { context.getString(R.string.w13_unknown_up) },
                 ownerFaceUrl = item.owner.face,
                 viewText = formatNumber(context, item.stat.view),
                 danmakuText = formatNumber(context, item.stat.danmaku),

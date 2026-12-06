@@ -211,7 +211,7 @@ fun shareAppScreenshot(context: Context, uri: Uri): Boolean {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
-        val chooser = Intent.createChooser(shareIntent, activity.getString(R.string.w15_scr_share_chooser)).apply {
+        val chooser = Intent.createChooser(shareIntent, context.getString(R.string.w15_scr_share_chooser)).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (context !is Activity) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

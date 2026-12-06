@@ -102,7 +102,7 @@ internal fun AccountLedgerContent(
                     item(key = "account") {
                         if (loggedIn) {
                             AppText(
-                                stringResource(R.string.w14_prof_ledger_header_fmt, selected.title, state.identity.mid),
+                                stringResource(R.string.w14_prof_ledger_header_fmt, selected.title, state.identity.mid ?: 0L),
                                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

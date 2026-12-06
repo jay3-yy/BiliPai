@@ -558,7 +558,7 @@ private fun CdnSpeedResultRow(
         AppText(
             text = when {
                 isTesting -> speed?.let { stringResource(R.string.w16b_cdn_item_testing_fmt, cdnSpeedLabel(it)) } ?: stringResource(R.string.w16b_waiting_resp)
-                speed != null -> stringResource(R.string.w16b_cdn_item_done_fmt, cdnSpeedLabel(speed), result.responseMs)
+                speed != null -> stringResource(R.string.w16b_cdn_item_done_fmt, cdnSpeedLabel(speed), result.responseMs ?: 0L)
                 else -> stringResource(R.string.w16b_cdn_test_fail)
             },
             style = MaterialTheme.typography.bodySmall,

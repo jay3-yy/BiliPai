@@ -154,7 +154,7 @@ internal fun BangumiIntroductionPanel(
                                     color = AppContentColors.secondaryText(),
                                 )
                             }
-                            listOf(stringResource(R.string.w12_intro) to detail.evaluate, stringResource(R.string.w12_pgm_actors) to detail.actors, stringResource(R.string.w12_pgm_staff) to detail.staff)
+                            listOf(lfmtContext.getString(R.string.w12_intro) to detail.evaluate, lfmtContext.getString(R.string.w12_pgm_actors) to detail.actors, lfmtContext.getString(R.string.w12_pgm_staff) to detail.staff)
                                 .filter { it.second.isNotBlank() }
                                 .forEach { (title, content) ->
                                     item {

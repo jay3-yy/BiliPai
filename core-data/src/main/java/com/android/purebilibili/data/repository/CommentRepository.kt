@@ -117,7 +117,8 @@ object CommentRepository {
     var onCommentPosted: ((reply: ReplyItem, oid: Long, type: Int, root: Long, parent: Long, message: String, account: AccountSessionIdentity) -> Unit)? = null
 
     private const val MAX_COMMENT_IMAGE_BYTES = 15L * 1024 * 1024
-    private const val IMAGE_TOO_LARGE_MESSAGE = coreDataLocalizedString(R.string.cd_img_too_large_15, "图片过大（单张最大 15MB）")
+    private val IMAGE_TOO_LARGE_MESSAGE: String
+        get() = coreDataLocalizedString(R.string.cd_img_too_large_15, "图片过大（单张最大 15MB）")
 
     private data class CachedCommentWbiKeys(
         val keys: Pair<String, String>,

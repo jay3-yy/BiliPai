@@ -26,7 +26,7 @@ enum class FullscreenActionCount(private val defaultTitle: String, internal val 
 }
 
 object FullscreenActionCountSettings {
-    const val TITLE = localizedString(R.string.w17_fs_action_cnts, "全屏互动数量")
+    val TITLE: String get() = localizedString(R.string.w17_fs_action_cnts, "全屏互动数量")
 
     fun getVisibleCounts(context: Context): Flow<Set<FullscreenActionCount>> =
         context.settingsDataStore.data.map { preferences ->

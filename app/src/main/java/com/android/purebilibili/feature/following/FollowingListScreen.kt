@@ -759,6 +759,7 @@ fun FollowingListScreen(
         if (selectedTag == null) viewModel.loadMore() else viewModel.loadMoreGroup(selectedTag)
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var isEditMode by remember(mid, accountIdentity) { mutableStateOf(false) }
     var selectedMids by remember(mid, accountIdentity) { mutableStateOf(setOf<Long>()) }

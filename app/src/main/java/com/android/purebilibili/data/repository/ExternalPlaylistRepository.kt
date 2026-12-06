@@ -263,7 +263,7 @@ object ExternalPlaylistRepository {
             val code = root["code"]?.jsonPrimitive?.intOrNull
             if (code != 200) {
                 throw IllegalStateException(
-                    root["message"]?.jsonPrimitive?.contentOrNull ?: localizedString(R.string.w17_ncm_mir_code_fmt, "网易云镜像接口返回错误码 $code", code)
+                    root["message"]?.jsonPrimitive?.contentOrNull ?: localizedString(R.string.w17_ncm_mir_code_fmt, "网易云镜像接口返回错误码 $code", code ?: -1)
                 )
             }
             val data = root["data"]?.jsonObject
@@ -353,7 +353,7 @@ object ExternalPlaylistRepository {
             }
             val root = json.parseToJsonElement(body).jsonObject
             val code = root["code"]?.jsonPrimitive?.intOrNull
-            if (code != 200 && code != 0) throw IllegalStateException(localizedString(R.string.w17_ncm_code_fmt, "网易云接口返回错误码 $code", code))
+            if (code != 200 && code != 0) throw IllegalStateException(localizedString(R.string.w17_ncm_code_fmt, "网易云接口返回错误码 $code", code ?: -1))
             val playlist = root["playlist"]?.jsonObject
                 ?: throw IllegalStateException(localizedString(R.string.w17_ncm_pl_not_found, "未找到该网易云歌单"))
 
@@ -400,7 +400,7 @@ object ExternalPlaylistRepository {
                 val root = json.parseToJsonElement(body).jsonObject
                 val code = root["code"]?.jsonPrimitive?.intOrNull
                 if (code != 200 && code != 0) {
-                    throw IllegalStateException(localizedString(R.string.w17_ncm_code_fmt, "网易云歌曲接口返回错误码 $code", code))
+                    throw IllegalStateException(localizedString(R.string.w17_ncm_code_fmt, "网易云歌曲接口返回错误码 $code", code ?: -1))
                 }
                 root["songs"]?.jsonArray.orEmpty().forEach { element ->
                     val song = runCatching { element.jsonObject }.getOrNull() ?: return@forEach

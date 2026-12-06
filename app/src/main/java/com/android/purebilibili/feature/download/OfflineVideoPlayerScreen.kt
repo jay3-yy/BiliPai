@@ -1943,6 +1943,7 @@ fun OfflineVideoPlayerScreen(
                     .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp),
             )
 
+            val nextEpisodeLabel = stringResource(R.string.w13_next_ep)
             NextWatchOverlay(
                 player = player,
                 mediaKey = "offline:${task.id}",
@@ -1952,7 +1953,7 @@ fun OfflineVideoPlayerScreen(
                 resolve = {
                     episodeQueue.getOrNull(currentEpisodeIndex + 1)?.let { next ->
                         com.android.purebilibili.feature.video.playback.next.NextWatchSuggestion(
-                            task.bvid, task.cid, next.bvid, next.cid, next.title, next.cover, stringResource(R.string.w13_next_ep),
+                            task.bvid, task.cid, next.bvid, next.cid, next.title, next.cover, nextEpisodeLabel,
                             playlistIndex = currentEpisodeIndex + 1
                         )
                     }

@@ -250,6 +250,7 @@ internal fun BatchDownloadDialog(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
 
+                val defaultSectionLabel = stringResource(R.string.w13_dl_default_section)
                 LazyColumn(
                     state = rememberStatusBarLazyListState(overlay = true),
                     modifier = Modifier
@@ -262,7 +263,7 @@ internal fun BatchDownloadDialog(
                         mapOf((0L to "") to visibleCandidates)
                     }
                     sectionBuckets.forEach { (section, sectionCandidates) ->
-                        val sectionLabel = section.second.ifBlank { stringResource(R.string.w13_dl_default_section) }
+                        val sectionLabel = section.second.ifBlank { defaultSectionLabel }
                         val sectionKey = "${section.first}:${section.second}"
                         if (hasMultipleSections) {
                             item(key = "section:$sectionKey", contentType = "section") {

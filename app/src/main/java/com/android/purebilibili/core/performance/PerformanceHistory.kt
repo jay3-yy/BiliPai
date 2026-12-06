@@ -11,7 +11,7 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.util.localizedString
 
 internal const val PERFORMANCE_HISTORY_SETTING_ID = "diagnostics.performance_history"
-internal const val PERFORMANCE_HISTORY_TITLE = localizedString(R.string.w17_perf_hist_title, "性能历史与对比")
+internal val PERFORMANCE_HISTORY_TITLE: String get() = localizedString(R.string.w17_perf_hist_title, "性能历史与对比")
 internal const val PERFORMANCE_HISTORY_LIMIT = 30
 internal const val PERFORMANCE_SCOPE_ALL = "all"
 

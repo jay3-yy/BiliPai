@@ -3,7 +3,7 @@
     <string name="cd_acct_purpose_unavail">指定用途账号不可用，请重新登录或改为跟随主账号</string>
     <string name="cd_acct_report_unsupported">观看上报请求格式不支持账号分配</string>
     <string name="cd_qr_auth_unsupported">扫码授权请求地址不受支持</string>
-    <string name="cd_grpc_req_fail_fmt">请求失败：HTTP %1$d，gRPC %2$d，%3$s</string>
+    <string name="cd_grpc_req_fail_fmt">请求失败：HTTP %1$d，gRPC %2$s，%3$s</string>
     <string name="cd_acct_switched_retry">账号已切换，请重新操作</string>
     <string name="cd_bcast_closed">消息广播连接已结束</string>
     <string name="cd_bcast_rejected_fmt">消息广播拒绝 %1$s: %2$s</string>

@@ -209,7 +209,7 @@ private fun LiveMatchSeasonContent(
 
 private fun stageTitle(stage: LiveMatchStage?): String =
     listOfNotNull(stage?.title?.takeIf { it.isNotBlank() }, stage?.subtitle?.takeIf { it.isNotBlank() })
-        .distinct().joinToString(" · ").ifBlank { stringResource(R.string.w12_match_stage_fallback) }
+        .distinct().joinToString(" · ").ifBlank { com.android.purebilibili.core.util.localizedString(R.string.w12_match_stage_fallback, "比赛阶段") }
 
 @Composable
 private fun LiveMatchStandingTable(group: LiveMatchStandingGroup, standing: LiveMatchStanding, modifier: Modifier = Modifier) {

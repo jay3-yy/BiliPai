@@ -221,13 +221,14 @@ internal fun CdnTransferPanel(
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             AppText(host, style = MaterialTheme.typography.bodySmall)
+                            val diagSpeed = diagnostic?.speedKbps
                             AppText(
                                 when {
                                     banned -> stringResource(R.string.w15_cdn_node_banned)
                                     node != null && node.active > 0 -> stringResource(R.string.w15_cdn_node_active_fmt, node.active, cdnSpeed(node.speedBps))
                                     cooling -> stringResource(R.string.w15_cdn_node_cooling)
                                     node != null && node.speedBps > 0 -> stringResource(R.string.w15_cdn_node_ok_speed_fmt, cdnSpeed(node.speedBps))
-                                    diagnostic?.speedKbps != null -> stringResource(R.string.w15_cdn_node_diag_kbps_fmt, diagnostic.speedKbps)
+                                    diagSpeed != null -> stringResource(R.string.w15_cdn_node_diag_kbps_fmt, diagSpeed)
                                     node != null && node.completed > 0 -> stringResource(R.string.w15_cdn_node_ok_untested)
                                     else -> stringResource(R.string.w15_cdn_node_waiting)
                                 },

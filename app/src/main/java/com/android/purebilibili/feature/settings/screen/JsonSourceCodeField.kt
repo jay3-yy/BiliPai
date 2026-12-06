@@ -120,8 +120,10 @@ internal fun JsonSourceCodeField(
             color = AppContentColors.secondaryText(),
         )
         currentDiagnostic?.let { issue ->
+            val errLine = issue.line
+            val errCol = issue.column
             AppText(
-                text = if (issue.line != null) stringResource(R.string.w16b_json_err_loc_fmt, issue.line, issue.column, issue.message) else issue.message,
+                text = if (errLine != null && errCol != null) stringResource(R.string.w16b_json_err_loc_fmt, errLine, errCol, issue.message) else issue.message,
                 style = MaterialTheme.typography.bodySmall,
                 color = errorColor,
             )

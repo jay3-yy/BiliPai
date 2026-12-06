@@ -3,7 +3,7 @@
     <string name="cd_acct_purpose_unavail">Account for this purpose is unavailable; re-login or switch to primary account</string>
     <string name="cd_acct_report_unsupported">Watch history report format does not support account routing</string>
     <string name="cd_qr_auth_unsupported">Unsupported QR authorization URL</string>
-    <string name="cd_grpc_req_fail_fmt">Request failed: HTTP %1$d, gRPC %2$d, %3$s</string>
+    <string name="cd_grpc_req_fail_fmt">Request failed: HTTP %1$d, gRPC %2$s, %3$s</string>
     <string name="cd_acct_switched_retry">Account switched; please try again</string>
     <string name="cd_bcast_closed">Message broadcast connection closed</string>
     <string name="cd_bcast_rejected_fmt">Broadcast rejected %1$s: %2$s</string>

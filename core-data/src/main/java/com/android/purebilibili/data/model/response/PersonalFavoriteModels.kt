@@ -12,7 +12,7 @@ enum class FavoriteSection(private val defaultLabel: String) {
     ARTICLE("文章"),
     NOTE("笔记"),
     TOPIC("话题"),
-    COURSE("课程"),
+    COURSE("课程");
 
     val label: String
         get() = when (this) {
@@ -29,7 +29,7 @@ enum class FavoriteSection(private val defaultLabel: String) {
 @Serializable
 enum class FavoriteSearchScope(private val defaultLabel: String) {
     CURRENT_FOLDER("当前收藏夹"),
-    ALL_VIDEO_FOLDERS("全部视频收藏夹"),
+    ALL_VIDEO_FOLDERS("全部视频收藏夹");
 
     val label: String
         get() = when (this) {
@@ -41,7 +41,7 @@ enum class FavoriteSearchScope(private val defaultLabel: String) {
 enum class FavoritePgcStatus(val value: Int, private val defaultLabel: String) {
     WANT(1, "想看"),
     WATCHING(2, "在看"),
-    WATCHED(3, "看过"),
+    WATCHED(3, "看过");
 
     val label: String
         get() = when (this) {

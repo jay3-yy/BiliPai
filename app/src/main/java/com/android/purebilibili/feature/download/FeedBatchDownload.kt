@@ -88,6 +88,7 @@ internal fun FeedBatchDownloadModalHost(
 ) {
     var submitting by remember { mutableStateOf(false) }
     if (!submitting && request == null) return
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
     if (submitting) {
@@ -607,6 +608,7 @@ internal fun DownloadGroupSupplementModalHost(
     onCompleted: (FeedBatchDownloadReport) -> Unit,
     onAllCached: (String) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var submitting by remember { mutableStateOf(false) }
 

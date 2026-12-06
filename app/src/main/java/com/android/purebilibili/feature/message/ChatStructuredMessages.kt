@@ -26,7 +26,7 @@ internal fun parseChatNotice(content: String): ChatNoticeContent? {
         (item as? JsonObject)?.let { ChatNoticeDetail(it.text("title"), it.text("detail")) }
     }
     val links = listOf("", "_2", "_3").mapNotNull { suffix ->
-        root.text("jump_uri$suffix").takeIf { it.isNotBlank() }?.let { ChatNoticeLink(root.text("jump_text$suffix").ifBlank { stringResource(R.string.w14_msg_view_detail) }, it) }
+        root.text("jump_uri$suffix").takeIf { it.isNotBlank() }?.let { ChatNoticeLink(root.text("jump_text$suffix").ifBlank { com.android.purebilibili.core.util.localizedString(R.string.w14_msg_view_detail, "查看详情") }, it) }
     }
     return ChatNoticeContent(root.text("title"), root.text("text").ifBlank { root.text("content") }, details, links)
 }

@@ -391,13 +391,13 @@ fun BangumiPlayerContent(
 
         }
         if (isCourse) {
-            val accessLabel = when {
-                stringResource(when {
-                currentEpisode.playable || currentEpisode.episodeCanView -> R.string.w12_pgm_can_preview
-                detail.hasPaid -> R.string.w12_pgm_purchased
-                else -> R.string.w12_pgm_buy_to_watch
-            })
-            }
+            val accessLabel = stringResource(
+                when {
+                    currentEpisode.playable || currentEpisode.episodeCanView -> R.string.w12_pgm_can_preview
+                    detail.hasPaid -> R.string.w12_pgm_purchased
+                    else -> R.string.w12_pgm_buy_to_watch
+                }
+            )
             AppText(
                 text = accessLabel,
                 style = MaterialTheme.typography.bodySmall,

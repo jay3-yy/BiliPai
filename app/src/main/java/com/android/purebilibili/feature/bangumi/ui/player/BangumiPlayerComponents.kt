@@ -915,6 +915,7 @@ fun BangumiPlayerView(
             }
         }
 
+        val nextEpLabel = stringResource(R.string.w12_next_ep)
         NextWatchOverlay(
             player = exoPlayer,
             mediaKey = "bangumi:$epId:$cid",
@@ -923,7 +924,7 @@ fun BangumiPlayerView(
             resolve = {
                 pages.getOrNull(currentPageIndex + 1)?.let { next ->
                     com.android.purebilibili.feature.video.playback.next.NextWatchSuggestion(
-                        bvid, cid, bvid, next.cid, next.part, coverUrl, stringResource(R.string.w12_next_ep), pageIndex = currentPageIndex + 1
+                        bvid, cid, bvid, next.cid, next.part, coverUrl, nextEpLabel, pageIndex = currentPageIndex + 1
                     )
                 }
             },
@@ -1238,9 +1239,10 @@ fun BangumiQualityMenu(
     onQualitySelected: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val vipTag = stringResource(R.string.w12_vip)
     fun getQualityTag(qn: Int): String? {
         return when (qn) {
-            127, 126, 125, 120, 116, 112 -> stringResource(R.string.w12_vip)
+            127, 126, 125, 120, 116, 112 -> vipTag
             else -> null
         }
     }

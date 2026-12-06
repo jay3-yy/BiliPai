@@ -22,8 +22,8 @@ private const val BILIBILI_SKIN_SOURCE_NAME = "Rovniced/bilibili-skin"
 private const val BILIBILI_SKIN_SOURCE_URL = "https://github.com/Rovniced/bilibili-skin"
 private const val BILIBILI_SUIT_COLLECTION_SOURCE_URL =
     "https://github.com/sjh8130/BilibiliSuitCollection"
-private const val BILIBILI_SKIN_LICENSE_NOTE =
-    localizedString(R.string.w17_skin_conv_note_1, "由用户本地 Rovniced/bilibili-skin 主题或官方装扮存档转换，输出包包含原存档装扮素材；") +
+private val BILIBILI_SKIN_LICENSE_NOTE: String
+    get() = localizedString(R.string.w17_skin_conv_note_1, "由用户本地 Rovniced/bilibili-skin 主题或官方装扮存档转换，输出包包含原存档装扮素材；") +
         localizedString(R.string.w17_skin_conv_note_2, "仅供本地私用或在已获得授权时分享，不要将官方付费主题原图、角色立绘、图标原件或动效资源作为社区包分发。")
 private const val MAX_THEME_ENTRY_COUNT = 256
 private const val MAX_THEME_TOTAL_BYTES = 128 * 1024 * 1024

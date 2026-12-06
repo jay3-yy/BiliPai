@@ -50,7 +50,7 @@ internal fun ArticleCollectionScreen(
                             AppDropdownMenuItem(text = { AppText(stringResource(R.string.w15_art_share_col)) }, onClick = {
                                 showMenu = false
                                 val share = Intent(Intent.ACTION_SEND).setType("text/plain")
-                                    .putExtra(Intent.EXTRA_TEXT, "${resolvedTitle.ifBlank { stringResource(R.string.w15_art_col_title) }}\n$url")
+                                    .putExtra(Intent.EXTRA_TEXT, "${resolvedTitle.ifBlank { context.getString(R.string.w15_art_col_title) }}\n$url")
                                 context.startActivity(Intent.createChooser(share, context.getString(R.string.w15_art_share_col)))
                             })
                             AppDropdownMenuItem(text = { AppText(stringResource(R.string.w15_copy_link)) }, onClick = {

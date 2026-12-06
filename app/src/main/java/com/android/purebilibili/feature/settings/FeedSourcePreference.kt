@@ -63,7 +63,7 @@ import com.android.purebilibili.core.util.localizedString
 import androidx.compose.ui.res.stringResource
 
 internal const val HOME_FEED_SOURCES_SETTING_ID = "home.feed_sources"
-internal const val HOME_FEED_SOURCES_TITLE = localizedString(R.string.w16b_home_feed_sources, "首页推荐来源")
+internal val HOME_FEED_SOURCES_TITLE: String get() = localizedString(R.string.w16b_home_feed_sources, "首页推荐来源")
 
 internal data class FeedSourceDialogItem(
     val source: SettingsManager.FeedSource,

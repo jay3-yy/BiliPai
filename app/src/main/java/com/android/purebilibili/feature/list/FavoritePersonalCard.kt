@@ -69,7 +69,7 @@ internal fun resolveFavoriteDateLabel(
     publishTimeFormatter: (Long, Long) -> String = { ts, now -> FormatUtils.formatPublishTime(ts, now) },
 ): String =
     publishTimeFormatter(timestampSeconds, nowMs).takeIf { it.isNotBlank() }
-        ?.let { stringResource(R.string.w13_collected_at_fmt, it) }
+        ?.let { com.android.purebilibili.core.util.localizedString(R.string.w13_collected_at_fmt, "${it}收藏", it) }
         .orEmpty()
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -121,7 +121,7 @@ internal fun FavoritePersonalCard(
                 sourceCornerDp = cardCornerRadiusDp,
                 chrome = VideoCardSourceChromeSnapshot(
                     title = item.title,
-                    ownerName = item.owner.name.ifBlank { stringResource(R.string.w13_unknown_up) },
+                    ownerName = item.owner.name.ifBlank { context.getString(R.string.w13_unknown_up) },
                     ownerFaceUrl = item.owner.face,
                     viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.view.toLong()),
                     danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.danmaku.toLong()),

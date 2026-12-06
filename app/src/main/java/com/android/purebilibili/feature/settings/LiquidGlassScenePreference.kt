@@ -55,7 +55,7 @@ import com.android.purebilibili.core.util.localizedString
 import androidx.compose.ui.res.stringResource
 
 internal const val LIQUID_GLASS_SCENES_SETTING_ID = "animation.liquid_glass_scenes"
-internal const val LIQUID_GLASS_SCENES_TITLE = localizedString(R.string.w16b_lg_scenes, "液态玻璃场景")
+internal val LIQUID_GLASS_SCENES_TITLE: String get() = localizedString(R.string.w16b_lg_scenes, "液态玻璃场景")
 
 /** 场景偏好独立保存，关闭总开关不会清空选择。 */
 @Composable

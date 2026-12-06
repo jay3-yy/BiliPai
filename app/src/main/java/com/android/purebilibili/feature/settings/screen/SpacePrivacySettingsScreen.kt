@@ -77,8 +77,9 @@ internal fun SpacePrivacySettingsContent(
         },
         lazyListContent = {
             item(key = "account") {
+                val uid = state.identity.mid ?: 0L
                 AppText(
-                    if ((state.identity.mid ?: 0L) > 0L) stringResource(R.string.w16b_priv_uid_banner_fmt, state.identity.mid)
+                    if (uid > 0L) stringResource(R.string.w16b_priv_uid_banner_fmt, uid)
                     else localizedString(R.string.w16b_priv_login_banner, "请先登录后管理空间公开范围。"),
                     modifier = Modifier.padding(16.dp),
                 )

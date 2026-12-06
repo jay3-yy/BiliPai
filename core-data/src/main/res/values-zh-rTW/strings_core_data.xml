@@ -3,7 +3,7 @@
     <string name="cd_acct_purpose_unavail">指定用途帳號無法使用，請重新登入或改為跟隨主帳號</string>
     <string name="cd_acct_report_unsupported">觀看回報請求格式不支援帳號指派</string>
     <string name="cd_qr_auth_unsupported">掃碼授權請求位址不受支援</string>
-    <string name="cd_grpc_req_fail_fmt">請求失敗：HTTP %1$d，gRPC %2$d，%3$s</string>
+    <string name="cd_grpc_req_fail_fmt">請求失敗：HTTP %1$d，gRPC %2$s，%3$s</string>
     <string name="cd_acct_switched_retry">帳號已切換，請重新操作</string>
     <string name="cd_bcast_closed">訊息廣播連線已結束</string>
     <string name="cd_bcast_rejected_fmt">訊息廣播拒絕 %1$s：%2$s</string>
