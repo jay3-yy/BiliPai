@@ -36,7 +36,7 @@ private val CANONICAL_APP_ICON_KEYS = setOf(
 )
 
 private val LAUNCHER_ALIAS_SUFFIX_BY_KEY = mapOf(
-    "icon_blue_snow_maid" to "MainActivityAliasBlueSnowMaid",
+    "icon_blue_snow_maid" to "MainActivityAliasBlueSnowMaidV2",
     "icon_blue_snow_maid_announcement" to "MainActivityAliasBlueSnowMaidAnnouncement",
     "icon_blue_snow_maid_front" to "MainActivityAliasBlueSnowMaidFront",
     "icon_3d" to "MainActivityAlias3DLauncher",
@@ -80,6 +80,7 @@ private val FIXED_APPEARANCE_NO_ICON_ALIAS_SUFFIX_BY_KEY_AND_APPEARANCE = mapOf(
 )
 
 private val RETIRED_APP_ICON_ALIAS_SUFFIXES = setOf(
+    "MainActivityAliasBlueSnowMaid",
     "MainActivityAliasBiliPaiViolet",
     "MainActivityAliasBiliPaiVioletNoIcon",
     "MainActivityAliasBiliPaiGreen",
@@ -120,6 +121,22 @@ fun normalizeAppIconKey(rawKey: String?): String {
 
 fun supportsAppIconAppearance(rawKey: String?): Boolean {
     return rawKey?.trim() in APPEARANCE_APP_ICON_KEYS
+}
+
+/**
+ * 解析当前生效的应用图标键。
+ * 开启“深浅色分别设置图标”且系统处于深色模式时，优先使用深色专属图标；否则使用主图标。
+ */
+fun resolveEffectiveAppIconKey(
+    lightIconKey: String?,
+    darkIconOverrideEnabled: Boolean,
+    darkIconKey: String?,
+    isNightMode: Boolean,
+): String {
+    if (darkIconOverrideEnabled && isNightMode && !darkIconKey.isNullOrBlank()) {
+        return normalizeAppIconKey(darkIconKey)
+    }
+    return normalizeAppIconKey(lightIconKey)
 }
 
 fun resolveAppIconLauncherAlias(

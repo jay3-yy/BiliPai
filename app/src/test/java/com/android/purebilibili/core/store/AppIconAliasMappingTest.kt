@@ -32,7 +32,7 @@ class AppIconAliasMappingTest {
         val packageName = "com.android.purebilibili"
 
         assertEquals(
-            "com.android.purebilibili.MainActivityAliasBlueSnowMaid",
+            "com.android.purebilibili.MainActivityAliasBlueSnowMaidV2",
             resolveAppIconLauncherAlias(packageName, "icon_blue_snow_maid")
         )
         assertEquals(
@@ -64,11 +64,11 @@ class AppIconAliasMappingTest {
             resolveAppIconLauncherAlias(packageName, "BiliPai Monet")
         )
         assertEquals(
-            "com.android.purebilibili.MainActivityAliasBlueSnowMaid",
+            "com.android.purebilibili.MainActivityAliasBlueSnowMaidV2",
             resolveAppIconLauncherAlias(packageName, "icon_headphone")
         )
         assertEquals(
-            "com.android.purebilibili.MainActivityAliasBlueSnowMaid",
+            "com.android.purebilibili.MainActivityAliasBlueSnowMaidV2",
             resolveAppIconLauncherAlias(packageName, "unknown")
         )
         assertEquals(
@@ -186,6 +186,7 @@ class AppIconAliasMappingTest {
     @Test
     fun allManagedAppIconLauncherAliases_containsBiliPaiAndHeadphone_withoutRemovedAliases() {
         val aliases = allManagedAppIconLauncherAliases("com.android.purebilibili")
+        assertTrue(aliases.contains("com.android.purebilibili.MainActivityAliasBlueSnowMaidV2"))
         assertTrue(aliases.contains("com.android.purebilibili.MainActivityAliasBlueSnowMaid"))
         assertTrue(aliases.contains("com.android.purebilibili.MainActivityAliasBlueSnowMaidNoIcon"))
         assertTrue(aliases.contains("com.android.purebilibili.MainActivityAliasBlueSnowMaidAnnouncement"))

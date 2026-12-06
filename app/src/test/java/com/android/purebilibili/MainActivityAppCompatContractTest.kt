@@ -604,7 +604,7 @@ class MainActivityAppCompatContractTest {
         val manifest = loadResourceText("../AndroidManifest.xml")
 
         mapOf(
-            "MainActivityAliasBlueSnowMaid" to SplashAliasContract("MainActivitySplashBlueSnowMaid", "Theme.PureBiliBili.Splash.BlueSnowMaid", "ic_launcher_blue_snow_maid"),
+            "MainActivityAliasBlueSnowMaidV2" to SplashAliasContract("MainActivitySplashBlueSnowMaid", "Theme.PureBiliBili.Splash.BlueSnowMaid", "ic_launcher_blue_snow_maid"),
             "MainActivityAliasBlueSnowMaidAnnouncement" to SplashAliasContract("MainActivitySplashBlueSnowMaidAnnouncement", "Theme.PureBiliBili.Splash.BlueSnowMaidAnnouncement", "ic_launcher_blue_snow_maid_announcement"),
             "MainActivityAliasBlueSnowMaidAnnouncementLight" to SplashAliasContract("MainActivitySplashBlueSnowMaidAnnouncementLight", "Theme.PureBiliBili.Splash.BlueSnowMaidAnnouncementLight", "ic_launcher_blue_snow_maid_announcement_light"),
             "MainActivityAliasBlueSnowMaidAnnouncementDark" to SplashAliasContract("MainActivitySplashBlueSnowMaidAnnouncementDark", "Theme.PureBiliBili.Splash.BlueSnowMaidAnnouncementDark", "ic_launcher_blue_snow_maid_announcement_dark"),
@@ -713,7 +713,7 @@ class MainActivityAppCompatContractTest {
     @Test
     fun splashFlyout_shouldReuseLauncherIconForSelectedLauncherComponent() {
         mapOf(
-            "com.android.purebilibili.MainActivityAliasBlueSnowMaid" to R.mipmap.ic_launcher_blue_snow_maid,
+            "com.android.purebilibili.MainActivityAliasBlueSnowMaidV2" to R.mipmap.ic_launcher_blue_snow_maid,
             "com.android.purebilibili.MainActivitySplashBlueSnowMaid" to R.drawable.splash_icon_blue_snow_maid,
             "com.android.purebilibili.MainActivityAliasBlueSnowMaidAnnouncement" to R.mipmap.ic_launcher_blue_snow_maid_announcement,
             "com.android.purebilibili.MainActivitySplashBlueSnowMaidAnnouncement" to R.drawable.splash_icon_blue_snow_maid_announcement,
@@ -760,7 +760,7 @@ class MainActivityAppCompatContractTest {
     fun blueSnowMaid_shouldBeManifestDefaultAndPlayStoreAssetShouldBeValid() {
         val manifest = loadResourceText("../AndroidManifest.xml")
         val defaultAliasBlock = Regex(
-            """<activity-alias\b(?=[^>]*android:name="\.MainActivityAliasBlueSnowMaid")[\s\S]*?</activity-alias>"""
+            """<activity-alias\b(?=[^>]*android:name="\.MainActivityAliasBlueSnowMaidV2")[\s\S]*?</activity-alias>"""
         ).find(manifest)?.value.orEmpty()
         val legacyDefaultAliasBlock = Regex(
             """<activity-alias\b(?=[^>]*android:name="\.MainActivityAlias3DLauncher")[\s\S]*?</activity-alias>"""

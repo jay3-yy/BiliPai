@@ -13,11 +13,19 @@ import kotlinx.coroutines.withContext
 private val launcherIconMutex = Mutex()
 private const val THEME_INDEX_PREF = "theme_palette_index"
 
-fun getBiliPaiThemeIconIndexSync(context: Context): Int =
-    normalizeBiliPaiThemeIconIndex(
-        context.getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
-            .getInt(THEME_INDEX_PREF, DEFAULT_BILIPAI_THEME_ICON_INDEX)
+fun getBiliPaiThemeIconIndexSync(context: Context): Int {
+    val prefs = context.getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
+    val storedIndex = prefs.getInt(THEME_INDEX_PREF, DEFAULT_BILIPAI_THEME_ICON_INDEX)
+    if (storedIndex in 0 until BILIPAI_THEME_ICON_PALETTE_SIZE) return storedIndex
+    val colors = getBiliPaiIconColorSettingsSync(context)
+    val migratedIndex = migrateBiliPaiThemeIconIndex(
+        storedIndex = storedIndex,
+        customForeground = colors.foreground,
+        customBackground = colors.background,
     )
+    prefs.edit().putInt(THEME_INDEX_PREF, migratedIndex).apply()
+    return migratedIndex
+}
 
 /** 所有入口切换读取同一份已保存选择，并串行提交，避免主题更新与用户选图标交错。 */
 suspend fun syncAppLauncherIcon(context: Context) = withContext(Dispatchers.IO) {
@@ -31,7 +39,7 @@ suspend fun syncAppThemeLauncherIcon(context: Context, index: Int) = withContext
         if (prefs.getInt(THEME_INDEX_PREF, DEFAULT_BILIPAI_THEME_ICON_INDEX) != normalizedIndex) {
             check(prefs.edit().putInt(THEME_INDEX_PREF, normalizedIndex).commit())
         }
-        if (SettingsManager.getAppIconSync(context) == BILIPAI_THEME_ICON_KEY) {
+        if (SettingsManager.getEffectiveAppIconSync(context) == BILIPAI_THEME_ICON_KEY) {
             applySavedLauncherIcon(context)
         }
     }
@@ -41,7 +49,7 @@ private fun applySavedLauncherIcon(context: Context) {
     val pm = context.packageManager
     val target = resolveAppIconLauncherAlias(
         context.packageName,
-        SettingsManager.getAppIconSync(context),
+        SettingsManager.getEffectiveAppIconSync(context),
         splashIconVisible = SettingsManager.isSplashIconAnimationEnabledSync(context),
         appearance = SettingsManager.getAppIconAppearanceSync(context),
         themeIconIndex = getBiliPaiThemeIconIndexSync(context),

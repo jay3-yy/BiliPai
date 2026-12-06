@@ -40,11 +40,19 @@ internal fun SyncAppThemeLauncherIcon(paletteIndex: Int) {
     val icon by iconFlow.collectAsStateWithLifecycle(
         initialValue = remember(context) { SettingsManager.getAppIconSync(context) },
     )
+    val darkOverrideFlow = remember(context) { SettingsManager.getAppIconDarkOverrideEnabled(context) }
+    val darkOverride by darkOverrideFlow.collectAsStateWithLifecycle(
+        initialValue = remember(context) { SettingsManager.isAppIconDarkOverrideEnabledSync(context) },
+    )
+    val darkIconFlow = remember(context) { SettingsManager.getAppIconDark(context) }
+    val darkIcon by darkIconFlow.collectAsStateWithLifecycle(
+        initialValue = remember(context) { SettingsManager.getAppIconDarkSync(context) },
+    )
     val splashFlow = remember(context) { SettingsManager.getSplashIconAnimationEnabled(context) }
     val splashVisible by splashFlow.collectAsStateWithLifecycle(
         initialValue = remember(context) { SettingsManager.isSplashIconAnimationEnabledSync(context) },
     )
-    LaunchedEffect(context, paletteIndex, icon, splashVisible) {
+    LaunchedEffect(context, paletteIndex, icon, darkOverride, darkIcon, splashVisible) {
         syncAppThemeLauncherIcon(context, paletteIndex)
     }
 }

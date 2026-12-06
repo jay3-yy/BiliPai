@@ -622,6 +622,7 @@ internal fun resolveSplashIconResIdForComponentClassName(className: String?): In
     }
     return when (className?.substringAfterLast('.')) {
         "MainActivityAliasBlueSnowMaid",
+        "MainActivityAliasBlueSnowMaidV2",
         "MainActivityAliasBlueSnowMaidNoIcon" -> R.mipmap.ic_launcher_blue_snow_maid
         "MainActivitySplashBlueSnowMaid" -> R.drawable.splash_icon_blue_snow_maid
         "MainActivityAliasBlueSnowMaidAnnouncement",

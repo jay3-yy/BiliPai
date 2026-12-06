@@ -957,10 +957,33 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun applyBiliPaiIconColor(colors: com.android.purebilibili.core.store.BiliPaiIconColorSettings, appPrimaryColor: Int) {
+    fun setAppIconDarkOverrideEnabled(enabled: Boolean) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            SettingsManager.setAppIconDarkOverrideEnabled(context, enabled)
+            com.android.purebilibili.core.store.syncAppLauncherIcon(context)
+        }
+    }
+
+    fun setAppIconDark(iconKey: String) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val normalizedIconKey = normalizeAppIconKey(iconKey)
+            SettingsManager.setAppIconDark(context, normalizedIconKey)
+            com.android.purebilibili.core.store.syncAppLauncherIcon(context)
+        }
+    }
+
+    fun applyBiliPaiIconColor(
+        colors: com.android.purebilibili.core.store.BiliPaiIconColorSettings,
+        appPrimaryColor: Int,
+        forDarkMode: Boolean = false,
+    ) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             com.android.purebilibili.core.store.setBiliPaiIconColorSettings(context, colors)
-            SettingsManager.setAppIcon(context, com.android.purebilibili.core.store.BILIPAI_THEME_ICON_KEY)
+            if (forDarkMode) {
+                SettingsManager.setAppIconDark(context, com.android.purebilibili.core.store.BILIPAI_THEME_ICON_KEY)
+            } else {
+                SettingsManager.setAppIcon(context, com.android.purebilibili.core.store.BILIPAI_THEME_ICON_KEY)
+            }
             com.android.purebilibili.core.store.syncAppThemeLauncherIcon(
                 context,
                 com.android.purebilibili.core.store.resolveBiliPaiThemeIconIndex(colors.foreground ?: appPrimaryColor, colors.background),
@@ -971,7 +994,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setAppIconAppearance(appearance: AppIconAppearance) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             SettingsManager.setAppIconAppearance(context, appearance)
-            val currentIcon = SettingsManager.getAppIconSync(context)
+            val currentIcon = SettingsManager.getEffectiveAppIconSync(context)
             if (!supportsAppIconAppearance(currentIcon)) return@launch
             com.android.purebilibili.core.store.syncAppLauncherIcon(context)
         }

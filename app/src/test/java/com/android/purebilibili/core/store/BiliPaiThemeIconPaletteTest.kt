@@ -85,4 +85,37 @@ class BiliPaiThemeIconPaletteTest {
         val approxIndex = resolveBiliPaiThemeIconIndex(approxFg, exactBg)
         assertFalse(isBiliPaiThemeIconExactMatch(approxFg, exactBg, approxIndex))
     }
+
+    @Test
+    fun migrateOutOfRangeIndexRematchesSavedColorBeforeFallingBackToDefault() {
+        val targetFg = biliPaiIconForegroundChoices.last()
+        val targetBg = biliPaiIconBackgroundChoices.last()
+        val expected = resolveBiliPaiThemeIconIndex(targetFg, targetBg)
+
+        assertEquals(
+            expected,
+            migrateBiliPaiThemeIconIndex(
+                storedIndex = 719,
+                customForeground = targetFg,
+                customBackground = targetBg,
+            ),
+        )
+        assertEquals(
+            expected,
+            migrateBiliPaiThemeIconIndex(
+                storedIndex = expected,
+                customForeground = null,
+                customBackground = null,
+            ),
+        )
+        assertEquals(
+            DEFAULT_BILIPAI_THEME_ICON_INDEX,
+            migrateBiliPaiThemeIconIndex(
+                storedIndex = 719,
+                customForeground = null,
+                customBackground = null,
+                fallbackPrimaryArgb = null,
+            ),
+        )
+    }
 }

@@ -515,9 +515,27 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- 蓝雪女仆 Launcher（默认图标入口） -->
+        <!-- 蓝雪女仆 Launcher（旧默认入口，升级后由 V2 接管以避免旧 720 档用户覆盖安装无图标） -->
         <activity-alias
             android:name=".MainActivityAliasBlueSnowMaid"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_blue_snow_maid"
+            android:roundIcon="@mipmap/ic_launcher_blue_snow_maid_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivitySplashBlueSnowMaid">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <!-- 蓝雪女仆 Launcher（当前默认图标入口） -->
+        <activity-alias
+            android:name=".MainActivityAliasBlueSnowMaidV2"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_blue_snow_maid"
@@ -1379,6 +1397,14 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".core.store.AppLauncherIconUpgradeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

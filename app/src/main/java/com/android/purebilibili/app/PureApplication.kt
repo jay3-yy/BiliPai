@@ -891,18 +891,37 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
                 val pm = packageManager
                 val packageName = this@PureApplication.packageName
                 // 读取用户保存的图标偏好
-                val currentIcon = normalizeAppIconKey(
+                val lightIcon = normalizeAppIconKey(
                     SettingsManager.getAppIcon(this@PureApplication).first()
+                )
+                val darkOverrideEnabled = SettingsManager.getAppIconDarkOverrideEnabled(this@PureApplication).first()
+                val darkIcon = normalizeAppIconKey(
+                    SettingsManager.getAppIconDark(this@PureApplication).first()
+                )
+                val currentIcon = com.android.purebilibili.core.store.resolveEffectiveAppIconKey(
+                    lightIconKey = lightIcon,
+                    darkIconOverrideEnabled = darkOverrideEnabled,
+                    darkIconKey = darkIcon,
+                    isNightMode = SettingsManager.isSystemNightMode(this@PureApplication),
                 )
                 val appearance = SettingsManager.getAppIconAppearance(this@PureApplication).first()
                 val splashIconVisible = SettingsManager.isSplashIconAnimationEnabledSync(this@PureApplication)
                 val iconCachePrefs = this@PureApplication
                     .getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
                 val cachedIcon = iconCachePrefs.getString("current_icon", null)
+                val cachedDarkOverride = iconCachePrefs.getBoolean("dark_icon_override_enabled", false)
+                val cachedDarkIcon = iconCachePrefs.getString("dark_icon", null)
                 val cachedAppearance = iconCachePrefs.getInt("appearance", Int.MIN_VALUE)
-                if (cachedIcon != currentIcon || cachedAppearance != appearance.storedValue) {
+                if (
+                    cachedIcon != lightIcon ||
+                    cachedDarkOverride != darkOverrideEnabled ||
+                    cachedDarkIcon != darkIcon ||
+                    cachedAppearance != appearance.storedValue
+                ) {
                     val cacheSynced = iconCachePrefs.edit()
-                        .putString("current_icon", currentIcon)
+                        .putString("current_icon", lightIcon)
+                        .putBoolean("dark_icon_override_enabled", darkOverrideEnabled)
+                        .putString("dark_icon", darkIcon)
                         .putInt("appearance", appearance.storedValue)
                         .commit()
                     Logger.d(PureApplicationRuntimeConfig.TAG, " Synced app icon cache from DataStore: $currentIcon (success=$cacheSynced)")
@@ -954,9 +973,17 @@ class PureApplication : Application(), SingletonImageLoader.Factory, ComponentCa
 
     private fun refreshActiveLauncherAliasForNightMode() {
         AppScope.ioScope.launch {
+            if (SettingsManager.isAppIconDarkOverrideEnabledSync(this@PureApplication)) {
+                val lightIcon = SettingsManager.getAppIconSync(this@PureApplication)
+                val darkIcon = SettingsManager.getAppIconDarkSync(this@PureApplication)
+                if (lightIcon != darkIcon) {
+                    com.android.purebilibili.core.store.syncAppLauncherIcon(this@PureApplication)
+                    return@launch
+                }
+            }
             val appearance = SettingsManager.getAppIconAppearanceSync(this@PureApplication)
             if (appearance != AppIconAppearance.FOLLOW_SYSTEM) return@launch
-            val currentIcon = SettingsManager.getAppIconSync(this@PureApplication)
+            val currentIcon = SettingsManager.getEffectiveAppIconSync(this@PureApplication)
             if (!supportsAppIconAppearance(currentIcon)) return@launch
             val splashIconVisible = SettingsManager.isSplashIconAnimationEnabledSync(this@PureApplication)
             val alias = resolveAppIconLauncherAlias(

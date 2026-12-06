@@ -1696,6 +1696,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_APP_DPI_OVERRIDE_PERCENT = intPreferencesKey("app_dpi_override_percent")
     //  [新增] 应用图标 Key (Blue, Red, Green...)
     private val KEY_APP_ICON = androidx.datastore.preferences.core.stringPreferencesKey("app_icon_key")
+    private val KEY_APP_ICON_DARK_OVERRIDE_ENABLED = booleanPreferencesKey("app_icon_dark_override_enabled")
+    private val KEY_APP_ICON_DARK = stringPreferencesKey("app_icon_dark_key")
     private val KEY_APP_ICON_APPEARANCE = intPreferencesKey("app_icon_appearance")
     private val KEY_APP_ICON_STYLE = stringPreferencesKey("app_icon_style")
     private val KEY_SETTINGS_ICON_GLYPHS = stringPreferencesKey("settings_icon_glyphs")
@@ -4740,6 +4742,36 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             editPrefs = { putInt("appearance", appearance.storedValue) },
         )
     }
+
+    fun getAppIconDarkOverrideEnabled(context: Context): Flow<Boolean> =
+        context.settingsDataStore.data.map { preferences ->
+            preferences[KEY_APP_ICON_DARK_OVERRIDE_ENABLED] ?: false
+        }.distinctUntilChanged()
+
+    suspend fun setAppIconDarkOverrideEnabled(context: Context, enabled: Boolean) {
+        editSettingsAndCommitPrefs(
+            context, "app_icon_cache",
+            editSettings = { this[KEY_APP_ICON_DARK_OVERRIDE_ENABLED] = enabled },
+            editPrefs = { putBoolean("dark_icon_override_enabled", enabled) },
+        )
+    }
+
+    fun getAppIconDark(context: Context): Flow<String> =
+        context.settingsDataStore.data.map { preferences ->
+            normalizeAppIconKey(preferences[KEY_APP_ICON_DARK] ?: preferences[KEY_APP_ICON])
+        }.distinctUntilChanged()
+
+    suspend fun setAppIconDark(context: Context, iconKey: String) {
+        val normalizedKey = normalizeAppIconKey(iconKey)
+        editSettingsAndCommitPrefs(
+            context, "app_icon_cache",
+            editSettings = { this[KEY_APP_ICON_DARK] = normalizedKey },
+            editPrefs = { putString("dark_icon", normalizedKey) },
+        )
+        if (isAppIconDarkOverrideEnabledSync(context) && isSystemNightMode(context)) {
+            com.android.purebilibili.core.notification.syncMultiProcessAppIconKey(context, normalizedKey)
+        }
+    }
     
     //  [新增] --- 开屏壁纸 ---
     fun getSplashWallpaperUri(context: Context): Flow<String> = context.settingsDataStore.data
@@ -4930,6 +4962,27 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             .getInt("appearance", AppIconAppearance.FOLLOW_SYSTEM.storedValue)
         return resolveAppIconAppearance(storedValue)
     }
+
+    fun isAppIconDarkOverrideEnabledSync(context: Context): Boolean =
+        context.getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
+            .getBoolean("dark_icon_override_enabled", false)
+
+    fun getAppIconDarkSync(context: Context): String {
+        val prefs = context.getSharedPreferences("app_icon_cache", Context.MODE_PRIVATE)
+        val raw = prefs.getString("dark_icon", null) ?: prefs.getString("current_icon", DEFAULT_APP_ICON_KEY)
+        return normalizeAppIconKey(raw)
+    }
+
+    fun isSystemNightMode(context: Context): Boolean =
+        (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    fun getEffectiveAppIconSync(context: Context): String = resolveEffectiveAppIconKey(
+        lightIconKey = getAppIconSync(context),
+        darkIconOverrideEnabled = isAppIconDarkOverrideEnabledSync(context),
+        darkIconKey = getAppIconDarkSync(context),
+        isNightMode = isSystemNightMode(context),
+    )
 
     //  [新增] --- 底部栏样式 ---
     fun getBottomBarFloating(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -10535,6 +10588,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             ),
             IntShareablePreferenceDefinition(KEY_THEME_COLOR_INDEX, SettingsShareSection.APPEARANCE),
             StringShareablePreferenceDefinition(KEY_APP_ICON, SettingsShareSection.APPEARANCE),
+            BooleanShareablePreferenceDefinition(KEY_APP_ICON_DARK_OVERRIDE_ENABLED, SettingsShareSection.APPEARANCE),
+            StringShareablePreferenceDefinition(KEY_APP_ICON_DARK, SettingsShareSection.APPEARANCE),
             IntShareablePreferenceDefinition(KEY_APP_ICON_APPEARANCE, SettingsShareSection.APPEARANCE),
             StringShareablePreferenceDefinition(KEY_APP_ICON_STYLE, SettingsShareSection.APPEARANCE),
             IntShareablePreferenceDefinition(KEY_APP_LINE_ICON_COLOR, SettingsShareSection.APPEARANCE),

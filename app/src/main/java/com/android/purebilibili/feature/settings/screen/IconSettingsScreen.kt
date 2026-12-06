@@ -4,13 +4,17 @@ import com.android.purebilibili.app.rememberStatusBarLazyGridState
 
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
+import com.android.purebilibili.core.ui.components.AppPreferenceDivider
+import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 
 import com.android.purebilibili.core.ui.components.AppSegmentOption
 
+import android.content.res.Configuration
 import android.widget.Toast
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -25,21 +29,26 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import com.android.purebilibili.core.ui.components.AppLazyVerticalGrid as LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
@@ -137,6 +146,14 @@ fun IconSettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val iconAppearance by SettingsManager.getAppIconAppearance(context)
         .collectAsStateWithLifecycle(initialValue = AppIconAppearance.FOLLOW_SYSTEM)
+    val darkIconOverrideEnabled by SettingsManager.getAppIconDarkOverrideEnabled(context)
+        .collectAsStateWithLifecycle(
+            initialValue = remember(context) { SettingsManager.isAppIconDarkOverrideEnabledSync(context) },
+        )
+    val darkAppIcon by SettingsManager.getAppIconDark(context)
+        .collectAsStateWithLifecycle(
+            initialValue = remember(context) { SettingsManager.getAppIconDarkSync(context) },
+        )
     val screenTitle = stringResource(R.string.icon_settings_title)
     val backLabel = stringResource(R.string.common_back)
 
@@ -156,6 +173,8 @@ fun IconSettingsScreen(
             context = context,
             iconGroups = iconGroups,
             iconAppearance = iconAppearance,
+            darkIconOverrideEnabled = darkIconOverrideEnabled,
+            darkAppIcon = darkAppIcon,
         )
     }
 }
@@ -175,10 +194,29 @@ fun IconSettingsContent(
     viewModel: SettingsViewModel,
     context: android.content.Context,
     iconGroups: List<IconGroup>,
-    iconAppearance: AppIconAppearance
+    iconAppearance: AppIconAppearance,
+    darkIconOverrideEnabled: Boolean = false,
+    darkAppIcon: String = state.appIcon,
 ) {
     var isVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { isVisible = true }
+    var editingDarkSlot by rememberSaveable { mutableStateOf(SettingsManager.isSystemNightMode(context)) }
+    val systemNightMode = (LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val activeEditingDark = darkIconOverrideEnabled && editingDarkSlot
+    val selectedIconKey = if (activeEditingDark) darkAppIcon else state.appIcon
+    val previewAppearance = if (darkIconOverrideEnabled && iconAppearance == AppIconAppearance.FOLLOW_SYSTEM) {
+        if (editingDarkSlot) AppIconAppearance.DARK else AppIconAppearance.LIGHT
+    } else {
+        iconAppearance
+    }
+    val lightSlotPreviewAppearance = if (iconAppearance == AppIconAppearance.FOLLOW_SYSTEM) AppIconAppearance.LIGHT else iconAppearance
+    val darkSlotPreviewAppearance = if (iconAppearance == AppIconAppearance.FOLLOW_SYSTEM) AppIconAppearance.DARK else iconAppearance
+    val allIconOptions = remember(iconGroups) { iconGroups.flatMap { it.icons } }
+    val lightIconOption = allIconOptions.firstOrNull { it.key == state.appIcon }
+    val darkIconOption = allIconOptions.firstOrNull { it.key == darkAppIcon }
+    val lightIconName = lightIconOption?.let { stringResource(it.nameResId) } ?: state.appIcon
+    val darkIconName = darkIconOption?.let { stringResource(it.nameResId) } ?: darkAppIcon
+    val lightIconDesc = lightIconOption?.let { stringResource(it.descResId) }.orEmpty()
     val contentBottomPadding = resolveBottomSafeAreaPadding(
         navigationBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         extraBottomPadding = 24.dp
@@ -192,36 +230,48 @@ fun IconSettingsContent(
         state = rememberStatusBarLazyGridState(),
         columns = GridCells.Adaptive(minSize = 100.dp),
         contentPadding = settingsScrollContentPadding(
-            extraTop = 16.dp,
+            extraTop = 12.dp,
             extraBottom = contentBottomPadding,
             extraHorizontal = 16.dp,
         ),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize()
     ) {
-            // 提示信息
+            // 顶部实时图标展示：开启深浅色分模式时并排实时展示两套图标，点击即可切换编辑槽位
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                        .clip(AppShapes.container(ContainerLevel.Card))
-                        .background(AppSurfaceTokens.cardContainer())
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppIcon(
-                        rememberSettingsVector(R.drawable.ph_info_24, R.drawable.ms_info_24),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    AppText(
-                        text = stringResource(R.string.icon_settings_apply_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppContentColors.secondaryText()
+                if (darkIconOverrideEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        IconModeLivePreviewCard(
+                            modeLabel = stringResource(R.string.icon_dark_override_slot_light),
+                            iconName = lightIconName,
+                            iconRes = resolveIconOptionPreviewRes(state.appIcon, lightSlotPreviewAppearance, themeIconIndex),
+                            isDarkCanvas = false,
+                            isEditing = !editingDarkSlot,
+                            isSystemActive = !systemNightMode,
+                            onClick = { editingDarkSlot = false },
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconModeLivePreviewCard(
+                            modeLabel = stringResource(R.string.icon_dark_override_slot_dark),
+                            iconName = darkIconName,
+                            iconRes = resolveIconOptionPreviewRes(darkAppIcon, darkSlotPreviewAppearance, themeIconIndex),
+                            isDarkCanvas = true,
+                            isEditing = editingDarkSlot,
+                            isSystemActive = systemNightMode,
+                            onClick = { editingDarkSlot = true },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    SingleIconLivePreviewCard(
+                        iconName = lightIconName,
+                        iconDesc = lightIconDesc,
+                        iconRes = resolveIconOptionPreviewRes(state.appIcon, iconAppearance, themeIconIndex),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -233,6 +283,14 @@ fun IconSettingsContent(
                         .clip(AppShapes.container(ContainerLevel.Card))
                         .background(AppSurfaceTokens.cardContainer())
                 ) {
+                    AppSwitchPreference(
+                        icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.THEME_MODE),
+                        title = stringResource(R.string.icon_dark_override_title),
+                        subtitle = stringResource(R.string.icon_dark_override_summary),
+                        checked = darkIconOverrideEnabled,
+                        onCheckedChange = viewModel::setAppIconDarkOverrideEnabled,
+                    )
+                    AppPreferenceDivider()
                     SettingsSingleChoicePreference(
                         icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.MAID_ICON_APPEARANCE),
                         title = stringResource(R.string.icon_appearance_title),
@@ -250,24 +308,49 @@ fun IconSettingsContent(
 
             item(span = { GridItemSpan(maxLineSpan) }) {
                 BiliPaiIconLiveColorEditor(
-                    onApply = viewModel::applyBiliPaiIconColor,
+                    onApply = { colors, primary ->
+                        viewModel.applyBiliPaiIconColor(colors, primary, forDarkMode = activeEditingDark)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
 
             iconGroups.forEach { group ->
-                // 分组标题
+                // 分组标题 + 当前编辑槽位指示
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    AppText(
-                        text = stringResource(group.titleResId),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = AppContentColors.primaryText(),
-                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp, start = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        AppText(
+                            text = stringResource(group.titleResId),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = AppContentColors.primaryText(),
+                        )
+                        if (darkIconOverrideEnabled) {
+                            val accent = AppContentColors.accent()
+                            AppText(
+                                text = stringResource(
+                                    if (editingDarkSlot) R.string.icon_group_editing_dark
+                                    else R.string.icon_group_editing_light
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = accent,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(accent.copy(alpha = 0.14f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                 }
 
                 items(group.icons, key = { it.key }) { option ->
-                    val isSelected = state.appIcon == option.key
+                    val isSelected = selectedIconKey == option.key
                     val optionAccessibilityLabel = stringResource(option.nameResId) + ", " +
                         stringResource(option.descResId)
 
@@ -278,7 +361,11 @@ fun IconSettingsContent(
                             .clickable {
                                 if (!isSelected) {
                                     Toast.makeText(context, context.getString(R.string.icon_settings_switching), Toast.LENGTH_SHORT).show()
-                                    viewModel.setAppIcon(option.key)
+                                    if (activeEditingDark) {
+                                        viewModel.setAppIconDark(option.key)
+                                    } else {
+                                        viewModel.setAppIcon(option.key)
+                                    }
                                 }
                             }
                             .padding(8.dp)
@@ -291,7 +378,7 @@ fun IconSettingsContent(
                             // iOS App Icon 形状: 连续曲率圆角 (Squircle)
                             val iconShape = AppShapes.container(ContainerLevel.Dialog)
                             AsyncImage(
-                                model = resolveIconOptionPreviewRes(option.key, iconAppearance, themeIconIndex),
+                                model = resolveIconOptionPreviewRes(option.key, previewAppearance, themeIconIndex),
                                 contentDescription = optionAccessibilityLabel,
                                 modifier = Modifier
                                     .size(64.dp)
@@ -345,5 +432,167 @@ fun IconSettingsContent(
                     }
                 }
             }
+
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, start = 4.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppIcon(
+                        rememberSettingsVector(R.drawable.ph_info_24, R.drawable.ms_info_24),
+                        contentDescription = null,
+                        tint = AppContentColors.secondaryText(),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    AppText(
+                        text = stringResource(R.string.icon_settings_apply_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppContentColors.secondaryText(),
+                    )
+                }
+            }
         }
     }
+
+@Composable
+private fun SingleIconLivePreviewCard(
+    iconName: String,
+    iconDesc: String,
+    iconRes: Int,
+    modifier: Modifier = Modifier,
+) {
+    val iconShape = AppShapes.container(ContainerLevel.Dialog)
+    Row(
+        modifier = modifier
+            .clip(AppShapes.container(ContainerLevel.Card))
+            .background(AppSurfaceTokens.cardContainer())
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Crossfade(targetState = iconRes, label = "singleIconLivePreview") { res ->
+            AsyncImage(
+                model = res,
+                contentDescription = iconName,
+                modifier = Modifier
+                    .size(56.dp)
+                    .shadow(6.dp, iconShape, spotColor = Color.Black.copy(alpha = 0.16f))
+                    .clip(iconShape),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            AppText(
+                text = stringResource(R.string.icon_preview_current_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = AppContentColors.secondaryText(),
+            )
+            AppText(
+                text = iconName,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = AppContentColors.primaryText(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (iconDesc.isNotEmpty()) {
+                AppText(
+                    text = iconDesc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IconModeLivePreviewCard(
+    modeLabel: String,
+    iconName: String,
+    iconRes: Int,
+    isDarkCanvas: Boolean,
+    isEditing: Boolean,
+    isSystemActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cardShape = AppShapes.container(ContainerLevel.Card)
+    val iconShape = AppShapes.container(ContainerLevel.Dialog)
+    val accent = AppContentColors.accent()
+    val canvasColor = if (isDarkCanvas) Color(0xFF17191F) else Color(0xFFF2F4F8)
+    val primaryOnCanvas = if (isDarkCanvas) Color(0xFFF3F5FA) else Color(0xFF181B22)
+    val secondaryOnCanvas = if (isDarkCanvas) Color(0xFFA7B0C0) else Color(0xFF5D6575)
+    val borderColor = if (isEditing) accent else primaryOnCanvas.copy(alpha = 0.10f)
+
+    Column(
+        modifier = modifier
+            .clip(cardShape)
+            .background(canvasColor)
+            .border(width = if (isEditing) 2.dp else 1.dp, color = borderColor, shape = cardShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            AppText(
+                text = modeLabel,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = primaryOnCanvas,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isSystemActive) {
+                AppText(
+                    text = stringResource(R.string.icon_preview_active_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(accent.copy(alpha = if (isDarkCanvas) 0.22f else 0.14f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Crossfade(targetState = iconRes, label = "modeIconLivePreview") { res ->
+            AsyncImage(
+                model = res,
+                contentDescription = "$modeLabel - $iconName",
+                modifier = Modifier
+                    .size(56.dp)
+                    .shadow(8.dp, iconShape, spotColor = Color.Black.copy(alpha = if (isDarkCanvas) 0.45f else 0.18f))
+                    .clip(iconShape),
+            )
+        }
+        AppText(
+            text = iconName,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = primaryOnCanvas,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        AppText(
+            text = stringResource(
+                if (isEditing) R.string.icon_preview_editing_badge else R.string.icon_preview_tap_to_edit
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isEditing) accent else secondaryOnCanvas,
+            maxLines = 1,
+        )
+    }
+}

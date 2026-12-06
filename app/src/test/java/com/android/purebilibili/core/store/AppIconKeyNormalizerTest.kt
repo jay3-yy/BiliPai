@@ -64,4 +64,44 @@ class AppIconKeyNormalizerTest {
         assertEquals(true, supportsAppIconAppearance("icon_3d"))
         assertEquals(false, supportsAppIconAppearance("icon_bilipai"))
     }
+
+    @Test
+    fun resolveEffectiveAppIconKey_switchesByNightModeOnlyWhenOverrideEnabled() {
+        assertEquals(
+            "icon_blue_snow_maid",
+            resolveEffectiveAppIconKey(
+                lightIconKey = "icon_blue_snow_maid",
+                darkIconOverrideEnabled = false,
+                darkIconKey = "icon_3d",
+                isNightMode = true,
+            ),
+        )
+        assertEquals(
+            "icon_blue_snow_maid",
+            resolveEffectiveAppIconKey(
+                lightIconKey = "icon_blue_snow_maid",
+                darkIconOverrideEnabled = true,
+                darkIconKey = "icon_3d",
+                isNightMode = false,
+            ),
+        )
+        assertEquals(
+            "icon_3d",
+            resolveEffectiveAppIconKey(
+                lightIconKey = "icon_blue_snow_maid",
+                darkIconOverrideEnabled = true,
+                darkIconKey = "icon_3d",
+                isNightMode = true,
+            ),
+        )
+        assertEquals(
+            "icon_bilipai_white",
+            resolveEffectiveAppIconKey(
+                lightIconKey = "icon_bilipai_white",
+                darkIconOverrideEnabled = true,
+                darkIconKey = null,
+                isNightMode = true,
+            ),
+        )
+    }
 }

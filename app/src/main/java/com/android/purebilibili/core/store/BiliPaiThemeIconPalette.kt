@@ -9,6 +9,21 @@ const val DEFAULT_BILIPAI_THEME_ICON_INDEX = 0
 fun normalizeBiliPaiThemeIconIndex(index: Int): Int =
     if (index in 0 until BILIPAI_THEME_ICON_PALETTE_SIZE) index else DEFAULT_BILIPAI_THEME_ICON_INDEX
 
+/**
+ * 从旧版 720 档色板迁移至 48 档时，按用户已选自定义色或主题主色重匹配最接近档位，
+ * 避免越界索引直接回落到 0 号色。
+ */
+fun migrateBiliPaiThemeIconIndex(
+    storedIndex: Int,
+    customForeground: Int?,
+    customBackground: Int?,
+    fallbackPrimaryArgb: Int? = null,
+): Int {
+    if (storedIndex in 0 until BILIPAI_THEME_ICON_PALETTE_SIZE) return storedIndex
+    val primary = customForeground ?: fallbackPrimaryArgb ?: return DEFAULT_BILIPAI_THEME_ICON_INDEX
+    return resolveBiliPaiThemeIconIndex(primary, customBackground)
+}
+
 /** 使用前景、背景精选色板的感知色距（OKLab）匹配最接近的主题图标档位。 */
 fun resolveBiliPaiThemeIconIndex(argb: Int, background: Int? = null): Int {
     val foregroundIndex = nearestIconColorIndex(argb, biliPaiIconForegroundChoices)
