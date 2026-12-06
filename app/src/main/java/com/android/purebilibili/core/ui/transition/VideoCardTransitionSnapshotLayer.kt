@@ -135,6 +135,8 @@ internal class VideoCardTransitionSnapshotLayerState {
     var needsSourceRefresh: Boolean = false
     var lastBlurRadiusPx: Float = Float.NaN
     var lastCornerRadiusPx: Float = Float.NaN
+    var lastSoftBlurRadiusPx: Float = Float.NaN
+    var lastSoftCornerRadiusPx: Float = Float.NaN
 
     fun invalidateRecordedContent() {
         blurEffects.clear()
@@ -144,6 +146,8 @@ internal class VideoCardTransitionSnapshotLayerState {
         needsSourceRefresh = false
         lastBlurRadiusPx = Float.NaN
         lastCornerRadiusPx = Float.NaN
+        lastSoftBlurRadiusPx = Float.NaN
+        lastSoftCornerRadiusPx = Float.NaN
     }
 
     fun markDisplayListStale() {
@@ -152,6 +156,8 @@ internal class VideoCardTransitionSnapshotLayerState {
         freezeRecording = false
         lastBlurRadiusPx = Float.NaN
         lastCornerRadiusPx = Float.NaN
+        lastSoftBlurRadiusPx = Float.NaN
+        lastSoftCornerRadiusPx = Float.NaN
     }
 
     fun markDisplayListFresh() {
@@ -166,6 +172,7 @@ internal class VideoCardTransitionSnapshotLayerState {
         needsSourceRefresh = true
         freezeRecording = false
         lastBlurRadiusPx = Float.NaN
+        lastSoftBlurRadiusPx = Float.NaN
     }
 
     fun reset() = invalidateRecordedContent()
@@ -182,12 +189,15 @@ internal class VideoCardTransitionSnapshotHandle(
     private val sourceLayer: androidx.compose.ui.graphics.layer.GraphicsLayer,
     private val sharpLayer: androidx.compose.ui.graphics.layer.GraphicsLayer,
     val state: VideoCardTransitionSnapshotLayerState,
+    private val softBlurLayer: androidx.compose.ui.graphics.layer.GraphicsLayer? = null,
 ) {
     private var effectRasterScale = Float.NaN
+    private var softEffectRasterScale = Float.NaN
+    val hasSoftBlurStage: Boolean get() = softBlurLayer != null
     /**
      * 来源内容与动态景深分层。内层只在快照刷新时录制，使用独立离屏缓存承载复杂页面；
      * 外层仅引用内层，模糊、透明度与圆角更新不会同时改动内层的图层属性。
-     * 清晰与模糊各有独立效果壳，共享不变的来源层；来源卸载后仍按原规则刷新。
+     * 清晰与两档静态模糊（轻散焦 + 满模糊）各有独立效果壳，共享不变的来源层。
      */
     fun recordSource(scope: DrawScope, drawBlock: DrawScope.() -> Unit) {
         VideoCardTransitionDiagnostics.measureWork("source_snapshot_record", detail = { "size=${sourceLayer.size}" }) {
@@ -201,6 +211,7 @@ internal class VideoCardTransitionSnapshotHandle(
                 size = sourceLayer.size,
             ) { drawLayer(sourceLayer) }
             effectRasterScale = Float.NaN
+            softEffectRasterScale = Float.NaN
         }
     }
 
@@ -253,18 +264,88 @@ internal class VideoCardTransitionSnapshotHandle(
         return rasterScale
     }
 
+    /** 轻散焦中间层（约 32% 最大半径），仅在分辨率变化时重录单条图层引用。 */
+    fun drawSoftBlurAligned(
+        scope: DrawScope,
+        frame: VideoCardTransitionBackgroundFrame,
+        canvasSize: Size,
+        sourceBounds: Rect?,
+        softBlurRadiusPx: Float,
+        alpha: Float,
+    ) {
+        val layer = softBlurLayer ?: return
+        if (alpha <= 0.001f || softBlurRadiusPx <= 0.01f) return
+        val sourceSize = Size(sourceLayer.size.width.toFloat(), sourceLayer.size.height.toFloat())
+        val rasterScale = resolveVideoCardBlurRasterScale(softBlurRadiusPx, sourceSize)
+        val rasterSize = resolveVideoCardBlurRasterSize(sourceSize, rasterScale)
+        if (softEffectRasterScale != rasterScale || layer.size != rasterSize) {
+            layer.record(
+                density = scope,
+                layoutDirection = scope.layoutDirection,
+                size = rasterSize,
+            ) {
+                scale(rasterScale, rasterScale, pivot = Offset.Zero) {
+                    drawLayer(sourceLayer)
+                }
+            }
+            softEffectRasterScale = rasterScale
+            state.lastSoftCornerRadiusPx = Float.NaN
+        }
+        layer.alpha = alpha
+        val pivot = resolveVideoCardTransitionBackgroundScalePivotOffset(
+            sourceBounds = sourceBounds,
+            canvasSize = canvasSize,
+        )
+        layer.pivotOffset = pivot * rasterScale
+        val translation = resolveVideoCardBlurRasterTranslation(pivot, rasterScale)
+        layer.translationX = translation.x
+        layer.translationY = translation.y
+        layer.scaleX = frame.contentScale / rasterScale
+        layer.scaleY = frame.contentScale / rasterScale
+        val cornerRadiusPx = frame.cornerRadiusPx * rasterScale
+        if (cornerRadiusPx != state.lastSoftCornerRadiusPx) {
+            state.lastSoftCornerRadiusPx = cornerRadiusPx
+            if (cornerRadiusPx > 0.01f) {
+                layer.setRoundRectOutline(cornerRadius = cornerRadiusPx)
+                layer.clip = true
+                layer.shadowElevation = frame.shadowElevationPx * rasterScale
+            } else {
+                layer.setRectOutline()
+                layer.clip = false
+                layer.shadowElevation = 0f
+            }
+        } else if (cornerRadiusPx > 0.01f) {
+            layer.shadowElevation = frame.shadowElevationPx * rasterScale
+        }
+        val effectiveRadiusPx = softBlurRadiusPx * rasterScale
+        if (effectiveRadiusPx != state.lastSoftBlurRadiusPx) {
+            state.lastSoftBlurRadiusPx = effectiveRadiusPx
+            layer.renderEffect = state.blurEffect(effectiveRadiusPx)
+        }
+        with(scope) { drawLayer(layer) }
+    }
+
     fun clearRenderEffect() {
         if (!contentLayer.isReleased) {
             contentLayer.renderEffect = null
             contentLayer.shadowElevation = 0f
         }
+        softBlurLayer?.let { layer ->
+            if (!layer.isReleased) {
+                layer.renderEffect = null
+                layer.shadowElevation = 0f
+            }
+        }
         state.lastBlurRadiusPx = Float.NaN
         state.lastCornerRadiusPx = Float.NaN
+        state.lastSoftBlurRadiusPx = Float.NaN
+        state.lastSoftCornerRadiusPx = Float.NaN
     }
 
     fun releaseSession() {
         clearRenderEffect()
         effectRasterScale = Float.NaN
+        softEffectRasterScale = Float.NaN
         // 标记失效不会清除 GraphicsLayer 的绘制闭包和子层引用。
         // 会话结束后录入空内容，归还旧列表的封面与离屏图层。
         if (!contentLayer.isReleased) {
@@ -273,6 +354,15 @@ internal class VideoCardTransitionSnapshotHandle(
                 layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
                 size = androidx.compose.ui.unit.IntSize(1, 1),
             ) {}
+        }
+        softBlurLayer?.let { layer ->
+            if (!layer.isReleased) {
+                layer.record(
+                    density = androidx.compose.ui.unit.Density(1f),
+                    layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+                    size = androidx.compose.ui.unit.IntSize(1, 1),
+                ) {}
+            }
         }
         if (!sharpLayer.isReleased) {
             sharpLayer.record(
@@ -305,11 +395,13 @@ internal fun applyVideoCardTransitionSnapshotFrame(
     sourceBounds: Rect? = null,
     layerAlpha: Float = 1f,
     rasterScale: Float = 1f,
-    /** 恒定半径混合模式：半径不随进度变化，模糊强度经 [layerAlpha] 合成。 */
+    /** 恒定半径混合模式：半径不随进度变化，模糊强度经 [layerAlpha] 或 [contentAlphaOverride] 合成。 */
     blurRadiusPxOverride: Float? = null,
+    contentAlphaOverride: Float? = null,
 ) {
     // 固定半径由透明度控制模糊强度；可变半径路径直接使用整层覆盖率。
-    contentLayer.alpha = if (blurRadiusPxOverride != null) layerAlpha * frame.blurAlpha else layerAlpha
+    contentLayer.alpha = contentAlphaOverride
+        ?: if (blurRadiusPxOverride != null) layerAlpha * frame.blurAlpha else layerAlpha
     val pivot = resolveVideoCardTransitionBackgroundScalePivotOffset(
         sourceBounds = sourceBounds,
         canvasSize = canvasSize,
@@ -368,12 +460,14 @@ internal fun rememberVideoCardTransitionSnapshotHandle(): VideoCardTransitionSna
     val layer = rememberGraphicsLayer()
     val sourceLayer = rememberGraphicsLayer()
     val sharpLayer = rememberGraphicsLayer()
-    val handle = remember(layer, sourceLayer, sharpLayer) {
+    val softBlurLayer = rememberGraphicsLayer()
+    val handle = remember(layer, sourceLayer, sharpLayer, softBlurLayer) {
         VideoCardTransitionSnapshotHandle(
             contentLayer = layer,
             sourceLayer = sourceLayer,
             sharpLayer = sharpLayer,
             state = VideoCardTransitionSnapshotLayerState(),
+            softBlurLayer = softBlurLayer,
         )
     }
     DisposableEffect(handle) {
@@ -384,6 +478,53 @@ internal fun rememberVideoCardTransitionSnapshotHandle(): VideoCardTransitionSna
         }
     }
     return handle
+}
+
+internal const val VIDEO_CARD_SOFT_BLUR_RADIUS_RATIO = 0.32f
+internal const val VIDEO_CARD_TWO_STAGE_BLUR_SPLIT = 0.42f
+
+internal data class VideoCardTwoStageBlurWeights(
+    val sharpAlpha: Float,
+    val softAlpha: Float,
+    val heavyAlpha: Float,
+)
+
+/**
+ * 两档静态模糊权重（清晰 ↔ 轻散焦 ~3.8dp ↔ 满模糊 12dp）：
+ * 无需逐帧重光栅化，同时避免中段直接将 12dp 浓雾叠在锐利文字上产生重影光晕。
+ * 当调用方已在下方绘制 live 内容（[skipSharpUnderlay]）时跳过清晰快照层，减少一轮全屏重绘。
+ */
+internal fun resolveVideoCardTwoStageBlurWeights(
+    blurAlpha: Float,
+    frozenLayerAlpha: Float,
+    skipSharpUnderlay: Boolean = false,
+): VideoCardTwoStageBlurWeights {
+    val frozen = frozenLayerAlpha.coerceIn(0f, 1f)
+    val blur = blurAlpha.coerceIn(0f, 1f)
+    if (frozen <= 0.001f) return VideoCardTwoStageBlurWeights(0f, 0f, 0f)
+    if (blur <= 0.001f) {
+        return VideoCardTwoStageBlurWeights(
+            sharpAlpha = if (skipSharpUnderlay) 0f else frozen,
+            softAlpha = 0f,
+            heavyAlpha = 0f,
+        )
+    }
+    return if (blur < VIDEO_CARD_TWO_STAGE_BLUR_SPLIT) {
+        val t = (blur / VIDEO_CARD_TWO_STAGE_BLUR_SPLIT).coerceIn(0f, 1f)
+        VideoCardTwoStageBlurWeights(
+            sharpAlpha = if (skipSharpUnderlay) 0f else resolveVideoCardSharpSnapshotAlpha(frozen, t),
+            softAlpha = frozen * t,
+            heavyAlpha = 0f,
+        )
+    } else {
+        val t = ((blur - VIDEO_CARD_TWO_STAGE_BLUR_SPLIT) / (1f - VIDEO_CARD_TWO_STAGE_BLUR_SPLIT))
+            .coerceIn(0f, 1f)
+        VideoCardTwoStageBlurWeights(
+            sharpAlpha = 0f,
+            softAlpha = resolveVideoCardSharpSnapshotAlpha(frozen, t),
+            heavyAlpha = frozen * t,
+        )
+    }
 }
 
 /** 清晰底与模糊层按 SrcOver 合成后，总覆盖率仍为冻结页的覆盖率，避免透出窗口底色。 */

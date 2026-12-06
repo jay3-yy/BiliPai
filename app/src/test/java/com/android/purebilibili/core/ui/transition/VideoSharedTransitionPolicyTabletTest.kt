@@ -155,4 +155,37 @@ class VideoSharedTransitionPolicyTabletTest {
         assertTrue(tabletRatio > phoneRatio)
         assertEquals(VideoHeroMotionTokens.GEOMETRY_MAX_RATIO, tabletRatio, 0.001f)
     }
+
+    @Test
+    fun heroMotionSpecPropagatesSpeedSettingsWithoutDoubleScalingAdaptiveDevices() {
+        val compactInfo = VideoTransitionAdaptiveInfo(widthSizeClass = WindowWidthSizeClass.Compact)
+        val expandedInfo = VideoTransitionAdaptiveInfo(widthSizeClass = WindowWidthSizeClass.Expanded)
+        val fastDuration = resolveVideoSharedTransitionDurationMillis(
+            VideoSharedTransitionSpeedSettings(VideoSharedTransitionSpeed.FAST),
+            compactInfo,
+        )
+        val standardDuration = resolveVideoSharedTransitionDurationMillis(
+            VideoSharedTransitionSpeedSettings(VideoSharedTransitionSpeed.STANDARD),
+            compactInfo,
+        )
+        val slowDuration = resolveVideoSharedTransitionDurationMillis(
+            VideoSharedTransitionSpeedSettings(VideoSharedTransitionSpeed.SLOW),
+            compactInfo,
+        )
+        val fastSpec = resolveVideoHeroMotionSpec(fastDuration, adaptiveInfo = compactInfo)
+        val standardSpec = resolveVideoHeroMotionSpec(standardDuration, adaptiveInfo = compactInfo)
+        val slowSpec = resolveVideoHeroMotionSpec(slowDuration, adaptiveInfo = compactInfo)
+        assertEquals(1f, standardSpec.springResponseScale, 0.001f)
+        assertTrue(fastSpec.springResponseScale < standardSpec.springResponseScale)
+        assertTrue(slowSpec.springResponseScale > standardSpec.springResponseScale)
+
+        // 大屏标准档时长已含 widthFactor，换算 springResponseScale 时不得重复放大。
+        val expandedStandardDuration = resolveVideoSharedTransitionDurationMillis(
+            VideoSharedTransitionSpeedSettings(VideoSharedTransitionSpeed.STANDARD),
+            expandedInfo,
+        )
+        val expandedSpec = resolveVideoHeroMotionSpec(expandedStandardDuration, adaptiveInfo = expandedInfo)
+        val expectedDeviceScale = resolveVideoCardMorphResponseScale(adaptiveInfo = expandedInfo)
+        assertEquals(expectedDeviceScale, expandedSpec.springResponseScale, 0.001f)
+    }
 }

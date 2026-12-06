@@ -81,6 +81,14 @@ interface NavSettle {
      * settle replaces an interrupted one.
      */
     val elapsedMillis: Float
+
+    /**
+     * Sub-millisecond wall-clock nanoseconds since this settle started. Defaults to converting
+     * [elapsedMillis] so existing implementations remain source-compatible while live settles
+     * avoid integer-millisecond truncation jitter on 120Hz/144Hz displays.
+     */
+    val elapsedNanos: Long
+        get() = (elapsedMillis.toDouble() * 1_000_000.0).toLong()
 }
 
 /**

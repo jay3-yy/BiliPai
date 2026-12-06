@@ -95,6 +95,29 @@ class VideoCardTransitionBackgroundPolicyTest {
     }
 
     @Test
+    fun twoStageBlurWeightsPreserveCoverageContinuityAndSkipSharpWhenLiveUnderlayDrawn() {
+        for (frozen in listOf(0.4f, 0.75f, 1f)) {
+            for (step in 0..100) {
+                val blur = step / 100f
+                val w = resolveVideoCardTwoStageBlurWeights(blur, frozen, skipSharpUnderlay = false)
+                // SrcOver 总覆盖率精确等于 frozenLayerAlpha，不会在中段或分界点透出底色。
+                val afterSoft = w.softAlpha + w.sharpAlpha * (1f - w.softAlpha)
+                val total = w.heavyAlpha + afterSoft * (1f - w.heavyAlpha)
+                assertEquals(frozen, total, 0.0005f)
+                if (blur >= VIDEO_CARD_TWO_STAGE_BLUR_SPLIT) {
+                    assertEquals(0f, w.sharpAlpha, 0.0001f)
+                }
+                val liveSkipped = resolveVideoCardTwoStageBlurWeights(blur, frozen, skipSharpUnderlay = true)
+                assertEquals(0f, liveSkipped.sharpAlpha, 0.0001f)
+            }
+            val full = resolveVideoCardTwoStageBlurWeights(1f, frozen, skipSharpUnderlay = false)
+            assertEquals(0f, full.sharpAlpha, 0.0001f)
+            assertEquals(0f, full.softAlpha, 0.0001f)
+            assertEquals(frozen, full.heavyAlpha, 0.0001f)
+        }
+    }
+
+    @Test
     fun scrimOnlyPathRetainsThemeOpacityAndIdleEndpoint() {
         for (phase in VideoCardTransitionBackgroundPhase.entries) {
             for (tier in MotionTier.entries) {
@@ -125,6 +148,54 @@ class VideoCardTransitionBackgroundPolicyTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun blurOffScrimCompensatesContrastForNormalTierWhileKeepingReducedAndIdleUnchanged() {
+        assertEquals(
+            0.22f,
+            resolveVideoCardTransitionBackgroundScrimAlpha(
+                depthProgress = 1f,
+                phase = VideoCardTransitionBackgroundPhase.OPENING,
+                motionTier = MotionTier.Normal,
+                isLightBackground = false,
+                realtimeBlurEnabled = false,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.13f,
+            resolveVideoCardTransitionBackgroundScrimAlpha(
+                depthProgress = 1f,
+                phase = VideoCardTransitionBackgroundPhase.OPENING,
+                motionTier = MotionTier.Normal,
+                isLightBackground = true,
+                realtimeBlurEnabled = false,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.08f,
+            resolveVideoCardTransitionBackgroundScrimAlpha(
+                depthProgress = 1f,
+                phase = VideoCardTransitionBackgroundPhase.OPENING,
+                motionTier = MotionTier.Reduced,
+                isLightBackground = false,
+                realtimeBlurEnabled = false,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0f,
+            resolveVideoCardTransitionBackgroundScrimAlpha(
+                depthProgress = 1f,
+                phase = VideoCardTransitionBackgroundPhase.IDLE,
+                motionTier = MotionTier.Normal,
+                isLightBackground = false,
+                realtimeBlurEnabled = false,
+            ),
+            0.0001f,
+        )
     }
 
     @Test

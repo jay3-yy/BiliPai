@@ -16,6 +16,7 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -171,7 +172,13 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                         detailContentExitFade
                     }
                 ) {
-                    Box(modifier = Modifier.fillMaxSize().onPlaced { onBodyPlaced() }) {
+                    // 带不透明表面底色盖在底层骨架上淡入，保证交接全程总覆盖率为 100%。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(AppSurfaceTokens.surface())
+                            .onPlaced { onBodyPlaced() }
+                    ) {
                         val floatingLiquidBottomInputBar = shouldUseFloatingLiquidBottomInputBar(
                             androidNativeLiquidGlassEnabled = androidNativeLiquidGlassEnabled
                         )

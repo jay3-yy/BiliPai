@@ -348,16 +348,18 @@ internal fun BiliPaiNavDisplayHost(
                 } },
                 durationMillis = if (generalContainer) SETTINGS_CONTAINER_DURATION_MILLIS
                     else videoSharedTransitionDurationMillis.coerceAtLeast(1),
-                // 专栏与番剧播放页复用视频卡片的导航时钟、曲线与景深。
+                // 专栏、动态、番剧播放与直播复用冻结降采样两档静态模糊，避免对实时列表逐帧全分辨率模糊。
                 videoCardMotionEnabled = articleTarget || bangumiPlayerTarget,
                 cardBackgroundEffectsEnabled = articleTarget || bangumiPlayerTarget ||
                     target is BiliPaiNavKey.Live || target is BiliPaiNavKey.LiveAreaDetail,
-                useSharedSnapshotBlur = target is BiliPaiNavKey.Live,
+                useSharedSnapshotBlur = articleTarget || bangumiPlayerTarget ||
+                    target is BiliPaiNavKey.Live || target is BiliPaiNavKey.LiveAreaDetail,
                 realtimeBlurEnabled = videoTransitionRealtimeBlurEnabled,
                 isLightBackground = { liveContainerIsLightBackground.value },
                 blurMotionTierProvider = navBlurMotionTierProvider,
                 springResponseScale = containerResponseScale,
                 windowCornerRadiiProvider = { hostWindowCornerRadii ?: WindowCornerRadii() },
+                adaptiveInfo = videoTransitionAdaptiveInfo,
             )
         }
     }
@@ -603,6 +605,11 @@ internal fun BiliPaiNavDisplayHost(
     // 只在**会动**的相位打拍：OPENING / RETURNING 才有逐帧插值。HELD 是稳态（用户正在看
     // 详情），此时不持有帧回调，避免长时间播放期间空转。帧序号跨帧单调递增，因此每次进入
     // 活动相位都从新序号开始，不会命中上一段的缓存。
+    // 落位冲量是否已在本轮返回里发布过：morph 末段提前发布一次后，
+    // Idle 收尾与兜底路径不再重发，避免替换事件把压缩弹簧重置回起点。
+    val landingPublishedForReturn = remember { mutableStateOf(false) }
+    val latestLandingSourceKey by rememberUpdatedState(sourceMetadata.sourceKey)
+    val latestLandingSourceLayout by rememberUpdatedState(sourceMetadata.sourceLayout)
     val hostVisualActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
     LaunchedEffect(cardMorphAvailable, videoCardTransitionProgress, videoCardClock, hostVisualActive) {
         if (!cardMorphAvailable || !hostVisualActive) return@LaunchedEffect
@@ -617,9 +624,33 @@ internal fun BiliPaiNavDisplayHost(
                     videoCardClock.gestureRestoreInProgress
             }
         }.collectLatest { active ->
-            if (!active) return@collectLatest
+            if (!active) {
+                landingPublishedForReturn.value = false
+                return@collectLatest
+            }
             while (true) {
-                withFrameNanos { videoCardTransitionProgress.advanceTransitionFrame() }
+                withFrameNanos {
+                    videoCardTransitionProgress.advanceTransitionFrame()
+                    // 落位冲量提前发布：复用到同一帧回调中做一次性阈值判定，
+                    // 免去额外的逐帧 snapshotFlow 订阅与 Pair 分配。
+                    val settleState = videoCardTransitionProgress.settleStateOrNull()
+                    if (settleState == VideoCardTransitionSettleState.AutoReturn) {
+                        if (!landingPublishedForReturn.value) {
+                            val depth = videoCardTransitionProgress.depthOrNull()
+                            if (depth != null && shouldPublishVideoCardReturnLanding(depth)) {
+                                landingPublishedForReturn.value = true
+                                videoCardClock.landingFeedback.publish(
+                                    sourceKey = latestLandingSourceKey,
+                                    sourceLayout = latestLandingSourceLayout,
+                                    committedReturn = videoCardClock.phase == VideoCardTransitionBackgroundPhase.RETURNING,
+                                    releaseVelocity = videoCardTransitionProgress.releaseVelocity(),
+                                )
+                            }
+                        }
+                    } else if (landingPublishedForReturn.value) {
+                        landingPublishedForReturn.value = false
+                    }
+                }
             }
         }
     }
@@ -649,9 +680,6 @@ internal fun BiliPaiNavDisplayHost(
             }
         }
     }
-    // 落位冲量是否已在本轮返回里发布过：morph 末段提前发布一次后，
-    // Idle 收尾与兜底路径不再重发，避免替换事件把压缩弹簧重置回起点。
-    val landingPublishedForReturn = remember { mutableStateOf(false) }
     LaunchedEffect(
         cardMorphAvailable,
         videoCardTransitionProgress,
@@ -669,6 +697,7 @@ internal fun BiliPaiNavDisplayHost(
                     releaseVelocity = videoCardTransitionProgress.releaseVelocity(),
                 )
             }
+            landingPublishedForReturn.value = false
             videoCardClock.followNavigationDriver(VideoCardTransitionSettleState.Idle)
             videoCardTransitionProgress.clear()
         }
@@ -699,40 +728,6 @@ internal fun BiliPaiNavDisplayHost(
             VideoCardTransitionDiagnostics.onMotionPhase(
                 state, heroMotion, sourceMetadata.sourceLayout, diagnosticConfiguration,
             )
-        }
-    }
-    // 落位冲量提前发布：提交返回的 morph 进入末段（剩余行程低于阈值）就发布事件，
-    // 源卡压缩弹簧提前起跑，峰位压住落位尾巴；飞行壳卸层帧即为压缩近峰帧。
-    // 只读 settle 相位与缓存的 morph 帧，不推进状态机以外的任何写路径。
-    LaunchedEffect(
-        cardMorphAvailable,
-        videoCardTransitionProgress,
-        sourceMetadata.sourceKey,
-    ) {
-        if (!cardMorphAvailable) return@LaunchedEffect
-        snapshotFlow {
-            val state = videoCardTransitionProgress.settleStateOrNull()
-            val depth = if (state == VideoCardTransitionSettleState.AutoReturn) {
-                videoCardTransitionProgress.depthOrNull()
-            } else {
-                null
-            }
-            state to depth
-        }.collect { (state, depth) ->
-            if (state != VideoCardTransitionSettleState.AutoReturn) {
-                landingPublishedForReturn.value = false
-                return@collect
-            }
-            if (landingPublishedForReturn.value) return@collect
-            if (depth != null && shouldPublishVideoCardReturnLanding(depth)) {
-                landingPublishedForReturn.value = true
-                videoCardClock.landingFeedback.publish(
-                    sourceKey = sourceMetadata.sourceKey,
-                    sourceLayout = sourceMetadata.sourceLayout,
-                    committedReturn = videoCardClock.phase == VideoCardTransitionBackgroundPhase.RETURNING,
-                    releaseVelocity = videoCardTransitionProgress.releaseVelocity(),
-                )
-            }
         }
     }
     val stackHasCardMorphDestination = hasCardMorphDestination(stackSnapshot)

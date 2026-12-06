@@ -90,17 +90,25 @@ internal fun resolveVideoHeroMotionSpec(
     reducedMotion: Boolean = false,
     adaptiveInfo: VideoTransitionAdaptiveInfo = VideoTransitionAdaptiveInfo(),
 ): VideoHeroMotionSpec {
-    val responseScale = resolveVideoCardMorphResponseScale(
+    val deviceResponseScale = resolveVideoCardMorphResponseScale(
         adaptiveInfo = adaptiveInfo,
         sourceBounds = sourceBounds,
         targetBounds = targetBounds,
         density = density,
     )
-    if (baseDurationMillis <= 0) return VideoHeroMotionSpec(0, 0, 0, reducedMotion, responseScale)
+    if (baseDurationMillis <= 0) return VideoHeroMotionSpec(0, 0, 0, reducedMotion, deviceResponseScale)
     if (reducedMotion) {
         val duration = VideoCardTransitionVisualTimeline.REDUCED_MOTION_DURATION_MILLIS
         return VideoHeroMotionSpec(duration, duration, duration, true, 1f)
     }
+    // 将用户过渡速度/自定义时长按当前设备标准档归一化后乘入弹簧 response，避免与大屏/折叠系数重复缩放。
+    val standardDurationForDevice = resolveVideoSharedTransitionDurationMillis(
+        speedSettings = VideoSharedTransitionSpeedSettings(VideoSharedTransitionSpeed.STANDARD),
+        adaptiveInfo = adaptiveInfo,
+    ).coerceAtLeast(1)
+    val speedScale = (baseDurationMillis.toFloat() / standardDurationForDevice.toFloat())
+        .coerceIn(0.65f, 2.20f)
+    val responseScale = (deviceResponseScale * speedScale).coerceIn(0.65f, 2.20f)
     val enter = (baseDurationMillis * resolveVideoSharedTransitionGeometryRatio(
         sourceBounds, targetBounds, density,
     )).roundToInt()

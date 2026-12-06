@@ -205,4 +205,79 @@ class VideoDetailEntryWorkHandoffTest {
         assertEquals(listOf("playback", "comments"), events)
     }
 
+    @Test
+    fun phoneSkeletonRevealWaitsForStaggeredRelatedOnlyWhenAlreadyLoadedAndVisible() {
+        // 推荐数据已就绪且推荐区可见时，等待 entryRelatedReady 再一次性淡入，避免二次骨架闪切。
+        kotlin.test.assertFalse(
+            shouldRevealPhoneDetailContentFromSkeleton(
+                hasDetailContent = true,
+                detailContentVisible = true,
+                entryRelatedReady = false,
+                relatedAlreadyLoaded = true,
+                showRelatedSection = true,
+            ),
+        )
+        kotlin.test.assertTrue(
+            shouldRevealPhoneDetailContentFromSkeleton(
+                hasDetailContent = true,
+                detailContentVisible = true,
+                entryRelatedReady = true,
+                relatedAlreadyLoaded = true,
+                showRelatedSection = true,
+            ),
+        )
+        // 推荐仍在网络加载或用户关闭推荐区时，不阻塞正文立即揭开。
+        kotlin.test.assertTrue(
+            shouldRevealPhoneDetailContentFromSkeleton(
+                hasDetailContent = true,
+                detailContentVisible = true,
+                entryRelatedReady = false,
+                relatedAlreadyLoaded = false,
+                showRelatedSection = true,
+            ),
+        )
+        kotlin.test.assertTrue(
+            shouldRevealPhoneDetailContentFromSkeleton(
+                hasDetailContent = true,
+                detailContentVisible = true,
+                entryRelatedReady = false,
+                relatedAlreadyLoaded = true,
+                showRelatedSection = false,
+            ),
+        )
+        // 正文一旦开始揭开，骨架立即停止扫光，避免在淡出期闪一下高光。
+        kotlin.test.assertFalse(
+            shouldAnimateVideoDetailSkeleton(
+                deferEntryContent = true,
+                entryTransitionFinished = true,
+                contentRevealStarted = true,
+            ),
+        )
+        kotlin.test.assertTrue(
+            shouldAnimateVideoDetailSkeleton(
+                deferEntryContent = true,
+                entryTransitionFinished = true,
+                contentRevealStarted = false,
+            ),
+        )
+        // 关闭一镜到底 + 自动播放时启用常驻封面首帧平滑淡出；手动候播仍交给播放器。
+        kotlin.test.assertTrue(
+            shouldUseResidentCoverFirstFrameFadeForPlainEntry(
+                transitionEnabled = false,
+                deferInlinePlayerHost = true,
+                autoPlayOnOpenEnabled = true,
+                isFullscreenMode = false,
+                isPipMode = false,
+            ),
+        )
+        kotlin.test.assertFalse(
+            shouldUseResidentCoverFirstFrameFadeForPlainEntry(
+                transitionEnabled = false,
+                deferInlinePlayerHost = true,
+                autoPlayOnOpenEnabled = false,
+                isFullscreenMode = false,
+                isPipMode = false,
+            ),
+        )
+    }
 }

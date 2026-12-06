@@ -488,6 +488,27 @@ class MiuixVideoCardNavTransitionTest {
     }
 
     @Test
+    fun flyingCardShadowElevationPeaksMidFlightAndClearsAtEndpointsAndReducedMotion() {
+        assertEquals(0f, resolveMiuixVideoCardShadowElevationPx(0f, density = 3f))
+        assertEquals(0f, resolveMiuixVideoCardShadowElevationPx(1f, density = 3f))
+        assertEquals(0f, resolveMiuixVideoCardShadowElevationPx(0.5f, density = 3f, reducedMotion = true))
+        val stackedPeak = resolveMiuixVideoCardShadowElevationPx(
+            morphProgress = 0.5f,
+            density = 3f,
+            sourceLayout = VideoCardSourceLayout.STACKED,
+            sourceCornerDp = 16,
+        )
+        val borderlessRowPeak = resolveMiuixVideoCardShadowElevationPx(
+            morphProgress = 0.5f,
+            density = 3f,
+            sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
+            sourceCornerDp = 0,
+        )
+        assertTrue(stackedPeak > borderlessRowPeak)
+        assertTrue(borderlessRowPeak > 0f)
+    }
+
+    @Test
     fun flyingCardCornersBloomMidPeelThenLandOnTheSourceRadius() {
         assertEquals(
             0f,

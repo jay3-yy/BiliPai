@@ -104,6 +104,33 @@ class VideoCardMorphPhysicsTest {
         )
     }
 
+    @Test
+    fun gestureReleaseVelocityHandoffAndIdleFrameSmoothingPreserveMomentumWithoutClamping() {
+        // 单帧无位移（高刷屏偶发触控空帧）后仍保留惯性，且接入 NavSettle.releaseVelocity 加速落位。
+        val idleZeroRelease = VideoCardMorphPhysics()
+        val flungRelease = VideoCardMorphPhysics()
+        for (p in listOf(idleZeroRelease, flungRelease)) {
+            p.sample(1f, null, 1f, 0, false, 1_000_000_000)
+            p.sample(.8f, null, 0f, 0, true, 1_016_000_000)
+            p.sample(.6f, null, 0f, 0, true, 1_032_000_000)
+            // 模拟松手前 1 帧 VSYNC 无新触控事件（delta == 0）
+            p.sample(.6f, null, 0f, 0, true, 1_040_000_000)
+        }
+        val commitA = Any()
+        val commitB = Any()
+        idleZeroRelease.sample(.6f, commitA, 0f, 0, false, 1_040_000_000, releaseVelocity = 0f)
+        flungRelease.sample(.6f, commitB, 0f, 0, false, 1_040_000_000, releaseVelocity = 4f)
+        val afterIdle = idleZeroRelease.sample(.5f, commitA, 0f, 40_000_000, false, 1_080_000_000, releaseVelocity = 0f)
+        val afterFlung = flungRelease.sample(.5f, commitB, 0f, 40_000_000, false, 1_080_000_000, releaseVelocity = 4f)
+        assertTrue(afterFlung.position < afterIdle.position)
+        // 关闭时尺寸略快于位置，且所有通道在终点严格收敛到 0。
+        assertTrue(afterFlung.size <= afterFlung.position)
+        assertFrameEquals(
+            VideoCardMorphFrame.at(0f),
+            flungRelease.sample(0f, commitB, 0f, 3_000_000_000, false, 4_040_000_000, releaseVelocity = 4f),
+        )
+    }
+
     private fun assertFrameEquals(expected: VideoCardMorphFrame, actual: VideoCardMorphFrame) {
         assertEquals(expected.position, actual.position, .00001f)
         assertEquals(expected.size, actual.size, .00001f)

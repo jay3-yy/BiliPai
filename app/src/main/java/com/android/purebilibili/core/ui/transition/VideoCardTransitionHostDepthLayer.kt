@@ -119,28 +119,31 @@ internal fun VideoCardTransitionHostDepthLayer(
                     scaleReduction = scaleReductionProvider(),
                     maskProgress = maskProgress,
                 )
-                // 恒定半径 + 合成混合：冻结内容静态，固定半径的模糊只在首帧光栅化一次，
-                // 锐利原层与模糊层按混合强度叠合成渐进模糊——不依赖 live 内容垫底，
-                // 不会透出窗口底色，免除逐帧变半径的 RenderThread 重光栅化。
+                // 两档静态模糊（清晰 ↔ 轻散焦 ↔ 满模糊）：固定半径只光栅化一次，
+                // 避免中段将 12dp 浓雾直接叠在清晰文字上产生重影光晕。
                 val fixedBlurRadiusPx = if (frame.blurRadiusPx > 0.01f) {
                     resolveVideoCardTransitionMaxBlurRadiusPx(motionTier, density)
                 } else {
                     0f
                 }
+                val sourceBounds = sourceBoundsProvider()
                 val blendPivot = resolveVideoCardTransitionBackgroundScalePivotOffset(
-                    sourceBounds = sourceBoundsProvider(),
+                    sourceBounds = sourceBounds,
                     canvasSize = size,
                 )
-                applyVideoCardTransitionSnapshotFrame(
-                    contentLayer = contentLayer,
-                    snapshotState = snapshotState,
-                    frame = frame,
-                    canvasSize = size,
-                    sourceBounds = sourceBoundsProvider(),
-                    layerAlpha = frozenLayerAlpha,
-                    rasterScale = snapshotHandle.prepareEffectLayer(this, fixedBlurRadiusPx),
-                    blurRadiusPxOverride = fixedBlurRadiusPx,
-                )
+                val weights = if (snapshotHandle.hasSoftBlurStage && fixedBlurRadiusPx > 0.01f) {
+                    resolveVideoCardTwoStageBlurWeights(
+                        blurAlpha = frame.blurAlpha,
+                        frozenLayerAlpha = frozenLayerAlpha,
+                        skipSharpUnderlay = false,
+                    )
+                } else {
+                    VideoCardTwoStageBlurWeights(
+                        sharpAlpha = resolveVideoCardSharpSnapshotAlpha(frozenLayerAlpha, frame.blurAlpha),
+                        softAlpha = 0f,
+                        heavyAlpha = frozenLayerAlpha * frame.blurAlpha,
+                    )
+                }
                 if (shouldDrawVideoCardTransitionScaleGapFill(
                         frame.contentScale,
                         wallpaperBackdropVisible,
@@ -157,9 +160,32 @@ internal fun VideoCardTransitionHostDepthLayer(
                     scope = this,
                     contentScale = frame.contentScale,
                     pivot = blendPivot,
-                    alpha = resolveVideoCardSharpSnapshotAlpha(frozenLayerAlpha, frame.blurAlpha),
+                    alpha = weights.sharpAlpha,
                 )
-                drawLayer(contentLayer)
+                if (weights.softAlpha > 0.001f) {
+                    snapshotHandle.drawSoftBlurAligned(
+                        scope = this,
+                        frame = frame,
+                        canvasSize = size,
+                        sourceBounds = sourceBounds,
+                        softBlurRadiusPx = fixedBlurRadiusPx * VIDEO_CARD_SOFT_BLUR_RADIUS_RATIO,
+                        alpha = weights.softAlpha,
+                    )
+                }
+                if (weights.heavyAlpha > 0.001f) {
+                    applyVideoCardTransitionSnapshotFrame(
+                        contentLayer = contentLayer,
+                        snapshotState = snapshotState,
+                        frame = frame,
+                        canvasSize = size,
+                        sourceBounds = sourceBounds,
+                        layerAlpha = frozenLayerAlpha,
+                        rasterScale = snapshotHandle.prepareEffectLayer(this, fixedBlurRadiusPx),
+                        blurRadiusPxOverride = fixedBlurRadiusPx,
+                        contentAlphaOverride = weights.heavyAlpha,
+                    )
+                    drawLayer(contentLayer)
+                }
                 VideoCardTransitionDiagnostics.onSourceLayerDrawn()
                 if (frame.scrimAlpha > 0.001f) {
                     val scrimColor = if (frame.useLightScrimTint) {

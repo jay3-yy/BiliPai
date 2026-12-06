@@ -2454,7 +2454,8 @@ internal fun VideoDetailScreenStateHolder(
         bvid = currentBvid,
         cid = playbackTargetCid,
         hasRenderedFirstFrame = hasRenderedFirstFrameForReturn,
-        enabled = transitionEnabled && hasResidentReturnCover,
+        enabled = hasResidentReturnCover &&
+            (transitionEnabled || (deferVideoDetailEntryContent && autoPlayOnOpenEnabled)),
     )
     // 全量 Success 但无首帧 / 强制封面 UI 时禁止 LIVE，避免黑壳缩回。
     val hasRenderableLiveFrameForReturn = shouldTreatLiveSurfaceRenderableForReturnMorph(
@@ -5185,15 +5186,26 @@ internal fun VideoDetailScreenStateHolder(
                                 videoCardDepthBackgroundState.isReturnGestureInProgressProvider() ||
                                     videoCardDepthBackgroundState
                                         .isGestureRestoreInProgressProvider()
-                            // 普通入场只在播放器尚未挂载时用常驻封面填充已有视口。
-                            // 挂载后立即由播放器恢复原有封面、起播按钮和加载反馈。
+                            // 普通入场：手动候播只在播放器未挂载前用常驻封面占位，挂载后交回播放器起播按钮；
+                            // 自动播放则与一镜到底一致，保持常驻封面直到首帧渲染后经 entryFirstFrameReveal 平滑淡出。
+                            val plainAutoPlayOwnsEntryCover =
+                                shouldUseResidentCoverFirstFrameFadeForPlainEntry(
+                                    transitionEnabled = transitionEnabled,
+                                    deferInlinePlayerHost = deferInlinePlayerHost,
+                                    autoPlayOnOpenEnabled = autoPlayOnOpenEnabled,
+                                    isFullscreenMode = isFullscreenMode,
+                                    isPipMode = isPipMode,
+                                )
                             val holdingPlainEntryCover = !transitionEnabled && deferInlinePlayerHost &&
+                                !autoPlayOnOpenEnabled &&
                                 !continuousPlayerHostMounted.value && !playerHostReady &&
                                 !isFullscreenMode && !isPipMode
                             // 手动候播交给已挂载的播放器封面，播放按钮和反馈也在这一层。
-                            val residentOwnsEntryCover = (entryOwnsMiuixCardTransition ||
-                                (deferVideoDetailEntryContent && shellSharedBoundsLikely)) &&
-                                (autoPlayOnOpenEnabled || !continuousPlayerHostMounted.value)
+                            val residentOwnsEntryCover = plainAutoPlayOwnsEntryCover || (
+                                (entryOwnsMiuixCardTransition ||
+                                    (deferVideoDetailEntryContent && shellSharedBoundsLikely)) &&
+                                    (autoPlayOnOpenEnabled || !continuousPlayerHostMounted.value)
+                                )
                             resolveVideoDetailReturnMediaFrame(
                                 transitionProgress = resolveVideoDetailReturnVisualProgress(
                                     animatedVisibilityProgress = detailTransitionProgress.value,
@@ -5645,9 +5657,17 @@ internal fun VideoDetailScreenStateHolder(
                                     keepContentVisibleAfterBackPreview = keepContentVisibleAfterBackPreview,
                                     deferFreshEntryContent = deferVideoDetailEntryContent,
                                 )
+                                val readyForSkeletonReveal = shouldRevealPhoneDetailContentFromSkeleton(
+                                    hasDetailContent = detailContentState != null,
+                                    detailContentVisible = detailContentVisible,
+                                    entryRelatedReady = entryRelatedReady,
+                                    relatedAlreadyLoaded = detailContentState?.relatedLoadState ==
+                                        VideoPlaybackUiState.RelatedLoadState.READY,
+                                    showRelatedSection = detailRelatedVisibility == DetailRelatedVisibility.VISIBLE,
+                                )
                                 val skeletonHandoffReveal = rememberVideoDetailLateContentReveal(
                                     animateOnMount = false,
-                                    contentVisible = detailContentState != null && detailContentVisible,
+                                    contentVisible = readyForSkeletonReveal,
                                 )
                                 val skeletonHandoffActive by remember(skeletonHandoffReveal) {
                                     derivedStateOf { skeletonHandoffReveal.value < 1f }
@@ -5701,19 +5721,15 @@ internal fun VideoDetailScreenStateHolder(
                                             .graphicsLayer { alpha = phoneTheaterBodyAlpha }
                                     ) {
                                     if (showSkeleton) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .graphicsLayer {
-                                                    alpha = if (detailContentVisible && detailContentState != null) {
-                                                        1f - skeletonHandoffReveal.value
-                                                    } else {
-                                                        1f
-                                                    }
-                                                }
-                                        ) {
+                                        // 骨架保持满不透明，由上方带不透明底色的正文 0→1 覆盖淡入，
+                                        // 避免两层同时半透明在 t=0.5 出现 25% 透明下陷闪底色。
+                                        Box(modifier = Modifier.fillMaxSize()) {
                                             VideoDetailSkeleton(
-                                                animated = !deferVideoDetailEntryContent || entryTransitionFinished,
+                                                animated = shouldAnimateVideoDetailSkeleton(
+                                                    deferEntryContent = deferVideoDetailEntryContent,
+                                                    entryTransitionFinished = entryTransitionFinished,
+                                                    contentRevealStarted = readyForSkeletonReveal,
+                                                ),
                                                 showRelatedSkeleton = detailRelatedVisibility == DetailRelatedVisibility.VISIBLE,
                                             )
                                         }

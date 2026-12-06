@@ -73,3 +73,51 @@ internal fun rememberVideoDetailLateContentReveal(
     }
     return reveal.asState()
 }
+
+/**
+ * 手机竖屏正文是否已具备从骨架平滑揭开的完整条件：
+ * 当推荐数据在进场期间已就绪且用户开启了相关推荐时，等待短暂的 `entryRelatedReady`
+ * 错峰放行（通常仅数帧）后再一次性淡入完整正文，避免全局骨架刚淡出又闪出一套推荐骨架再硬切真卡。
+ * 若推荐仍在网络加载或用户已关闭推荐，则不阻塞正文立即揭开。
+ */
+internal fun shouldRevealPhoneDetailContentFromSkeleton(
+    hasDetailContent: Boolean,
+    detailContentVisible: Boolean,
+    entryRelatedReady: Boolean,
+    relatedAlreadyLoaded: Boolean,
+    showRelatedSection: Boolean,
+): Boolean {
+    if (!hasDetailContent || !detailContentVisible) return false
+    if (!showRelatedSection || !relatedAlreadyLoaded) return true
+    return entryRelatedReady
+}
+
+/**
+ * 骨架扫光门控：入场延迟期间保持静态，且一旦正文开始覆盖淡入就停止扫光，
+ * 避免数据已到时骨架在淡出的最后 150ms 才突然闪一下高光。
+ */
+internal fun shouldAnimateVideoDetailSkeleton(
+    deferEntryContent: Boolean,
+    entryTransitionFinished: Boolean,
+    contentRevealStarted: Boolean,
+): Boolean {
+    if (contentRevealStarted) return false
+    return !deferEntryContent || entryTransitionFinished
+}
+
+/**
+ * 关闭一镜到底时的自动播放首帧封面衔接：
+ * 自动播放场景下常驻封面持续覆盖到首帧渲染后再经 `entryFirstFrameReveal` 平滑淡出，
+ * 避免播放器刚挂载未出首帧时硬切封面导致黑闪；手动候播仍交给播放器自身封面与起播按钮。
+ */
+internal fun shouldUseResidentCoverFirstFrameFadeForPlainEntry(
+    transitionEnabled: Boolean,
+    deferInlinePlayerHost: Boolean,
+    autoPlayOnOpenEnabled: Boolean,
+    isFullscreenMode: Boolean,
+    isPipMode: Boolean,
+): Boolean = !transitionEnabled &&
+    deferInlinePlayerHost &&
+    autoPlayOnOpenEnabled &&
+    !isFullscreenMode &&
+    !isPipMode

@@ -9,7 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +29,9 @@ internal class NavSettleState(
     override val phase: NavSettlePhase,
     override val releaseVelocity: Float,
 ) : NavSettle {
-    override var elapsedMillis: Float by mutableFloatStateOf(0f)
+    override var elapsedNanos: Long by mutableLongStateOf(0L)
+    override val elapsedMillis: Float
+        get() = elapsedNanos / 1_000_000f
 }
 
 /** Anything that can hold the published settle context ([NavPresentation]; a swipe-local holder). */
@@ -60,7 +62,7 @@ internal suspend fun NavSettleSink.trackSettle(
     val start = TimeSource.Monotonic.markNow()
     settle = state
     try {
-        body { state.elapsedMillis = start.elapsedNow().inWholeMilliseconds.toFloat() }
+        body { state.elapsedNanos = start.elapsedNow().inWholeNanoseconds }
     } finally {
         if (settle === state) settle = null
     }

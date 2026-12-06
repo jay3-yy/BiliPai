@@ -34,6 +34,8 @@ import com.android.purebilibili.core.ui.transition.VideoCardTransitionSettleStat
 import com.android.purebilibili.core.ui.transition.resolveVideoCardNativeBodyPresence
 import com.android.purebilibili.core.ui.transition.resolveVideoHeroMotionSpec
 import com.android.purebilibili.core.ui.transition.resolveVideoHeroLandingScale
+import kotlin.math.PI
+import kotlin.math.sin
 import top.yukonga.miuix.kmp.nav.transition.NavMotion
 import top.yukonga.miuix.kmp.nav.transition.NavRole
 import top.yukonga.miuix.kmp.nav.transition.NavSettle
@@ -119,6 +121,24 @@ internal fun resolveMiuixVideoCardBackingColor(sourceRoute: String?, surface: Co
     if (sourceRoute?.substringBefore('?')?.startsWith("video/") == true) Color.Black else surface
 
 internal const val MIUIX_VIDEO_CARD_FLOATING_CORNER_DP = 28f
+
+/**
+ * 飞行中段的轻量硬件投影（两端归零），改善浅色模式下“白卡飞过白底”的层级分离感。
+ */
+internal fun resolveMiuixVideoCardShadowElevationPx(
+    morphProgress: Float,
+    density: Float,
+    sourceLayout: VideoCardSourceLayout = VideoCardSourceLayout.COVER_ONLY,
+    sourceCornerDp: Int = 16,
+    reducedMotion: Boolean = false,
+): Float {
+    if (reducedMotion || !morphProgress.isFinite() || !density.isFinite() || density <= 0f) return 0f
+    val morph = morphProgress.coerceIn(0f, 1f)
+    if (morph <= 0.005f || morph >= 0.995f) return 0f
+    val envelope = sin(PI.toFloat() * morph)
+    val maxDp = if (sourceLayout == VideoCardSourceLayout.SIDE_BY_SIDE && sourceCornerDp == 0) 8f else 14f
+    return maxDp * density * envelope
+}
 
 internal fun resolveMiuixVideoCardGestureCornerPx(
     sourceCornerPx: Float,
@@ -438,7 +458,7 @@ internal class MiuixVideoCardTransitionProgress(
     private var spatialFrameSequence = Long.MIN_VALUE
     private var spatialScope: NavTransitionScope? = null
     private var spatialSettle: NavSettle? = null
-    private var spatialElapsed = Float.NaN
+    private var spatialElapsedNanos = Long.MIN_VALUE
     private var spatialDriver = Float.NaN
     private var spatialResult = com.android.purebilibili.core.ui.transition.VideoCardMorphFrame.at(0f)
 
@@ -448,13 +468,13 @@ internal class MiuixVideoCardTransitionProgress(
             return com.android.purebilibili.core.ui.transition.VideoCardMorphFrame.at(1f)
         }
         val settle = scope.settle
-        val elapsed = settle?.elapsedMillis ?: 0f
+        val elapsedNanos = settle?.elapsedNanos ?: 0L
         if (spatialFrameSequence == localFrameSequence && spatialScope === scope &&
-            spatialSettle === settle && spatialElapsed == elapsed && spatialDriver == driver) return spatialResult
+            spatialSettle === settle && spatialElapsedNanos == elapsedNanos && spatialDriver == driver) return spatialResult
         spatialFrameSequence = localFrameSequence
         spatialScope = scope
         spatialSettle = settle
-        spatialElapsed = elapsed
+        spatialElapsedNanos = elapsedNanos
         spatialDriver = driver
         val durationScale = durationScaleProvider()
         if (durationScale <= 0f) {
@@ -466,11 +486,12 @@ internal class MiuixVideoCardTransitionProgress(
             settlement = settle,
             targetDepth = if (settle?.phase == NavSettlePhase.Cancel) 1f
                 else if (scope.role == NavRole.Outgoing || settle?.phase == NavSettlePhase.Commit) 0f else 1f,
-            elapsedNanos = (elapsed / durationScale * 1_000_000).toLong(),
+            elapsedNanos = (elapsedNanos.toDouble() / durationScale.toDouble()).toLong(),
             gestureActive = scope.gesture != null && settle == null,
             frameNanos = System.nanoTime(),
             durationScale = durationScale,
             springs = springSetProvider(),
+            releaseVelocity = settle?.releaseVelocity ?: Float.NaN,
         )
         return spatialResult
     }
@@ -792,16 +813,38 @@ internal fun miuixVideoCardNavTransition(
                         val blY = physicalCorners.bottomLeft * invScaleY
                         val activeShape = if (useShapeA) clipShapeA else clipShapeB
                         if (!needsClip) {
-                            // 展开完成后同时清除圆角轮廓，避免旧系统保留进场遮罩直到尺寸改变。
+                            // 展开完成后同时清除圆角轮廓与飞行投影，避免旧系统保留进场遮罩直到尺寸改变。
                             shape = androidx.compose.ui.graphics.RectangleShape
-                        } else if (!activeShape.matchesPerCornerRadii(tlX, tlY, trX, trY, brX, brY, blX, blY)) {
-                            useShapeA = !useShapeA
-                            val nextShape = if (useShapeA) clipShapeA else clipShapeB
-                            nextShape.setPerCornerRadii(tlX, tlY, trX, trY, brX, brY, blX, blY)
-                            shape = nextShape
+                            shadowElevation = 0f
                         } else {
-                            shape = activeShape
+                            if (!activeShape.matchesPerCornerRadii(tlX, tlY, trX, trY, brX, brY, blX, blY)) {
+                                useShapeA = !useShapeA
+                                val nextShape = if (useShapeA) clipShapeA else clipShapeB
+                                nextShape.setPerCornerRadii(tlX, tlY, trX, trY, brX, brY, blX, blY)
+                                shape = nextShape
+                            } else {
+                                shape = activeShape
+                            }
+                            shadowElevation = resolveMiuixVideoCardShadowElevationPx(
+                                morphProgress = morph,
+                                density = density,
+                                sourceLayout = sourceLayout,
+                                sourceCornerDp = corner,
+                                reducedMotion = heroMotionSpec.reducedMotion,
+                            )
+                            ambientShadowColor = Color.Black.copy(alpha = 0.22f)
+                            spotShadowColor = Color.Black.copy(alpha = 0.28f)
                         }
+                    } else {
+                        // 详情页在未展开完时被新子页压入栈底（depth > 0f），必须复位变换避免卡在缩放态。
+                        scaleX = 1f
+                        scaleY = 1f
+                        translationX = 0f
+                        translationY = 0f
+                        alpha = 1f
+                        clip = false
+                        shadowElevation = 0f
+                        shape = androidx.compose.ui.graphics.RectangleShape
                     }
                     // 联盟引擎不动被覆盖页：背景只有遮罩暗化与模糊，无缩放、无覆盖圆角。
                 }.graphicsLayer {
@@ -835,6 +878,10 @@ internal fun miuixVideoCardNavTransition(
                             MiuixVideoCardContentScale.FillWidthTop -> TransformOrigin(0.5f, 0f)
                             MiuixVideoCardContentScale.CropCenter -> TransformOrigin.Center
                         }
+                    } else {
+                        scaleX = 1f
+                        scaleY = 1f
+                        transformOrigin = TransformOrigin.Center
                     }
                 }.zIndex(1f)
         }
