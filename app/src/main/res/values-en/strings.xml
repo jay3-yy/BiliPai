@@ -1335,8 +1335,6 @@
     <string name="settings_search_clear">Clear search</string>
     <string name="settings_search_current_value">Current: %1$s</string>
     <string name="settings_search_quick_topics_title">Popular searches</string>
-    <string name="settings_tablet_select_category_title">Select a settings category</string>
-    <string name="settings_tablet_select_category_subtitle">Choose a category on the left to view and adjust settings</string>
 
     <string name="appearance_dark_schedule_title">Scheduled dark mode</string>
     <string name="appearance_dark_schedule_summary">Switch automatically during the scheduled window, overriding the mode above; supports overnight spans</string>

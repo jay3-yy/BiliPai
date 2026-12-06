@@ -1288,8 +1288,6 @@
     <string name="settings_search_clear">清除搜尋</string>
     <string name="settings_search_current_value">目前：%1$s</string>
     <string name="settings_search_quick_topics_title">熱門搜尋</string>
-    <string name="settings_tablet_select_category_title">選擇設定分類</string>
-    <string name="settings_tablet_select_category_subtitle">從左側選擇一個分類以檢視並修改設定</string>
 
     <string name="appearance_dark_schedule_title">定時深色模式</string>
     <string name="appearance_dark_schedule_summary">開啟後依設定時段切換，優先於上方模式；支援跨午夜</string>
