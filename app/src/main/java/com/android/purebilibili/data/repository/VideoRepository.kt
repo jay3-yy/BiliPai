@@ -44,6 +44,8 @@ import okhttp3.CacheControl
 import okhttp3.Request
 import java.io.InputStream
 import java.util.TreeMap
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal fun shouldStartHomePreload(
     hasPreloadedData: Boolean,
@@ -402,7 +404,7 @@ object VideoRepository {
     ): Result<String> = withContext(Dispatchers.IO) {
         getVideoInfoOnly(bvid = bvid, aid = aid).mapCatching { info ->
             val title = info.title.trim()
-            if (title.isEmpty()) throw Exception("视频标题为空")
+            if (title.isEmpty()) throw Exception(localizedString(R.string.w17_vid_empty_title, "视频标题为空"))
             title
         }
     }
@@ -602,7 +604,7 @@ object VideoRepository {
                             cid = requestedCid,
                             targetQuality = targetQuality,
                             audioLang = audioLang
-                        ) ?: throw Exception("无法获取播放地址")
+                        ) ?: throw Exception(localizedString(R.string.w10b_play_url_unavailable, "无法获取播放地址"))
                     }
                     infoDeferred.await().fold(
                         onSuccess = { info ->
@@ -740,7 +742,7 @@ object VideoRepository {
             session = currentRequestSession()
             sourceChanged = session.startupFeedKey(wideMobileCovers) != startupKey
             if (sourceChanged && !allowPreload) {
-                return@withContext Result.failure(IllegalStateException("推荐来源已变更，请重新加载"))
+                return@withContext Result.failure(IllegalStateException(localizedString(R.string.w17_rec_src_changed, "推荐来源已变更，请重新加载")))
             }
         } while (sourceChanged)
         result.map { it.copy(startupFeedKey = startupKey) }
@@ -791,7 +793,7 @@ object VideoRepository {
                                 HomeFeedPage(
                                     videos = it,
                                     sources = setOf(HomeFeedSource.WEB),
-                                    notice = "手机端推荐不可用，已使用网页端推荐",
+                                    notice = localizedString(R.string.w17_rec_mob_fb_web, "手机端推荐不可用，已使用网页端推荐"),
                                     succeededSources = emptySet(),
                                 )
                             }
@@ -842,7 +844,7 @@ object VideoRepository {
             val resolvedKeys = resolveHomeFeedWbiKeys(
                 cachedKeys = cachedKeys,
                 navWbiImg = navWbiImg
-            ) ?: throw Exception("无法获取 Key")
+            ) ?: throw Exception(localizedString(R.string.w17_no_wbi_key, "无法获取 Key"))
             val (imgKey, subKey) = resolvedKeys
 
             val signedParams = WbiUtils.sign(params, imgKey, subKey)
@@ -918,7 +920,7 @@ object VideoRepository {
             return if (allowAnonymous) {
                 fetchHdMobileFeed(hdFeedIndex, null, session, wideMobileCovers)
             } else {
-                Result.failure(IllegalStateException("推荐账号需要移动端登录凭证，可重新登录或使用网页推荐"))
+                Result.failure(IllegalStateException(localizedString(R.string.w17_rec_need_mob_tok, "推荐账号需要移动端登录凭证，可重新登录或使用网页推荐")))
             }
         }
         if (platform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD) {
@@ -1062,7 +1064,7 @@ object VideoRepository {
                 if (resp.code == -101) {
                     Result.success(NavData(isLogin = false))
                 } else {
-                    Result.failure(Exception("错误码: ${resp.code}"))
+                    Result.failure(Exception(localizedString(R.string.w17_err_code_fmt, "错误码: ${resp.code}", resp.code)))
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -1092,7 +1094,7 @@ object VideoRepository {
                     if (resp.code == -101) {
                         Result.success(NavData(isLogin = false))
                     } else {
-                        Result.failure(Exception("错误码: ${resp.code}"))
+                        Result.failure(Exception(localizedString(R.string.w17_err_code_fmt, "错误码: ${resp.code}", resp.code)))
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -1102,7 +1104,7 @@ object VideoRepository {
             }
         }
         if (accountScope == videoPlaybackAccountScope()) result
-        else Result.failure(IllegalStateException("播放账号已切换"))
+        else Result.failure(IllegalStateException(localizedString(R.string.w17_play_acct_sw, "播放账号已切换")))
     }
 
     suspend fun refreshVipStatusForPreferredQualityIfNeeded(
@@ -1258,7 +1260,7 @@ object VideoRepository {
                 cid = info.cid,
                 targetQuality = targetQuality,
                 audioLang = audioLang
-            ) ?: error("无法获取播放地址")
+            ) ?: error(localizedString(R.string.w10b_play_url_unavailable, "无法获取播放地址"))
             Result.success(info to playData)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1571,7 +1573,7 @@ object VideoRepository {
 
 
     private class EmptyPlayUrlPayloadException(val riskControl: Boolean) :
-        IllegalStateException(if (riskControl) "播放接口需要安全校验，请稍后重试" else "播放接口未返回可用地址，请稍后重试")
+        IllegalStateException(if (riskControl) localizedString(R.string.w17_playurl_captcha, "播放接口需要安全校验，请稍后重试") else localizedString(R.string.w17_playurl_no_url, "播放接口未返回可用地址，请稍后重试"))
 
     private data class PlayUrlFetchResult(
         val data: PlayUrlData,
@@ -1709,7 +1711,7 @@ object VideoRepository {
         
         //  使用缓存的 Keys
         if (isAppApiCoolingDown()) {
-            throw IllegalStateException("播放接口安全校验冷却中，请稍后重试")
+            throw IllegalStateException(localizedString(R.string.w17_playurl_cool, "播放接口安全校验冷却中，请稍后重试"))
         }
         val (imgKey, subKey) = getWbiKeys()
         val isLoggedIn = resolveVideoPlaybackAuthState(
@@ -1872,11 +1874,11 @@ object VideoRepository {
                 durationMs = durationSeconds * 1000L
             )
             if (segments.isEmpty()) {
-                return@withContext Result.failure(IllegalStateException("弹幕分段为空"))
+                return@withContext Result.failure(IllegalStateException(localizedString(R.string.w17_dm_seg_empty, "弹幕分段为空")))
             }
             val parsed = com.android.purebilibili.danmaku.parser.DanmakuParser.parseProtobuf(segments)
             if (parsed.serverDisabled) {
-                return@withContext Result.failure(IllegalStateException("UP主已关闭该视频弹幕"))
+                return@withContext Result.failure(IllegalStateException(localizedString(R.string.w17_dm_closed_by_up, "UP主已关闭该视频弹幕")))
             }
             val values = buildDanmakuDensityValues(
                 positionsMs = parsed.standardList.map { it.showAtTime },
@@ -1884,7 +1886,7 @@ object VideoRepository {
                 stepSeconds = stepSeconds
             )
             if (values.all { it == 0f }) {
-                return@withContext Result.failure(IllegalStateException("该视频弹幕密度为零"))
+                return@withContext Result.failure(IllegalStateException(localizedString(R.string.w17_dm_zero_density, "该视频弹幕密度为零")))
             }
             Result.success(PbpProgressData(stepSeconds = stepSeconds, values = values))
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1909,7 +1911,7 @@ object VideoRepository {
                 val checkedResponseData = requireNotNull(response.data)
                 Result.success(checkedResponseData)
             } else {
-                Result.failure(Exception(response.message.ifBlank { "互动分支信息加载失败(${response.code})" }))
+                Result.failure(Exception(response.message.ifBlank { localizedString(R.string.w17_stein_fail_fmt, "互动分支信息加载失败(${response.code})", response.code) }))
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1944,23 +1946,23 @@ object VideoRepository {
     //  [新增] API 错误码分类，提供用户友好的错误提示
     private fun classifyPlayUrlError(code: Int, message: String?): String {
         return when (code) {
-            -404 -> "视频不存在或已被删除"
-            -403 -> "视频暂不可用"
+            -404 -> localizedString(R.string.w17_err_vid_deleted, "视频不存在或已被删除")
+            -403 -> localizedString(R.string.w17_vid_unavail, "视频暂不可用")
             -10403 -> {
                 when {
                     message?.contains("地区") == true -> "该视频在当前地区不可用"
-                    message?.contains("会员") == true || message?.contains("vip") == true -> "需要大会员才能观看"
-                    else -> "视频需要特殊权限才能观看"
+                    message?.contains(localizedString(R.string.w10v_vip_short, "会员")) == true || message?.contains("vip") == true -> localizedString(R.string.w17_need_vip_watch, "需要大会员才能观看")
+                    else -> localizedString(R.string.w17_need_special_perm, "视频需要特殊权限才能观看")
                 }
             }
-            -62002 -> "视频已设为私密"
-            -62004 -> "视频正在审核中"
-            -62012 -> "视频已下架"
-            87008 -> "当前视频可能是专属视频，可能需包月充电观看"
+            -62002 -> localizedString(R.string.w17_vid_private, "视频已设为私密")
+            -62004 -> localizedString(R.string.w17_vid_reviewing, "视频正在审核中")
+            -62012 -> localizedString(R.string.w17_vid_taken_down, "视频已下架")
+            87008 -> localizedString(R.string.w17_vid_charging_excl, "当前视频可能是专属视频，可能需包月充电观看")
             -400 -> "请求参数错误"
-            -101 -> "未登录，请先登录"
+            -101 -> localizedString(R.string.w11_please_login_full, "未登录，请先登录")
             -352 -> "请求频率过高，请稍后再试"
-            else -> "获取播放地址失败 (错误码: $code)"
+            else -> localizedString(R.string.w17_playurl_err_code_fmt, "获取播放地址失败 (错误码: $code)", code)
         }
     }
 }

@@ -7,6 +7,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class MessageShareTarget(
     val mid: Long,
@@ -42,17 +44,17 @@ internal object MessageShareGrpcRepository {
         messageType: Int = 7,
     ): Result<Long> = withContext(Dispatchers.IO) {
         runCatching {
-            require(receiverId > 0L) { "无效的接收者" }
-            require(content.isNotBlank()) { "分享内容为空" }
+            require(receiverId > 0L) { localizedString(R.string.w17_shr_bad_recv, "无效的接收者") }
+            require(content.isNotBlank()) { localizedString(R.string.w17_shr_empty, "分享内容为空") }
             TokenManager.awaitRestore()
             val (identity, senderUid) = synchronized(TokenManager) {
                 TokenManager.accountIdentity.value to (
                     TokenManager.midCache?.takeIf { it > 0L }
-                        ?: error("无法获取用户信息，请重新登录")
+                        ?: error(localizedString(R.string.w17_no_user_relogin, "无法获取用户信息，请重新登录"))
                     )
             }
             check(TokenManager.accountIdentity.value == identity && identity.mid == senderUid) {
-                "账号已切换，请重新发送"
+                localizedString(R.string.w17_acct_sw_resend, "账号已切换，请重新发送")
             }
             val payload = buildDynamicShareSendRequest(
                 senderUid = senderUid,
@@ -68,7 +70,7 @@ internal object MessageShareGrpcRepository {
                 expectedAccountMid = senderUid,
             )
             check(TokenManager.accountIdentity.value == identity) {
-                "账号已切换，请重新发送"
+                localizedString(R.string.w17_acct_sw_resend, "账号已切换，请重新发送")
             }
             ProtoWire.parseFields(response)
                 .firstOrNull { it.number == 1 && it.wireType == ProtoWire.WIRE_VARINT }

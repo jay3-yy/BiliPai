@@ -7,6 +7,8 @@ import com.android.purebilibili.data.model.response.RelationTagItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal fun followGroupOrderFields(ids: List<Long>, csrf: String): Map<String, String> {
     require(ids.isNotEmpty() && ids.all { it > 0L } && ids.distinct().size == ids.size) { "分组顺序无效" }
@@ -17,8 +19,8 @@ internal fun followGroupOrderFields(ids: List<Long>, csrf: String): Map<String, 
 internal object FollowGroupOrderRepository {
     private fun credentials(identity: AccountSessionIdentity): Pair<String, String> = synchronized(TokenManager) {
         check(identity == TokenManager.accountIdentity.value && identity.mid == TokenManager.midCache) { "账号已切换，请重新打开排序" }
-        require((identity.mid ?: 0L) > 0L) { "请先登录" }
-        val session = requireNotNull(TokenManager.sessDataCache?.takeIf { it.isNotBlank() }) { "请重新登录" }
+        require((identity.mid ?: 0L) > 0L) { localizedString(R.string.w11_please_login, "请先登录") }
+        val session = requireNotNull(TokenManager.sessDataCache?.takeIf { it.isNotBlank() }) { localizedString(R.string.w17_relogin, "请重新登录") }
         val csrf = TokenManager.csrfCache.orEmpty()
         "SESSDATA=$session; bili_jct=$csrf; DedeUserID=${identity.mid}" to csrf
     }
@@ -31,9 +33,9 @@ internal object FollowGroupOrderRepository {
 
     private suspend fun fetch(cookie: String): List<RelationTagItem> {
         val response = NetworkModule.api.getSortableFollowGroups(cookie)
-        check(response.code == 0) { response.message.ifBlank { "读取关注分组失败（${response.code}）" } }
-        val groups = requireNotNull(response.data) { "关注分组数据为空，请重试" }
-        check(groups.map { it.tagid }.distinct().size == groups.size) { "关注分组数据重复，请重新读取" }
+        check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w17_flw_grp_read_fail_fmt, "读取关注分组失败（${response.code}）", response.code) } }
+        val groups = requireNotNull(response.data) { localizedString(R.string.w17_flw_grp_empty, "关注分组数据为空，请重试") }
+        check(groups.map { it.tagid }.distinct().size == groups.size) { localizedString(R.string.w17_flw_grp_dup, "关注分组数据重复，请重新读取") }
         return groups
     }
 
@@ -44,11 +46,11 @@ internal object FollowGroupOrderRepository {
     suspend fun save(identity: AccountSessionIdentity, originalIds: List<Long>, orderedIds: List<Long>): Result<Unit> = request {
         val (cookie, csrf) = credentials(identity)
         val fields = followGroupOrderFields(orderedIds, csrf)
-        require(originalIds.size == orderedIds.size && originalIds.toSet() == orderedIds.toSet()) { "分组集合已变化，请重新读取" }
+        require(originalIds.size == orderedIds.size && originalIds.toSet() == orderedIds.toSet()) { localizedString(R.string.w17_flw_grp_changed, "分组集合已变化，请重新读取") }
         val currentIds = fetch(cookie).filter { it.tagid > 0L }.map { it.tagid }
-        check(currentIds.size == originalIds.size && currentIds.toSet() == originalIds.toSet()) { "关注分组已新增或删除，请重新读取后排序" }
+        check(currentIds.size == originalIds.size && currentIds.toSet() == originalIds.toSet()) { localizedString(R.string.w17_flw_grp_modified, "关注分组已新增或删除，请重新读取后排序") }
         check(identity == TokenManager.accountIdentity.value) { "账号已切换，请重新打开排序" }
         val response = NetworkModule.api.updateFollowGroupOrder(fields, cookie)
-        check(response.code == 0) { response.message.ifBlank { "保存分组顺序失败（${response.code}）" } }
+        check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w17_flw_grp_save_fail_fmt, "保存分组顺序失败（${response.code}）", response.code) } }
     }
 }

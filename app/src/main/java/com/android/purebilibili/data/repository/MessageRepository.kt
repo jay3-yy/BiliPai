@@ -16,6 +16,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.UUID
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 私信相关数据仓库
@@ -67,7 +69,7 @@ object MessageRepository {
     private fun requireCsrf(): Result<String> {
         val csrf = TokenManager.csrfCache
         return if (csrf.isNullOrEmpty()) {
-            Result.failure(Exception("请先登录"))
+            Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
         } else {
             Result.success(csrf)
         }
@@ -82,12 +84,12 @@ object MessageRepository {
         try {
             val csrf = TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
             }
 
             val senderUid = TokenManager.midCache
             if (senderUid == null || senderUid <= 0) {
-                return@withContext Result.failure(Exception("无法获取用户信息，请重新登录"))
+                return@withContext Result.failure(Exception(localizedString(R.string.w17_no_user_relogin, "无法获取用户信息，请重新登录")))
             }
 
             val response = api.sendMsg(
@@ -107,16 +109,16 @@ object MessageRepository {
                 Result.success(checkedResponseData)
             } else {
                 val errorMsg = when (response.code) {
-                    -101 -> "请先登录"
+                    -101 -> localizedString(R.string.w11_please_login, "请先登录")
                     -400 -> "请求参数错误"
-                    21007 -> "消息过长，无法发送"
-                    21015 -> "需绑定手机号才能发送消息"
-                    21020 -> "发送频率过快，请稍后再试"
-                    21026 -> "不能给自己发消息"
-                    21046 -> "发送过于频繁，请24小时后再试"
-                    21047 -> "对方未关注你，最多发送1条消息"
-                    25003 -> "对方隐私设置限制，无法发送"
-                    25005 -> "已拉黑对方，请先解除拉黑"
+                    21007 -> localizedString(R.string.w17_msg_too_long, "消息过长，无法发送")
+                    21015 -> localizedString(R.string.w17_msg_need_phone, "需绑定手机号才能发送消息")
+                    21020 -> localizedString(R.string.w17_dm_rate_limit, "发送频率过快，请稍后再试")
+                    21026 -> localizedString(R.string.w17_msg_no_self, "不能给自己发消息")
+                    21046 -> localizedString(R.string.w17_msg_rate_24h, "发送过于频繁，请24小时后再试")
+                    21047 -> localizedString(R.string.w17_msg_stranger_limit, "对方未关注你，最多发送1条消息")
+                    25003 -> localizedString(R.string.w17_msg_privacy_block, "对方隐私设置限制，无法发送")
+                    25005 -> localizedString(R.string.w17_msg_blocked_user, "已拉黑对方，请先解除拉黑")
                     else -> response.message.ifEmpty { "发送失败 (${response.code})" }
                 }
                 Result.failure(Exception(errorMsg))
@@ -140,8 +142,8 @@ object MessageRepository {
                 Result.success(checkedResponseData)
             } else {
                 val errorMsg = when (response.code) {
-                    -101 -> "请先登录"
-                    else -> response.message.ifEmpty { "获取未读数失败 (${response.code})" }
+                    -101 -> localizedString(R.string.w11_please_login, "请先登录")
+                    else -> response.message.ifEmpty { localizedString(R.string.w17_msg_unread_fail_fmt, "获取未读数失败 (${response.code})", response.code) }
                 }
                 Result.failure(Exception(errorMsg))
             }
@@ -160,7 +162,7 @@ object MessageRepository {
                 val disableLikes = MessageCenterPreferences.disabledLikes(PureApplication.instance).first()
                 Result.success(if (disableLikes) checkedResponseData.copy(like = 0) else checkedResponseData)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "获取消息中心未读数失败 (${response.code})" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_center_unread_fmt, "获取消息中心未读数失败 (${response.code})", response.code) }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -193,7 +195,7 @@ object MessageRepository {
                     if (cursor == null) notifyReadStateChanged()
                     Result.success(checkedResponseData)
                 } else {
-                    Result.failure(Exception(response.message.ifEmpty { "获取回复消息失败 (${response.code})" }))
+                    Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_rep_fail_fmt, "获取回复消息失败 (${response.code})", response.code) }))
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -211,7 +213,7 @@ object MessageRepository {
                     if (cursor == null) notifyReadStateChanged()
                     Result.success(checkedResponseData)
                 } else {
-                    Result.failure(Exception(response.message.ifEmpty { "获取@我消息失败 (${response.code})" }))
+                    Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_at_fail_fmt, "获取@我消息失败 (${response.code})", response.code) }))
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -229,7 +231,7 @@ object MessageRepository {
                     if (cursor == null) notifyReadStateChanged()
                     Result.success(checkedResponseData)
                 } else {
-                    Result.failure(Exception(response.message.ifEmpty { "获取点赞消息失败 (${response.code})" }))
+                    Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_like_fail_fmt, "获取点赞消息失败 (${response.code})", response.code) }))
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -245,7 +247,7 @@ object MessageRepository {
                 if (response.code == 0) {
                     Result.success(response.data ?: emptyList())
                 } else {
-                    Result.failure(Exception(response.message.ifEmpty { "获取系统通知失败 (${response.code})" }))
+                    Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_sys_fail_fmt, "获取系统通知失败 (${response.code})", response.code) }))
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -258,7 +260,7 @@ object MessageRepository {
         try {
             val csrf = TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
             }
 
             val response = api.updateSystemNoticeCursor(csrf = csrf, cursor = cursor)
@@ -266,7 +268,7 @@ object MessageRepository {
                 notifyReadStateChanged()
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "更新系统通知已读失败" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_sys_read_fail, "更新系统通知已读失败") }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -279,14 +281,14 @@ object MessageRepository {
         try {
             val csrf = TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
             }
 
             val response = api.deleteFeedItem(type = type, id = id, csrf = csrf, csrfToken = csrf)
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "删除消息失败" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_del_fail, "删除消息失败") }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -299,7 +301,7 @@ object MessageRepository {
         try {
             val csrf = TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
             }
 
             val response = api.setFeedNotice(
@@ -311,7 +313,7 @@ object MessageRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "更新点赞通知设置失败" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_like_set_fail, "更新点赞通知设置失败") }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -359,9 +361,9 @@ object MessageRepository {
                 Result.success(checkedResponseData)
             } else {
                 val errorMsg = when (response.code) {
-                    -101 -> "请先登录"
+                    -101 -> localizedString(R.string.w11_please_login, "请先登录")
                     -400 -> "请求参数错误"
-                    else -> response.message.ifEmpty { "获取会话列表失败 (${response.code})" }
+                    else -> response.message.ifEmpty { localizedString(R.string.w17_msg_sess_fail_fmt, "获取会话列表失败 (${response.code})", response.code) }
                 }
                 Result.failure(Exception(errorMsg))
             }
@@ -402,9 +404,9 @@ object MessageRepository {
                 Result.success(checkedResponseData)
             } else {
                 val errorMsg = when (response.code) {
-                    -101 -> "请先登录"
+                    -101 -> localizedString(R.string.w11_please_login, "请先登录")
                     -400 -> "请求参数错误"
-                    else -> response.message.ifEmpty { "获取消息记录失败 (${response.code})" }
+                    else -> response.message.ifEmpty { localizedString(R.string.w17_msg_hist_fail_fmt, "获取消息记录失败 (${response.code})", response.code) }
                 }
                 Result.failure(Exception(errorMsg))
             }
@@ -414,9 +416,9 @@ object MessageRepository {
             if (e is CancellationException) throw e
             android.util.Log.e("MessageRepo", "getMessages exception: ${e.message}", e)
             val message = when (e) {
-                is kotlinx.serialization.SerializationException -> "消息数据暂时无法读取，请稍后重试"
-                is java.io.IOException -> "网络连接失败，请检查网络后重试"
-                else -> "消息加载失败，请稍后重试"
+                is kotlinx.serialization.SerializationException -> localizedString(R.string.w17_msg_read_err, "消息数据暂时无法读取，请稍后重试")
+                is java.io.IOException -> localizedString(R.string.w17_err_net_retry, "网络连接失败，请检查网络后重试")
+                else -> localizedString(R.string.w17_msg_load_retry, "消息加载失败，请稍后重试")
             }
             Result.failure(Exception(message, e))
         }
@@ -517,7 +519,7 @@ object MessageRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "更新免打扰失败 (${response.code})" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_dnd_fail_fmt, "更新免打扰失败 (${response.code})", response.code) }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -541,7 +543,7 @@ object MessageRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "更新推送设置失败 (${response.code})" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_push_fail_fmt, "更新推送设置失败 (${response.code})", response.code) }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -565,7 +567,7 @@ object MessageRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "更新拦截状态失败 (${response.code})" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_blk_fail_fmt, "更新拦截状态失败 (${response.code})", response.code) }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -582,7 +584,7 @@ object MessageRepository {
                 notifyReadStateChanged()
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "拦截会话已读失败 (${response.code})" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_blk_read_fail_fmt, "拦截会话已读失败 (${response.code})", response.code) }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -598,7 +600,7 @@ object MessageRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "清空拦截会话失败 (${response.code})" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_blk_clr_fail_fmt, "清空拦截会话失败 (${response.code})", response.code) }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -678,7 +680,7 @@ object MessageRepository {
         try {
             val csrf = TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
             }
 
             val mediaType = mimeType.toMediaType()
@@ -759,7 +761,7 @@ object MessageRepository {
 
             val csrf = TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
             }
             
             val response = api.updateAck(
@@ -774,7 +776,7 @@ object MessageRepository {
                 notifyReadStateChanged(MessageReadEvent.PrivateSession(talkerId, sessionType, ackSeqno))
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "标记已读失败" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_mark_read_fail, "标记已读失败") }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -797,7 +799,7 @@ object MessageRepository {
         try {
             val csrf = TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
             }
             
             val response = api.setTop(
@@ -811,7 +813,7 @@ object MessageRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "操作失败" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w11_op_failed, "操作失败") }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -832,7 +834,7 @@ object MessageRepository {
         try {
             val csrf = TokenManager.csrfCache
             if (csrf.isNullOrEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
             }
             
             val response = api.removeSession(
@@ -845,7 +847,7 @@ object MessageRepository {
             if (response.code == 0) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(response.message.ifEmpty { "移除会话失败" }))
+                Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_msg_rm_sess_fail, "移除会话失败") }))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e

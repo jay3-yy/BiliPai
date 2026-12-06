@@ -19,6 +19,8 @@ import java.net.InetAddress
 import java.net.Proxy
 import java.net.UnknownHostException
 import kotlin.coroutines.resume
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class PublicLinkPreview(
     val title: String,
@@ -60,7 +62,7 @@ internal val publicLinkPreviewHttpClient by lazy {
         .addInterceptor { chain ->
             val request = chain.request()
             val url = request.tag(BilibiliPreviewLookup::class.java)?.url
-                ?: publicLinkPreviewUrl(request.url.toString()) ?: throw IOException("预览地址无效")
+                ?: publicLinkPreviewUrl(request.url.toString()) ?: throw IOException(localizedString(R.string.w17_prev_bad_url, "预览地址无效"))
             chain.proceed(request.newBuilder().url(url).build())
         }
         .addNetworkInterceptor { chain ->

@@ -7,15 +7,22 @@ import kotlin.math.roundToInt
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.log10
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val PERFORMANCE_HISTORY_SETTING_ID = "diagnostics.performance_history"
-internal const val PERFORMANCE_HISTORY_TITLE = "性能历史与对比"
+internal const val PERFORMANCE_HISTORY_TITLE = localizedString(R.string.w17_perf_hist_title, "性能历史与对比")
 internal const val PERFORMANCE_HISTORY_LIMIT = 30
 internal const val PERFORMANCE_SCOPE_ALL = "all"
 
-internal enum class PerformanceHistoryMetric(val label: String, val unit: String) {
+internal enum class PerformanceHistoryMetric(private val defaultLabel: String, val unit: String) {
     P95("UI P95", "ms"), MAX("最长 UI 帧", "ms"),
-    LONG_RATE("每千帧长帧", "帧/千帧"), JANK_RATE("UI 卡顿率", "%"), DEADLINE_RATE("HWUI 超期率", "%"),
+    LONG_RATE("每千帧长帧", "帧/千帧"), JANK_RATE("UI 卡顿率", "%"), DEADLINE_RATE("HWUI 超期率", "%"),;
+    val label: String
+        get() = when (this) {
+            LONG_RATE -> R.string.w17_perf_m_long_1k
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 }
 
 internal data class PerformanceHistoryMeasurement(
@@ -40,7 +47,7 @@ internal data class PerformanceHistoryMeasurement(
         else value(metric)?.let {
             val decimals = if (metric == PerformanceHistoryMetric.P95 || metric == PerformanceHistoryMetric.MAX) 1 else 3
             "${performanceNumber(it, decimals)} ${metric.unit}"
-        } ?: "未采集"
+        } ?: localizedString(R.string.w16b_not_collected, "未采集")
 
     // 溢出桶只用于排序，不能作为 501ms 的精确点值或差值。
     fun rankingValue(metric: PerformanceHistoryMetric): Double? =
@@ -82,12 +89,12 @@ internal fun parsePerformanceHistory(report: JSONObject): PerformanceHistoryEntr
     val windows = report.getJSONArray("windows").objects()
     val scenes = report.getJSONObject("scenes")
     val hardwareScenes = report.getJSONObject("hwuiScenes")
-    val scopeLabels = linkedMapOf(PERFORMANCE_SCOPE_ALL to "全程（混合场景）")
+    val scopeLabels = linkedMapOf(PERFORMANCE_SCOPE_ALL to localizedString(R.string.w17_perf_scope_all, "全程（混合场景）"))
     val scopes = linkedMapOf(PERFORMANCE_SCOPE_ALL to historyMeasurement(report.getJSONObject("frames"), report.getJSONObject("hwui")))
     val sceneInputs = scenes.keys().asSequence().filter { it != "other" }.map { key ->
         val parts = key.split('/')
         val scope = "scene:${parts[1]}/${parts[2]}"
-        val operation = when (parts[2]) { "scroll" -> "滚动"; "transition" -> "页面切换"; "idle" -> "停留"; else -> "未分类" }
+        val operation = when (parts[2]) { "scroll" -> localizedString(R.string.w15_gp_scroll, "滚动"); "transition" -> localizedString(R.string.w17_perf_act_nav, "页面切换"); "idle" -> localizedString(R.string.w17_perf_act_idle, "停留"); else -> localizedString(R.string.w17_uncategorized, "未分类") }
         scopeLabels[scope] = "${performancePageLabel(parts[1])} · $operation"
         scope to historyMeasurement(scenes.getJSONObject(key), hardwareScenes.optJSONObject(key))
     }.toList()
@@ -101,7 +108,7 @@ internal fun parsePerformanceHistory(report: JSONObject): PerformanceHistoryEntr
             val kind = motion.getString("kind")
             val outcome = motion.getString("outcome")
             val scope = "navigation:$from/$to/$kind/$outcome"
-            val action = when (kind) { "gesture_back" -> "手势返回"; "pop", "multi_pop" -> "返回"; "push", "multi_push" -> "进入"; else -> kind }
+            val action = when (kind) { "gesture_back" -> localizedString(R.string.w17_perf_gesture_back, "手势返回"); "pop", "multi_pop" -> localizedString(R.string.w11_back, "返回"); "push", "multi_push" -> localizedString(R.string.w8h_enter_app, "进入"); else -> kind }
             scopeLabels[scope] = "${performancePageLabel(from)} → ${performancePageLabel(to)} · $action${if (outcome == "cancelled") "（取消）" else ""}"
             scope to historyMeasurement(motion.getJSONObject("ui"), motion.getJSONObject("hwui"))
         }
@@ -147,15 +154,15 @@ internal fun mergeHistoryMeasurements(entries: List<PerformanceHistoryMeasuremen
 internal fun performanceComparisonIssues(current: PerformanceHistoryEntry, baseline: PerformanceHistoryEntry): List<String> = buildList {
     val a = current.conditions
     val b = baseline.conditions
-    if (current.id == baseline.id) add("请选择两次不同的采集")
-    if (!current.completed || !baseline.completed) add("包含尚未正常结束的检查点")
-    if (a.device != b.device || a.sdk != b.sdk) add("设备或系统版本不同")
-    if (a.buildType != b.buildType || a.debug != b.debug) add("构建类型不同")
-    if (a.uiStyle != b.uiStyle || a.liquidGlass != b.liquidGlass) add("界面样式或玻璃开关不同")
-    if (a.schema != b.schema || a.frameSources != b.frameSources) add("采集算法或 UI 帧来源不同")
-    if ("unknown" in a.frameSources || "unknown" in b.frameSources || a.frameSources.isEmpty() || b.frameSources.isEmpty()) add("缺少 UI 帧来源记录")
-    if (a.panelRates.isEmpty() || b.panelRates.isEmpty()) add("缺少面板刷新率采样")
-    if (a.panelRates != b.panelRates) add("面板刷新率采样范围不同")
+    if (current.id == baseline.id) add(localizedString(R.string.w17_perf_diff_two, "请选择两次不同的采集"))
+    if (!current.completed || !baseline.completed) add(localizedString(R.string.w17_perf_has_ckpt, "包含尚未正常结束的检查点"))
+    if (a.device != b.device || a.sdk != b.sdk) add(localizedString(R.string.w17_perf_diff_dev, "设备或系统版本不同"))
+    if (a.buildType != b.buildType || a.debug != b.debug) add(localizedString(R.string.w17_perf_diff_build, "构建类型不同"))
+    if (a.uiStyle != b.uiStyle || a.liquidGlass != b.liquidGlass) add(localizedString(R.string.w17_perf_diff_ui, "界面样式或玻璃开关不同"))
+    if (a.schema != b.schema || a.frameSources != b.frameSources) add(localizedString(R.string.w17_perf_diff_src, "采集算法或 UI 帧来源不同"))
+    if ("unknown" in a.frameSources || "unknown" in b.frameSources || a.frameSources.isEmpty() || b.frameSources.isEmpty()) add(localizedString(R.string.w17_perf_no_src, "缺少 UI 帧来源记录"))
+    if (a.panelRates.isEmpty() || b.panelRates.isEmpty()) add(localizedString(R.string.w17_perf_no_rates, "缺少面板刷新率采样"))
+    if (a.panelRates != b.panelRates) add(localizedString(R.string.w17_perf_diff_rates, "面板刷新率采样范围不同"))
 }
 
 internal fun rankPerformanceHistory(

@@ -2,6 +2,8 @@ package com.android.purebilibili.core.plugin
 
 import com.android.purebilibili.plugin.sdk.PluginCapability
 import com.android.purebilibili.plugin.sdk.PluginCapabilityManifest
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class ExternalPluginPackageDescriptor(
     val manifest: PluginCapabilityManifest,
@@ -42,14 +44,14 @@ fun evaluateExternalPluginInstall(
     val manifest = packageDescriptor.manifest
     if (manifest.apiVersion != supportedApiVersion) {
         return ExternalPluginInstallDecision.Rejected(
-            "不支持的插件 API 版本: ${manifest.apiVersion}"
+            localizedString(R.string.w17_plg_bad_api_fmt, "不支持的插件 API 版本: ${manifest.apiVersion}", manifest.apiVersion)
         )
     }
     if (packageDescriptor.packageSha256.isBlank()) {
-        return ExternalPluginInstallDecision.Rejected("插件包缺少 SHA-256 校验值")
+        return ExternalPluginInstallDecision.Rejected(localizedString(R.string.w17_plg_missing_sha, "插件包缺少 SHA-256 校验值"))
     }
     if (manifest.entryClassName.isBlank()) {
-        return ExternalPluginInstallDecision.Rejected("插件入口类不能为空")
+        return ExternalPluginInstallDecision.Rejected(localizedString(R.string.w17_plg_empty_entry, "插件入口类不能为空"))
     }
 
     val signerTrusted = packageDescriptor.signerSha256 != null &&

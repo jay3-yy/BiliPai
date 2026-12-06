@@ -8,6 +8,8 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.zip.Inflater
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val MAX_BPX_SOURCE_BYTES = 128 * 1024
 
@@ -45,25 +47,25 @@ object BpxOfflineCodec {
             .orEmpty()
 
         val payload = query["payload"]?.trim().orEmpty()
-        require(payload.isNotEmpty()) { "离线扩展二维码缺少 payload 数据" }
+        require(payload.isNotEmpty()) { localizedString(R.string.w17_bpx_qr_no_payload, "离线扩展二维码缺少 payload 数据") }
         val codec = query["c"]?.lowercase() ?: "deflate"
         val rawBytes = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         val sourceBytes = when (codec) {
             "deflate" -> inflateRawBounded(rawBytes, MAX_BPX_SOURCE_BYTES)
             "raw" -> {
-                require(rawBytes.size <= MAX_BPX_SOURCE_BYTES) { "扩展源码超过大小限制" }
+                require(rawBytes.size <= MAX_BPX_SOURCE_BYTES) { localizedString(R.string.w17_bpx_src_too_large, "扩展源码超过大小限制") }
                 rawBytes
             }
-            else -> throw IllegalArgumentException("不支持的离线编码方式: $codec")
+            else -> throw IllegalArgumentException(localizedString(R.string.w17_bpx_bad_codec_fmt, "不支持的离线编码方式: $codec", codec))
         }
         parseBpxSource(sourceBytes.toString(StandardCharsets.UTF_8)).getOrThrow()
     }
 
     fun parseBpxSource(rawSource: String): Result<BpxPreviewPackage> = runCatching {
         val trimmed = rawSource.trim()
-        require(trimmed.isNotEmpty()) { "扩展源码为空" }
+        require(trimmed.isNotEmpty()) { localizedString(R.string.w17_bpx_empty_src, "扩展源码为空") }
         require(trimmed.toByteArray(StandardCharsets.UTF_8).size <= MAX_BPX_SOURCE_BYTES) {
-            "单文件 .bpx 源码超过 128 KiB 上限"
+            localizedString(R.string.w17_bpx_128k_limit, "单文件 .bpx 源码超过 128 KiB 上限")
         }
 
         val isJson = trimmed.startsWith("{")
@@ -84,24 +86,24 @@ object BpxOfflineCodec {
     }
 
     private fun validateManifest(manifest: BpxManifest, source: String, format: String) {
-        require(manifest.bpxVersion == 1) { "不支持的 bpxVersion: ${manifest.bpxVersion}" }
+        require(manifest.bpxVersion == 1) { localizedString(R.string.w17_bpx_bad_ver_fmt, "不支持的 bpxVersion: ${manifest.bpxVersion}", manifest.bpxVersion) }
         require(idRegex.matches(manifest.id) && manifest.id.length <= 64) {
-            "扩展 ID 格式无效: ${manifest.id}"
+            localizedString(R.string.w17_bpx_bad_id_fmt, "扩展 ID 格式无效: ${manifest.id}", manifest.id)
         }
-        require(manifest.name.isNotBlank()) { "扩展名称不能为空" }
-        require(manifest.author.name.isNotBlank()) { "缺少创作者署名 author.name" }
-        require(manifest.mounts.isNotEmpty()) { "扩展未声明任何宿主挂载插槽 (mounts)" }
+        require(manifest.name.isNotBlank()) { localizedString(R.string.w17_bpx_empty_name, "扩展名称不能为空") }
+        require(manifest.author.name.isNotBlank()) { localizedString(R.string.w17_bpx_no_author, "缺少创作者署名 author.name") }
+        require(manifest.mounts.isNotEmpty()) { localizedString(R.string.w17_bpx_no_mounts, "扩展未声明任何宿主挂载插槽 (mounts)") }
         manifest.mounts.forEach { mount ->
-            require(mount.slot in allowedSlots) { "未知挂载插槽: ${mount.slot}" }
+            require(mount.slot in allowedSlots) { localizedString(R.string.w17_bpx_unknown_mount_fmt, "未知挂载插槽: ${mount.slot}", mount.slot) }
         }
         manifest.permissions.networkDomains.forEach { domain ->
             require(!domain.contains("*") && !domain.contains("/")) {
-                "联网白名单必须为精确域名（禁止通配符）: $domain"
+                localizedString(R.string.w17_bpx_exact_domain_fmt, "联网白名单必须为精确域名（禁止通配符）: $domain", domain)
             }
         }
         if (format == "js") {
             require(!Regex("\\b(eval|XMLHttpRequest|localStorage)\\b").containsMatchIn(source)) {
-                "脚本包含沙盒禁用的全局接口"
+                localizedString(R.string.w17_bpx_disallowed_global, "脚本包含沙盒禁用的全局接口")
             }
         }
     }
@@ -120,7 +122,7 @@ object BpxOfflineCodec {
                 }
                 total += count
                 if (total > maxBytes) {
-                    throw IllegalArgumentException("解压后的扩展内容超过安全体积上限")
+                    throw IllegalArgumentException(localizedString(R.string.w17_bpx_size_exceeded, "解压后的扩展内容超过安全体积上限"))
                 }
                 output.write(buffer, 0, count)
             }
@@ -133,10 +135,10 @@ object BpxOfflineCodec {
     private fun extractManifestJsonFromJs(source: String): String {
         val match = Regex("manifest\\s*:\\s*\\{").find(source)
             ?: Regex("export\\s+const\\s+manifest\\s*=\\s*\\{").find(source)
-            ?: throw IllegalArgumentException("未找到 globalThis.BPX = { manifest: { ... } } 声明")
+            ?: throw IllegalArgumentException(localizedString(R.string.w17_bpx_no_manifest, "未找到 globalThis.BPX = { manifest: { ... } } 声明"))
         val braceStart = source.indexOf('{', match.range.first)
         val rawObj = extractBalancedBlock(source, braceStart)
-            ?: throw IllegalArgumentException("manifest 对象花括号未闭合")
+            ?: throw IllegalArgumentException(localizedString(R.string.w17_bpx_unclosed_manifest, "manifest 对象花括号未闭合"))
         return jsObjectLiteralToJson(rawObj)
     }
 

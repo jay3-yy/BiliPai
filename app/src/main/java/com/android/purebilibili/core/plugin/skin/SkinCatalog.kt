@@ -3,6 +3,8 @@ package com.android.purebilibili.core.plugin.skin
 import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * Rovniced/bilibili-skin 仓库冻结快照的装扮目录索引。
@@ -96,19 +98,19 @@ data class SkinCatalogCapabilities(
 ) {
     /** 该主题可提供的能力位标签（用于浏览页卡片角标）。 */
     fun labels(): List<String> = buildList {
-        if (bottomBarIcons) add("底栏图标")
-        if (bottomBarTrim) add("底栏饰面")
-        if (profileBackground) add("个人页背景")
-        if (profileVideo) add("个人页动效")
-        if (topAtmosphere) add("顶部氛围")
-        if (topTabBackground) add("标签背景")
-        if (sideBackground) add("侧栏背景")
-        if (drawerBottomTrim) add("侧栏底饰")
-        if (publishIcon) add("发布图标")
-        if (animatedIcons) add("底栏动效")
-        if (loadingAnimation) add("加载动画")
-        if (likeEffect) add("点赞效果")
-        if (playerProgress) add("进度条")
+        if (bottomBarIcons) add(localizedString(R.string.w16a_skin_slot_dock_icon, "底栏图标"))
+        if (bottomBarTrim) add(localizedString(R.string.w16a_skin_slot_dock_surf, "底栏饰面"))
+        if (profileBackground) add(localizedString(R.string.w16a_skin_slot_prof_bg, "个人页背景"))
+        if (profileVideo) add(localizedString(R.string.w17_skin_cat_prof_anim, "个人页动效"))
+        if (topAtmosphere) add(localizedString(R.string.w16a_skin_slot_top_amb, "顶部氛围"))
+        if (topTabBackground) add(localizedString(R.string.w17_skin_cat_tab_bg, "标签背景"))
+        if (sideBackground) add(localizedString(R.string.w16a_skin_slot_rail_bg, "侧栏背景"))
+        if (drawerBottomTrim) add(localizedString(R.string.w16a_skin_slot_rail_surf, "侧栏底饰"))
+        if (publishIcon) add(localizedString(R.string.w16a_skin_slot_pub_icon, "发布图标"))
+        if (animatedIcons) add(localizedString(R.string.w17_skin_cat_dock_anim, "底栏动效"))
+        if (loadingAnimation) add(localizedString(R.string.w16a_skin_surf_loading, "加载动画"))
+        if (likeEffect) add(localizedString(R.string.w17_skin_cat_like_fx, "点赞效果"))
+        if (playerProgress) add(localizedString(R.string.w15_sb_progress_bar, "进度条"))
     }
 
     val isEmpty: Boolean get() =

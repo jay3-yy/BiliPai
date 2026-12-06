@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.util.localizedString
 
 internal enum class UserLevelBadgeAsset {
     LEVEL_0,
@@ -79,7 +80,7 @@ fun UserLevelBadge(
     if (badgeAsset != null) {
         Image(
             bitmap = ImageBitmap.imageResource(id = resolveUserLevelBadgeResId(badgeAsset)),
-            contentDescription = "等级$level",
+            contentDescription = localizedString(R.string.w17_level_badge_fmt, "等级$level", level),
             modifier = modifier.height(height),
             filterQuality = FilterQuality.None
         )

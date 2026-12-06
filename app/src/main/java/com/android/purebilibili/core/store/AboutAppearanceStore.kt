@@ -7,12 +7,22 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
-internal enum class AboutBackgroundMode(val label: String) {
+internal enum class AboutBackgroundMode(private val defaultLabel: String) {
     DEFAULT("默认渐变"),
     THEME("跟随主题"),
     CUSTOM("自定义颜色"),
-    NONE("纯色背景"),
+    NONE("纯色背景"),;
+    val label: String
+        get() = when (this) {
+            DEFAULT -> R.string.w17_about_bg_grad
+            THEME -> R.string.w16b_follow_theme
+            CUSTOM -> R.string.pb_enum_theme_custom
+            NONE -> R.string.w17_about_bg_solid
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 }
 
 internal data class AboutBackgroundSettings(

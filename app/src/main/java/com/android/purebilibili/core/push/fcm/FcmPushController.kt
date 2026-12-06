@@ -8,6 +8,8 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 sealed interface FcmAvailability {
     data object Ready : FcmAvailability
@@ -49,10 +51,10 @@ object FcmPushController {
         val appContext = context.applicationContext
         return when (checkAvailability(appContext)) {
             FcmAvailability.MissingPlayServices -> FcmTokenResult.Failure(
-                "设备未安装或未启用 Google Play 服务，请改用 UnifiedPush 通道",
+                localizedString(R.string.w17_fcm_no_gms, "设备未安装或未启用 Google Play 服务，请改用 UnifiedPush 通道"),
             )
             FcmAvailability.MissingFirebaseConfig -> FcmTokenResult.Failure(
-                "当前安装包未包含 Firebase 配置（google-services.json），请改用 UnifiedPush 通道",
+                localizedString(R.string.w17_fcm_no_config, "当前安装包未包含 Firebase 配置（google-services.json），请改用 UnifiedPush 通道"),
             )
             FcmAvailability.Ready -> {
                 setAutoInitEnabled(appContext, true)
@@ -63,7 +65,7 @@ object FcmPushController {
                             continuation.resume(FcmTokenResult.Success(task.result))
                         } else {
                             val msg = task.exception?.localizedMessage?.takeIf { it.isNotBlank() }
-                                ?: "获取 FCM Token 失败，请检查网络连接"
+                                ?: localizedString(R.string.w17_fcm_token_fail, "获取 FCM Token 失败，请检查网络连接")
                             continuation.resume(FcmTokenResult.Failure(msg))
                         }
                     }

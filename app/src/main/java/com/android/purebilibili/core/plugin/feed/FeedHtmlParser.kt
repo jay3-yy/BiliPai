@@ -5,6 +5,8 @@ import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import java.net.URI
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private val htmlWhitespace = Regex("[\\t\\r\\n ]+")
 private val ignoredTags = setOf("script", "style", "noscript", "nav", "header", "footer", "aside", "form")
@@ -114,7 +116,7 @@ internal fun parseFeedHtml(content: Element, baseUrl: String?): List<FeedBlock> 
                     "iframe", "video", "audio" -> {
                         flush()
                         resolveFeedUrl(node.attr("src").ifBlank { node.attr("href") }, baseUrl)
-                            ?.let { blocks += FeedBlock.EmbeddedLink("打开嵌入内容", it) }
+                            ?.let { blocks += FeedBlock.EmbeddedLink(localizedString(R.string.w17_feed_open_embed, "打开嵌入内容"), it) }
                     }
                     "a", "b", "strong", "i", "em", "span", "small", "code" ->
                         node.childNodes().forEach {

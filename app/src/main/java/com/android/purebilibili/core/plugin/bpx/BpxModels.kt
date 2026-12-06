@@ -2,6 +2,8 @@ package com.android.purebilibili.core.plugin.bpx
 
 import com.android.purebilibili.core.plugin.json.Rule
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
 data class BpxAuthor(
@@ -113,12 +115,12 @@ data class BpxPreviewPackage(
 ) {
     fun slotDisplayLabels(): List<String> = manifest.mounts.map { mount ->
         val slotLabel = when (mount.slot) {
-            "feed.pipe" -> "首页推荐/搜索卡片管线"
-            "detail.companion" -> "视频详情页伴侣胶囊与半屏面板"
-            "player.track" -> "播放器进度条区间与外挂弹幕/字幕轨"
-            "home.lens" -> "首页顶栏算法透镜/频道 Tab"
-            "community.craft" -> "视频评论区置顶提炼与净化"
-            "theme.skin" -> "三材质（MD3 / Miuix / 液态玻璃）光学主题"
+            "feed.pipe" -> localizedString(R.string.w17_bpx_mount_feed, "首页推荐/搜索卡片管线")
+            "detail.companion" -> localizedString(R.string.w17_bpx_mount_detail, "视频详情页伴侣胶囊与半屏面板")
+            "player.track" -> localizedString(R.string.w17_bpx_mount_player, "播放器进度条区间与外挂弹幕/字幕轨")
+            "home.lens" -> localizedString(R.string.w17_bpx_mount_top, "首页顶栏算法透镜/频道 Tab")
+            "community.craft" -> localizedString(R.string.w17_bpx_mount_cmt, "视频评论区置顶提炼与净化")
+            "theme.skin" -> localizedString(R.string.w17_bpx_mount_skin, "三材质（MD3 / Miuix / 液态玻璃）光学主题")
             else -> mount.slot
         }
         if (mount.title.isNotBlank()) "$slotLabel（${mount.title}）" else slotLabel
@@ -164,7 +166,7 @@ data class BpxSheetDocument(
 
 @Serializable
 data class BpxPinnedCommentCard(
-    val title: String = "评论提炼速览",
+    val title: String = localizedString(R.string.w17_bpx_cmt_digest, "评论提炼速览"),
     val summary: String? = null,
     val timestamps: List<BpxTimestampAnchor> = emptyList(),
 )

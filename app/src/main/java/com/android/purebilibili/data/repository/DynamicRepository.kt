@@ -18,6 +18,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  *  动态数据仓库
@@ -367,14 +369,14 @@ object DynamicRepository {
         try {
             val session = AccountCookieSession.main()
             ensureCurrentAccount(identity)
-            val csrf = session.seed["bili_jct"]?.takeIf(String::isNotBlank) ?: error("请先登录")
+            val csrf = session.seed["bili_jct"]?.takeIf(String::isNotBlank) ?: error(localizedString(R.string.w11_please_login, "请先登录"))
             val response = NetworkModule.api.favoriteOpusAction(
                 csrf = csrf,
                 body = buildFavoriteOpusRequest(opusId, favorite),
                 accountSession = session,
             )
             ensureCurrentAccount(identity)
-            check(response.code == 0) { response.message.ifBlank { if (favorite) "收藏失败" else "取消收藏失败" } }
+            check(response.code == 0) { response.message.ifBlank { if (favorite) localizedString(R.string.w15_fav_fail, "收藏失败") else localizedString(R.string.w11_unfavorite_failed, "取消收藏失败") } }
             Result.success(Unit)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -530,7 +532,7 @@ object DynamicRepository {
                     )
                 }
                 val updateData = updateResponse.data
-                    ?: return@withContext Result.failure(Exception("动态更新数为空"))
+                    ?: return@withContext Result.failure(Exception(localizedString(R.string.w17_dyn_cnt_empty, "动态更新数为空")))
                 return@withContext Result.success(updateData.update_num.coerceAtLeast(0))
             }
             val response = fetchDynamicFeedPageWithRetry {
@@ -545,7 +547,7 @@ object DynamicRepository {
                 return@withContext Result.failure(error)
             }
             ensureCurrentAccount(account.identity)
-            val data = response.data ?: return@withContext Result.failure(Exception("动态更新数为空"))
+            val data = response.data ?: return@withContext Result.failure(Exception(localizedString(R.string.w17_dyn_cnt_empty, "动态更新数为空")))
             val nextBaseline = resolveDynamicUpdateCountBaseline(
                 currentBaseline = updateBaseline,
                 responseBaseline = data.update_baseline,

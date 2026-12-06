@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** Host-only presentation and settings for a built-in SDK plugin. */
 interface BuiltinPlugin : com.android.purebilibili.plugin.sdk.Plugin {
@@ -35,7 +37,7 @@ interface BuiltinPlugin : com.android.purebilibili.plugin.sdk.Plugin {
     
     /**  不可用原因描述 */
     val unavailableReason: String
-        get() = "功能开发中"
+        get() = localizedString(R.string.w17_in_development, "功能开发中")
 
     /** 插件能力声明，用于安装前授权和插件中心展示 */
     override val capabilityManifest: PluginCapabilityManifest

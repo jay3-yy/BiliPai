@@ -35,6 +35,8 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 菜单右侧滚动提示共用正文状态；无溢出时不占触摸区域。 */
 @OptIn(ExperimentalScrollBarApi::class)
@@ -75,7 +77,7 @@ internal fun AppMenuScrollbar(
             .fillMaxHeight()
             .onSizeChanged { heightPx = it.height }
             .semantics {
-                contentDescription = "滚动菜单"
+                contentDescription = localizedString(R.string.w17_a11y_scroll_menu, "滚动菜单")
                 progressBarRangeInfo = ProgressBarRangeInfo(scrollState.value.toFloat(), 0f..scrollState.maxValue.toFloat())
                 setProgress { target ->
                     scope.launch { scrollState.scrollTo(target.toInt().coerceIn(0, scrollState.maxValue)) }

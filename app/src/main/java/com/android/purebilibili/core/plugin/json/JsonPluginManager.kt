@@ -30,6 +30,8 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "JsonPluginManager"
 private const val STATS_PREFS = "json_plugin_stats"
@@ -98,7 +100,7 @@ object JsonPluginManager {
                 }
 
                 withStore {
-                    check(isInitialized) { "规则管理器尚未初始化" }
+                    check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
                     val existing = _plugins.value.find { it.plugin.id == plugin.id }
                     val enabled = existing?.enabled ?: true
 
@@ -120,16 +122,16 @@ object JsonPluginManager {
                 throw e
             } catch (e: java.net.SocketTimeoutException) {
                 Logger.e(TAG, " 连接超时", e)
-                Result.failure(Exception("连接超时，请检查网络或 URL 是否正确"))
+                Result.failure(Exception(localizedString(R.string.w17_json_conn_timeout, "连接超时，请检查网络或 URL 是否正确")))
             } catch (e: java.net.UnknownHostException) {
                 Logger.e(TAG, " 无法解析主机", e)
-                Result.failure(Exception("无法连接服务器，请检查 URL"))
+                Result.failure(Exception(localizedString(R.string.w17_json_host_err, "无法连接服务器，请检查 URL")))
             } catch (e: java.io.IOException) {
                 Logger.e(TAG, " 网络错误", e)
-                Result.failure(Exception("网络错误: ${e.message}"))
+                Result.failure(Exception(localizedString(R.string.w17_net_err_msg_fmt, "网络错误: ${e.message}", e.message.orEmpty())))
             } catch (e: Exception) {
                 Logger.e(TAG, " 导入失败", e)
-                Result.failure(Exception("导入失败: ${e.message?.take(100)}"))
+                Result.failure(Exception(localizedString(R.string.w17_import_fail_msg_fmt, "导入失败: ${e.message?.take(100)}", e.message?.take(100).orEmpty())))
             }
         }
     }
@@ -146,16 +148,16 @@ object JsonPluginManager {
                 throw e
             } catch (e: java.net.SocketTimeoutException) {
                 Logger.e(TAG, " 连接超时", e)
-                Result.failure(Exception("连接超时，请检查网络或 URL 是否正确"))
+                Result.failure(Exception(localizedString(R.string.w17_json_conn_timeout, "连接超时，请检查网络或 URL 是否正确")))
             } catch (e: java.net.UnknownHostException) {
                 Logger.e(TAG, " 无法解析主机", e)
-                Result.failure(Exception("无法连接服务器，请检查 URL"))
+                Result.failure(Exception(localizedString(R.string.w17_json_host_err, "无法连接服务器，请检查 URL")))
             } catch (e: java.io.IOException) {
                 Logger.e(TAG, " 网络错误", e)
-                Result.failure(Exception("网络错误: ${e.message}"))
+                Result.failure(Exception(localizedString(R.string.w17_net_err_msg_fmt, "网络错误: ${e.message}", e.message.orEmpty())))
             } catch (e: Exception) {
                 Logger.e(TAG, " 预览失败", e)
-                Result.failure(Exception("预览失败: ${e.message?.take(100)}"))
+                Result.failure(Exception(localizedString(R.string.w17_preview_fail_msg_fmt, "预览失败: ${e.message?.take(100)}", e.message?.take(100).orEmpty())))
             }
         }
     }
@@ -164,7 +166,7 @@ object JsonPluginManager {
      * 删除插件
      */
     suspend fun removePlugin(pluginId: String): Unit = withStore {
-        check(isInitialized) { "规则管理器尚未初始化" }
+        check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
         val removedType = _plugins.value.find { it.plugin.id == pluginId }?.plugin?.type
         val file = File(getPluginDir(), "$pluginId.json")
         if (file.exists()) file.delete()
@@ -183,7 +185,7 @@ object JsonPluginManager {
      * 启用/禁用插件
      */
     suspend fun setEnabled(pluginId: String, enabled: Boolean): Unit = withStore {
-        check(isInitialized) { "规则管理器尚未初始化" }
+        check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
         val existing = _plugins.value.find { it.plugin.id == pluginId }
         val targetType = existing?.plugin?.type
         if (targetType == null) {
@@ -313,7 +315,7 @@ object JsonPluginManager {
      *  更新插件规则
      */
     suspend fun updatePlugin(plugin: JsonRulePlugin): Unit = withStore {
-        check(isInitialized) { "规则管理器尚未初始化" }
+        check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
         validatePlugin(plugin)?.let { error ->
             Logger.w(TAG, " 更新插件失败: $error")
             return@withStore
@@ -342,7 +344,7 @@ object JsonPluginManager {
 
     suspend fun installOrReplacePlugin(plugin: JsonRulePlugin): Result<JsonRulePlugin> = runCatching {
         withStore {
-            check(isInitialized) { "规则管理器尚未初始化" }
+            check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
             validatePlugin(plugin)?.let { throw it }
             val existing = _plugins.value.find { it.plugin.id == plugin.id }
             val enabled = existing?.enabled ?: true
@@ -363,7 +365,7 @@ object JsonPluginManager {
      *  重置统计（同时清除持久化数据）
      */
     suspend fun resetStats(pluginId: String? = null): Unit = withStore {
-        check(isInitialized) { "规则管理器尚未初始化" }
+        check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
         if (pluginId != null) {
             _filterStats.update { it - pluginId }
         } else {
@@ -446,7 +448,7 @@ object JsonPluginManager {
         val content = httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 return Result.failure(
-                    Exception("下载失败: HTTP ${response.code} ${response.message}")
+                    Exception(localizedString(R.string.w17_dl_http_msg_fmt, "下载失败: HTTP ${response.code} ${response.message}", response.code, response.message))
                 )
             }
             response.body.string()
@@ -459,7 +461,7 @@ object JsonPluginManager {
         } catch (e: Exception) {
             Logger.e(TAG, " JSON 解析失败", e)
             return Result.failure(
-                Exception("JSON 解析失败: ${e.message?.take(100)}")
+                Exception(localizedString(R.string.w17_json_parse_err_fmt, "JSON 解析失败: ${e.message?.take(100)}", e.message?.take(100).orEmpty()))
             )
         }
 
@@ -483,11 +485,11 @@ object JsonPluginManager {
     suspend fun installFromSource(source: String, editingId: String? = null): JsonRulePlugin {
         val plugin = withContext(Dispatchers.Default) { parsePluginSource(source) }
         return withStore {
-            check(isInitialized) { "规则管理器尚未初始化" }
-            require(editingId == null || editingId == plugin.id) { "编辑已有插件时不能修改 ID" }
+            check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
+            require(editingId == null || editingId == plugin.id) { localizedString(R.string.w17_json_no_edit_id, "编辑已有插件时不能修改 ID") }
             val existing = _plugins.value.find { it.plugin.id == plugin.id }
-            require(editingId != null || existing == null) { "该 ID 已存在，请从已安装列表编辑，或修改 ID" }
-            check(editingId == null || existing != null) { "插件已被移除，请返回后重新创建" }
+            require(editingId != null || existing == null) { localizedString(R.string.w17_json_dup_id, "该 ID 已存在，请从已安装列表编辑，或修改 ID") }
+            check(editingId == null || existing != null) { localizedString(R.string.w17_json_removed, "插件已被移除，请返回后重新创建") }
             savePlugin(plugin)
             val enabled = existing?.enabled ?: true
             _plugins.update { current ->
@@ -505,31 +507,31 @@ object JsonPluginManager {
     }
 
     private fun validateImportUrl(url: String): Result<Unit> {
-        if (url.isBlank()) return Result.failure(Exception("请输入插件链接"))
+        if (url.isBlank()) return Result.failure(Exception(localizedString(R.string.w17_json_enter_url, "请输入插件链接")))
         val uri = Uri.parse(url)
         val scheme = uri.scheme?.lowercase()
         if (scheme !in listOf("http", "https")) {
-            return Result.failure(Exception("仅支持 http/https 链接"))
+            return Result.failure(Exception(localizedString(R.string.w17_http_https_only, "仅支持 http/https 链接")))
         }
         if (uri.host.isNullOrBlank()) {
-            return Result.failure(Exception("链接格式不正确"))
+            return Result.failure(Exception(localizedString(R.string.w17_bad_url_fmt, "链接格式不正确")))
         }
         return Result.success(Unit)
     }
 
     private fun validatePlugin(plugin: JsonRulePlugin): JsonRuleSourceException? {
-        if (plugin.id.isBlank()) return JsonRuleSourceException("插件 ID 不能为空", "$.id")
+        if (plugin.id.isBlank()) return JsonRuleSourceException(localizedString(R.string.w17_json_empty_id, "插件 ID 不能为空"), "$.id")
         if (!PLUGIN_ID_REGEX.matches(plugin.id)) {
-            return JsonRuleSourceException("插件 ID 格式无效，仅支持字母数字/._-", "$.id")
+            return JsonRuleSourceException(localizedString(R.string.w17_json_bad_id, "插件 ID 格式无效，仅支持字母数字/._-"), "$.id")
         }
-        if (plugin.name.isBlank()) return JsonRuleSourceException("插件名称不能为空", "$.name")
+        if (plugin.name.isBlank()) return JsonRuleSourceException(localizedString(R.string.w17_json_empty_name, "插件名称不能为空"), "$.name")
         if (plugin.type !in setOf("feed", "danmaku")) {
-            return JsonRuleSourceException("不支持的插件类型: ${plugin.type}", "$.type")
+            return JsonRuleSourceException(localizedString(R.string.w17_json_bad_type_fmt, "不支持的插件类型: ${plugin.type}", plugin.type), "$.type")
         }
-        if (plugin.rules.isEmpty()) return JsonRuleSourceException("规则不能为空", "$.rules")
+        if (plugin.rules.isEmpty()) return JsonRuleSourceException(localizedString(R.string.w17_json_empty_rules, "规则不能为空"), "$.rules")
         val invalidRule = plugin.rules.indexOfFirst { it.toCondition() == null }
         if (invalidRule >= 0) {
-            return JsonRuleSourceException("存在无效规则（缺少 condition 或 field/op/value）", "$.rules[$invalidRule]")
+            return JsonRuleSourceException(localizedString(R.string.w17_json_invalid_rules, "存在无效规则（缺少 condition 或 field/op/value）"), "$.rules[$invalidRule]")
         }
         RuleEngine.prepare(plugin.rules)
         return null
@@ -558,18 +560,18 @@ object JsonPluginManager {
 
     /** Import through the live store so preference caches and rule consumers update together. */
     internal suspend fun importTransferredRules(files: Map<String, String>, enabledStates: Map<String, Boolean>): Unit = withStore {
-        check(isInitialized) { "规则管理器尚未初始化" }
+        check(isInitialized) { localizedString(R.string.w17_json_not_init, "规则管理器尚未初始化") }
         val imported = files.map { (name, content) ->
             val plugin = json.decodeFromString<JsonRulePlugin>(content)
             validatePlugin(plugin)?.let { throw it }
-            require(name == "${plugin.id}.json" && !plugin.id.contains("..")) { "规则文件名无效：$name" }
+            require(name == "${plugin.id}.json" && !plugin.id.contains("..")) { localizedString(R.string.w17_json_bad_filename_fmt, "规则文件名无效：$name", name) }
             plugin
         }
-        require(imported.map { it.id }.distinct().size == imported.size) { "规则 ID 重复" }
+        require(imported.map { it.id }.distinct().size == imported.size) { localizedString(R.string.w17_json_dup_rule_id, "规则 ID 重复") }
         imported.forEach { savePlugin(it) }
         val editor = appContext.getSharedPreferences(ENABLED_PREFS, Context.MODE_PRIVATE).edit()
         imported.forEach { editor.putBoolean("$ENABLED_PREFIX${it.id}", enabledStates[it.id] ?: true) }
-        check(editor.commit()) { "规则启用状态保存失败" }
+        check(editor.commit()) { localizedString(R.string.w17_json_save_state_fail, "规则启用状态保存失败") }
         loadSavedPlugins()
         PluginManager.notifyDanmakuPluginsUpdated()
     }

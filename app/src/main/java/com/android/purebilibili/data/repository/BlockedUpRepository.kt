@@ -14,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val BILIBILI_RELATION_ACT_BLOCK = 5
 private const val BILIBILI_RELATION_ACT_UNBLOCK = 6
@@ -141,10 +143,10 @@ internal fun buildBlockedUpImportMessage(
     failedCount: Int
 ): String {
     return when {
-        importedCount > 0 -> "已导入 $importedCount 个 B站黑名单用户，$existingCount 个已存在"
-        existingCount > 0 && failedCount == 0 -> "B站黑名单已同步，$existingCount 个用户已在本地黑名单中"
-        failedCount > 0 -> "导入完成，$importedCount 个新增，$existingCount 个已存在，$failedCount 个无效条目已跳过"
-        else -> "没有可导入的 B站黑名单用户"
+        importedCount > 0 -> localizedString(R.string.w17_blk_imp_done_fmt, "已导入 $importedCount 个 B站黑名单用户，$existingCount 个已存在", importedCount, existingCount)
+        existingCount > 0 && failedCount == 0 -> localizedString(R.string.w17_blk_sync_all_present_fmt, "B站黑名单已同步，$existingCount 个用户已在本地黑名单中", existingCount)
+        failedCount > 0 -> localizedString(R.string.w17_blk_imp_stat_fmt, "导入完成，$importedCount 个新增，$existingCount 个已存在，$failedCount 个无效条目已跳过", importedCount, existingCount, failedCount)
+        else -> localizedString(R.string.w17_blk_imp_empty, "没有可导入的 B站黑名单用户")
     }
 }
 
@@ -153,16 +155,16 @@ internal fun buildBlockedUpWriteMessage(
     remoteStatus: BilibiliBlockedListRemoteStatus,
     remoteMessage: String? = null
 ): String {
-    val localMessage = if (blocked) "已屏蔽该 UP 主" else "已解除屏蔽"
+    val localMessage = if (blocked) localizedString(R.string.w17_blocked_creator, "已屏蔽该 UP 主") else localizedString(R.string.w12_live_user_unblocked, "已解除屏蔽")
     return when (remoteStatus) {
         BilibiliBlockedListRemoteStatus.SUCCESS -> {
-            if (blocked) "$localMessage，并已写入 B站黑名单" else "$localMessage，并已同步 B站黑名单"
+            if (blocked) localizedString(R.string.w17_blk_sync_added_fmt, "$localMessage，并已写入 B站黑名单", localMessage) else localizedString(R.string.w17_blk_sync_updated_fmt, "$localMessage，并已同步 B站黑名单", localMessage)
         }
         BilibiliBlockedListRemoteStatus.SKIPPED_NOT_LOGGED_IN -> {
-            "$localMessage；未登录，未同步 B站黑名单"
+            localizedString(R.string.w17_blk_sync_no_login_fmt, "$localMessage；未登录，未同步 B站黑名单", localMessage)
         }
         BilibiliBlockedListRemoteStatus.FAILED -> {
-            "$localMessage；B站黑名单同步失败：${remoteMessage.orEmpty().ifBlank { "未知错误" }}"
+            localizedString(R.string.w17_blk_sync_err_fmt, "$localMessage；B站黑名单同步失败：${remoteMessage.orEmpty().ifBlank { "未知错误" }}", localMessage, remoteMessage.orEmpty().ifBlank { localizedString(R.string.w14_unknown_error, "未知错误") })
         }
     }
 }
@@ -173,34 +175,34 @@ internal fun buildBlockedUpMetadataRefreshMessage(
     failedCount: Int
 ): String {
     return when {
-        updatedCount == 0 && deletedCount == 0 && failedCount == 0 -> "黑名单为空，无需刷新资料"
-        failedCount == 0 && deletedCount == 0 -> "已刷新 $updatedCount 个黑名单用户资料"
-        failedCount == 0 -> "已刷新 $updatedCount 个用户资料，$deletedCount 个账号疑似已注销"
-        else -> "刷新完成：$updatedCount 个成功，$deletedCount 个疑似已注销，$failedCount 个失败"
+        updatedCount == 0 && deletedCount == 0 && failedCount == 0 -> localizedString(R.string.w17_blk_empty_no_ref, "黑名单为空，无需刷新资料")
+        failedCount == 0 && deletedCount == 0 -> localizedString(R.string.w17_blk_ref_ok_fmt, "已刷新 $updatedCount 个黑名单用户资料", updatedCount)
+        failedCount == 0 -> localizedString(R.string.w17_blk_ref_del_fmt, "已刷新 $updatedCount 个用户资料，$deletedCount 个账号疑似已注销", updatedCount, deletedCount)
+        else -> localizedString(R.string.w17_blk_ref_all_fmt, "刷新完成：$updatedCount 个成功，$deletedCount 个疑似已注销，$failedCount 个失败", updatedCount, deletedCount, failedCount)
     }
 }
 
 fun buildBlockedUpShareText(blockedUps: List<BlockedUp>): String {
     if (blockedUps.isEmpty()) {
-        return "BiliPai 黑名单导出\n暂无黑名单用户\n\n$BLOCKED_UP_SHARE_MARKER\n${buildBlockedUpShareJson(blockedUps)}"
+        return localizedString(R.string.w17_blk_export_empty_fmt, "BiliPai 黑名单导出\n暂无黑名单用户\n\n$BLOCKED_UP_SHARE_MARKER\n${buildBlockedUpShareJson(blockedUps)}", BLOCKED_UP_SHARE_MARKER, buildBlockedUpShareJson(blockedUps))
     }
 
     val body = blockedUps.mapIndexed { index, up ->
-        val name = up.name.ifBlank { "UP主${up.mid}" }
-        val statusText = if (up.isDeleted) "疑似已注销" else "正常"
+        val name = up.name.ifBlank { localizedString(R.string.w17_up_mid_fmt, "UP主${up.mid}", up.mid) }
+        val statusText = if (up.isDeleted) localizedString(R.string.w8s_bl_suspected_deleted, "疑似已注销") else localizedString(R.string.w9v_speed_normal, "正常")
         val profileUrl = "https://space.bilibili.com/${up.mid}"
         buildString {
             append("${index + 1}. $name\n")
             append("UID: ${up.mid}\n")
-            append("状态: $statusText")
+            append(localizedString(R.string.w17_blk_status_fmt, "状态: $statusText", statusText))
             up.level?.let { append(" · LV$it") }
             up.vipLabel.takeIf { it.isNotBlank() }?.let { append(" · $it") }
             up.officialTitle.takeIf { it.isNotBlank() }?.let { append(" · $it") }
             append('\n')
-            up.follower?.let { append("粉丝: $it\n") }
-            up.archiveCount?.let { append("投稿: $it\n") }
-            up.sign.takeIf { it.isNotBlank() }?.let { append("签名: ${it.trim()}\n") }
-            append("主页: $profileUrl")
+            up.follower?.let { append(localizedString(R.string.w17_blk_fans_fmt, "粉丝: $it\n", it)) }
+            up.archiveCount?.let { append(localizedString(R.string.w17_blk_uploads_fmt, "投稿: $it\n", it)) }
+            up.sign.takeIf { it.isNotBlank() }?.let { append(localizedString(R.string.w17_blk_bio_fmt, "签名: ${it.trim()}\n", it.trim())) }
+            append(localizedString(R.string.w17_blk_url_fmt, "主页: $profileUrl", profileUrl))
         }
     }.joinToString(separator = "\n\n")
 
@@ -479,7 +481,7 @@ class BlockedUpRepository(
                     BilibiliBlockedListRemoteStatus.SUCCESS to null
                 } else {
                     BilibiliBlockedListRemoteStatus.FAILED to response.message.ifBlank {
-                        "接口返回 ${response.code}"
+                        localizedString(R.string.w17_api_ret_code_fmt, "接口返回 ${response.code}", response.code)
                     }
                 }
             },

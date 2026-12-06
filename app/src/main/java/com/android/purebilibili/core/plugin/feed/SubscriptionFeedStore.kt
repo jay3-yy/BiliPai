@@ -13,6 +13,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
 data class SavedSubscriptionFeed(
@@ -69,7 +71,7 @@ object SubscriptionFeedStore {
     ): Result<SavedSubscriptionFeed> {
         val trimmedUrl = url.trim()
         if (!isHttpFeedUrl(trimmedUrl)) {
-            return Result.failure(IllegalArgumentException("只接受 http 或 https 订阅地址"))
+            return Result.failure(IllegalArgumentException(localizedString(R.string.w17_feed_http_only, "只接受 http 或 https 订阅地址")))
         }
         return mutex.withLock {
             withContext(Dispatchers.IO) {
@@ -96,15 +98,15 @@ object SubscriptionFeedStore {
     ): Result<SavedSubscriptionFeed> {
         val trimmedUrl = url.trim()
         if (!isHttpFeedUrl(trimmedUrl)) {
-            return Result.failure(IllegalArgumentException("只接受 http 或 https 订阅地址"))
+            return Result.failure(IllegalArgumentException(localizedString(R.string.w17_feed_http_only, "只接受 http 或 https 订阅地址")))
         }
         return mutex.withLock {
             withContext(Dispatchers.IO) {
                 val current = read(context)
                 val existing = current.firstOrNull { it.id == id }
-                    ?: return@withContext Result.failure(IllegalArgumentException("订阅不存在"))
+                    ?: return@withContext Result.failure(IllegalArgumentException(localizedString(R.string.w17_feed_not_found, "订阅不存在")))
                 if (current.any { it.id != id && it.url == trimmedUrl }) {
-                    return@withContext Result.failure(IllegalArgumentException("该订阅地址已存在"))
+                    return@withContext Result.failure(IllegalArgumentException(localizedString(R.string.w17_feed_dup_url, "该订阅地址已存在")))
                 }
                 val updated = existing.copy(
                     title = title.trim().ifBlank { trimmedUrl },
@@ -250,7 +252,7 @@ object SubscriptionFeedStore {
             // 保留坏文件以便排查，返回空并给出显式日志。
             com.android.purebilibili.core.util.Logger.w(
                 "SubscriptionFeedStore",
-                "订阅列表文件解析失败，暂按空列表处理: ${error.message}"
+                localizedString(R.string.w17_feed_parse_err_fmt, "订阅列表文件解析失败，暂按空列表处理: ${error.message}", error.message.orEmpty())
             )
             emptyList()
         }

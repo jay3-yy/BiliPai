@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import java.io.File
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 enum class CacheClearTarget {
     PLAYBACK_QUALITY,
@@ -134,11 +136,11 @@ object CacheUtils {
         fun format(): String = formatSize(reclaimableDiskSize.toDouble())
         
         fun formatBreakdown(): String = buildString {
-            append("图片: ${formatSize(imageCache.toDouble())}")
-            append(" | 网络: ${formatSize(networkCache.toDouble())}")
-            append(" | 其他: ${formatSize(otherCache.toDouble())}")
+            append(localizedString(R.string.w17_cache_sum_img_fmt, "图片: ${formatSize(imageCache.toDouble())}", formatSize(imageCache.toDouble())))
+            append(localizedString(R.string.w17_cache_sum_net_fmt, " | 网络: ${formatSize(networkCache.toDouble())}", formatSize(networkCache.toDouble())))
+            append(localizedString(R.string.w17_cache_sum_other_fmt, " | 其他: ${formatSize(otherCache.toDouble())}", formatSize(otherCache.toDouble())))
             if (memoryCache > 0) {
-                append(" | 内存: ${formatSize(memoryCache.toDouble())}")
+                append(localizedString(R.string.w17_cache_sum_mem_fmt, " | 内存: ${formatSize(memoryCache.toDouble())}", formatSize(memoryCache.toDouble())))
             }
         }
     }
@@ -268,9 +270,9 @@ object CacheUtils {
                         }
                     }
                     context.cacheDir?.let { cacheDir ->
-                        check(clearDirContentsSelective(cacheDir, excludePatterns = excludePatterns)) { "部分临时文件无法清理" }
+                        check(clearDirContentsSelective(cacheDir, excludePatterns = excludePatterns)) { localizedString(R.string.w17_cache_tmp_partial, "部分临时文件无法清理") }
                     }
-                    context.externalCacheDir?.let { check(clearDirContents(it)) { "部分外部缓存无法清理" } }
+                    context.externalCacheDir?.let { check(clearDirContents(it)) { localizedString(R.string.w17_cache_ext_partial, "部分外部缓存无法清理") } }
                     Logger.clearPrivateLogArtifacts(context)
                     Logger.d(TAG, " Temp files and log artifacts cleared")
                 }
@@ -296,7 +298,7 @@ object CacheUtils {
      *  清除缓存并返回进度 Flow
      */
     fun clearAllCacheWithProgress(context: Context): Flow<ClearProgress> = flow {
-        emit(ClearProgress(0, "正在清除内存缓存..."))
+        emit(ClearProgress(0, localizedString(R.string.w17_cache_clr_mem, "正在清除内存缓存...")))
         
         // 内存缓存
         context.imageLoader.memoryCache?.clear()
@@ -304,25 +306,25 @@ object CacheUtils {
         VideoRepository.clearVideoDetailCaches()
         VideoRepository.clearSubtitleCueCache()
         DanmakuRepository.clearDanmakuCache()
-        emit(ClearProgress(20, "内存缓存已清除"))
+        emit(ClearProgress(20, localizedString(R.string.w17_cache_clr_mem_ok, "内存缓存已清除")))
         
         // 磁盘缓存
-        emit(ClearProgress(30, "正在清除图片缓存..."))
+        emit(ClearProgress(30, localizedString(R.string.w17_cache_clr_img, "正在清除图片缓存...")))
         context.imageLoader.diskCache?.clear()
-        emit(ClearProgress(50, "图片缓存已清除"))
+        emit(ClearProgress(50, localizedString(R.string.w17_cache_clr_img_ok, "图片缓存已清除")))
         
-        emit(ClearProgress(60, "正在清除网络缓存..."))
+        emit(ClearProgress(60, localizedString(R.string.w17_cache_clr_net, "正在清除网络缓存...")))
         try {
             com.android.purebilibili.core.network.NetworkModule.okHttpClient.cache?.evictAll()
             PlaybackMediaCache.clear(context)
         } catch (_: Exception) {}
-        emit(ClearProgress(70, "网络缓存已清除"))
+        emit(ClearProgress(70, localizedString(R.string.w17_cache_clr_net_ok, "网络缓存已清除")))
         
         // 文件缓存
-        emit(ClearProgress(80, "正在清除临时文件..."))
+        emit(ClearProgress(80, localizedString(R.string.w17_cache_clr_tmp, "正在清除临时文件...")))
         context.cacheDir?.let { clearDirContentsSelective(it, listOf("image_cache", "okhttp", "playback_media_cache")) }
         context.externalCacheDir?.let { clearDirContents(it) }
-        emit(ClearProgress(90, "临时文件已清除"))
+        emit(ClearProgress(90, localizedString(R.string.w17_cache_clr_tmp_ok, "临时文件已清除")))
         
         // 应用缓存
         FollowingCacheStore.clear(context)
@@ -330,7 +332,7 @@ object CacheUtils {
         PlaybackCooldownManager.clearAll()
         Logger.clearPrivateLogArtifacts(context)
         
-        emit(ClearProgress(100, "清理完成"))
+        emit(ClearProgress(100, localizedString(R.string.w16b_cache_done_t, "清理完成")))
     }.flowOn(Dispatchers.IO)
 
     /**
@@ -372,7 +374,7 @@ object CacheUtils {
         val totalSize = breakdown.totalSize
         var clearedSize = 0L
         
-        emit(ClearProgressV2(0, totalSize, false, "正在清除内存缓存..."))
+        emit(ClearProgressV2(0, totalSize, false, localizedString(R.string.w17_cache_clr_mem, "正在清除内存缓存...")))
         
         // 内存缓存
         val memorySize = breakdown.memoryCache
@@ -382,35 +384,35 @@ object CacheUtils {
         VideoRepository.clearSubtitleCueCache()
         DanmakuRepository.clearDanmakuCache()
         clearedSize += memorySize
-        emit(ClearProgressV2(clearedSize, totalSize, false, "内存缓存已清除"))
+        emit(ClearProgressV2(clearedSize, totalSize, false, localizedString(R.string.w17_cache_clr_mem_ok, "内存缓存已清除")))
         kotlinx.coroutines.delay(100)
         
         // 磁盘图片缓存
-        emit(ClearProgressV2(clearedSize, totalSize, false, "正在清除图片缓存..."))
+        emit(ClearProgressV2(clearedSize, totalSize, false, localizedString(R.string.w17_cache_clr_img, "正在清除图片缓存...")))
         val imageSize = breakdown.imageCache
         context.imageLoader.diskCache?.clear()
         clearedSize += imageSize
-        emit(ClearProgressV2(clearedSize, totalSize, false, "图片缓存已清除"))
+        emit(ClearProgressV2(clearedSize, totalSize, false, localizedString(R.string.w17_cache_clr_img_ok, "图片缓存已清除")))
         kotlinx.coroutines.delay(100)
         
         // 网络缓存
-        emit(ClearProgressV2(clearedSize, totalSize, false, "正在清除网络缓存..."))
+        emit(ClearProgressV2(clearedSize, totalSize, false, localizedString(R.string.w17_cache_clr_net, "正在清除网络缓存...")))
         val httpSize = breakdown.networkCache
         try {
             com.android.purebilibili.core.network.NetworkModule.okHttpClient.cache?.evictAll()
             PlaybackMediaCache.clear(context)
         } catch (_: Exception) {}
         clearedSize += httpSize
-        emit(ClearProgressV2(clearedSize, totalSize, false, "网络缓存已清除"))
+        emit(ClearProgressV2(clearedSize, totalSize, false, localizedString(R.string.w17_cache_clr_net_ok, "网络缓存已清除")))
         kotlinx.coroutines.delay(100)
         
         // 文件缓存
-        emit(ClearProgressV2(clearedSize, totalSize, false, "正在清除临时文件..."))
+        emit(ClearProgressV2(clearedSize, totalSize, false, localizedString(R.string.w17_cache_clr_tmp, "正在清除临时文件...")))
         val otherSize = breakdown.otherCache
         context.cacheDir?.let { clearDirContentsSelective(it, listOf("image_cache", "okhttp", "playback_media_cache")) }
         context.externalCacheDir?.let { clearDirContents(it) }
         clearedSize += otherSize
-        emit(ClearProgressV2(clearedSize, totalSize, false, "临时文件已清除"))
+        emit(ClearProgressV2(clearedSize, totalSize, false, localizedString(R.string.w17_cache_clr_tmp_ok, "临时文件已清除")))
         kotlinx.coroutines.delay(100)
         
         // 应用缓存
@@ -420,7 +422,7 @@ object CacheUtils {
         PlaybackCooldownManager.clearAll()
         Logger.clearPrivateLogArtifacts(context)
         
-        emit(ClearProgressV2(totalSize, totalSize, true, "清理完成"))
+        emit(ClearProgressV2(totalSize, totalSize, true, localizedString(R.string.w16b_cache_done_t, "清理完成")))
     }.flowOn(Dispatchers.IO)
 
     /**
@@ -447,7 +449,7 @@ object CacheUtils {
             dir.walkTopDown()
                 .filter { it != dir }  // 排除根目录
                 .sortedByDescending { it.absolutePath.length }  // 深度优先删除
-                .forEach { check(it.delete() || !it.exists()) { "无法删除缓存文件：${it.name}" } }
+                .forEach { check(it.delete() || !it.exists()) { localizedString(R.string.w17_cache_del_file_fail_fmt, "无法删除缓存文件：${it.name}", it.name) } }
             true
         } catch (e: Exception) {
             Logger.w(TAG, "Error clearing directory: ${dir.path}")
@@ -471,7 +473,7 @@ object CacheUtils {
                 .forEach { file ->
                     // 含保留目录的祖先不能被删除；文件删除失败则向调用方报告。
                     if (!file.isDirectory || file.listFiles()?.isEmpty() == true) {
-                        check(file.delete() || !file.exists()) { "无法删除缓存文件：${file.name}" }
+                        check(file.delete() || !file.exists()) { localizedString(R.string.w17_cache_del_file_fail_fmt, "无法删除缓存文件：${file.name}", file.name) }
                     }
                 }
             true

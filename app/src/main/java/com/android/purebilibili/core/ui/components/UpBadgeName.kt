@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalLayoutDirection
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 fun UpBadgeName(
@@ -94,7 +96,7 @@ fun UpBadgeName(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = name.ifBlank { "未知UP主" },
+                            text = name.ifBlank { localizedString(R.string.w13_unknown_up, "未知UP主") },
                             style = nameStyle,
                             color = nameColor,
                             maxLines = maxLines,
@@ -108,7 +110,7 @@ fun UpBadgeName(
                     }
                 } else {
                     Text(
-                        text = name.ifBlank { "未知UP主" },
+                        text = name.ifBlank { localizedString(R.string.w13_unknown_up, "未知UP主") },
                         style = nameStyle,
                         color = nameColor,
                         maxLines = maxLines,

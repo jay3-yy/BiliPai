@@ -36,6 +36,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import java.util.concurrent.TimeUnit
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** The request belongs to its caller, including cancellation while the response is queued. */
 internal suspend fun Call.awaitSponsorResponse(): Response = suspendCancellableCoroutine { continuation ->
@@ -173,12 +175,12 @@ object SponsorBlockRepository {
     ) : IllegalStateException(
         when (statusCode) {
             400 -> "参数错误"
-            403 -> "被服务器自动审核机制拒绝"
-            404 -> "未找到数据"
-            409 -> "重复提交"
-            429 -> "提交太快，请稍后重试"
-            500 -> "服务器无法处理请求"
-            else -> detail?.takeIf { it.isNotBlank() } ?: "服务器错误（HTTP $statusCode）"
+            403 -> localizedString(R.string.w17_sb_srv_rejected, "被服务器自动审核机制拒绝")
+            404 -> localizedString(R.string.w17_data_not_found, "未找到数据")
+            409 -> localizedString(R.string.w17_dup_submit, "重复提交")
+            429 -> localizedString(R.string.w17_submit_too_fast, "提交太快，请稍后重试")
+            500 -> localizedString(R.string.w17_srv_unhandled, "服务器无法处理请求")
+            else -> detail?.takeIf { it.isNotBlank() } ?: localizedString(R.string.w17_srv_http_err_fmt, "服务器错误（HTTP $statusCode）", statusCode)
         }
     )
     
@@ -273,13 +275,13 @@ object SponsorBlockRepository {
             client.newCall(
                 Request.Builder().url("${baseUrl.trimEnd('/')}/status/uptime").get().build()
             ).awaitSponsorResponse().use {
-                if (it.isSuccessful) ServerStatus(true, "服务正常")
+                if (it.isSuccessful) ServerStatus(true, localizedString(R.string.w17_srv_healthy, "服务正常"))
                 else ServerStatus(false, "HTTP ${it.code}")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: IOException) {
-            ServerStatus(false, "无法连接")
+            ServerStatus(false, localizedString(R.string.w17_cannot_connect, "无法连接"))
         }
     }
 
@@ -368,7 +370,7 @@ object SponsorBlockRepository {
 
     private fun readLinkResponseField(body: String, key: String): String =
         json.parseToJsonElement(body).jsonObject[key]?.jsonPrimitive?.contentOrNull
-            ?.takeIf(String::isNotBlank) ?: throw SerializationException("社区服务器返回的绑定信息不完整")
+            ?.takeIf(String::isNotBlank) ?: throw SerializationException(localizedString(R.string.w17_sb_incomplete_bind, "社区服务器返回的绑定信息不完整"))
 
     suspend fun submitSegments(
         baseUrl: String,

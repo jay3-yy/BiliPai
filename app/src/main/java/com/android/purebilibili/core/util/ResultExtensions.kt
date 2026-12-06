@@ -1,5 +1,7 @@
 // 文件路径: core/util/ResultExtensions.kt
 package com.android.purebilibili.core.util
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * Result 扩展工具类
@@ -101,17 +103,17 @@ object ApiErrorCodes {
  */
 fun getApiErrorMessage(code: Int, defaultMessage: String? = null): String {
     return when (code) {
-        ApiErrorCodes.SUCCESS -> "成功"
-        ApiErrorCodes.NOT_LOGIN -> "请先登录"
+        ApiErrorCodes.SUCCESS -> localizedString(R.string.w8s_push_log_ok, "成功")
+        ApiErrorCodes.NOT_LOGIN -> localizedString(R.string.w11_please_login, "请先登录")
         ApiErrorCodes.ACCOUNT_BANNED -> "账号已被封禁"
-        ApiErrorCodes.CSRF_ERROR -> "CSRF 验证失败，请重新登录"
+        ApiErrorCodes.CSRF_ERROR -> localizedString(R.string.w17_res_csrf_fail, "CSRF 验证失败，请重新登录")
         ApiErrorCodes.BAD_REQUEST -> "请求参数错误"
         ApiErrorCodes.NOT_FOUND -> "内容不存在"
         ApiErrorCodes.TOO_MANY_REQUESTS -> "请求过于频繁，请稍后重试"
         ApiErrorCodes.RISK_CONTROL -> "触发风控，请稍后重试"
-        ApiErrorCodes.VIDEO_NOT_EXIST -> "视频不存在或已删除"
-        ApiErrorCodes.VIDEO_REVIEWING -> "视频审核中"
-        else -> defaultMessage ?: "未知错误 ($code)"
+        ApiErrorCodes.VIDEO_NOT_EXIST -> localizedString(R.string.w17_res_vid_missing, "视频不存在或已删除")
+        ApiErrorCodes.VIDEO_REVIEWING -> localizedString(R.string.w17_res_vid_review, "视频审核中")
+        else -> defaultMessage ?: localizedString(R.string.w17_unknown_err_code_fmt, "未知错误 ($code)", code)
     }
 }
 
@@ -121,20 +123,20 @@ private val CJK_CHAR_REGEX = Regex("[\\u4E00-\\u9FFF]")
  * 将底层异常转为面向用户的中文提示：
  * 保留后端返回的中文业务错误，过滤英文网络/序列化等技术栈原文。
  */
-fun Throwable.toUserFriendlyMessage(fallback: String = "操作失败，请稍后重试"): String {
+fun Throwable.toUserFriendlyMessage(fallback: String = localizedString(R.string.w14_op_failed_retry, "操作失败，请稍后重试")): String {
     val raw = message?.trim().orEmpty()
     val lower = raw.lowercase()
     return when {
         this is java.net.UnknownHostException || "unable to resolve host" in lower ->
-            "网络未连接，请检查网络设置"
+            localizedString(R.string.w17_net_offline, "网络未连接，请检查网络设置")
         this is java.net.SocketTimeoutException || "timeout" in lower || "timed out" in lower ->
-            "网络请求超时，请稍后重试"
+            localizedString(R.string.w17_net_timeout, "网络请求超时，请稍后重试")
         this is java.net.ConnectException || "failed to connect" in lower || "connection refused" in lower ->
-            "无法连接服务器，请稍后重试"
+            localizedString(R.string.w17_net_connect_fail, "无法连接服务器，请稍后重试")
         this is javax.net.ssl.SSLException || "ssl" in lower && "handshake" in lower ->
-            "安全连接失败，请检查网络环境"
+            localizedString(R.string.w17_net_ssl_fail, "安全连接失败，请检查网络环境")
         this is java.io.EOFException || "connection reset" in lower || "stream was reset" in lower ->
-            "网络连接已中断，请重试"
+            localizedString(R.string.w17_net_interrupted, "网络连接已中断，请重试")
         raw.isNotBlank() && CJK_CHAR_REGEX.containsMatchIn(raw) -> raw
         else -> fallback
     }

@@ -1,13 +1,22 @@
 package com.android.purebilibili.core.store
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 片尾下一集提示展示模式。
  * 统一收口原「接下来观看卡片」（右上角最后 5s）与「片尾即将播放倒计时」（右下角最后 8s）。
  */
-enum class EndScreenNextPromptMode(val value: Int, val label: String) {
+enum class EndScreenNextPromptMode(val value: Int, private val defaultLabel: String) {
     OFF(0, "关闭"),
     TOP_RIGHT_HINT(1, "右上角提示"),
     BOTTOM_RIGHT_COUNTDOWN(2, "右下角倒计时");
+    val label: String
+        get() = when (this) {
+            OFF -> R.string.w15_off
+            TOP_RIGHT_HINT -> R.string.pb_enum_end_hint_top
+            BOTTOM_RIGHT_COUNTDOWN -> R.string.pb_enum_end_hint_bottom
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): EndScreenNextPromptMode =

@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.android.purebilibili.data.model.VideoQuality
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 网络工具类
@@ -105,8 +107,8 @@ object NetworkUtils {
     fun getNetworkTypeLabel(context: Context): String {
         return when {
             isWifi(context) -> "WiFi"
-            isMobileData(context) -> "移动数据"
-            else -> "未连接"
+            isMobileData(context) -> localizedString(R.string.w17_net_cellular, "移动数据")
+            else -> localizedString(R.string.w17_net_disconnected, "未连接")
         }
     }
 }
