@@ -736,6 +736,7 @@ private fun LiveRoomScreen(
         // 否则直播忽略用户的 audio_focus_enabled 开关，被其他音频短暂抢占后偶发丢声。
         val handleAudioFocus = SettingsManager.getAudioFocusEnabledSync(context)
         ExoPlayer.Builder(context)
+            .setLoadControl(com.android.purebilibili.feature.video.state.createLiveLoadControl())
             .setRenderersFactory(
                 androidx.media3.exoplayer.DefaultRenderersFactory(context)
                     .withAppVideoDecoderPreference(context)

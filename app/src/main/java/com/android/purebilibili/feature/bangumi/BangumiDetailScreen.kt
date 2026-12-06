@@ -640,7 +640,7 @@ private fun TabletBangumiDetailContent(
                      if (episodePageCount > 1) {
                          item(key = "episode_pages", contentType = "episode_pages", span = { GridItemSpan(maxLineSpan) }) {
                              LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                 items(episodePageCount, key = { it }) { page ->
+                                 items(episodePageCount, key = { it }, contentType = { "bangumi_episode_page_chip" }) { page ->
                                      val selected = page == selectedEpisodePage
                                      AppSurface(
                                          onClick = { selectedEpisodePage = page },
@@ -1351,7 +1351,7 @@ private fun MobileBangumiDetailContent(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(previewEpisodes, key = { it.id }) { episode ->
+                        items(previewEpisodes, key = { it.id }, contentType = { "bangumi_episode_chip" }) { episode ->
                             EpisodeChip(
                                 seasonId = detail.seasonId,
                                 episode = episode,

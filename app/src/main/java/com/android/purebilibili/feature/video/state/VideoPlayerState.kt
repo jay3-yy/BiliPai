@@ -298,6 +298,19 @@ internal fun createLocalFileLoadControl(): LoadControl =
 internal fun ExoPlayer.Builder.withLocalFileLoadControl(): ExoPlayer.Builder =
     setLoadControl(createLocalFileLoadControl())
 
+/** 直播流低延迟有界缓冲策略：缩短起播等待并限制前向缓存上限，避免沿用 50s 点播默认值。 */
+internal fun createLiveLoadControl(): LoadControl =
+    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+            /* minBufferMs = */ 4_000,
+            /* maxBufferMs = */ 15_000,
+            /* bufferForPlaybackMs = */ 500,
+            /* bufferForPlaybackAfterRebufferMs = */ 1_500,
+        )
+        .setTargetBufferBytes(16 * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
+
 internal fun shouldReuseMiniPlayerAtEntry(
     isMiniPlayerActive: Boolean,
     miniPlayerBvid: String?,

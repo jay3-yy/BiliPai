@@ -3462,6 +3462,30 @@ internal fun CommonListContent(
             )
 
             // 收藏详情由网格独占同指长按拖选，避免子卡片预览/取消收藏长按抢走手势。
+            val baseCommonListCardStyleConfig = remember(
+                columns,
+                cardMotionTier,
+                cardTransitionEnabled,
+                videoCardAppearance,
+                cardLayout,
+                homeDurationStyle,
+                showOnlineCount,
+            ) {
+                com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
+                    animationEnabled = false, // The stable item wrapper owns column-switch motion.
+                    motionTier = cardMotionTier,
+                    transitionEnabled = cardTransitionEnabled,
+                    glassEnabled = videoCardAppearance.glassEnabled,
+                    blurEnabled = videoCardAppearance.blurEnabled,
+                    showCoverGlassBadges = videoCardAppearance.showCoverGlassBadges,
+                    showInfoGlassBadges = videoCardAppearance.showInfoGlassBadges,
+                    coverAspectRatio = cardLayout.coverAspectRatio,
+                    compactMetadata = cardLayout.compactMetadata,
+                    homeDurationStyle = homeDurationStyle,
+                    showOnlineCount = showOnlineCount,
+                    singleColumn = columns == 1,
+                )
+            }
             // 其他列表保持原有长按开关和原生组件行为，不修改共享默认值。
             androidx.compose.runtime.CompositionLocalProvider(
                 com.android.purebilibili.core.ui.LocalVideoCardLongPressEnabled provides
@@ -3703,23 +3727,22 @@ internal fun CommonListContent(
                                         deleteActionLabel = "移出收藏夹",
                                     )
                                 } else {
+                                    val showUpBadgeOverride = historyCardPresentation?.showUpBadge
+                                    val cardStyleConfig = if (showUpBadgeOverride == baseCommonListCardStyleConfig.showUpBadge) {
+                                        baseCommonListCardStyleConfig
+                                    } else {
+                                        baseCommonListCardStyleConfig.copy(showUpBadge = showUpBadgeOverride)
+                                    }
                                     ElegantVideoCard(
                                         video = displayedVideo,
-                                        modifier = if (alignRows) Modifier.fillMaxHeight() else Modifier,
-                                        singleColumn = columns == 1,
                                         index = index,
-                                        animationEnabled = false, // The stable item wrapper owns column-switch motion.
-                                        motionTier = cardMotionTier,
-                                        transitionEnabled = cardTransitionEnabled,
-                                        glassEnabled = videoCardAppearance.glassEnabled,
-                                        blurEnabled = videoCardAppearance.blurEnabled,
-                                        showCoverGlassBadges = videoCardAppearance.showCoverGlassBadges,
-                                        showInfoGlassBadges = videoCardAppearance.showInfoGlassBadges,
-                                        showUpBadge = historyCardPresentation?.showUpBadge,
-                                        coverAspectRatio = cardLayout.coverAspectRatio,
-                                        compactMetadata = cardLayout.compactMetadata,
-                                        homeDurationStyle = homeDurationStyle,
-                                        showOnlineCount = showOnlineCount,
+                                        styleConfig = cardStyleConfig,
+                                        onUnfavorite = if (onUnfavorite != null) { { onUnfavorite(video) } } else null,
+                                        onUpClick = onUpClick,
+                                        onLongClick = if (!historyBatchMode && onHistoryLongDelete != null) {
+                                            { onHistoryLongDelete(historyKey) }
+                                        } else null,
+                                        modifier = if (alignRows) Modifier.fillMaxHeight() else Modifier,
                                         onClick = { _, _ ->
                                             if (historyBatchMode) {
                                                 onHistoryToggleSelect?.invoke(historyKey)
@@ -3737,11 +3760,6 @@ internal fun CommonListContent(
                                                 }
                                             }
                                         },
-                                        onUnfavorite = if (onUnfavorite != null) { { onUnfavorite(video) } } else null,
-                                        onUpClick = onUpClick,
-                                        onLongClick = if (!historyBatchMode && onHistoryLongDelete != null) {
-                                            { onHistoryLongDelete(historyKey) }
-                                        } else null
                                     )
                                 }
 

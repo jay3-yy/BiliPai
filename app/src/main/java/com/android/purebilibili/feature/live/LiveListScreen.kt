@@ -1227,7 +1227,7 @@ private fun LiveFollowAvatarRow(
 ) = NavigationControlMotionGroup {
     val palette = rememberLiveChromePalette()
     LazyRow(state = listState) {
-        items(items, key = { it.roomId }) { item ->
+        items(items, key = { it.roomId }, contentType = { "followed_live_anchor" }) { item ->
             val room = rememberSystemWindowNavigationControl(
                 BiliPaiNavKey.Live(roomId = item.roomId.toString(), title = item.title, uname = item.uname),
                 AppShapes.container(ContainerLevel.Card),

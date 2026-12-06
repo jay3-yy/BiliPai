@@ -4895,8 +4895,8 @@ private fun SpaceHomeVideoCard(
     val nativeCardSnapshot = rememberNativeVideoCardSnapshotController(
         sharedTransitionKey ?: video.pic,
     )
-    var cardBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var coverBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val cardBoundsRef = remember { object { var value: androidx.compose.ui.layout.LayoutCoordinates? = null } }
+    val coverBoundsRef = remember { object { var value: androidx.compose.ui.layout.LayoutCoordinates? = null } }
     val stationaryCoverUrl = remember(video.pic) {
         FormatUtils.buildSizedImageUrl(video.pic, width = 640, height = 360)
     }
@@ -4956,17 +4956,23 @@ private fun SpaceHomeVideoCard(
             .then(nativeCardSnapshot.modifier)
             .clip(coverShape)
             .onGloballyPositioned { coordinates ->
-                cardBounds = coordinates.videoCardSourceBoundsInRoot()
+                cardBoundsRef.value = coordinates
             }
             .appActionClickable spaceCardClick@{
                 if (CardPositionManager.isVideoNavigationDebounceActive()) {
                     // 防抖窗口内的点击注定被导航层拒绝；不得覆写在飞转场的全局记录与冻结像素。
                     return@spaceCardClick
                 }
-                val bounds = cardBounds ?: run {
-                    onClick()
-                    return@spaceCardClick
-                }
+                val bounds = cardBoundsRef.value
+                    ?.takeIf { it.isAttached }
+                    ?.videoCardSourceBoundsInRoot()
+                    ?: run {
+                        onClick()
+                        return@spaceCardClick
+                    }
+                val sourceCoverBounds = coverBoundsRef.value
+                    ?.takeIf { it.isAttached }
+                    ?.videoCardSourceBoundsInRoot()
                 CardPositionManager.recordVideoCardPosition(
                     bvid = sharedTransitionKey.orEmpty(),
                     sourceRoute = sourceRoute,
@@ -4975,7 +4981,7 @@ private fun SpaceHomeVideoCard(
                     screenHeight = screenHeightPx,
                     density = densityValue,
                     sourceCornerDp = cardCornerRadiusDp,
-                    coverBounds = coverBounds,
+                    coverBounds = sourceCoverBounds,
                     sourceLayout = VideoCardSourceLayout.STACKED,
                     sourceChromeSnapshot = VideoCardSourceChromeSnapshot(
                         title = video.title,
@@ -4991,7 +4997,7 @@ private fun SpaceHomeVideoCard(
                             ),
                         coverUrl = stationaryCoverUrl,
                         coverCacheKey = stationaryCoverUrl,
-                    ).withMeasuredCoverDecodeSize(coverBounds),
+                    ).withMeasuredCoverDecodeSize(sourceCoverBounds),
                 )
                 nativeCardSnapshot.captureThen(onClick)
             }
@@ -4999,7 +5005,7 @@ private fun SpaceHomeVideoCard(
         Box(
             modifier = coverModifier
                 .onGloballyPositioned { coordinates ->
-                    coverBounds = coordinates.videoCardSourceBoundsInRoot()
+                    coverBoundsRef.value = coordinates
                 }
                 .fillMaxWidth()
                 .clip(coverShape)
@@ -5150,8 +5156,8 @@ private fun SpaceAggregateMediaCard(
     val nativeCardSnapshot = rememberNativeVideoCardSnapshotController(
         sharedTransitionKey ?: item.cover,
     )
-    var cardBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var coverBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val cardBoundsRef = remember { object { var value: androidx.compose.ui.layout.LayoutCoordinates? = null } }
+    val coverBoundsRef = remember { object { var value: androidx.compose.ui.layout.LayoutCoordinates? = null } }
     val stationaryCoverUrl = remember(item.cover) {
         FormatUtils.buildSizedImageUrl(item.cover, width = 640, height = 360)
     }
@@ -5182,17 +5188,23 @@ private fun SpaceAggregateMediaCard(
             .then(nativeCardSnapshot.modifier)
             .clip(coverShape)
             .onGloballyPositioned { coordinates ->
-                cardBounds = coordinates.videoCardSourceBoundsInRoot()
+                cardBoundsRef.value = coordinates
             }
             .appActionClickable spaceCardClick@{
                 if (CardPositionManager.isVideoNavigationDebounceActive()) {
                     // 防抖窗口内的点击注定被导航层拒绝；不得覆写在飞转场的全局记录与冻结像素。
                     return@spaceCardClick
                 }
-                val bounds = cardBounds ?: run {
-                    onClick()
-                    return@spaceCardClick
-                }
+                val bounds = cardBoundsRef.value
+                    ?.takeIf { it.isAttached }
+                    ?.videoCardSourceBoundsInRoot()
+                    ?: run {
+                        onClick()
+                        return@spaceCardClick
+                    }
+                val sourceCoverBounds = coverBoundsRef.value
+                    ?.takeIf { it.isAttached }
+                    ?.videoCardSourceBoundsInRoot()
                 CardPositionManager.recordVideoCardPosition(
                     bvid = sharedTransitionKey.orEmpty(),
                     sourceRoute = sourceRoute,
@@ -5201,7 +5213,7 @@ private fun SpaceAggregateMediaCard(
                     screenHeight = screenHeightPx,
                     density = densityValue,
                     sourceCornerDp = cardCornerRadiusDp,
-                    coverBounds = coverBounds,
+                    coverBounds = sourceCoverBounds,
                     sourceLayout = VideoCardSourceLayout.STACKED,
                     sourceChromeSnapshot = VideoCardSourceChromeSnapshot(
                         title = item.title,
@@ -5217,7 +5229,7 @@ private fun SpaceAggregateMediaCard(
                             ),
                         coverUrl = stationaryCoverUrl,
                         coverCacheKey = stationaryCoverUrl,
-                    ).withMeasuredCoverDecodeSize(coverBounds),
+                    ).withMeasuredCoverDecodeSize(sourceCoverBounds),
                 )
                 nativeCardSnapshot.captureThen(onClick)
             }
@@ -5225,7 +5237,7 @@ private fun SpaceAggregateMediaCard(
         Box(
             modifier = coverModifier
                 .onGloballyPositioned { coordinates ->
-                    coverBounds = coordinates.videoCardSourceBoundsInRoot()
+                    coverBoundsRef.value = coordinates
                 }
                 .fillMaxWidth()
                 .height(118.dp)
@@ -5531,8 +5543,8 @@ private fun SpaceArchiveListItemRow(
             adaptiveInfo = transitionAdaptiveInfo,
         )
     }
-    var cardBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var coverBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val cardBoundsRef = remember { object { var value: androidx.compose.ui.layout.LayoutCoordinates? = null } }
+    val coverBoundsRef = remember { object { var value: androidx.compose.ui.layout.LayoutCoordinates? = null } }
     val cardCornerDp = AppShapes.containerCornerDp(ContainerLevel.Card)
     val cardCornerRadiusDp = cardCornerDp.value.roundToInt()
     val sharedTransitionReady = sharedTransitionKey != null &&
@@ -5558,17 +5570,23 @@ private fun SpaceArchiveListItemRow(
             .background(AppSurfaceTokens.cardContainer())
             .border(width = 3.dp, color = locateHighlightColor, shape = cardShellShape)
             .onGloballyPositioned { coordinates ->
-                cardBounds = coordinates.videoCardSourceBoundsInRoot()
+                cardBoundsRef.value = coordinates
             }
             .appActionClickable spaceCardClick@{
                 if (CardPositionManager.isVideoNavigationDebounceActive()) {
                     // 防抖窗口内的点击注定被导航层拒绝；不得覆写在飞转场的全局记录与冻结像素。
                     return@spaceCardClick
                 }
-                val bounds = cardBounds ?: run {
-                    onClick()
-                    return@spaceCardClick
-                }
+                val bounds = cardBoundsRef.value
+                    ?.takeIf { it.isAttached }
+                    ?.videoCardSourceBoundsInRoot()
+                    ?: run {
+                        onClick()
+                        return@spaceCardClick
+                    }
+                val sourceCoverBounds = coverBoundsRef.value
+                    ?.takeIf { it.isAttached }
+                    ?.videoCardSourceBoundsInRoot()
                 CardPositionManager.recordVideoCardPosition(
                     bvid = sharedTransitionKey.orEmpty(),
                     sourceRoute = sourceRoute,
@@ -5577,7 +5595,7 @@ private fun SpaceArchiveListItemRow(
                     screenHeight = screenHeightPx,
                     density = densityValue,
                     sourceCornerDp = cardCornerRadiusDp,
-                    coverBounds = coverBounds,
+                    coverBounds = sourceCoverBounds,
                     sourceLayout = VideoCardSourceLayout.SIDE_BY_SIDE,
                     sourceChromeSnapshot = VideoCardSourceChromeSnapshot(
                         title = title,
@@ -5600,13 +5618,13 @@ private fun SpaceArchiveListItemRow(
                         ),
                         coverUrl = stationaryCoverUrl,
                         coverCacheKey = stationaryCoverUrl,
-                    ).withMeasuredCoverDecodeSize(coverBounds),
+                    ).withMeasuredCoverDecodeSize(sourceCoverBounds),
                 )
                 nativeCardSnapshot.captureThen(onClick)
             },
         coverModifier = Modifier
                 .onGloballyPositioned { coordinates ->
-                    coverBounds = coordinates.videoCardSourceBoundsInRoot()
+                    coverBoundsRef.value = coordinates
                 },
         coverContent = {
             AsyncImage(
@@ -6276,7 +6294,11 @@ private fun SpaceCollectionWithPreviewCard(
             if (previews.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(previews, key = { "${it.cover}_${it.title}" }) { preview ->
+                    items(
+                        items = previews,
+                        key = { "${it.cover}_${it.title}" },
+                        contentType = { "space_collection_preview" },
+                    ) { preview ->
                         val previewContext = LocalContext.current
                         val previewRequest = remember(previewContext, preview.cover) {
                             ImageRequest.Builder(previewContext)

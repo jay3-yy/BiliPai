@@ -115,6 +115,32 @@ import kotlin.math.roundToInt
  * - 标题叠加在封面底部
  * - 沉浸电影感
  */
+@Immutable
+internal data class StoryVideoCardStyleConfig(
+    val animationEnabled: Boolean = true,
+    val motionTier: MotionTier = MotionTier.Normal,
+    val transitionEnabled: Boolean = false,
+    val sharedElementSourceRoute: String? = null,
+    val isReturningFromVideoDetail: Boolean = false,
+    val isQuickReturningFromVideoDetail: Boolean = false,
+    val scrollLiteModeEnabled: Boolean = false,
+    val isDataSaverActive: Boolean = false,
+    val preferLowQualityCover: Boolean = false,
+    val coverRequestSpec: HomeCoverRequestSpec? = null,
+    val showCoverGlassBadges: Boolean = false,
+    val showInfoGlassBadges: Boolean = false,
+    val wallpaperVisible: Boolean = false,
+    val showUpBadge: Boolean? = null,
+    val showUpAvatar: Boolean? = null,
+    val homeDurationStyle: HomeDurationStyle = HomeDurationStyle.OUTSIDE_COVER,
+    val coverAspectRatio: Float = 16f / 10f,
+    val cardHorizontalPadding: Dp = AppSpacingTokens.None,
+    val compactMetadata: Boolean = true,
+    val titleMinLines: Int = 1,
+    val titleMaxLines: Int = 2,
+    val showPublishTime: Boolean = false,
+)
+
 @Composable
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
 internal fun StoryVideoCard(
@@ -150,6 +176,79 @@ internal fun StoryVideoCard(
     modifier: Modifier = Modifier,
     onClick: (String, Long) -> Unit
 ) {
+    StoryVideoCard(
+        video = video,
+        styleConfig = StoryVideoCardStyleConfig(
+            animationEnabled = animationEnabled,
+            motionTier = motionTier,
+            transitionEnabled = transitionEnabled,
+            sharedElementSourceRoute = sharedElementSourceRoute,
+            isReturningFromVideoDetail = isReturningFromVideoDetail,
+            isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
+            scrollLiteModeEnabled = scrollLiteModeEnabled,
+            isDataSaverActive = isDataSaverActive,
+            preferLowQualityCover = preferLowQualityCover,
+            coverRequestSpec = coverRequestSpec,
+            showCoverGlassBadges = showCoverGlassBadges,
+            showInfoGlassBadges = showInfoGlassBadges,
+            wallpaperVisible = wallpaperVisible,
+            showUpBadge = showUpBadge,
+            showUpAvatar = showUpAvatar,
+            homeDurationStyle = homeDurationStyle,
+            coverAspectRatio = coverAspectRatio,
+            cardHorizontalPadding = cardHorizontalPadding,
+            compactMetadata = compactMetadata,
+            titleMinLines = titleMinLines,
+            titleMaxLines = titleMaxLines,
+            showPublishTime = showPublishTime,
+        ),
+        index = index,
+        upFollowerCount = upFollowerCount,
+        upVideoCount = upVideoCount,
+        onDismiss = onDismiss,
+        onUpClick = onUpClick,
+        onLongClick = onLongClick,
+        modifier = modifier,
+        onClick = onClick,
+    )
+}
+
+@Composable
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
+internal fun StoryVideoCard(
+    video: VideoItem,
+    styleConfig: StoryVideoCardStyleConfig,
+    index: Int = 0,
+    upFollowerCount: Int? = null,
+    upVideoCount: Int? = null,
+    onDismiss: (() -> Unit)? = null,
+    onUpClick: ((Long) -> Unit)? = null,
+    onLongClick: ((VideoItem) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    onClick: (String, Long) -> Unit,
+) {
+    val animationEnabled = styleConfig.animationEnabled
+    val motionTier = styleConfig.motionTier
+    val transitionEnabled = styleConfig.transitionEnabled
+    val sharedElementSourceRoute = styleConfig.sharedElementSourceRoute
+    val isReturningFromVideoDetail = styleConfig.isReturningFromVideoDetail
+    val isQuickReturningFromVideoDetail = styleConfig.isQuickReturningFromVideoDetail
+    val scrollLiteModeEnabled = styleConfig.scrollLiteModeEnabled
+    val isDataSaverActive = styleConfig.isDataSaverActive
+    val preferLowQualityCover = styleConfig.preferLowQualityCover
+    val coverRequestSpec = styleConfig.coverRequestSpec
+    val showCoverGlassBadges = styleConfig.showCoverGlassBadges
+    val showInfoGlassBadges = styleConfig.showInfoGlassBadges
+    val wallpaperVisible = styleConfig.wallpaperVisible
+    val showUpBadge = styleConfig.showUpBadge
+    val showUpAvatar = styleConfig.showUpAvatar
+    val homeDurationStyle = styleConfig.homeDurationStyle
+    val coverAspectRatio = styleConfig.coverAspectRatio
+    val cardHorizontalPadding = styleConfig.cardHorizontalPadding
+    val compactMetadata = styleConfig.compactMetadata
+    val titleMinLines = styleConfig.titleMinLines
+    val titleMaxLines = styleConfig.titleMaxLines
+    val showPublishTime = styleConfig.showPublishTime
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(video.bvid)
     val contentTypography = feedContentTypography(
         titleHierarchy = if (compactMetadata) {
@@ -220,14 +319,14 @@ internal fun StoryVideoCard(
     val sharedSourceInstanceId = rememberSaveable(video.bvid) {
         CardPositionManager.newVideoCardSourceInstanceId()
     }
+    val homeCardScrolling = LocalHomeCardScrolling.current
     val sourceEnabled = transitionEnabled && videoCardSourceCaptureEnabled()
     val sourceInteraction = remember(video.bvid, video.cid, effectiveSharedElementSourceRoute) {
         VideoCardSourceInteraction()
     }
-    val sourcePreparationAllowed by rememberUpdatedState(
+    val sourceBasePreparationAllowed by rememberUpdatedState(
         sourceEnabled && LocalPageImageLoadingAllowed.current && cardVisibleInWindow &&
-            com.android.purebilibili.core.ui.rememberVisualWorkActive() &&
-            LocalHomeCardScrolling.current?.value != true
+            com.android.purebilibili.core.ui.rememberVisualWorkActive()
     )
     val sourceInstanceOwnsReturn = isVideoCardSharedSourceInstanceOwner(
         sharedSourceInstanceId, CardPositionManager.lastClickedVideoSourceInstanceId,
@@ -235,10 +334,10 @@ internal fun StoryVideoCard(
     val isSharedReturnTarget = isVideoCardSharedReturnTarget(
         video.bvid, effectiveSharedElementSourceRoute, CardPositionManager.lastClickedVideoSourceKey,
     ) && sourceInstanceOwnsReturn
+    val sourcePreparationAllowed = sourceInteraction.preparing && sourceBasePreparationAllowed &&
+        Snapshot.withoutReadObservation { homeCardScrolling?.value != true }
     // 所有列表按输入或当前导航源身份准备图层；关闭转场时不创建快照。
-    val prepareCardTransition = sourceEnabled && (
-        (sourcePreparationAllowed && sourceInteraction.preparing) || isSharedReturnTarget
-    )
+    val prepareCardTransition = sourceEnabled && (sourcePreparationAllowed || isSharedReturnTarget)
     val captureState = if (prepareCardTransition) rememberVideoCardCaptureState(video.bvid) else null
     val captureScope = if (prepareCardTransition) rememberCoroutineScope() else null
     val hasWallpaperBackdrop = wallpaperVisible || isGlobalWallpaperVisibleForHomeCard()
@@ -300,7 +399,7 @@ internal fun StoryVideoCard(
     }
     if (sourceInteraction.preparing) {
         VideoCardPreparedClickEffect(
-            sourceInteraction, captureState, sourceEnabled && sourcePreparationAllowed,
+            sourceInteraction, captureState, sourcePreparationAllowed,
             onClick = { triggerCardClick() },
         )
     }
@@ -364,7 +463,6 @@ internal fun StoryVideoCard(
     }
 
     val cardShellShape = cardShape
-    val homeCardScrolling = LocalHomeCardScrolling.current
     val homeCardTransitionAtMount = LocalHomeCardTransitionRunning.current
     val enterAnimationEnabledAtMount = remember(video.bvid) {
         resolveHomeCardEnterAnimationEnabledAtMount(
@@ -373,13 +471,19 @@ internal fun StoryVideoCard(
             isReturningFromDetail = isReturningFromVideoDetail ||
                 Snapshot.withoutReadObservation { homeCardTransitionAtMount?.value == true },
             isSwitchingCategory = CardPositionManager.isSwitchingCategory,
-            // Sample once; a card mounted while scrolling stays visible after settling.
-            isScrollInProgress = scrollLiteModeEnabled || homeCardScrolling?.value == true
+            // Sample once without registering a composition read on scroll start/stop.
+            isScrollInProgress = scrollLiteModeEnabled ||
+                Snapshot.withoutReadObservation { homeCardScrolling?.value == true }
         )
     }
     val coordinateEnterWithTransition = remember(animationEnabled, transitionEnabled) {
         animationEnabled && transitionEnabled
     }
+    val hasLongPressAction = isLongPressEnabled && (onDismiss != null || onLongClick != null)
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+    val latestOnLongClick by rememberUpdatedState(onLongClick)
+    val latestVideo by rememberUpdatedState(video)
+    val latestRequestCardClick by rememberUpdatedState(requestCardClick)
 
     Column(
         modifier = modifier
@@ -418,7 +522,11 @@ internal fun StoryVideoCard(
                     // Observe before clickable/long-press handlers without consuming their events.
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        if (sourcePreparationAllowed) sourceInteraction.press()
+                        if (sourceBasePreparationAllowed &&
+                            Snapshot.withoutReadObservation { homeCardScrolling?.value != true }
+                        ) {
+                            sourceInteraction.press()
+                        }
                         try {
                             // Finish the down event before observing later moves/up: the
                             // existing clickable is allowed to consume this initial down.
@@ -430,25 +538,25 @@ internal fun StoryVideoCard(
                     }
                 } else Modifier
             )
-            .pointerInput(isLongPressEnabled, onDismiss, onLongClick) {
-                 val hasLongPressAction = isLongPressEnabled && (onDismiss != null || onLongClick != null)
-                 if (hasLongPressAction) {
-                     detectTapGestures(
-                         onLongPress = {
-                             if (onLongClick != null) {
-                                 longPressHaptic(HapticType.HEAVY)
-                                 onLongClick(video)
-                             } else if (onDismiss != null) {
-                                 longPressHaptic(HapticType.HEAVY)
-                                 showDismissMenu = true
-                             }
-                         },
-                         onTap = {
-                             requestCardClick()
-                         }
-                     )
-                 }
-            }
+            .then(
+                if (hasLongPressAction) Modifier.pointerInput(true) {
+                    detectTapGestures(
+                        onLongPress = {
+                            val longClick = latestOnLongClick
+                            if (longClick != null) {
+                                longPressHaptic(HapticType.HEAVY)
+                                longClick(latestVideo)
+                            } else if (latestOnDismiss != null) {
+                                longPressHaptic(HapticType.HEAVY)
+                                showDismissMenu = true
+                            }
+                        },
+                        onTap = {
+                            latestRequestCardClick()
+                        }
+                    )
+                } else Modifier
+            )
             .then(
                  if (!isLongPressEnabled || (onDismiss == null && onLongClick == null)) {
                      Modifier.iOSCardTapEffect(

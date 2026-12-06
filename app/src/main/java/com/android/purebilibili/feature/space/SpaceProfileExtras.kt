@@ -99,8 +99,15 @@ internal fun SpaceProfileDialogs(
                                 .fillMaxWidth()
                                 .clickable { onDismissFollowedUsers(); onUserClick(user.mid) },
                             leadingContent = {
+                                val avatarContext = androidx.compose.ui.platform.LocalContext.current
+                                val avatarRequest = androidx.compose.runtime.remember(avatarContext, user.face) {
+                                    coil3.request.ImageRequest.Builder(avatarContext)
+                                        .data(FormatUtils.fixImageUrl(user.face))
+                                        .size(120, 120)
+                                        .build()
+                                }
                                 AsyncImage(
-                                    model = FormatUtils.fixImageUrl(user.face),
+                                    model = avatarRequest,
                                     contentDescription = "头像",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(40.dp).clip(CircleShape),

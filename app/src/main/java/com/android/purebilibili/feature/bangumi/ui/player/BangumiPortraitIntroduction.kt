@@ -133,7 +133,11 @@ internal fun BangumiSupplementarySections(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(sections.size) { index ->
+            items(
+                count = sections.size,
+                key = { index -> sections[index].id.takeIf { it > 0L } ?: "section_$index" },
+                contentType = { "bangumi_section_tab" },
+            ) { index ->
                 AppTextButton(
                     onClick = { selectedSection = index },
                     contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),

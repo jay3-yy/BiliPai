@@ -68,6 +68,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
@@ -2223,12 +2224,14 @@ fun DynamicCardV2(
                 ) {
                     val foldUsers = item.modules.module_fold?.users.orEmpty().take(3)
                     if (foldUsers.isNotEmpty()) {
+                        val foldFaceContext = LocalContext.current
+                        val foldFaceSizePx = with(LocalDensity.current) { 22.dp.roundToPx().coerceIn(48, 128) }
                         Box(modifier = Modifier.height(22.dp)) {
                             foldUsers.forEachIndexed { index, user ->
-                                val foldFaceContext = LocalContext.current
-                                val foldFaceRequest = remember(foldFaceContext, user.face) {
+                                val foldFaceRequest = remember(foldFaceContext, user.face, foldFaceSizePx) {
                                     coil3.request.ImageRequest.Builder(foldFaceContext)
                                         .data(user.face.let { if (it.startsWith("http://")) it.replace("http://", "https://") else it })
+                                        .size(foldFaceSizePx)
                                         .crossfade(true)
                                         .build()
                                 }
@@ -2530,11 +2533,12 @@ fun RichTextContent(
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val scope = rememberCoroutineScope()
-    var catalogEmoteMap by remember { mutableStateOf(DynamicEmoteCatalog.snapshot()) }
     val emoteCatalogSessionKey = DynamicEmoteCatalog.currentSessionKey()
-    LaunchedEffect(emoteCatalogSessionKey) {
-        catalogEmoteMap = DynamicEmoteCatalog.ensureLoaded()
+    var catalogEmoteMap by remember(emoteCatalogSessionKey) { mutableStateOf(DynamicEmoteCatalog.snapshot()) }
+    if (!DynamicEmoteCatalog.isFullyLoadedFor(emoteCatalogSessionKey)) {
+        LaunchedEffect(emoteCatalogSessionKey) {
+            catalogEmoteMap = DynamicEmoteCatalog.ensureLoaded()
+        }
     }
     val primaryColor = AppContentColors.accent()
     val textColor = AppContentColors.primaryText()
@@ -2550,7 +2554,7 @@ fun RichTextContent(
                 payload = payload,
                 context = context,
                 uriHandler = uriHandler,
-                scope = scope,
+                scope = com.android.purebilibili.core.coroutines.AppScope.mainScope,
                 onUserClick = onUserClick,
                 onVoteClick = onVoteClick,
                 onTopicClick = onTopicClick,
@@ -2622,9 +2626,10 @@ fun RichTextContent(
 
     // 保留 BasicText 原生链接点击；长按打开全文选择面板，轻触空白才走转发回调。
     val textTap = onTextTap ?: onBlankTap
+    val hasTextTap = textTap != null
     val blankTapWithFeedback = appActionWithFeedback { textTap?.invoke() }
     val latestBlankTapWithFeedback by rememberUpdatedState(blankTapWithFeedback)
-    val textGestureModifier = Modifier.pointerInput(annotatedText, textTap, copyText) {
+    val textGestureModifier = Modifier.pointerInput(annotatedText, hasTextTap, copyText) {
         detectTapWithSelectionFriendly(
             onLongPress = {
                 if (copyText.isNotBlank()) {
@@ -2632,7 +2637,7 @@ fun RichTextContent(
                     showTextSelectionSheet = true
                 }
             },
-            onTap = textTap?.let { { _: Offset -> latestBlankTapWithFeedback() } },
+            onTap = if (hasTextTap) { { _: Offset -> latestBlankTapWithFeedback() } } else null,
         )
     }
     PublicWebLinkText(
@@ -2910,10 +2915,12 @@ private fun DynamicAuthorFace(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val faceRequest = remember(context, faceUrl) {
+    val faceSizePx = with(LocalDensity.current) { faceSize.roundToPx().coerceIn(64, 256) }
+    val faceRequest = remember(context, faceUrl, faceSizePx) {
         val normalizedFace = if (faceUrl.startsWith("http://")) faceUrl.replace("http://", "https://") else faceUrl
         coil3.request.ImageRequest.Builder(context)
             .data(normalizedFace)
+            .size(faceSizePx)
             .crossfade(true)
             .build()
     }
@@ -3039,9 +3046,15 @@ fun DynamicCardCompact(
         // 封面缩略图（如果有视频）
         content?.major?.archive?.let { archive ->
             val coverContext = LocalContext.current
-            val compactCoverRequest = remember(coverContext, archive.cover) {
+            val coverWidth = AppSpacingTokens.TripleExtraLarge + AppSpacingTokens.DoubleExtraLarge
+            val coverHeight = AppSpacingTokens.TripleExtraLarge + AppSpacingTokens.Micro
+            val density = LocalDensity.current
+            val coverWidthPx = remember(density, coverWidth) { with(density) { coverWidth.roundToPx().coerceIn(96, 480) } }
+            val coverHeightPx = remember(density, coverHeight) { with(density) { coverHeight.roundToPx().coerceIn(64, 320) } }
+            val compactCoverRequest = remember(coverContext, archive.cover, coverWidthPx, coverHeightPx) {
                 coil3.request.ImageRequest.Builder(coverContext)
                     .data(archive.cover.let { if (it.startsWith("http://")) it.replace("http://", "https://") else it })
+                    .size(coverWidthPx, coverHeightPx)
                     .crossfade(true)
                     .build()
             }
@@ -3051,7 +3064,7 @@ fun DynamicCardCompact(
                 model = compactCoverRequest,
                 contentDescription = null,
                 modifier = Modifier
-                    .size(width = AppSpacingTokens.TripleExtraLarge + AppSpacingTokens.DoubleExtraLarge, height = AppSpacingTokens.TripleExtraLarge + AppSpacingTokens.Micro)
+                    .size(width = coverWidth, height = coverHeight)
                     .clip(AppShapes.container(ContainerLevel.Chip)),
                 contentScale = ContentScale.Crop
             )

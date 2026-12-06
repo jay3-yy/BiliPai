@@ -444,6 +444,73 @@ internal fun SearchResultPageContent(
                         coverAspectRatio = searchGridCardLayout.coverAspectRatio,
                     )
                 }
+                val creatorRelatedCoverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio()
+                val creatorRelatedCardStyleConfig = remember(
+                    nativeMiuixGrid,
+                    cardMotionTier,
+                    effectiveCardTransitionEnabled,
+                    isReturningFromVideoDetail,
+                    isQuickReturningFromVideoDetail,
+                    videoCardAppearance,
+                    homeDurationStyle,
+                    creatorRelatedCoverAspectRatio,
+                ) {
+                    com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
+                        animationEnabled = false,
+                        motionTier = cardMotionTier,
+                        transitionEnabled = effectiveCardTransitionEnabled,
+                        isReturningFromVideoDetail = isReturningFromVideoDetail,
+                        isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
+                        showPublishTime = true,
+                        glassEnabled = videoCardAppearance.glassEnabled,
+                        blurEnabled = videoCardAppearance.blurEnabled,
+                        showCoverGlassBadges = videoCardAppearance.showCoverGlassBadges,
+                        showInfoGlassBadges = videoCardAppearance.showInfoGlassBadges,
+                        homeDurationStyle = homeDurationStyle,
+                        coverAspectRatio = creatorRelatedCoverAspectRatio,
+                        cardWidthDp = 160f.takeIf { nativeMiuixGrid },
+                    )
+                }
+                val showFullCardContent = com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
+                val searchVideoCardStyleConfig = remember(
+                    effectiveSearchGridColumns,
+                    showFullCardContent,
+                    cardMotionTier,
+                    effectiveCardTransitionEnabled,
+                    isReturningFromVideoDetail,
+                    isQuickReturningFromVideoDetail,
+                    searchCoverRequestSpec,
+                    searchCardWidthDp,
+                    nativeMiuixGrid,
+                    videoCardAppearance,
+                    searchGridCardLayout,
+                    compactVideoStatsOnCover,
+                    homeDurationStyle,
+                    showOnlineCount,
+                ) {
+                    com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
+                        animationEnabled = false, // The stable item wrapper owns column-switch motion.
+                        motionTier = cardMotionTier,
+                        transitionEnabled = effectiveCardTransitionEnabled,
+                        isReturningFromVideoDetail = isReturningFromVideoDetail,
+                        isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
+                        showPublishTime = true,
+                        coverRequestSpec = searchCoverRequestSpec,
+                        glassEnabled = videoCardAppearance.glassEnabled,
+                        blurEnabled = videoCardAppearance.blurEnabled,
+                        compactStatsOnCover = compactVideoStatsOnCover,
+                        showCoverGlassBadges = videoCardAppearance.showCoverGlassBadges,
+                        showInfoGlassBadges = videoCardAppearance.showInfoGlassBadges,
+                        homeDurationStyle = homeDurationStyle,
+                        coverAspectRatio = searchGridCardLayout.coverAspectRatio,
+                        compactMetadata = searchGridCardLayout.compactMetadata,
+                        titleMinLines = 1,
+                        bottomAlignedMetadata = !showFullCardContent && effectiveSearchGridColumns > 1,
+                        showOnlineCount = showOnlineCount,
+                        singleColumn = effectiveSearchGridColumns == 1,
+                        cardWidthDp = searchCardWidthDp.takeIf { nativeMiuixGrid },
+                    )
+                }
                 val videoGridModifier = Modifier
                     .then(
                         if (effectiveSearchGridColumns == 1) {
@@ -473,7 +540,6 @@ internal fun SearchResultPageContent(
                         }
                     )
                     .then(if (searchHazeEnabled) Modifier.hazeSourceCompat(state = hazeState) else Modifier)
-            val showFullCardContent = com.android.purebilibili.core.ui.LocalFullVideoCardContentVisible.current
             val searchVideoKeys = remember(pageResultState.searchResults, targetSearchType) {
                 pageResultState.searchResults.mapIndexed { index, video ->
                     resolveSearchResultLazyItemKey(targetSearchType, index, video.bvid, video.id)
@@ -544,21 +610,9 @@ internal fun SearchResultPageContent(
                                         ElegantVideoCard(
                                             video = video,
                                             index = relatedIndex,
-                                            modifier = Modifier.width(160.dp),
-                                            cardWidthDp = 160f.takeIf { nativeMiuixGrid },
-                                            animationEnabled = false,
-                                            motionTier = cardMotionTier,
-                                            transitionEnabled = effectiveCardTransitionEnabled,
-                                            isReturningFromVideoDetail = isReturningFromVideoDetail,
-                                            isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
-                                            showPublishTime = true,
-                                            glassEnabled = videoCardAppearance.glassEnabled,
-                                            blurEnabled = videoCardAppearance.blurEnabled,
-                                            showCoverGlassBadges = videoCardAppearance.showCoverGlassBadges,
-                                            showInfoGlassBadges = videoCardAppearance.showInfoGlassBadges,
-                                            homeDurationStyle = homeDurationStyle,
-                                            coverAspectRatio = com.android.purebilibili.core.ui.videoCardCoverAspectRatio(),
+                                            styleConfig = creatorRelatedCardStyleConfig,
                                             highlightedTitle = rememberSearchHighlightedTitle(video),
+                                            modifier = Modifier.width(160.dp),
                                         ) { _, _ ->
                                             when (
                                                 val target = resolveVideoSearchNavigationTarget(
@@ -659,30 +713,9 @@ internal fun SearchResultPageContent(
                         val highlightedTitle = rememberSearchHighlightedTitle(video)
                         ElegantVideoCard(
                             video = video,
-                            modifier = (if (!showFullCardContent && effectiveSearchGridColumns > 1) Modifier.fillMaxHeight() else Modifier)
-                                .then(liveContainerTransition?.modifier ?: Modifier),
-                            singleColumn = effectiveSearchGridColumns == 1,
-                            bottomAlignedMetadata = !showFullCardContent && effectiveSearchGridColumns > 1,
                             index = index,
-                            animationEnabled = false, // The stable item wrapper owns column-switch motion.
-                            motionTier = cardMotionTier,
-                            transitionEnabled = effectiveCardTransitionEnabled,
-                            isReturningFromVideoDetail = isReturningFromVideoDetail,
-                            isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
-                            showPublishTime = true,
-                            coverRequestSpec = searchCoverRequestSpec,
-                            cardWidthDp = searchCardWidthDp.takeIf { nativeMiuixGrid },
-                            glassEnabled = videoCardAppearance.glassEnabled,
-                            blurEnabled = videoCardAppearance.blurEnabled,
-                            showCoverGlassBadges = videoCardAppearance.showCoverGlassBadges,
-                            showInfoGlassBadges = videoCardAppearance.showInfoGlassBadges,
-                            coverAspectRatio = searchGridCardLayout.coverAspectRatio,
-                            compactMetadata = searchGridCardLayout.compactMetadata,
-                            compactStatsOnCover = compactVideoStatsOnCover,
-                            titleMinLines = 1,
-                            homeDurationStyle = homeDurationStyle,
+                            styleConfig = searchVideoCardStyleConfig,
                             highlightedTitle = highlightedTitle,
-                            showOnlineCount = showOnlineCount,
                             //  [交互优化] 传递 onWatchLater 用于显示菜单选项
                             onWatchLater = if (video.bvid.isNotBlank()) {
                                 { onWatchLater(video.bvid, video.id) }
@@ -690,6 +723,8 @@ internal fun SearchResultPageContent(
                                 null
                             },
                             onUpClick = onUpClick,
+                            modifier = (if (!showFullCardContent && effectiveSearchGridColumns > 1) Modifier.fillMaxHeight() else Modifier)
+                                .then(liveContainerTransition?.modifier ?: Modifier),
                             onClick = { _, _ ->
                                 // 直播项走转场包装的点击（内部会调传入的导航），
                                 // 其余沿用原来的目标解析。

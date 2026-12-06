@@ -2109,35 +2109,38 @@ internal fun HomeScreen(
                                 testTag = "home_pager_${engine}_${entry.id}"
                             }
                         }
-                        val canStartPagerDrawerSwipe = {
+                        val canOpenPagerDrawer = {
                             shouldAllowHomeFirstTabSwipeToOpenDrawer(
                                 isSwipeDrawerEnabled = homeSettings.homeTopTabSwipeDrawerEnabled,
                                 isHomeDrawerAvailable = isHomeDrawerEnabled,
                                 hideTopTabs = effectiveHomeSettings.hideTopTabs,
                                 isTopLevelActive = isTopLevelActive,
                                 currentPage = pagerState.currentPage,
-                                isPagerScrollInProgress = pagerState.isScrollInProgress,
                                 isDrawerClosed = drawerState.currentValue == DrawerValue.Closed &&
                                     drawerState.targetValue == DrawerValue.Closed,
                                 isSubscriptionArticleOpen = subscriptionArticleOpen,
                             )
                         }
                         val openDrawerFromPager = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            openHomeDrawer()
+                            val canOpen = canOpenPagerDrawer()
+                            if (canOpen) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                openHomeDrawer()
+                            }
+                            canOpen
                         }
+                        val drawerSwipeConfigured = homeSettings.homeTopTabSwipeDrawerEnabled &&
+                            isHomeDrawerEnabled && !effectiveHomeSettings.hideTopTabs
                         val pagerGesture = if (useNativeHomePager) {
-                            if (homeSettings.homeTopTabSwipeDrawerEnabled && isHomeDrawerEnabled &&
-                                homeTopPagerSwipeEnabled && !effectiveHomeSettings.hideTopTabs
-                            ) {
+                            if (drawerSwipeConfigured && homeTopPagerSwipeEnabled) {
                                 Modifier.homeNativePagerDrawerGesture(
-                                    canStart = canStartPagerDrawerSwipe,
+                                    canStart = canOpenPagerDrawer,
                                     isAtStart = {
                                         pagerState.currentPage == 0 && !pagerState.canScrollBackward &&
                                             drawerState.targetValue == DrawerValue.Closed
                                     },
                                     shouldYield = shouldYieldHomePagerToHeroCarousel,
-                                    onOpen = openDrawerFromPager,
+                                    onOpen = { openDrawerFromPager() },
                                 )
                             } else Modifier
                         } else {
@@ -2146,7 +2149,7 @@ internal fun HomeScreen(
                                 enabled = homeTopPagerSwipeEnabled,
                                 horizontalLockSlopMultiplier = HOME_PAGER_HORIZONTAL_LOCK_SLOP_MULTIPLIER,
                                 shouldYield = shouldYieldHomePagerToHeroCarousel,
-                                onEdgeBackwardSwipe = openDrawerFromPager.takeIf { canStartPagerDrawerSwipe() },
+                                onEdgeBackwardSwipe = openDrawerFromPager.takeIf { drawerSwipeConfigured },
                             )
                         }
                         HomeCategoryPager(
@@ -3111,7 +3114,7 @@ internal fun HomeScreen(
             }
             AppModalNavigationDrawer(
                 drawerState = drawerState,
-                // 关闭时只允许点击头像打开，避免首页上下滚动与抽屉拖拽竞争。
+                // 关闭时由头像或分页边界发起打开，抽屉宿主只处理打开后的拖动。
                 gesturesEnabled = isDrawerStateOpenOrOpening,
                 scrimColor = MaterialTheme.colorScheme.scrim.copy(
                     alpha = resolveHomeDrawerScrimAlpha(isHeaderBlurEnabled),

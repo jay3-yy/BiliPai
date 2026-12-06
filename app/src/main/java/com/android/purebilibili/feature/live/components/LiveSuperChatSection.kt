@@ -229,11 +229,26 @@ internal fun LiveSuperChatCard(
                   horizontalArrangement = Arrangement.spacedBy(12.dp),
               ) {
                   Box(Modifier.size(45.dp), contentAlignment = Alignment.Center) {
-                      AsyncImage(model = item.superChatFace, contentDescription = null,
+                      val superChatContext = LocalContext.current
+                      val faceRequest = remember(superChatContext, item.superChatFace) {
+                          coil3.request.ImageRequest.Builder(superChatContext)
+                              .data(item.superChatFace)
+                              .size(160, 160)
+                              .build()
+                      }
+                      AsyncImage(model = faceRequest, contentDescription = null,
                           modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                      if (item.superChatFaceFrame.isNotBlank()) AsyncImage(
-                          model = item.superChatFaceFrame, contentDescription = null,
-                          modifier = Modifier.size(52.2.dp), contentScale = ContentScale.Fit)
+                      if (item.superChatFaceFrame.isNotBlank()) {
+                          val frameRequest = remember(superChatContext, item.superChatFaceFrame) {
+                              coil3.request.ImageRequest.Builder(superChatContext)
+                                  .data(item.superChatFaceFrame)
+                                  .size(192, 192)
+                                  .build()
+                          }
+                          AsyncImage(
+                              model = frameRequest, contentDescription = null,
+                              modifier = Modifier.size(52.2.dp), contentScale = ContentScale.Fit)
+                      }
                   }
                   Column(Modifier.weight(1f)) {
                       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {

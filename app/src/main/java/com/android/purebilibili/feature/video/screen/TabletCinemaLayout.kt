@@ -802,7 +802,8 @@ private fun CinemaMetaPanel(
         ) {
             items(
                 items = metaBlocks,
-                key = { it.name }
+                key = { it.name },
+                contentType = { it },
             ) { block ->
                 when (block) {
                     CinemaMetaPanelBlock.ACTIONS -> {

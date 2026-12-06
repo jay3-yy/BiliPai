@@ -125,6 +125,18 @@ fun LiveChatSection(
     LaunchedEffect(messages.lastOrNull()?.sequence) {
         if (openMenuSequence != null && messages.none { it.sequence == openMenuSequence }) openMenuSequence = null
     }
+    val emoticonMap by DanmakuEmoticonMapper.emoticonMap.collectAsStateWithLifecycle()
+    val sharedEmoteResources = remember(emoticonMap) {
+        if (emoticonMap.isEmpty()) {
+            emptyMap()
+        } else {
+            buildMap(emoticonMap.size) {
+                emoticonMap.forEach { (key, url) ->
+                    put(if (key.startsWith("[")) key else "[$key]", LiveMessageEmote(url))
+                }
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -148,9 +160,14 @@ fun LiveChatSection(
                     alignment = Alignment.Top
                 )
             ) {
-                items(messages, key = { it.sequence }, contentType = { "live_chat" }) { entry ->
+                items(
+                    messages,
+                    key = { it.sequence },
+                    contentType = { if (it.item.isSuperChat) "live_sc" else "live_chat" }
+                ) { entry ->
                     ChatMessageItem(
                         item = entry.item,
+                        sharedEmoteResources = sharedEmoteResources,
                         compact = compact,
                         canInteract = canInteract,
                         isAnchor = anchorUid > 0L && entry.item.uid == anchorUid,
@@ -213,6 +230,7 @@ fun LiveChatSection(
 @Composable
 private fun ChatMessageItem(
     item: LiveDanmakuItem,
+    sharedEmoteResources: Map<String, LiveMessageEmote>,
     compact: Boolean = false,
     canInteract: Boolean,
     isAnchor: Boolean,
@@ -241,11 +259,14 @@ private fun ChatMessageItem(
     }
     val palette = rememberLiveChromePalette()
     var showMenu by remember { mutableStateOf(false) }
-    LaunchedEffect(showMenu) {
-        onMenuVisibilityChange(showMenu)
+    if (showMenu) {
+        DisposableEffect(Unit) {
+            onMenuVisibilityChange(true)
+            onDispose { onMenuVisibilityChange(false) }
+        }
     }
     val tokens = resolveLiveBiliPaiChatBubbleTokens(isOverlay = isOverlay, isDark = palette.isDark)
-    val bubbleShape = RoundedCornerShape(tokens.cornerRadiusDp.dp)
+    val bubbleShape = remember(tokens.cornerRadiusDp) { RoundedCornerShape(tokens.cornerRadiusDp.dp) }
     val colorScheme = MaterialTheme.colorScheme
     val bubbleBackground = when {
         isOverlay -> LiveStatusPalette.MediaScrim.copy(alpha = tokens.backgroundAlpha)
@@ -267,13 +288,10 @@ private fun ChatMessageItem(
     }
     val bodyColor = if (isOverlay) LiveStatusPalette.MediaContent else readableText
     val latestOnUserClick by rememberUpdatedState(onUserClick)
-    val emoticonMap by DanmakuEmoticonMapper.emoticonMap.collectAsStateWithLifecycle()
     val replyColor = if (isOverlay) LiveStatusPalette.Reply else readableSecondaryText
 
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val bubbleWidthFraction = 1f
+    Box(modifier = Modifier.fillMaxWidth()) {
         val bubbleModifier = Modifier
-            .widthIn(max = maxWidth * bubbleWidthFraction)
             .clip(bubbleShape)
             .onSecondaryClick(if (item.uid > 0L) { _: Offset -> showMenu = true } else null)
             .background(bubbleBackground)
@@ -281,12 +299,14 @@ private fun ChatMessageItem(
 
         Box(modifier = bubbleModifier) {
             val density = LocalDensity.current
-            val resources = remember(emoticonMap, item.inlineEmotes) {
-                buildMap {
-                    emoticonMap.forEach { (key, url) ->
-                        put(if (key.startsWith("[")) key else "[$key]", LiveMessageEmote(url))
+            val resources = remember(sharedEmoteResources, item.inlineEmotes) {
+                if (item.inlineEmotes.isEmpty()) {
+                    sharedEmoteResources
+                } else {
+                    buildMap(sharedEmoteResources.size + item.inlineEmotes.size) {
+                        putAll(sharedEmoteResources)
+                        putAll(item.inlineEmotes)
                     }
-                    putAll(item.inlineEmotes)
                 }
             }
             val direct = item.emoticon ?: item.emoticonUrl?.takeIf { it.isNotBlank() && item.inlineEmotes[item.text] == null }?.let { LiveMessageEmote(it) }
@@ -326,41 +346,62 @@ private fun ChatMessageItem(
                     }
                 }
             }
-            val inlineContentMap = remember(resources, direct, density.density, density.fontScale, medal, medalSize, compact) {
-                buildMap<String, androidx.compose.foundation.text.InlineTextContent> {
-                    fun addEmote(key: String, emote: LiveMessageEmote, standalone: Boolean) {
-                        // 独立房间表情使用像素尺寸，混排表情使用消息提供的逻辑尺寸。
-                        val width = if (standalone) (if (emote.official) emote.width else 162) / density.density else emote.width.toFloat()
-                        val height = if (standalone) (if (emote.official) emote.height else 162) / density.density else emote.height.toFloat()
-                        // 紧凑互动窗限制表情高度并保持比例，避免单个表情占满消息视口。
-                        val scale = if (compact) minOf(1f, (if (standalone) 28f else 18f) / height.coerceAtLeast(1f)) else 1f
-                        put(key, androidx.compose.foundation.text.InlineTextContent(
-                            androidx.compose.ui.text.Placeholder(
-                                width = (width * scale / density.fontScale).sp,
-                                height = (height * scale / density.fontScale).sp,
-                                placeholderVerticalAlign = androidx.compose.ui.text.PlaceholderVerticalAlign.Center,
-                            )
-                        ) { AsyncImage(model = emote.url, contentDescription = null, modifier = Modifier.fillMaxSize()) })
-                    }
-                    resources.forEach { (key, emote) -> addEmote("emote:$key", emote, false) }
-                    if (direct != null) addEmote("direct-emote", direct, true)
-                    if (medal != null && medalSize != null) {
-                        val placeholder = with(density) {
-                            androidx.compose.ui.text.Placeholder(
-                                width = (medalSize.width + 4.dp.roundToPx()).toDp().toSp(),
-                                height = medalSize.height.toDp().toSp(),
-                                placeholderVerticalAlign = androidx.compose.ui.text.PlaceholderVerticalAlign.Center,
+            val inlineContentMap = remember(context, segments, resources, direct, density.density, density.fontScale, medal, medalSize, compact) {
+                val hasUsedEmotes = direct != null || segments.any { it.second }
+                if (!hasUsedEmotes && (medal == null || medalSize == null)) {
+                    emptyMap()
+                } else {
+                    buildMap<String, androidx.compose.foundation.text.InlineTextContent> {
+                        fun addEmote(key: String, emote: LiveMessageEmote, standalone: Boolean) {
+                            // 独立房间表情使用像素尺寸，混排表情使用消息提供的逻辑尺寸。
+                            val width = if (standalone) (if (emote.official) emote.width else 162) / density.density else emote.width.toFloat()
+                            val height = if (standalone) (if (emote.official) emote.height else 162) / density.density else emote.height.toFloat()
+                            // 紧凑互动窗限制表情高度并保持比例，避免单个表情占满消息视口。
+                            val scale = if (compact) minOf(1f, (if (standalone) 28f else 18f) / height.coerceAtLeast(1f)) else 1f
+                            val widthPx = (width * scale * density.density).toInt().coerceIn(32, 256)
+                            val heightPx = (height * scale * density.density).toInt().coerceIn(32, 256)
+                            val emoteRequest = coil3.request.ImageRequest.Builder(context)
+                                .data(emote.url)
+                                .size(widthPx, heightPx)
+                                .build()
+                            put(key, androidx.compose.foundation.text.InlineTextContent(
+                                androidx.compose.ui.text.Placeholder(
+                                    width = (width * scale / density.fontScale).sp,
+                                    height = (height * scale / density.fontScale).sp,
+                                    placeholderVerticalAlign = androidx.compose.ui.text.PlaceholderVerticalAlign.Center,
+                                )
+                            ) { AsyncImage(model = emoteRequest, contentDescription = null, modifier = Modifier.fillMaxSize()) })
+                        }
+                        if (direct != null) {
+                            addEmote("direct-emote", direct, true)
+                        } else {
+                            segments.forEach { (text, isEmote) ->
+                                if (isEmote) {
+                                    val key = "emote:$text"
+                                    if (!containsKey(key)) {
+                                        resources[text]?.let { addEmote(key, it, false) }
+                                    }
+                                }
+                            }
+                        }
+                        if (medal != null && medalSize != null) {
+                            val placeholder = with(density) {
+                                androidx.compose.ui.text.Placeholder(
+                                    width = (medalSize.width + 4.dp.roundToPx()).toDp().toSp(),
+                                    height = medalSize.height.toDp().toSp(),
+                                    placeholderVerticalAlign = androidx.compose.ui.text.PlaceholderVerticalAlign.Center,
+                                )
+                            }
+                            put(
+                                "sender-medal",
+                                androidx.compose.foundation.text.InlineTextContent(placeholder) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize().padding(end = 4.dp),
+                                        contentAlignment = Alignment.CenterStart,
+                                    ) { LiveMedalBadge(medal) }
+                                },
                             )
                         }
-                        put(
-                            "sender-medal",
-                            androidx.compose.foundation.text.InlineTextContent(placeholder) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize().padding(end = 4.dp),
-                                    contentAlignment = Alignment.CenterStart,
-                                ) { LiveMedalBadge(medal) }
-                            },
-                        )
                     }
                 }
             }

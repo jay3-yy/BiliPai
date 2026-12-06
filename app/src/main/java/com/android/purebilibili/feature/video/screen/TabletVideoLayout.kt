@@ -1839,7 +1839,7 @@ private fun TabletCollectionPane(
                 )
             }
         }
-        items(episodes, key = { it.id }) { episode ->
+        items(episodes, key = { it.id }, contentType = { "ugc_episode_row" }) { episode ->
             val isCurrent = isCurrentUgcEpisode(currentBvid, currentCid, episode)
             AppSingleChoiceRow(
                 selected = isCurrent,
@@ -2358,7 +2358,11 @@ private fun TabletRelatedCarouselSkeleton(modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(end = 4.dp),
             userScrollEnabled = false,
         ) {
-            items(3) {
+            items(
+                count = 3,
+                key = { index -> "related_skeleton_$index" },
+                contentType = { "related_skeleton_card" },
+            ) {
                 Column(Modifier.width(160.dp)) {
                     com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock(
                         color = color,
@@ -2536,7 +2540,7 @@ private fun TabletIntroCollectionStrip(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(end = 4.dp),
         ) {
-            items(episodes, key = { it.id }) { episode ->
+            items(episodes, key = { it.id }, contentType = { "ugc_episode_chip" }) { episode ->
                 val isCurrent = isCurrentUgcEpisode(currentBvid, currentCid, episode)
                 AppSurface(
                     onClick = { if (!isCurrent) onEpisodeClick(episode) },

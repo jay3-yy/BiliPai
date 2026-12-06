@@ -324,6 +324,51 @@ fun CategoryScreen(
                             com.android.purebilibili.feature.home.resolveHomeFeedAlignedRows(videos.size, gridColumns)
                         } else emptyList()
                     }
+                    val categoryCardStyleConfig = remember(
+                        homeSettings.cardAnimationEnabled,
+                        cardMotionTier,
+                        homeSettings.cardTransitionEnabled,
+                        cardLayout,
+                        homeSettings.compactVideoStatsOnCover,
+                        homeSettings.homeDurationStyle,
+                        showOnlineCount,
+                        isReturningFromVideoDetail,
+                        isQuickReturningFromVideoDetail,
+                    ) {
+                        com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
+                            animationEnabled = homeSettings.cardAnimationEnabled,
+                            motionTier = cardMotionTier,
+                            transitionEnabled = homeSettings.cardTransitionEnabled,
+                            isReturningFromVideoDetail = isReturningFromVideoDetail,
+                            isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
+                            compactStatsOnCover = homeSettings.compactVideoStatsOnCover || cardLayout.compactStatsOnCover,
+                            homeDurationStyle = homeSettings.homeDurationStyle,
+                            coverAspectRatio = cardLayout.coverAspectRatio,
+                            compactMetadata = cardLayout.compactMetadata,
+                            showOnlineCount = showOnlineCount,
+                        )
+                    }
+                    val categoryStoryCardStyleConfig = remember(
+                        homeSettings.cardAnimationEnabled,
+                        cardMotionTier,
+                        homeSettings.cardTransitionEnabled,
+                        cardLayout,
+                        homeSettings.homeDurationStyle,
+                        isReturningFromVideoDetail,
+                        isQuickReturningFromVideoDetail,
+                    ) {
+                        com.android.purebilibili.feature.home.components.cards.StoryVideoCardStyleConfig(
+                            animationEnabled = homeSettings.cardAnimationEnabled,
+                            motionTier = cardMotionTier,
+                            transitionEnabled = homeSettings.cardTransitionEnabled,
+                            isReturningFromVideoDetail = isReturningFromVideoDetail,
+                            isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
+                            homeDurationStyle = homeSettings.homeDurationStyle,
+                            coverAspectRatio = cardLayout.coverAspectRatio,
+                            cardHorizontalPadding = cardLayout.storyCardHorizontalPaddingDp.dp,
+                            compactMetadata = cardLayout.compactMetadata,
+                        )
+                    }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(gridColumns),
                         state = gridState,
@@ -342,17 +387,9 @@ fun CategoryScreen(
                                     //  故事卡片（影院海报风格）
                                     StoryVideoCard(
                                         video = video,
-                                        modifier = cardModifier,
+                                        styleConfig = categoryStoryCardStyleConfig,
                                         index = index,  //  动画索引
-                                        animationEnabled = homeSettings.cardAnimationEnabled,
-                                        motionTier = cardMotionTier,
-                                        transitionEnabled = homeSettings.cardTransitionEnabled,
-                                        coverAspectRatio = cardLayout.coverAspectRatio,
-                                        cardHorizontalPadding = cardLayout.storyCardHorizontalPaddingDp.dp,
-                                        compactMetadata = cardLayout.compactMetadata,
-                                        homeDurationStyle = homeSettings.homeDurationStyle,
-                                        isReturningFromVideoDetail = isReturningFromVideoDetail,
-                                        isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
+                                        modifier = cardModifier,
                                         onClick = { bvid, _ ->
                                             onVideoClick(bvid, video.cid, video.pic, video.isVertical)
                                         }
@@ -362,19 +399,9 @@ fun CategoryScreen(
                                     //  默认网格卡片
                                     ElegantVideoCard(
                                         video = video,
-                                        modifier = cardModifier,
                                         index = index,
-                                        animationEnabled = homeSettings.cardAnimationEnabled,
-                                        motionTier = cardMotionTier,
-                                        transitionEnabled = homeSettings.cardTransitionEnabled,
-                                        coverAspectRatio = cardLayout.coverAspectRatio,
-                                        compactMetadata = cardLayout.compactMetadata,
-                                        compactStatsOnCover = homeSettings.compactVideoStatsOnCover ||
-                                            cardLayout.compactStatsOnCover,
-                                        homeDurationStyle = homeSettings.homeDurationStyle,
-                                        showOnlineCount = showOnlineCount,
-                                        isReturningFromVideoDetail = isReturningFromVideoDetail,
-                                        isQuickReturningFromVideoDetail = isQuickReturningFromVideoDetail,
+                                        styleConfig = categoryCardStyleConfig,
+                                        modifier = cardModifier,
                                         onClick = { bvid, _ ->
                                             onVideoClick(bvid, video.cid, video.pic, video.isVertical)
                                         }

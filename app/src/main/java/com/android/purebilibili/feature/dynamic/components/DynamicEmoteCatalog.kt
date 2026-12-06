@@ -43,6 +43,9 @@ internal object DynamicEmoteCatalog {
         loadedSessionKey == currentSessionKey()
     }.orEmpty()
 
+    fun isFullyLoadedFor(sessionKey: DynamicEmoteCatalogSessionKey): Boolean =
+        fullyLoaded && loadedSessionKey == sessionKey
+
     fun snapshotPackages(): List<EmotePackage> = cachedPackages.takeIf {
         loadedSessionKey == currentSessionKey()
     }.orEmpty()

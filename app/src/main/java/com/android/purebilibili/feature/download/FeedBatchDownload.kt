@@ -83,8 +83,9 @@ internal fun FeedBatchDownloadModalHost(
     groupKeyOverride: String? = null,
     groupTitleOverride: String? = null,
 ) {
-    val scope = rememberCoroutineScope()
     var submitting by remember { mutableStateOf(false) }
+    if (!submitting && request == null) return
+    val scope = rememberCoroutineScope()
 
     if (submitting) {
         BatchDownloadQueueingDialog()

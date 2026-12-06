@@ -607,6 +607,97 @@ internal fun HomeCategoryPageContent(
         isScrolling = gridState.isScrollInProgress || pageScrollInProgress?.value == true,
         visualWorkActive = visualWorkActive,
     )
+    val baseElegantCardStyleConfig = remember(
+        gridState.regularLayout,
+        cardAnimationEnabled,
+        cardMotionTier,
+        cardTransitionEnabled,
+        cardWidthDp,
+        showPublishTime,
+        isDataSaverActive,
+        preferLowQualityCover,
+        coverRequestSpec,
+        compactStatsOnCover,
+        cardLayout,
+        showCoverGlassBadges,
+        showInfoGlassBadges,
+        badgeEffectMode,
+        infoGlassMode,
+        wallpaperTintEnabled,
+        wallpaperEffectMode,
+        showUpBadges,
+        showUpAvatars,
+        homeDurationStyle,
+        showOnlineCount,
+    ) {
+        com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
+            animationEnabled = cardAnimationEnabled,
+            motionTier = cardMotionTier,
+            transitionEnabled = cardTransitionEnabled,
+            scrollLiteModeEnabled = false,
+            showPublishTime = showPublishTime,
+            isDataSaverActive = isDataSaverActive,
+            preferLowQualityCover = preferLowQualityCover,
+            coverRequestSpec = coverRequestSpec,
+            compactStatsOnCover = compactStatsOnCover || cardLayout.compactStatsOnCover,
+            showCoverGlassBadges = showCoverGlassBadges,
+            showInfoGlassBadges = showInfoGlassBadges,
+            badgeEffectMode = badgeEffectMode,
+            infoGlassMode = infoGlassMode,
+            wallpaperTintEnabled = wallpaperTintEnabled,
+            wallpaperEffectMode = wallpaperEffectMode,
+            showUpBadge = showUpBadges,
+            showUpAvatar = showUpAvatars,
+            homeDurationStyle = homeDurationStyle,
+            coverAspectRatio = cardLayout.coverAspectRatio,
+            compactMetadata = cardLayout.compactMetadata,
+            titleMinLines = if (gridState.regularLayout) cardLayout.titleMaxLines else cardLayout.titleMinLines,
+            titleMaxLines = cardLayout.titleMaxLines,
+            regularGridMetadata = gridState.regularLayout,
+            compactCornerFooter = true,
+            showOnlineCount = showOnlineCount,
+            cardWidthDp = cardWidthDp,
+        )
+    }
+    val baseStoryCardStyleConfig = remember(
+        gridState.regularLayout,
+        cardAnimationEnabled,
+        cardMotionTier,
+        cardTransitionEnabled,
+        showPublishTime,
+        isDataSaverActive,
+        preferLowQualityCover,
+        coverRequestSpec,
+        cardLayout,
+        showCoverGlassBadges,
+        showInfoGlassBadges,
+        wallpaperTintEnabled,
+        showUpBadges,
+        showUpAvatars,
+        homeDurationStyle,
+    ) {
+        com.android.purebilibili.feature.home.components.cards.StoryVideoCardStyleConfig(
+            animationEnabled = cardAnimationEnabled,
+            motionTier = cardMotionTier,
+            transitionEnabled = cardTransitionEnabled,
+            scrollLiteModeEnabled = false,
+            isDataSaverActive = isDataSaverActive,
+            preferLowQualityCover = preferLowQualityCover,
+            coverRequestSpec = coverRequestSpec,
+            showCoverGlassBadges = showCoverGlassBadges,
+            showInfoGlassBadges = showInfoGlassBadges,
+            wallpaperVisible = wallpaperTintEnabled,
+            showUpBadge = showUpBadges,
+            showUpAvatar = showUpAvatars,
+            homeDurationStyle = homeDurationStyle,
+            coverAspectRatio = cardLayout.coverAspectRatio,
+            cardHorizontalPadding = cardLayout.storyCardHorizontalPaddingDp.dp,
+            compactMetadata = cardLayout.compactMetadata,
+            titleMinLines = if (gridState.regularLayout) cardLayout.titleMaxLines else cardLayout.titleMinLines,
+            titleMaxLines = cardLayout.titleMaxLines,
+            showPublishTime = showPublishTime,
+        )
+    }
     val renderVideoCard: @Composable (Int, VideoItem, Modifier, String) -> Unit = { index, video, itemModifier, lazyItemKey ->
         val returnFlags by rememberHomeCardReturnFlags(
             video.bvid, sourceRoute, returnSourceKey, returningFromDetail, quickReturningFromDetail,
@@ -618,7 +709,7 @@ internal fun HomeCategoryPageContent(
         }
         val cardImageWorkAllowed = LocalPageImageLoadingAllowed.current && coverLoadingActive && cardVisible
         val cardCoverWorkAllowed = LocalPageImageLoadingAllowed.current && coverLoadingActive && coverInLoadWindow
-        val isNativeNonVideoCard = video.contentType in setOf("bangumi", "picture") ||
+        val isNativeNonVideoCard = video.contentType == "bangumi" || video.contentType == "picture" ||
             (video.dynamicId.isNotBlank() && !video.bvid.startsWith("BV", ignoreCase = true))
         val selecting = downloadSelection?.active == true
         val canSelect = selecting && video.supportsFeedDownload()
@@ -667,112 +758,103 @@ internal fun HomeCategoryPageContent(
                     propagateMinConstraints = gridState.regularLayout,
                 ) {
                     when (displayMode) {
-                        1 -> StoryVideoCard(
-                            video = video,
-                            modifier = Modifier,
-                            index = index,
-                            animationEnabled = cardAnimationEnabled,
-                            motionTier = cardMotionTier,
-                            transitionEnabled = cardTransitionEnabled && !isNativeNonVideoCard && !selecting,
-                            isReturningFromVideoDetail = returnFlags.returning,
-                            isQuickReturningFromVideoDetail = returnFlags.quickReturn,
-                            scrollLiteModeEnabled = false,
-                            isDataSaverActive = isDataSaverActive,
-                            preferLowQualityCover = preferLowQualityCover,
-                            coverRequestSpec = coverRequestSpec,
-                            showCoverGlassBadges = showCoverGlassBadges,
-                            showInfoGlassBadges = showInfoGlassBadges,
-                            wallpaperVisible = wallpaperTintEnabled,
-                            showUpBadge = showUpBadges,
-                            showUpAvatar = showUpAvatars,
-                            homeDurationStyle = if (isNativeNonVideoCard && video.duration <= 0) {
+                        1 -> {
+                            val effectiveTransitionEnabled = cardTransitionEnabled && !isNativeNonVideoCard && !selecting
+                            val effectiveDurationStyle = if (isNativeNonVideoCard && video.duration <= 0) {
                                 HomeDurationStyle.HIDDEN
-                            } else homeDurationStyle,
-                            coverAspectRatio = cardLayout.coverAspectRatio,
-                            cardHorizontalPadding = cardLayout.storyCardHorizontalPaddingDp.dp,
-                            compactMetadata = cardLayout.compactMetadata,
-                            titleMinLines = if (gridState.regularLayout) cardLayout.titleMaxLines else cardLayout.titleMinLines,
-                            titleMaxLines = cardLayout.titleMaxLines,
-                            onUpClick = onUpClick.takeUnless { selecting },
-                            showPublishTime = showPublishTime,
-                            onDismiss = if (selecting) null else ({ onDismissVideo(video) }),
-                            onLongClick = if (isNativeNonVideoCard || selecting) null else longPressCallback?.let { cb -> { cb(video) } },
-                            onClick = { bvid, cid ->
-                                if (selecting) downloadSelection?.toggle(video)
-                                else onVideoClick(
-                                    HomeVideoClickRequest(
-                                        bvid = bvid,
-                                        dynamicId = video.dynamicId,
-                                        episodeId = video.episodeId,
-                                        cid = cid,
-                                        coverUrl = video.pic,
-                                        title = video.title,
-                                        isVerticalVideo = video.resolveIsVerticalForNavigation(),
-                                        source = HomeVideoClickSource.GRID,
-                                        sourceRoute = sourceRoute
-                                    )
+                            } else homeDurationStyle
+                            val storyStyleConfig = if (
+                                effectiveTransitionEnabled == baseStoryCardStyleConfig.transitionEnabled &&
+                                effectiveDurationStyle == baseStoryCardStyleConfig.homeDurationStyle &&
+                                !returnFlags.returning &&
+                                !returnFlags.quickReturn
+                            ) {
+                                baseStoryCardStyleConfig
+                            } else {
+                                baseStoryCardStyleConfig.copy(
+                                    transitionEnabled = effectiveTransitionEnabled,
+                                    isReturningFromVideoDetail = returnFlags.returning,
+                                    isQuickReturningFromVideoDetail = returnFlags.quickReturn,
+                                    homeDurationStyle = effectiveDurationStyle,
                                 )
                             }
-                        )
+                            StoryVideoCard(
+                                video = video,
+                                styleConfig = storyStyleConfig,
+                                index = index,
+                                onUpClick = onUpClick.takeUnless { selecting },
+                                onDismiss = if (selecting) null else ({ onDismissVideo(video) }),
+                                onLongClick = if (isNativeNonVideoCard || selecting) null else longPressCallback?.let { cb -> { cb(video) } },
+                                modifier = Modifier,
+                                onClick = { bvid, cid ->
+                                    if (selecting) downloadSelection?.toggle(video)
+                                    else onVideoClick(
+                                        HomeVideoClickRequest(
+                                            bvid = bvid,
+                                            dynamicId = video.dynamicId,
+                                            episodeId = video.episodeId,
+                                            cid = cid,
+                                            coverUrl = video.pic,
+                                            title = video.title,
+                                            isVerticalVideo = video.resolveIsVerticalForNavigation(),
+                                            source = HomeVideoClickSource.GRID,
+                                            sourceRoute = sourceRoute
+                                        )
+                                    )
+                                }
+                            )
+                        }
 
-                        else -> ElegantVideoCard(
-                            video = video,
-                            regularGridMetadata = gridState.regularLayout,
-                            compactCornerFooter = true,
-                            modifier = Modifier,
-                            index = index,
-                            isFollowing = video.owner.mid in followingMids && category != HomeCategory.FOLLOW,
-                            animationEnabled = cardAnimationEnabled,
-                            motionTier = cardMotionTier,
-                            transitionEnabled = cardTransitionEnabled && !isNativeNonVideoCard && !selecting,
-                            isReturningFromVideoDetail = returnFlags.returning,
-                            isQuickReturningFromVideoDetail = returnFlags.quickReturn,
-                            scrollLiteModeEnabled = false,
-                            cardWidthDp = cardWidthDp,
-                            showPublishTime = showPublishTime,
-                            isDataSaverActive = isDataSaverActive,
-                            preferLowQualityCover = preferLowQualityCover,
-                            coverRequestSpec = coverRequestSpec,
-                            compactStatsOnCover = compactStatsOnCover || cardLayout.compactStatsOnCover,
-                            showCoverGlassBadges = showCoverGlassBadges,
-                            showInfoGlassBadges = showInfoGlassBadges,
-                            badgeEffectMode = badgeEffectMode,
-                            infoGlassMode = infoGlassMode,
-                            wallpaperTintEnabled = wallpaperTintEnabled,
-                            wallpaperEffectMode = wallpaperEffectMode,
-                            showUpBadge = showUpBadges,
-                            showUpAvatar = showUpAvatars,
-                            homeDurationStyle = if (isNativeNonVideoCard && video.duration <= 0) {
+                        else -> {
+                            val effectiveTransitionEnabled = cardTransitionEnabled && !isNativeNonVideoCard && !selecting
+                            val effectiveDurationStyle = if (isNativeNonVideoCard && video.duration <= 0) {
                                 HomeDurationStyle.HIDDEN
-                            } else homeDurationStyle,
-                            coverAspectRatio = cardLayout.coverAspectRatio,
-                            compactMetadata = cardLayout.compactMetadata,
-                            titleMinLines = if (gridState.regularLayout) cardLayout.titleMaxLines else cardLayout.titleMinLines,
-                            titleMaxLines = cardLayout.titleMaxLines,
-                            showOnlineCount = showOnlineCount,
-                            onUpClick = onUpClick.takeUnless { selecting },
-                            onDismiss = if (selecting) null else ({ onDismissVideo(video) }),
-                            onWatchLater = if (isNativeNonVideoCard || selecting) null else ({
-                                onWatchLater(video.bvid, resolveWatchLaterAid(video))
-                            }),
-                            onLongClick = if (isNativeNonVideoCard || selecting) null else longPressCallback?.let { cb -> { cb(video) } },
-                            onClick = { bvid, cid ->
-                                if (selecting) downloadSelection?.toggle(video)
-                                else onVideoClick(
-                                    HomeVideoClickRequest(
-                                        bvid = bvid,
-                                        dynamicId = video.dynamicId,
-                                        episodeId = video.episodeId,
-                                        cid = cid,
-                                        coverUrl = video.pic,
-                                        title = video.title,
-                                        isVerticalVideo = video.resolveIsVerticalForNavigation(),
-                                        source = HomeVideoClickSource.GRID,
-                                        sourceRoute = sourceRoute
-                                    )
+                            } else homeDurationStyle
+                            val cardStyleConfig = if (
+                                effectiveTransitionEnabled == baseElegantCardStyleConfig.transitionEnabled &&
+                                effectiveDurationStyle == baseElegantCardStyleConfig.homeDurationStyle &&
+                                !returnFlags.returning &&
+                                !returnFlags.quickReturn
+                            ) {
+                                baseElegantCardStyleConfig
+                            } else {
+                                baseElegantCardStyleConfig.copy(
+                                    transitionEnabled = effectiveTransitionEnabled,
+                                    isReturningFromVideoDetail = returnFlags.returning,
+                                    isQuickReturningFromVideoDetail = returnFlags.quickReturn,
+                                    homeDurationStyle = effectiveDurationStyle,
                                 )
                             }
-                        )
+                            ElegantVideoCard(
+                                video = video,
+                                index = index,
+                                styleConfig = cardStyleConfig,
+                                isFollowing = video.owner.mid in followingMids && category != HomeCategory.FOLLOW,
+                                onUpClick = onUpClick.takeUnless { selecting },
+                                onDismiss = if (selecting) null else ({ onDismissVideo(video) }),
+                                onWatchLater = if (isNativeNonVideoCard || selecting) null else ({
+                                    onWatchLater(video.bvid, resolveWatchLaterAid(video))
+                                }),
+                                onLongClick = if (isNativeNonVideoCard || selecting) null else longPressCallback?.let { cb -> { cb(video) } },
+                                modifier = Modifier,
+                                onClick = { bvid, cid ->
+                                    if (selecting) downloadSelection?.toggle(video)
+                                    else onVideoClick(
+                                        HomeVideoClickRequest(
+                                            bvid = bvid,
+                                            dynamicId = video.dynamicId,
+                                            episodeId = video.episodeId,
+                                            cid = cid,
+                                            coverUrl = video.pic,
+                                            title = video.title,
+                                            isVerticalVideo = video.resolveIsVerticalForNavigation(),
+                                            source = HomeVideoClickSource.GRID,
+                                            sourceRoute = sourceRoute
+                                        )
+                                    )
+                                }
+                            )
+                        }
                     }
                     if (canSelect) {
                         Box(

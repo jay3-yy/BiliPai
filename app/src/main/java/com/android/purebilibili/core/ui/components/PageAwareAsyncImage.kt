@@ -10,6 +10,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
@@ -17,8 +18,11 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
@@ -26,7 +30,6 @@ import coil3.compose.asPainter
 import coil3.imageLoader
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.android.purebilibili.core.store.DataSaverState
 import com.android.purebilibili.core.util.withBiliImageQuality
 import com.android.purebilibili.feature.home.LocalHomeCardCoverLoadingAllowed
@@ -92,12 +95,15 @@ private fun PageAwareAsyncImageContent(
     // 首页淡入由实际网络结果与可见性控制，不把滚动/动画许可作为请求 key。
     // 关闭 Coil 淡入，避免缓存回放重播；其他列表继续使用各自的淡入配置。
     val homeFeedImage = LocalHomeCardCoverLoadingAllowed.current != null
+    val homeCardScrolling = if (homeFeedImage) LocalHomeCardScrolling.current else null
     val request = remember(model, dataSaver, imageSettings.listQuality, homeFeedImage, context) {
         val source = model as? ImageRequest
             ?: if (model != null) ImageRequest.Builder(context).data(model).build() else null
-        source?.withBiliImageQuality(dataSaver, imageSettings.listQuality)?.let {
-            if (homeFeedImage) it.newBuilder().crossfade(false).build() else it
-        }
+        source?.withBiliImageQuality(
+            dataSaver = dataSaver,
+            listQuality = imageSettings.listQuality,
+            disableCrossfade = homeFeedImage,
+        )
     }
     val imageKey = request?.data ?: model
     val slot = remember(memory, imageKey, request?.memoryCacheKey, request?.memoryCacheKeyExtras, resolvedImageLoader) { PageImageSlot(memory) }
@@ -113,17 +119,20 @@ private fun PageAwareAsyncImageContent(
             HomeImageRevealState()
         }
     } else null
-    val revealGate = if (homeFeedImage) com.android.purebilibili.core.ui.rememberDecorativeAnimationGate() else null
-    // 首页滚动中网络封面直接显示；停下后不补播，已开始的淡入也随滚动取消并落位。
-    val revealAllowed = loadingAllowed && revealGate?.active == true &&
-        LocalHomeCardScrolling.current?.value != true
-    if (reveal != null) {
-        LaunchedEffect(reveal, reveal.pending, revealAllowed) {
+    // 仅在网络新图待淡入窗口内挂载动效门控与滚动观察；缓存命中或已落位图零订阅、不因滚动起停重组。
+    // 这里同步读取动效与生命周期条件，避免首帧新挂载 DecorativeAnimationGate 因初始 active=false 直接跳过 120ms 淡入。
+    val revealModifier = if (reveal != null && reveal.pending) {
+        val revealAllowed = loadingAllowed &&
+            com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current &&
+            !com.android.purebilibili.core.ui.LocalSystemReduceMotion.current &&
+            LocalWindowInfo.current.isWindowFocused &&
+            com.android.purebilibili.core.ui.rememberVisualWorkActive() &&
+            LocalLifecycleOwner.current.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            homeCardScrolling?.value != true
+        LaunchedEffect(reveal, revealAllowed) {
             reveal.finish(revealAllowed)
         }
-    }
-    val revealModifier = if (reveal != null && revealGate != null) {
-        revealGate.modifier.graphicsLayer { alpha = reveal.alpha }
+        Modifier.graphicsLayer { alpha = reveal.alpha }
     } else Modifier
     val retainedImage = slot.retained
     // A cached placeholder can already be visible before onSuccess, or this slot
@@ -179,7 +188,9 @@ private fun PageAwareAsyncImageContent(
                         val resource = state.result.image as ReleasablePageImage
                         resolvedMemoryCacheKey[0] = state.result.memoryCacheKey
                         resource.image?.let { image ->
-                            reveal?.onSuccess(state.result.dataSource, revealAllowed)
+                            val allowRevealAtSuccess = loadingAllowed &&
+                                Snapshot.withoutReadObservation { homeCardScrolling?.value != true }
+                            reveal?.onSuccess(state.result.dataSource, allowRevealAtSuccess)
                             slot.retain(resource)
                             onSuccess?.invoke(state.copy(result = state.result.copy(image = image)))
                         }

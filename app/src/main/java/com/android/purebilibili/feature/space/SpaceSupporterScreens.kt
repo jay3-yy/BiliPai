@@ -424,11 +424,15 @@ private fun SpaceGuardMemberRow(
 @Composable
 private fun SpaceSupporterAvatar(url: String, size: androidx.compose.ui.unit.Dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    AsyncImage(
-        model = ImageRequest.Builder(context)
+    val request = remember(context, url) {
+        ImageRequest.Builder(context)
             .data(FormatUtils.buildSizedImageUrl(url, width = 120, height = 120))
+            .size(120, 120)
             .crossfade(true)
-            .build(),
+            .build()
+    }
+    AsyncImage(
+        model = request,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = Modifier

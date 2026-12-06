@@ -617,7 +617,8 @@ internal fun resolveSplashIconResIdForComponentClassName(className: String?): In
         else -> null
     }
     if (themePrefix != null) {
-        return biliPaiThemeIconResources[simpleName!!.removePrefix(themePrefix).removeSuffix("NoIcon").toInt()]
+        val index = simpleName!!.removePrefix(themePrefix).removeSuffix("NoIcon").toIntOrNull() ?: return 0
+        return biliPaiThemeIconResources.getOrElse(index) { 0 }
     }
     return when (className?.substringAfterLast('.')) {
         "MainActivityAliasBlueSnowMaid",
@@ -961,6 +962,31 @@ internal fun shouldRefreshMainActivitySystemThemeSnapshot(
     currentSystemInDark: Boolean
 ): Boolean {
     return previousSystemInDark != currentSystemInDark
+}
+
+@Composable
+private fun ProvideCommentDisplaySettings(
+    context: Context,
+    content: @Composable () -> Unit,
+) {
+    val commentDisplaySettings by remember(context) {
+        SettingsManager.getCommentDisplaySettings(context)
+    }.collectAsStateWithLifecycle(initialValue = SettingsManager.CommentDisplaySettings())
+    CompositionLocalProvider(
+        com.android.purebilibili.core.ui.LocalSubReplyPreviewLikesEnabled provides
+            commentDisplaySettings.subReplyPreviewLikesEnabled,
+        com.android.purebilibili.core.ui.LocalCommentIpLocationEnabled provides
+            commentDisplaySettings.commentIpLocationEnabled,
+        com.android.purebilibili.core.ui.LocalCommentSexEnabled provides
+            commentDisplaySettings.commentSexEnabled,
+        LocalDetailedCommentTimeEnabled provides
+            commentDisplaySettings.detailedCommentTimeEnabled,
+        com.android.purebilibili.core.ui.LocalCommentReplyPreviewVisible provides
+            commentDisplaySettings.commentReplyPreviewVisible,
+        com.android.purebilibili.core.ui.LocalCommentHideSearchKeywords provides
+            commentDisplaySettings.commentHideSearchKeywords,
+        content = content,
+    )
 }
 
 @OptIn(UnstableApi::class) // 解决 UnsafeOptInUsageError，因为 AppNavigation 内部使用了不稳定的 API
@@ -1399,8 +1425,11 @@ class MainActivity : AppCompatActivity() {
             var startupUpdateCheckFinished by remember { mutableStateOf(false) }
             // Legacy state remains only for the retired in-place dialog path below.
             var startupUpdateDownloadState by remember { mutableStateOf(AppUpdateDownloadState()) }
-            var pendingCrashSnapshotPath by remember {
-                mutableStateOf(Logger.getPendingCrashSnapshotPath(context))
+            var pendingCrashSnapshotPath by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(context) {
+                pendingCrashSnapshotPath = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    Logger.getPendingCrashSnapshotPath(context)
+                }
             }
             var hasHandledCrashPrompt by remember { mutableStateOf(false) }
 
@@ -1471,19 +1500,10 @@ class MainActivity : AppCompatActivity() {
             val appThemeConfig by remember(context) {
                 SettingsManager.getAppThemeConfig(context)
             }.collectAsStateWithLifecycle(initialValue = SettingsManager.DEFAULT_INITIAL_APP_THEME_CONFIG)
-            val commentDisplaySettings by remember(context) {
-                SettingsManager.getCommentDisplaySettings(context)
-            }.collectAsStateWithLifecycle(initialValue = SettingsManager.CommentDisplaySettings())
             val replyPreviewReactions: com.android.purebilibili.feature.video.viewmodel.ReplyPreviewReactionViewModel =
                 androidx.lifecycle.viewmodel.compose.viewModel()
             val replyTranslations: com.android.purebilibili.feature.video.viewmodel.ReplyTranslationViewModel =
                 androidx.lifecycle.viewmodel.compose.viewModel()
-            val subReplyPreviewLikesEnabled = commentDisplaySettings.subReplyPreviewLikesEnabled
-            val commentIpLocationEnabled = commentDisplaySettings.commentIpLocationEnabled
-            val commentSexEnabled = commentDisplaySettings.commentSexEnabled
-            val detailedCommentTimeEnabled = commentDisplaySettings.detailedCommentTimeEnabled
-            val commentReplyPreviewVisible = commentDisplaySettings.commentReplyPreviewVisible
-            val commentHideSearchKeywords = commentDisplaySettings.commentHideSearchKeywords
             val liquidGlassEnabled = appThemeConfig.liquidGlassEnabled
             val uiEntranceAnimationEnabled = appThemeConfig.uiEntranceAnimationEnabled
             
@@ -1644,12 +1664,6 @@ class MainActivity : AppCompatActivity() {
                         LocalDensity provides effectiveDensity,
                         com.android.purebilibili.feature.video.viewmodel.LocalReplyPreviewReactions provides replyPreviewReactions,
                         com.android.purebilibili.feature.video.viewmodel.LocalReplyTranslation provides replyTranslations,
-                        com.android.purebilibili.core.ui.LocalSubReplyPreviewLikesEnabled provides subReplyPreviewLikesEnabled,
-                        com.android.purebilibili.core.ui.LocalCommentIpLocationEnabled provides commentIpLocationEnabled,
-                        com.android.purebilibili.core.ui.LocalCommentSexEnabled provides commentSexEnabled,
-                        LocalDetailedCommentTimeEnabled provides detailedCommentTimeEnabled,
-                        com.android.purebilibili.core.ui.LocalCommentReplyPreviewVisible provides commentReplyPreviewVisible,
-                        com.android.purebilibili.core.ui.LocalCommentHideSearchKeywords provides commentHideSearchKeywords,
                         LocalWindowSizeClass provides windowSizeClass,
                         LocalAppWindowAdaptiveInfo provides appWindowAdaptiveInfo,
                         com.android.purebilibili.core.ui.adaptive.LocalExternalDragShareEnabled provides externalDragShareEnabled,
@@ -1662,6 +1676,7 @@ class MainActivity : AppCompatActivity() {
                         LocalAppSingleChoicePresentation provides
                             appThemeSettings.singleChoicePresentation,
                     ) {
+                    ProvideCommentDisplaySettings(context = context) {
                     com.android.purebilibili.feature.dynamic.visibility.DynamicVisibilityNoticeHost()
                     com.android.purebilibili.feature.comment.visibility.PostedCommentVisibilityHost()
                     val isPipRenderingActive =
@@ -2733,6 +2748,7 @@ class MainActivity : AppCompatActivity() {
 
                     }
                     }
+                    }
                 }
                 }
                 }
@@ -2967,13 +2983,17 @@ class MainActivity : AppCompatActivity() {
         if (isInPictureInPictureMode) return
         if (!miniPlayerManager.shouldEnterPip() || miniPlayerManager.player?.isPlaying != true) return
         try {
-            val params = PictureInPictureParams.Builder()
-                .setAspectRatio(
-                    resolveSafeAndroidPipRational(
-                        videoWidth = miniPlayerManager.videoWidth,
-                        videoHeight = miniPlayerManager.videoHeight
-                    )
+            val audioModeAutoPipEnabled = SettingsManager.getAudioModeAutoPipEnabledSync(this)
+            val pipAspectRatio = if (isInAudioModeRoute) {
+                android.util.Rational(1, 1)
+            } else {
+                resolveSafeAndroidPipRational(
+                    videoWidth = miniPlayerManager.videoWidth,
+                    videoHeight = miniPlayerManager.videoHeight
                 )
+            }
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(pipAspectRatio)
                 .setActions(
                     buildPipPlaybackRemoteActions(
                         context = this,
@@ -2986,7 +3006,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         setAutoEnterEnabled(
-                            !isInAudioModeRoute && miniPlayerManager.player?.isPlaying == true
+                            (!isInAudioModeRoute || audioModeAutoPipEnabled) && miniPlayerManager.player?.isPlaying == true
                         )
                         setSeamlessResizeEnabled(true)
                     }

@@ -193,6 +193,27 @@ private fun WeeklySeriesContent(
             val alignedRows = remember(alignRows, state.videos.size, gridColumns) {
                 if (alignRows) resolveHomeFeedAlignedRows(state.videos.size, gridColumns) else emptyList()
             }
+            val weeklyCardStyleConfig = remember(
+                cardLayout,
+                homeSettings.compactVideoStatsOnCover,
+                homeSettings.homeDurationStyle,
+                homeSettings.showHomeUpBadges,
+                homeSettings.showHomeUpAvatars,
+            ) {
+                com.android.purebilibili.feature.home.components.cards.VideoCardStyleConfig(
+                    animationEnabled = false,
+                    glassEnabled = false,
+                    blurEnabled = false,
+                    compactStatsOnCover = homeSettings.compactVideoStatsOnCover || cardLayout.compactStatsOnCover,
+                    showUpBadge = homeSettings.showHomeUpBadges,
+                    showUpAvatar = homeSettings.showHomeUpAvatars,
+                    homeDurationStyle = homeSettings.homeDurationStyle,
+                    coverAspectRatio = cardLayout.coverAspectRatio,
+                    compactMetadata = cardLayout.compactMetadata,
+                    titleMinLines = cardLayout.titleMinLines,
+                    titleMaxLines = cardLayout.titleMaxLines,
+                )
+            }
             when {
                 state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { AppCircularProgressIndicator() }
                 state.error != null -> Column(
@@ -248,19 +269,9 @@ private fun WeeklySeriesContent(
                         val video = state.videos[index]
                         ElegantVideoCard(
                             video = video,
-                            modifier = cardModifier,
                             index = index,
-                            animationEnabled = false,
-                            glassEnabled = false,
-                            blurEnabled = false,
-                            coverAspectRatio = cardLayout.coverAspectRatio,
-                            compactMetadata = cardLayout.compactMetadata,
-                            titleMinLines = cardLayout.titleMinLines,
-                            titleMaxLines = cardLayout.titleMaxLines,
-                            compactStatsOnCover = homeSettings.compactVideoStatsOnCover || cardLayout.compactStatsOnCover,
-                            homeDurationStyle = homeSettings.homeDurationStyle,
-                            showUpBadge = homeSettings.showHomeUpBadges,
-                            showUpAvatar = homeSettings.showHomeUpAvatars,
+                            styleConfig = weeklyCardStyleConfig,
+                            modifier = cardModifier,
                             onClick = { _, _ -> onVideoClick(video) },
                         )
                     }

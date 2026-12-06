@@ -21,9 +21,6 @@ import com.android.purebilibili.core.ui.components.AppSingleChoicePresentation
 import com.android.purebilibili.core.ui.resolveAppIconStylePreference
 import com.android.purebilibili.core.ui.resolveAppListItemStylePreference
 import com.android.purebilibili.core.ui.blur.BlurIntensity
-import com.android.purebilibili.core.ui.transition.VIDEO_SHARED_TRANSITION_CUSTOM_DEFAULT_MILLIS
-import com.android.purebilibili.core.ui.transition.VideoSharedTransitionSpeed
-import com.android.purebilibili.core.ui.transition.normalizeVideoSharedTransitionCustomDurationMillis
 import com.android.purebilibili.core.store.home.HomeSettingsStore
 import com.android.purebilibili.core.store.home.dynamicUpListVisiblePreferencesKey
 import com.android.purebilibili.core.store.home.dynamicCommentPreviewVisiblePreferencesKey
@@ -762,9 +759,6 @@ data class HomeSettings(
     val cardTransitionEnabled: Boolean = false,   // 卡片展开过渡按需开启
     val cardTransitionMethod: CardTransitionMethod = CardTransitionMethod.AUTO,
     val cardRemovalDissolveMode: CardRemovalDissolveMode = CardRemovalDissolveMode.STANDARD,
-    val videoSharedTransitionSpeed: VideoSharedTransitionSpeed = VideoSharedTransitionSpeed.STANDARD,
-    val videoSharedTransitionCustomDurationMillis: Int =
-        VIDEO_SHARED_TRANSITION_CUSTOM_DEFAULT_MILLIS,
     // [Retired] 旧的首页 feed「智能流畅优先」，固定关闭。
     // 运行时视觉守卫是另一套机制，见 [runtimeVisualGuardEnabled]。
     val smartVisualGuardEnabled: Boolean = false,
@@ -1886,10 +1880,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("live_keyboard_controls_enabled")
     private val KEY_VIDEO_TRANSITION_REALTIME_BLUR_ENABLED =
         booleanPreferencesKey("video_transition_realtime_blur_enabled")
-    private val KEY_VIDEO_SHARED_TRANSITION_SPEED =
-        intPreferencesKey("video_shared_transition_speed")
-    private val KEY_VIDEO_SHARED_TRANSITION_CUSTOM_DURATION_MILLIS =
-        intPreferencesKey("video_shared_transition_custom_duration_millis")
     //  [新增] 界面入场动画 master 开关(全 App 统一入场动效),默认开启
     private val KEY_GLOBAL_DRAG_FEEDBACK_ENABLED = booleanPreferencesKey("global_drag_feedback_enabled")
     private val KEY_EXTERNAL_DRAG_SHARE_ENABLED = booleanPreferencesKey("external_drag_share_enabled")
@@ -2185,15 +2175,6 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             cardTransitionEnabled = preferences[KEY_CARD_TRANSITION_ENABLED] ?: false,
             cardTransitionMethod = CardTransitionMethod.fromStorageValue(preferences[KEY_CARD_TRANSITION_METHOD]),
             cardRemovalDissolveMode = readCardRemovalDissolveMode(preferences),
-            videoSharedTransitionSpeed = VideoSharedTransitionSpeed.fromValue(
-                preferences[KEY_VIDEO_SHARED_TRANSITION_SPEED]
-                    ?: VideoSharedTransitionSpeed.STANDARD.value
-            ),
-            videoSharedTransitionCustomDurationMillis =
-                normalizeVideoSharedTransitionCustomDurationMillis(
-                    preferences[KEY_VIDEO_SHARED_TRANSITION_CUSTOM_DURATION_MILLIS]
-                        ?: VIDEO_SHARED_TRANSITION_CUSTOM_DEFAULT_MILLIS
-                ),
             smartVisualGuardEnabled = false,
             runtimeVisualGuardEnabled =
                 preferences[KEY_RUNTIME_VISUAL_GUARD_ENABLED] ?: true,
@@ -2430,7 +2411,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private const val CACHE_KEY_HIDE_VIDEO_PAGE_STATUS_BAR = "hide_video_page_status_bar"
 
     fun getClickToPlay(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_CLICK_TO_PLAY] ?: true }
+        .map { preferences -> preferences[KEY_CLICK_TO_PLAY] ?: true }.distinctUntilChanged()
 
     suspend fun setClickToPlay(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_CLICK_TO_PLAY] = value }
@@ -2445,7 +2426,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getResumePlaybackPromptEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_RESUME_PLAYBACK_PROMPT_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_RESUME_PLAYBACK_PROMPT_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setResumePlaybackPromptEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -2464,7 +2445,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getSpacePlayedVideoLocatePromptEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_SPACE_PLAYED_VIDEO_LOCATE_PROMPT_ENABLED] ?: true }
+            .map { preferences -> preferences[KEY_SPACE_PLAYED_VIDEO_LOCATE_PROMPT_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setSpacePlayedVideoLocatePromptEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -2549,7 +2530,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getWeakNetworkDegradePromptEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { it[KEY_WEAK_NETWORK_DEGRADE_PROMPT_ENABLED] ?: true }
+            .map { it[KEY_WEAK_NETWORK_DEGRADE_PROMPT_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setWeakNetworkDegradePromptEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { prefs ->
@@ -2583,7 +2564,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     cooldownUntilEpochMs = prefs[KEY_WEAK_NETWORK_PROMPT_MOBILE_COOLDOWN_UNTIL] ?: 0L,
                 ),
             )
-        }
+        }.distinctUntilChanged()
 
     internal suspend fun recordWeakNetworkPromptOutcome(
         context: Context,
@@ -2670,7 +2651,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private var playbackCompletionBehaviorMemoryCache: Int? = null
 
     fun getShowDetailRelatedVideos(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_DETAIL_RELATED_VIDEOS] ?: true }
+        .map { preferences -> preferences[KEY_SHOW_DETAIL_RELATED_VIDEOS] ?: true }.distinctUntilChanged()
 
     suspend fun setShowDetailRelatedVideos(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_SHOW_DETAIL_RELATED_VIDEOS] = enabled }
@@ -2722,7 +2703,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getAutoPlay(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUTO_PLAY] ?: true }
+        .map { preferences -> preferences[KEY_AUTO_PLAY] ?: true }.distinctUntilChanged()
 
     suspend fun setAutoPlay(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_AUTO_PLAY] = value }
@@ -2738,7 +2719,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getExternalPlaylistAutoContinue(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_EXTERNAL_PLAYLIST_AUTO_CONTINUE] ?: true }
+        .map { preferences -> preferences[KEY_EXTERNAL_PLAYLIST_AUTO_CONTINUE] ?: true }.distinctUntilChanged()
 
     suspend fun setExternalPlaylistAutoContinue(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -2756,7 +2737,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getSpaceCollectionContinueToUploads(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS] ?: false }
+        .map { preferences -> preferences[KEY_SPACE_COLLECTION_CONTINUE_TO_UPLOADS] ?: false }.distinctUntilChanged()
 
     suspend fun setSpaceCollectionContinueToUploads(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -2841,7 +2822,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // --- HW Decode ---
     fun getHwDecode(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_HW_DECODE] ?: true }
+        .map { preferences -> preferences[KEY_HW_DECODE] ?: true }.distinctUntilChanged()
 
     suspend fun setHwDecode(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_HW_DECODE] = value }
@@ -3024,12 +3005,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         .map { preferences ->
             val modeInt = preferences[KEY_THEME_MODE] ?: AppThemeMode.FOLLOW_SYSTEM.value
             resolveThemeModePreference(modeInt)
-        }
+        }.distinctUntilChanged()
 
     fun getAppLanguage(context: Context): Flow<AppLanguage> = context.settingsDataStore.data
         .map { preferences ->
             resolveAppLanguagePreference(preferences[KEY_APP_LANGUAGE])
-        }
+        }.distinctUntilChanged()
 
     fun getDarkThemeStyle(context: Context): Flow<DarkThemeStyle> = context.settingsDataStore.data
         .map { preferences ->
@@ -3037,7 +3018,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 darkThemeStyleValue = preferences[KEY_DARK_THEME_STYLE],
                 legacyThemeModeValue = preferences[KEY_THEME_MODE]
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setThemeMode(context: Context, mode: AppThemeMode) {
         var resolvedDarkThemeStyle = DarkThemeStyle.DEFAULT
@@ -3129,19 +3110,19 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getAppIconStyle(context: Context): Flow<AppIconStyle> =
         context.settingsDataStore.data.map { preferences ->
             resolveAppIconStylePreference(preferences[KEY_APP_ICON_STYLE])
-        }
+        }.distinctUntilChanged()
 
     fun getAppListItemStyle(context: Context): Flow<AppListItemStyle> =
         context.settingsDataStore.data.map { preferences ->
             resolveAppListItemStylePreference(preferences[KEY_APP_LIST_ITEM_STYLE])
-        }
+        }.distinctUntilChanged()
 
     fun getSingleChoicePresentation(context: Context): Flow<AppSingleChoicePresentation> =
         context.settingsDataStore.data.map { preferences ->
             AppSingleChoicePresentation.fromStorageValue(
                 preferences[KEY_SINGLE_CHOICE_PRESENTATION]
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDarkThemeStyle(context: Context, style: DarkThemeStyle) {
         val success = editSettingsAndCommitPrefs(
@@ -3225,7 +3206,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 sourceValue = preferences[KEY_MD3_COLOR_SOURCE],
                 legacyDynamicColorEnabled = preferences[KEY_DYNAMIC_COLOR]
             ) != Md3ColorSource.CUSTOM
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDynamicColor(context: Context, value: Boolean) {
         setMd3ColorSource(
@@ -3240,7 +3221,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 sourceValue = preferences[KEY_MD3_COLOR_SOURCE],
                 legacyDynamicColorEnabled = preferences[KEY_DYNAMIC_COLOR]
             )
-        }
+        }.distinctUntilChanged()
 
     /** All color selection entrances commit source, seed and advanced control accents together. */
     internal fun updateMd3ColorSelection(
@@ -3274,7 +3255,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getMd3CustomColorHex(context: Context): Flow<String> = context.settingsDataStore.data.map {
         normalizeMd3CustomColorHex(it[KEY_MD3_CUSTOM_COLOR_HEX])
-    }
+    }.distinctUntilChanged()
 
     suspend fun setMd3CustomColorHex(context: Context, hex: String) = context.settingsDataStore.edit { preferences ->
         updateMd3ColorSelection(preferences, Md3ColorSource.CUSTOM, customHex = hex)
@@ -3308,7 +3289,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getThemeRoleOverrides(context: Context): Flow<ThemeRoleOverrides> =
         context.settingsDataStore.data.map { preferences ->
             mapAppThemeSettingsFromPreferences(preferences).themeRoleOverrides
-        }
+        }.distinctUntilChanged()
 
     suspend fun setThemeRoleOverrides(context: Context, overrides: ThemeRoleOverrides) {
         val defaults = ThemeRoleOverrides()
@@ -3358,7 +3339,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getThemeColorStyle(context: Context): Flow<PaletteStyle> = context.settingsDataStore.data
-        .map { preferences -> resolvePaletteStylePreference(preferences[KEY_THEME_COLOR_STYLE]) }
+        .map { preferences -> resolvePaletteStylePreference(preferences[KEY_THEME_COLOR_STYLE]) }.distinctUntilChanged()
 
     suspend fun setThemeColorStyle(context: Context, style: PaletteStyle) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_THEME_COLOR_STYLE] = style.toString() }
@@ -3382,14 +3363,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getThemeColorSpec(context: Context): Flow<ColorSpec.SpecVersion> = context.settingsDataStore.data
-        .map { preferences -> resolveColorSpecPreference(preferences[KEY_THEME_COLOR_SPEC]) }
+        .map { preferences -> resolveColorSpecPreference(preferences[KEY_THEME_COLOR_SPEC]) }.distinctUntilChanged()
 
     suspend fun setThemeColorSpec(context: Context, spec: ColorSpec.SpecVersion) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_THEME_COLOR_SPEC] = spec.name }
     }
 
     fun getThemeColorContrast(context: Context): Flow<Contrast> = context.settingsDataStore.data
-        .map { preferences -> resolveColorContrastPreference(preferences[KEY_THEME_COLOR_CONTRAST]) }
+        .map { preferences -> resolveColorContrastPreference(preferences[KEY_THEME_COLOR_CONTRAST]) }.distinctUntilChanged()
 
     suspend fun setThemeColorContrast(context: Context, contrast: Contrast) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_THEME_COLOR_CONTRAST] = contrast.name }
@@ -3400,7 +3381,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             AppFontSizePreset.fromValue(
                 preferences[KEY_APP_FONT_SIZE_PRESET] ?: AppFontSizePreset.DEFAULT.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAppFontSizePreset(context: Context, preset: AppFontSizePreset) {
         context.settingsDataStore.edit { preferences ->
@@ -3413,7 +3394,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             AppFontWeightPreset.fromValue(
                 preferences[KEY_APP_FONT_WEIGHT] ?: AppFontWeightPreset.FOLLOW_THEME.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAppFontWeightPreset(context: Context, preset: AppFontWeightPreset) {
         context.settingsDataStore.edit { preferences ->
@@ -3422,10 +3403,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getAppFontFileName(context: Context): Flow<String> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_APP_FONT_FILE_NAME].orEmpty() }
+        .map { preferences -> preferences[KEY_APP_FONT_FILE_NAME].orEmpty() }.distinctUntilChanged()
 
     fun getAppFontDisplayName(context: Context): Flow<String> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_APP_FONT_DISPLAY_NAME].orEmpty() }
+        .map { preferences -> preferences[KEY_APP_FONT_DISPLAY_NAME].orEmpty() }.distinctUntilChanged()
 
     suspend fun setAppFontFile(
         context: Context,
@@ -3450,7 +3431,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             AppUiScalePreset.fromValue(
                 preferences[KEY_APP_UI_SCALE_PRESET] ?: AppUiScalePreset.STANDARD.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAppUiScalePreset(context: Context, preset: AppUiScalePreset) {
         context.settingsDataStore.edit { preferences ->
@@ -3463,7 +3444,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         .map { preferences ->
             val rawValue = preferences[KEY_APP_DPI_OVERRIDE_PERCENT] ?: 0
             if (rawValue == 0) 0 else rawValue.coerceIn(90, 115)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAppDpiOverridePercent(context: Context, percent: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -3479,7 +3460,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      */
     @Deprecated("Use getMiniPlayerMode() instead", ReplaceWith("getMiniPlayerMode(context)"))
     fun getBgPlay(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_BG_PLAY] ?: false }
+        .map { preferences -> preferences[KEY_BG_PLAY] ?: false }.distinctUntilChanged()
 
     @Deprecated("Use setMiniPlayerMode() instead", ReplaceWith("setMiniPlayerMode(context, mode)"))
     suspend fun setBgPlay(context: Context, value: Boolean) {
@@ -3488,7 +3469,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] --- 触感反馈 ---
     fun getHapticFeedbackEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_HAPTIC_FEEDBACK_ENABLED] ?: true } // 默认开启
+        .map { preferences -> preferences[KEY_HAPTIC_FEEDBACK_ENABLED] ?: true }.distinctUntilChanged() // 默认开启
         .distinctUntilChanged()
 
     fun getHapticSettings(context: Context): Flow<com.android.purebilibili.core.ui.AppHapticSettings> =
@@ -3550,7 +3531,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             .getBoolean("show_continue_part_notice", true)
 
     fun getShowContinuePartNotice(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_CONTINUE_PART_NOTICE] ?: true }
+        .map { preferences -> preferences[KEY_SHOW_CONTINUE_PART_NOTICE] ?: true }.distinctUntilChanged()
 
     suspend fun setShowContinuePartNotice(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3562,7 +3543,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] --- 手势灵敏度 (0.5 ~ 2.0, 默认 1.0) ---
     fun getGestureSensitivity(context: Context): Flow<Float> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_GESTURE_SENSITIVITY] ?: 1.0f }
+        .map { preferences -> preferences[KEY_GESTURE_SENSITIVITY] ?: 1.0f }.distinctUntilChanged()
 
     suspend fun setGestureSensitivity(context: Context, value: Float) {
         context.settingsDataStore.edit { preferences -> 
@@ -3571,7 +3552,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getSlideVolumeBrightnessEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SLIDE_VOLUME_BRIGHTNESS_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_SLIDE_VOLUME_BRIGHTNESS_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setSlideVolumeBrightnessEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3580,7 +3561,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getSetSystemBrightnessEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SET_SYSTEM_BRIGHTNESS] ?: false }
+        .map { preferences -> preferences[KEY_SET_SYSTEM_BRIGHTNESS] ?: false }.distinctUntilChanged()
 
     suspend fun setSetSystemBrightnessEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3589,7 +3570,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getPipNoDanmakuEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PIP_NO_DANMAKU] ?: false }
+        .map { preferences -> preferences[KEY_PIP_NO_DANMAKU] ?: false }.distinctUntilChanged()
 
     suspend fun setPipNoDanmakuEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3599,14 +3580,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] --- 双击跳转秒数 ---
     fun getDoubleTapSeekEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_DOUBLE_TAP_SEEK_ENABLED] ?: false } // 新用户默认关闭，已保存用户不受影响
+        .map { preferences -> preferences[KEY_DOUBLE_TAP_SEEK_ENABLED] ?: false }.distinctUntilChanged() // 新用户默认关闭，已保存用户不受影响
 
     suspend fun setDoubleTapSeekEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_DOUBLE_TAP_SEEK_ENABLED] = value }
     }
 
     fun getSeekForwardSeconds(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SEEK_FORWARD_SECONDS] ?: 10 }
+        .map { preferences -> preferences[KEY_SEEK_FORWARD_SECONDS] ?: 10 }.distinctUntilChanged()
 
     /** 分网络保存直播画质；已有的单份画质作为首次迁移值。 */
     fun getLivePreferredQuality(context: Context, isWifi: Boolean = true): Flow<Int> = context.settingsDataStore.data
@@ -3614,17 +3595,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             preferences[if (isWifi) KEY_LIVE_WIFI_QUALITY else KEY_LIVE_MOBILE_QUALITY]
                 ?: preferences[KEY_LIVE_QUALITY]?.takeIf { it > 0 }
                 ?: if (isWifi) 10000 else 250
-        }
+        }.distinctUntilChanged()
 
     fun getLiveSuperChatEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { it[KEY_LIVE_SUPER_CHAT_ENABLED] ?: true }
+        .map { it[KEY_LIVE_SUPER_CHAT_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setLiveSuperChatEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { it[KEY_LIVE_SUPER_CHAT_ENABLED] = enabled }
     }
 
     fun getLiveCdnHost(context: Context): Flow<String?> = context.settingsDataStore.data
-        .map { it[KEY_LIVE_CDN_HOST] }
+        .map { it[KEY_LIVE_CDN_HOST] }.distinctUntilChanged()
 
     suspend fun setLiveCdnHost(context: Context, host: String?) {
         context.settingsDataStore.edit {
@@ -3633,7 +3614,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getLivePreferredStream(context: Context): Flow<String?> = context.settingsDataStore.data
-        .map { it[KEY_LIVE_PREFERRED_STREAM] }
+        .map { it[KEY_LIVE_PREFERRED_STREAM] }.distinctUntilChanged()
 
     suspend fun setLivePreferredStream(context: Context, value: String) {
         context.settingsDataStore.edit { it[KEY_LIVE_PREFERRED_STREAM] = value }
@@ -3652,7 +3633,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getSeekBackwardSeconds(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SEEK_BACKWARD_SECONDS] ?: 10 }
+        .map { preferences -> preferences[KEY_SEEK_BACKWARD_SECONDS] ?: 10 }.distinctUntilChanged()
 
     suspend fun setSeekBackwardSeconds(context: Context, seconds: Int) {
         context.settingsDataStore.edit { preferences -> 
@@ -3669,7 +3650,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getLongPressSpeedLockEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_LOCK_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_LOCK_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setLongPressSpeedLockEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3688,7 +3669,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getLongPressSpeedLockFeedbackEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED] ?: true }
+            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_LOCK_FEEDBACK_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setLongPressSpeedLockFeedbackEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3707,7 +3688,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getLongPressSpeedLockHintShown(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN] ?: false }
+            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_LOCK_HINT_SHOWN] ?: false }.distinctUntilChanged()
 
     suspend fun setLongPressSpeedLockHintShown(context: Context, shown: Boolean) {
         context.getSharedPreferences(LONG_PRESS_SPEED_LOCK_CACHE_PREFS, Context.MODE_PRIVATE)
@@ -3727,7 +3708,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     /** 隐藏开关：是否在长按倍速浮层显示 ×。默认 false。不进入设置 UI。 */
     fun getLongPressSpeedHintCloseEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_HINT_CLOSE_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_HINT_CLOSE_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setLongPressSpeedHintCloseEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3746,7 +3727,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getLongPressSpeedHintHidden(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_HINT_HIDDEN] ?: false }
+            .map { preferences -> preferences[KEY_LONG_PRESS_SPEED_HINT_HIDDEN] ?: false }.distinctUntilChanged()
 
     suspend fun setLongPressSpeedHintHidden(context: Context, hidden: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3767,7 +3748,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             normalizeLongPressSpeedHintScale(
                 preferences[KEY_LONG_PRESS_SPEED_HINT_SCALE] ?: LONG_PRESS_SPEED_HINT_DEFAULT_SCALE
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLongPressSpeedHintScale(context: Context, scale: Float) {
         context.settingsDataStore.edit { preferences ->
@@ -3789,7 +3770,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             normalizeLongPressSpeedHintAlpha(
                 preferences[KEY_LONG_PRESS_SPEED_HINT_ALPHA] ?: LONG_PRESS_SPEED_HINT_DEFAULT_ALPHA
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLongPressSpeedHintAlpha(context: Context, alpha: Float) {
         context.settingsDataStore.edit { preferences ->
@@ -3811,7 +3792,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             normalizeSubtitleVerticalOffsetFraction(
                 preferences[KEY_SUBTITLE_VERTICAL_OFFSET_FRACTION] ?: 0.0f
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setSubtitleVerticalOffsetFraction(context: Context, value: Float) {
         context.settingsDataStore.edit { preferences ->
@@ -3826,7 +3807,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 normalizeSubtitleVerticalOffsetFraction(
                     preferences[KEY_SUBTITLE_PORTRAIT_VERTICAL_OFFSET_FRACTION] ?: 0.0f
                 )
-            }
+            }.distinctUntilChanged()
 
     suspend fun setSubtitlePortraitVerticalOffsetFraction(context: Context, value: Float) {
         context.settingsDataStore.edit { preferences ->
@@ -3838,7 +3819,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getSubtitlePositionLocked(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_SUBTITLE_POSITION_LOCKED] ?: true
-        }
+        }.distinctUntilChanged()
 
     suspend fun setSubtitlePositionLocked(context: Context, locked: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3848,7 +3829,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getTwoFingerVerticalSpeedEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_TWO_FINGER_VERTICAL_SPEED_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_TWO_FINGER_VERTICAL_SPEED_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setTwoFingerVerticalSpeedEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3864,7 +3845,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getTwoFingerHorizontalSpeedEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_TWO_FINGER_HORIZONTAL_SPEED_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_TWO_FINGER_HORIZONTAL_SPEED_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setTwoFingerHorizontalSpeedEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3880,7 +3861,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getHiResLongPressCompatHintShown(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_HI_RES_LONG_PRESS_COMPAT_HINT_SHOWN] ?: false }
+            .map { preferences -> preferences[KEY_HI_RES_LONG_PRESS_COMPAT_HINT_SHOWN] ?: false }.distinctUntilChanged()
 
     suspend fun setHiResLongPressCompatHintShown(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -3960,7 +3941,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] --- 主题色索引 (默认 0 = 经典蓝) ---
     fun getThemeColorIndex(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> normalizeThemeColorIndex(preferences[KEY_THEME_COLOR_INDEX] ?: 0) }
+        .map { preferences -> normalizeThemeColorIndex(preferences[KEY_THEME_COLOR_INDEX] ?: 0) }.distinctUntilChanged()
 
     suspend fun setThemeColorIndex(context: Context, index: Int) {
         context.settingsDataStore.edit { preferences -> 
@@ -3972,7 +3953,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     //  --- 首页展示模式 功能方法 ---
     
     fun getDisplayMode(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_DISPLAY_MODE] ?: 0 }
+        .map { preferences -> preferences[KEY_DISPLAY_MODE] ?: 0 }.distinctUntilChanged()
 
     suspend fun setDisplayMode(context: Context, mode: Int) {
         context.settingsDataStore.edit { preferences -> 
@@ -3981,7 +3962,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getScreenDisplayModeId(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SCREEN_DISPLAY_MODE_ID] ?: 0 }
+        .map { preferences -> preferences[KEY_SCREEN_DISPLAY_MODE_ID] ?: 0 }.distinctUntilChanged()
 
     suspend fun setScreenDisplayModeId(context: Context, modeId: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -3991,7 +3972,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] --- 网格列数 ---
     fun getGridColumnCount(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_GRID_COLUMN_COUNT] ?: 0 }
+        .map { preferences -> preferences[KEY_GRID_COLUMN_COUNT] ?: 0 }.distinctUntilChanged()
 
     suspend fun setGridColumnCount(context: Context, count: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -4029,7 +4010,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getPinchToChangeGridColumnsEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PINCH_TO_CHANGE_GRID_COLUMNS_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_PINCH_TO_CHANGE_GRID_COLUMNS_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setPinchToChangeGridColumnsEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4044,7 +4025,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     preferences[KEY_HOME_FEED_CARD_WIDTH_PRESET]
                         ?: HomeFeedCardWidthPreset.AUTO.value
                 )
-            }
+            }.distinctUntilChanged()
 
     suspend fun setHomeFeedCardWidthPreset(context: Context, preset: HomeFeedCardWidthPreset) {
         context.settingsDataStore.edit { preferences ->
@@ -4057,7 +4038,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             HomeFeedCardStyle.fromValue(
                 preferences[KEY_HOME_FEED_CARD_STYLE] ?: HomeFeedCardStyle.CURRENT.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeFeedCardStyle(context: Context, style: HomeFeedCardStyle) {
         context.settingsDataStore.edit { preferences ->
@@ -4071,7 +4052,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 preferences[KEY_COMMON_LIST_HEADER_COLLAPSE_MODE]
                     ?: CommonListHeaderCollapseMode.SHOW_AT_TOP_ONLY.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setCommonListHeaderCollapseMode(
         context: Context,
@@ -4085,7 +4066,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHomeHeroCarouselEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_HOME_HERO_CAROUSEL_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeHeroCarouselEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4096,7 +4077,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHomeHeroCarouselAutoplayEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_HOME_HERO_CAROUSEL_AUTOPLAY_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeHeroCarouselAutoplayEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4106,7 +4087,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] --- 卡片进场动画开关 ---
     fun getCardAnimationEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_CARD_ANIMATION_ENABLED] ?: false }  // 默认关闭
+        .map { preferences -> preferences[KEY_CARD_ANIMATION_ENABLED] ?: false }.distinctUntilChanged()  // 默认关闭
 
     suspend fun setCardAnimationEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_CARD_ANIMATION_ENABLED] = value }
@@ -4114,7 +4095,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // 卡片展开过渡默认关闭，已保存的用户选择保持优先。
     fun getCardTransitionEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_CARD_TRANSITION_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_CARD_TRANSITION_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setCardTransitionEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_CARD_TRANSITION_ENABLED] = value }
@@ -4156,7 +4137,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             .map { preferences ->
                 (preferences[KEY_LIVE_SURFACE_CARD_TRANSITION_ENABLED] ?: false)
                     .also { lastLiveSurfaceCardTransitionEnabled = it }
-            }
+            }.distinctUntilChanged()
 
     suspend fun setLiveSurfaceCardTransitionEnabled(context: Context, value: Boolean) {
         lastLiveSurfaceCardTransitionEnabled = value
@@ -4167,7 +4148,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     /** 聊天区的 SC 页面开关。 */
     fun getLiveSuperChatPanelEnabled(context: Context): Flow<Boolean> =
-        context.settingsDataStore.data.map { it[KEY_LIVE_SUPER_CHAT_PANEL_ENABLED] ?: true }
+        context.settingsDataStore.data.map { it[KEY_LIVE_SUPER_CHAT_PANEL_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setLiveSuperChatPanelEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { it[KEY_LIVE_SUPER_CHAT_PANEL_ENABLED] = value }
@@ -4175,10 +4156,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getLiveSuperChatFlashEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_LIVE_SUPER_CHAT_FLASH_ENABLED] ?: true }
+            .map { preferences -> preferences[KEY_LIVE_SUPER_CHAT_FLASH_ENABLED] ?: true }.distinctUntilChanged()
 
     fun getLiveAutoMiniPlayerEnabled(context: Context): Flow<Boolean> =
-        context.settingsDataStore.data.map { it[KEY_LIVE_AUTO_MINI_PLAYER_ENABLED] ?: true }
+        context.settingsDataStore.data.map { it[KEY_LIVE_AUTO_MINI_PLAYER_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setLiveAutoMiniPlayerEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { it[KEY_LIVE_AUTO_MINI_PLAYER_ENABLED] = enabled }
@@ -4186,7 +4167,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getLiveDanmakuEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_LIVE_DANMAKU_ENABLED] ?: true }
+            .map { preferences -> preferences[KEY_LIVE_DANMAKU_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setLiveDanmakuEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4195,7 +4176,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getLiveAutoWearMedal(context: Context): Flow<Boolean> =
-        context.settingsDataStore.data.map { it[KEY_LIVE_AUTO_WEAR_MEDAL] ?: false }
+        context.settingsDataStore.data.map { it[KEY_LIVE_AUTO_WEAR_MEDAL] ?: false }.distinctUntilChanged()
 
     suspend fun setLiveAutoWearMedal(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { it[KEY_LIVE_AUTO_WEAR_MEDAL] = enabled }
@@ -4210,7 +4191,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getLiveSuperChatPersistent(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_LIVE_SUPER_CHAT_PERSISTENT] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLiveSuperChatPersistent(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4221,7 +4202,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getLiveSuperChatMaxWidthDp(context: Context): Flow<Int> =
         context.settingsDataStore.data.map { preferences ->
             (preferences[KEY_LIVE_SUPER_CHAT_MAX_WIDTH_DP] ?: 360).coerceIn(260, 640)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLiveSuperChatMaxWidthDp(context: Context, value: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -4230,14 +4211,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getLiveSuperChatFlashOpacity(context: Context): Flow<Float> =
-        context.settingsDataStore.data.map { it[KEY_LIVE_SUPER_CHAT_FLASH_OPACITY] ?: 1f }
+        context.settingsDataStore.data.map { it[KEY_LIVE_SUPER_CHAT_FLASH_OPACITY] ?: 1f }.distinctUntilChanged()
 
     suspend fun setLiveSuperChatFlashOpacity(context: Context, opacity: Float) {
         context.settingsDataStore.edit { it[KEY_LIVE_SUPER_CHAT_FLASH_OPACITY] = opacity.coerceIn(0.1f, 1f) }
     }
 
     fun getLiveSuperChatFlashScale(context: Context): Flow<Float> =
-        context.settingsDataStore.data.map { it[KEY_LIVE_SUPER_CHAT_FLASH_SCALE] ?: 1f }
+        context.settingsDataStore.data.map { it[KEY_LIVE_SUPER_CHAT_FLASH_SCALE] ?: 1f }.distinctUntilChanged()
 
     suspend fun setLiveSuperChatFlashScale(context: Context, scale: Float) {
         context.settingsDataStore.edit { it[KEY_LIVE_SUPER_CHAT_FLASH_SCALE] = scale.coerceIn(0.1f, 1f) }
@@ -4246,7 +4227,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getLivePortraitExpandEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_LIVE_PORTRAIT_EXPAND_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLivePortraitExpandEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4257,7 +4238,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getLiveKeyboardControlsEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_LIVE_KEYBOARD_CONTROLS_ENABLED] ?: true
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLiveKeyboardControlsEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4267,50 +4248,11 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getVideoTransitionRealtimeBlurEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_VIDEO_TRANSITION_REALTIME_BLUR_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_VIDEO_TRANSITION_REALTIME_BLUR_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setVideoTransitionRealtimeBlurEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_VIDEO_TRANSITION_REALTIME_BLUR_ENABLED] = value
-        }
-    }
-
-    fun getVideoSharedTransitionSpeed(context: Context): Flow<VideoSharedTransitionSpeed> =
-        context.settingsDataStore.data
-            .map { preferences ->
-                VideoSharedTransitionSpeed.fromValue(
-                    preferences[KEY_VIDEO_SHARED_TRANSITION_SPEED]
-                        ?: VideoSharedTransitionSpeed.STANDARD.value
-                )
-            }
-            .distinctUntilChanged()
-
-    suspend fun setVideoSharedTransitionSpeed(
-        context: Context,
-        speed: VideoSharedTransitionSpeed
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_VIDEO_SHARED_TRANSITION_SPEED] = speed.value
-        }
-    }
-
-    fun getVideoSharedTransitionCustomDurationMillis(context: Context): Flow<Int> =
-        context.settingsDataStore.data
-            .map { preferences ->
-                normalizeVideoSharedTransitionCustomDurationMillis(
-                    preferences[KEY_VIDEO_SHARED_TRANSITION_CUSTOM_DURATION_MILLIS]
-                        ?: VIDEO_SHARED_TRANSITION_CUSTOM_DEFAULT_MILLIS
-                )
-            }
-            .distinctUntilChanged()
-
-    suspend fun setVideoSharedTransitionCustomDurationMillis(
-        context: Context,
-        durationMillis: Int
-    ) {
-        context.settingsDataStore.edit { preferences ->
-            preferences[KEY_VIDEO_SHARED_TRANSITION_CUSTOM_DURATION_MILLIS] =
-                normalizeVideoSharedTransitionCustomDurationMillis(durationMillis)
         }
     }
 
@@ -4332,7 +4274,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getUiEntranceAnimationEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_UI_ENTRANCE_ANIMATION_ENABLED] ?: true }  // 默认开启
+        .map { preferences -> preferences[KEY_UI_ENTRANCE_ANIMATION_ENABLED] ?: true }.distinctUntilChanged()  // 默认开启
         .distinctUntilChanged()
 
     suspend fun setUiEntranceAnimationEnabled(context: Context, value: Boolean) {
@@ -4446,14 +4388,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] --- 视频卡片统计信息贴封面 ---
     fun getCompactVideoStatsOnCover(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_COMPACT_VIDEO_STATS_ON_COVER] ?: false }
+        .map { preferences -> preferences[KEY_COMPACT_VIDEO_STATS_ON_COVER] ?: false }.distinctUntilChanged()
 
     suspend fun setCompactVideoStatsOnCover(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_COMPACT_VIDEO_STATS_ON_COVER] = value }
     }
 
     fun getLowQualityHomeCoverInDataSaver(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_LOW_QUALITY_HOME_COVER_IN_DATA_SAVER] ?: false }
+        .map { preferences -> preferences[KEY_LOW_QUALITY_HOME_COVER_IN_DATA_SAVER] ?: false }.distinctUntilChanged()
 
     suspend fun setLowQualityHomeCoverInDataSaver(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4464,7 +4406,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHomeCoverGlassBadgesVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
             resolveHomeCardBadgeEffectMode(preferences) != HomeCardBadgeEffectMode.OFF
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeCoverGlassBadgesVisible(context: Context, value: Boolean) {
         setHomeCardBadgeEffectMode(
@@ -4476,7 +4418,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHomeInfoGlassBadgesVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
             resolveHomeCardBadgeEffectMode(preferences) != HomeCardBadgeEffectMode.OFF
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeInfoGlassBadgesVisible(context: Context, value: Boolean) {
         setHomeCardBadgeEffectMode(
@@ -4488,7 +4430,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHomeCardBadgeEffectMode(context: Context): Flow<HomeCardBadgeEffectMode> =
         context.settingsDataStore.data.map { preferences ->
             resolveHomeCardBadgeEffectMode(preferences)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeCardBadgeEffectMode(context: Context, mode: HomeCardBadgeEffectMode) {
         context.settingsDataStore.edit { preferences ->
@@ -4517,7 +4459,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHomeCardInfoGlassMode(context: Context): Flow<HomeCardInfoGlassMode> =
         context.settingsDataStore.data.map { preferences ->
             resolveHomeCardInfoGlassMode(preferences)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeCardInfoGlassMode(context: Context, mode: HomeCardInfoGlassMode) {
         context.settingsDataStore.edit { preferences ->
@@ -4534,7 +4476,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getHomeWallpaperUri(context: Context): Flow<String> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_HOME_WALLPAPER_URI] ?: "" }
+        .map { preferences -> preferences[KEY_HOME_WALLPAPER_URI] ?: "" }.distinctUntilChanged()
 
     fun getHomeWallpaperSelection(context: Context): Flow<HomeWallpaperSelection> =
         context.settingsDataStore.data.map { preferences ->
@@ -4551,7 +4493,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     offsetY = preferences[KEY_HOME_WALLPAPER_OFFSET_Y_TABLET] ?: 0f,
                 )),
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeWallpaperUri(context: Context, uri: String) {
         setHomeWallpaperSelection(context, HomeWallpaperSelection(uri = uri))
@@ -4584,7 +4526,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             HomeWallpaperEffectMode.fromValue(
                 preferences[KEY_HOME_WALLPAPER_EFFECT_MODE] ?: HomeWallpaperEffectMode.OFF.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeWallpaperEffectMode(context: Context, mode: HomeWallpaperEffectMode) {
         context.settingsDataStore.edit { preferences ->
@@ -4597,7 +4539,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             HomeWallpaperEffectScope.fromValue(
                 preferences[KEY_HOME_WALLPAPER_EFFECT_SCOPE] ?: HomeWallpaperEffectScope.DEFAULT.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeWallpaperEffectScope(context: Context, scope: HomeWallpaperEffectScope) {
         context.settingsDataStore.edit { preferences ->
@@ -4606,7 +4548,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getHomeUpBadgesVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_HOME_UP_BADGES_VISIBLE] ?: false }
+        .map { preferences -> preferences[KEY_HOME_UP_BADGES_VISIBLE] ?: false }.distinctUntilChanged()
 
     suspend fun setHomeUpBadgesVisible(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4615,7 +4557,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getHomeRefreshTipVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_HOME_REFRESH_TIP_VISIBLE] ?: true }
+        .map { preferences -> preferences[KEY_HOME_REFRESH_TIP_VISIBLE] ?: true }.distinctUntilChanged()
 
     fun getRefreshLocatorButtonVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_REFRESH_LOCATOR_BUTTON_VISIBLE] ?: true }
@@ -4638,7 +4580,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getHomeRefreshUndoVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_HOME_REFRESH_UNDO_VISIBLE] ?: true }
+        .map { preferences -> preferences[KEY_HOME_REFRESH_UNDO_VISIBLE] ?: true }.distinctUntilChanged()
 
     suspend fun setHomeRefreshUndoVisible(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4653,7 +4595,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getHomeUpAvatarsVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_HOME_UP_AVATARS_VISIBLE] ?: false }
+        .map { preferences -> preferences[KEY_HOME_UP_AVATARS_VISIBLE] ?: false }.distinctUntilChanged()
 
     suspend fun setHomeUpAvatarsVisible(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4662,7 +4604,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getHomePublishTimeVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_HOME_PUBLISH_TIME_VISIBLE] ?: true }
+        .map { preferences -> preferences[KEY_HOME_PUBLISH_TIME_VISIBLE] ?: true }.distinctUntilChanged()
 
     suspend fun setHomePublishTimeVisible(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4671,7 +4613,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getFullVideoCardContentVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_FULL_VIDEO_CARD_CONTENT_VISIBLE] ?: false }
+        .map { preferences -> preferences[KEY_FULL_VIDEO_CARD_CONTENT_VISIBLE] ?: false }.distinctUntilChanged()
 
     suspend fun setFullVideoCardContentVisible(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4680,7 +4622,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getVideoCardLongPressActionEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_VIDEO_CARD_LONG_PRESS_ACTION_ENABLED] ?: false }.distinctUntilChanged()
 
     fun getVideoCardOpenUpSpace(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_VIDEO_CARD_OPEN_UP_SPACE] ?: true }
@@ -4717,7 +4659,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         .map { preferences ->
             (preferences[KEY_HOME_CARD_DYNAMIC_TINT_ENABLED] ?: false)
                 .also { lastHomeCardDynamicTintEnabled = it }
-        }
+        }.distinctUntilChanged()
 
     fun getHomeCardBackgroundMode(context: Context): Flow<HomeCardBackgroundMode> = context.settingsDataStore.data
         .map { preferences ->
@@ -4744,7 +4686,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 storedValue = preferences[KEY_HOME_CARD_FROSTED_GLASS_ENABLED],
                 legacyCombinedValue = preferences[KEY_HOME_CARD_DYNAMIC_TINT_ENABLED],
             ).also { lastHomeCardFrostedGlassEnabled = it }
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeCardFrostedGlassEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -4761,7 +4703,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 } else {
                     HomeDurationStyle.HIDDEN
                 }
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeDurationStyle(context: Context, style: HomeDurationStyle) {
         context.settingsDataStore.edit { preferences ->
@@ -4772,7 +4714,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] --- 应用图标 ---
     fun getAppIcon(context: Context): Flow<String> = context.settingsDataStore.data
-        .map { preferences -> normalizeAppIconKey(preferences[KEY_APP_ICON]) }
+        .map { preferences -> normalizeAppIconKey(preferences[KEY_APP_ICON]) }.distinctUntilChanged()
 
     suspend fun setAppIcon(context: Context, iconKey: String) {
         val normalizedKey = normalizeAppIconKey(iconKey)
@@ -4789,7 +4731,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getAppIconAppearance(context: Context): Flow<AppIconAppearance> =
         context.settingsDataStore.data.map { preferences ->
             resolveAppIconAppearance(preferences[KEY_APP_ICON_APPEARANCE] ?: 0)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAppIconAppearance(context: Context, appearance: AppIconAppearance) {
         editSettingsAndCommitPrefs(
@@ -4801,13 +4743,13 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     //  [新增] --- 开屏壁纸 ---
     fun getSplashWallpaperUri(context: Context): Flow<String> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SPLASH_WALLPAPER_URI] ?: "" }
+        .map { preferences -> preferences[KEY_SPLASH_WALLPAPER_URI] ?: "" }.distinctUntilChanged()
 
     fun getSplashWallpaperHistory(context: Context): Flow<List<String>> = context.settingsDataStore.data
-        .map { preferences -> decodeSplashWallpaperHistory(preferences[KEY_SPLASH_WALLPAPER_HISTORY] ?: "") }
+        .map { preferences -> decodeSplashWallpaperHistory(preferences[KEY_SPLASH_WALLPAPER_HISTORY] ?: "") }.distinctUntilChanged()
 
     fun getSplashRandomPoolUris(context: Context): Flow<List<String>> = context.settingsDataStore.data
-        .map { preferences -> decodeSplashWallpaperHistory(preferences[KEY_SPLASH_RANDOM_POOL_URIS] ?: "") }
+        .map { preferences -> decodeSplashWallpaperHistory(preferences[KEY_SPLASH_RANDOM_POOL_URIS] ?: "") }.distinctUntilChanged()
 
     suspend fun setSplashWallpaperUri(context: Context, uri: String) {
         var encodedHistory = ""
@@ -4868,13 +4810,13 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun isSplashEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SPLASH_ENABLED] ?: false } // 默认关闭
+        .map { preferences -> preferences[KEY_SPLASH_ENABLED] ?: false }.distinctUntilChanged() // 默认关闭
 
     fun getSplashRandomEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SPLASH_RANDOM_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_SPLASH_RANDOM_ENABLED] ?: false }.distinctUntilChanged()
 
     fun getSplashIconAnimationEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SPLASH_ICON_ANIMATION_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_SPLASH_ICON_ANIMATION_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setSplashEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> 
@@ -4925,7 +4867,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             } else {
                 preferences[KEY_SPLASH_ALIGNMENT_MOBILE] ?: 0f
             }
-        }
+        }.distinctUntilChanged()
 
     suspend fun setSplashAlignment(context: Context, isTablet: Boolean, bias: Float) {
         val coerced = bias.coerceIn(-1f, 1f)
@@ -4950,7 +4892,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         .map { preferences ->
             val key = if (isTablet) KEY_SPLASH_SCALE_TABLET else KEY_SPLASH_SCALE_MOBILE
             sanitizeSplashWallpaperScale(preferences[key] ?: 1f)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setSplashScale(context: Context, isTablet: Boolean, scale: Float) {
         val coerced = sanitizeSplashWallpaperScale(scale)
@@ -4991,7 +4933,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] --- 底部栏样式 ---
     fun getBottomBarFloating(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_BOTTOM_BAR_FLOATING] ?: false }
+        .map { preferences -> preferences[KEY_BOTTOM_BAR_FLOATING] ?: false }.distinctUntilChanged()
 
     suspend fun setBottomBarFloating(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_BOTTOM_BAR_FLOATING] = value }
@@ -5000,7 +4942,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getNavigationIconCrossScaleEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_NAVIGATION_ICON_CROSS_SCALE_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setNavigationIconCrossScaleEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5015,14 +4957,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     )
 
     fun getSearchLandingSectionVisible(context: Context, index: Int): Flow<Boolean> =
-        context.settingsDataStore.data.map { it[searchLandingSectionKeys[index]] ?: true }
+        context.settingsDataStore.data.map { it[searchLandingSectionKeys[index]] ?: true }.distinctUntilChanged()
 
     suspend fun setSearchLandingSectionVisible(context: Context, index: Int, visible: Boolean) {
         context.settingsDataStore.edit { it[searchLandingSectionKeys[index]] = visible }
     }
 
     fun getSearchHotSectionEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SEARCH_HOT_SECTION_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_SEARCH_HOT_SECTION_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setSearchHotSectionEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_SEARCH_HOT_SECTION_ENABLED] = value }
@@ -5054,7 +4996,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     //  [新增] --- 底栏显示模式 (0=图标+文字, 1=仅图标, 2=仅文字) ---
     fun getBottomBarLabelMode(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_BOTTOM_BAR_LABEL_MODE] ?: 0 }  // 默认图标+文字
+        .map { preferences -> preferences[KEY_BOTTOM_BAR_LABEL_MODE] ?: 0 }.distinctUntilChanged()  // 默认图标+文字
 
     suspend fun setBottomBarLabelMode(context: Context, value: Int) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_BOTTOM_BAR_LABEL_MODE] = value }
@@ -5062,10 +5004,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] --- 顶部标签显示模式 (0=图标+文字, 1=仅图标, 2=仅文字) ---
     fun getTopTabLabelMode(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_TOP_TAB_LABEL_MODE] ?: TopTabLabelMode.TEXT_ONLY }
+        .map { preferences -> preferences[KEY_TOP_TAB_LABEL_MODE] ?: TopTabLabelMode.TEXT_ONLY }.distinctUntilChanged()
 
     fun getPartitionSideRailOnRight(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PARTITION_SIDE_RAIL_ON_RIGHT] ?: false }
+        .map { preferences -> preferences[KEY_PARTITION_SIDE_RAIL_ON_RIGHT] ?: false }.distinctUntilChanged()
 
     suspend fun setPartitionSideRailOnRight(context: Context, onRight: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_PARTITION_SIDE_RAIL_ON_RIGHT] = onRight }
@@ -5088,7 +5030,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             HomeTopRightAction.fromValue(
                 preferences[KEY_HOME_TOP_RIGHT_ACTION] ?: HomeTopRightAction.SETTINGS.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeTopRightAction(context: Context, action: HomeTopRightAction) {
         context.settingsDataStore.edit { preferences ->
@@ -5121,7 +5063,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             HomeTopLayoutOrder.fromValue(
                 preferences[KEY_HOME_TOP_LAYOUT_ORDER] ?: HomeTopLayoutOrder.SEARCH_THEN_TABS.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeTopLayoutOrder(context: Context, order: HomeTopLayoutOrder) {
         context.settingsDataStore.edit { preferences ->
@@ -5133,7 +5075,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getTopTabOrder(context: Context): Flow<List<String>> = context.settingsDataStore.data.map { prefs ->
         val orderString = prefs[KEY_TOP_TAB_ORDER] ?: DEFAULT_TOP_TAB_ORDER
         orderString.split(",").filter { it.isNotBlank() }
-    }
+    }.distinctUntilChanged()
 
     suspend fun setTopTabOrder(context: Context, order: List<String>) {
         context.settingsDataStore.edit { prefs ->
@@ -5152,7 +5094,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getTopTabVisibleTabs(context: Context): Flow<Set<String>> = context.settingsDataStore.data.map { prefs ->
         val tabsString = prefs[KEY_TOP_TAB_VISIBLE_TABS] ?: DEFAULT_TOP_TAB_VISIBLE
         tabsString.split(",").filter { it.isNotBlank() }.toSet()
-    }
+    }.distinctUntilChanged()
 
     suspend fun setTopTabVisibleTabs(context: Context, tabs: Set<String>) {
         context.settingsDataStore.edit { prefs ->
@@ -5168,7 +5110,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 DEFAULT_SEARCH_FILTER_TAB_ORDER
             } else orderString
             effectiveOrder.split(",").filter { it.isNotBlank() }
-        }
+        }.distinctUntilChanged()
 
     suspend fun setSearchFilterTabOrder(context: Context, order: List<String>) {
         context.settingsDataStore.edit { prefs ->
@@ -5179,7 +5121,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDynamicTabVisibleTabs(context: Context): Flow<Set<String>> = context.settingsDataStore.data.map { prefs ->
         val tabsString = prefs[KEY_DYNAMIC_TAB_VISIBLE_TABS] ?: DEFAULT_DYNAMIC_TAB_VISIBLE
         tabsString.split(",").filter { it.isNotBlank() }.map { if (it == "up") "all" else it }.toSet()
-    }
+    }.distinctUntilChanged()
 
     suspend fun setDynamicTabVisibleTabs(context: Context, tabs: Set<String>) {
         context.settingsDataStore.edit { prefs ->
@@ -5191,7 +5133,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDynamicTabOrder(context: Context): Flow<List<String>> = context.settingsDataStore.data.map { prefs ->
         val orderString = prefs[KEY_DYNAMIC_TAB_ORDER] ?: DEFAULT_DYNAMIC_TAB_ORDER
         orderString.split(",").filter { it.isNotBlank() }.map { if (it == "up") "all" else it }.distinct()
-    }
+    }.distinctUntilChanged()
 
     suspend fun setDynamicTabOrder(context: Context, order: List<String>) {
         context.settingsDataStore.edit { prefs ->
@@ -5202,7 +5144,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDynamicImagePreviewTextVisible(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { prefs ->
             prefs[KEY_DYNAMIC_IMAGE_PREVIEW_TEXT_VISIBLE] ?: true
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDynamicImagePreviewTextVisible(context: Context, visible: Boolean) {
         context.settingsDataStore.edit { prefs ->
@@ -5279,7 +5221,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDynamicTopBarCollapseOnScroll(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { prefs ->
             prefs[KEY_DYNAMIC_TOP_BAR_COLLAPSE_ON_SCROLL] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDynamicTopBarCollapseOnScroll(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { prefs ->
@@ -5294,7 +5236,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDynamicTopActionsCollapsed(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { prefs ->
             prefs[KEY_DYNAMIC_TOP_ACTIONS_COLLAPSED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDynamicTopActionsCollapsed(context: Context, collapsed: Boolean) {
         context.settingsDataStore.edit { prefs ->
@@ -5313,7 +5255,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         } else {
             runCatching { Json.decodeFromString<List<LiveFavoriteTagEntry>>(raw) }.getOrDefault(emptyList())
         }
-    }
+    }.distinctUntilChanged()
 
     suspend fun setLiveFavoriteTags(context: Context, tags: List<LiveFavoriteTagEntry>, accountMid: Long? = null) {
         val normalized = tags
@@ -5403,7 +5345,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 rawMode = preferences[KEY_HOME_HEADER_BLUR_MODE],
                 legacyEnabled = preferences[KEY_HEADER_BLUR_ENABLED]
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeHeaderBlurMode(context: Context, mode: HomeHeaderBlurMode) {
         context.settingsDataStore.edit { preferences ->
@@ -5420,7 +5362,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 ?: HomeHeaderCollapseMode.fromLegacyBoolean(
                     preferences[KEY_HEADER_COLLAPSE_ENABLED] ?: true
                 )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeHeaderCollapseMode(context: Context, mode: HomeHeaderCollapseMode) {
         context.settingsDataStore.edit { preferences ->
@@ -5432,7 +5374,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getShowPgcTimeline(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_SHOW_PGC_TIMELINE] ?: true
-        }
+        }.distinctUntilChanged()
 
     suspend fun setShowPgcTimeline(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5445,7 +5387,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             HomeBarHideType.fromValue(
                 preferences[KEY_HOME_BAR_HIDE_TYPE] ?: HomeBarHideType.SYNC.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeBarHideType(context: Context, type: HomeBarHideType) {
         context.settingsDataStore.edit { preferences ->
@@ -5459,7 +5401,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 ?.let(HomeHeaderCollapseMode::fromValue)
                 ?.hasAnyCollapse
                 ?: (preferences[KEY_HEADER_COLLAPSE_ENABLED] ?: true)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHeaderCollapseEnabled(context: Context, value: Boolean) {
         setHomeHeaderCollapseMode(
@@ -5485,6 +5427,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_BOTTOM_BAR_BLUR_ENABLED] = blurEnabled
             preferences[KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED] = liquidGlassEnabled
+            if (blurEnabled) {
+                val currentScenes = com.android.purebilibili.core.ui.AppLiquidGlassSettings(
+                    preferences[KEY_LIQUID_GLASS_SCENES_DISABLED] ?: 0
+                )
+                preferences[KEY_LIQUID_GLASS_SCENES_DISABLED] = currentScenes
+                    .withEnabled(com.android.purebilibili.core.ui.AppLiquidGlassScene.BOTTOM_DOCK, false)
+                    .disabledMask
+            }
         }
     }
     
@@ -5497,7 +5447,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             val legacy = preferences[KEY_LIQUID_GLASS_ENABLED] ?: true
             val bottom = preferences[KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED] ?: legacy
             bottom
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLiquidGlassEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5509,7 +5459,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getTopBarLiquidGlassEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
             preferences[KEY_TOP_BAR_LIQUID_GLASS_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setTopBarLiquidGlassEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5521,7 +5471,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_HOME_SEARCH_LIQUID_GLASS_ENABLED]
                 ?: (preferences[KEY_TOP_BAR_LIQUID_GLASS_ENABLED] ?: false)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeSearchLiquidGlassEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5532,7 +5482,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getBottomBarLiquidGlassEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
             preferences[KEY_BOTTOM_BAR_LIQUID_GLASS_ENABLED] ?: (preferences[KEY_LIQUID_GLASS_ENABLED] ?: false)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setBottomBarLiquidGlassEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5544,10 +5494,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         PhoneDockPlacement.fromValue(this[phoneDockPlacementPreferencesKey]) != PhoneDockPlacement.Horizontal
 
     fun getBottomBarSearchEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_BOTTOM_BAR_SEARCH_ENABLED] ?: preferences.usesSideDockSearchDefaults() }
+        .map { preferences -> preferences[KEY_BOTTOM_BAR_SEARCH_ENABLED] ?: preferences.usesSideDockSearchDefaults() }.distinctUntilChanged()
 
     fun getKeepHomeTopSearchWithBottomSearch(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_KEEP_HOME_TOP_SEARCH] ?: preferences.usesSideDockSearchDefaults() }
+        .map { preferences -> preferences[KEY_KEEP_HOME_TOP_SEARCH] ?: preferences.usesSideDockSearchDefaults() }.distinctUntilChanged()
 
     suspend fun setKeepHomeTopSearchWithBottomSearch(context: Context, value: Boolean) {
         context.settingsDataStore.edit { it[KEY_KEEP_HOME_TOP_SEARCH] = value }
@@ -5573,7 +5523,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getListScopedSearchEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_LIST_SCOPED_SEARCH_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_LIST_SCOPED_SEARCH_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setListScopedSearchEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5588,7 +5538,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     preferences[KEY_BOTTOM_BAR_SEARCH_AUTO_EXPAND_MODE]
                         ?: BottomBarSearchAutoExpandMode.EXPAND_AT_HOME_TOP.value
                 )
-            }
+            }.distinctUntilChanged()
 
     suspend fun setBottomBarSearchAutoExpandMode(
         context: Context,
@@ -5600,14 +5550,14 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getBottomBarScrollCompactEnabled(context: Context): Flow<Boolean> =
-        context.settingsDataStore.data.map { it[KEY_BOTTOM_BAR_SCROLL_COMPACT_ENABLED] ?: true }
+        context.settingsDataStore.data.map { it[KEY_BOTTOM_BAR_SCROLL_COMPACT_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setBottomBarScrollCompactEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { it[KEY_BOTTOM_BAR_SCROLL_COMPACT_ENABLED] = value }
     }
 
     fun getBottomBarSearchInsideDock(context: Context): Flow<Boolean> =
-        context.settingsDataStore.data.map { it[KEY_BOTTOM_BAR_SEARCH_INSIDE_DOCK] ?: false }
+        context.settingsDataStore.data.map { it[KEY_BOTTOM_BAR_SEARCH_INSIDE_DOCK] ?: false }.distinctUntilChanged()
 
     suspend fun setBottomBarSearchInsideDock(context: Context, value: Boolean) {
         context.settingsDataStore.edit { it[KEY_BOTTOM_BAR_SEARCH_INSIDE_DOCK] = value }
@@ -5617,7 +5567,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data
             .map { preferences ->
                 preferences[KEY_LINKED_DOCK_MERGE_ON_SCROLL_ENABLED] ?: true
-            }
+            }.distinctUntilChanged()
 
     suspend fun setLinkedDockMergeOnScrollEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -5632,7 +5582,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     preferences[KEY_BOTTOM_BAR_SEARCH_LAYOUT_MODE]
                         ?: BottomBarSearchLayoutMode.FULL_DOCK.value
                 )
-            }
+            }.distinctUntilChanged()
 
     suspend fun setBottomBarSearchLayoutMode(
         context: Context,
@@ -5652,6 +5602,9 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.edit { preferences ->
             val current = com.android.purebilibili.core.ui.AppLiquidGlassSettings(preferences[KEY_LIQUID_GLASS_SCENES_DISABLED] ?: 0)
             preferences[KEY_LIQUID_GLASS_SCENES_DISABLED] = current.withEnabled(scene, enabled).disabledMask
+            if (enabled && scene == com.android.purebilibili.core.ui.AppLiquidGlassScene.BOTTOM_DOCK) {
+                preferences[KEY_BOTTOM_BAR_BLUR_ENABLED] = false
+            }
         }
     }
 
@@ -5700,7 +5653,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             LiquidGlassStyle.fromValue(
                 preferences[KEY_LIQUID_GLASS_STYLE] ?: LiquidGlassStyle.SUKISU.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLiquidGlassStyle(context: Context, style: LiquidGlassStyle) {
         context.settingsDataStore.edit { preferences ->
@@ -5722,7 +5675,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                         preferences[KEY_LIQUID_GLASS_STYLE] ?: LiquidGlassStyle.SUKISU.value
                     )
                 )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLiquidGlassMode(context: Context, mode: LiquidGlassMode) {
         context.settingsDataStore.edit { preferences ->
@@ -5746,7 +5699,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 preferences[KEY_LIQUID_GLASS_STRENGTH]
                     ?: resolveDefaultLiquidGlassStrength(mode)
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLiquidGlassStrength(context: Context, strength: Float) {
         context.settingsDataStore.edit { preferences ->
@@ -5770,7 +5723,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyStrength = preferences[KEY_LIQUID_GLASS_STRENGTH],
                 legacyStyleValue = preferences[KEY_LIQUID_GLASS_STYLE],
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLiquidGlassProgress(context: Context, progress: Float) {
         context.settingsDataStore.edit { preferences ->
@@ -5785,7 +5738,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getLiquidGlassPreviewImageUri(context: Context): Flow<String?> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_LIQUID_GLASS_PREVIEW_IMAGE_URI]?.takeIf(String::isNotBlank)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLiquidGlassPreviewImageUri(context: Context, uri: String?) {
         context.settingsDataStore.edit { preferences ->
@@ -5809,7 +5762,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 chromaticAberration = preferences[KEY_LIQUID_GLASS_CHROMATIC_ABERRATION],
                 contentDistortion = preferences[KEY_LIQUID_GLASS_CONTENT_DISTORTION],
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLiquidGlassAdvancedSettings(
         context: Context,
@@ -5868,7 +5821,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             } else {
                 itemsString.split(",").toSet()
             }
-        }
+        }.distinctUntilChanged()
 
     private fun normalizeBottomBarColorItemId(rawId: String): String {
         val id = rawId.trim()
@@ -5903,7 +5856,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     //  [新增] 获取底栏项目颜色配置
     fun getBottomBarItemColors(context: Context): Flow<Map<String, Int>> = context.settingsDataStore.data
-        .map { preferences -> parseBottomBarItemColors(preferences[KEY_BOTTOM_BAR_ITEM_COLORS] ?: "") }
+        .map { preferences -> parseBottomBarItemColors(preferences[KEY_BOTTOM_BAR_ITEM_COLORS] ?: "") }.distinctUntilChanged()
 
     fun getBottomBarItemLabels(context: Context): Flow<Map<String, String>> =
         NavigationSettingsStore.observeBottomBarItemLabels(context)
@@ -6361,7 +6314,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_ENABLED,
                 defaultValue = true
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuEnabled(
         context: Context,
@@ -6378,7 +6331,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context: Context,
         scope: DanmakuSettingsScope = DanmakuSettingsScope.PORTRAIT
     ): Flow<Float> = context.settingsDataStore.data
-        .map { preferences -> readDanmakuOpacity(preferences, scope) }
+        .map { preferences -> readDanmakuOpacity(preferences, scope) }.distinctUntilChanged()
 
     suspend fun setDanmakuOpacity(
         context: Context,
@@ -6405,7 +6358,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     ): Flow<Float> = context.settingsDataStore.data
         .map { preferences ->
             readDanmakuFontScale(preferences, scope)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuFontScale(
         context: Context,
@@ -6429,7 +6382,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_SPEED,
                 defaultValue = DEFAULT_DANMAKU_SPEED
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuSpeed(
         context: Context,
@@ -6456,7 +6409,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = DEFAULT_DANMAKU_AREA
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuArea(
         context: Context,
@@ -6490,7 +6443,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = DEFAULT_DANMAKU_FONT_WEIGHT
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuFontWeight(
         context: Context,
@@ -6515,7 +6468,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = DEFAULT_DANMAKU_STROKE_WIDTH
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuStrokeWidth(
         context: Context,
@@ -6540,7 +6493,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = 0
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuTextColor(
         context: Context,
@@ -6566,7 +6519,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = DEFAULT_DANMAKU_LINE_HEIGHT
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuLineHeight(
         context: Context,
@@ -6591,7 +6544,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = DEFAULT_DANMAKU_SCROLL_DURATION_SECONDS
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuScrollDurationSeconds(
         context: Context,
@@ -6617,7 +6570,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = DEFAULT_DANMAKU_STATIC_DURATION_SECONDS
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuStaticDurationSeconds(
         context: Context,
@@ -6641,7 +6594,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_SCROLL_FIXED_VELOCITY,
                 defaultValue = false
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuScrollFixedVelocity(
         context: Context,
@@ -6664,7 +6617,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_STATIC_TO_SCROLL,
                 defaultValue = false
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuStaticToScroll(
         context: Context,
@@ -6687,7 +6640,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_MASSIVE_MODE,
                 defaultValue = false
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuMassiveMode(
         context: Context,
@@ -6711,7 +6664,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_ALLOW_SCROLL,
                 defaultValue = true
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuAllowScroll(
         context: Context,
@@ -6727,7 +6680,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDanmakuWeightFilterLevel(context: Context): Flow<Int> =
         context.settingsDataStore.data.map { preferences ->
             (preferences[KEY_DANMAKU_WEIGHT_FILTER_LEVEL] ?: 0).coerceIn(0, 11)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuWeightFilterLevel(context: Context, value: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -6746,7 +6699,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_ALLOW_TOP,
                 defaultValue = true
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuAllowTop(
         context: Context,
@@ -6769,7 +6722,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_ALLOW_BOTTOM,
                 defaultValue = true
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuAllowBottom(
         context: Context,
@@ -6792,7 +6745,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_ALLOW_COLORFUL,
                 defaultValue = true
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuAllowColorful(
         context: Context,
@@ -6815,7 +6768,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_ALLOW_SPECIAL,
                 defaultValue = true
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuAllowSpecial(
         context: Context,
@@ -6875,7 +6828,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                         ?: DanmakuPanelWidthMode.THIRD.value
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuFullscreenPanelWidthMode(
         context: Context,
@@ -6898,7 +6851,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_BLOCK_RULES,
                 defaultValue = ""
             )
-        }
+        }.distinctUntilChanged()
 
     fun getDanmakuBlockRules(
         context: Context,
@@ -6913,7 +6866,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = ""
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuBlockRulesRaw(
         context: Context,
@@ -6933,7 +6886,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getDanmakuSendColor(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_DANMAKU_SEND_COLOR] ?: 16777215 }
+        .map { preferences -> preferences[KEY_DANMAKU_SEND_COLOR] ?: 16777215 }.distinctUntilChanged()
 
     suspend fun setDanmakuSendColor(context: Context, value: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -6942,7 +6895,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getDanmakuSendMode(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_DANMAKU_SEND_MODE] ?: 1 }
+        .map { preferences -> preferences[KEY_DANMAKU_SEND_MODE] ?: 1 }.distinctUntilChanged()
 
     suspend fun setDanmakuSendMode(context: Context, value: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -6951,7 +6904,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getDanmakuSendFontSize(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_DANMAKU_SEND_FONT_SIZE] ?: 25 }
+        .map { preferences -> preferences[KEY_DANMAKU_SEND_FONT_SIZE] ?: 25 }.distinctUntilChanged()
 
     suspend fun setDanmakuSendFontSize(context: Context, value: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -6971,7 +6924,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 legacyKey = KEY_DANMAKU_MERGE_DUPLICATES,
                 defaultValue = true
             )
-        }
+        }.distinctUntilChanged()
         
     suspend fun setDanmakuMergeDuplicates(
         context: Context,
@@ -6996,7 +6949,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = DEFAULT_DANMAKU_DUPLICATE_MERGE_WINDOW_MS
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuDuplicateMergeWindowMs(
         context: Context,
@@ -7022,7 +6975,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     defaultValue = DEFAULT_DANMAKU_DUPLICATE_MERGE_COUNT_THRESHOLD
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuDuplicateMergeCountThreshold(
         context: Context,
@@ -7190,7 +7143,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         .map { preferences ->
             val legacy = preferences[KEY_FEED_API_TYPE]?.let(FeedApiType::fromValue)
             decodeFeedSources(preferences[KEY_FEED_SOURCES], legacy)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setFeedSources(context: Context, sources: List<FeedSource>) {
         val normalized = normalizeFeedSources(sources)
@@ -7228,7 +7181,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // --- 时间线增量刷新开关 ---
     fun getIncrementalTimelineRefresh(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_INCREMENTAL_TIMELINE_REFRESH] ?: false }
+        .map { preferences -> preferences[KEY_INCREMENTAL_TIMELINE_REFRESH] ?: false }.distinctUntilChanged()
 
     suspend fun setIncrementalTimelineRefresh(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -7239,7 +7192,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHomeRefreshCount(context: Context): Flow<Int> = context.settingsDataStore.data
         .map { preferences ->
             normalizeHomeRefreshCount(preferences[KEY_HOME_REFRESH_COUNT] ?: DEFAULT_HOME_REFRESH_COUNT)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHomeRefreshCount(context: Context, count: Int) {
         val normalized = normalizeHomeRefreshCount(count)
@@ -7267,7 +7220,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 已登录用户默认 1080P ---
     fun getAuto1080p(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUTO_1080P] ?: true }  // 默认开启
+        .map { preferences -> preferences[KEY_AUTO_1080P] ?: true }.distinctUntilChanged()  // 默认开启
 
     suspend fun setAuto1080p(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_AUTO_1080P] = value }
@@ -7275,7 +7228,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 自动跳过片头片尾 ---
     fun getAutoSkipOpEd(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUTO_SKIP_OP_ED] ?: false }
+        .map { preferences -> preferences[KEY_AUTO_SKIP_OP_ED] ?: false }.distinctUntilChanged()
 
     suspend fun setAutoSkipOpEd(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_AUTO_SKIP_OP_ED] = value }
@@ -7283,7 +7236,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 预加载下一个视频 ---
     fun getPrefetchVideo(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PREFETCH_VIDEO] ?: false }
+        .map { preferences -> preferences[KEY_PREFETCH_VIDEO] ?: false }.distinctUntilChanged()
 
     suspend fun setPrefetchVideo(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_PREFETCH_VIDEO] = value }
@@ -7291,7 +7244,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 双击点赞 ---
     fun getDoubleTapLike(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_DOUBLE_TAP_LIKE] ?: true }  // 默认开启
+        .map { preferences -> preferences[KEY_DOUBLE_TAP_LIKE] ?: true }.distinctUntilChanged()  // 默认开启
 
     suspend fun setDoubleTapLike(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_DOUBLE_TAP_LIKE] = value }
@@ -7317,7 +7270,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_TRIPLE_JUMP_ENABLED = booleanPreferencesKey("triple_jump_enabled")
 
     fun getTripleJumpEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_TRIPLE_JUMP_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_TRIPLE_JUMP_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setTripleJumpEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_TRIPLE_JUMP_ENABLED] = value }
@@ -7330,7 +7283,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("subscription_article_wallpaper_enabled")
 
     fun getSubscriptionArticleWallpaperEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SUBSCRIPTION_ARTICLE_WALLPAPER_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_SUBSCRIPTION_ARTICLE_WALLPAPER_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setSubscriptionArticleWallpaperEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -7346,7 +7299,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     /** 阅读页独立壁纸 URI；空表示跟随首页壁纸。 */
     fun getSubscriptionArticleWallpaperUri(context: Context): Flow<String> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SUBSCRIPTION_ARTICLE_WALLPAPER_URI] ?: "" }
+        .map { preferences -> preferences[KEY_SUBSCRIPTION_ARTICLE_WALLPAPER_URI] ?: "" }.distinctUntilChanged()
 
     suspend fun setSubscriptionArticleWallpaperUri(context: Context, uri: String) {
         context.settingsDataStore.edit { preferences ->
@@ -7356,7 +7309,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     /** 历史页「阅读与观看统计」开关，默认关闭。 */
     fun getSubscriptionRecapEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SUBSCRIPTION_RECAP_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_SUBSCRIPTION_RECAP_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setSubscriptionRecapEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -7365,7 +7318,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getSubscriptionArticleFontScale(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SUBSCRIPTION_ARTICLE_FONT_SCALE] ?: 1 }
+        .map { preferences -> preferences[KEY_SUBSCRIPTION_ARTICLE_FONT_SCALE] ?: 1 }.distinctUntilChanged()
 
     suspend fun setSubscriptionArticleFontScale(context: Context, value: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -7374,7 +7327,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getPortraitFullscreenEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PORTRAIT_FULLSCREEN_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_PORTRAIT_FULLSCREEN_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setPortraitFullscreenEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_PORTRAIT_FULLSCREEN_ENABLED] = value }
@@ -7382,7 +7335,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 竖屏视频自动进入全屏 (默认关闭) ---
     fun getAutoPortraitFullscreen(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUTO_PORTRAIT_FULLSCREEN] ?: false }
+        .map { preferences -> preferences[KEY_AUTO_PORTRAIT_FULLSCREEN] ?: false }.distinctUntilChanged()
 
     suspend fun setAutoPortraitFullscreen(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_AUTO_PORTRAIT_FULLSCREEN] = value }
@@ -7398,7 +7351,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             (preferences[KEY_PORTRAIT_ONLY_VERTICAL_RECOMMENDATIONS] ?: false).also {
                 cachedPortraitOnlyVerticalRecommendations = it
             }
-        }
+        }.distinctUntilChanged()
 
     suspend fun setPortraitOnlyVerticalRecommendations(context: Context, value: Boolean) {
         cachedPortraitOnlyVerticalRecommendations = value
@@ -7408,7 +7361,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getLaunchToPortraitFeedOnStartup(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_LAUNCH_TO_PORTRAIT_FEED_ON_STARTUP] ?: false }
+        .map { preferences -> preferences[KEY_LAUNCH_TO_PORTRAIT_FEED_ON_STARTUP] ?: false }.distinctUntilChanged()
 
     suspend fun setLaunchToPortraitFeedOnStartup(context: Context, value: Boolean) {
         editSettingsAndCommitPrefs(
@@ -7448,7 +7401,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             (preferences[KEY_VERTICAL_VIDEO_RATIO] ?: 1.0f).coerceIn(0.8f, 1.5f).also {
                 cachedVerticalVideoRatio = it
             }
-        }
+        }.distinctUntilChanged()
 
     suspend fun setVerticalVideoRatio(context: Context, value: Float) {
         val clamped = value.coerceIn(0.8f, 1.5f)
@@ -7471,7 +7424,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 自动横竖屏切换 (跟随手机传感器方向，默认关闭) ---
     fun getAutoRotateEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUTO_ROTATE_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_AUTO_ROTATE_ENABLED] ?: false }.distinctUntilChanged()
     
     suspend fun setAutoRotateEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_AUTO_ROTATE_ENABLED] = value }
@@ -7484,7 +7437,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_LANDSCAPE_HOLD_ENABLED = booleanPreferencesKey("landscape_hold_enabled")
 
     fun getLandscapeHoldEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_LANDSCAPE_HOLD_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_LANDSCAPE_HOLD_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setLandscapeHoldEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_LANDSCAPE_HOLD_ENABLED] = value }
@@ -7510,7 +7463,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- WiFi 默认画质 (默认 80 = 1080P) ---
     fun getWifiQuality(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_WIFI_QUALITY] ?: 80 }
+        .map { preferences -> preferences[KEY_WIFI_QUALITY] ?: 80 }.distinctUntilChanged()
 
     suspend fun setWifiQuality(context: Context, value: Int) {
         val success = editSettingsAndCommitPrefs(
@@ -7523,7 +7476,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 流量默认画质 (默认 64 = 720P) ---
     fun getMobileQuality(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_MOBILE_QUALITY] ?: 64 }
+        .map { preferences -> preferences[KEY_MOBILE_QUALITY] ?: 64 }.distinctUntilChanged()
 
     suspend fun setMobileQuality(context: Context, value: Int) {
         val success = editSettingsAndCommitPrefs(
@@ -7653,7 +7606,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_AUTO_HIGHEST_QUALITY = booleanPreferencesKey("auto_highest_quality")
     
     fun getAutoHighestQuality(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUTO_HIGHEST_QUALITY] ?: false }  // 默认关闭
+        .map { preferences -> preferences[KEY_AUTO_HIGHEST_QUALITY] ?: false }.distinctUntilChanged()  // 默认关闭
     
     suspend fun setAutoHighestQuality(context: Context, value: Boolean) {
         editSettingsAndCommitPrefs(
@@ -7672,7 +7625,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     // --- Video Codec Preference (Default: HEVC/hev1) ---
     // Values: "avc1" (AVC), "hev1" (HEVC), "av01" (AV1)
     fun getVideoCodec(context: Context): Flow<String> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_VIDEO_CODEC] ?: "hev1" }
+        .map { preferences -> preferences[KEY_VIDEO_CODEC] ?: "hev1" }.distinctUntilChanged()
 
     suspend fun setVideoCodec(context: Context, value: String) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_VIDEO_CODEC] = value }
@@ -7688,7 +7641,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // --- Secondary Video Codec Preference (Default: AVC/avc1) ---
     fun getVideoSecondCodec(context: Context): Flow<String> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_VIDEO_SECOND_CODEC] ?: "avc1" }
+        .map { preferences -> preferences[KEY_VIDEO_SECOND_CODEC] ?: "avc1" }.distinctUntilChanged()
 
     suspend fun setVideoSecondCodec(context: Context, value: String) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_VIDEO_SECOND_CODEC] = value }
@@ -7708,7 +7661,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             val value = preferences[KEY_AUDIO_QUALITY] ?: -1
             com.android.purebilibili.core.util.Logger.d("SettingsManager", "📻 getAudioQuality Flow emitting: $value")
             value 
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAudioQuality(context: Context, value: Int) {
         com.android.purebilibili.core.util.Logger.d("SettingsManager", "📻 setAudioQuality called with: $value")
@@ -7728,7 +7681,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         .map { preferences ->
             val value = preferences[KEY_COMMENT_DEFAULT_SORT_MODE] ?: 3
             if (value == 2 || value == 3) value else 3
-        }
+        }.distinctUntilChanged()
 
     suspend fun setCommentDefaultSortMode(context: Context, value: Int) {
         val normalized = if (value == 2 || value == 3) value else 3
@@ -7749,7 +7702,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getCommentFraudDetectionEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_COMMENT_FRAUD_DETECTION_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_COMMENT_FRAUD_DETECTION_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setCommentFraudDetectionEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -7761,7 +7714,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data.map { preferences ->
             val days = preferences[KEY_AUTO_CACHE_CLEAR_INTERVAL] ?: AutoCacheClearInterval.NEVER.days
             AutoCacheClearInterval.entries.firstOrNull { it.days == days } ?: AutoCacheClearInterval.NEVER
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAutoCacheClearInterval(context: Context, interval: AutoCacheClearInterval) {
         context.settingsDataStore.edit { preferences ->
@@ -7773,7 +7726,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data.map { preferences ->
             (preferences[KEY_AUTO_CACHE_CLEAR_THRESHOLD_GB]
                 ?: DEFAULT_AUTO_CACHE_CLEAR_THRESHOLD_GB).coerceIn(1, 20)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAutoCacheClearThresholdGb(context: Context, thresholdGb: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -7792,7 +7745,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getCommentAvatarPushEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_COMMENT_AVATAR_PUSH_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_COMMENT_AVATAR_PUSH_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setCommentAvatarPushEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -7802,7 +7755,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getCommentMemberDecorationsEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_COMMENT_MEMBER_DECORATIONS_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_COMMENT_MEMBER_DECORATIONS_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setCommentMemberDecorationsEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8107,7 +8060,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getSubReplyThreadedEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_SUB_REPLY_THREADED_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_SUB_REPLY_THREADED_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setSubReplyThreadedEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8117,7 +8070,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getSubReplyLoadedCountEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_SUB_REPLY_LOADED_COUNT_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_SUB_REPLY_LOADED_COUNT_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setSubReplyLoadedCountEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8127,7 +8080,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getImagePreviewLongPressSaveEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_IMAGE_PREVIEW_LONG_PRESS_SAVE_ENABLED] ?: true }
+            .map { preferences -> preferences[KEY_IMAGE_PREVIEW_LONG_PRESS_SAVE_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setImagePreviewLongPressSaveEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8137,7 +8090,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getImagePreview3dPageEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_IMAGE_PREVIEW_3D_PAGE_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_IMAGE_PREVIEW_3D_PAGE_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setImagePreview3dPageEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8152,7 +8105,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 空降助手开关 ---
     fun getSponsorBlockEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SPONSOR_BLOCK_ENABLED] ?: false }  // 默认关闭
+        .map { preferences -> preferences[KEY_SPONSOR_BLOCK_ENABLED] ?: false }.distinctUntilChanged()  // 默认关闭
 
     suspend fun setSponsorBlockEnabled(context: Context, value: Boolean) {
         com.android.purebilibili.core.plugin.PluginManager.setEnabled(
@@ -8166,7 +8119,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 自动跳过（true=自动跳过, false=显示提示按钮）---
     fun getSponsorBlockAutoSkip(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SPONSOR_BLOCK_AUTO_SKIP] ?: true }  // 默认自动跳过
+        .map { preferences -> preferences[KEY_SPONSOR_BLOCK_AUTO_SKIP] ?: true }.distinctUntilChanged()  // 默认自动跳过
 
     suspend fun setSponsorBlockAutoSkip(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_SPONSOR_BLOCK_AUTO_SKIP] = value }
@@ -8181,7 +8134,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 崩溃追踪开关 ---
     fun getCrashTrackingEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_CRASH_TRACKING_ENABLED] ?: DEFAULT_CRASH_TRACKING_ENABLED }
+        .map { preferences -> preferences[KEY_CRASH_TRACKING_ENABLED] ?: DEFAULT_CRASH_TRACKING_ENABLED }.distinctUntilChanged()
 
     internal data class TelemetryPreferences(
         val crashTrackingEnabled: Boolean,
@@ -8211,7 +8164,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getEnhancedDiagnosticLoggingEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_ENHANCED_DIAGNOSTIC_LOGGING_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setEnhancedDiagnosticLoggingEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8226,7 +8179,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 崩溃追踪首次提示是否已显示 ---
     fun getCrashTrackingConsentShown(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_CRASH_TRACKING_CONSENT_SHOWN] ?: false }
+        .map { preferences -> preferences[KEY_CRASH_TRACKING_CONSENT_SHOWN] ?: false }.distinctUntilChanged()
 
     suspend fun setCrashTrackingConsentShown(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_CRASH_TRACKING_CONSENT_SHOWN] = value }
@@ -8239,7 +8192,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- Analytics 开关 (与崩溃追踪共享设置) ---
     fun getAnalyticsEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_ANALYTICS_ENABLED] ?: DEFAULT_ANALYTICS_ENABLED }
+        .map { preferences -> preferences[KEY_ANALYTICS_ENABLED] ?: DEFAULT_ANALYTICS_ENABLED }.distinctUntilChanged()
 
     suspend fun setAnalyticsEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_ANALYTICS_ENABLED] = value }
@@ -8269,7 +8222,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getAutoCheckAppUpdate(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUTO_CHECK_APP_UPDATE] ?: true } // 默认开启
+        .map { preferences -> preferences[KEY_AUTO_CHECK_APP_UPDATE] ?: true }.distinctUntilChanged() // 默认开启
 
     suspend fun setAutoCheckAppUpdate(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_AUTO_CHECK_APP_UPDATE] = value }
@@ -8279,7 +8232,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getAppUpdateChannel(context: Context): Flow<AppUpdateChannel> = context.settingsDataStore.data
         .map { preferences ->
             AppUpdateChannel.fromValue(preferences[KEY_APP_UPDATE_CHANNEL] ?: AppUpdateChannel.STABLE.value)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAppUpdateChannel(context: Context, channel: AppUpdateChannel) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_APP_UPDATE_CHANNEL] = channel.value }
@@ -8338,7 +8291,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // --- 不记录播放历史和搜索历史 ---
     fun getPrivacyModeEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PRIVACY_MODE_ENABLED] ?: false }  // 默认关闭
+        .map { preferences -> preferences[KEY_PRIVACY_MODE_ENABLED] ?: false }.distinctUntilChanged()  // 默认关闭
 
     suspend fun setPrivacyModeEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_PRIVACY_MODE_ENABLED] = value }
@@ -8352,7 +8305,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     private val KEY_SEARCH_HISTORY_RECORDING_ENABLED = booleanPreferencesKey("search_history_recording_enabled")
 
     fun getSearchHistoryRecordingEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { it[KEY_SEARCH_HISTORY_RECORDING_ENABLED] ?: true }
+        .map { it[KEY_SEARCH_HISTORY_RECORDING_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setSearchHistoryRecordingEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { it[KEY_SEARCH_HISTORY_RECORDING_ENABLED] = enabled }
@@ -8372,7 +8325,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // --- 进入收藏、历史等隐私内容前使用系统认证 ---
     fun getPrivacyContentAuthenticationEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PRIVACY_CONTENT_AUTHENTICATION_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_PRIVACY_CONTENT_AUTHENTICATION_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setPrivacyContentAuthenticationEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8457,7 +8410,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getMiniPlayerMode(context: Context): Flow<MiniPlayerMode> = context.settingsDataStore.data
         .map { preferences -> 
             MiniPlayerMode.fromValue(preferences[KEY_MINI_PLAYER_MODE] ?: MiniPlayerMode.OFF.value)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setMiniPlayerMode(context: Context, mode: MiniPlayerMode) {
         context.settingsDataStore.edit { preferences -> 
@@ -8481,7 +8434,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - false: 按后台播放模式执行（默认）
      */
     fun getStopPlaybackOnExit(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_STOP_PLAYBACK_ON_EXIT] ?: false }
+        .map { preferences -> preferences[KEY_STOP_PLAYBACK_ON_EXIT] ?: false }.distinctUntilChanged()
 
     suspend fun setStopPlaybackOnExit(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8498,7 +8451,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getBackgroundPlaybackEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_BACKGROUND_PLAYBACK_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setBackgroundPlaybackEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8524,7 +8477,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getAudioFocusEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUDIO_FOCUS_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_AUDIO_FOCUS_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setAudioFocusEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8543,7 +8496,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getLoudnessNormalizationEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_LOUDNESS_NORMALIZATION_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setLoudnessNormalizationEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8564,7 +8517,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getSleepTimerFadeOutEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_SLEEP_TIMER_FADE_OUT_ENABLED] ?: true
-        }
+        }.distinctUntilChanged()
 
     suspend fun setSleepTimerFadeOutEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8585,7 +8538,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             val raw = preferences[KEY_SLEEP_TIMER_FADE_DURATION_SEC]
                 ?: com.android.purebilibili.feature.audio.player.SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC
             com.android.purebilibili.feature.audio.player.normalizeSleepTimerFadeDurationSec(raw)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setSleepTimerFadeDurationSec(context: Context, seconds: Int) {
         val safe = com.android.purebilibili.feature.audio.player.normalizeSleepTimerFadeDurationSec(seconds)
@@ -8609,7 +8562,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getSettingsRecipeGuidesEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_SETTINGS_RECIPE_GUIDES_ENABLED] ?: true
-        }
+        }.distinctUntilChanged()
 
     suspend fun setSettingsRecipeGuidesEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8621,7 +8574,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getFocusViewingHideStatsEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_FOCUS_VIEWING_HIDE_STATS_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setFocusViewingHideStatsEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8636,7 +8589,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getAudioSpectrumEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_AUDIO_SPECTRUM_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAudioSpectrumEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8656,7 +8609,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getStartupAutoPlayEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_STARTUP_AUTO_PLAY_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setStartupAutoPlayEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8665,7 +8618,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getAudioModeAutoPipEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUDIO_MODE_AUTO_PIP_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_AUDIO_MODE_AUTO_PIP_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setAudioModeAutoPipEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8708,7 +8661,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getAudioNowPlayingBarDeleteButton(context: Context): Flow<Boolean> =
-        context.settingsDataStore.data.map { it[KEY_AUDIO_NOW_PLAYING_BAR_DELETE_BUTTON] ?: true }
+        context.settingsDataStore.data.map { it[KEY_AUDIO_NOW_PLAYING_BAR_DELETE_BUTTON] ?: true }.distinctUntilChanged()
 
     suspend fun setAudioNowPlayingBarDeleteButton(context: Context, value: Boolean) {
         context.settingsDataStore.edit { it[KEY_AUDIO_NOW_PLAYING_BAR_DELETE_BUTTON] = value }
@@ -8717,7 +8670,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getAudioNowPlayingBarOpensAudioMode(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_AUDIO_NOW_PLAYING_BAR_OPENS_AUDIO_MODE] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAudioNowPlayingBarOpensAudioMode(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8732,7 +8685,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getAudioNowPlayingBarImmersiveEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_AUDIO_NOW_PLAYING_BAR_IMMERSIVE_ENABLED] ?: true
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAudioNowPlayingBarImmersiveEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8767,7 +8720,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             MusicPlayerUiStyle.fromValue(
                 preferences[KEY_MUSIC_PLAYER_UI_STYLE] ?: MusicPlayerUiStyle.ALBUM.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setMusicPlayerUiStyle(context: Context, style: MusicPlayerUiStyle) {
         context.settingsDataStore.edit { preferences ->
@@ -8806,7 +8759,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             MusicLyricsUiStyle.fromValue(
                 preferences[KEY_MUSIC_LYRICS_UI_STYLE] ?: MusicLyricsUiStyle.ARC.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setMusicLyricsUiStyle(context: Context, style: MusicLyricsUiStyle) {
         context.settingsDataStore.edit { preferences ->
@@ -8819,7 +8772,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getVideoAiSummaryEntryEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_VIDEO_AI_SUMMARY_ENTRY_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_VIDEO_AI_SUMMARY_ENTRY_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setVideoAiSummaryEntryEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8828,7 +8781,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getVideoDetailBgmVisible(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_VIDEO_DETAIL_BGM_VISIBLE] ?: true }
+        .map { preferences -> preferences[KEY_VIDEO_DETAIL_BGM_VISIBLE] ?: true }.distinctUntilChanged()
 
     suspend fun setVideoDetailBgmVisible(context: Context, visible: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8837,7 +8790,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getVideoNoteEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_VIDEO_NOTE_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_VIDEO_NOTE_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setVideoNoteEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8855,7 +8808,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getVideoNoteDefaultCollapsed(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_VIDEO_NOTE_DEFAULT_COLLAPSED] ?: true }
+        .map { preferences -> preferences[KEY_VIDEO_NOTE_DEFAULT_COLLAPSED] ?: true }.distinctUntilChanged()
 
     suspend fun setVideoNoteDefaultCollapsed(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8873,7 +8826,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getVideoInfoDefaultExpanded(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_VIDEO_INFO_DEFAULT_EXPANDED] ?: false }
+        .map { preferences -> preferences[KEY_VIDEO_INFO_DEFAULT_EXPANDED] ?: false }.distinctUntilChanged()
 
     suspend fun setVideoInfoDefaultExpanded(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8883,7 +8836,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     /** UP 主视频声明(如"虚构演绎,请勿过度解读")在详情页是否显示,默认开。 */
     fun getVideoArgueMsgShown(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_VIDEO_ARGUE_MSG_SHOWN] ?: true }
+        .map { preferences -> preferences[KEY_VIDEO_ARGUE_MSG_SHOWN] ?: true }.distinctUntilChanged()
 
     suspend fun setVideoArgueMsgShown(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8894,7 +8847,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getVideoTagSizePreset(context: Context): Flow<AppTagChipSize> = context.settingsDataStore.data
         .map { preferences ->
             AppTagChipSize.fromValue(preferences[KEY_VIDEO_TAG_SIZE_PRESET] ?: AppTagChipSize.STANDARD.value)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setVideoTagSizePreset(context: Context, size: AppTagChipSize) {
         context.settingsDataStore.edit { preferences ->
@@ -8905,7 +8858,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getVideoDetailChromeScrollHideEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_VIDEO_DETAIL_CHROME_SCROLL_HIDE_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setVideoDetailChromeScrollHideEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -8937,7 +8890,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getBottomBarVisibilityMode(context: Context): Flow<BottomBarVisibilityMode> = context.settingsDataStore.data
         .map { preferences -> 
             BottomBarVisibilityMode.fromValue(preferences[KEY_BOTTOM_BAR_VISIBILITY_MODE] ?: BottomBarVisibilityMode.ALWAYS_VISIBLE.value)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setBottomBarVisibilityMode(context: Context, mode: BottomBarVisibilityMode) {
         context.settingsDataStore.edit { preferences -> 
@@ -8964,7 +8917,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDownloadPath(context: Context): Flow<String?> = context.settingsDataStore.data
         .map { preferences -> 
             preferences[KEY_DOWNLOAD_PATH]
-        }
+        }.distinctUntilChanged()
     
     /**
      *  设置自定义下载路径
@@ -8983,12 +8936,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDownloadExportTreeUri(context: Context): Flow<String?> = context.settingsDataStore.data
         .map { preferences ->
             preferences[KEY_DOWNLOAD_EXPORT_TREE_URI]
-        }
+        }.distinctUntilChanged()
 
     fun getDownloadListSortOrder(context: Context): Flow<String?> = context.settingsDataStore.data
         .map { preferences ->
             preferences[KEY_DOWNLOAD_LIST_SORT_ORDER]
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDownloadListSortOrder(context: Context, sortOrderKey: String) {
         context.settingsDataStore.edit { preferences ->
@@ -8999,7 +8952,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getFavoriteDetailSortOrder(context: Context): Flow<String?> = context.settingsDataStore.data
         .map { preferences ->
             preferences[KEY_FAVORITE_DETAIL_SORT_ORDER]
-        }
+        }.distinctUntilChanged()
 
     suspend fun setFavoriteDetailSortOrder(context: Context, sortOrderKey: String) {
         context.settingsDataStore.edit { preferences ->
@@ -9010,7 +8963,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDownloadListGroupMultiPart(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
             preferences[KEY_DOWNLOAD_LIST_GROUP_MULTIPART] ?: true
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDownloadListGroupMultiPart(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9021,7 +8974,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDownloadWifiOnly(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
             preferences[KEY_DOWNLOAD_WIFI_ONLY] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDownloadWifiOnly(context: Context, enabled: Boolean) {
         editSettingsAndCommitPrefs(
@@ -9041,7 +8994,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDownloadMaxConcurrent(context: Context): Flow<Int> = context.settingsDataStore.data
         .map { preferences ->
             (preferences[KEY_DOWNLOAD_MAX_CONCURRENT] ?: 2).coerceIn(1, 4)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDownloadMaxConcurrent(context: Context, maxConcurrent: Int) {
         val clamped = maxConcurrent.coerceIn(1, 4)
@@ -9063,7 +9016,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDownloadSpeedLimitKbps(context: Context): Flow<Int> = context.settingsDataStore.data
         .map { preferences ->
             (preferences[KEY_DOWNLOAD_SPEED_LIMIT_KBPS] ?: 0).coerceAtLeast(0)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDownloadSpeedLimitKbps(context: Context, kbps: Int) {
         val clamped = kbps.coerceAtLeast(0)
@@ -9109,7 +9062,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getImageSaveTreeUri(context: Context): Flow<String?> = context.settingsDataStore.data
         .map { preferences ->
             preferences[KEY_IMAGE_SAVE_TREE_URI]
-        }
+        }.distinctUntilChanged()
 
     suspend fun setImageSaveTreeUri(context: Context, uri: String?) {
         editSettingsAndCommitPrefs(
@@ -9160,7 +9113,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDataSaverMode(context: Context): Flow<DataSaverMode> = context.settingsDataStore.data
         .map { preferences -> 
             DataSaverMode.fromValue(preferences[KEY_DATA_SAVER_MODE] ?: DataSaverMode.MOBILE_ONLY.value)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDataSaverMode(context: Context, mode: DataSaverMode) {
         context.settingsDataStore.edit { preferences -> 
@@ -9191,7 +9144,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getBottomBarOrder(context: Context): Flow<List<String>> = context.settingsDataStore.data.map { prefs ->
         val orderString = prefs[KEY_BOTTOM_BAR_ORDER] ?: DEFAULT_BOTTOM_BAR_ORDER
         orderString.split(",").filter { it.isNotBlank() }
-    }
+    }.distinctUntilChanged()
     
     suspend fun setBottomBarOrder(context: Context, order: List<String>) {
         context.settingsDataStore.edit { prefs ->
@@ -9212,7 +9165,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getBottomBarVisibleTabs(context: Context): Flow<Set<String>> = context.settingsDataStore.data.map { prefs ->
         val tabsString = prefs[KEY_BOTTOM_BAR_VISIBLE_TABS] ?: DEFAULT_BOTTOM_BAR_VISIBLE_TABS
         tabsString.split(",").filter { it.isNotBlank() }.toSet()
-    }
+    }.distinctUntilChanged()
     
     suspend fun setBottomBarVisibleTabs(context: Context, tabs: Set<String>) {
         context.settingsDataStore.edit { prefs ->
@@ -9227,7 +9180,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         val order = orderString.split(",").filter { it.isNotBlank() }
         val visible = tabsString.split(",").filter { it.isNotBlank() }
         resolveOrderedVisibleBottomTabs(order, visible)
-    }
+    }.distinctUntilChanged()
     
 
     
@@ -9266,7 +9219,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     
     // --- 彩蛋功能开关（控制下拉刷新趣味提示等）---
     fun getEasterEggEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_EASTER_EGG_ENABLED] ?: false }  // 默认关闭
+        .map { preferences -> preferences[KEY_EASTER_EGG_ENABLED] ?: false }.distinctUntilChanged()  // 默认关闭
 
     suspend fun setEasterEggEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_EASTER_EGG_ENABLED] = value }
@@ -9396,7 +9349,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 rawMode = preferences[KEY_PORTRAIT_PLAYER_COLLAPSE_MODE],
                 legacySwipeHide = preferences[KEY_SWIPE_HIDE_PLAYER]
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setPortraitPlayerCollapseMode(
         context: Context,
@@ -9412,7 +9365,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getPauseOnPlayerCollapseEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_PAUSE_ON_PLAYER_COLLAPSE] ?: true
-        }
+        }.distinctUntilChanged()
 
     suspend fun setPauseOnPlayerCollapseEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9427,7 +9380,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 rawMode = preferences[KEY_PORTRAIT_PLAYER_COLLAPSE_MODE],
                 legacySwipeHide = preferences[KEY_SWIPE_HIDE_PLAYER]
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setSwipeHidePlayerEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9439,7 +9392,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // --- 竖屏上滑进入全屏（默认开启） ---
     fun getPortraitSwipeToFullscreenEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PORTRAIT_SWIPE_TO_FULLSCREEN] ?: true }
+        .map { preferences -> preferences[KEY_PORTRAIT_SWIPE_TO_FULLSCREEN] ?: true }.distinctUntilChanged()
 
     suspend fun setPortraitSwipeToFullscreenEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_PORTRAIT_SWIPE_TO_FULLSCREEN] = value }
@@ -9447,7 +9400,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // --- 中部滑动切换全屏（默认开启） ---
     fun getCenterSwipeToFullscreenEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_CENTER_SWIPE_TO_FULLSCREEN] ?: true }
+        .map { preferences -> preferences[KEY_CENTER_SWIPE_TO_FULLSCREEN] ?: true }.distinctUntilChanged()
 
     suspend fun setCenterSwipeToFullscreenEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_CENTER_SWIPE_TO_FULLSCREEN] = value }
@@ -9455,7 +9408,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // --- 固定秒数滑动调进度（默认开启） ---
     fun getFullscreenSwipeSeekEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_FULLSCREEN_SWIPE_SEEK_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_FULLSCREEN_SWIPE_SEEK_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setFullscreenSwipeSeekEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9464,7 +9417,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getSwipeSeekSeconds(context: Context): Flow<Int> = context.settingsDataStore.data
-        .map { (it[KEY_SWIPE_SEEK_SECONDS] ?: 30).coerceIn(1, 300) }
+        .map { (it[KEY_SWIPE_SEEK_SECONDS] ?: 30).coerceIn(1, 300) }.distinctUntilChanged()
 
     suspend fun setSwipeSeekSeconds(context: Context, seconds: Int) {
         context.settingsDataStore.edit { it[KEY_SWIPE_SEEK_SECONDS] = seconds.coerceIn(1, 300) }
@@ -9475,7 +9428,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getFullscreenGestureReverse(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_FULLSCREEN_GESTURE_REVERSE] ?: false }
+        .map { preferences -> preferences[KEY_FULLSCREEN_GESTURE_REVERSE] ?: false }.distinctUntilChanged()
 
     suspend fun setFullscreenGestureReverse(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9494,7 +9447,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 strength = (preferences[KEY_VIDEO_AMBIENT_STRENGTH] ?: 1).coerceIn(0, 2),
                 powerSaving = preferences[KEY_VIDEO_AMBIENT_SAVING] ?: false,
             )
-        }
+        }.distinctUntilChanged()
 
     internal suspend fun setVideoAmbientEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { it[KEY_VIDEO_AMBIENT_ENABLED] = enabled }
@@ -9537,7 +9490,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getPortraitLetterboxAmbientHaze(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_PORTRAIT_LETTERBOX_AMBIENT_HAZE] ?: true }
+            .map { preferences -> preferences[KEY_PORTRAIT_LETTERBOX_AMBIENT_HAZE] ?: true }.distinctUntilChanged()
 
     suspend fun setPortraitLetterboxAmbientHaze(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9557,7 +9510,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     preferences[KEY_TABLET_COMMENT_PANEL_WIDTH_PRESET]
                         ?: TabletCommentPanelWidthPreset.STANDARD.value
                 )
-            }
+            }.distinctUntilChanged()
 
     suspend fun setTabletCommentPanelWidthPreset(
         context: Context,
@@ -9572,7 +9525,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getDanmakuDuplicateSuppressThreshold(context: Context): Flow<Int> =
         context.settingsDataStore.data
-            .map { preferences -> (preferences[KEY_DANMAKU_DUPLICATE_SUPPRESS_THRESHOLD] ?: 0).coerceIn(0, 20) }
+            .map { preferences -> (preferences[KEY_DANMAKU_DUPLICATE_SUPPRESS_THRESHOLD] ?: 0).coerceIn(0, 20) }.distinctUntilChanged()
 
     suspend fun setDanmakuDuplicateSuppressThreshold(context: Context, threshold: Int) {
         context.settingsDataStore.edit { preferences ->
@@ -9585,7 +9538,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getTabletTheaterModeEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_TABLET_THEATER_MODE_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_TABLET_THEATER_MODE_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setTabletTheaterModeEnabled(
         context: Context,
@@ -9598,7 +9551,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getPhoneTheaterModeEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_PHONE_THEATER_MODE_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_PHONE_THEATER_MODE_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setPhoneTheaterModeEnabled(
         context: Context,
@@ -9615,7 +9568,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 TabletSecondaryDefaultTab.fromValue(
                     preferences[KEY_TABLET_SECONDARY_DEFAULT_TAB] ?: TabletSecondaryDefaultTab.RELATED.value
                 )
-            }
+            }.distinctUntilChanged()
 
     suspend fun setTabletSecondaryDefaultTab(
         context: Context,
@@ -9630,7 +9583,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data
             .map { preferences ->
                 preferences[KEY_TABLET_SECONDARY_DANMAKU_ACTIONS_ENABLED] ?: true
-            }
+            }.distinctUntilChanged()
 
     suspend fun setTabletSecondaryDanmakuActionsEnabled(
         context: Context,
@@ -9642,7 +9595,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getAutoEnterFullscreen(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_AUTO_ENTER_FULLSCREEN] ?: false }
+        .map { preferences -> preferences[KEY_AUTO_ENTER_FULLSCREEN] ?: false }.distinctUntilChanged()
 
     suspend fun setAutoEnterFullscreen(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9656,7 +9609,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 modeValue = preferences[KEY_AUTO_EXIT_FULLSCREEN_MODE],
                 legacyEnabled = preferences[KEY_AUTO_EXIT_FULLSCREEN],
             ) != AutoExitFullscreenMode.OFF
-        }
+        }.distinctUntilChanged()
 
     fun getAutoExitFullscreenMode(context: Context): Flow<AutoExitFullscreenMode> =
         context.settingsDataStore.data.map { preferences ->
@@ -9664,7 +9617,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 modeValue = preferences[KEY_AUTO_EXIT_FULLSCREEN_MODE],
                 legacyEnabled = preferences[KEY_AUTO_EXIT_FULLSCREEN],
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAutoExitFullscreen(context: Context, enabled: Boolean) {
         setAutoExitFullscreenMode(
@@ -9681,7 +9634,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getShowFullscreenLockButton(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_FULLSCREEN_LOCK_BUTTON] ?: true }
+        .map { preferences -> preferences[KEY_SHOW_FULLSCREEN_LOCK_BUTTON] ?: true }.distinctUntilChanged()
 
     suspend fun setShowFullscreenLockButton(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9690,7 +9643,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getShowFullscreenScreenshotButton(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_FULLSCREEN_SCREENSHOT_BUTTON] ?: true }
+        .map { preferences -> preferences[KEY_SHOW_FULLSCREEN_SCREENSHOT_BUTTON] ?: true }.distinctUntilChanged()
 
     suspend fun setShowFullscreenScreenshotButton(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9699,7 +9652,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getAppGestureScreenshotEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_APP_GESTURE_SCREENSHOT_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_APP_GESTURE_SCREENSHOT_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setAppGestureScreenshotEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9713,7 +9666,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 preferences[KEY_APP_SCREENSHOT_GESTURE_MODE]
                     ?: AppScreenshotGestureMode.TOP_RIGHT_TWO_FINGER_LONG_PRESS.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAppScreenshotGestureMode(context: Context, mode: AppScreenshotGestureMode) {
         context.settingsDataStore.edit { preferences ->
@@ -9727,7 +9680,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 preferences[KEY_APP_SCREENSHOT_CAPTURE_MODE]
                     ?: AppScreenshotCaptureMode.FULL_WINDOW.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setAppScreenshotCaptureMode(context: Context, mode: AppScreenshotCaptureMode) {
         context.settingsDataStore.edit { preferences ->
@@ -9737,7 +9690,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getAppScreenshotWatermarkEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_APP_SCREENSHOT_WATERMARK_ENABLED] ?: false }
+            .map { preferences -> preferences[KEY_APP_SCREENSHOT_WATERMARK_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setAppScreenshotWatermarkEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9747,7 +9700,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     fun getGlobalScreenshotShareOverlayEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data
-            .map { preferences -> preferences[KEY_GLOBAL_SCREENSHOT_SHARE_OVERLAY_ENABLED] ?: true }
+            .map { preferences -> preferences[KEY_GLOBAL_SCREENSHOT_SHARE_OVERLAY_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setGlobalScreenshotShareOverlayEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9756,7 +9709,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getShowFullscreenBatteryLevel(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_FULLSCREEN_BATTERY_LEVEL] ?: true }
+        .map { preferences -> preferences[KEY_SHOW_FULLSCREEN_BATTERY_LEVEL] ?: true }.distinctUntilChanged()
 
     suspend fun setShowFullscreenBatteryLevel(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9765,7 +9718,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getShowFullscreenTime(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_FULLSCREEN_TIME] ?: true }
+        .map { preferences -> preferences[KEY_SHOW_FULLSCREEN_TIME] ?: true }.distinctUntilChanged()
 
     suspend fun setShowFullscreenTime(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9774,7 +9727,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getShowFullscreenActionItems(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_FULLSCREEN_ACTION_ITEMS] ?: true }
+        .map { preferences -> preferences[KEY_SHOW_FULLSCREEN_ACTION_ITEMS] ?: true }.distinctUntilChanged()
 
     suspend fun setShowFullscreenActionItems(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9819,7 +9772,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getDoubleTapJumpAheadEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_DOUBLE_TAP_JUMP_AHEAD_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_DOUBLE_TAP_JUMP_AHEAD_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setDoubleTapJumpAheadEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9828,7 +9781,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getProgressFineScrubbingEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PROGRESS_FINE_SCRUBBING_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_PROGRESS_FINE_SCRUBBING_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setProgressFineScrubbingEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9837,7 +9790,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getProgressSnapAndOriginCancelEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_PROGRESS_SNAP_AND_ORIGIN_CANCEL_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setProgressSnapAndOriginCancelEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9846,7 +9799,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getProgressRelativeDragEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PROGRESS_RELATIVE_DRAG_ENABLED] ?: false }
+        .map { preferences -> preferences[KEY_PROGRESS_RELATIVE_DRAG_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setProgressRelativeDragEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9855,7 +9808,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getFullscreenSwipeUpMoreEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_FULLSCREEN_SWIPE_UP_MORE_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_FULLSCREEN_SWIPE_UP_MORE_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setFullscreenSwipeUpMoreEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9876,7 +9829,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getPinchZoomSnapAndBadgeEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PINCH_ZOOM_SNAP_AND_BADGE_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_PINCH_ZOOM_SNAP_AND_BADGE_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setPinchZoomSnapAndBadgeEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9885,7 +9838,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getTwoFingerChapterSkipEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_TWO_FINGER_CHAPTER_SKIP_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_TWO_FINGER_CHAPTER_SKIP_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setTwoFingerChapterSkipEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9894,7 +9847,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getPortraitSwipeDownMinimizeEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_PORTRAIT_SWIPE_DOWN_MINIMIZE_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setPortraitSwipeDownMinimizeEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9904,7 +9857,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     // Legacy value seeds card visibility until either independent switch is edited.
     fun getShowCardOnlineCount(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_CARD_ONLINE_COUNT] ?: preferences[KEY_SHOW_ONLINE_COUNT] ?: false }
+        .map { preferences -> preferences[KEY_SHOW_CARD_ONLINE_COUNT] ?: preferences[KEY_SHOW_ONLINE_COUNT] ?: false }.distinctUntilChanged()
 
     suspend fun setShowCardOnlineCount(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9913,10 +9866,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getShowOnlineCount(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_ONLINE_COUNT] ?: false }
+        .map { preferences -> preferences[KEY_SHOW_ONLINE_COUNT] ?: false }.distinctUntilChanged()
 
     fun getShowVideoDetailCommentCount(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_VIDEO_DETAIL_COMMENT_COUNT] ?: true }
+        .map { preferences -> preferences[KEY_SHOW_VIDEO_DETAIL_COMMENT_COUNT] ?: true }.distinctUntilChanged()
 
     suspend fun setShowVideoDetailCommentCount(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9943,7 +9896,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getShowProfileEditButton(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SHOW_PROFILE_EDIT_BUTTON] ?: true }
+        .map { preferences -> preferences[KEY_SHOW_PROFILE_EDIT_BUTTON] ?: true }.distinctUntilChanged()
 
     suspend fun setShowProfileEditButton(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9971,7 +9924,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         .map { preferences ->
             preferences[KEY_PLAYER_DIAGNOSTIC_LOGGING_ENABLED]
                 ?: DEFAULT_PLAYER_DIAGNOSTIC_LOGGING_ENABLED
-        }
+        }.distinctUntilChanged()
 
     suspend fun setPlayerDiagnosticLoggingEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9984,7 +9937,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_DASH_SEGMENT_REQUESTS_ENABLED]
                 ?: DEFAULT_DASH_SEGMENT_REQUESTS_ENABLED
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDashSegmentRequestsEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -9997,7 +9950,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_PLAYBACK_CDN_PREFERENCE]
                 ?: com.android.purebilibili.feature.plugin.PlaybackCdnPreference.DEFAULT.storageValue
-        }
+        }.distinctUntilChanged()
 
     suspend fun setPlaybackCdnPreference(context: Context, preference: String) {
         context.settingsDataStore.edit { preferences ->
@@ -10009,7 +9962,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_QUALITY_SWITCH_FAILURE_DIALOG_ENABLED]
                 ?: DEFAULT_QUALITY_SWITCH_FAILURE_DIALOG_ENABLED
-        }
+        }.distinctUntilChanged()
 
     suspend fun setQualitySwitchFailureDialogEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -10021,7 +9974,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_QUALITY_SWITCH_FAILURE_DIALOG_ONCE_ENABLED]
                 ?: DEFAULT_QUALITY_SWITCH_FAILURE_DIALOG_ONCE_ENABLED
-        }
+        }.distinctUntilChanged()
 
     suspend fun setQualitySwitchFailureDialogOnceEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -10035,7 +9988,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getQualitySwitchFailureDialogShown(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_QUALITY_SWITCH_FAILURE_DIALOG_SHOWN] ?: false
-        }
+        }.distinctUntilChanged()
 
     suspend fun markQualitySwitchFailureDialogShown(context: Context) {
         context.settingsDataStore.edit { preferences ->
@@ -10047,7 +10000,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         context.settingsDataStore.data.map { preferences ->
             val raw = preferences[KEY_SUBTITLE_AUTO_PREFERENCE] ?: SubtitleAutoPreference.OFF.ordinal
             SubtitleAutoPreference.entries.getOrElse(raw) { SubtitleAutoPreference.OFF }
-        }
+        }.distinctUntilChanged()
 
     suspend fun setSubtitleAutoPreference(context: Context, preference: SubtitleAutoPreference) {
         context.settingsDataStore.edit { preferences ->
@@ -10060,7 +10013,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             ChapterDisplayMode.fromValue(
                 preferences[KEY_CHAPTER_DISPLAY_MODE] ?: ChapterDisplayMode.WITH_CONTROLS.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setChapterDisplayMode(context: Context, mode: ChapterDisplayMode) {
         context.settingsDataStore.edit { preferences ->
@@ -10074,7 +10027,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                 preferences[KEY_BOTTOM_PROGRESS_BEHAVIOR]
                     ?: BottomProgressBehavior.ALWAYS_HIDE.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setBottomProgressBehavior(context: Context, behavior: BottomProgressBehavior) {
         context.settingsDataStore.edit { preferences ->
@@ -10086,12 +10039,12 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getProgressPeakDanmakuEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_PROGRESS_PEAK_DANMAKU_ENABLED] ?: false
-        }
+        }.distinctUntilChanged()
 
     fun getDanmakuHotBarEnabled(context: Context): Flow<Boolean> =
         context.settingsDataStore.data.map { preferences ->
             preferences[KEY_DANMAKU_HOT_BAR_ENABLED] ?: true
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDanmakuHotBarEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -10106,7 +10059,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     }
 
     fun getLandscapeBackShowsComments(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { it[KEY_LANDSCAPE_BACK_COMMENTS] ?: false }
+        .map { it[KEY_LANDSCAPE_BACK_COMMENTS] ?: false }.distinctUntilChanged()
 
     suspend fun setLandscapeBackShowsComments(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { it[KEY_LANDSCAPE_BACK_COMMENTS] = enabled }
@@ -10115,7 +10068,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getHorizontalAdaptationEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences ->
             preferences[KEY_HORIZONTAL_ADAPTATION] ?: isLargeScreenOrFoldableConfiguration(context)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setHorizontalAdaptationEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
@@ -10126,7 +10079,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getFullscreenMode(context: Context): Flow<FullscreenMode> = context.settingsDataStore.data
         .map { preferences ->
             FullscreenMode.fromValue(preferences[KEY_FULLSCREEN_MODE] ?: FullscreenMode.AUTO.value)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setFullscreenMode(context: Context, mode: FullscreenMode) {
         context.settingsDataStore.edit { preferences ->
@@ -10139,7 +10092,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             FullscreenAspectRatio.fromValue(
                 preferences[KEY_FULLSCREEN_ASPECT_RATIO] ?: FullscreenAspectRatio.FIT.value
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun savePlayerFullscreenAspectRatio(context: Context, ratio: FullscreenAspectRatio): Boolean {
         if (!ContentDisplayPreferences.rememberPlayerAdjustments(context).first()) return false
@@ -10198,10 +10151,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         .map { preferences ->
             preferences[KEY_TABLET_NAVIGATION_MODE]
                 ?: defaultTabletUseSidebar(isLargeScreenOrFoldableConfiguration(context))
-        }
+        }.distinctUntilChanged()
 
     fun getSidebarAccountSwitcherEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_SIDEBAR_ACCOUNT_SWITCHER_ENABLED] ?: true }
+        .map { preferences -> preferences[KEY_SIDEBAR_ACCOUNT_SWITCHER_ENABLED] ?: true }.distinctUntilChanged()
 
     internal fun mapAppNavigationSettingsFromPreferences(
         preferences: Preferences,
@@ -10339,7 +10292,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - true: 隐藏
      */
     fun getHideTripleButton(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_HIDE_TRIPLE_BUTTON] ?: false }
+        .map { preferences -> preferences[KEY_HIDE_TRIPLE_BUTTON] ?: false }.distinctUntilChanged()
 
     suspend fun setHideTripleButton(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> 
@@ -10353,7 +10306,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * - true: 隐藏
      */
     fun getHideCacheButton(context: Context): Flow<Boolean> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_HIDE_CACHE_BUTTON] ?: false }
+        .map { preferences -> preferences[KEY_HIDE_CACHE_BUTTON] ?: false }.distinctUntilChanged()
 
     suspend fun setHideCacheButton(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> 
@@ -10382,7 +10335,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDynamicLayoutDirection(context: Context): Flow<DynamicLayoutDirection> = context.settingsDataStore.data
         .map { preferences -> 
             DynamicLayoutDirection.fromValue(preferences[KEY_DYNAMIC_PAGE_LAYOUT_DIRECTION] ?: 0)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDynamicLayoutDirection(context: Context, direction: DynamicLayoutDirection) {
         context.settingsDataStore.edit { preferences -> 
@@ -10411,7 +10364,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     fun getDynamicFeedLayoutMode(context: Context): Flow<DynamicFeedLayoutMode> = context.settingsDataStore.data
         .map { preferences ->
             DynamicFeedLayoutMode.fromValue(preferences[KEY_DYNAMIC_FEED_LAYOUT_MODE] ?: 0)
-        }
+        }.distinctUntilChanged()
 
     suspend fun setDynamicFeedLayoutMode(context: Context, mode: DynamicFeedLayoutMode) {
         context.settingsDataStore.edit { preferences ->
@@ -10432,7 +10385,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
      * 获取自定义个人中心背景图 URI
      */
     fun getProfileBgUri(context: Context): Flow<String?> = context.settingsDataStore.data
-        .map { preferences -> preferences[KEY_PROFILE_BG_URI] }
+        .map { preferences -> preferences[KEY_PROFILE_BG_URI] }.distinctUntilChanged()
 
     fun getProfileBgUseSkin(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[KEY_PROFILE_BG_USE_SKIN] ?: false }
@@ -10488,7 +10441,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     }
                 )
             )
-        }
+        }.distinctUntilChanged()
 
     suspend fun setProfileBgTransform(
         context: Context,
@@ -10529,7 +10482,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             } else {
                 preferences[KEY_PROFILE_BG_ALIGNMENT_MOBILE] ?: 0f
             }
-        }
+        }.distinctUntilChanged()
 
     suspend fun setProfileBgAlignment(context: Context, isTablet: Boolean, bias: Float) {
         val currentTransform = getProfileBgTransform(context, isTablet).first()

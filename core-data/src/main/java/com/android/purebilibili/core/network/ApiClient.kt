@@ -3552,6 +3552,13 @@ object NetworkModule {
     private fun resolveHttpCacheDirectory(name: String): java.io.File? =
         appContext?.let { java.io.File(it.cacheDir, name) }
 
+    private val sharedConnectionPool = okhttp3.ConnectionPool(
+        maxIdleConnections = 10,
+        keepAliveDuration = 5,
+        timeUnit = java.util.concurrent.TimeUnit.MINUTES
+    )
+    private val sharedDispatcher = okhttp3.Dispatcher()
+
     @Volatile
     private var okHttpClientInitialized = false
 
@@ -3575,12 +3582,9 @@ object NetworkModule {
                     ))
                 }
             }
-            //  [性能优化] 连接池优化 - 保持更多空闲连接
-            .connectionPool(okhttp3.ConnectionPool(
-                maxIdleConnections = 10,
-                keepAliveDuration = 5,
-                timeUnit = java.util.concurrent.TimeUnit.MINUTES
-            ))
+            //  [性能优化] 共享连接池与调度器，复用空闲连接并避免多客户端重复维护线程池
+            .connectionPool(sharedConnectionPool)
+            .dispatcher(sharedDispatcher)
             //  [新增] 自动重试和重定向
             .retryOnConnectionFailure(true)
             .followRedirects(true)
@@ -3814,6 +3818,8 @@ object NetworkModule {
             .dns(buildAppDns(allowHardcodedIpFallback = false))
             .protocols(resolveSharedNetworkProtocols())
             .proxySelector(buildAppProxySelector())
+            .connectionPool(sharedConnectionPool)
+            .dispatcher(sharedDispatcher)
             .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)

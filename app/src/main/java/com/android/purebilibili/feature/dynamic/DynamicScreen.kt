@@ -2298,7 +2298,13 @@ private fun HorizontalUserList(
         modifier = modifier
     ) {
             // UP 主头像列表
-            items(users, key = { it.uid }) { user ->
+            items(
+                items = users,
+                key = { it.uid },
+                contentType = { user ->
+                    if (isDynamicUpPanelShortcut(user.uid, selfUid)) "dynamic_up_shortcut" else "dynamic_up_avatar"
+                },
+            ) { user ->
                 val isSelected = isDynamicUpPanelItemSelected(selectedUserId, user.uid)
                 val isShortcut = isDynamicUpPanelShortcut(user.uid, selfUid)
                 var showMenu by remember { mutableStateOf(false) }

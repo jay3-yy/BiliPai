@@ -1590,7 +1590,6 @@ fun ReplyItemView(
     val appearance = rememberVideoCommentAppearance()
     val context = LocalContext.current
     val detailedCommentTimeEnabled = LocalDetailedCommentTimeEnabled.current
-    val scope = rememberCoroutineScope()
     val isUpComment = upMid > 0 && item.mid == upMid
     val showResolvedIdentityDecorations = shouldShowReplyIdentityDecorations(showIdentityDecorations)
     // 右上角菜单的全局开关只控制"回复"快捷按钮本身，楼中楼预览不受影响。
@@ -1867,14 +1866,17 @@ fun ReplyItemView(
         context.startActivity(Intent.createChooser(sendIntent, "分享评论"))
     }
     fun blockReplyUser() {
-        scope.launch {
+        val appContext = context.applicationContext
+        val uname = item.member.uname
+        val avatar = item.member.avatar
+        com.android.purebilibili.core.coroutines.AppScope.mainScope.launch {
             val result = blockedUpRepository.blockUpWithBilibiliSync(
                 mid = replyMemberMid,
-                name = item.member.uname,
-                face = item.member.avatar,
+                name = uname,
+                face = avatar,
                 relationSource = BlockedUpRelationSource.COMMENT
             )
-            Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+            Toast.makeText(appContext, result.message, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1921,10 +1923,11 @@ fun ReplyItemView(
                 confirmBlockUser = true
             },
             onAiFeedback = if (canMarkAi) { confirmed ->
-                scope.launch {
-                    ContentFilterRules.setAiReplyAuthorConfirmed(context, replyMemberMid, confirmed)
+                val appContext = context.applicationContext
+                com.android.purebilibili.core.coroutines.AppScope.mainScope.launch {
+                    ContentFilterRules.setAiReplyAuthorConfirmed(appContext, replyMemberMid, confirmed)
                     val message = if (confirmed) R.string.ai_reply_feedback_saved else R.string.ai_reply_feedback_removed
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
                 }
             } else null,
             onReport = {
@@ -2259,8 +2262,9 @@ fun ReplyItemView(
 
                     if (item.aiBotFolded && filteredBodyExpanded && replyMemberMid > 0L) {
                         AppTextButton(onClick = {
-                            scope.launch {
-                                ContentFilterRules.updateAiReplyAllowlist(context, addedMids = setOf(replyMemberMid))
+                            val appContext = context.applicationContext
+                            com.android.purebilibili.core.coroutines.AppScope.mainScope.launch {
+                                ContentFilterRules.updateAiReplyAllowlist(appContext, addedMids = setOf(replyMemberMid))
                             }
                         }) {
                             AppText(stringResource(R.string.ai_reply_filter_allow_user))
@@ -3419,6 +3423,7 @@ private fun NameplateTag(imageUrl: String) {
     val request = remember(context, imageUrl) {
         ImageRequest.Builder(context)
             .data(FormatUtils.fixImageUrl(imageUrl))
+            .size(64, 40)
             .crossfade(true)
             .build()
     }
@@ -3447,6 +3452,7 @@ internal fun ReplyMemberAvatar(
     val faceRequest = remember(context, displayFace) {
         ImageRequest.Builder(context)
             .data(FormatUtils.fixImageUrl(displayFace))
+            .size(160, 160)
             //  [防闪烁] crossfade 不能随 lightweightMode 翻转：改请求构造会让
             //  Coil 视为新请求重新执行，切回评论页瞬间全部头像重载闪一下。
             //  内存缓存命中本身不播淡入，恒定开启不损失滚动性能。
@@ -3457,6 +3463,7 @@ internal fun ReplyMemberAvatar(
         pendantImageUrl?.takeIf { it.isNotBlank() }?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
+                .size(192, 192)
                 .crossfade(true)
                 .build()
         }
