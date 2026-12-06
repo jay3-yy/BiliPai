@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.audio.lyrics
 
 import com.android.purebilibili.feature.video.subtitle.SubtitleCue
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 将 B 站视频字幕（原生 CC 字幕或 AI 语音生成字幕）转换为音乐播放器通用的 [LyricDocument]。
@@ -52,7 +54,7 @@ internal object BiliSubtitleLyricsPolicy {
             )
         }
 
-        val typeLabel = if (isAiGenerated) "AI 字幕" else "B站字幕"
+        val typeLabel = if (isAiGenerated) localizedString(R.string.w13_aud_ai_sub, "AI 字幕") else localizedString(R.string.w13_aud_bili_sub, "B站字幕")
         val displayLabel = languageLabel?.takeIf { it.isNotBlank() } ?: typeLabel
 
         return LyricDocument(
@@ -167,11 +169,11 @@ internal object BiliSubtitleLyricsPolicy {
     fun resolveSourceLabel(document: LyricDocument?): String {
         if (document == null) return ""
         return when (document.source) {
-            LyricSource.BILIBILI -> document.metadata["label"] ?: "B站字幕"
-            LyricSource.NETEASE -> "网易云音乐"
-            LyricSource.QQ_MUSIC -> "QQ音乐"
-            LyricSource.KUGOU -> "酷狗音乐"
-            LyricSource.MANUAL -> "本地/手动"
+            LyricSource.BILIBILI -> document.metadata["label"] ?: localizedString(R.string.w13_aud_bili_sub, "B站字幕")
+            LyricSource.NETEASE -> localizedString(R.string.w13_aud_src_netease, "网易云音乐")
+            LyricSource.QQ_MUSIC -> localizedString(R.string.w13_aud_src_qq, "QQ音乐")
+            LyricSource.KUGOU -> localizedString(R.string.w13_aud_src_kugou, "酷狗音乐")
+            LyricSource.MANUAL -> localizedString(R.string.w13_aud_src_manual, "本地/手动")
         }
     }
 }

@@ -60,6 +60,8 @@ import com.android.purebilibili.feature.personal.PersonalMediaCardFrame
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow
 import com.android.purebilibili.feature.home.components.cards.VideoCardCoverDurationText
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 internal fun resolveFavoriteDateLabel(
     timestampSeconds: Long,
@@ -67,7 +69,7 @@ internal fun resolveFavoriteDateLabel(
     publishTimeFormatter: (Long, Long) -> String = { ts, now -> FormatUtils.formatPublishTime(ts, now) },
 ): String =
     publishTimeFormatter(timestampSeconds, nowMs).takeIf { it.isNotBlank() }
-        ?.let { "${it}收藏" }
+        ?.let { stringResource(R.string.w13_collected_at_fmt, it) }
         .orEmpty()
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -119,7 +121,7 @@ internal fun FavoritePersonalCard(
                 sourceCornerDp = cardCornerRadiusDp,
                 chrome = VideoCardSourceChromeSnapshot(
                     title = item.title,
-                    ownerName = item.owner.name.ifBlank { "未知UP主" },
+                    ownerName = item.owner.name.ifBlank { stringResource(R.string.w13_unknown_up) },
                     ownerFaceUrl = item.owner.face,
                     viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.view.toLong()),
                     danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.stat.danmaku.toLong()),
@@ -168,7 +170,7 @@ internal fun FavoritePersonalCard(
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall)) {
                 UpBadgeName(
-                    name = item.owner.name.ifBlank { "未知UP主" },
+                    name = item.owner.name.ifBlank { stringResource(R.string.w13_unknown_up) },
                     nameStyle = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography().author,
                     nameColor = AppContentColors.secondaryText(),
                     overflow = TextOverflow.Visible,
@@ -236,14 +238,14 @@ internal fun FavoritePersonalCard(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "移出收藏夹",
+                                contentDescription = stringResource(R.string.w13_remove_from_fav_folder),
                                 tint = AppContentColors.secondaryText(),
                             )
                         }
                     } else {
                         AppIcon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "移出收藏夹",
+                            contentDescription = stringResource(R.string.w13_remove_from_fav_folder),
                             tint = AppContentColors.secondaryText(),
                         )
                     }

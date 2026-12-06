@@ -25,6 +25,8 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.resolveAppContentDialogLayoutPolicy
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  *  下载画质选择对话框
@@ -44,7 +46,7 @@ fun DownloadQualityDialog(
     AppAlertDialog(
         onDismissRequest = onDismiss,
         contentLayout = remember { resolveAppContentDialogLayoutPolicy(maxWidthDp = 420) },
-        title = { AppText("选择下载画质") },
+        title = { AppText(stringResource(R.string.w13_dl_choose_quality)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -104,11 +106,11 @@ fun DownloadQualityDialog(
                 },
                 enabled = !preferences.saving && qualityOptions.any { it.first == preferences.selectedQuality },
             ) {
-                AppText("加入下载")
+                AppText(stringResource(R.string.w13_dl_add_to_queue))
             }
         },
         dismissButton = {
-            AppDialogAction(onClick = onDismiss) { AppText("取消") }
+            AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w13_cancel)) }
         },
     )
 }

@@ -19,7 +19,7 @@ class PersonalListSelectorStructureTest {
         assertTrue(source.contains("FavoriteFolderCardList("))
         assertTrue(listSource.contains("fun FavoriteFolderCardList("))
         assertTrue(listSource.contains("aspectRatio(16f / 10f)"))
-        assertTrue(listSource.contains("个内容"))
+        assertTrue(listSource.contains("w13_items_dot_prefix"))
     }
 
     @Test

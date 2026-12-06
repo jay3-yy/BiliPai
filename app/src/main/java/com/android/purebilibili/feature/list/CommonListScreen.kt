@@ -2568,7 +2568,7 @@ fun CommonListScreen(
                                 AppFilterChip(
                                     selected = favoriteSearchScope == scopeOption,
                                     onClick = { favoriteSearchScope = scopeOption },
-                                    label = { AppText(scopeOption.label) },
+                                    label = { AppText(stringResource(if (scopeOption == FavoriteSearchScope.CURRENT_FOLDER) R.string.w13_scope_current_folder else R.string.w13_scope_all_folders)) },
                                 )
                             }
                         }
@@ -2595,10 +2595,8 @@ fun CommonListScreen(
                             }
                             Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
                         }
-                        val historyFilterOptions = remember {
-                            HistoryContentFilter.entries.map { filter ->
-                                AppSegmentOption(value = filter, label = filter.label)
-                            }
+                        val historyFilterOptions = HistoryContentFilter.entries.map { filter ->
+                            AppSegmentOption(value = filter, label = stringResource(filter.labelRes))
                         }
                         val onHistoryFilterSelected: (HistoryContentFilter) -> Unit = { filter ->
                             if (filter != historyContentFilter) {
@@ -3724,7 +3722,7 @@ internal fun CommonListContent(
                                             ?.let { mid -> { onUpClick?.invoke(mid) } },
                                         onAddToWatchLater = null,
                                         onDelete = { onUnfavorite?.invoke(video) },
-                                        deleteActionLabel = "移出收藏夹",
+                                        deleteActionLabel = stringResource(R.string.w13_remove_from_fav_folder),
                                         deleteActionLabelRes = R.string.w9u_remove_from_favorite,
                                     )
                                 } else {
@@ -4344,7 +4342,7 @@ private fun localizedFavDetailSortLabel(order: FavoriteDetailSortOrder): String 
 }
 
 @Composable
-private fun localizedFavoriteSectionLabel(section: FavoriteSection): String = when (section) {
+internal fun localizedFavoriteSectionLabel(section: FavoriteSection): String = when (section) {
     FavoriteSection.VIDEO -> stringResource(R.string.pm_lst_sec_video)
     FavoriteSection.BANGUMI -> stringResource(R.string.pm_lst_sec_bangumi)
     FavoriteSection.CINEMA -> stringResource(R.string.pm_lst_sec_cinema)

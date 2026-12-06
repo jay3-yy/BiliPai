@@ -92,6 +92,8 @@ import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 internal fun musicCoverDragTarget(source: Int, count: Int, offset: Float, spacing: Float, rightToLeft: Boolean): Int {
     if (source !in 0 until count || spacing <= 0f) return source
@@ -402,8 +404,9 @@ internal fun Music3DCoverFlow(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = if (queueShelfControls) {
+                                        val playItemLabel = stringResource(R.string.w13_aud_play_merged_fmt, item.title)
                                         Modifier.semantics {
-                                            onClick(label = "播放${item.title}") {
+                                            onClick(label = playItemLabel) {
                                                 val index = latestQueue.indexOfFirst { it.stableId == item.stableId }
                                                 if (index < 0) false else { latestItemClick(index); true }
                                             }
@@ -640,7 +643,7 @@ internal fun Music3DCoverFlow(
                 ) {
                     // 歌名 - 歌手（以 " - " 分隔）
                     AppText(
-                        text = "${playingItem.title} - ${playingItem.artist.ifBlank { "未知艺术家" }}",
+                        text = stringResource(R.string.w13_aud_artist_separator_fmt, playingItem.title, playingItem.artist.ifBlank { stringResource(R.string.w13_unknown_artist) }),
                         color = pillContentColor.copy(alpha = 0.95f),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
@@ -660,7 +663,7 @@ internal fun Music3DCoverFlow(
                             ) {
                                 AppIcon(
                                     imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                    contentDescription = if (isLiked) "取消喜欢" else "喜欢",
+                                    contentDescription = stringResource(if (isLiked) R.string.w13_unlike_cd else R.string.w13_like_cd),
                                     tint = if (isLiked) MusicLikeColor else pillContentColor.copy(alpha = 0.82f),
                                     modifier = Modifier.size(17.dp)
                                 )
@@ -687,7 +690,7 @@ internal fun Music3DCoverFlow(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Filled.SkipPrevious,
-                                contentDescription = "上一首",
+                                contentDescription = stringResource(R.string.w13_prev_track),
                                 tint = pillContentColor.copy(alpha = if (onPrevious != null) 0.88f else 0.28f),
                                 modifier = Modifier.size(19.dp)
                             )
@@ -700,7 +703,7 @@ internal fun Music3DCoverFlow(
                         ) {
                             AppIcon(
                                 imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (isPlaying) "暂停" else "播放",
+                                contentDescription = stringResource(if (isPlaying) R.string.w13_pause else R.string.w13_play),
                                 tint = pillContentColor.copy(alpha = 0.95f),
                                 modifier = Modifier.size(21.dp)
                             )
@@ -714,7 +717,7 @@ internal fun Music3DCoverFlow(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Filled.SkipNext,
-                                contentDescription = "下一首",
+                                contentDescription = stringResource(R.string.w13_next_track),
                                 tint = pillContentColor.copy(alpha = if (onNext != null) 0.88f else 0.28f),
                                 modifier = Modifier.size(19.dp)
                             )
@@ -728,7 +731,7 @@ internal fun Music3DCoverFlow(
                         ) {
                             AppIcon(
                                 imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                contentDescription = if (isLiked) "取消喜欢" else "喜欢",
+                                contentDescription = stringResource(if (isLiked) R.string.w13_unlike_cd else R.string.w13_like_cd),
                                 tint = if (isLiked) MusicLikeColor else pillContentColor.copy(alpha = 0.82f),
                                 modifier = Modifier.size(17.dp)
                             )

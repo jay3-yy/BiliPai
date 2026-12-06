@@ -22,6 +22,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.feature.audio.viewmodel.ListenVideoCollectionViewModel
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun ListenVideoCollectionPlayer(
@@ -58,7 +60,7 @@ internal fun ListenVideoCollectionPlayer(
                     ) {
                         AdaptiveLoadingIndicator()
                         AppText(title, style = MaterialTheme.typography.titleLarge, color = androidx.compose.ui.graphics.Color.White)
-                        AppText("正在读取播放列表", color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
+                        AppText(stringResource(R.string.w13_aud_reading_playlist), color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
                     }
                 }
             }
@@ -83,7 +85,7 @@ internal fun ListenVideoCollectionPlayer(
                     ) {
                         AppText(title, style = MaterialTheme.typography.titleLarge, color = androidx.compose.ui.graphics.Color.White)
                         AppText(state.error.orEmpty(), color = androidx.compose.ui.graphics.Color.White)
-                        AppTextButton(onClick = viewModel::retry) { AppText("重试", color = androidx.compose.ui.graphics.Color.White) }
+                        AppTextButton(onClick = viewModel::retry) { AppText(stringResource(R.string.w13_retry), color = androidx.compose.ui.graphics.Color.White) }
                     }
                 }
             }
@@ -93,8 +95,8 @@ internal fun ListenVideoCollectionPlayer(
                 color = MaterialTheme.colorScheme.surface,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
-                    AppText("已读取 ${state.loadedTrackCount} 首，后续曲目读取失败", modifier = Modifier.weight(1f))
-                    AppTextButton(onClick = viewModel::retry) { AppText("继续读取") }
+                    AppText(stringResource(R.string.w13_aud_loaded_n_more_failed_fmt, state.loadedTrackCount), modifier = Modifier.weight(1f))
+                    AppTextButton(onClick = viewModel::retry) { AppText(stringResource(R.string.w13_aud_continue_loading)) }
                 }
             }
         }

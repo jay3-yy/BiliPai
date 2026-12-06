@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @androidx.compose.runtime.Immutable
 internal data class BgmDetailUiState(
@@ -62,20 +64,20 @@ internal class BgmDetailViewModel : ViewModel() {
         if (_state.value.updatingWish || _state.value.loading) return
         val csrf = TokenManager.csrfCache
         if (TokenManager.sessDataCache.isNullOrBlank() || csrf.isNullOrBlank()) {
-            messagesChannel.trySend("请先登录")
+            messagesChannel.trySend(localizedString(R.string.w13_please_login, "请先登录"))
             return
         }
         _state.update { it.copy(updatingWish = true) }
         viewModelScope.launch {
             try {
                 val result = NetworkModule.api.updateBgmWish(id, if (detail.wishListen) 2 else 1, csrf)
-                check(result.code == 0) { result.message.ifBlank { "点赞失败 (${result.code})" } }
+                check(result.code == 0) { result.message.ifBlank { localizedString(R.string.w13_like_failed_code_fmt, "点赞失败 (${result.code})", result.code) } }
                 _state.update { it.copy(detail = detail.copy(wishListen = !detail.wishListen,
                     wishCount = (detail.wishCount + if (detail.wishListen) -1 else 1).coerceAtLeast(0))) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                messagesChannel.send(e.message ?: "点赞失败")
+                messagesChannel.send(e.message ?: localizedString(R.string.w13_like_failed, "点赞失败"))
             } finally {
                 _state.update { it.copy(updatingWish = false) }
             }

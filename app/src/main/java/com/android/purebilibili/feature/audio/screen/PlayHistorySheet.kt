@@ -41,6 +41,8 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.util.FormatUtils
 import androidx.compose.ui.platform.LocalContext
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** 最近播放：按播放时间倒序展示，含播放次数。点击立即切歌。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,13 +74,13 @@ fun PlayHistorySheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = "最近播放",
+                        text = stringResource(R.string.w13_recent_played),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     if (entries.isNotEmpty()) {
                         AppText(
-                            text = "共 ${entries.size} 首",
+                            text = stringResource(R.string.w13_aud_total_songs_fmt, entries.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -87,7 +89,7 @@ fun PlayHistorySheet(
                 AppIconButton(onClick = onDismiss) {
                     AppIcon(
                         imageVector = MusicPlayerIcons.Close,
-                        contentDescription = "关闭",
+                        contentDescription = stringResource(R.string.w13_close),
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -114,12 +116,12 @@ fun PlayHistorySheet(
                         )
                     }
                     AppText(
-                        text = "暂无播放记录",
+                        text = stringResource(R.string.w13_aud_no_play_history),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     AppText(
-                        text = "去听几首歌吧，听过的曲目会出现在这里。",
+                        text = stringResource(R.string.w13_aud_play_history_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -134,9 +136,8 @@ fun PlayHistorySheet(
                         val sizedCoverUrl = remember(entry.cover) {
                             FormatUtils.buildSizedImageUrl(entry.cover, width = 160, height = 160)
                         }
-                        val subtitle = remember(entry.owner, entry.playCount) {
-                            "${entry.owner.ifBlank { "未知 UP" }} · 播放 ${entry.playCount} 次"
-                        }
+                        val upFallback = stringResource(R.string.w13_recap_up_fallback)
+                        val subtitle = stringResource(R.string.w13_aud_history_item_meta_fmt, entry.owner.ifBlank { upFallback }, entry.playCount)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier

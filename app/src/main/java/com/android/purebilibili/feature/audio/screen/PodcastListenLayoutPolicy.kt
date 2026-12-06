@@ -4,6 +4,8 @@ import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.feature.video.player.PlayMode
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val PODCAST_SEEK_STEP_MS = 15_000L
 
@@ -40,10 +42,10 @@ internal fun resolvePodcastPlayModeShortLabel(
     mode: PlayMode,
     shuffleEnabled: Boolean,
 ): String = when {
-    shuffleEnabled || mode == PlayMode.SHUFFLE -> "随机"
-    mode == PlayMode.REPEAT_ONE -> "单曲"
-    mode == PlayMode.REPEAT_ALL -> "循环"
-    else -> "顺序"
+    shuffleEnabled || mode == PlayMode.SHUFFLE -> localizedString(R.string.w13_aud_mode_shuffle, "随机")
+    mode == PlayMode.REPEAT_ONE -> localizedString(R.string.w13_aud_mode_repeat_one, "单曲")
+    mode == PlayMode.REPEAT_ALL -> localizedString(R.string.w13_aud_mode_repeat_all, "循环")
+    else -> localizedString(R.string.w13_aud_mode_order, "顺序")
 }
 
 internal fun resolveNextPodcastPlayMode(
@@ -68,7 +70,7 @@ internal fun resolvePodcastSleepTimerShortLabel(sleepTimerValue: String?): Strin
 
 internal fun resolvePodcastAuthorDisplay(artist: String): String {
     val trimmed = artist.trim()
-    if (trimmed.isEmpty()) return "@未知UP主"
+    if (trimmed.isEmpty()) return localizedString(R.string.w13_aud_unknown_up_handle, "@未知UP主")
     return if (trimmed.startsWith("@")) trimmed else "@$trimmed"
 }
 

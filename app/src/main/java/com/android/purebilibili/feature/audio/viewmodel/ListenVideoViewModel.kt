@@ -28,6 +28,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @androidx.compose.runtime.Immutable
 internal data class ListenVideoUiState(
@@ -144,7 +146,7 @@ internal class ListenVideoViewModel(
                         collectedDeferred.cancel()
                         isFoldersLoading = false
                         _uiState.update {
-                            it.copy(isLoading = false, error = error.userMessage("收藏夹加载失败"))
+                            it.copy(isLoading = false, error = error.userMessage(localizedString(R.string.w13_aud_load_folder_failed, "收藏夹加载失败")))
                         }
                         return@coroutineScope null
                     }
@@ -172,7 +174,7 @@ internal class ListenVideoViewModel(
                         albums = mapListenVideoAlbums(collectedFolders, emptyList()),
                         artists = emptyList(),
                         totalFolderCount = ownedFolders.size,
-                        error = collectedResult.exceptionOrNull()?.userMessage("部分合集加载失败")
+                        error = collectedResult.exceptionOrNull()?.userMessage(localizedString(R.string.w13_aud_partial_collection_failed, "部分合集加载失败"))
                     )
                 }
                 if (_uiState.value.section != ListenVideoSection.PLAYLISTS) indexLibrary()
@@ -198,7 +200,7 @@ internal class ListenVideoViewModel(
             } catch (error: Exception) {
                 if (accountRequests.isCurrent(identity) && _uiState.value.generation == generation) {
                     isFoldersLoading = false
-                    _uiState.update { it.copy(isLoading = false, error = error.userMessage("收藏夹加载失败")) }
+                    _uiState.update { it.copy(isLoading = false, error = error.userMessage(localizedString(R.string.w13_aud_load_folder_failed, "收藏夹加载失败"))) }
                 }
             }
         }
@@ -369,9 +371,9 @@ internal class ListenVideoViewModel(
                     failedFolderIds = remainingFailedIds,
                     error = remainingFailedIds.takeIf(Set<Long>::isNotEmpty)?.let {
                         if (result.haltedByRiskControl) {
-                            "已触发收藏夹风控，整理已暂停；${it.size} 个收藏夹可稍后重试"
+                            localizedString(R.string.w13_aud_fav_risk_paused_fmt, "已触发收藏夹风控，整理已暂停；${it.size} 个收藏夹可稍后重试", it.size)
                         } else {
-                            "${it.size} 个收藏夹暂时无法索引"
+                            localizedString(R.string.w13_aud_folders_unindexed_fmt, "${it.size} 个收藏夹暂时无法索引", it.size)
                         }
                     }
                 )
@@ -420,7 +422,7 @@ internal class ListenVideoViewModel(
                 it.copy(
                     selectedTracks = detailSnapshot.second,
                     isDetailLoading = false,
-                    detailError = result.exceptionOrNull()?.userMessage("内容加载失败"),
+                    detailError = result.exceptionOrNull()?.userMessage(localizedString(R.string.w13_aud_content_load_failed, "内容加载失败")),
                     albums = detailSnapshot.third.first,
                     artists = detailSnapshot.third.second
                 )

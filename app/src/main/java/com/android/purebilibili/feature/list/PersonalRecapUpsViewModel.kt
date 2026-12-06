@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class PersonalRecapUpsUiState(
     val window: PersonalRecapWindow,
@@ -45,7 +47,7 @@ internal class PersonalRecapUpsViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                val message = failure.message ?: "无法读取观看记录"
+                val message = failure.message ?: localizedString(R.string.w13_recap_unreadable, "无法读取观看记录")
                 _uiState.update { it.copy(stats = null, error = message) }
             }
         }

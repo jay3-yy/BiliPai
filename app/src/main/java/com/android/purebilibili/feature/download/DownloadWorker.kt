@@ -14,6 +14,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 🔧 WorkManager Worker for background downloads
@@ -84,7 +86,7 @@ class DownloadWorker(
 
             com.android.purebilibili.core.util.Logger.d(
                 "DownloadWorker",
-                if (retryDelayMs == null) "已调度下载：$taskId" else "已安排下载重试：$taskId",
+                if (retryDelayMs == null) localizedString(R.string.w13_dl_worker_scheduled_fmt, "已调度下载：$taskId", taskId) else localizedString(R.string.w13_dl_worker_retry_scheduled_fmt, "已安排下载重试：$taskId", taskId),
             )
         }
         
@@ -156,7 +158,7 @@ class DownloadWorker(
             }
             DownloadManager.finishWorkerAttempt(
                 taskId, workToken, DownloadStatus.PAUSED,
-                "下载已暂停：后台服务接近系统时限，请稍后继续",
+                localizedString(R.string.w13_dl_worker_timeout_paused, "下载已暂停：后台服务接近系统时限，请稍后继续"),
             )
             Result.success()
         } catch (cancelled: CancellationException) {
@@ -171,7 +173,7 @@ class DownloadWorker(
                 telemetry.record(stage, outcome, attempt = attempt)
             }
             if (interrupted) {
-                DownloadManager.finishWorkerAttempt(taskId, workToken, DownloadStatus.PENDING, "下载中断，等待重试")
+                DownloadManager.finishWorkerAttempt(taskId, workToken, DownloadStatus.PENDING, localizedString(R.string.w13_dl_worker_interrupted_retry, localizedString(R.string.w13_dl_worker_interrupted_retry, "下载中断，等待重试")))
             }
             throw cancelled
         } catch (error: Exception) {
@@ -183,9 +185,9 @@ class DownloadWorker(
                 return@withContext Result.success()
             }
             val message = when {
-                !foregroundStarted -> "无法启动下载服务：${error.message.orEmpty()}"
-                retry -> "下载遇到网络错误，已安排重试"
-                else -> error.message ?: "下载失败"
+                !foregroundStarted -> localizedString(R.string.w13_dl_worker_fg_failed_fmt, localizedString(R.string.w13_dl_worker_fg_failed_fmt, "无法启动下载服务：${error.message.orEmpty()}", error.message.orEmpty()), error.message.orEmpty())
+                retry -> localizedString(R.string.w13_dl_worker_network_retry, localizedString(R.string.w13_dl_worker_network_retry, "下载遇到网络错误，已安排重试"))
+                else -> error.message ?: localizedString(R.string.w13_dl_failed, "下载失败")
             }
             com.android.purebilibili.core.util.Logger.w("DownloadWorker", message, error)
             if (!retry) {

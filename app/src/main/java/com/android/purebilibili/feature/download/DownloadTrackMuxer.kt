@@ -19,6 +19,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal fun shouldKeepSplitDownloadTracks(
     videoMime: String?,
@@ -40,9 +42,9 @@ internal suspend fun mergeDownloadTracks(
     withContext(Dispatchers.IO) {
         val checkActive = { ensureActive() }
         try {
-            if (output.exists() && !output.delete()) throw IOException("无法清理旧的合成文件")
+            if (output.exists() && !output.delete()) throw IOException(localizedString(R.string.w13_dl_mux_clean_old, "无法清理旧的合成文件"))
             if (splitAudioOutput != null && splitAudioOutput.exists() && !splitAudioOutput.delete()) {
-                throw IOException("无法清理旧的分轨音频文件")
+                throw IOException(localizedString(R.string.w13_dl_mux_clean_split_audio, "无法清理旧的分轨音频文件"))
             }
             var useSplitAudio = false
             withDownloadTracks(video, audio) { tracks ->
@@ -55,7 +57,7 @@ internal suspend fun mergeDownloadTracks(
                     copyDownloadFile(audio, output, checkActive)
                     return@withContext false
                 }
-                val persistentAudio = requireNotNull(splitAudioOutput) { "缺少分轨音频输出路径" }
+                val persistentAudio = requireNotNull(splitAudioOutput) { localizedString(R.string.w13_dl_mux_missing_audio_path, localizedString(R.string.w13_dl_mux_missing_audio_path, "缺少分轨音频输出路径")) }
                 copyDownloadFile(video, output, checkActive)
                 copyDownloadFile(audio, persistentAudio, checkActive)
                 return@withContext true
@@ -67,7 +69,7 @@ internal suspend fun mergeDownloadTracks(
             } catch (failure: PlatformSampleWriteException) {
                 checkActive()
                 Logger.w("DownloadManager", "System muxer rejected a sample. Remuxing local tracks.", failure)
-                if (!output.delete()) throw IOException("无法清理未完成的合成文件", failure)
+                if (!output.delete()) throw IOException(localizedString(R.string.w13_dl_mux_clean_incomplete, localizedString(R.string.w13_dl_mux_clean_incomplete, "无法清理未完成的合成文件")), failure)
                 withDownloadTracks(video, audio) { tracks ->
                     writeMedia3Mp4(tracks, output, checkActive)
                 }
@@ -80,7 +82,7 @@ internal suspend fun mergeDownloadTracks(
             output.delete()
             splitAudioOutput?.delete()
             if (error is CancellationException) throw error
-            throw IllegalStateException("音视频合成失败: ${error.message}", error)
+            throw IllegalStateException(localizedString(R.string.w13_dl_mux_failed_fmt, localizedString(R.string.w13_dl_mux_failed_fmt, "音视频合成失败: ${error.message}", error.message.orEmpty()), error.message.orEmpty()), error)
         }
     }
 
@@ -132,11 +134,11 @@ private fun MediaExtractor.selectDownloadTrack(file: File, mimePrefix: String): 
         val format = getTrackFormat(index)
         if (format.getString(MediaFormat.KEY_MIME)?.startsWith(mimePrefix) == true) {
             selectTrack(index)
-            check(sampleTrackIndex == index) { "没有可合成的 ${mimePrefix.substringBefore('/')} 轨采样" }
+            check(sampleTrackIndex == index) { localizedString(R.string.w13_dl_mux_no_samples_fmt, localizedString(R.string.w13_dl_mux_no_samples_fmt, "没有可合成的 ${mimePrefix.substringBefore('/')} 轨采样", mimePrefix.substringBefore('/')), mimePrefix.substringBefore('/')) }
             return DownloadMuxTrack(this, format)
         }
     }
-    error("缺少 ${mimePrefix.substringBefore('/')} 轨")
+    error(localizedString(R.string.w13_dl_mux_missing_track_fmt, localizedString(R.string.w13_dl_mux_missing_track_fmt, "缺少 ${mimePrefix.substringBefore('/')} 轨", mimePrefix.substringBefore('/')), mimePrefix.substringBefore('/')))
 }
 
 private fun writePlatformMp4(tracks: List<DownloadMuxTrack>, output: File, checkActive: () -> Unit) {
@@ -204,7 +206,7 @@ private inline fun copyDownloadSamples(
         val extractor = tracks[index].extractor
         buffer.clear()
         val size = extractor.readSampleData(buffer, 0)
-        check(size >= 0) { "无法读取待合成的媒体采样" }
+        check(size >= 0) { localizedString(R.string.w13_dl_mux_read_sample_failed, localizedString(R.string.w13_dl_mux_read_sample_failed, "无法读取待合成的媒体采样")) }
         buffer.position(0)
         buffer.limit(size)
         val isSync = extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0

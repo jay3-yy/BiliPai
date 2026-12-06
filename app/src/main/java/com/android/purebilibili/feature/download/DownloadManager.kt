@@ -42,6 +42,8 @@ import java.io.File
 import java.io.IOException
 import java.io.FileOutputStream
 import java.util.UUID
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val DEFAULT_MUXER_SAMPLE_BUFFER_SIZE_BYTES = 1024 * 1024
 private val PARTIAL_CONTENT_RANGE_REGEX = Regex("""bytes (\d+)-(\d+)/(\d+|\*)""")
@@ -188,12 +190,12 @@ object DownloadManager {
      */
     suspend fun refreshTaskDanmaku(taskId: String): Result<Int> {
         val task = _tasks.value[taskId]
-            ?: return Result.failure(IllegalStateException("缓存任务不存在"))
+            ?: return Result.failure(IllegalStateException(localizedString(R.string.w13_dl_task_missing, localizedString(R.string.w13_dl_task_missing, "缓存任务不存在"))))
         if (!task.isComplete) {
-            return Result.failure(IllegalStateException("请等待视频缓存完成后再更新弹幕"))
+            return Result.failure(IllegalStateException(localizedString(R.string.w13_dl_wait_video_for_dm, localizedString(R.string.w13_dl_wait_video_for_dm, "请等待视频缓存完成后再更新弹幕"))))
         }
         if (task.cid <= 0L) {
-            return Result.failure(IllegalStateException("缺少分P标识，无法更新弹幕"))
+            return Result.failure(IllegalStateException(localizedString(R.string.w13_dl_missing_cid_for_dm, localizedString(R.string.w13_dl_missing_cid_for_dm, "缺少分P标识，无法更新弹幕"))))
         }
         val previousSegmentPaths = task.localDanmakuSegmentPaths
         return try {
@@ -206,7 +208,7 @@ object DownloadManager {
                 },
             )
             if (danmakuResult.segmentPaths.isEmpty()) {
-                return Result.failure(IllegalStateException("未获取到弹幕"))
+                return Result.failure(IllegalStateException(localizedString(R.string.w13_dl_no_danmaku_fetched, localizedString(R.string.w13_dl_no_danmaku_fetched, "未获取到弹幕"))))
             }
             val nextPathSet = danmakuResult.segmentPaths.toSet()
             previousSegmentPaths.forEach { oldPath ->
@@ -226,7 +228,7 @@ object DownloadManager {
             throw e
         } catch (e: Exception) {
             updateAssetState(task.id, DownloadAssetKind.DANMAKU) {
-                it.copy(status = DownloadAssetStatus.FAILED, errorMessage = e.message ?: "弹幕更新失败")
+                it.copy(status = DownloadAssetStatus.FAILED, errorMessage = e.message ?: localizedString(R.string.w13_dl_dm_update_failed, "弹幕更新失败"))
             }
             Result.failure(e)
         }
@@ -239,28 +241,28 @@ object DownloadManager {
     suspend fun refreshTaskSubtitle(taskId: String): Result<Int> = withContext(Dispatchers.IO) {
         transferLock(taskId).withLock {
             val task = _tasks.value[taskId]
-                ?: return@withLock Result.failure(IllegalStateException("缓存任务不存在"))
+                ?: return@withLock Result.failure(IllegalStateException(localizedString(R.string.w13_dl_task_missing, localizedString(R.string.w13_dl_task_missing, "缓存任务不存在"))))
             if (!task.isComplete) {
-                return@withLock Result.failure(IllegalStateException("请等待视频缓存完成后再更新字幕"))
+                return@withLock Result.failure(IllegalStateException(localizedString(R.string.w13_dl_wait_video_for_sub, localizedString(R.string.w13_dl_wait_video_for_sub, "请等待视频缓存完成后再更新字幕"))))
             }
             if (task.isAudioOnly) {
-                return@withLock Result.failure(IllegalStateException("纯音频缓存不支持字幕"))
+                return@withLock Result.failure(IllegalStateException(localizedString(R.string.w13_dl_audio_only_no_sub, localizedString(R.string.w13_dl_audio_only_no_sub, "纯音频缓存不支持字幕"))))
             }
             if (task.bvid.isBlank() || task.cid <= 0L) {
-                return@withLock Result.failure(IllegalStateException("缺少视频标识，无法更新字幕"))
+                return@withLock Result.failure(IllegalStateException(localizedString(R.string.w13_dl_missing_vid_for_sub, localizedString(R.string.w13_dl_missing_vid_for_sub, "缺少视频标识，无法更新字幕"))))
             }
 
             try {
                 val taskDir = task.filePath?.let { File(it).parentFile } ?: getTaskDir(taskId)
                 val subtitles = DownloadSubtitleAssetService.download(task, taskDir, forceDownload = true)
                 if (subtitles.manifestPath == null) {
-                    val message = subtitles.state.errorMessage ?: "该视频暂无可用字幕"
+                    val message = subtitles.state.errorMessage ?: localizedString(R.string.w13_dl_no_subtitles, "该视频暂无可用字幕")
                     return@withLock Result.failure(IllegalStateException(message))
                 }
                 val installed = installLocalSubtitles(task, subtitles, enableSubtitles = true) {
                     it.isComplete && it.createdAt == task.createdAt
                 }
-                if (!installed) return@withLock Result.failure(IllegalStateException("缓存任务已删除"))
+                if (!installed) return@withLock Result.failure(IllegalStateException(localizedString(R.string.w13_dl_task_deleted, localizedString(R.string.w13_dl_task_deleted, "缓存任务已删除"))))
 
                 val context = appContext
                 if (context != null && task.exportedFileUri != null) {
@@ -272,7 +274,7 @@ object DownloadManager {
             } catch (error: Exception) {
                 if (task.localSubtitleManifestPath == null) {
                     updateAssetState(taskId, DownloadAssetKind.SUBTITLE) {
-                        it.copy(status = DownloadAssetStatus.FAILED, errorMessage = error.message ?: "字幕更新失败")
+                        it.copy(status = DownloadAssetStatus.FAILED, errorMessage = error.message ?: localizedString(R.string.w13_dl_sub_update_failed, "字幕更新失败"))
                     }
                 }
                 Result.failure(error)
@@ -316,7 +318,7 @@ object DownloadManager {
                         }
                     }
                     installed = false
-                    throw IOException("无法保存字幕缓存记录")
+                    throw IOException(localizedString(R.string.w13_dl_save_sub_record_failed, "无法保存字幕缓存记录"))
                 }
                 DownloadSubtitleAssetService.deleteLocalFiles(
                     previous.localSubtitlePaths,
@@ -402,7 +404,7 @@ object DownloadManager {
     ) {
         initializationReady.await()
         withTaskControl {
-            check(TokenManager.accountIdentity.value == account) { "账号已切换，请重新打开补全集数" }
+            check(TokenManager.accountIdentity.value == account) { localizedString(R.string.w13_dl_account_switched_reopen, localizedString(R.string.w13_dl_account_switched_reopen, "账号已切换，请重新打开补全集数")) }
             while (true) {
                 val current = _tasks.value
                 val next = regroupCompletedDownloadCandidates(current, group, candidates)
@@ -424,7 +426,7 @@ object DownloadManager {
                             }
                         }
                     }
-                    throw IOException("无法保存分集归组")
+                    throw IOException(localizedString(R.string.w13_dl_save_group_failed, "无法保存分集归组"))
                 }
             }
         }
@@ -731,7 +733,7 @@ object DownloadManager {
                 it.copy(
                     status = DownloadStatus.FAILED,
                     retryNotBeforeMs = 0L,
-                    errorMessage = "无法安排下载重试：${error.message.orEmpty()}",
+                    errorMessage = localizedString(R.string.w13_dl_schedule_retry_failed_fmt, localizedString(R.string.w13_dl_schedule_retry_failed_fmt, "无法安排下载重试：${error.message.orEmpty()}", error.message.orEmpty()), error.message.orEmpty()),
                 )
             }
             telemetry.record(DownloadStage.SCHEDULING, DownloadOutcome.FAILED, error)
@@ -885,7 +887,7 @@ object DownloadManager {
      */
     private suspend fun downloadTask(taskId: String, workToken: String?, onStage: (DownloadStage) -> Unit) = coroutineScope {
         var task = _tasks.value[taskId]?.takeIf { it.workToken == workToken }
-            ?: throw CancellationException("下载任务已取消")
+            ?: throw CancellationException(localizedString(R.string.w13_dl_task_cancelled, "下载任务已取消"))
 
         onStage(DownloadStage.PREPARATION)
         // 串行队列里排了很久的任务，入队时解析的 DASH 地址大概率已过期
@@ -972,7 +974,7 @@ object DownloadManager {
             throw e
         } catch (e: Exception) {
             updateAssetState(task.id, DownloadAssetKind.DANMAKU) {
-                it.copy(status = DownloadAssetStatus.FAILED, errorMessage = e.message ?: "弹幕下载失败")
+                it.copy(status = DownloadAssetStatus.FAILED, errorMessage = e.message ?: localizedString(R.string.w13_dl_dm_download_failed, "弹幕下载失败"))
             }
             com.android.purebilibili.core.util.Logger.w("DownloadManager", "⚠️ Danmaku download failed, video download continues", e)
         }
@@ -996,7 +998,7 @@ object DownloadManager {
                     val installed = installLocalSubtitles(task, subtitles) {
                         it.workToken == workToken && isDownloadTaskActive(it)
                     }
-                    if (!installed) throw CancellationException("下载任务已停止：$taskId")
+                    if (!installed) throw CancellationException(localizedString(R.string.w13_dl_task_stopped_fmt, "下载任务已停止：$taskId", taskId))
                 } else {
                     updateWorkerTask(taskId, workToken) { it.withAssetState(subtitles.state) }
                 }
@@ -1008,7 +1010,7 @@ object DownloadManager {
                         DownloadAssetState(
                             kind = DownloadAssetKind.SUBTITLE,
                             status = DownloadAssetStatus.FAILED,
-                            errorMessage = error.message ?: "字幕下载失败",
+                            errorMessage = error.message ?: localizedString(R.string.w13_dl_sub_download_failed, "字幕下载失败"),
                         )
                     )
                 }
@@ -1031,7 +1033,7 @@ object DownloadManager {
         onStage(DownloadStage.AUDIO_TRANSFER)
         ensureTaskCanRun(taskId, workToken)
         val audioTask = _tasks.value[taskId]?.takeIf { it.workToken == workToken }
-            ?: throw CancellationException("音频下载已取消")
+            ?: throw CancellationException(localizedString(R.string.w13_dl_audio_cancelled, "音频下载已取消"))
         downloadAndVerifyTrack(audioTask, DownloadAssetKind.AUDIO, audioFile)
 
         onStage(DownloadStage.MUX)
@@ -1314,7 +1316,7 @@ object DownloadManager {
                 }
             }
             throw retryableError ?: integrityError ?: lastError
-                ?: DownloadStreamUnavailableException(if (isVideoStream) "视频地址为空" else "音频地址为空")
+                ?: DownloadStreamUnavailableException(if (isVideoStream) localizedString(R.string.w13_dl_video_url_empty, "视频地址为空") else localizedString(R.string.w13_dl_audio_url_empty, "音频地址为空"))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -1534,7 +1536,7 @@ object DownloadManager {
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             updateWorkerTask(taskId, workToken) {
-                it.copy(status = DownloadStatus.FAILED, errorMessage = "无法调度下载：${error.message.orEmpty()}")
+                it.copy(status = DownloadStatus.FAILED, errorMessage = localizedString(R.string.w13_dl_schedule_failed_fmt, localizedString(R.string.w13_dl_schedule_failed_fmt, "无法调度下载：${error.message.orEmpty()}", error.message.orEmpty()), error.message.orEmpty()))
             }
             telemetry.record(DownloadStage.SCHEDULING, DownloadOutcome.FAILED, error)
             false
@@ -1560,7 +1562,7 @@ object DownloadManager {
     }
 
     private fun ensureTaskCanRun(taskId: String, workToken: String?) {
-        if (!ownsActiveWork(taskId, workToken)) throw CancellationException("下载任务已停止：$taskId")
+        if (!ownsActiveWork(taskId, workToken)) throw CancellationException(localizedString(R.string.w13_dl_task_stopped_fmt, "下载任务已停止：$taskId", taskId))
     }
 
     private fun loadTasks() {
@@ -1829,10 +1831,10 @@ object DownloadManager {
         return runCatching {
             val splitAudioFile = task.localAudioTrackPath?.let { path ->
                 File(path).takeIf { it.isFile && it.length() > 0L }
-                    ?: throw IOException("分轨音频文件缺失，无法导出")
+                    ?: throw IOException(localizedString(R.string.w13_dl_export_audio_missing, "分轨音频文件缺失，无法导出"))
             }
             val treeDoc = DocumentFile.fromTreeUri(context, treeUri)
-                ?: throw IOException("导出目录不可用")
+                ?: throw IOException(localizedString(R.string.w13_dl_export_dir_unavailable, "导出目录不可用"))
             val targetDir = exportPublishMutex.withLock { resolveSafTargetDirectory(treeDoc, task) }
             val (extension, mimeType) = when {
                 splitAudioFile != null -> "zip" to "application/zip"
@@ -1845,12 +1847,12 @@ object DownloadManager {
                     copyToSafExport(context, sourceFile, target)
                 } else {
                     val output = context.contentResolver.openOutputStream(target.uri, "w")
-                        ?: throw IOException("无法打开导出文件")
+                        ?: throw IOException(localizedString(R.string.w13_dl_export_open_failed, "无法打开导出文件"))
                     writeSplitDownloadArchive(sourceFile, splitAudioFile, output) { exportContext.ensureActive() }
                 }
             }
             val temporary = targetDir.createFile(mimeType, ".${UUID.randomUUID()}.$extension")
-                ?: throw IOException("无法创建导出文件")
+                ?: throw IOException(localizedString(R.string.w13_dl_export_create_failed, "无法创建导出文件"))
             var media = temporary
             var complete = false
             try {
@@ -1860,14 +1862,14 @@ object DownloadManager {
                     val displayName = findAvailableExportName(targetDir, "$baseName.$extension")
                     if (!temporary.renameTo(displayName)) {
                         media = targetDir.createFile(mimeType, displayName)
-                            ?: throw IOException("无法发布导出文件")
+                            ?: throw IOException(localizedString(R.string.w13_dl_export_publish_failed, "无法发布导出文件"))
                     }
                 }
                 if (media !== temporary) writeMedia(media)
                 exportContext.ensureActive()
 
                 val subtitles = if (task.localSubtitleManifestPath != null) {
-                    val actualBaseName = media.name?.substringBeforeLast('.') ?: throw IOException("无法读取导出文件名")
+                    val actualBaseName = media.name?.substringBeforeLast('.') ?: throw IOException(localizedString(R.string.w13_dl_export_read_name_failed, "无法读取导出文件名"))
                     exportPublishMutex.withLock {
                         exportSubtitlesToDirectory(
                             context, targetDir, actualBaseName, task, missingOnly = false, reuseOwnedFiles = false,
@@ -1904,7 +1906,7 @@ object DownloadManager {
         val exportContext = currentCoroutineContext()
         source.inputStream().use { input ->
             val stream = context.contentResolver.openOutputStream(target.uri, "w")
-                ?: throw IOException("无法打开导出文件")
+                ?: throw IOException(localizedString(R.string.w13_dl_export_open_failed, "无法打开导出文件"))
             stream.use { output ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 while (true) {
@@ -2016,18 +2018,18 @@ object DownloadManager {
         val writeName = if (previous == null) displayName else ".${UUID.randomUUID()}.srt"
         val document = targetDir.createFile("application/x-subrip", writeName)
             ?: targetDir.createFile("text/plain", writeName)
-            ?: throw IOException("无法创建导出字幕文件")
+            ?: throw IOException(localizedString(R.string.w13_dl_export_sub_create_failed, "无法创建导出字幕文件"))
         var previousMoved = false
         try {
             val stream = context.contentResolver.openOutputStream(document.uri, "w")
-                ?: throw IOException("无法打开导出字幕文件")
+                ?: throw IOException(localizedString(R.string.w13_dl_export_sub_open_failed, "无法打开导出字幕文件"))
             stream.bufferedWriter().use { it.write(content) }
             if (previous != null) {
                 previousMoved = previous.renameTo(".${UUID.randomUUID()}.srt")
-                if (!previousMoved) throw IOException("无法备份导出字幕文件")
+                if (!previousMoved) throw IOException(localizedString(R.string.w13_dl_export_sub_backup_failed, "无法备份导出字幕文件"))
             }
             if (document.name != displayName && !document.renameTo(displayName)) {
-                throw IOException("无法发布导出字幕文件")
+                throw IOException(localizedString(R.string.w13_dl_export_sub_publish_failed, "无法发布导出字幕文件"))
             }
             return SafSubtitleWrite(document, previous, displayName)
         } catch (error: Exception) {

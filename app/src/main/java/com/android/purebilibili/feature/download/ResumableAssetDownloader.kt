@@ -21,6 +21,8 @@ import java.io.EOFException
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicLong
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class HttpDownloadAssetRequest(
     val url: String,
@@ -118,7 +120,7 @@ internal class ResumableAssetDownloader(
     }
 
     private fun deleteResumeFile(file: File) {
-        if (file.exists() && !file.delete()) throw IOException("无法清理下载文件：${file.name}")
+        if (file.exists() && !file.delete()) throw IOException(localizedString(R.string.w13_dl_clean_file_failed_fmt, localizedString(R.string.w13_dl_clean_file_failed_fmt, "无法清理下载文件：${file.name}", file.name), file.name))
     }
 
     private fun probe(request: HttpDownloadAssetRequest): DownloadRangeProbe {
@@ -190,7 +192,7 @@ internal class ResumableAssetDownloader(
                     source.responseCode, source.header("Content-Range"),
                     plan.rangeStartBytes, probe.totalBytes - 1L, probe.totalBytes,
                 )
-            ) throw DownloadRangeMismatchException("续传响应与请求范围不一致")
+            ) throw DownloadRangeMismatchException(localizedString(R.string.w13_dl_range_mismatch, localizedString(R.string.w13_dl_range_mismatch, "续传响应与请求范围不一致")))
             val totalBytes = probe.totalBytes.takeIf { it > 0L }
                 ?: (remainingBytes.takeIf { it != C.LENGTH_UNSET.toLong() }?.plus(plan.initialDownloadedBytes) ?: 0L)
             var downloadedBytes = plan.initialDownloadedBytes
@@ -208,10 +210,10 @@ internal class ResumableAssetDownloader(
                 }
             }
             if (totalBytes > 0L && downloadedBytes != totalBytes) {
-                throw if (downloadedBytes < totalBytes) EOFException("下载未完成：$downloadedBytes/$totalBytes")
-                else IOException("下载长度超过预期：$downloadedBytes/$totalBytes")
+                throw if (downloadedBytes < totalBytes) EOFException(localizedString(R.string.w13_dl_incomplete_fmt, localizedString(R.string.w13_dl_incomplete_fmt, "下载未完成：$downloadedBytes/$totalBytes", downloadedBytes, totalBytes), downloadedBytes, totalBytes))
+                else IOException(localizedString(R.string.w13_dl_exceeded_fmt, localizedString(R.string.w13_dl_exceeded_fmt, "下载长度超过预期：$downloadedBytes/$totalBytes", downloadedBytes, totalBytes), downloadedBytes, totalBytes))
             }
-            if (downloadedBytes == 0L) throw EOFException("下载响应为空")
+            if (downloadedBytes == 0L) throw EOFException(localizedString(R.string.w13_dl_empty_response, localizedString(R.string.w13_dl_empty_response, "下载响应为空")))
             ensureActive()
             promotePartFile(partFile, request.outputFile)
             return HttpDownloadAssetResult(totalBytes, downloadedBytes, 1)
@@ -313,7 +315,7 @@ internal class ResumableAssetDownloader(
                     requestedEnd = range.endBytesInclusive,
                     expectedTotal = totalBytes,
                 )
-            ) throw DownloadRangeMismatchException("分片响应不匹配: HTTP ${source.responseCode}")
+            ) throw DownloadRangeMismatchException(localizedString(R.string.w13_dl_chunk_mismatch_fmt, localizedString(R.string.w13_dl_chunk_mismatch_fmt, "分片响应不匹配: HTTP ${source.responseCode}", source.responseCode), source.responseCode))
             FileOutputStream(chunkFile, existingBytes > 0L).use { output ->
                 val buffer = ByteArray(DEFAULT_DOWNLOAD_BUFFER_BYTES)
                 while (true) {
@@ -344,7 +346,7 @@ internal class ResumableAssetDownloader(
     private fun HttpDataSource.requireMatchingETag(expected: String?) {
         val actual = strongETag()
         if (expected != null && actual != null && expected != actual) {
-            throw DownloadRangeMismatchException("下载流已变更")
+            throw DownloadRangeMismatchException(localizedString(R.string.w13_dl_stream_changed, localizedString(R.string.w13_dl_stream_changed, "下载流已变更")))
         }
     }
 
@@ -360,13 +362,13 @@ internal class ResumableAssetDownloader(
     private fun validateChunkFile(chunkFile: File, expectedBytes: Long) {
         val actualBytes = chunkFile.takeIf(File::exists)?.length() ?: 0L
         if (!isDownloadChunkComplete(actualBytes, expectedBytes)) {
-            throw EOFException("分片下载未完成: ${chunkFile.name} $actualBytes/$expectedBytes")
+            throw EOFException(localizedString(R.string.w13_dl_chunk_incomplete_fmt, localizedString(R.string.w13_dl_chunk_incomplete_fmt, "分片下载未完成: ${chunkFile.name} $actualBytes/$expectedBytes", chunkFile.name, actualBytes, expectedBytes), chunkFile.name, actualBytes, expectedBytes))
         }
     }
 
     private fun promotePartFile(partFile: File, outputFile: File) {
         deleteResumeFile(outputFile)
-        if (!partFile.renameTo(outputFile)) throw IOException("无法提交下载文件：${outputFile.name}")
+        if (!partFile.renameTo(outputFile)) throw IOException(localizedString(R.string.w13_dl_commit_file_failed_fmt, localizedString(R.string.w13_dl_commit_file_failed_fmt, "无法提交下载文件：${outputFile.name}", outputFile.name), outputFile.name))
     }
 
     private companion object {

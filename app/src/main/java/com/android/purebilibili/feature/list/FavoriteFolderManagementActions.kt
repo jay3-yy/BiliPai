@@ -6,6 +6,9 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppWindowAction
 import com.android.purebilibili.core.ui.components.AppWindowActionMenu
 import com.android.purebilibili.data.model.response.FavFolder
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 internal fun FavoriteFolderOverviewMenu(
@@ -21,10 +24,10 @@ internal fun FavoriteFolderOverviewMenu(
         enabled = !busy,
         groups = listOf(buildList {
             if (onRandomBrowse != null) {
-                add(AppWindowAction(label = "全部收藏随机漫游", enabled = canRandomBrowse, onClick = onRandomBrowse))
+                add(AppWindowAction(label = stringResource(R.string.w13_random_browse_all), enabled = canRandomBrowse, onClick = onRandomBrowse))
             }
-            add(AppWindowAction(label = "新建收藏夹", onClick = onCreate))
-            add(AppWindowAction(label = "多选/批量管理", enabled = canSelect, onClick = onSelect))
+            add(AppWindowAction(label = stringResource(R.string.w13_new_folder), onClick = onCreate))
+            add(AppWindowAction(label = stringResource(R.string.w13_multi_select_manage), enabled = canSelect, onClick = onSelect))
         }),
         content = content,
     )
@@ -45,17 +48,17 @@ internal fun FavoriteFolderBatchActions(
     val allSelected = visibleIds.isNotEmpty() && selectedIds.containsAll(visibleIds)
     AppTextButton(enabled = !busy && visibleIds.isNotEmpty(), onClick = {
         onSelectionChange(if (allSelected) selectedIds - visibleIds else selectedIds + visibleIds)
-    }) { AppText(if (allSelected) "取消全选" else "全选") }
+    }) { AppText(stringResource(if (allSelected) R.string.w13_deselect_all else R.string.w13_select_all)) }
     // Management actions only appear after an explicit folder selection.
     if (selectedIds.isNotEmpty()) {
         AppTextButton(enabled = !busy && permissions.canDelete, onClick = onDelete) {
-            AppText("删除收藏夹")
+            AppText(stringResource(R.string.w13_delete_folder))
         }
         AppTextButton(enabled = !busy && permissions.canShare, onClick = onShare) {
-            AppText("分享收藏夹")
+            AppText(stringResource(R.string.w13_share_folder))
         }
         AppTextButton(enabled = !busy && permissions.canClean, onClick = onClean) {
-            AppText("清理失效内容")
+            AppText(stringResource(R.string.w13_clean_invalid))
         }
     }
 }
@@ -70,13 +73,13 @@ internal fun favoriteDetailManagementActions(
     onSelect: () -> Unit,
 ): List<AppWindowAction> = buildList {
     add(AppWindowAction(
-        label = "分享至动态",
+        label = localizedString(R.string.w13_share_to_dynamic, "分享至动态"),
         enabled = canShare && !busy,
         onClick = onShare,
     ))
     if (canCopy) {
         add(AppWindowAction(
-            label = if (canManage) "批量取消收藏/移除收藏" else "多选/批量复制",
+            label = if (canManage) localizedString(R.string.w13_batch_remove_fav, "批量取消收藏/移除收藏") else localizedString(R.string.w13_batch_copy, "多选/批量复制"),
             enabled = hasItems && !busy,
             onClick = onSelect,
         ))

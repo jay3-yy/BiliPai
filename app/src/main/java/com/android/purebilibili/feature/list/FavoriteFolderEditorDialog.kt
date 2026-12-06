@@ -38,6 +38,8 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppTextField
 import com.android.purebilibili.core.util.PickGalleryVisualMedia
 import com.android.purebilibili.data.model.response.FavoriteInfo
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun FavoriteFolderEditorDialog(
@@ -70,7 +72,7 @@ internal fun FavoriteFolderEditorDialog(
             dismissOnBackPress = !isSaving,
             dismissOnClickOutside = !isSaving,
         ),
-        title = { AppText("编辑信息") },
+        title = { AppText(stringResource(R.string.w13_edit_info)) },
         text = {
             Column(
                 modifier = Modifier
@@ -83,15 +85,15 @@ internal fun FavoriteFolderEditorDialog(
                     value = title,
                     onValueChange = { if (!isSaving) title = it },
                     modifier = fieldModifier,
-                    label = "名称",
-                    placeholder = "收藏夹名称",
+                    label = stringResource(R.string.w13_name),
+                    placeholder = stringResource(R.string.w13_folder_name_hint),
                 )
-                AppText("封面")
+                AppText(stringResource(R.string.w13_cover))
                 val cover = coverUriString ?: folder.cover
                 if (cover.isNotBlank()) {
                     AsyncImage(
                         model = cover,
-                        contentDescription = "收藏夹封面",
+                        contentDescription = stringResource(R.string.w13_folder_cover_cd),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -107,14 +109,14 @@ internal fun FavoriteFolderEditorDialog(
                         )
                     },
                 ) {
-                    AppText("从相册选择封面")
+                    AppText(stringResource(R.string.w13_pick_cover_gallery))
                 }
                 AppTextField(
                     value = intro,
                     onValueChange = { if (!isSaving) intro = it },
                     modifier = fieldModifier,
-                    label = "简介",
-                    placeholder = "可选",
+                    label = stringResource(R.string.w13_intro),
+                    placeholder = stringResource(R.string.w13_optional),
                     singleLine = false,
                     minLines = 2,
                     maxLines = 4,
@@ -124,7 +126,7 @@ internal fun FavoriteFolderEditorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    AppText(if (isPrivate) "私密收藏夹" else "公开收藏夹")
+                    AppText(stringResource(if (isPrivate) R.string.w13_private_folder else R.string.w13_public_folder))
                     AppSwitch(
                         checked = isPrivate,
                         onCheckedChange = { if (!isSaving) isPrivate = it },
@@ -143,12 +145,12 @@ internal fun FavoriteFolderEditorDialog(
                     }
                 },
             ) {
-                AppText(if (isSaving) "保存中…" else "保存")
+                AppText(stringResource(if (isSaving) R.string.w13_saving else R.string.w13_save))
             }
         },
         dismissButton = {
             AppTextButton(enabled = !isSaving, onClick = onDismiss) {
-                AppText("取消")
+                AppText(stringResource(R.string.w13_cancel))
             }
         },
     )

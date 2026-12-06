@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val LISTEN_VIDEO_PAGE_SIZE = 20
 private const val LISTEN_VIDEO_REQUEST_INTERVAL_MILLIS = 600L
@@ -201,10 +203,10 @@ internal class ListenVideoLibraryLoader(
             do {
                 val response = request(page).getOrThrow()
                 if (response.hasMore && response.folders.isEmpty()) {
-                    error("收藏夹分页返回空数据，请稍后重试")
+                    error(localizedString(R.string.w13_aud_fav_page_empty, "收藏夹分页返回空数据，请稍后重试"))
                 }
                 if (response.hasMore && response.folders.none { next -> folders.none { it.id == next.id } }) {
-                    error("收藏夹分页没有新内容，请稍后重试")
+                    error(localizedString(R.string.w13_aud_fav_page_no_new, "收藏夹分页没有新内容，请稍后重试"))
                 }
                 folders += response.folders
                 page += 1
@@ -233,7 +235,7 @@ internal class ListenVideoLibraryLoader(
                 }
                 onPageLoaded(resources.values.toList())
                 if (response.has_more && resources.size == previousSize) {
-                    error("列表分页没有新内容，已保留读取的曲目，请稍后重试")
+                    error(localizedString(R.string.w13_aud_list_page_no_new, "列表分页没有新内容，已保留读取的曲目，请稍后重试"))
                 }
                 page += 1
             } while (response.has_more)

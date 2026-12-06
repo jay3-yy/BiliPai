@@ -77,6 +77,9 @@ import com.android.purebilibili.core.ui.components.appActionClickable
 import com.android.purebilibili.core.ui.components.appActionWithFeedback
 import com.android.purebilibili.core.ui.rememberAppMoreIcon
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 /** 缓存卡片右下角「回到原视频页面」入口。 */
 @Composable
@@ -105,7 +108,7 @@ internal fun OriginalVideoPageButton(
             modifier = Modifier.size(if (compact) 13.dp else 14.dp),
         )
         AppText(
-            text = "原视频",
+            text = stringResource(R.string.w13_dl_original_video),
             style = MaterialTheme.typography.labelSmall,
             color = AppContentColors.primaryText(),
             maxLines = 1,
@@ -127,7 +130,7 @@ internal fun resolveMultiPartRowTitle(
                 "$rawTitle · $label"
             label.isNotEmpty() -> label
             rawTitle.isNotEmpty() -> rawTitle
-            else -> "第 ${fallbackIndex + 1} 集"
+            else -> localizedString(R.string.w13_dl_ep_spaced_fmt, "第 ${fallbackIndex + 1} 集", fallbackIndex + 1)
         }
     }
     if (label.isNotEmpty()) return label
@@ -191,7 +194,7 @@ internal fun DownloadMultiPartGroupItem(
     val groupSpeedBytesPerSecond = group.tasks.sumOf { task ->
         if (task.status == DownloadStatus.DOWNLOADING) downloadSpeedsByTask[task.id] ?: 0L else 0L
     }
-    val unitSuffix = if (group.isCollectionGroup) "集" else "P"
+    val unitSuffix = stringResource(if (group.isCollectionGroup) R.string.w13_dl_unit_ep else R.string.w13_dl_unit_part)
 
     val cardShape = AppShapes.container(ContainerLevel.Card)
     val cardSurface = if (stacked || expanded || allGroupSelected || hasActiveDownload) {
@@ -287,7 +290,7 @@ internal fun DownloadMultiPartGroupItem(
                             .padding(horizontal = AppSpacingTokens.ExtraSmall, vertical = AppSpacingTokens.Micro),
                     ) {
                         val badgeText = if (completedParts.size == group.tasks.size) {
-                            "${group.groupTypeBadge} · 共 ${group.tasks.size} $unitSuffix"
+                            stringResource(R.string.w13_dl_group_total_fmt, group.groupTypeBadge, group.tasks.size, unitSuffix)
                         } else {
                             "${group.groupTypeBadge} · ${completedParts.size}/${group.tasks.size} $unitSuffix"
                         }
@@ -305,9 +308,9 @@ internal fun DownloadMultiPartGroupItem(
                 },
                 supportingContent = {
                     val subtitleLine = buildString {
-                        append(if (group.isCollectionGroup) "${group.groupTypeBadge}合集" else "分P合集")
+                        append(if (group.isCollectionGroup) localizedString(R.string.w13_dl_group_collection_fmt, "${group.groupTypeBadge}合集", group.groupTypeBadge) else localizedString(R.string.w13_dl_group_parts_title, "分P合集"))
                         append(" · ${group.tasks.size} ")
-                        append(if (group.isCollectionGroup) "个内容" else "个分P")
+                        append(if (group.isCollectionGroup) localizedString(R.string.w13_dl_count_items_unit, "个内容") else localizedString(R.string.w13_dl_count_parts_unit, "个分P"))
                         if (groupSpeedBytesPerSecond > 0L) {
                             append(" · ${formatDownloadStorageBytes(groupSpeedBytesPerSecond)}/s")
                         }
@@ -331,9 +334,9 @@ internal fun DownloadMultiPartGroupItem(
 
             val summary = buildString {
                 if (completedParts.size == group.tasks.size) {
-                    append("已缓存 ${group.tasks.size} $unitSuffix")
+                    append(localizedString(R.string.w13_dl_cached_total_fmt, "已缓存 ${group.tasks.size} $unitSuffix", group.tasks.size, unitSuffix))
                 } else {
-                    append("已缓存 ${completedParts.size}/${group.tasks.size} $unitSuffix")
+                    append(localizedString(R.string.w13_dl_cached_progress_fmt, "已缓存 ${completedParts.size}/${group.tasks.size} $unitSuffix", completedParts.size, group.tasks.size, unitSuffix))
                 }
                 if (totalSizeBytes > 0L) {
                     append(" · ")
@@ -348,7 +351,7 @@ internal fun DownloadMultiPartGroupItem(
                             if (hasPausableTasks) {
                                 add(
                                     AppWindowAction(
-                                        label = "暂停全部",
+                                        label = stringResource(R.string.w13_dl_pause_all),
                                         icon = Icons.Outlined.Pause,
                                         onClick = onPauseGroup,
                                     )
@@ -357,7 +360,7 @@ internal fun DownloadMultiPartGroupItem(
                             if (hasResumableTasks) {
                                 add(
                                     AppWindowAction(
-                                        label = "继续全部",
+                                        label = stringResource(R.string.w13_dl_resume_all),
                                         icon = Icons.Outlined.PlayArrow,
                                         onClick = onResumeGroup,
                                     )
@@ -366,7 +369,7 @@ internal fun DownloadMultiPartGroupItem(
                             if (hasFailedTasks) {
                                 add(
                                     AppWindowAction(
-                                        label = "重试失败项",
+                                        label = stringResource(R.string.w13_dl_retry_failed_items),
                                         icon = Icons.Outlined.Refresh,
                                         onClick = onRetryFailedGroup,
                                     )
@@ -375,7 +378,7 @@ internal fun DownloadMultiPartGroupItem(
                             if (supportsSupplement && onSupplementGroup != null) {
                                 add(
                                     AppWindowAction(
-                                        label = "补全未缓存",
+                                        label = stringResource(R.string.w13_dl_complete_missing),
                                         icon = Icons.Outlined.Download,
                                         onClick = onSupplementGroup,
                                     )
@@ -384,7 +387,7 @@ internal fun DownloadMultiPartGroupItem(
                             if (completedParts.isNotEmpty()) {
                                 add(
                                     AppWindowAction(
-                                        label = if (isRefreshingDanmakuAny) "正在更新弹幕…" else "更新全部弹幕",
+                                        label = stringResource(if (isRefreshingDanmakuAny) R.string.w13_dl_updating_danmaku else R.string.w13_dl_update_all_danmaku),
                                         icon = Icons.Outlined.Refresh,
                                         enabled = !isRefreshingDanmakuAny,
                                         onClick = onRefreshGroupDanmaku,
@@ -394,7 +397,7 @@ internal fun DownloadMultiPartGroupItem(
                             if (hasCompletedVideoParts) {
                                 add(
                                     AppWindowAction(
-                                        label = if (isRefreshingSubtitleAny) "正在更新字幕…" else "更新全部字幕",
+                                        label = stringResource(if (isRefreshingSubtitleAny) R.string.w13_dl_updating_subtitles else R.string.w13_dl_update_all_subtitles),
                                         icon = Icons.Outlined.Subtitles,
                                         enabled = !isRefreshingSubtitleAny,
                                         onClick = onRefreshGroupSubtitle,
@@ -403,7 +406,7 @@ internal fun DownloadMultiPartGroupItem(
                             }
                             add(
                                 AppWindowAction(
-                                    label = "删除全部分P",
+                                    label = stringResource(R.string.w13_dl_delete_all_parts),
                                     icon = Icons.Outlined.Delete,
                                     iconTint = AppContentColors.error(),
                                     onClick = onDeleteGroup,
@@ -412,7 +415,7 @@ internal fun DownloadMultiPartGroupItem(
                         }
                     ),
                 ) {
-                    AppIcon(rememberAppMoreIcon(), contentDescription = "分P合集操作")
+                    AppIcon(rememberAppMoreIcon(), contentDescription = stringResource(R.string.w13_dl_group_actions_cd))
                 }
             }
             if (stacked) {
@@ -430,7 +433,7 @@ internal fun DownloadMultiPartGroupItem(
                     )
                     if (isRefreshingAny) {
                         AppText(
-                            text = if (isRefreshingDanmakuAny) "正在更新弹幕…" else "正在更新字幕…",
+                            text = stringResource(if (isRefreshingDanmakuAny) R.string.w13_dl_updating_danmaku else R.string.w13_dl_updating_subtitles),
                             style = typography.statistic,
                             color = AppContentColors.accent(),
                             maxLines = 1,
@@ -475,7 +478,7 @@ internal fun DownloadMultiPartGroupItem(
                         )
                         if (isRefreshingAny) {
                             AppText(
-                                text = if (isRefreshingDanmakuAny) "正在更新弹幕…" else "正在更新字幕…",
+                                text = stringResource(if (isRefreshingDanmakuAny) R.string.w13_dl_updating_danmaku else R.string.w13_dl_updating_subtitles),
                                 style = typography.statistic,
                                 color = AppContentColors.accent(),
                                 maxLines = 1,
@@ -500,7 +503,7 @@ internal fun DownloadMultiPartGroupItem(
                                 } else {
                                     Icons.Outlined.KeyboardArrowDown
                                 },
-                                contentDescription = if (expanded) "收起分P" else "展开分P",
+                                contentDescription = stringResource(if (expanded) R.string.w13_dl_collapse_parts_cd else R.string.w13_dl_expand_parts_cd),
                                 tint = AppContentColors.secondaryText(),
                             )
                         }
@@ -574,8 +577,8 @@ internal fun DownloadMultiPartChildRow(
 ) {
     val rowTitle = resolveMultiPartRowTitle(task, index, isCollectionGroup = isCollectionGroup)
     val subtitle = when {
-        isRefreshingDanmaku -> "正在更新弹幕…"
-        isRefreshingSubtitle -> "正在更新字幕…"
+        isRefreshingDanmaku -> localizedString(R.string.w13_dl_updating_danmaku, "正在更新弹幕…")
+        isRefreshingSubtitle -> localizedString(R.string.w13_dl_updating_subtitles, "正在更新字幕…")
         task.isComplete -> buildString {
             append(task.qualityDesc)
             if (task.duration > 0) {
@@ -587,28 +590,28 @@ internal fun DownloadMultiPartChildRow(
                 append(formatDownloadStorageBytes(task.fileSize))
             }
             if (task.localSubtitlePaths.isNotEmpty()) {
-                append(" · 字幕")
+                append(localizedString(R.string.w13_dl_dot_subtitle, " · 字幕"))
             } else if (task.assetState(DownloadAssetKind.SUBTITLE)?.status == DownloadAssetStatus.FAILED) {
-                append(" · 字幕失败")
+                append(localizedString(R.string.w13_dl_dot_subtitle_failed, " · 字幕失败"))
             }
             if (task.localDanmakuSegmentPaths.isNotEmpty()) {
-                append(" · 弹幕")
+                append(localizedString(R.string.w13_dl_dot_danmaku, " · 弹幕"))
             } else if (task.assetState(DownloadAssetKind.DANMAKU)?.status == DownloadAssetStatus.FAILED) {
-                append(" · 弹幕失败")
+                append(localizedString(R.string.w13_dl_dot_danmaku_failed, " · 弹幕失败"))
             }
         }
         task.status == DownloadStatus.DOWNLOADING -> buildString {
-            append("下载中 ${resolveDownloadTaskProgressPercent(task)}%")
+            append(localizedString(R.string.w13_dl_downloading_pct_fmt, "下载中 ${resolveDownloadTaskProgressPercent(task)}%", resolveDownloadTaskProgressPercent(task)))
             if (speedBytesPerSecond > 0L) {
                 append(" · ")
                 append(formatDownloadStorageBytes(speedBytesPerSecond))
                 append("/s")
             }
         }
-        task.status == DownloadStatus.PAUSED -> "已暂停"
-        task.status == DownloadStatus.FAILED -> task.errorMessage ?: "下载失败"
-        task.status == DownloadStatus.MERGING -> "处理中..."
-        else -> "排队中..."
+        task.status == DownloadStatus.PAUSED -> localizedString(R.string.w13_dl_paused, "已暂停")
+        task.status == DownloadStatus.FAILED -> task.errorMessage ?: localizedString(R.string.w13_dl_failed, "下载失败")
+        task.status == DownloadStatus.MERGING -> localizedString(R.string.w13_dl_merging, "处理中...")
+        else -> localizedString(R.string.w13_dl_queued, "排队中...")
     }
     Row(
         modifier = Modifier
@@ -652,7 +655,7 @@ internal fun DownloadMultiPartChildRow(
                         if (isCollectionGroup && task.bvid.isNotBlank()) {
                             add(
                                 AppWindowAction(
-                                    label = "打开原视频",
+                                    label = stringResource(R.string.w13_dl_open_original),
                                     icon = Icons.Outlined.OpenInNew,
                                     onClick = onOpenOriginalVideo,
                                 )
@@ -660,7 +663,7 @@ internal fun DownloadMultiPartChildRow(
                         }
                         add(
                             AppWindowAction(
-                                label = if (isRefreshingDanmaku) "正在更新弹幕…" else "更新弹幕",
+                                label = stringResource(if (isRefreshingDanmaku) R.string.w13_dl_updating_danmaku else R.string.w13_dl_update_danmaku),
                                 icon = Icons.Outlined.Refresh,
                                 enabled = !isRefreshingDanmaku,
                                 onClick = onRefreshDanmaku,
@@ -669,7 +672,7 @@ internal fun DownloadMultiPartChildRow(
                         if (!task.isAudioOnly) {
                             add(
                                 AppWindowAction(
-                                    label = if (isRefreshingSubtitle) "正在更新字幕…" else "更新字幕",
+                                    label = stringResource(if (isRefreshingSubtitle) R.string.w13_dl_updating_subtitles else R.string.w13_dl_update_subtitle),
                                     icon = Icons.Outlined.Subtitles,
                                     enabled = !isRefreshingSubtitle,
                                     onClick = onRefreshSubtitle,
@@ -678,14 +681,14 @@ internal fun DownloadMultiPartChildRow(
                         }
                         add(
                             AppWindowAction(
-                                label = "缓存详情",
+                                label = stringResource(R.string.w13_dl_cache_details),
                                 icon = Icons.Outlined.Info,
                                 onClick = onShowTaskDetail,
                             )
                         )
                         add(
                             AppWindowAction(
-                                label = "删除缓存",
+                                label = stringResource(R.string.w13_dl_delete_cache),
                                 icon = Icons.Outlined.Delete,
                                 iconTint = AppContentColors.error(),
                                 onClick = onDelete,
@@ -694,7 +697,7 @@ internal fun DownloadMultiPartChildRow(
                     }
                 ),
             ) {
-                AppIcon(rememberAppMoreIcon(), contentDescription = "分P操作")
+                AppIcon(rememberAppMoreIcon(), contentDescription = stringResource(R.string.w13_dl_part_actions_cd))
             }
         } else {
             val canPause = task.isDownloading || task.isWaitingForRetry
@@ -702,7 +705,7 @@ internal fun DownloadMultiPartChildRow(
                 AppIconButton(onClick = onPrioritize, modifier = Modifier.size(36.dp)) {
                     AppIcon(
                         imageVector = Icons.Outlined.VerticalAlignTop,
-                        contentDescription = "优先下载",
+                        contentDescription = stringResource(R.string.w13_dl_priority_download_cd),
                         tint = AppContentColors.accent(),
                     )
                 }
@@ -711,7 +714,7 @@ internal fun DownloadMultiPartChildRow(
                 AppIconButton(onClick = onPauseResume, modifier = Modifier.size(36.dp)) {
                     AppIcon(
                         imageVector = if (canPause) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                        contentDescription = if (canPause) "暂停" else "继续",
+                        contentDescription = stringResource(if (canPause) R.string.w13_pause else R.string.w13_resume),
                         tint = AppContentColors.accent(),
                     )
                 }
@@ -719,7 +722,7 @@ internal fun DownloadMultiPartChildRow(
             AppIconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
                 AppIcon(
                     imageVector = Icons.Outlined.Delete,
-                    contentDescription = "删除",
+                    contentDescription = stringResource(R.string.w13_delete),
                     tint = AppContentColors.error(),
                 )
             }
@@ -788,9 +791,9 @@ internal fun DownloadMultiPartGroupSheet(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val unit = if (group.isCollectionGroup) "集" else "个分P"
+                    val unit = stringResource(if (group.isCollectionGroup) R.string.w13_dl_unit_ep else R.string.w13_dl_count_parts_unit)
                     AppText(
-                        text = "${group.groupTypeBadge} · 共 ${group.tasks.size} $unit",
+                        text = stringResource(R.string.w13_dl_group_total_fmt, group.groupTypeBadge, group.tasks.size, unit),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -811,7 +814,7 @@ internal fun DownloadMultiPartGroupSheet(
                             AppIconButton(onClick = onPauseGroup, modifier = Modifier.size(40.dp)) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.Pause,
-                                    contentDescription = "暂停全部",
+                                    contentDescription = stringResource(R.string.w13_dl_pause_all),
                                     tint = AppContentColors.accent(),
                                 )
                             }
@@ -819,7 +822,7 @@ internal fun DownloadMultiPartGroupSheet(
                             AppIconButton(onClick = onResumeGroup, modifier = Modifier.size(40.dp)) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.PlayArrow,
-                                    contentDescription = "继续全部",
+                                    contentDescription = stringResource(R.string.w13_dl_resume_all),
                                     tint = AppContentColors.accent(),
                                 )
                             }
@@ -834,14 +837,14 @@ internal fun DownloadMultiPartGroupSheet(
                             ) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.Download,
-                                    contentDescription = "补全未缓存",
+                                    contentDescription = stringResource(R.string.w13_dl_complete_missing),
                                     tint = AppContentColors.accent(),
                                 )
                             }
                         }
                         if (hasFailedTasks) {
                             AppTextButton(onClick = onRetryFailedGroup) {
-                                AppText("重试失败")
+                                AppText(stringResource(R.string.w13_dl_retry_failed_short))
                             }
                         }
                         if (hasCompleted) {
@@ -852,7 +855,7 @@ internal fun DownloadMultiPartGroupSheet(
                             ) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.Refresh,
-                                    contentDescription = "更新全部弹幕",
+                                    contentDescription = stringResource(R.string.w13_dl_update_all_danmaku),
                                     tint = AppContentColors.accent(),
                                 )
                             }
@@ -865,7 +868,7 @@ internal fun DownloadMultiPartGroupSheet(
                             ) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.Subtitles,
-                                    contentDescription = "更新全部字幕",
+                                    contentDescription = stringResource(R.string.w13_dl_update_all_subtitles),
                                     tint = AppContentColors.accent(),
                                 )
                             }
@@ -875,7 +878,7 @@ internal fun DownloadMultiPartGroupSheet(
                         AppLiquidAwareSearchField(
                             query = sheetQuery,
                             onQueryChange = { sheetQuery = it },
-                            placeholder = "搜索合集/分P内条目",
+                            placeholder = stringResource(R.string.w13_dl_search_group_hint),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }

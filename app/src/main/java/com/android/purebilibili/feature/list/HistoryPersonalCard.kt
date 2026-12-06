@@ -84,14 +84,15 @@ import com.android.purebilibili.feature.home.components.cards.resolveVideoCardCo
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame
 import com.android.purebilibili.feature.plugin.rememberSponsorFeedBadgeLabel
 import com.android.purebilibili.feature.personal.PersonalCardSelectMask
+import com.android.purebilibili.core.util.localizedString
 
 internal fun resolveHistoryKindLabel(business: HistoryBusiness): String = when (business) {
-    HistoryBusiness.ARCHIVE -> "视频"
-    HistoryBusiness.PGC -> "番剧"
-    HistoryBusiness.CHEESE -> "课堂"
-    HistoryBusiness.LIVE -> "直播"
-    HistoryBusiness.ARTICLE -> "专栏"
-    HistoryBusiness.UNKNOWN -> "未知"
+    HistoryBusiness.ARCHIVE -> localizedString(R.string.w13_video, "视频")
+    HistoryBusiness.PGC -> localizedString(R.string.w13_bangumi, "番剧")
+    HistoryBusiness.CHEESE -> localizedString(R.string.w13_classroom, "课堂")
+    HistoryBusiness.LIVE -> localizedString(R.string.w13_live, "直播")
+    HistoryBusiness.ARTICLE -> localizedString(R.string.w13_article, "专栏")
+    HistoryBusiness.UNKNOWN -> localizedString(R.string.w13_unknown, "未知")
 }
 
 internal fun resolveHistoryProgressLabel(progress: Int, duration: Int): String =
