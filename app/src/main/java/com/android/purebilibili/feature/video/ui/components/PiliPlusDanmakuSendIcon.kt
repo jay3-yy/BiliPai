@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.appIconGlyphTextStyle
 import com.android.purebilibili.core.ui.components.AppText
+import androidx.compose.ui.res.stringResource
 
 private val PiliPlusIconFont = FontFamily(Font(R.font.piliplus_custom_icons))
 
@@ -37,7 +38,8 @@ fun PiliPlusDanmakuSendIcon(
     size: Dp = 24.dp,
     tint: Color = AppContentColors.neutralAction(),
 ) {
-    Box(modifier = modifier.size(size).clearAndSetSemantics { contentDescription = "发弹幕" }) {
+    val sendDanmakuCd = stringResource(R.string.w10v_send_danmaku)
+    Box(modifier = modifier.size(size).clearAndSetSemantics { contentDescription = sendDanmakuCd }) {
         Canvas(Modifier.matchParentSize()) {
             scale(this.size.width / 24f, this.size.height / 24f, pivot = Offset.Zero) {
                 // Balance the denser TV/character area against the lighter lower-right arrow.
@@ -97,7 +99,7 @@ fun PiliPlusDanmakuSettingsIcon(
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
     tint: Color = AppContentColors.accent(),
-) = PiliPlusDanmakuGlyph("\uE804", "弹幕设置", tint, size, modifier)
+) = PiliPlusDanmakuGlyph("\uE804", stringResource(R.string.w10v_danmaku_settings), tint, size, modifier)
 
 @Composable
 internal fun PiliPlusDanmakuGlyph(

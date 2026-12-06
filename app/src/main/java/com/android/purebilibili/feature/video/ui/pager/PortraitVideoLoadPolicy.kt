@@ -72,9 +72,9 @@ internal fun resolvePortraitPlaybackTargetQuality(
 internal fun resolvePortraitQualityLabel(qualityId: Int): String {
     return when {
         qualityId == 129 -> "HDR Vivid"
-        qualityId == 100 -> "智能修复"
-        qualityId >= 127 -> "自动"
-        qualityId >= 126 -> "杜比"
+        qualityId == 100 -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_quality_ai_repair) ?: "智能修复"
+        qualityId >= 127 -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_quality_auto) ?: "自动"
+        qualityId >= 126 -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_quality_dolby) ?: "杜比"
         qualityId >= 125 -> "HDR"
         qualityId >= 120 -> "4K"
         qualityId >= 116 -> "1080P60"
@@ -84,7 +84,7 @@ internal fun resolvePortraitQualityLabel(qualityId: Int): String {
         qualityId >= 64 -> "720P"
         qualityId >= 32 -> "480P"
         qualityId >= 16 -> "360P"
-        else -> "高清"
+        else -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_quality_hd) ?: "高清"
     }
 }
 
@@ -253,12 +253,13 @@ internal fun resolvePortraitDetailInfo(
 /** Overlay label: never show a bare `@` when seed/owner is still empty. */
 internal fun resolvePortraitAuthorDisplayName(authorName: String): String {
     val trimmed = authorName.trim()
-    return if (trimmed.isEmpty()) "UP主" else trimmed
+    return if (trimmed.isEmpty()) (com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_up_short) ?: "UP主") else trimmed
 }
 
 internal fun resolvePortraitAuthorLabel(authorName: String): String {
     val display = resolvePortraitAuthorDisplayName(authorName)
-    return if (display == "UP主") display else "@$display"
+    val upFallback = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_up_short) ?: "UP主"
+    return if (display == "UP主" || display == upFallback) display else "@$display"
 }
 
 internal fun resolvePortraitPlaybackStreamUrls(

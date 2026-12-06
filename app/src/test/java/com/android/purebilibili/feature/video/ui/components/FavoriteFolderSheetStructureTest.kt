@@ -37,7 +37,7 @@ class FavoriteFolderSheetStructureTest {
         )
         assertTrue(
             "create action should stay on the title row end",
-            source.contains("AppText(\"新建\")") &&
+            source.contains("AppText(stringResource(R.string.w10v_new_folder))") &&
                 source.contains("Modifier.align(Alignment.CenterEnd)")
         )
         assertTrue(

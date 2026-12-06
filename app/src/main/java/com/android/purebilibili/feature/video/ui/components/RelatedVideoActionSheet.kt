@@ -41,6 +41,9 @@ import com.android.purebilibili.core.ui.components.appGlassMenuAvailable
 import androidx.compose.ui.platform.LocalConfiguration
 import com.android.purebilibili.data.model.response.RecommendationFeedbackReason
 import com.android.purebilibili.data.model.response.RelatedVideo
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import androidx.compose.ui.platform.LocalContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,8 +54,9 @@ fun RelatedVideoActionSheet(
     onDismissRequest: () -> Unit,
     source: AppGlassMenuSource? = null,
 ) {
-    val model = remember(video.bvid, video.owner.mid, video.owner.name) {
-        resolveRelatedVideoActionSheetModel(video)
+    val lfmtSheetCtx = LocalContext.current
+    val model = remember(video.bvid, video.owner.mid, video.owner.name, lfmtSheetCtx) {
+        resolveRelatedVideoActionSheetModel(video, lfmtSheetCtx)
     }
     val glass = appGlassMenuAvailable()
     val configuration = LocalConfiguration.current
@@ -78,7 +82,7 @@ fun RelatedVideoActionSheet(
         ) {
             val sheetContext = androidx.compose.ui.platform.LocalContext.current
             SheetActionRow(
-                text = "添加至稍后再看",
+                text = stringResource(R.string.w10v_add_watch_later),
                 onClick = { dismissWithAction(onWatchLater) }
             )
             if (video.bvid.isNotBlank()) {
@@ -86,7 +90,7 @@ fun RelatedVideoActionSheet(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 )
                 SheetActionRow(
-                    text = "下一集播放",
+                    text = stringResource(R.string.w10v_play_next_in_queue),
                     onClick = {
                         dismissWithAction {
                             val added = com.android.purebilibili.feature.video.player.PlaylistManager.enqueuePlayNext(
@@ -102,7 +106,7 @@ fun RelatedVideoActionSheet(
                             )
                             android.widget.Toast.makeText(
                                 sheetContext,
-                                if (added) "已设为下一集播放" else "当前正在播放该视频",
+                                sheetContext.getString(if (added) R.string.w10v_set_play_next_done else R.string.w10v_already_playing_this),
                                 android.widget.Toast.LENGTH_SHORT,
                             ).show()
                         }
@@ -112,7 +116,7 @@ fun RelatedVideoActionSheet(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 )
                 SheetActionRow(
-                    text = "加入待播队列",
+                    text = stringResource(R.string.w10v_add_to_queue),
                     onClick = {
                         dismissWithAction {
                             val added = com.android.purebilibili.feature.video.player.PlaylistManager.enqueueToEnd(
@@ -128,7 +132,7 @@ fun RelatedVideoActionSheet(
                             )
                             android.widget.Toast.makeText(
                                 sheetContext,
-                                if (added) "已加入待播队列" else "已在待播队列中",
+                                sheetContext.getString(if (added) R.string.w10v_added_to_queue else R.string.w10v_already_in_queue),
                                 android.widget.Toast.LENGTH_SHORT,
                             ).show()
                         }
@@ -139,8 +143,8 @@ fun RelatedVideoActionSheet(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             )
             SheetSectionHeader(
-                title = "反馈",
-                subtitle = "（选择后将优化此类推荐）"
+                title = stringResource(R.string.w10v_feedback),
+                subtitle = stringResource(R.string.w10v_feedback_sub)
             )
             ReasonChipGrid(
                 reasons = model.feedbackReasons,
@@ -151,8 +155,8 @@ fun RelatedVideoActionSheet(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             )
             SheetSectionHeader(
-                title = "我不想看",
-                subtitle = "（选择后将减少相似推荐）"
+                title = stringResource(R.string.w10v_dont_want_to_see),
+                subtitle = stringResource(R.string.w10v_dont_want_to_see_sub)
             )
             ReasonChipGrid(
                 reasons = model.dislikeReasons,
@@ -163,7 +167,7 @@ fun RelatedVideoActionSheet(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             )
             SheetActionRow(
-                text = "取消",
+                text = stringResource(R.string.w10v_cancel),
                 onClick = { dismissWithAction() },
                 emphasize = false
             )
@@ -173,7 +177,7 @@ fun RelatedVideoActionSheet(
     if (AppGlassMenu(
             expanded = true,
             onDismissRequest = onDismissRequest,
-            title = "视频操作",
+            title = stringResource(R.string.w10v_video_actions),
             placement = if (source?.isAvailable == true) AppGlassMenuPlacement.ANCHOR_END else AppGlassMenuPlacement.CENTER,
             source = source,
             minWidth = 0.dp,

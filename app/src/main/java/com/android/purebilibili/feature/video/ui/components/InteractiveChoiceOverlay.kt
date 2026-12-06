@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.feature.video.interaction.InteractiveChoicePanelUiState
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 fun InteractiveChoiceOverlay(
@@ -86,7 +88,7 @@ fun InteractiveChoiceOverlay(
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     ) {
-                        val label = if (choice.isDefault) "${choice.text}（默认）" else choice.text
+                        val label = if (choice.isDefault) stringResource(R.string.w10v_choice_default_fmt, choice.text) else choice.text
                         AppText(text = label, textAlign = textAlign)
                     }
                 }
@@ -132,12 +134,12 @@ fun InteractiveChoiceOverlay(
                             onClick = onDismiss,
                             modifier = Modifier.size(width = 56.dp, height = 32.dp)
                         ) {
-                            AppText("关闭")
+                            AppText(stringResource(R.string.w10v_close))
                         }
                     }
 
                     state.choices.forEach { choice ->
-                        val label = if (choice.isDefault) "${choice.text}（默认）" else choice.text
+                        val label = if (choice.isDefault) stringResource(R.string.w10v_choice_default_fmt, choice.text) else choice.text
                         AppButton(
                             onClick = { onSelectChoice(choice.edgeId, choice.cid) },
                             modifier = Modifier.fillMaxWidth(),
@@ -190,7 +192,7 @@ private fun CoordinateModeHeader(
             modifier = Modifier.size(width = 56.dp, height = 28.dp)
         ) {
             AppText(
-                text = "关闭",
+                text = stringResource(R.string.w10v_close),
                 style = MaterialTheme.typography.labelSmall
             )
         }

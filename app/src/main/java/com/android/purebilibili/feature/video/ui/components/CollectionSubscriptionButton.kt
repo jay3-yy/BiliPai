@@ -31,6 +31,8 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.repository.ActionRepository
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun CollectionSubscriptionButton(
@@ -86,7 +88,7 @@ internal fun CollectionSubscriptionButton(
                     return@AppTextButton
                 }
                 if (collectionId <= 0L) {
-                    Toast.makeText(context, "无法识别合集 ID", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.w10v_collection_id_invalid), Toast.LENGTH_SHORT).show()
                     return@AppTextButton
                 }
                 if (isUpdating) return@AppTextButton
@@ -108,7 +110,7 @@ internal fun CollectionSubscriptionButton(
                                 SettingsManager.setCollectionSubscription(context, collectionId, subscribed)
                                 Toast.makeText(
                                     context,
-                                    if (subscribed) "已订阅合集" else "已取消订阅合集",
+                                    context.getString(if (subscribed) R.string.w10v_collection_subscribed else R.string.w10v_collection_unsubscribed),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -116,7 +118,7 @@ internal fun CollectionSubscriptionButton(
                                 if (identity != TokenManager.accountIdentity.value) return@onFailure
                                 Toast.makeText(
                                     context,
-                                    error.message ?: "合集订阅操作失败",
+                                    error.message ?: context.getString(R.string.w10v_collection_sub_failed),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -137,9 +139,9 @@ internal fun CollectionSubscriptionButton(
                     Icons.Default.NotificationsActive
                 },
                 contentDescription = when {
-                    isSubscribed == true -> "取消订阅合集"
-                    isSubscribed == false -> "订阅合集"
-                    queryFailed -> "重试订阅查询"
+                    isSubscribed == true -> stringResource(R.string.w10v_unsubscribe_collection)
+                    isSubscribed == false -> stringResource(R.string.w10v_subscribe_collection)
+                    queryFailed -> stringResource(R.string.w10v_retry_sub_query)
                     else -> null
                 },
                 tint = if (immersive) {

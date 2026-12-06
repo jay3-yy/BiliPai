@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import com.android.purebilibili.feature.video.viewmodel.CommentSortMode
 import top.yukonga.miuix.kmp.blur.Backdrop
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 普通视频与番剧共用的评论操作栏，不接管列表滚动显隐。
@@ -52,7 +54,7 @@ internal fun VideoCommentFloatingHeader(
     ) {
         CommentListTitle(
             count = count,
-            title = "${sortMode.label}评论",
+            title = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.label),
             liquidGlassEnabled = liquidGlassEnabled,
             compactTypography = compactTitleTypography,
             modifier = Modifier.graphicsLayer {

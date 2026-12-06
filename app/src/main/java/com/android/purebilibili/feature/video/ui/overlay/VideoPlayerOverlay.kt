@@ -196,6 +196,7 @@ import com.android.purebilibili.core.store.ChapterDisplayMode
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.feature.video.ui.components.localizedDisplayName
 
 internal fun shouldShowEpisodeEntryFromVideoData(
     relatedVideosCount: Int,
@@ -2543,7 +2544,7 @@ private fun VideoPlayerOverlayContent(
                         portraitControlMenuRequest = PlayerControlAnchor.TRANSLATION
                     }
                 }
-                add(PortraitMoreMenuEntry.ASPECT_RATIO, currentValue = currentAspectRatio.displayName) { showRatioMenu = true }
+                add(PortraitMoreMenuEntry.ASPECT_RATIO, currentValue = currentAspectRatio.localizedDisplayName()) { showRatioMenu = true }
                 if (viewPoints.isNotEmpty()) add(PortraitMoreMenuEntry.CHAPTERS) { showChapterList = true }
                 if (pbpRidgeSamples.isNotEmpty()) {
                     add(PortraitMoreMenuEntry.HEATMAP, currentValue = showHeatmap.playerMenuToggleValue(lfmtPortraitMenuCtx)) {

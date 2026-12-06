@@ -83,6 +83,8 @@ import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 private val LandscapeDanmakuSurfaceColor = Color(0xFF0B0B0B)
 private val LandscapeDanmakuInputColor = Color(0xFFF4F5F7)
@@ -225,6 +227,7 @@ internal fun LandscapeDanmakuComposerEditor(
     BoxWithConstraints(modifier = modifier) {
         val narrowInputRow = maxWidth < 320.dp
         val styleControl: @Composable () -> Unit = {
+            val danmakuStyleCd = stringResource(R.string.w10v_danmaku_style)
             AppIconButton(
                 onClick = {
                     if (!showStylePanel) {
@@ -240,7 +243,7 @@ internal fun LandscapeDanmakuComposerEditor(
                     color = if (showStylePanel) accent else Color.White,
                     fontSize = 28.sp,
                     textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.semantics { contentDescription = "弹幕样式" },
+                    modifier = Modifier.semantics { contentDescription = danmakuStyleCd },
                 )
             }
         }
@@ -250,7 +253,7 @@ internal fun LandscapeDanmakuComposerEditor(
                     text = ""
                     onDraftChange("", attentionCommandChecked)
                 }, modifier = Modifier.size(32.dp)) {
-                    AppIcon(Icons.Outlined.Close, contentDescription = "清空")
+                    AppIcon(Icons.Outlined.Close, contentDescription = stringResource(R.string.w10v_clear))
                 }
             }
         }
@@ -320,7 +323,7 @@ internal fun LandscapeDanmakuComposerEditor(
                         ) {
                             if (text.isEmpty()) {
                                 AppText(
-                                    "发个友善的弹幕见证当下",
+                                    stringResource(R.string.w10v_danmaku_placeholder),
                                     color = Color(0xFFB9BABD),
                                     style = MaterialTheme.typography.bodyLarge,
                                     maxLines = 1,
@@ -347,7 +350,7 @@ internal fun LandscapeDanmakuComposerEditor(
                 } else {
                     AppIcon(
                         imageVector = Icons.Outlined.Send,
-                        contentDescription = "发送弹幕",
+                        contentDescription = stringResource(R.string.w10v_send_danmaku_title),
                         tint = if (text.isNotBlank()) Color.White else secondaryText,
                         modifier = Modifier.size(28.dp),
                     )
@@ -373,7 +376,7 @@ internal fun LandscapeDanmakuComposerEditor(
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                LandscapeDanmakuStyleRow("字体大小") {
+                LandscapeDanmakuStyleRow(stringResource(R.string.w10v_font_size)) {
                     fontSizeOptions.forEach { option ->
                         LandscapeDanmakuStyleOption(
                             label = option.label,
@@ -386,12 +389,12 @@ internal fun LandscapeDanmakuComposerEditor(
                     }
                 }
 
-                LandscapeDanmakuStyleRow("弹幕位置") {
+                LandscapeDanmakuStyleRow(stringResource(R.string.w10v_danmaku_position)) {
                     modeOptions.forEach { option ->
                         LandscapeDanmakuStyleOption(
                             label = when (option.value) {
-                                5 -> "置顶"
-                                4 -> "置底"
+                                5 -> stringResource(R.string.w10v_pos_top)
+                                4 -> stringResource(R.string.w10v_pos_bottom)
                                 else -> option.label
                             },
                             selected = selectedMode == option.value,
@@ -413,7 +416,7 @@ internal fun LandscapeDanmakuComposerEditor(
                     }
                 }
 
-                LandscapeDanmakuStyleRow("弹幕颜色") {
+                LandscapeDanmakuStyleRow(stringResource(R.string.w10v_danmaku_color)) {
                     colorOptions.forEach { option ->
                         val selected = selectedColor == option.value
                         val swatch = SolidColor(Color(0xFF000000.toInt() or option.value))
@@ -429,7 +432,7 @@ internal fun LandscapeDanmakuComposerEditor(
                             if (selected) {
                                 AppIcon(
                                     Icons.Outlined.Check,
-                                    contentDescription = "已选",
+                                    contentDescription = stringResource(R.string.w10v_selected),
                                     tint = accent,
                                     modifier = Modifier.size(22.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
                                 )
@@ -437,7 +440,7 @@ internal fun LandscapeDanmakuComposerEditor(
                         }
                     }
                     LandscapeDanmakuStyleOption(
-                        label = "自定义",
+                        label = stringResource(R.string.w10v_custom),
                         selected = selectedColor >= 0 && colorOptions.none { it.value == selectedColor },
                         onClick = { showCustomColorPicker = true },
                         accent = accent,
@@ -465,14 +468,14 @@ internal fun LandscapeDanmakuComposerEditor(
                                 onDraftChange(text, it)
                             },
                         )
-                        AppText("内嵌关注按钮", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                        AppText(stringResource(R.string.w10v_danmaku_follow_btn), color = Color.White, style = MaterialTheme.typography.bodySmall)
                     }
                 } else {
                     AppTextButton(
                         onClick = { showAdvancedOptions = true },
                         contentPadding = PaddingValues(horizontal = 0.dp),
                     ) {
-                        AppText("更多发送选项", color = secondaryText, style = MaterialTheme.typography.labelMedium)
+                        AppText(stringResource(R.string.w10v_more_send_options), color = secondaryText, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

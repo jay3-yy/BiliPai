@@ -56,6 +56,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.VideoshotData
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal data class SeekPreviewDestinationRect(
     val offset: IntOffset,
@@ -505,7 +507,7 @@ private fun SeekPreviewImage(
             contentAlignment = Alignment.Center
         ) {
             AppText(
-                text = "预览加载中",
+                text = stringResource(R.string.w10v_preview_loading),
                 color = MediaContrastPalette.SecondaryForeground,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -549,7 +551,7 @@ private fun SeekPreviewImage(
                 modifier = modifier.background(MediaContrastPalette.ControlSurface),
                 contentAlignment = Alignment.Center
             ) {
-                AppText(text = "预览不可用", color = MediaContrastPalette.SecondaryForeground, style = MaterialTheme.typography.bodySmall)
+                AppText(text = stringResource(R.string.w10v_preview_unavailable), color = MediaContrastPalette.SecondaryForeground, style = MaterialTheme.typography.bodySmall)
             }
         }
         is AsyncImagePainter.State.Success -> {
@@ -758,7 +760,7 @@ internal fun SeekPreviewFilmstrip(
         deltaSeconds < 0L -> "${deltaSeconds}s"
         else -> null
     }
-    val headerLabel = statusLabel?.takeIf { it.isNotBlank() } ?: "精准时间轴 · 下滑退出"
+    val headerLabel = statusLabel?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w10v_fine_scrub_exit_hint)
 
     AppSurface(
         color = Color.Black.copy(alpha = 0.88f),

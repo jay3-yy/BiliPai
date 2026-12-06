@@ -15,7 +15,7 @@ class QualitySwitchFailureDialogStructureTest {
             .substringAfter("fun dismissQualitySwitchFailureDialogAfterUserChoice()")
             .substringBefore("confirmButton =")
 
-        val labelIndex = onceRow.indexOf("AppText(\n                                text = \"仅提示一次\"")
+        val labelIndex = onceRow.indexOf("AppText(\n                                text = stringResource(R.string.w10v_prompt_once_only)")
         val checkboxIndex = onceRow.indexOf("AppCheckbox(")
 
         assertTrue(labelIndex >= 0)

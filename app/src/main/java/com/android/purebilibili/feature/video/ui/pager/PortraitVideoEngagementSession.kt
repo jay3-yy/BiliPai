@@ -80,7 +80,7 @@ private val DefaultPortraitEngagementLoader = PortraitEngagementLoader { request
     infoResult.fold(onSuccess = { info ->
         val resolvedSubject = info?.let { resolvePortraitEngagementSubject(requested, it) }
         if (info != null && resolvedSubject == null) {
-            Result.failure(IllegalStateException("视频互动信息与当前视频不匹配"))
+            Result.failure(IllegalStateException(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_eng_mismatch) ?: "视频互动信息与当前视频不匹配"))
         } else {
             val subject = resolvedSubject ?: requested
             val metadataSeed = seed.copy(
@@ -196,7 +196,7 @@ internal class PortraitVideoEngagementSession(
                         loader.load(model.uiState.value.subject ?: subject, knownInfo, seed, metadataKnown)
                     }
                 } catch (timeout: TimeoutCancellationException) {
-                    Result.failure(IllegalStateException("加载互动状态超时，请重试", timeout))
+                    Result.failure(IllegalStateException(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_eng_timeout) ?: "加载互动状态超时，请重试", timeout))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -225,7 +225,7 @@ internal class PortraitVideoEngagementSession(
                     }
                     request = null
                 }
-                if (!closed) loaded.onFailure { model.emitMessage(it.message ?: "加载互动状态失败") }
+                if (!closed) loaded.onFailure { model.emitMessage(it.message ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_eng_load_failed) ?: "加载互动状态失败") }
                 loaded
             }.also { request = it; it.start() }
         }
@@ -236,7 +236,7 @@ internal class PortraitVideoEngagementSession(
     private fun submit(action: PortraitEngagementAction, operation: () -> Unit) {
         scope.launch {
             if (!closed && (knownFor(action) || ensureLoaded())) {
-                if (model.uiState.value.isLoggedIn) operation() else model.emitMessage("请先登录")
+                if (model.uiState.value.isLoggedIn) operation() else model.emitMessage(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_please_login) ?: "请先登录")
             }
         }
     }
@@ -272,7 +272,7 @@ internal class PortraitVideoEngagementSession(
             model.applyFavoriteFolderResult(subject.aid, selected.isNotEmpty())
         }.onFailure {
             if (it is CancellationException) throw it
-            model.emitMessage(it.message ?: "加载收藏夹失败")
+            model.emitMessage(it.message ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_fav_folders_load_failed) ?: "加载收藏夹失败")
         }
         folderState.update { it.copy(loading = false) }
     }
@@ -319,10 +319,10 @@ internal class PortraitVideoEngagementSession(
                     folderState.update { it.copy(visible = false, original = current.selected) }
                     model.applyFavoriteFolderResult(subject.aid, current.selected.isNotEmpty())
                     model.notifyFavoriteFoldersChanged()
-                    model.emitMessage(if (current.selected.isEmpty()) "已取消收藏" else "收藏设置已保存")
+                    model.emitMessage(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (current.selected.isEmpty()) com.android.purebilibili.R.string.w10v_unfavorited else com.android.purebilibili.R.string.w10v_fav_saved) ?: if (current.selected.isEmpty()) "已取消收藏" else "收藏设置已保存")
                 }.onFailure {
                     if (it is CancellationException) throw it
-                    model.emitMessage(it.message ?: "收藏失败")
+                    model.emitMessage(it.message ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_fav_failed) ?: "收藏失败")
                 }
             } finally {
                 folderState.update { it.copy(saving = false) }
@@ -336,7 +336,7 @@ internal class PortraitVideoEngagementSession(
             result.onSuccess { loadFavoriteFolders(keepSelection = true) }
                 .onFailure {
                     if (it is CancellationException) throw it
-                    model.emitMessage(it.message ?: "创建收藏夹失败")
+                    model.emitMessage(it.message ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_create_folder_failed) ?: "创建收藏夹失败")
                 }
         }
     }

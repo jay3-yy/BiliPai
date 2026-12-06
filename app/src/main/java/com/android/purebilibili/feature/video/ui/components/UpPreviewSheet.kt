@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -90,6 +91,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 竖屏详情点 UP 头像：半屏预览（关注 / 进入空间 / 近期投稿网格）。
@@ -447,7 +450,7 @@ fun UpPreviewSheet(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     AppText(
-                                        text = "暂无投稿",
+                                        text = stringResource(R.string.w10v_no_uploads_yet),
                                         color = colors.supportingColor,
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
@@ -545,7 +548,7 @@ private fun UpPreviewSheetHeader(
             )
             Spacer(Modifier.width(12.dp))
             AppText(
-                text = owner.name.ifBlank { "UP主" },
+                text = owner.name.ifBlank { stringResource(R.string.w10v_up_short) },
                 color = colors.titleColor,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -559,22 +562,23 @@ private fun UpPreviewSheetHeader(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            UpPreviewStat("粉丝", followerCount, colors, Modifier.weight(1f))
-            UpPreviewStat("投稿", videoCount, colors, Modifier.weight(1f))
-            UpPreviewStat("获赞", likeCount, colors, Modifier.weight(1f))
+            UpPreviewStat(stringResource(R.string.w10v_followers), followerCount, colors, Modifier.weight(1f))
+            UpPreviewStat(stringResource(R.string.w10v_uploads), videoCount, colors, Modifier.weight(1f))
+            UpPreviewStat(stringResource(R.string.w10v_likes_received), likeCount, colors, Modifier.weight(1f))
         }
 
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val recheckFollowLabel = stringResource(R.string.w10v_follow_recheck_follow)
             AppButton(
                 onClick = followClick,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .semantics {
-                        if (!followStatusKnown) onClick(label = "重新确认状态并关注", action = null)
+                        if (!followStatusKnown) onClick(label = recheckFollowLabel, action = null)
                     },
                 shape = CircleShape,
                 containerColor = if (useNeutralFollow) colors.followingFillColor else colors.followFillColor,
@@ -583,9 +587,9 @@ private fun UpPreviewSheetHeader(
             ) {
                 AppText(
                     text = when {
-                        !followStatusKnown -> "待确认"
-                        isFollowing -> "已关注"
-                        else -> "+ 关注"
+                        !followStatusKnown -> stringResource(R.string.w10v_follow_pending)
+                        isFollowing -> stringResource(R.string.w10v_followed)
+                        else -> stringResource(R.string.w10v_follow_plus)
                     },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
@@ -602,7 +606,7 @@ private fun UpPreviewSheetHeader(
                 contentPadding = actionPadding,
             ) {
                 AppText(
-                    text = "进入空间",
+                    text = stringResource(R.string.w10v_enter_space),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     tapToCopyEnabled = false,
@@ -717,7 +721,7 @@ private fun UpPreviewVideoCard(
         if (item.createdAtSeconds > 0L) {
             Spacer(Modifier.height(2.dp))
             AppText(
-                text = formatUpPreviewRelativeDate(item.createdAtSeconds),
+                text = formatUpPreviewRelativeDate(item.createdAtSeconds, LocalContext.current),
                 color = colors.supportingColor,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
@@ -749,16 +753,16 @@ private fun SpaceVideoItem.toUpPreviewVideoItem(): UpPreviewVideoItem {
     )
 }
 
-private fun formatUpPreviewRelativeDate(createdAtSeconds: Long): String {
+private fun formatUpPreviewRelativeDate(createdAtSeconds: Long, context: android.content.Context? = null): String {
     if (createdAtSeconds <= 0L) return ""
     val nowSec = System.currentTimeMillis() / 1000L
     val delta = (nowSec - createdAtSeconds).coerceAtLeast(0L)
     val days = TimeUnit.SECONDS.toDays(delta)
     return when {
-        days <= 0L -> "今天"
-        days == 1L -> "昨天"
-        days < 30L -> "${days}天前"
-        days < 365L -> "${days / 30}个月前"
-        else -> "${days / 365}年前"
+        days <= 0L -> context?.getString(R.string.w10v_today) ?: "今天"
+        days == 1L -> context?.getString(R.string.w10v_yesterday) ?: "昨天"
+        days < 30L -> context?.getString(R.string.w10v_days_ago_fmt, days.toInt()) ?: "${days}天前"
+        days < 365L -> context?.getString(R.string.w10v_months_ago_fmt, (days / 30).toInt()) ?: "${days / 30}个月前"
+        else -> context?.getString(R.string.w10v_years_ago_fmt, (days / 365).toInt()) ?: "${days / 365}年前"
     }
 }

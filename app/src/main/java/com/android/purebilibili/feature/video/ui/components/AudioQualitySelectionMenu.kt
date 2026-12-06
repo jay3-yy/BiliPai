@@ -14,6 +14,8 @@ import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.feature.video.playback.audio.AudioQualityOption
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 private val HiResGold = Color(0xFFFFD36A)
 private val DolbyBlue = Color(0xFF8DCDFF)
@@ -46,7 +48,7 @@ fun AudioQualitySelectionMenu(
     selectedAudioQuality: Int = requestedAudioQuality,
 ) {
     PlayerSelectionPopup(
-        title = "音质选择", showTitle = false, onDismissRequest = onDismiss, placement = placement,
+        title = stringResource(R.string.w10v_audio_quality_select), showTitle = false, onDismissRequest = onDismiss, placement = placement,
         anchorBounds = anchorBounds,
     ) {
         options.forEachIndexed { index, option ->

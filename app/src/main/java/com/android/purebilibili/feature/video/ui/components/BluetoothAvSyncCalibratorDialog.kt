@@ -42,6 +42,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun BluetoothAvSyncCalibratorDialog(
@@ -57,7 +59,7 @@ internal fun BluetoothAvSyncCalibratorDialog(
     var previewing by remember { mutableStateOf(false) }
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("音画节拍校准") },
+        title = { AppText(stringResource(R.string.w10v_av_calibrator_title)) },
         text = {
             val visualWorkActive = com.android.purebilibili.core.ui.rememberVisualWorkActive()
 
@@ -121,14 +123,14 @@ internal fun BluetoothAvSyncCalibratorDialog(
                     CircleShape,
                 ))
                 AppText(
-                    if (error) "无法播放校准音"
-                    else "播放节拍后拖动滑块，直到滴答声与闪光同时出现。",
+                    if (error) stringResource(R.string.w10v_av_calibrator_error)
+                    else stringResource(R.string.w10v_av_calibrator_guide),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 AppTextButton(onClick = {
                     previewing = error || !previewing
                     error = false
-                }) { AppText(if (previewing && !error) "停止节拍" else "播放节拍") }
+                }) { AppText(stringResource(if (previewing && !error) R.string.w10v_av_stop_beat else R.string.w10v_av_play_beat)) }
                 AppText(formatBluetoothAvSyncOffsetLabel(offsetMs))
                 AppSlider(
                     value = offsetMs.toFloat(),
@@ -140,9 +142,9 @@ internal fun BluetoothAvSyncCalibratorDialog(
                 )
             }
         },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText("取消") } },
+        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w10v_cancel)) } },
         confirmButton = {
-            AppTextButton(onClick = { onApplyOffsetMs(offsetMs); onDismiss() }) { AppText("应用此偏移") }
+            AppTextButton(onClick = { onApplyOffsetMs(offsetMs); onDismiss() }) { AppText(stringResource(R.string.w10v_av_apply_offset)) }
         },
     )
 }

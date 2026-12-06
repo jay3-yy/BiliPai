@@ -321,7 +321,8 @@ fun VideoTitleSection(
         resolvePublishTimeRowText(
             pubdate = info.pubdate,
             partitionName = info.tname,
-            title = info.title
+            title = info.title,
+            context = lfmtSecCtx1,
         ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtSecCtx1, ts, now) }
     }
     val emphasizePublishTime = remember(info.tname, info.title) {
@@ -571,7 +572,8 @@ fun VideoTitleWithDesc(
         resolvePublishTimeRowText(
             pubdate = info.pubdate,
             partitionName = info.tname,
-            title = info.title
+            title = info.title,
+            context = lfmtSecCtx2,
         ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtSecCtx2, ts, now) }
     }
     val emphasizePublishTime = remember(info.tname, info.title) {
@@ -590,8 +592,8 @@ fun VideoTitleWithDesc(
             onlineCount = onlineCount
         )
     }
-    val videoBadges = remember(info.isUpowerExclusive, info.isUpowerPreview, info.isCooperation) {
-        resolveVideoDetailBadges(info)
+    val videoBadges = remember(lfmtSecCtx2, info.isUpowerExclusive, info.isUpowerPreview, info.isCooperation) {
+        resolveVideoDetailBadges(info, context = lfmtSecCtx2)
     }
 
     //  尝试获取共享元素作用域
@@ -702,7 +704,8 @@ fun VideoTitleWithDesc(
                 type = honor.type,
                 honorName = honor.honorName,
                 descContent = honor.desc?.content,
-                weeklyRecommendNum = honor.weeklyRecommendNum
+                weeklyRecommendNum = honor.weeklyRecommendNum,
+                context = lfmtSecCtx2,
             )?.let { text ->
                 val jumpUrl = resolveVideoHonorJumpUrl(
                     type = honor.type,
@@ -1313,8 +1316,8 @@ fun UpInfoSection(
     val cachedOwner = VideoRepository.getCachedCreatorCardStats(info.owner.mid)
     val lfmtUpStatsCtx = androidx.compose.ui.platform.LocalContext.current
     val upStatsLabels = listOf(
-        resolveVideoDetailOwnerStatsLabels(followerCount ?: cachedOwner?.followerCount, null) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it) }.firstOrNull() ?: stringResource(R.string.vp_info_fans_placeholder),
-        resolveVideoDetailOwnerStatsLabels(null, videoCount ?: cachedOwner?.videoCount) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it) }.firstOrNull() ?: stringResource(R.string.vp_info_videos_placeholder),
+        resolveVideoDetailOwnerStatsLabels(followerCount ?: cachedOwner?.followerCount, null, context = lfmtUpStatsCtx) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it) }.firstOrNull() ?: stringResource(R.string.vp_info_fans_placeholder),
+        resolveVideoDetailOwnerStatsLabels(null, videoCount ?: cachedOwner?.videoCount, context = lfmtUpStatsCtx) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtUpStatsCtx, it) }.firstOrNull() ?: stringResource(R.string.vp_info_videos_placeholder),
     )
     val showInlineOwnerIdentity = shouldShowInlineOwnerIdentity(showOwnerAvatar = showOwnerAvatar)
 

@@ -34,6 +34,8 @@ import com.android.purebilibili.data.model.response.EmoteItem
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * [新增] 表情选择面板组件
@@ -68,7 +70,7 @@ fun EmotePanelSheet(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 AppText(
-                    text = "表情",
+                    text = stringResource(R.string.w10v_emoji),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = AppContentColors.primaryText()
                 )
@@ -91,7 +93,7 @@ fun EmotePanelSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     AppText(
-                        text = "暂无表情包",
+                        text = stringResource(R.string.w10v_no_emote_packages),
                         color = AppContentColors.secondaryText(),
                         style = MaterialTheme.typography.bodyMedium
                     )

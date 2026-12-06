@@ -26,6 +26,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.feature.space.SpaceUiState
 import com.android.purebilibili.feature.space.SpaceViewModel
+import com.android.purebilibili.R
 
 @Composable
 internal fun TabletOwnerUploadsPane(
@@ -81,9 +82,9 @@ internal fun TabletOwnerUploadsPane(
                         Spacer(Modifier.height(4.dp))
                         AppText(
                             text = buildString {
-                                append("${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.play.toLong())}播放")
+                                append(lfmtContext.getString(R.string.w10v_views_stat_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.play.toLong())))
                                 video.danmaku?.let { count ->
-                                    append(" · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, count.toLong())}弹幕")
+                                    append(lfmtContext.getString(R.string.w10v_danmaku_stat_dot_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, count.toLong())))
                                 }
                             },
                             style = MaterialTheme.typography.labelSmall,

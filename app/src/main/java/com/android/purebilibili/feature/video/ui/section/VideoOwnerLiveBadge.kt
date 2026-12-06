@@ -25,6 +25,8 @@ import com.android.purebilibili.core.ui.rememberDecorativeAnimationGate
 import com.android.purebilibili.data.model.response.SpaceLiveRoom
 import com.android.purebilibili.data.repository.VideoCatalogRepository
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** 状态绑定 UP 身份并在页面恢复时刷新；未知、请求失败和轮播均不显示开播标识。 */
 @Composable
@@ -75,7 +77,7 @@ internal fun VideoOwnerLiveBadge(
     // 保留动图原始比例、直播身份判断及点击行为，仅将底色与字形映射为主题配色。
     AsyncImage(
         model = "file:///android_asset/live/live.gif",
-        contentDescription = "直播中",
+        contentDescription = stringResource(R.string.w10v_live_now),
         colorFilter = themeFilter,
         modifier = modifier
             .height(14.dp)
@@ -84,7 +86,7 @@ internal fun VideoOwnerLiveBadge(
             .clickable(
                 enabled = roomId != null && onOpenLiveRoom != null,
                 role = androidx.compose.ui.semantics.Role.Button,
-                onClickLabel = "进入直播间",
+                onClickLabel = stringResource(R.string.w10v_enter_live_room),
                 onClick = { roomId?.let { onOpenLiveRoom?.invoke("https://live.bilibili.com/$it") } },
             )
             .then(animationGate.modifier),

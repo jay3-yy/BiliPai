@@ -28,6 +28,8 @@ import com.android.purebilibili.feature.home.components.cards.HorizontalVideoCar
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  *  骨架屏组件 - iOS 风格加载占位
@@ -382,7 +384,7 @@ private fun RelatedVideoItemSkeleton(
         },
         infoContent = {
             RelatedSkeletonText(
-                text = "推荐视频标题占位\n第二行标题占位",
+                text = stringResource(R.string.w10v_skeleton_title),
                 style = typography.title,
                 maxLines = videoCardTitleMaxLines(),
                 modifier = Modifier.fillMaxWidth(),
@@ -398,13 +400,13 @@ private fun RelatedVideoItemSkeleton(
                     if (com.android.purebilibili.core.ui.LocalUpBadgeVisibility.current.showAvatars) {
                         SkeletonBlock(modifier = Modifier.size(16.dp), shape = CircleShape)
                     }
-                    RelatedSkeletonText("UP 主名称", MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                    RelatedSkeletonText(stringResource(R.string.w10v_skeleton_up), MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    RelatedSkeletonText("▷ 000.0万", typography.statistic)
+                    RelatedSkeletonText(stringResource(R.string.w10v_skeleton_stats), typography.statistic)
                     RelatedSkeletonText("▤ 0000", typography.statistic)
                 }
             }

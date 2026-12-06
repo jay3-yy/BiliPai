@@ -56,6 +56,8 @@ import com.android.purebilibili.feature.video.note.VideoNoteEditorDocument
 import com.android.purebilibili.feature.video.note.VideoNoteUiState
 import com.android.purebilibili.feature.video.ui.components.EpisodeSelectionSheet
 import com.android.purebilibili.feature.video.viewmodel.AiSummaryPromptState
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 信息行右端提供 AI 总结与视频笔记入口，内容在各自面板中展示。
@@ -78,7 +80,7 @@ fun VideoSupplementStatsActions(
             Box(
                 Modifier
                     .size(width = 26.dp, height = 20.dp)
-                    .clickable(onClickLabel = "AI 总结", onClick = onAiSummaryClick),
+                    .clickable(onClickLabel = stringResource(R.string.w10v_ai_summary), onClick = onAiSummaryClick),
                 contentAlignment = Alignment.Center,
             ) {
                 com.android.purebilibili.core.ui.ClientAiSummaryIcon(Modifier.size(18.dp))
@@ -87,7 +89,7 @@ fun VideoSupplementStatsActions(
         if (showNote) {
             SupplementEntryIcon(
                 icon = Icons.Outlined.EditNote,
-                label = "视频笔记",
+                label = stringResource(R.string.w10v_video_notes),
                 onClick = onNoteClick,
             )
         }
@@ -185,7 +187,7 @@ private fun AiSummaryInlineDragHandle(
         modifier = Modifier
             .fillMaxWidth()
             .height(35.dp)
-            .clickable(onClickLabel = "关闭 AI 总结", onClick = onDismiss)
+            .clickable(onClickLabel = stringResource(R.string.w10v_close_ai_summary), onClick = onDismiss)
             .draggable(
                 orientation = Orientation.Vertical,
                 state = rememberDraggableState { delta ->
@@ -239,7 +241,7 @@ internal fun LandscapeAiSummaryDrawerContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AppText(
-                    text = aiSummaryPrompt?.title ?: "当前视频暂无 AI 总结",
+                    text = aiSummaryPrompt?.title ?: stringResource(R.string.w10v_ai_summary_none_current),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                     color = AppContentColors.primaryText(),
@@ -382,7 +384,7 @@ private fun AiSummaryPanelBody(
         VideoDetailSecondaryButton(onClick = onCreateNoteDraftClick) {
             com.android.purebilibili.core.ui.ClientAiSummaryIcon(Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            AppText("生成笔记草稿")
+            AppText(stringResource(R.string.w10v_gen_note_draft))
         }
     }
 }
@@ -453,18 +455,18 @@ private fun VideoNoteSheetFooter(
             enabled = isLoggedIn,
             modifier = Modifier.weight(1f),
         ) {
-            AppText(if (isLoggedIn) "开始记笔记" else "登录后开始记笔记")
+            AppText(stringResource(if (isLoggedIn) R.string.w10v_start_note else R.string.w10v_login_to_note))
         }
         AppButton(
             onClick = onCreateOrEditClick,
             modifier = Modifier.weight(1f),
         ) {
-            AppText("内置编辑器")
+            AppText(stringResource(R.string.w10v_built_in_editor))
         }
     }
     if (!isLoggedIn) {
         AppText(
-            text = "官方笔记编辑器需要登录 B 站账号",
+            text = stringResource(R.string.w10v_official_note_login_hint),
             style = MaterialTheme.typography.labelSmall,
             color = AppContentColors.secondaryText(),
             modifier = Modifier.padding(horizontal = 16.dp),

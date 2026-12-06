@@ -248,6 +248,8 @@ import com.android.purebilibili.feature.video.viewmodel.PlayerToastMessage
 import com.android.purebilibili.feature.video.viewmodel.PlayerToastPresentation
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun VideoDetailFollowGroupDialog(
@@ -274,7 +276,7 @@ internal fun VideoDetailFollowGroupDialog(
         onDismissRequest = {
             if (!isSavingFollowGroups) viewModel.dismissFollowGroupDialog()
         },
-        title = { AppText("设置关注分组") },
+        title = { AppText(stringResource(R.string.w10v_follow_group_title)) },
         text = {
             if (isFollowGroupsLoading) {
                 Box(
@@ -294,7 +296,7 @@ internal fun VideoDetailFollowGroupDialog(
                 ) {
                     if (followGroupTags.isEmpty()) {
                         AppText(
-                            text = "暂无可用分组（不勾选即为默认分组）",
+                            text = stringResource(R.string.w10v_follow_group_empty),
                             color = AppContentColors.secondaryText(),
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -320,7 +322,7 @@ internal fun VideoDetailFollowGroupDialog(
                         }
                     }
                     AppText(
-                        text = "可多选，确定后覆盖原分组设置。",
+                        text = stringResource(R.string.w10v_follow_group_hint),
                         color = AppContentColors.secondaryText(),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp)
@@ -340,7 +342,7 @@ internal fun VideoDetailFollowGroupDialog(
                         color = AppContentColors.onAccent()
                     )
                 } else {
-                    AppText("确定")
+                    AppText(stringResource(R.string.w10v_confirm))
                 }
             }
         },
@@ -349,7 +351,7 @@ internal fun VideoDetailFollowGroupDialog(
                 onClick = { viewModel.dismissFollowGroupDialog() },
                 enabled = !isSavingFollowGroups
             ) {
-                AppText("取消")
+                AppText(stringResource(R.string.w10v_cancel))
             }
         }
     )
@@ -439,9 +441,9 @@ internal fun VideoDetailQualitySwitchFailureDialog(
                         ) {
                             AppText(
                                 if (playerDiagnosticLoggingEnabled) {
-                                    "关闭诊断日志"
+                                    stringResource(R.string.w10v_disable_diag_log)
                                 } else {
-                                    "开启诊断日志"
+                                    stringResource(R.string.w10v_enable_diag_log)
                                 }
                             )
                         }
@@ -460,7 +462,7 @@ internal fun VideoDetailQualitySwitchFailureDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AppText(
-                                text = "仅提示一次",
+                                text = stringResource(R.string.w10v_prompt_once_only),
                                 modifier = Modifier.weight(1f),
                                 tapToCopyEnabled = false
                             )
@@ -484,12 +486,12 @@ internal fun VideoDetailQualitySwitchFailureDialog(
                             dismissQualitySwitchFailureDialogAfterUserChoice()
                         }
                     ) {
-                        AppText("导出日志")
+                        AppText(stringResource(R.string.w10v_export_logs))
                     }
                 },
                 dismissButton = {
                     AppTextButton(onClick = { dismissQualitySwitchFailureDialogAfterUserChoice() }) {
-                        AppText("关闭")
+                        AppText(stringResource(R.string.w10v_close))
                     }
                 }
             )
@@ -545,7 +547,7 @@ internal fun VideoDetailDanmakuContextMenu(
                 )
             }
         } else {
-            viewModel.toast("视频已切换，请重新选择弹幕")
+            viewModel.toast(context.getString(R.string.w10v_video_switched_reselect_danmaku))
         }
     }
 
@@ -770,7 +772,7 @@ internal fun ExternalPlaylistQueueSheetContent(
             )
             Spacer(modifier = Modifier.weight(1f))
             AppText(
-                text = "${playlist.size}个视频",
+                text = stringResource(R.string.w10v_videos_count_compact_fmt, playlist.size),
                 color = AppContentColors.accent(),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium
@@ -779,7 +781,7 @@ internal fun ExternalPlaylistQueueSheetContent(
                 AppIconButton(onClick = onDismiss) {
                     AppIcon(
                         imageVector = rememberAppChevronDownIcon(),
-                        contentDescription = "收起${title}队列",
+                        contentDescription = stringResource(R.string.w10v_collapse_queue_fmt, title),
                     )
                 }
             }
@@ -859,7 +861,7 @@ internal fun ExternalPlaylistQueueSheetContent(
                                 contentAlignment = Alignment.Center
                             ) {
                                 AppText(
-                                    text = "无封面",
+                                    text = stringResource(R.string.w10v_no_cover),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AppContentColors.secondaryText()
                                 )
@@ -901,9 +903,9 @@ internal fun ExternalPlaylistQueueSheetContent(
                             style = MaterialTheme.typography.bodySmall
                         )
                         val stats = listOfNotNull(
-                            item.playCount?.let { "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it)}播放" },
-                            item.commentCount?.let { "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it)}评论" },
-                            "正在播放".takeIf { selected },
+                            item.playCount?.let { stringResource(R.string.w10v_views_stat_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it)) },
+                            item.commentCount?.let { stringResource(R.string.w10v_comments_stat_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it)) },
+                            stringResource(R.string.w10v_playing_now).takeIf { selected },
                         ).joinToString(" · ")
                         if (stats.isNotBlank()) {
                             AppText(
@@ -918,7 +920,7 @@ internal fun ExternalPlaylistQueueSheetContent(
                     if (selected) {
                         AppIcon(
                             imageVector = rememberAppPlayIcon(),
-                            contentDescription = "当前播放",
+                            contentDescription = stringResource(R.string.w10v_current_playing_cd),
                             tint = AppContentColors.accent()
                         )
                     }

@@ -40,6 +40,7 @@ import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+import com.android.purebilibili.feature.video.ui.components.localizedDisplayName
 
 data class PlayerProgress(
     val current: Long = 0L,
@@ -501,7 +502,7 @@ fun BottomControlBar(
                         if (!simplifiedPortrait && showExtendedOptions) {
                             PlayerControlTextAction(
                                 height = controlContentHeight,
-                                text = currentRatio.displayName, description = stringResource(R.string.w9v_aspect_ratio), onClick = onRatioClick,
+                                text = currentRatio.localizedDisplayName(), description = stringResource(R.string.w9v_aspect_ratio), onClick = onRatioClick,
                                 modifier = anchor(PlayerControlAnchor.RATIO, "player_ratio_action"),
                             )
                         }

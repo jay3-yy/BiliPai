@@ -53,6 +53,7 @@ import coil3.request.target
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.common.ClipboardSafeEditText
 import com.android.purebilibili.core.ui.common.readPrimaryClipOrNull
+import com.android.purebilibili.R
 
 internal fun resolveCommentEmoteTextColor(
     styleColor: Color,
@@ -411,7 +412,7 @@ private class CommentEmoteEditText(
             android.R.id.copy, android.R.id.cut -> {
                 val start = minOf(selectionStart, selectionEnd).coerceAtLeast(0)
                 val end = maxOf(selectionStart, selectionEnd).coerceAtLeast(0)
-                clipboard.setPrimaryClip(ClipData.newPlainText("评论", editableText.subSequence(start, end).toString()))
+                clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.w10v_comment_clip_label), editableText.subSequence(start, end).toString()))
                 if (id == android.R.id.cut && !panelReadOnly) editableText.delete(start, end)
                 return true
             }

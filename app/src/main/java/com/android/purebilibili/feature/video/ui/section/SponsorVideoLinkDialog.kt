@@ -29,6 +29,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 private val youtubeIdPattern = Regex("[A-Za-z0-9_-]{11}")
 
@@ -82,18 +84,18 @@ internal fun rememberSponsorVideoLinkHandler(
         val canSubmit = lookup?.isSuccess == true && !alreadyLinked && !linkedNow && !posting
         AppAlertDialog(
             onDismissRequest = { if (!posting) target = null },
-            title = { AppText("同步社区片段") },
+            title = { AppText(stringResource(R.string.w10v_sponsor_sync_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppText(
                         when {
-                            linkedNow -> "已提交 YouTube 视频绑定"
-                            posting -> "正在提交绑定…"
-                            lookup == null -> "正在查询当前分 P 的绑定…"
-                            alreadyLinked -> "当前分 P 已绑定此 YouTube 视频"
-                            lookup?.isFailure == true -> "无法查询当前绑定"
-                            linkedId != null -> "当前绑定 $linkedId。确认后将向社区提交新的匹配视频。"
-                            else -> "确认两段视频是同一剪辑版本后提交，以免跳过位置错位。"
+                            linkedNow -> stringResource(R.string.w10v_sponsor_yt_submitted)
+                            posting -> stringResource(R.string.w10v_sponsor_yt_submitting)
+                            lookup == null -> stringResource(R.string.w10v_sponsor_yt_querying)
+                            alreadyLinked -> stringResource(R.string.w10v_sponsor_yt_already)
+                            lookup?.isFailure == true -> stringResource(R.string.w10v_sponsor_yt_lookup_fail)
+                            linkedId != null -> stringResource(R.string.w10v_sponsor_yt_bound_confirm_fmt, linkedId)
+                            else -> stringResource(R.string.w10v_sponsor_yt_confirm_hint)
                         }
                     )
                     AppText("YouTube · ${link.id}", color = AppContentColors.secondaryText())
@@ -112,14 +114,14 @@ internal fun rememberSponsorVideoLinkHandler(
                                 val canWrite = latestConfig?.communityContributionEnabled == true &&
                                     latestConfig.dataSourceMode != SponsorBlockDataSourceMode.LOCAL_ONLY &&
                                     latestConfig.serverBaseUrl == link.config.serverBaseUrl
-                                check(canWrite) { "社区设置已改变，请关闭后重新打开链接" }
+                                check(canWrite) { context.getString(R.string.w10v_sponsor_community_changed) }
                                 val identity = loadSponsorBlockConfig(context)
                                 check(PluginStore.isEnabled(context, BuiltinPluginIds.SPONSOR_BLOCK) &&
                                     identity.communityContributionEnabled &&
                                     identity.dataSourceMode != SponsorBlockDataSourceMode.LOCAL_ONLY &&
                                     identity.serverBaseUrl == link.config.serverBaseUrl &&
                                     (link.config.userId.isBlank() || identity.userId == link.config.userId)
-                                ) { "社区设置已改变，请关闭后重新打开链接" }
+                                ) { context.getString(R.string.w10v_sponsor_community_changed) }
                                 submission = SponsorBlockRepository.linkYouTubeVideo(
                                     baseUrl = identity.serverBaseUrl,
                                     bvid = info.bvid,
@@ -137,16 +139,16 @@ internal fun rememberSponsorVideoLinkHandler(
                                 posting = false
                             }
                         }
-                    }) { AppText("确认绑定") }
+                    }) { AppText(stringResource(R.string.w10v_confirm_bind)) }
                 } else if (!posting) {
-                    AppDialogAction(onClick = { target = null }) { AppText("关闭") }
+                    AppDialogAction(onClick = { target = null }) { AppText(stringResource(R.string.w10v_close)) }
                 }
             },
             dismissButton = {
                 if (!posting) AppDialogAction(onClick = {
                     target = null
                     latestOpenUrl(link.url)
-                }) { AppText("打开链接") }
+                }) { AppText(stringResource(R.string.w10v_open_link)) }
             },
         )
     }

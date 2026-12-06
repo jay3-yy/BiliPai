@@ -7,11 +7,18 @@ import com.android.purebilibili.data.model.response.UgcSection
 import com.android.purebilibili.feature.video.playback.next.inPublishOrder
 import com.android.purebilibili.feature.video.playback.next.publishTimestamp
 
-enum class CollectionSortMode(val label: String) {
-    ASCENDING("正序"),
-    DESCENDING("倒序"),
-    RECENT("最近观看")
+enum class CollectionSortMode(
+    val label: String,
+    @androidx.annotation.StringRes val labelRes: Int,
+) {
+    ASCENDING("正序", com.android.purebilibili.R.string.w10v_sort_asc),
+    DESCENDING("倒序", com.android.purebilibili.R.string.w10v_sort_desc),
+    RECENT("最近观看", com.android.purebilibili.R.string.w10v_sort_recent),
 }
+
+@androidx.compose.runtime.Composable
+internal fun CollectionSortMode.localizedLabel(): String =
+    androidx.compose.ui.res.stringResource(labelRes)
 
 internal fun resolveCurrentUgcEpisodeIndex(
     episodes: List<UgcEpisode>,
@@ -85,11 +92,14 @@ internal fun sortCollectionEpisodes(
     }
 }
 
-internal fun resolveCollectionSortLabel(sortMode: CollectionSortMode): String {
+internal fun resolveCollectionSortLabel(
+    sortMode: CollectionSortMode,
+    context: android.content.Context? = null,
+): String {
     return when (sortMode) {
-        CollectionSortMode.ASCENDING -> "正序"
-        CollectionSortMode.DESCENDING -> "倒序"
-        CollectionSortMode.RECENT -> "最近"
+        CollectionSortMode.ASCENDING -> context?.getString(com.android.purebilibili.R.string.w10v_sort_asc) ?: "正序"
+        CollectionSortMode.DESCENDING -> context?.getString(com.android.purebilibili.R.string.w10v_sort_desc) ?: "倒序"
+        CollectionSortMode.RECENT -> context?.getString(com.android.purebilibili.R.string.w10v_sort_recent_short) ?: "最近"
     }
 }
 
@@ -123,5 +133,7 @@ internal fun resolveCollectionEpisodePublishTimeText(
 ): String {
     val timestamp = episode.publishTimestamp() ?: return ""
     val formattedTime = publishTimeFormatter(timestamp, nowMs)
-    return formattedTime.takeIf { it.isNotBlank() }?.let { "发布于 $it" }.orEmpty()
+    return formattedTime.takeIf { it.isNotBlank() }?.let {
+        com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_published_at_fmt, it) ?: "发布于 $it"
+    }.orEmpty()
 }

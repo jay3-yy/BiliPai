@@ -23,6 +23,8 @@ import com.android.purebilibili.feature.anime4k.FSR_SHARPNESS_SLIDER_STEPS
 import com.android.purebilibili.plugin.sdk.VideoEnhancementAlgorithm
 import com.android.purebilibili.feature.anime4k.resolveAnime4KPresetLabel
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun VideoEnhancementAlgorithmOptions(
@@ -43,8 +45,8 @@ internal fun VideoEnhancementAlgorithmOptions(
                 label = {
                     AppText(
                         when (value) {
-                            VideoEnhancementAlgorithm.ANIME4K -> "Anime4K（动漫）"
-                            VideoEnhancementAlgorithm.FSR_1_0 -> "FSR 1.0（通用）"
+                            VideoEnhancementAlgorithm.ANIME4K -> stringResource(R.string.w10v_anime4k_label)
+                            VideoEnhancementAlgorithm.FSR_1_0 -> stringResource(R.string.w10v_fsr_label)
                         }
                     )
                 }
@@ -93,7 +95,7 @@ internal fun FsrSharpnessOptions(
             verticalAlignment = Alignment.CenterVertically
         ) {
             AppText(
-                text = "FSR 锐化",
+                text = stringResource(R.string.w10v_fsr_sharpening),
                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.secondaryText()
             )
@@ -117,17 +119,19 @@ internal fun FsrSharpnessOptions(
 internal fun resolveAnime4KSettingsSubtitle(
     enabled: Boolean,
     available: Boolean,
-    bypassReason: Anime4KBypassReason
+    bypassReason: Anime4KBypassReason,
+    context: android.content.Context? = com.android.purebilibili.core.network.NetworkModule.appContext,
 ): String {
-    if (!available) return "当前设备不支持 OpenGL ES 3.0"
-    if (!enabled) return "关闭"
+    fun s(id: Int, fb: String) = context?.getString(id) ?: fb
+    if (!available) return s(R.string.w10v_gles3_unsupported, "当前设备不支持 OpenGL ES 3.0")
+    if (!enabled) return s(R.string.w10v_off, "关闭")
     return when (bypassReason) {
-        Anime4KBypassReason.NONE -> "已启用"
-        Anime4KBypassReason.HDR_OR_DOLBY_VISION -> "HDR / 杜比视界使用原始输出"
-        Anime4KBypassReason.PICTURE_IN_PICTURE -> "小窗模式使用原始输出"
-        Anime4KBypassReason.AUDIO_ONLY -> "音频模式使用原始输出"
-        Anime4KBypassReason.HOST_NOT_STARTED -> "后台时使用原始输出"
-        Anime4KBypassReason.GL_UNAVAILABLE -> "渲染管线不可用"
-        Anime4KBypassReason.DISABLED -> "关闭"
+        Anime4KBypassReason.NONE -> s(R.string.w10v_enabled, "已启用")
+        Anime4KBypassReason.HDR_OR_DOLBY_VISION -> s(R.string.w10v_bypass_hdr, "HDR / 杜比视界使用原始输出")
+        Anime4KBypassReason.PICTURE_IN_PICTURE -> s(R.string.w10v_bypass_pip, "小窗模式使用原始输出")
+        Anime4KBypassReason.AUDIO_ONLY -> s(R.string.w10v_bypass_audio_only, "音频模式使用原始输出")
+        Anime4KBypassReason.HOST_NOT_STARTED -> s(R.string.w10v_bypass_background, "后台时使用原始输出")
+        Anime4KBypassReason.GL_UNAVAILABLE -> s(R.string.w10v_bypass_gl_unavailable, "渲染管线不可用")
+        Anime4KBypassReason.DISABLED -> s(R.string.w10v_off, "关闭")
     }
 }

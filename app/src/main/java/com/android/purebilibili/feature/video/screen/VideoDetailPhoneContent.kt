@@ -73,6 +73,8 @@ import com.android.purebilibili.core.ui.blur.hazeEffectCompat
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun VideoDetailPhoneSuccessContentLayer(
@@ -611,7 +613,7 @@ private fun ExternalPlaylistQueueCollapsedBarContent(
             )
             Spacer(modifier = Modifier.width(8.dp))
             AppText(
-                text = "${videoCount}个视频",
+                text = stringResource(R.string.w10v_videos_count_compact_fmt, videoCount),
                 color = AppContentColors.accent(),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
@@ -620,7 +622,7 @@ private fun ExternalPlaylistQueueCollapsedBarContent(
             Spacer(modifier = Modifier.width(4.dp))
             AppIcon(
                 imageVector = rememberAppChevronUpIcon(),
-                contentDescription = "展开${title}队列",
+                contentDescription = stringResource(R.string.w10v_expand_queue_fmt, title),
                 tint = AppContentColors.secondaryText()
             )
         }

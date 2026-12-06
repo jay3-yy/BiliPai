@@ -123,6 +123,7 @@ import com.android.purebilibili.core.plugin.skin.assetPath
 import com.android.purebilibili.core.plugin.skin.parseUiSkinColor
 import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.R
+import com.android.purebilibili.feature.video.ui.components.localizedDisplayName
 
 /**
  * Bottom Control Bar Component
@@ -1061,7 +1062,7 @@ fun BottomControlBar(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     AppText(
-                                        text = currentRatio.displayName,
+                                        text = currentRatio.localizedDisplayName(),
                                         color = Color.White,
                                         fontSize = layoutPolicy.actionTextFontSp.sp,
                                         lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1665,7 +1666,7 @@ fun BottomControlBar(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         AppText(
-                                            text = currentRatio.displayName,
+                                            text = currentRatio.localizedDisplayName(),
                                             color = Color.White,
                                             fontSize = layoutPolicy.actionTextFontSp.sp,
                                             lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1806,7 +1807,7 @@ fun BottomControlBar(
                                                     onClick = openSubtitleMenu,
                                                 ) else null,
                                                 if (compactInlineGlassControls) AppWindowAction(
-                                                    label = stringResource(R.string.w9v_ratio_fmt, currentRatio.displayName),
+                                                    label = stringResource(R.string.w9v_ratio_fmt, currentRatio.localizedDisplayName()),
                                                     onClick = onRatioClick,
                                                 ) else null,
                                                 if (compactInlineGlassControls) AppWindowAction(

@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.AppIconButton
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** PiliPlus' dedicated dm_on / dm_off glyphs retain distinct on/off states. */
 @Composable
@@ -19,15 +21,16 @@ fun NativeDanmakuToggleButton(
     modifier: Modifier = Modifier,
     iconSize: Dp = 22.dp,
 ) {
+    val danmakuStateDesc = stringResource(if (enabled) R.string.w10v_danmaku_is_on else R.string.w10v_danmaku_is_off)
     AppIconButton(
         onClick = onToggle,
         modifier = modifier.semantics {
-            stateDescription = if (enabled) "弹幕已开启" else "弹幕已关闭"
+            stateDescription = danmakuStateDesc
         },
     ) {
         PiliPlusDanmakuGlyph(
             glyph = if (enabled) "\uE803" else "\uE802",
-            description = if (enabled) "关闭弹幕" else "开启弹幕",
+            description = stringResource(if (enabled) R.string.w10v_turn_off_danmaku else R.string.w10v_turn_on_danmaku),
             tint = if (enabled) activeTint else inactiveTint,
             size = iconSize,
         )

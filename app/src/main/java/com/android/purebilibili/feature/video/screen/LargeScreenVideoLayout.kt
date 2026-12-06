@@ -80,6 +80,8 @@ import com.android.purebilibili.feature.video.ui.overlay.PLAYER_GLASS_VISIBILITY
 import com.android.purebilibili.feature.video.ui.overlay.PortraitEngagementRail
 import com.android.purebilibili.feature.video.ui.overlay.PlayerControlsBackdropHost
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -144,7 +146,7 @@ internal fun LargeScreenVideoLayout(
     modifier: Modifier = Modifier,
     playerContent: (@Composable (Modifier) -> Unit)? = null,
     allowCoverSharedBounds: Boolean = true,
-    externalQueueTitle: String = "播放列表",
+    externalQueueTitle: String = stringResource(R.string.w10v_playlist),
     externalQueueContent: (@Composable () -> Unit)? = null,
     transitionChromeAlphaProvider: () -> Float = { 1f },
     wallpaperCardBackingAlpha: (() -> Float)? = null,
@@ -456,7 +458,7 @@ internal fun LargeScreenVideoLayout(
                             color = AppSurfaceTokens.surfaceContainer(),
                         ) {
                             com.android.purebilibili.core.ui.components.AppText(
-                                text = if (theaterSideCurtainOpen) "收起评论侧栏" else "展开评论侧栏",
+                                text = stringResource(if (theaterSideCurtainOpen) R.string.w10v_collapse_comment_drawer else R.string.w10v_expand_comment_drawer),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = com.android.purebilibili.core.ui.AppContentColors.primaryText(),
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -470,7 +472,7 @@ internal fun LargeScreenVideoLayout(
                             color = AppSurfaceTokens.surfaceContainer(),
                         ) {
                             com.android.purebilibili.core.ui.components.AppText(
-                                text = "退出影院",
+                                text = stringResource(R.string.w10v_exit_theater),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = com.android.purebilibili.core.ui.AppContentColors.secondaryText(),
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),

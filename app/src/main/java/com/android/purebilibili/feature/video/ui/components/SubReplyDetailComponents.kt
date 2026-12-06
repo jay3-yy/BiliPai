@@ -68,6 +68,8 @@ import com.android.purebilibili.feature.video.viewmodel.SubReplySortMode
 import com.android.purebilibili.feature.video.viewmodel.SubReplyUiState
 import com.android.purebilibili.feature.video.viewmodel.resolveVideoCommentSkeletonSlotCount
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 const val SUB_REPLY_DETAIL_HEADER_TAG = "subreply_detail_header"
 const val SUB_REPLY_DETAIL_CLOSE_TAG = "subreply_detail_close"
@@ -146,9 +148,9 @@ internal fun resolveSubReplyDetailSectionTitle(
     val total = replyCount.coerceAtLeast(0)
     val loaded = loadedReplyCount.coerceAtLeast(0)
     return if (showLoadedReplyCount && total > loaded) {
-        "相关回复共${total}条（已加载${loaded}条）"
+        com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_related_replies_loaded_fmt, total, loaded) ?: "相关回复共${total}条（已加载${loaded}条）"
     } else {
-        "相关回复共${total}条"
+        com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_related_replies_fmt, total) ?: "相关回复共${total}条"
     }
 }
 
@@ -205,7 +207,7 @@ internal fun resolveSubReplyDetailDisplayCount(
 }
 
 internal fun resolveSubReplyConversationSectionTitle(replyCount: Int): String {
-    return "对话共${replyCount.coerceAtLeast(0)}条"
+    return com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_conversation_count_fmt, replyCount.coerceAtLeast(0)) ?: "对话共${replyCount.coerceAtLeast(0)}条"
 }
 
 
@@ -290,12 +292,12 @@ internal fun SubReplyInitialContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppText(
-                text = "评论详情",
+                text = stringResource(R.string.w10v_comment_detail),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier.weight(1f),
             )
             AppIconButton(onClick = onDismiss, modifier = Modifier.testTag(SUB_REPLY_DETAIL_CLOSE_TAG)) {
-                AppIcon(Icons.Outlined.Close, contentDescription = "关闭评论详情")
+                AppIcon(Icons.Outlined.Close, contentDescription = stringResource(R.string.w10v_close_comment_detail))
             }
         }
         AppHorizontalDivider(thickness = 0.5.dp, color = appearance.dividerColor)
@@ -308,11 +310,11 @@ internal fun SubReplyInitialContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     AppText(
-                        text = error ?: "回复加载失败",
+                        text = error ?: stringResource(R.string.w10v_replies_load_failed),
                         textAlign = TextAlign.Center,
                         color = appearance.secondaryTextColor,
                     )
-                    AppTextButton(onClick = onRetry) { AppText("重试") }
+                    AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.w10v_retry)) }
                 }
             }
         }
@@ -765,23 +767,23 @@ internal fun SubReplyDetailContent(
                         isDeeper = { it },
                     ) { conversationMode ->
                         AppText(
-                            text = if (conversationMode) "对话详情" else "评论详情",
+                            text = stringResource(if (conversationMode) R.string.w10v_conversation_detail else R.string.w10v_comment_detail),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = appearance.primaryTextColor,
                         )
                     }
                     if (rootReply == null && (!isLoading || effectiveConversationMode)) {
+                        val partialCd = stringResource(
+                            if (effectiveConversationMode) R.string.w10v_subreply_fallback_conv
+                            else R.string.w10v_subreply_fallback_target
+                        )
                         AppText(
-                            text = "部分结果",
+                            text = stringResource(R.string.w10v_partial_results),
                             modifier = Modifier
                                 .weight(1f, fill = false)
                                 .testTag(SUB_REPLY_DETAIL_PARTIAL_TAG)
                                 .clearAndSetSemantics {
-                                    contentDescription = if (effectiveConversationMode) {
-                                        "完整楼层暂不可用，当前显示目标回复所在对话；下拉刷新可重试完整楼层"
-                                    } else {
-                                        "完整楼层暂不可用，当前仅显示已读取的目标回复；下拉刷新可重试完整楼层"
-                                    }
+                                    contentDescription = partialCd
                                 },
                             color = appearance.secondaryTextColor,
                             style = MaterialTheme.typography.bodySmall,
@@ -805,7 +807,7 @@ internal fun SubReplyDetailContent(
         AppHorizontalDivider(thickness = 0.5.dp, color = appearance.dividerColor)
         if (targetReplyMissing && !effectiveConversationMode) {
             AppText(
-                text = "未找到目标回复，可能已删除或不可见",
+                text = stringResource(R.string.w10v_target_reply_missing),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 color = appearance.secondaryTextColor,
                 style = MaterialTheme.typography.bodySmall,
@@ -943,7 +945,7 @@ internal fun SubReplyDetailContent(
                                     text = when {
                                         effectiveConversationMode ->
                                             resolveSubReplyConversationSectionTitle(replyCount = visibleReplies.size)
-                                        rootReply == null && !isLoading -> "目标回复"
+                                        rootReply == null && !isLoading -> stringResource(R.string.w10v_target_reply)
                                         else -> resolveSubReplyDetailSectionTitle(
                                             replyCount = detailReplyDisplayCount,
                                             loadedReplyCount = visibleReplies.size,
@@ -956,7 +958,7 @@ internal fun SubReplyDetailContent(
                                 if (!connectRoot) Spacer(modifier = Modifier.weight(1f))
                                 if (effectiveConversationMode && rootReply != null) {
                                     AppText(
-                                        text = "返回全部回复",
+                                        text = stringResource(R.string.w10v_back_all_replies),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                         color = appearance.sortTint,
                                         modifier = Modifier
@@ -983,7 +985,7 @@ internal fun SubReplyDetailContent(
                                     ) {
                                         AppIcon(
                                             imageVector = Icons.AutoMirrored.Outlined.Sort,
-                                            contentDescription = "切换楼中楼排序",
+                                            contentDescription = stringResource(R.string.w10v_switch_subreply_sort),
                                             tint = appearance.sortTint,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -1115,7 +1117,7 @@ internal fun SubReplyDetailContent(
                         when {
                             error != null && !isLoading -> {
                                 AppText(
-                                    text = "$error，点击重试",
+                                    text = stringResource(R.string.w10v_error_tap_retry_fmt, error),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(onClick = if (rootReply == null && !effectiveConversationMode) onRefresh else onLoadMore)
@@ -1137,7 +1139,7 @@ internal fun SubReplyDetailContent(
                             }
                             showManualLoadMore -> {
                                 AppText(
-                                    text = "加载更多回复",
+                                    text = stringResource(R.string.w10v_load_more_replies),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable(onClick = onLoadMore)
@@ -1155,7 +1157,7 @@ internal fun SubReplyDetailContent(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     AppText(
-                                        text = "没有更多了",
+                                        text = stringResource(R.string.w10v_no_more_replies),
                                         color = appearance.secondaryTextColor,
                                         style = MaterialTheme.typography.bodySmall,
                                     )

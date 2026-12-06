@@ -49,6 +49,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 竖屏视频详情页 (简介)
@@ -61,7 +63,7 @@ fun PortraitDetailSheet(
     info: ViewInfo?,
     modifier: Modifier = Modifier,
     currentCid: Long = 0L,
-    recommendationTitle: String = "推荐视频",
+    recommendationTitle: String = stringResource(R.string.w10v_rec_videos),
     recommendations: List<RelatedVideo> = emptyList(),
     onRecommendationClick: (String) -> Unit = {},
     /** Select multi-P by cid (same bvid) or season episode by bvid+cid. */
@@ -145,7 +147,7 @@ fun PortraitDetailSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AppText(
-                            text = "简介",
+                            text = stringResource(R.string.w10v_intro),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = AppContentColors.primaryText()
                         )
@@ -154,7 +156,7 @@ fun PortraitDetailSheet(
                         ) {
                             AppTextButton(onClick = onDanmakuToggle) {
                                 AppText(
-                                    text = if (danmakuEnabled) "弹幕开" else "弹幕关",
+                                    text = stringResource(if (danmakuEnabled) R.string.w10v_danmaku_on_short else R.string.w10v_danmaku_off_short),
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
@@ -198,8 +200,8 @@ fun PortraitDetailSheet(
                             if (showBlockConfirmDialog) {
                                 com.android.purebilibili.core.ui.AppAlertDialog(
                                     onDismissRequest = { showBlockConfirmDialog = false },
-                                    title = { AppText(if (isBlocked) "解除屏蔽" else "屏蔽 UP 主") },
-                                    text = { AppText(if (isBlocked) "确定要解除对 ${info.owner.name} 的屏蔽吗？" else "屏蔽后，将不再推荐该 UP 主的视频。\n确定要屏蔽 ${info.owner.name} 吗？") },
+                                    title = { AppText(stringResource(if (isBlocked) R.string.w10v_unblock_up else R.string.w10v_block_up_title)) },
+                                    text = { AppText(stringResource(if (isBlocked) R.string.w10v_unblock_up_confirm_fmt else R.string.w10v_block_up_confirm_fmt, info.owner.name)) },
                                     confirmButton = {
                                         com.android.purebilibili.core.ui.AppDialogAction(
                                             onClick = {
@@ -216,13 +218,13 @@ fun PortraitDetailSheet(
                                             }
                                         ) {
                                             AppText(
-                                                text = if (isBlocked) "解除屏蔽" else "屏蔽",
+                                                text = stringResource(if (isBlocked) R.string.w10v_unblock_up else R.string.w10v_block),
                                                 color = if (!isBlocked) AppContentColors.error() else AppContentColors.neutralAction()
                                             )
                                         }
                                     },
                                     dismissButton = {
-                                        com.android.purebilibili.core.ui.AppDialogAction(onClick = { showBlockConfirmDialog = false }) { AppText("取消") }
+                                        com.android.purebilibili.core.ui.AppDialogAction(onClick = { showBlockConfirmDialog = false }) { AppText(stringResource(R.string.w10v_cancel)) }
                                     }
                                 )
                             }
@@ -239,7 +241,8 @@ fun PortraitDetailSheet(
                                 resolvePublishTimeRowText(
                                     pubdate = info.pubdate,
                                     partitionName = info.tname,
-                                    title = info.title
+                                    title = info.title,
+                                    context = lfmtDetailCtx
                                 ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtDetailCtx, ts, now) }
                             }
                             val emphasizePublishTime = remember(info.tname, info.title) {
@@ -289,7 +292,7 @@ fun PortraitDetailSheet(
                                             }
                                         },
                                     badgeSize = 12.dp,
-                                    contentDescription = "${info.owner.name} 头像",
+                                    contentDescription = stringResource(R.string.w10v_avatar_cd_fmt, info.owner.name),
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(
@@ -303,7 +306,7 @@ fun PortraitDetailSheet(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     AppText(
-                                        text = "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.view.toLong())}观看 · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.danmaku.toLong())}弹幕",
+                                        text = stringResource(R.string.w10v_portrait_stats_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.view.toLong()), com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.danmaku.toLong())),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.secondaryText()
                                     )
@@ -320,7 +323,7 @@ fun PortraitDetailSheet(
 
                             // 简介正文
                             AppText(
-                                text = info.desc.ifEmpty { "暂无简介" },
+                                text = info.desc.ifEmpty { stringResource(R.string.w10v_no_intro) },
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = AppContentColors.secondaryText(),
                                 modifier = Modifier.padding(bottom = 16.dp)
@@ -330,7 +333,7 @@ fun PortraitDetailSheet(
                             val multiPages = info.pages.filter { it.cid > 0L }
                             if (multiPages.size > 1) {
                                 PortraitCollectionSection(
-                                    title = "分P（${multiPages.size}）",
+                                    title = stringResource(R.string.w10v_parts_count_fmt, multiPages.size),
                                     items = multiPages.map { page ->
                                         PortraitCollectionChip(
                                             key = "p-${page.cid}",
@@ -352,7 +355,7 @@ fun PortraitDetailSheet(
                                 .orEmpty()
                             if (season != null && seasonEpisodes.size > 1) {
                                 PortraitCollectionSection(
-                                    title = "合集 · ${season.title.ifBlank { "选集" }}（${seasonEpisodes.size}）",
+                                    title = stringResource(R.string.w10v_collection_episodes_fmt, season.title.ifBlank { stringResource(R.string.w10v_episodes_fallback) }, seasonEpisodes.size),
                                     items = seasonEpisodes.mapIndexed { index, episode ->
                                         val epBvid = episode.bvid.trim().ifBlank {
                                             if (episode.aid > 0L) "av${episode.aid}" else info.bvid
@@ -367,7 +370,7 @@ fun PortraitDetailSheet(
                                             key = "ep-${episode.id.coerceAtLeast(0L)}-$epCid-$epBvid",
                                             label = episode.title.ifBlank {
                                                 episode.arc?.title?.takeIf { it.isNotBlank() }
-                                                    ?: "第${index + 1}集"
+                                                    ?: stringResource(R.string.w10v_ep_num_fmt, index + 1)
                                             },
                                             selected = selected,
                                             onClick = {
@@ -418,7 +421,7 @@ fun PortraitDetailSheet(
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             AppText(
-                                                text = "${video.owner.name} · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong())}播放",
+                                                text = stringResource(R.string.w10v_owner_views_fmt, video.owner.name, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong())),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = AppContentColors.secondaryText()
                                             )

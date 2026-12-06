@@ -95,6 +95,8 @@ import com.android.purebilibili.feature.home.components.cards.VideoCardCoverMeta
 import com.android.purebilibili.feature.home.components.cards.resolveVideoCardCoverOverlayBottomLayout
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow
 import com.android.purebilibili.feature.home.components.cards.resolveVideoCardCoverOverlayTextShadow
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** 屏幕几何仅用于落点；裁原生图层必须先换回录制像素，优先使用点击时的局部实测。 */
 internal fun resolveVideoDetailNativeInfoCrop(
@@ -1159,7 +1161,7 @@ private fun LandingOwnerMetadata(
         com.android.purebilibili.feature.home.components.cards.VideoRecommendationBadge(model.recommendationReason)
         if (model.followed) {
             AppText(
-                text = "已关注",
+                text = stringResource(R.string.w10v_followed),
                 style = contentTypography.coverBadge,
                 color = AppContentColors.accent(),
                 maxLines = 1,
