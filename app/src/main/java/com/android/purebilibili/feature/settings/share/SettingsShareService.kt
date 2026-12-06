@@ -15,9 +15,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.Instant
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
-internal const val DEFAULT_SETTINGS_SHARE_PROFILE_NAME = "BiliPai 设置分享"
-internal const val LIQUID_GLASS_SETTINGS_SHARE_PROFILE_NAME = "BiliPai 液态玻璃设置"
+internal const val DEFAULT_SETTINGS_SHARE_PROFILE_NAME = localizedString(R.string.w16a_shr_share_subject, "BiliPai 设置分享")
+internal const val LIQUID_GLASS_SETTINGS_SHARE_PROFILE_NAME = localizedString(R.string.w16a_shr_lg_subject, "BiliPai 液态玻璃设置")
 private const val DEFAULT_PROFILE_ASSET = "default_settings_profile.json"
 private const val DEFAULT_PROFILE_PREFS = "settings_profile_defaults"
 private const val DEFAULT_PROFILE_APPLIED_KEY = "bundled_default_applied_v1"
@@ -42,10 +44,10 @@ interface SettingsShareServiceContract {
     suspend fun listSavedProfiles(): Result<List<SavedSettingsProfile>> = Result.success(emptyList())
 
     suspend fun saveCurrentProfile(name: String): Result<SavedSettingsProfile> =
-        Result.failure(UnsupportedOperationException("保存配置不可用"))
+        Result.failure(UnsupportedOperationException(localizedString(R.string.w16a_shr_err_save_unavail, "保存配置不可用")))
 
     suspend fun restoreSavedProfile(profile: SavedSettingsProfile): Result<SettingsShareApplyResult> =
-        Result.failure(UnsupportedOperationException("恢复配置不可用"))
+        Result.failure(UnsupportedOperationException(localizedString(R.string.w16a_shr_err_rest_unavail, "恢复配置不可用")))
 }
 
 class SettingsShareService(private val context: Context) : SettingsShareServiceContract {
@@ -173,7 +175,7 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
             )
             context.contentResolver.openOutputStream(uri)?.use { output ->
                 output.write(artifact.json.toByteArray(Charsets.UTF_8))
-            } ?: error("无法写入导出文件")
+            } ?: error(localizedString(R.string.w16a_shr_err_write, "无法写入导出文件"))
             artifact
         }
     }
@@ -218,11 +220,11 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
     }
 
     suspend fun saveLiquidGlassProfile(name: String): SavedSettingsProfile = withContext(Dispatchers.IO) {
-        val normalizedName = name.trim().take(80).ifBlank { error("预设名称不能为空") }
+        val normalizedName = name.trim().take(80).ifBlank { error(localizedString(R.string.w16a_shr_err_preset_empty, "预设名称不能为空")) }
         val artifact = createLiquidGlassExportArtifact(normalizedName)
         val fileName = "${java.util.UUID.randomUUID()}.json"
         check(liquidGlassProfilesDirectory.isDirectory || liquidGlassProfilesDirectory.mkdirs()) {
-            "无法创建预设目录"
+            localizedString(R.string.w16a_shr_err_preset_dir, "无法创建预设目录")
         }
         val file = File(liquidGlassProfilesDirectory, fileName)
         val atomicFile = android.util.AtomicFile(file)
@@ -240,7 +242,7 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
     private fun liquidGlassProfileFile(profile: SavedSettingsProfile): File {
         val file = File(liquidGlassProfilesDirectory, profile.fileName)
         require(file.parentFile?.canonicalFile == liquidGlassProfilesDirectory.canonicalFile) {
-            "无效的预设文件"
+            localizedString(R.string.w16a_shr_err_preset_inv, "无效的预设文件")
         }
         return file
     }
@@ -251,7 +253,7 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
             val allowedKeys = SettingsManager.getLiquidGlassShareableSettingsEntryDefinitions()
                 .mapTo(linkedSetOf()) { it.storageKey }
             val settings = flattenSettingsShareSections(saved.sections).filterKeys(allowedKeys::contains)
-            require(settings.isNotEmpty()) { "预设没有可恢复的液态玻璃参数" }
+            require(settings.isNotEmpty()) { localizedString(R.string.w16a_shr_err_preset_empty_params, "预设没有可恢复的液态玻璃参数") }
             SettingsManager.applyShareableSettingsSnapshot(context, settings)
         }
 
@@ -263,7 +265,7 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
 
     suspend fun deleteLiquidGlassProfile(profile: SavedSettingsProfile) = withContext(Dispatchers.IO) {
         val file = liquidGlassProfileFile(profile)
-        check(!file.exists() || file.delete()) { "无法删除预设" }
+        check(!file.exists() || file.delete()) { localizedString(R.string.w16a_shr_err_preset_del, "无法删除预设") }
     }
 
     private fun writeShareArtifactToCache(artifact: SettingsShareExportArtifact): Uri {
@@ -326,7 +328,7 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
             runCatching {
                 val rawJson = context.contentResolver.openInputStream(uri)?.use { input ->
                     input.bufferedReader(Charsets.UTF_8).readText()
-                } ?: error("无法读取导入文件")
+                } ?: error(localizedString(R.string.w16a_shr_err_read, "无法读取导入文件"))
                 val profile = decodeProfile(rawJson)
                 // 旧格式文件在导入边界归一化为新键 theme_selection_v1，
                 // 预览与回写都基于归一化后的 profile（旧键仅用于旧文件导入兼容）。
@@ -351,13 +353,13 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
             runCatching {
                 val rawJson = context.contentResolver.openInputStream(uri)?.use { input ->
                     input.bufferedReader(Charsets.UTF_8).readText()
-                } ?: error("无法读取导入文件")
+                } ?: error(localizedString(R.string.w16a_shr_err_read, "无法读取导入文件"))
                 val profile = decodeProfile(rawJson)
                 val definitions = SettingsManager.getLiquidGlassShareableSettingsEntryDefinitions()
                 val allowedKeys = definitions.mapTo(linkedSetOf()) { it.storageKey }
                 val filteredSections = filterSettingsShareSections(profile.sections, allowedKeys)
                 if (flattenSettingsShareSections(filteredSections).isEmpty()) {
-                    error("所选文件中没有可导入的液态玻璃设置")
+                    error(localizedString(R.string.w16a_shr_err_no_lg, "所选文件中没有可导入的液态玻璃设置"))
                 }
                 val filteredProfile = profile.copy(sections = filteredSections)
                 SettingsShareImportSession(
@@ -380,7 +382,7 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
             val settings = flattenSettingsShareSections(session.profile.sections)
                 .filterKeys(allowedKeys::contains)
             if (settings.isEmpty()) {
-                error("导入文件中没有可应用的液态玻璃设置")
+                error(localizedString(R.string.w16a_shr_err_no_lg_apply, "导入文件中没有可应用的液态玻璃设置"))
             }
             SettingsManager.applyShareableSettingsSnapshot(
                 context = context,
@@ -443,7 +445,7 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
     override suspend fun saveCurrentProfile(name: String): Result<SavedSettingsProfile> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val normalizedName = name.trim().take(80).ifBlank { error("配置名不能为空") }
+                val normalizedName = name.trim().take(80).ifBlank { error(localizedString(R.string.w16a_shr_err_prof_empty, "配置名不能为空")) }
                 val artifact = createExportArtifact(
                     profileName = normalizedName,
                     includeDeviceDebug = false,
@@ -465,7 +467,7 @@ class SettingsShareService(private val context: Context) : SettingsShareServiceC
         runCatching {
             val file = File(savedProfilesDirectory, profile.fileName)
             require(file.parentFile?.canonicalFile == savedProfilesDirectory.canonicalFile) {
-                "无效的配置文件"
+                localizedString(R.string.w16a_shr_err_prof_inv, "无效的配置文件")
             }
             val saved = decodeProfile(file.readText(Charsets.UTF_8))
             SettingsManager.applyShareableSettingsSnapshot(

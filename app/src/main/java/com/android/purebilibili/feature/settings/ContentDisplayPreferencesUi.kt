@@ -21,6 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import android.content.Context
 import android.widget.Toast
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal object ContentDisplaySetting {
     const val LIST_QUALITY = "appearance.content_list_image_quality"
@@ -35,33 +37,33 @@ internal object ContentDisplaySetting {
     const val HOME_BACKGROUND_AUTO_REFRESH = "home.background_auto_refresh_minutes"
 
     fun title(id: String): String = when (id) {
-        LIST_QUALITY -> "列表图片质量"
-        PREVIEW_QUALITY -> "大图预览质量"
-        DARK_DIM -> "深色模式图片减亮"
-        SCROLL_FEEDBACK -> "滑动回弹手感"
-        KEEP_RECOMMEND -> "刷新保留旧推荐"
-        HOME_BACKGROUND_AUTO_REFRESH -> "后台返回自动刷新"
-        REMEMBER_PLAYER_ADJUSTMENTS -> "播放器内调整保存方式"
-        ROTATION_SENSITIVITY -> "旋转灵敏度"
-        PLAYER_CONTROLS_TIMEOUT -> "播放控件显示时长"
-        DYNAMIC_VISIBILITY_CHECK -> "发布后检查动态可见性"
-        else -> error("未知显示设置：$id")
+        LIST_QUALITY -> localizedString(R.string.w16a_cd_list_img_q, "列表图片质量")
+        PREVIEW_QUALITY -> localizedString(R.string.w16a_cd_preview_img_q, "大图预览质量")
+        DARK_DIM -> localizedString(R.string.w16a_cd_dark_dim, "深色模式图片减亮")
+        SCROLL_FEEDBACK -> localizedString(R.string.w16a_cd_spring_feedback, "滑动回弹手感")
+        KEEP_RECOMMEND -> localizedString(R.string.w16a_cd_keep_rec, "刷新保留旧推荐")
+        HOME_BACKGROUND_AUTO_REFRESH -> localizedString(R.string.w16a_cd_bg_refresh, "后台返回自动刷新")
+        REMEMBER_PLAYER_ADJUSTMENTS -> localizedString(R.string.w16a_cd_remember_adj, "播放器内调整保存方式")
+        ROTATION_SENSITIVITY -> localizedString(R.string.w16a_cd_rot_sens, "旋转灵敏度")
+        PLAYER_CONTROLS_TIMEOUT -> localizedString(R.string.w16a_cd_ctrl_timeout, "播放控件显示时长")
+        DYNAMIC_VISIBILITY_CHECK -> localizedString(R.string.w16a_cd_dyn_vis, "发布后检查动态可见性")
+        else -> error(localizedString(R.string.w16a_cd_unknown_setting_fmt, "未知显示设置：$id", id))
     }
 
     fun qualityLabel(value: Int, preview: Boolean): String = when (value) {
-        0 -> if (preview) "原图" else "跟随省流量模式"
-        40 -> "省流 · 40%"
-        70 -> "均衡 · 70%"
-        90 -> "清晰 · 90%"
-        else -> "最高 · 100%"
+        0 -> if (preview) localizedString(R.string.appearance_wallpaper_effect_original, "原图") else localizedString(R.string.w16a_cd_q_auto, "跟随省流量模式")
+        40 -> localizedString(R.string.w16a_cd_q_saver, "省流 · 40%")
+        70 -> localizedString(R.string.w16a_cd_q_bal, "均衡 · 70%")
+        90 -> localizedString(R.string.w16a_cd_q_high, "清晰 · 90%")
+        else -> localizedString(R.string.w16a_cd_q_orig, "最高 · 100%")
     }
-    fun dimLabel(value: Int) = if (value == 0) "关闭" else "减亮 $value%"
+    fun dimLabel(value: Int) = if (value == 0) "关闭" else localizedString(R.string.w16a_cd_dim_fmt, "减亮 $value%", value)
     fun backgroundAutoRefreshLabel(minutes: Int): String = when (
         ContentDisplayPreferences.normalizeHomeBackgroundAutoRefreshMinutes(minutes)
     ) {
-        0 -> "关闭"
-        60 -> "1 小时"
-        else -> "$minutes 分钟"
+        0 -> localizedString(R.string.w15_off, "关闭")
+        60 -> localizedString(R.string.w16a_hour_1, "1 小时")
+        else -> localizedString(R.string.w16a_minutes_fmt, "$minutes 分钟", minutes)
     }
 }
 
@@ -77,9 +79,9 @@ internal fun ContentImagePreferences(modifier: Modifier = Modifier) {
                 title = ContentDisplaySetting.title(ContentDisplaySetting.LIST_QUALITY),
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.LIST_IMAGE_QUALITY),
                 subtitle = if (dataSaverActive) {
-                    "当前由省流量模式降低封面与缩略图质量，退出省流后恢复所选档位"
+                    localizedString(R.string.w16a_cd_img_saver_active, "当前由省流量模式降低封面与缩略图质量，退出省流后恢复所选档位")
                 } else {
-                    "封面与内容缩略图；省流量模式生效时优先降低图片质量"
+                    localizedString(R.string.w16a_cd_img_list_desc, "封面与内容缩略图；省流量模式生效时优先降低图片质量")
                 },
                 selectedValue = settings.listQuality,
                 options = listOf(0, 40, 70, 90, 100).map { AppSegmentOption(it, ContentDisplaySetting.qualityLabel(it, false)) },
@@ -91,7 +93,7 @@ internal fun ContentImagePreferences(modifier: Modifier = Modifier) {
             SettingsSingleChoicePreference(
                 title = ContentDisplaySetting.title(ContentDisplaySetting.PREVIEW_QUALITY),
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.PREVIEW_IMAGE_QUALITY),
-                subtitle = "仅调整打开大图时的质量；查看原图和保存图片不受影响",
+                subtitle = localizedString(R.string.w16a_cd_img_preview_desc, "仅调整打开大图时的质量；查看原图和保存图片不受影响"),
                 selectedValue = settings.previewQuality,
                 options = listOf(0, 40, 70, 90, 100).map { AppSegmentOption(it, ContentDisplaySetting.qualityLabel(it, true)) },
                 onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setImage(context, ContentDisplayPreferences.previewQualityKey, it) } },
@@ -102,7 +104,7 @@ internal fun ContentImagePreferences(modifier: Modifier = Modifier) {
             SettingsSingleChoicePreference(
                 title = ContentDisplaySetting.title(ContentDisplaySetting.DARK_DIM),
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.DARK_IMAGE_DIM),
-                subtitle = "深色主题下减暗封面、缩略图和详情正文图片，大图预览与视频保持原亮度",
+                subtitle = localizedString(R.string.w16a_cd_dark_dim_desc, "深色主题下减暗封面、缩略图和详情正文图片，大图预览与视频保持原亮度"),
                 selectedValue = settings.darkDimPercent,
                 options = listOf(0, 10, 20, 30).map { AppSegmentOption(it, ContentDisplaySetting.dimLabel(it)) },
                 onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setImage(context, ContentDisplayPreferences.darkDimKey, it) } },
@@ -120,7 +122,7 @@ internal fun RecommendRetentionPreference(modifier: Modifier = Modifier) {
     SettingsItemAnchor(ContentDisplaySetting.KEEP_RECOMMEND, modifier) {
         AppSwitchPreference(
             title = ContentDisplaySetting.title(ContentDisplaySetting.KEEP_RECOMMEND),
-            subtitle = "刷新推荐后把新内容放在前面，保留之前的内容；与位置提示分别控制",
+            subtitle = localizedString(R.string.w16a_cd_keep_rec_desc, "刷新推荐后把新内容放在前面，保留之前的内容；与位置提示分别控制"),
             icon = rememberSettingsSemanticIcon(SettingsIconRole.RECOMMEND_RETENTION),
             checked = keep,
             onCheckedChange = { scope.savePreference(context) { ContentDisplayPreferences.setKeepRecommend(context, it) } },
@@ -138,7 +140,7 @@ internal fun HomeBackgroundAutoRefreshPreference(modifier: Modifier = Modifier) 
         SettingsSingleChoicePreference(
             title = ContentDisplaySetting.title(ContentDisplaySetting.HOME_BACKGROUND_AUTO_REFRESH),
             icon = rememberSettingsSemanticIcon(SettingsIconRole.HOME_BACKGROUND_AUTO_REFRESH),
-            subtitle = "应用在后台超过设定时长后，回到首页推荐等支持刷新的内容流时自动刷新。从视频详情页返回时保留浏览位置。",
+            subtitle = localizedString(R.string.w16a_cd_bg_refresh_desc, "应用在后台超过设定时长后，回到首页推荐等支持刷新的内容流时自动刷新。从视频详情页返回时保留浏览位置。"),
             selectedValue = minutes,
             options = listOf(0, 15, 30, 60).map {
                 AppSegmentOption(it, ContentDisplaySetting.backgroundAutoRefreshLabel(it))
@@ -161,7 +163,7 @@ internal fun ScrollFeedbackPreference(modifier: Modifier = Modifier) {
         SettingsSingleChoicePreference(
             title = ContentDisplaySetting.title(ContentDisplaySetting.SCROLL_FEEDBACK),
             icon = rememberSettingsSemanticIcon(SettingsIconRole.SCROLL_FEEDBACK),
-            subtitle = "调整首页下拉释放与底栏收合的回弹；标准保留原有手感，减少动态效果时优先停用",
+            subtitle = localizedString(R.string.w16a_cd_spring_desc, "调整首页下拉释放与底栏收合的回弹；标准保留原有手感，减少动态效果时优先停用"),
             selectedValue = preset,
             options = ScrollFeedbackPreset.entries.map { AppSegmentOption(it, it.label) },
             onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setSpring(context, it) } },
@@ -178,9 +180,9 @@ internal fun PlayerControlsTimeoutPreference(modifier: Modifier = Modifier) {
         SettingsSingleChoicePreference(
             title = ContentDisplaySetting.title(ContentDisplaySetting.PLAYER_CONTROLS_TIMEOUT),
             icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYER_CONTROLS_TIMEOUT),
-            subtitle = "适用于视频、番剧、直播和小窗；读屏或键盘焦点停留时保持可见",
+            subtitle = localizedString(R.string.w16a_cd_ctrl_timeout_desc, "适用于视频、番剧、直播和小窗；读屏或键盘焦点停留时保持可见"),
             selectedValue = selected,
-            options = listOf(0 to "跟随默认", 8 to "8 秒", 15 to "15 秒", 30 to "30 秒", -1 to "不自动隐藏").map { AppSegmentOption(it.first, it.second) },
+            options = listOf(0 to localizedString(R.string.appearance_font_weight_follow, "跟随默认"), 8 to localizedString(R.string.w16a_sec_8, "8 秒"), 15 to localizedString(R.string.w16a_sec_15, "15 秒"), 30 to localizedString(R.string.w15_sec_30, "30 秒"), -1 to localizedString(R.string.w16a_never_auto_hide, "不自动隐藏")).map { AppSegmentOption(it.first, it.second) },
             onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setPlayerControlsTimeout(context, it) } },
         )
     }
@@ -196,7 +198,7 @@ internal fun DynamicVisibilityCheckPreference(modifier: Modifier = Modifier) {
         AppSwitchPreference(
             title = ContentDisplaySetting.title(ContentDisplaySetting.DYNAMIC_VISIBILITY_CHECK),
             icon = rememberSettingsSemanticIcon(SettingsIconRole.DYNAMIC_VISIBILITY_CHECK),
-            subtitle = "发布或转发成功 5 秒后检查游客可见性，私密和定时发布不立即检查",
+            subtitle = localizedString(R.string.w16a_cd_dyn_vis_desc, "发布或转发成功 5 秒后检查游客可见性，私密和定时发布不立即检查"),
             checked = enabled,
             onCheckedChange = { scope.savePreference(context) { ContentDisplayPreferences.setDynamicVisibilityCheck(context, it) } },
         )
@@ -213,9 +215,9 @@ internal fun PlayerAdjustmentPersistencePreference(modifier: Modifier = Modifier
         SettingsSingleChoicePreference(
             title = ContentDisplaySetting.title(ContentDisplaySetting.REMEMBER_PLAYER_ADJUSTMENTS),
             icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYER_ADJUSTMENT_PERSISTENCE),
-            subtitle = "倍速、比例、后台播放和循环/随机顺序可临时调整；默认值、弹幕与字幕独立保存",
+            subtitle = localizedString(R.string.w16a_cd_remember_adj_desc, "倍速、比例、后台播放和循环/随机顺序可临时调整；默认值、弹幕与字幕独立保存"),
             selectedValue = rememberAdjustments,
-            options = listOf(AppSegmentOption(true, "按原设置保存"), AppSegmentOption(false, "仅本次播放")),
+            options = listOf(AppSegmentOption(true, localizedString(R.string.w16a_cd_save_persisted, "按原设置保存")), AppSegmentOption(false, localizedString(R.string.w16a_cd_this_session_only, "仅本次播放"))),
             onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setRememberPlayerAdjustments(context, it) } },
         )
     }
@@ -235,9 +237,9 @@ internal fun PlayerRotationSensitivityPreference(
             title = ContentDisplaySetting.title(ContentDisplaySetting.ROTATION_SENSITIVITY),
             icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYER_ROTATION_SENSITIVITY),
             subtitle = if (enabled) {
-                "稳重需转得更正，灵敏更早响应，标准沿用默认判断"
+                localizedString(R.string.w16a_cd_rot_sens_desc, "稳重需转得更正，灵敏更早响应，标准沿用默认判断")
             } else {
-                "开启“自动横竖屏切换”后生效"
+                localizedString(R.string.w16a_cd_rot_sens_disabled, "开启“自动横竖屏切换”后生效")
             },
             selectedValue = sensitivity,
             enabled = enabled,
@@ -253,6 +255,6 @@ private fun CoroutineScope.savePreference(context: Context, save: suspend () -> 
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        Toast.makeText(context, "保存失败，请重试", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, localizedString(R.string.w11_save_failed_retry, "保存失败，请重试"), Toast.LENGTH_SHORT).show()
     }
 }

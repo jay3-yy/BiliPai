@@ -1,91 +1,160 @@
 package com.android.purebilibili.feature.settings
 
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
 enum class SettingsRootCategory(
-    val title: String,
-    val subtitle: String,
+    private val defaultTitle: String,
+    private val defaultSubtitle: String,
+    val titleRes: Int,
+    val subtitleRes: Int,
     val searchTarget: SettingsSearchTarget,
 ) {
     APPEARANCE_THEME(
-        title = "界面外观",
-        subtitle = "界面风格、主题、文字大小和图标",
+        defaultTitle = "界面外观",
+        defaultSubtitle = "界面风格、主题、文字大小和图标",
+        titleRes = R.string.settings_category_appearance_title,
+        subtitleRes = R.string.settings_category_appearance_summary,
         searchTarget = SettingsSearchTarget.INTERFACE_THEME,
     ),
     ANIMATION_HAPTICS(
-        title = "动效与反馈",
-        subtitle = "页面动效、振动反馈和液态玻璃",
+        defaultTitle = "动效与反馈",
+        defaultSubtitle = "页面动效、振动反馈和液态玻璃",
+        titleRes = R.string.animation_effects_title,
+        subtitleRes = R.string.settings_category_animation_summary,
         searchTarget = SettingsSearchTarget.ANIMATION,
     ),
     PLAYBACK_QUALITY(
-        title = "播放设置",
-        subtitle = "画质、倍速、字幕、连播、小窗和后台播放",
+        defaultTitle = "播放设置",
+        defaultSubtitle = "画质、倍速、字幕、连播、小窗和后台播放",
+        titleRes = R.string.w10v_playback_settings,
+        subtitleRes = R.string.settings_category_playback_summary,
         searchTarget = SettingsSearchTarget.PLAYBACK_QUALITY,
     ),
     HOME_RECOMMENDATION(
-        title = "首页与动态",
-        subtitle = "视频卡片、推荐内容和动态页面",
+        defaultTitle = "首页与动态",
+        defaultSubtitle = "视频卡片、推荐内容和动态页面",
+        titleRes = R.string.settings_category_home_title,
+        subtitleRes = R.string.settings_category_home_summary,
         searchTarget = SettingsSearchTarget.HOME_FEED,
     ),
     NAVIGATION_INTERACTION(
-        title = "导航布局",
-        subtitle = "底栏、首页分类栏、搜索分类和平板侧边栏",
+        defaultTitle = "导航布局",
+        defaultSubtitle = "底栏、首页分类栏、搜索分类和平板侧边栏",
+        titleRes = R.string.settings_search_legacy_003_title,
+        subtitleRes = R.string.settings_search_legacy_003_summary,
         searchTarget = SettingsSearchTarget.NAVIGATION,
     ),
     PRIVACY_PERMISSION(
-        title = "隐私与权限",
-        subtitle = "历史记录、身份验证、系统权限和屏蔽名单",
+        defaultTitle = "隐私与权限",
+        defaultSubtitle = "历史记录、身份验证、系统权限和屏蔽名单",
+        titleRes = R.string.settings_category_privacy_title,
+        subtitleRes = R.string.settings_category_privacy_summary,
         searchTarget = SettingsSearchTarget.PRIVACY_PERMISSION,
     ),
     STORAGE_BACKUP(
-        title = "下载与备份",
-        subtitle = "保存位置、缓存、设置分享和 WebDAV 备份",
+        defaultTitle = "下载与备份",
+        defaultSubtitle = "保存位置、缓存、设置分享和 WebDAV 备份",
+        titleRes = R.string.settings_category_storage_title,
+        subtitleRes = R.string.settings_category_storage_summary,
         searchTarget = SettingsSearchTarget.DATA_BACKUP,
     ),
     PLUGINS_EXTENSIONS(
-        title = "插件中心",
-        subtitle = "插件、装扮和已安装扩展",
+        defaultTitle = "插件中心",
+        defaultSubtitle = "插件、装扮和已安装扩展",
+        titleRes = R.string.settings_category_plugins_title,
+        subtitleRes = R.string.settings_category_plugins_summary,
         searchTarget = SettingsSearchTarget.PLUGINS,
     ),
     GAMEPAD_CONTROL(
-        title = "手柄控制",
-        subtitle = "Xbox / PlayStation / Switch 手柄适配、提示栏与自定义键位",
+        defaultTitle = "手柄控制",
+        defaultSubtitle = "Xbox / PlayStation / Switch 手柄适配、提示栏与自定义键位",
+        titleRes = R.string.w15_gp_plugin_name,
+        subtitleRes = R.string.settings_category_gamepad_summary,
         searchTarget = SettingsSearchTarget.GAMEPAD_CONTROL,
     ),
     SYSTEM_ABOUT(
-        title = "帮助与关于",
-        subtitle = "使用帮助、问题排查、更新和应用信息",
+        defaultTitle = "帮助与关于",
+        defaultSubtitle = "使用帮助、问题排查、更新和应用信息",
+        titleRes = R.string.settings_category_support_title,
+        subtitleRes = R.string.settings_category_support_summary,
         searchTarget = SettingsSearchTarget.ABOUT_SUPPORT,
     ),
 
-    FULLSCREEN_GESTURE("全屏与手势", "方向、滑动、播放按钮和截图", SettingsSearchTarget.FULLSCREEN_GESTURE),
-    COMMENTS_CONTENT("评论与内容", "评论、点赞收藏、简介、笔记和图片浏览", SettingsSearchTarget.INTERACTION_COMMENT),
-    MESSAGE_NOTIFICATION("消息通知", "私信、互动、关注更新和开播提醒", SettingsSearchTarget.MESSAGE_NOTIFICATION),
-    VIDEO_DECODER("视频解码", "硬件解码与编码格式", SettingsSearchTarget.PLAYBACK),
-    PLAYER_DIAGNOSTICS("问题排查", "应用日志、播放信息与兼容选项", SettingsSearchTarget.DIAGNOSTICS),
-    GLASS_ADVANCED("玻璃高级调节", "模糊、对比度、彩光与形变", SettingsSearchTarget.ANIMATION),
+    FULLSCREEN_GESTURE(
+        defaultTitle = "全屏与手势",
+        defaultSubtitle = "方向、滑动、播放按钮和截图",
+        titleRes = R.string.pb_page_fullscreen,
+        subtitleRes = R.string.w16a_cat_fs_sub,
+        searchTarget = SettingsSearchTarget.FULLSCREEN_GESTURE,
+    ),
+    COMMENTS_CONTENT(
+        defaultTitle = "评论与内容",
+        defaultSubtitle = "评论、点赞收藏、简介、笔记和图片浏览",
+        titleRes = R.string.pb_page_comments,
+        subtitleRes = R.string.w16a_cat_cmt_sub,
+        searchTarget = SettingsSearchTarget.INTERACTION_COMMENT,
+    ),
+    MESSAGE_NOTIFICATION(
+        defaultTitle = "消息通知",
+        defaultSubtitle = "私信、互动、关注更新和开播提醒",
+        titleRes = R.string.w15_ch_msg_name,
+        subtitleRes = R.string.w16a_cat_msg_sub,
+        searchTarget = SettingsSearchTarget.MESSAGE_NOTIFICATION,
+    ),
+    VIDEO_DECODER(
+        defaultTitle = "视频解码",
+        defaultSubtitle = "硬件解码与编码格式",
+        titleRes = R.string.pb_page_decoder,
+        subtitleRes = R.string.w16a_cat_dec_sub,
+        searchTarget = SettingsSearchTarget.PLAYBACK,
+    ),
+    PLAYER_DIAGNOSTICS(
+        defaultTitle = "问题排查",
+        defaultSubtitle = "应用日志、播放信息与兼容选项",
+        titleRes = R.string.settings_section_developer,
+        subtitleRes = R.string.w16a_cat_diag_sub,
+        searchTarget = SettingsSearchTarget.DIAGNOSTICS,
+    ),
+    GLASS_ADVANCED(
+        defaultTitle = "玻璃高级调节",
+        defaultSubtitle = "模糊、对比度、彩光与形变",
+        titleRes = R.string.animation_glass_advanced_title,
+        subtitleRes = R.string.w16a_cat_lg_sub,
+        searchTarget = SettingsSearchTarget.ANIMATION,
+    ),
 
     @Deprecated("仅用于恢复旧版本保存的设置导航状态")
     APPEARANCE_INTERACTION(
-        title = "界面外观",
-        subtitle = "界面风格、主题、字体与图标",
+        defaultTitle = "界面外观",
+        defaultSubtitle = "界面风格、主题、字体与图标",
+        titleRes = R.string.settings_category_appearance_title,
+        subtitleRes = R.string.w16a_cat_app_sub,
         searchTarget = SettingsSearchTarget.INTERFACE_THEME,
     ),
 
     @Deprecated("仅用于恢复旧版本保存的设置导航状态")
     CONTENT_PLAYBACK(
-        title = "播放与画质",
-        subtitle = "解码、清晰度、字幕与播放行为",
+        defaultTitle = "播放与画质",
+        defaultSubtitle = "解码、清晰度、字幕与播放行为",
+        titleRes = R.string.w16a_cache_cat_playback,
+        subtitleRes = R.string.w16a_cat_pb_sub,
         searchTarget = SettingsSearchTarget.PLAYBACK_QUALITY,
     ),
 
     @Deprecated("仅用于恢复旧版本保存的设置导航状态")
     PRIVACY_STORAGE(
-        title = "隐私与权限",
-        subtitle = "隐私模式、系统权限与黑名单",
+        defaultTitle = "隐私与权限",
+        defaultSubtitle = "隐私模式、系统权限与黑名单",
+        titleRes = R.string.settings_category_privacy_title,
+        subtitleRes = R.string.w16a_cat_priv_sub,
         searchTarget = SettingsSearchTarget.PRIVACY_PERMISSION,
-    ),
+    );
+
+    val title: String get() = localizedString(titleRes, defaultTitle)
+    val subtitle: String get() = localizedString(subtitleRes, defaultSubtitle)
 }
 
 internal fun canonicalSettingsRootCategory(category: SettingsRootCategory): SettingsRootCategory =

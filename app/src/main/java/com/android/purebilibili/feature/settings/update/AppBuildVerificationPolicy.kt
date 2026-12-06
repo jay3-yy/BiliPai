@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.settings
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 enum class AppBuildVerificationStatus {
     VERIFIED,
@@ -80,9 +82,9 @@ internal fun resolveAppBuildVerificationState(
         return AppBuildVerificationState(
             status = AppBuildVerificationStatus.UNVERIFIED,
             summary = if (hasAttestation) {
-                "已找到同版本GitHub Release和provenance，但发布内容仍可修改，暂不能确认。"
+                localizedString(R.string.w16a_ver_rel_prov_mut, "已找到同版本GitHub Release和provenance，但发布内容仍可修改，暂不能确认。")
             } else {
-                "已找到同版本GitHub Release，但发布内容仍可修改，暂不能确认。"
+                localizedString(R.string.w16a_ver_rel_mut, "已找到同版本GitHub Release，但发布内容仍可修改，暂不能确认。")
             },
             sourceCommitSha = remoteCommit ?: localBuildCommitSha,
             workflowRunId = remoteRunId ?: localWorkflowRunId,
@@ -104,9 +106,9 @@ internal fun resolveAppBuildVerificationState(
         return AppBuildVerificationState(
             status = AppBuildVerificationStatus.LIKELY_VERIFIED,
             summary = if (hasAttestation) {
-                "安装包 SHA-256与GitHub Release一致，并有provenance；发布内容仍可修改，暂不能确认。"
+                localizedString(R.string.w16a_ver_sha_prov_mut, "安装包 SHA-256与GitHub Release一致，并有provenance；发布内容仍可修改，暂不能确认。")
             } else {
-                "安装包 SHA-256与GitHub Release一致；发布内容仍可修改，暂不能确认。"
+                localizedString(R.string.w16a_ver_sha_mut, "安装包 SHA-256与GitHub Release一致；发布内容仍可修改，暂不能确认。")
             },
             sourceCommitSha = remoteCommit,
             workflowRunId = remoteRunId,
@@ -130,9 +132,9 @@ internal fun resolveAppBuildVerificationState(
         return AppBuildVerificationState(
             status = AppBuildVerificationStatus.VERIFIED,
             summary = if (hasAttestation) {
-                "版本、来源和安装包 SHA-256与GitHub Release一致；发布已锁定，并有provenance。"
+                localizedString(R.string.w16a_ver_full_prov_imm, "版本、来源和安装包 SHA-256与GitHub Release一致；发布已锁定，并有provenance。")
             } else {
-                "版本、来源和安装包 SHA-256与GitHub Release一致，发布内容已锁定。"
+                localizedString(R.string.w16a_ver_full_imm, "版本、来源和安装包 SHA-256与GitHub Release一致，发布内容已锁定。")
             },
             sourceCommitSha = remoteCommit ?: localBuildCommitSha,
             workflowRunId = remoteRunId ?: localWorkflowRunId,
@@ -154,9 +156,9 @@ internal fun resolveAppBuildVerificationState(
         return AppBuildVerificationState(
             status = AppBuildVerificationStatus.LIKELY_VERIFIED,
             summary = if (hasAttestation) {
-                "安装包 SHA-256与已锁定的GitHub Release一致，并有provenance；包内来源信息不完整，只能核对发布信息。"
+                localizedString(R.string.w16a_ver_sha_prov_imm_nosrc, "安装包 SHA-256与已锁定的GitHub Release一致，并有provenance；包内来源信息不完整，只能核对发布信息。")
             } else {
-                "安装包 SHA-256与已锁定的GitHub Release一致；包内来源信息不完整，只能核对发布信息。"
+                localizedString(R.string.w16a_ver_sha_imm_nosrc, "安装包 SHA-256与已锁定的GitHub Release一致；包内来源信息不完整，只能核对发布信息。")
             },
             sourceCommitSha = remoteCommit,
             workflowRunId = remoteRunId,
@@ -172,15 +174,15 @@ internal fun resolveAppBuildVerificationState(
     if (hasEmbeddedProvenance) {
         val likelySummary = if (remoteRelease?.releaseIsImmutable == false) {
             if (hasAttestation) {
-                "已找到版本来源和provenance，但GitHub Release仍可修改，暂不能确认。"
+                localizedString(R.string.w16a_ver_src_prov_mut, "已找到版本来源和provenance，但GitHub Release仍可修改，暂不能确认。")
             } else {
-                "已找到版本来源，但GitHub Release仍可修改，暂不能确认。"
+                localizedString(R.string.w16a_ver_src_mut, "已找到版本来源，但GitHub Release仍可修改，暂不能确认。")
             }
         } else {
             if (hasAttestation) {
-                "已有版本来源和provenance，还需核对GitHub Release的安装包 SHA-256。"
+                localizedString(R.string.w16a_ver_src_prov_need_sha, "已有版本来源和provenance，还需核对GitHub Release的安装包 SHA-256。")
             } else {
-                "已有版本来源，还需核对GitHub Release的安装包 SHA-256。"
+                localizedString(R.string.w16a_ver_src_need_sha, "已有版本来源，还需核对GitHub Release的安装包 SHA-256。")
             }
         }
         return AppBuildVerificationState(
@@ -200,9 +202,9 @@ internal fun resolveAppBuildVerificationState(
     return AppBuildVerificationState(
         status = AppBuildVerificationStatus.UNVERIFIED,
         summary = if (hasAttestation) {
-            "已有provenance，但GitHub Release信息不足，暂时无法核对安装包。"
+            localizedString(R.string.w16a_ver_prov_insuff, "已有provenance，但GitHub Release信息不足，暂时无法核对安装包。")
         } else {
-            "GitHub Release信息不足，暂时无法确认源码与安装包是否一致。"
+            localizedString(R.string.w16a_ver_rel_insuff, "GitHub Release信息不足，暂时无法确认源码与安装包是否一致。")
         },
         sourceCommitSha = remoteCommit,
         workflowRunId = remoteRunId,
@@ -219,15 +221,15 @@ internal fun resolveAppBuildVerificationLabel(
     status: AppBuildVerificationStatus
 ): String {
     return when (status) {
-        AppBuildVerificationStatus.VERIFIED -> "已验证"
-        AppBuildVerificationStatus.LIKELY_VERIFIED -> "基本可验证"
-        AppBuildVerificationStatus.UNVERIFIED -> "未验证"
+        AppBuildVerificationStatus.VERIFIED -> localizedString(R.string.w16a_verified, "已验证")
+        AppBuildVerificationStatus.LIKELY_VERIFIED -> localizedString(R.string.w16a_likely_verified, "基本可验证")
+        AppBuildVerificationStatus.UNVERIFIED -> localizedString(R.string.about_verification_unverified, "未验证")
     }
 }
 
 internal fun resolveBuildSourceValue(
     commitSha: String?,
-    fallback: String = "本地构建"
+    fallback: String = localizedString(R.string.settings_build_source_local, "本地构建")
 ): String {
     val normalized = commitSha?.trim().orEmpty()
     if (normalized.isBlank() || normalized.equals("local", ignoreCase = true)) return fallback
@@ -240,12 +242,12 @@ internal fun resolveBuildSourceSubtitle(
 ): String {
     val workflow = workflowRunId?.takeIf { it.isNotBlank() }?.let { "workflow #$it" }
     val tag = releaseTag?.takeIf { it.isNotBlank() }?.let { "tag $it" }
-    return listOfNotNull(workflow, tag).joinToString(" · ").ifBlank { "未关联 GitHub GitHub Release" }
+    return listOfNotNull(workflow, tag).joinToString(" · ").ifBlank { localizedString(R.string.w16a_ver_no_rel_tag, "未关联 GitHub GitHub Release") }
 }
 
 internal fun resolveBuildFingerprintValue(
     sha256: String?,
-    fallback: String = "未读取"
+    fallback: String = localizedString(R.string.settings_build_fingerprint_unavailable, "未读取")
 ): String {
     val normalized = sha256?.trim().orEmpty()
     if (normalized.isBlank()) return fallback
@@ -259,33 +261,33 @@ internal fun resolveBuildFingerprintSubtitle(
     hasAttestation: Boolean
 ): String {
     if (localApkSha256.isNullOrBlank()) {
-        return "尚未读取安装包 SHA-256。"
+        return localizedString(R.string.w16a_ver_no_local_sha, "尚未读取安装包 SHA-256。")
     }
     if (remoteApkSha256.isNullOrBlank()) {
         return if (hasAttestation) {
-            "这是当前安装包的SHA-256。已有provenance，等待GitHub Release的SHA-256。"
+            localizedString(R.string.w16a_ver_sha_wait_prov, "这是当前安装包的SHA-256。已有provenance，等待GitHub Release的SHA-256。")
         } else {
-            "这是当前安装包的SHA-256，可与 GitHub 发布页中的SHA-256对照。"
+            localizedString(R.string.w16a_ver_sha_manual, "这是当前安装包的SHA-256，可与 GitHub 发布页中的SHA-256对照。")
         }
     }
 
     val digestMatches = localApkSha256.equals(remoteApkSha256, ignoreCase = true)
     if (!digestMatches) {
-        return "安装包 SHA-256与GitHub Release不一致，请检查安装包来源。"
+        return localizedString(R.string.w16a_ver_sha_mismatch, "安装包 SHA-256与GitHub Release不一致，请检查安装包来源。")
     }
 
     return when (releaseIsImmutable) {
         true -> if (hasAttestation) {
-            "SHA-256与GitHub Release一致；发布已锁定，并有provenance。"
+            localizedString(R.string.w16a_ver_dlg_full_prov, "SHA-256与GitHub Release一致；发布已锁定，并有provenance。")
         } else {
-            "SHA-256与GitHub Release一致，发布内容已锁定。"
+            localizedString(R.string.w16a_ver_dlg_full_imm, "SHA-256与GitHub Release一致，发布内容已锁定。")
         }
         false -> if (hasAttestation) {
-            "SHA-256与当前GitHub Release一致，但发布内容仍可修改。"
+            localizedString(R.string.w16a_ver_dlg_mut, "SHA-256与当前GitHub Release一致，但发布内容仍可修改。")
         } else {
-            "SHA-256与当前GitHub Release一致，但发布内容仍可修改。"
+            localizedString(R.string.w16a_ver_dlg_mut, "SHA-256与当前GitHub Release一致，但发布内容仍可修改。")
         }
-        else -> "已读取GitHub Release的SHA-256，还需结合版本来源核对。"
+        else -> localizedString(R.string.w16a_ver_dlg_need_src, "已读取GitHub Release的SHA-256，还需结合版本来源核对。")
     }
 }
 
@@ -294,10 +296,10 @@ internal fun resolveVerificationDialogContent(
     summary: String
 ): AppBuildInfoDialogContent {
     return AppBuildInfoDialogContent(
-        title = "安装包来源验证",
+        title = localizedString(R.string.about_apk_verification_title, "安装包来源验证"),
         value = label,
         body = summary,
-        actionLabel = "查看证明",
+        actionLabel = localizedString(R.string.w16a_ver_act_prov, "查看证明"),
         action = AppBuildInfoDialogAction.VIEW_VERIFICATION
     )
 }
@@ -307,10 +309,10 @@ internal fun resolveBuildSourceDialogContent(
     subtitle: String
 ): AppBuildInfoDialogContent {
     return AppBuildInfoDialogContent(
-        title = "版本来源",
+        title = localizedString(R.string.about_build_source_title, "版本来源"),
         value = value,
         body = subtitle,
-        actionLabel = "查看来源",
+        actionLabel = localizedString(R.string.w16a_ver_act_src, "查看来源"),
         action = AppBuildInfoDialogAction.VIEW_BUILD_SOURCE
     )
 }
@@ -322,7 +324,7 @@ internal fun resolveBuildFingerprintDialogContent(
 ): AppBuildInfoDialogContent {
     val resolvedFullValue = fullValue.ifBlank { value }
     val body = buildString {
-        append("完整 SHA-256：")
+        append(localizedString(R.string.w16a_ver_full_sha_prefix, "完整 SHA-256："))
         append('\n')
         append(resolvedFullValue)
         if (subtitle.isNotBlank()) {
@@ -334,7 +336,7 @@ internal fun resolveBuildFingerprintDialogContent(
         title = "SHA-256",
         value = value,
         body = body,
-        actionLabel = "查看证明",
+        actionLabel = localizedString(R.string.w16a_ver_act_prov, "查看证明"),
         action = AppBuildInfoDialogAction.VIEW_BUILD_FINGERPRINT
     )
 }

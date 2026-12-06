@@ -8,6 +8,8 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private val SETTINGS_SHARE_FILE_TIME_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.US)
@@ -201,7 +203,7 @@ fun buildSettingsShareDeviceDebugInfo(
 internal fun resolveUiPresetNameFromValue(value: Int): String {
     return when (value) {
         0 -> "iOS"
-        1 -> "安卓原生"
+        1 -> localizedString(R.string.ui_preset_android_native, "安卓原生")
         else -> "unknown($value)"
     }
 }

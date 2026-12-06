@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.settings
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
-private const val EMPTY_RELEASE_NOTES_PLACEHOLDER = "暂无更新说明"
+private const val EMPTY_RELEASE_NOTES_PLACEHOLDER = localizedString(R.string.w16a_upd_no_notes, "暂无更新说明")
 
 internal sealed interface AppUpdateReleaseNotesBlock {
     data class Heading(val text: String, val level: Int) : AppUpdateReleaseNotesBlock

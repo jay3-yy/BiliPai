@@ -14,6 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 const val OFFICIAL_GITHUB_URL = "https://github.com/jay3-yy/BiliPai/"
 /** 官方 Telegram 频道（公告 / 发布） */
@@ -27,7 +30,7 @@ fun ReleaseChannelDisclaimerDialog(
     onDismiss: () -> Unit,
     onOpenGithub: () -> Unit,
     onOpenTelegram: () -> Unit,
-    title: String = "免责声明"
+    title: String = stringResource(R.string.w16a_disclaimer_title)
 ) {
     AppAlertDialog(
         onDismissRequest = onDismiss,
@@ -42,12 +45,7 @@ fun ReleaseChannelDisclaimerDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AppText(
-                    text = "本应用仅用于学习与交流。\n\n" +
-                        "官方渠道：GitHub、Telegram 频道与交流群。\n" +
-                        "除上述渠道外，不存在任何其他官方发布途径。\n\n" +
-                        "请勿安装来源不明的安装包，以避免账号与设备安全风险。"
-                )
+                AppText(text = stringResource(R.string.w16a_disclaimer_body))
                 Spacer(modifier = Modifier.height(12.dp))
                 // 渠道入口独立成行，避免在 Miuix 等分操作槽中与「我已知晓」共挤导致文字折行错位。
                 Row(
@@ -59,14 +57,14 @@ fun ReleaseChannelDisclaimerDialog(
                         AppText("GitHub", maxLines = 1, softWrap = false)
                     }
                     AppTextButton(onClick = onOpenTelegram) {
-                        AppText("频道", maxLines = 1, softWrap = false)
+                        AppText(localizedString(R.string.settings_channel_label, "频道"), maxLines = 1, softWrap = false)
                     }
                 }
             }
         },
         confirmButton = {
             AppTextButton(onClick = onDismiss) {
-                AppText("我已知晓", maxLines = 1, softWrap = false)
+                AppText(localizedString(R.string.onboarding_acknowledge, "我已知晓"), maxLines = 1, softWrap = false)
             }
         },
     )

@@ -7,6 +7,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val APP_UPDATE_DOWNLOAD_CONNECT_TIMEOUT_MS = 10_000
 private const val APP_UPDATE_DOWNLOAD_READ_TIMEOUT_MS = 30_000
@@ -36,7 +38,7 @@ internal suspend fun downloadAppUpdateApk(
         try {
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
-                throw IllegalStateException("更新下载失败: HTTP $responseCode")
+                throw IllegalStateException(localizedString(R.string.w16a_upd_dl_http_fmt, "更新下载失败: HTTP $responseCode", responseCode))
             }
 
             val resolvedTotalBytes = connection.contentLengthLong.takeIf { it > 0L } ?: asset.sizeBytes
@@ -73,7 +75,7 @@ internal suspend fun downloadAppUpdateApk(
             onStateChange(
                 failAppUpdateDownload(
                     current = state,
-                    errorMessage = t.message ?: "更新下载失败"
+                    errorMessage = t.message ?: localizedString(R.string.w8s_update_download_failed_msg, "更新下载失败")
                 )
             )
             throw t

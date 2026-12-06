@@ -32,6 +32,9 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 /** Miuix renderer: native responsive WindowDialog, cards, progress and squircle buttons. */
 @Composable
@@ -76,7 +79,7 @@ private fun MiuixUpdateHeader(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = if (state.showReleaseNotesOnly) "更新日志" else "发现新版本",
+                text = if (state.showReleaseNotesOnly) stringResource(R.string.w16a_upd_changelog_title) else stringResource(R.string.w16a_upd_available_title),
                 style = MiuixTheme.textStyles.headline1,
                 fontWeight = FontWeight.SemiBold,
                 color = MiuixTheme.colorScheme.onSurface,
@@ -84,7 +87,7 @@ private fun MiuixUpdateHeader(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "版本 ${state.update.latestVersion}",
+                text = stringResource(R.string.w16a_upd_ver_fmt, state.update.latestVersion),
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceSecondary,
                 maxLines = 1,
@@ -99,7 +102,7 @@ private fun MiuixUpdateHeader(
         ) {
             Icon(
                 imageVector = MiuixIcons.Basic.Close,
-                contentDescription = "关闭",
+                contentDescription = localizedString(R.string.w15_off, "关闭"),
                 modifier = Modifier.size(24.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceSecondary,
             )
@@ -163,12 +166,12 @@ private fun MiuixVersionCard(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             MiuixVersionValue(
-                label = "当前版本",
+                label = localizedString(R.string.w16a_upd_cur_ver, "当前版本"),
                 value = state.update.currentVersion,
                 modifier = Modifier.weight(1f),
             )
             MiuixVersionValue(
-                label = "更新至",
+                label = localizedString(R.string.w16a_upd_target_ver, "更新至"),
                 value = state.update.latestVersion,
                 emphasized = true,
                 modifier = Modifier.weight(1f),
@@ -176,7 +179,7 @@ private fun MiuixVersionCard(
         }
         state.preferredAssetName?.takeUnless { state.showReleaseNotesOnly }?.let { assetName ->
             Text(
-                text = "安装包  $assetName",
+                text = stringResource(R.string.w16a_upd_asset_fmt, assetName),
                 modifier = Modifier.padding(top = 10.dp),
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceSecondary,
@@ -247,9 +250,9 @@ private fun MiuixDownloadStatus(
         if (state.status == AppUpdateDownloadStatus.COMPLETED) {
             Text(
                 text = if (state.checksumProvided) {
-                    "SHA-256 完整性校验已通过"
+                    stringResource(R.string.w16a_upd_sha_ok)
                 } else {
-                    "此 Release 未提供 SHA-256 校验信息"
+                    stringResource(R.string.w16a_upd_no_sha_info)
                 },
                 modifier = Modifier.padding(top = 8.dp),
                 style = MiuixTheme.textStyles.body2,
@@ -265,7 +268,7 @@ private fun MiuixReleaseNotes(
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "本次更新",
+            text = localizedString(R.string.about_current_release_title, "本次更新"),
             style = MiuixTheme.textStyles.headline1,
             fontWeight = FontWeight.SemiBold,
             color = MiuixTheme.colorScheme.onSurface,
@@ -318,7 +321,7 @@ private fun MiuixUpdateActions(
         val isDownloading = state.downloadState.isActiveDownload()
         if (state.showSecondaryAction) {
             TextButton(
-                text = if (isDownloading) "取消下载" else "稍后",
+                text = if (isDownloading) stringResource(R.string.w16a_upd_cancel_dl) else stringResource(R.string.w10v_later),
                 onClick = if (isDownloading) actions.onCancelDownload else actions.onDismissRequest,
                 modifier = Modifier.weight(1f).appElasticPress(),
                 minHeight = 48.dp,

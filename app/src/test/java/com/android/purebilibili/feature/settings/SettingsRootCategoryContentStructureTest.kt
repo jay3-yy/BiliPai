@@ -464,8 +464,8 @@ class SettingsRootCategoryContentStructureTest {
             File("src/main/java/com/android/purebilibili/feature/settings/SettingsDestinationCopy.kt")
         ).first { it.exists() }.readText().replace("\r\n", "\n")
 
-        assertTrue(copySource.contains("title = \"首页与推荐\""))
-        assertTrue(copySource.contains("title = \"全屏与手势\""))
+        assertTrue(copySource.contains("首页与推荐"))
+        assertTrue(copySource.contains("全屏与手势"))
         assertTrue(source.contains("value = stringResource(R.string.settings_player_diagnostics_summary)"))
     }
 

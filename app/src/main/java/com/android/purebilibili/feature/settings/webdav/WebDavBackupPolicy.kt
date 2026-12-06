@@ -10,6 +10,8 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private val RESPONSE_BLOCK_REGEX = Regex(
     pattern = "<[^>]*:?response[^>]*>(.*?)</[^>]*:?response>",
@@ -77,9 +79,9 @@ internal fun resolveWebDavDirectoryProbeError(
     probeStatus: Int,
     url: String,
 ): String = when (probeStatus) {
-    401 -> "WebDAV 认证失败(401),请检查用户名/密码: $url"
-    403 -> "WebDAV 无权限访问该目录(403): $url"
-    else -> "无法访问 WebDAV 目录: HTTP $probeStatus ($url)"
+    401 -> localizedString(R.string.w16a_wd_401_fmt, "WebDAV 认证失败(401),请检查用户名/密码: $url", url)
+    403 -> localizedString(R.string.w16a_wd_403_fmt, "WebDAV 无权限访问该目录(403): $url", url)
+    else -> localizedString(R.string.w16a_wd_http_dir_fmt, "无法访问 WebDAV 目录: HTTP $probeStatus ($url)", probeStatus, url)
 }
 
 internal fun buildWebDavPropfindBody(): String {

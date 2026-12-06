@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Immutable
 internal data class SpacePrivacyUiState(
@@ -49,7 +51,7 @@ internal class SpacePrivacyViewModel : ViewModel() {
         val current = _state.value
         if (!requests.isCurrent(current.identity) || current.loading || current.saving || current.changes.isNotEmpty()) return
         if ((current.identity.mid ?: 0L) <= 0L) {
-            _state.update { it.copy(error = "请先登录后管理空间公开范围") }
+            _state.update { it.copy(error = localizedString(R.string.w16a_priv_login_first, "请先登录后管理空间公开范围")) }
             return
         }
         loadJob?.cancel()
@@ -62,7 +64,7 @@ internal class SpacePrivacyViewModel : ViewModel() {
                     val immutableValues = values.toImmutableMap()
                     _state.update { it.copy(original = immutableValues, draft = immutableValues, loading = false, error = null) }
                 },
-                onFailure = { error -> _state.update { it.copy(loading = false, error = error.message ?: "加载失败，请重试") } },
+                onFailure = { error -> _state.update { it.copy(loading = false, error = error.message ?: localizedString(R.string.w16a_load_fail_retry, "加载失败，请重试")) } },
             )
         }
     }
@@ -85,11 +87,11 @@ internal class SpacePrivacyViewModel : ViewModel() {
             result.fold(
                 onSuccess = {
                     _state.update { it.copy(original = current.draft, saving = false) }
-                    _events.trySend("空间公开范围已保存")
+                    _events.trySend(localizedString(R.string.w16a_priv_saved, "空间公开范围已保存"))
                 },
                 onFailure = { error ->
                     _state.update { it.copy(saving = false) }
-                    _events.trySend(error.message ?: "保存失败，修改已保留，请重试")
+                    _events.trySend(error.message ?: localizedString(R.string.w16a_save_fail_kept, "保存失败，修改已保留，请重试"))
                 },
             )
         }
