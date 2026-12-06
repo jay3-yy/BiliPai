@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -122,17 +124,17 @@ internal fun TodayWatchTasteSheet(
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     AppText(
-                        text = "兴趣画像与负反馈管理",
+                        text = stringResource(R.string.w8h_today_watch_taste_desc),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
                     )
                     AppText(
-                        text = if (mode == TodayWatchMode.RELAX) {
-                            "当前模式：轻松看 · 偏好短时长与高赞宝藏"
+                        text = stringResource(if (mode == TodayWatchMode.RELAX) {
+                            R.string.w8h_tw_mode_hint_relax
                         } else {
-                            "当前模式：深度学习 · 偏好干货与合拍时长"
-                        },
+                            R.string.w8h_tw_mode_hint_learn
+                        }),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -150,7 +152,7 @@ internal fun TodayWatchTasteSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     AppText(
-                        text = "推荐策略",
+                        text = stringResource(R.string.w8h_tw_strategy_title),
                         style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
@@ -160,9 +162,9 @@ internal fun TodayWatchTasteSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         listOf(
-                            RecommendationStrategy.BALANCED to "均衡推荐",
-                            RecommendationStrategy.AFFINITY to "兴趣优先",
-                            RecommendationStrategy.EXPLORE to "探索优先",
+                            RecommendationStrategy.BALANCED to stringResource(R.string.w8h_tw_strategy_balanced),
+                            RecommendationStrategy.AFFINITY to stringResource(R.string.w8h_tw_strategy_affinity),
+                            RecommendationStrategy.EXPLORE to stringResource(R.string.w8h_tw_strategy_explore),
                         ).forEach { (strategy, label) ->
                             AppFilterChip(
                                 selected = selectedStrategy == strategy,
@@ -178,11 +180,11 @@ internal fun TodayWatchTasteSheet(
                         }
                     }
                     AppText(
-                        text = when (selectedStrategy) {
-                            RecommendationStrategy.BALANCED -> "兼顾常看偏好、新鲜度与内容多样性"
-                            RecommendationStrategy.AFFINITY -> "优先匹配你近期高完播的 UP 主与主题"
-                            RecommendationStrategy.EXPLORE -> "加大新 UP、新主题与近期宝藏内容的比重"
-                        },
+                        text = stringResource(when (selectedStrategy) {
+                            RecommendationStrategy.BALANCED -> R.string.w8h_tw_strategy_balanced_desc
+                            RecommendationStrategy.AFFINITY -> R.string.w8h_tw_strategy_affinity_desc
+                            RecommendationStrategy.EXPLORE -> R.string.w8h_tw_strategy_explore_desc
+                        }),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -200,20 +202,20 @@ internal fun TodayWatchTasteSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     AppText(
-                        text = "近期高完播偏好 UP",
+                        text = stringResource(R.string.w8h_tw_recent_ups),
                         style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
                     )
                     if (!loaded) {
                         AppText(
-                            text = "正在读取本地画像…",
+                            text = stringResource(R.string.w8h_tw_loading_profile),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
                     } else if (creators.isEmpty()) {
                         AppText(
-                            text = "多完整看完几支喜欢的视频，系统会自动学习你的口味与时长舒适区。",
+                            text = stringResource(R.string.w8h_tw_empty_profile_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -234,7 +236,7 @@ internal fun TodayWatchTasteSheet(
                                         },
                                 ) {
                                     AppText(
-                                        text = "${signal.name} · ${signal.watchCount}次",
+                                        text = stringResource(R.string.w8h_tw_watch_count, signal.name, signal.watchCount),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -268,7 +270,7 @@ internal fun TodayWatchTasteSheet(
                                 modifier = Modifier.size(16.dp),
                             )
                             AppText(
-                                text = "已减少推荐的 UP（点击恢复）",
+                                text = stringResource(R.string.w8h_tw_downranked_ups),
                                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                                 fontWeight = FontWeight.SemiBold,
                                 color = AppContentColors.primaryText(),
@@ -303,7 +305,7 @@ internal fun TodayWatchTasteSheet(
                                         )
                                         AppIcon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = "恢复推荐",
+                                            contentDescription = stringResource(R.string.w8h_tw_restore_creator),
                                             tint = AppContentColors.secondaryText(),
                                             modifier = Modifier.size(13.dp),
                                         )
@@ -327,7 +329,7 @@ internal fun TodayWatchTasteSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AppText(
-                            text = "已降权关键词（点击移除）",
+                            text = stringResource(R.string.w8h_tw_downranked_keywords),
                             style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                             fontWeight = FontWeight.SemiBold,
                             color = AppContentColors.primaryText(),
@@ -360,7 +362,7 @@ internal fun TodayWatchTasteSheet(
                                         )
                                         AppIcon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = "移除关键词",
+                                            contentDescription = stringResource(R.string.w8h_tw_remove_keyword),
                                             tint = AppContentColors.secondaryText(),
                                             modifier = Modifier.size(13.dp),
                                         )
@@ -383,14 +385,14 @@ internal fun TodayWatchTasteSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     AppText(
-                        text = "近期跳过 / 不感兴趣",
+                        text = stringResource(R.string.w8h_tw_recent_skipped),
                         style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
                     )
                     if (feedback.recentDislikedVideos.isEmpty()) {
                         AppText(
-                            text = "暂无不感兴趣记录。在推荐单里长按或点右侧菜单可随时调整口味。",
+                            text = stringResource(R.string.w8h_tw_recent_skipped_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -416,7 +418,7 @@ internal fun TodayWatchTasteSheet(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         AppText(
-                                            text = item.creatorName.ifBlank { "未知 UP" },
+                                            text = item.creatorName.ifBlank { stringResource(R.string.w8h_unknown_up) },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = AppContentColors.secondaryText(),
                                             maxLines = 1,
@@ -430,7 +432,7 @@ internal fun TodayWatchTasteSheet(
                                             onUndoVideo(item.bvid)
                                         },
                                     ) {
-                                        AppText("撤销")
+                                        AppText(stringResource(R.string.w8h_tw_undo))
                                     }
                                 }
                             }
@@ -453,13 +455,13 @@ internal fun TodayWatchTasteSheet(
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    AppText("清空负反馈")
+                    AppText(stringResource(R.string.w8h_tw_clear_feedback))
                 }
                 AppButton(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 ) {
-                    AppText("完成")
+                    AppText(stringResource(R.string.w8h_done))
                 }
             }
         }

@@ -1,6 +1,8 @@
 // 文件路径: feature/settings/AnimationSettingsScreen.kt
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.localizedDescription
+import com.android.purebilibili.core.ui.localizedLabel
 import com.android.purebilibili.app.StatusBarScrollableContent
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -436,7 +438,7 @@ fun AnimationSettingsContent(
                                 }
                             ),
                             options = com.android.purebilibili.core.ui.LiquidSwitchThumbMode.entries.map {
-                                AppSegmentOption(it, it.label)
+                                AppSegmentOption(it, it.localizedLabel())
                             },
                             selectedValue = themeConfiguration.liquidSwitchThumbMode,
                             enabled = switchThumbModeAvailable,
@@ -1174,12 +1176,12 @@ fun AnimationSettingsContent(
                                 SettingsSingleChoicePreference(
                                     icon = rememberSettingsSemanticIcon(SettingsIconRole.HAPTIC_TEXTURE),
                                     title = localizedAnimationSettingTitle(HAPTIC_TEXTURE_SETTING_ID),
-                                    subtitle = hapticTexture.description,
+                                    subtitle = hapticTexture.localizedDescription(),
                                     options = com.android.purebilibili.core.ui.AppHapticTexture.entries.map { texture ->
                                         AppSegmentOption(
                                             value = texture,
-                                            label = texture.label,
-                                            description = texture.description,
+                                            label = texture.localizedLabel(),
+                                            description = texture.localizedDescription(),
                                         )
                                     },
                                     selectedValue = hapticTexture,

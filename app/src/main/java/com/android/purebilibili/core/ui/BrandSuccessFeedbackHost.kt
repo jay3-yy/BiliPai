@@ -128,12 +128,12 @@ fun BoxScope.BrandSuccessFeedbackHost(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        val completionText = when (current.kind) {
-            BrandSuccessKind.FAVORITE -> "收藏成功"
-            BrandSuccessKind.DOWNLOAD -> "缓存完成"
-            BrandSuccessKind.FOLLOW -> "已关注"
-            BrandSuccessKind.UNFOLLOW -> "已取消关注"
-        }
+        val completionText = androidx.compose.ui.res.stringResource(when (current.kind) {
+            BrandSuccessKind.FAVORITE -> com.android.purebilibili.R.string.w8s_success_favorite
+            BrandSuccessKind.DOWNLOAD -> com.android.purebilibili.R.string.w8s_success_download
+            BrandSuccessKind.FOLLOW -> com.android.purebilibili.R.string.w8s_success_follow
+            BrandSuccessKind.UNFOLLOW -> com.android.purebilibili.R.string.w8s_success_unfollow
+        })
         AppText(
             text = completionText,
             style = MaterialTheme.typography.labelLarge,

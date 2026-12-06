@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -92,12 +94,13 @@ internal fun HomeBatchDownloadHost(
         }
         if (pageActive && selection.active) {
             AppFloatingToolbar {
-                AppText("已选 ${selection.count} 个", modifier = Modifier.padding(horizontal = 12.dp))
-                AppTextButton(onClick = selection::clearSelection) { AppText("取消") }
-                AppTextButton(enabled = selection.count > 0, onClick = selection::openSelected) { AppText("下载") }
+                AppText(stringResource(R.string.w8h_selected_count, selection.count), modifier = Modifier.padding(horizontal = 12.dp))
+                AppTextButton(onClick = selection::clearSelection) { AppText(stringResource(R.string.w8h_cancel)) }
+                AppTextButton(enabled = selection.count > 0, onClick = selection::openSelected) { AppText(stringResource(R.string.w8h_download)) }
             }
         }
     }
+    val viewDownloadsLabel = stringResource(R.string.w8h_view_downloads)
     FeedBatchDownloadModalHost(
         request = request,
         onDismissRequest = selection::dismissRequest,
@@ -109,14 +112,14 @@ internal fun HomeBatchDownloadHost(
                 bulletinController.show(
                     message = summarizeBatchDownloadQueueResult(completed.result),
                     tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
-                    actionLabel = "查看下载",
+                    actionLabel = viewDownloadsLabel,
                     onAction = onOpenDownloads,
                 )
             } else {
                 scope.launch {
                     if (snackbar.showSnackbar(
                             summarizeBatchDownloadQueueResult(completed.result),
-                            actionLabel = "查看下载",
+                            actionLabel = viewDownloadsLabel,
                         ) == SnackbarResult.ActionPerformed
                     ) {
                         onOpenDownloads()
@@ -129,7 +132,7 @@ internal fun HomeBatchDownloadHost(
         BatchDownloadReportDialog(
             report = completed,
             onDismiss = { report = null },
-            confirmLabel = "查看下载",
+            confirmLabel = viewDownloadsLabel,
             onConfirm = {
                 report = null
                 onOpenDownloads()

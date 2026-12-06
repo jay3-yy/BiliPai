@@ -357,13 +357,13 @@ private fun GridPinchColumnHudContent(
         androidx.compose.foundation.layout.Row(modifier = modifier) {
             if (LocalAppUiStyle.current == AppUiStyle.MIUIX) {
                 AppText(
-                    text = "$columnCount 列网格",
+                    text = androidx.compose.ui.res.stringResource(com.android.purebilibili.R.string.w8h_grid_columns_hud, columnCount),
                     style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     color = color,
                 )
             } else {
                 androidx.compose.material3.Text(
-                    text = "$columnCount 列网格",
+                    text = androidx.compose.ui.res.stringResource(com.android.purebilibili.R.string.w8h_grid_columns_hud, columnCount),
                     style = MaterialTheme.typography.labelLarge,
                     color = color,
                 )

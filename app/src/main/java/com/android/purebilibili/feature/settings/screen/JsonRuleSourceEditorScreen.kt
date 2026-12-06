@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.app.StatusBarScrollableContent
 
 import androidx.compose.foundation.layout.*
@@ -110,9 +112,9 @@ internal fun JsonRuleSourceEditorScreen(
 
     SettingsPageScaffold(
         modifier = modifier,
-        title = if (plugin == null) "编写 JSON 规则" else "编辑 JSON 规则",
+        title = stringResource(if (plugin == null) R.string.w8s_json_rule_new_title else R.string.w8s_json_rule_edit_title),
         onBack = onBack,
-        backContentDescription = "返回",
+        backContentDescription = stringResource(R.string.w8s_action_back),
         bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         scrollHost = SettingsPageScrollHost.External,
         actions = {
@@ -136,7 +138,7 @@ internal fun JsonRuleSourceEditorScreen(
                         }
                     }
                 },
-            ) { AppText(if (saving) "保存中…" else if (installedId == null) "安装" else "保存") }
+            ) { AppText(stringResource(if (saving) R.string.w8s_saving_ellipsis else if (installedId == null) R.string.w8s_install else R.string.w8s_action_save)) }
         },
     ) {
         val scrollState = rememberScrollState()
@@ -149,12 +151,12 @@ internal fun JsonRuleSourceEditorScreen(
                 .padding(settingsScrollContentPadding(extraHorizontal = 16.dp, extraVertical = 16.dp)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AppText("直接编写或粘贴完整 JSON。测试只预览当前草稿，安装或保存后才生效。", color = AppContentColors.secondaryText())
-            AppText("视频规则用于首页视频流和视频搜索结果，并非全局屏蔽。", style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
+            AppText(stringResource(R.string.w8s_json_rule_intro1), color = AppContentColors.secondaryText())
+            AppText(stringResource(R.string.w8s_json_rule_intro2), style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
             JsonSourceCodeField(
                 value = source,
                 onValueChange = { if (!saving) { source = it; saveError = null } },
-                label = "插件 JSON",
+                label = stringResource(R.string.w8s_json_plugin_label),
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 8,
                 maxLines = 18,
@@ -163,26 +165,26 @@ internal fun JsonRuleSourceEditorScreen(
                 diagnostic = ruleError.takeIf { checkedSource == source },
             )
             if (checking || checkedSource != source || checkedSamples != samples) {
-                AppText("正在检查规则与样例…")
+                AppText(stringResource(R.string.w8s_json_checking))
             } else if (ruleError != null) {
-                AppText("请先修正规则错误，再安装或保存。", color = AppContentColors.error())
+                AppText(stringResource(R.string.w8s_json_fix_error), color = AppContentColors.error())
             } else {
                 parsedPlugin?.let {
-                    AppText("${it.name} · ${it.rules.size} 条规则 · ${if (it.type == "feed") "视频过滤" else "弹幕规则"}")
+                    AppText(stringResource(R.string.w8s_json_parsed_summary, it.name, it.rules.size, stringResource(if (it.type == "feed") R.string.w8s_json_type_feed else R.string.w8s_json_type_danmaku)))
                 }
             }
-            saveError?.let { AppText("保存失败：$it", color = AppContentColors.error()) }
-            if (savedSource == source) AppText("已保存到插件中心，新插件默认启用；已有插件保留原开关状态。")
-            AppText("实时测试", style = MaterialTheme.typography.titleMedium)
-            AppText("样例为 JSON 数组，可添加多条。视频可填写 owner.name、title、duration、stat 等字段；弹幕可填写 content、userId、type。", style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
+            saveError?.let { AppText(stringResource(R.string.w8s_save_failed_format, it), color = AppContentColors.error()) }
+            if (savedSource == source) AppText(stringResource(R.string.w8s_json_saved_hint))
+            AppText(stringResource(R.string.w8s_json_live_test_title), style = MaterialTheme.typography.titleMedium)
+            AppText(stringResource(R.string.w8s_json_live_test_hint), style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppTextButton(onClick = { samples = feedTestSamples }) { AppText("视频样例") }
-                AppTextButton(onClick = { samples = danmakuTestSamples }) { AppText("弹幕样例") }
+                AppTextButton(onClick = { samples = feedTestSamples }) { AppText(stringResource(R.string.w8s_json_sample_feed)) }
+                AppTextButton(onClick = { samples = danmakuTestSamples }) { AppText(stringResource(R.string.w8s_json_sample_danmaku)) }
             }
             JsonSourceCodeField(
                 value = samples,
                 onValueChange = { samples = it },
-                label = "测试样例 JSON",
+                label = stringResource(R.string.w8s_json_sample_label),
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 4,
                 maxLines = 12,
@@ -190,17 +192,17 @@ internal fun JsonRuleSourceEditorScreen(
             )
             if (!checking && checkedSource == source && checkedSamples == samples && parsedPlugin != null) {
                 if (sampleError == null) {
-                    AppText("共 ${results.size} 条 · 隐藏 ${results.count { it.hidden }} 条 · 保留 ${results.count { !it.hidden }} 条")
+                    AppText(stringResource(R.string.w8s_json_test_summary, results.size, results.count { it.hidden }, results.count { !it.hidden }))
                     results.forEach { result ->
                         AppSurface(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 AppText(result.label)
                                 AppText(
-                                    if (result.hidden) "隐藏" else if (result.highlighted) "保留并高亮" else "保留",
+                                    stringResource(if (result.hidden) R.string.w8s_json_res_hidden else if (result.highlighted) R.string.w8s_json_res_highlighted else R.string.w8s_json_res_kept),
                                     style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                                 )
                                 AppText(
-                                    if (result.matchedRules.isEmpty()) "未命中规则" else "命中第 ${result.matchedRules.joinToString("、")} 条规则",
+                                    if (result.matchedRules.isEmpty()) stringResource(R.string.w8s_json_unmatched) else stringResource(R.string.w8s_json_matched_format, result.matchedRules.joinToString(", ")),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppContentColors.secondaryText(),
                                 )

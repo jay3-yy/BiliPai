@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home.components.cards
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.transition.videoCardSourceAnchor
 import com.android.purebilibili.core.ui.adaptive.adaptiveExternalTextDragSource
@@ -428,7 +430,7 @@ internal fun HomeStyleSingleColumnVideoCard(
                                 VideoRecommendationBadge(video.recommendationReason)
                                 if (isFollowing || video.isFollowed) {
                                     AppText(
-                                        text = "已关注",
+                                        text = stringResource(R.string.w8h_followed),
                                         style = contentTypography.coverBadge,
                                         color = AppContentColors.accent(),
                                     )
@@ -469,7 +471,10 @@ internal fun HomeStyleSingleColumnVideoCard(
                         modifier = Modifier
                             .size(29.dp)
                             .clip(CircleShape)
-                            .semantics { contentDescription = "更多操作" }
+                            .let { mod ->
+                                val moreActionsDesc = stringResource(R.string.w8h_more_actions)
+                                mod.semantics { contentDescription = moreActionsDesc }
+                            }
                             .appActionClickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,

@@ -1,6 +1,7 @@
 // 文件路径: app/src/main/java/com/android/purebilibili/MainActivity.kt
 package com.android.purebilibili
 
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.feature.privacy.authenticatePrivacyAccess
@@ -1751,12 +1752,12 @@ class MainActivity : AppCompatActivity() {
                     val isLandscapeAppScreenshot =
                         configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                     val showAppScreenshotSaveFeedback: suspend (AppScreenshotResult, Uri?) -> Unit = { result, uri ->
-                        val message = when (result) {
-                            AppScreenshotResult.Success -> "截图已保存到相册（PNG）"
-                            AppScreenshotResult.Blocked -> "当前状态暂不支持截图"
+                        val message = context.getString(when (result) {
+                            AppScreenshotResult.Success -> R.string.w8s_screenshot_saved_png
+                            AppScreenshotResult.Blocked -> R.string.w8s_screenshot_unsupported
                             AppScreenshotResult.CaptureFailed,
-                            AppScreenshotResult.SaveFailed -> "截图失败，请稍后重试"
-                        }
+                            AppScreenshotResult.SaveFailed -> R.string.w8s_screenshot_failed
+                        })
                         val tone = when (result) {
                             AppScreenshotResult.Success -> com.android.purebilibili.core.ui.components.AppBulletinTone.Success
                             AppScreenshotResult.Blocked -> com.android.purebilibili.core.ui.components.AppBulletinTone.Neutral
@@ -1767,7 +1768,7 @@ class MainActivity : AppCompatActivity() {
                             appBulletinController.show(
                                 message = message,
                                 tone = tone,
-                                actionLabel = "分享",
+                                actionLabel = context.getString(R.string.w8s_action_share),
                                 onAction = { shareAppScreenshot(context, uri) },
                             )
                         } else {
@@ -1809,7 +1810,7 @@ class MainActivity : AppCompatActivity() {
                                                     }
                                                     if (bitmap == null) {
                                                         appBulletinController.show(
-                                                            message = "截图失败，请稍后重试",
+                                                            message = context.getString(R.string.w8s_screenshot_failed),
                                                             tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
                                                         )
                                                     } else {
@@ -2462,7 +2463,7 @@ class MainActivity : AppCompatActivity() {
                                         shareAppScreenshot(context, shareUri)
                                     } else {
                                         appBulletinController.show(
-                                            message = "生成水印截图失败，请稍后重试",
+                                            message = context.getString(R.string.w8s_watermark_failed),
                                             tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
                                         )
                                     }
@@ -2495,14 +2496,14 @@ class MainActivity : AppCompatActivity() {
                                         globalScreenshotPromptBitmap = null
                                         globalScreenshotPromptContext = null
                                         appBulletinController.show(
-                                            message = "已保存带 BiliPai 水印的截图",
+                                            message = context.getString(R.string.w8s_watermark_saved),
                                             tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
-                                            actionLabel = "分享",
+                                            actionLabel = context.getString(R.string.w8s_action_share),
                                             onAction = { shareAppScreenshot(context, savedUri) },
                                         )
                                     } else {
                                         appBulletinController.show(
-                                            message = "保存失败，请稍后重试",
+                                            message = context.getString(R.string.w8s_save_failed_retry),
                                             tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
                                         )
                                     }
@@ -2536,7 +2537,7 @@ class MainActivity : AppCompatActivity() {
                             selectPreferredAppUpdateAsset(info.assets)
                         }
                         val releaseCommit = remember(info.buildMetadata?.gitCommitSha) {
-                            resolveBuildSourceValue(info.buildMetadata?.gitCommitSha, fallback = "未知")
+                            resolveBuildSourceValue(info.buildMetadata?.gitCommitSha, fallback = context.getString(R.string.w8s_unknown))
                         }
                         val releaseWorkflowSubtitle = remember(info.buildMetadata?.workflowRunId, info.buildMetadata?.releaseTag) {
                             resolveBuildSourceSubtitle(
@@ -2548,7 +2549,7 @@ class MainActivity : AppCompatActivity() {
                             if (info.verificationMetadata?.attestationUrl?.isNotBlank() == true) {
                                 "GitHub Attestation"
                             } else {
-                                "未提供"
+                                context.getString(R.string.w8s_not_provided)
                             }
                         }
                         val isDialogDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -2562,38 +2563,38 @@ class MainActivity : AppCompatActivity() {
                             onDismissRequest = { startupUpdateCheckResult = null },
                             title = {
                                 AppText(
-                                    text = "发现新版本 v${info.latestVersion}",
+                                    text = stringResource(R.string.w8s_update_new_version_format, info.latestVersion),
                                     color = dialogTextColors.titleColor
                                 )
                             },
                             text = {
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     AppText(
-                                        text = "当前版本 v${info.currentVersion}",
+                                        text = stringResource(R.string.w8s_update_current_version_format, info.currentVersion),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = dialogTextColors.currentVersionColor
                                     )
                                     preferredAsset?.let { asset ->
                                         Spacer(modifier = Modifier.height(6.dp))
                                         AppText(
-                                            text = "安装包：${asset.name}",
+                                            text = stringResource(R.string.w8s_update_package_format, asset.name),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = dialogTextColors.currentVersionColor
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
                                     AppText(
-                                        text = "Release 锁定：${if (info.releaseIsImmutable) "Immutable" else "可变"}",
+                                        text = stringResource(R.string.w8s_update_release_lock_format, if (info.releaseIsImmutable) "Immutable" else stringResource(R.string.w8s_update_release_mutable)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = dialogTextColors.currentVersionColor
                                     )
                                     AppText(
-                                        text = "源码提交：$releaseCommit",
+                                        text = stringResource(R.string.w8s_update_commit_format, releaseCommit),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = dialogTextColors.currentVersionColor
                                     )
                                     AppText(
-                                        text = "构建来源：$releaseWorkflowSubtitle",
+                                        text = stringResource(R.string.w8s_update_build_source_format, releaseWorkflowSubtitle),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = dialogTextColors.currentVersionColor
                                     )
@@ -2606,12 +2607,12 @@ class MainActivity : AppCompatActivity() {
                                         Spacer(modifier = Modifier.height(6.dp))
                                         AppText(
                                             text = when (startupUpdateDownloadState.status) {
-                                                AppUpdateDownloadStatus.QUEUED -> "等待网络后开始下载"
+                                                AppUpdateDownloadStatus.QUEUED -> stringResource(R.string.w8s_update_queued)
                                                 AppUpdateDownloadStatus.DOWNLOADING ->
-                                                    "下载中 ${(startupUpdateDownloadState.progress * 100).toInt()}%"
-                                                AppUpdateDownloadStatus.COMPLETED -> "下载完成，正在准备安装"
+                                                    stringResource(R.string.w8s_update_downloading_percent, (startupUpdateDownloadState.progress * 100).toInt())
+                                                AppUpdateDownloadStatus.COMPLETED -> stringResource(R.string.w8s_update_download_complete_install)
                                                 AppUpdateDownloadStatus.FAILED ->
-                                                    startupUpdateDownloadState.errorMessage ?: "下载失败"
+                                                    startupUpdateDownloadState.errorMessage ?: stringResource(R.string.w8s_update_download_failed)
                                                 AppUpdateDownloadStatus.IDLE -> ""
                                             },
                                             style = MaterialTheme.typography.bodySmall,
@@ -2666,17 +2667,17 @@ class MainActivity : AppCompatActivity() {
                                             val installAction = installDownloadedAppUpdate(context, file)
                                             if (installAction == AppUpdateInstallAction.OPEN_UNKNOWN_SOURCES_SETTINGS) {
                                                 appBulletinController.show(
-                                                    message = "请先允许安装未知来源应用",
+                                                    message = context.getString(R.string.w8s_update_install_unknown_sources),
                                                     tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
                                                 )
                                             }
                                         }.onFailure { error ->
                                             startupUpdateDownloadState = failAppUpdateDownload(
                                                 current = startupUpdateDownloadState,
-                                                errorMessage = error.message ?: "更新下载失败"
+                                                errorMessage = error.message ?: context.getString(R.string.w8s_update_download_failed_msg)
                                             )
                                             appBulletinController.show(
-                                                message = error.toUserFriendlyMessage("更新下载失败"),
+                                                message = error.toUserFriendlyMessage(context.getString(R.string.w8s_update_download_failed_msg)),
                                                 tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Warning,
                                             )
                                         }
@@ -2684,11 +2685,11 @@ class MainActivity : AppCompatActivity() {
                                 }) {
                                     AppText(
                                         when {
-                                            preferredAsset == null -> "前往下载"
+                                            preferredAsset == null -> stringResource(R.string.w8s_update_go_download)
                                             startupUpdateDownloadState.status == AppUpdateDownloadStatus.DOWNLOADING ->
-                                                "下载中 ${(startupUpdateDownloadState.progress * 100).toInt()}%"
-                                            startupUpdateDownloadState.status == AppUpdateDownloadStatus.COMPLETED -> "安装更新"
-                                            else -> "立即更新"
+                                                stringResource(R.string.w8s_update_downloading_percent, (startupUpdateDownloadState.progress * 100).toInt())
+                                            startupUpdateDownloadState.status == AppUpdateDownloadStatus.COMPLETED -> stringResource(R.string.w8s_update_install)
+                                            else -> stringResource(R.string.w8s_update_now)
                                         }
                                     )
                                 }
@@ -2697,7 +2698,7 @@ class MainActivity : AppCompatActivity() {
                                 AppDialogAction(onClick = {
                                     startupUpdateCheckResult = null
                                     startupUpdateDownloadState = AppUpdateDownloadState()
-                                }) { AppText("稍后") }
+                                }) { AppText(stringResource(R.string.w8s_update_later)) }
                             }
                         )
                     }
@@ -2718,11 +2719,11 @@ class MainActivity : AppCompatActivity() {
                                 }
                             },
                             title = {
-                                AppText(text = "检测到上次闪退日志")
+                                AppText(text = stringResource(R.string.w8s_crash_dialog_title))
                             },
                             text = {
                                 AppText(
-                                    text = "应用已在私有目录保存一份脱敏后的崩溃快照，不会自动上传或写入公共下载目录。现在可以主动分享给开发者排查，也可以关闭提示。"
+                                    text = stringResource(R.string.w8s_crash_dialog_body)
                                 )
                             },
                             confirmButton = {
@@ -2733,7 +2734,7 @@ class MainActivity : AppCompatActivity() {
                                         Logger.clearPendingCrashSnapshot(context)
                                         pendingCrashSnapshotPath = null
                                     }
-                                }) { AppText("分享") }
+                                }) { AppText(stringResource(R.string.w8s_action_share)) }
                             },
                             dismissButton = {
                                 AppDialogAction(onClick = {
@@ -2742,7 +2743,7 @@ class MainActivity : AppCompatActivity() {
                                         Logger.clearPendingCrashSnapshot(context)
                                         pendingCrashSnapshotPath = null
                                     }
-                                }) { AppText("关闭") }
+                                }) { AppText(stringResource(R.string.w8s_action_close)) }
                             }
                         )
                     }

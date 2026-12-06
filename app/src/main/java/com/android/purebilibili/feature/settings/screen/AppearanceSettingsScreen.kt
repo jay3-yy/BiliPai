@@ -2,6 +2,8 @@
 
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.core.ui.localizedDescription
+import com.android.purebilibili.core.ui.localizedLabel
 import com.android.purebilibili.app.StatusBarScrollableContent
 
 import com.android.purebilibili.core.theme.SeedPaletteStyle
@@ -280,10 +282,8 @@ fun AppearanceSettingsContent(
         ?: context.getString(R.string.appearance_display_follow_system)
     val singleChoicePresentation = themeConfiguration.singleChoicePresentation
     val pinchToChangeGridColumnsEnabled = homeConfiguration.pinchToChangeGridColumnsEnabled
-    val themeSwitchTransitionOptions = remember {
-        ThemeSwitchTransitionStyle.entries.map { style ->
-            AppSegmentOption(style, style.label, style.description)
-        }
+    val themeSwitchTransitionOptions = ThemeSwitchTransitionStyle.entries.map { style ->
+        AppSegmentOption(style, style.localizedLabel(), style.localizedDescription())
     }
     val themeSwitchTransitionController = LocalThemeSwitchTransitionController.current
     val appListItemStyleOptions = remember(context) {
@@ -665,7 +665,7 @@ fun AppearanceSettingsContent(
                             SettingsSingleChoicePreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.THEME_SWITCH_TRANSITION),
                                 title = stringResource(R.string.appearance_theme_switch_transition_title),
-                                subtitle = themeConfiguration.themeSwitchTransitionStyle.description,
+                                subtitle = themeConfiguration.themeSwitchTransitionStyle.localizedDescription(),
                                 options = themeSwitchTransitionOptions,
                                 selectedValue = themeConfiguration.themeSwitchTransitionStyle,
                                 onSelectionChange = viewModel::setThemeSwitchTransitionStyle,

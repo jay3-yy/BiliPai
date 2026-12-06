@@ -1,6 +1,8 @@
 // 文件路径: core/performance/PerformanceCaptureOverlay.kt
 package com.android.purebilibili.core.performance
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -73,7 +75,7 @@ fun PerformanceCaptureOverlayHost(modifier: Modifier = Modifier) {
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 AppText(
-                    text = "性能采集中",
+                    text = stringResource(R.string.w8s_perf_capturing_chip),
                     style = MaterialTheme.typography.labelMedium,
                     color = AppContentColors.primaryText(),
                 )
@@ -82,19 +84,19 @@ fun PerformanceCaptureOverlayHost(modifier: Modifier = Modifier) {
         if (showActions) {
             AppAlertDialog(
                 onDismissRequest = { showActions = false },
-                title = { AppText("正在采集性能数据") },
+                title = { AppText(stringResource(R.string.w8s_perf_capturing_title)) },
                 text = { AppText(status.message) },
                 dismissButton = {
                     AppDialogAction(onClick = {
                         showActions = false
                         PerformanceCapture.mark(windowOwner)
-                    }) { AppText("标记刚才的问题") }
+                    }) { AppText(stringResource(R.string.w8s_perf_mark_issue)) }
                 },
                 confirmButton = {
                     AppDialogAction(onClick = {
                         showActions = false
                         PerformanceCapture.stop()
-                    }) { AppText("停止采集") }
+                    }) { AppText(stringResource(R.string.w8s_perf_stop)) }
                 },
             )
         }

@@ -1,6 +1,8 @@
 // 文件路径: feature/home/components/cards/StoryVideoCard.kt
 package com.android.purebilibili.feature.home.components.cards
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.adaptive.adaptiveExternalTextDragSource
 import com.android.purebilibili.core.ui.adaptive.buildVideoDragShareText
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
@@ -517,7 +519,10 @@ internal fun StoryVideoCard(
                 onRecorded = captureState?.let { { it.onCardRecorded() } },
             )
             .onPlaced { coordinates -> cardCoordinates.value = coordinates }
-            .semantics { semanticClick(label = "播放视频") { requestCardClick(); true } }
+            .let { mod ->
+                val playLabel = stringResource(R.string.w8h_play_video)
+                mod.semantics { semanticClick(label = playLabel) { requestCardClick(); true } }
+            }
             .then(
                 if (sourceEnabled) Modifier.pointerInput(sourceInteraction) {
                     // Observe before clickable/long-press handlers without consuming their events.
@@ -735,7 +740,7 @@ internal fun StoryVideoCard(
                     {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             VideoRecommendationBadge(video.recommendationReason)
-                            if (video.isFollowed) VideoRecommendationBadge("已关注")
+                            if (video.isFollowed) VideoRecommendationBadge(stringResource(R.string.w8h_followed))
                         }
                     }
                 } else null,
@@ -774,7 +779,7 @@ internal fun StoryVideoCard(
         AppDropdownMenuItem(
             text = {
                 AppText(
-                    "不感兴趣",
+                    stringResource(R.string.w8h_not_interested),
                     color = AppContentColors.primaryText()
                 )
             },

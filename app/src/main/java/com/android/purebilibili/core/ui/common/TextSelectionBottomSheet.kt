@@ -2,6 +2,8 @@
 
 package com.android.purebilibili.core.ui.common
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -151,7 +153,7 @@ fun TextSelectionBottomSheet(
                 ) {
                     AppIcon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "关闭",
+                        contentDescription = stringResource(R.string.w8s_action_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -212,9 +214,9 @@ fun TextSelectionBottomSheet(
                     AppButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            copyPlainTextToClipboard(context, selectedText, "所选内容")
+                            copyPlainTextToClipboard(context, selectedText, context.getString(R.string.w8s_selection_selected_label))
                             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-                                Toast.makeText(context, "已复制所选内容", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.w8s_selection_copied_selected), Toast.LENGTH_SHORT).show()
                             }
                             onDismiss()
                         },
@@ -226,7 +228,7 @@ fun TextSelectionBottomSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.size(6.dp))
-                        AppText("复制所选 (${selectedText.length}字)")
+                        AppText(stringResource(R.string.w8s_selection_copy_selected_count, selectedText.length))
                     }
 
                     AppTextButton(
@@ -234,12 +236,12 @@ fun TextSelectionBottomSheet(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             copyPlainTextToClipboard(context, text, resolvedTitle)
                             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-                                Toast.makeText(context, "已复制全部内容", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.w8s_selection_copied_all), Toast.LENGTH_SHORT).show()
                             }
                             onDismiss()
                         }
                     ) {
-                        AppText("复制全部")
+                        AppText(stringResource(R.string.w8s_selection_copy_all))
                     }
                 } else {
                     // 全选或未缩小时，主按钮为复制全部
@@ -248,7 +250,7 @@ fun TextSelectionBottomSheet(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             copyPlainTextToClipboard(context, text, resolvedTitle)
                             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-                                Toast.makeText(context, "已复制全部内容", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.w8s_selection_copied_all), Toast.LENGTH_SHORT).show()
                             }
                             onDismiss()
                         },
@@ -260,7 +262,7 @@ fun TextSelectionBottomSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.size(6.dp))
-                        AppText("复制全部")
+                        AppText(stringResource(R.string.w8s_selection_copy_all))
                     }
 
                     if (selectedText.length < text.length) {
@@ -277,7 +279,7 @@ fun TextSelectionBottomSheet(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.size(4.dp))
-                            AppText("全选")
+                            AppText(stringResource(R.string.w8s_selection_select_all))
                         }
                     }
                 }
@@ -294,7 +296,7 @@ fun TextSelectionBottomSheet(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.Share,
-                        contentDescription = "分享",
+                        contentDescription = stringResource(R.string.w8s_action_share),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

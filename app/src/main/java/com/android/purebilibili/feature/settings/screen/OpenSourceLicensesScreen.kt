@@ -368,12 +368,12 @@ fun OpenSourceLicensesScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     AppText(
-                        text = "本应用使用了以下开源组件，感谢所有开源贡献者！",
+                        text = stringResource(R.string.w8s_oss_thanks),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppContentColors.secondaryText(),
                     )
                     AppText(
-                        text = "说明：该列表按当前工程依赖、投屏/测试模块以及明确参考实现整理，可能不包含全部传递依赖或完整法律清单。",
+                        text = stringResource(R.string.w8s_oss_disclaimer),
                         style = MaterialTheme.typography.labelMedium,
                         color = AppContentColors.link(),
                         modifier = Modifier.padding(bottom = 8.dp),
@@ -452,7 +452,7 @@ fun LicenseCard(
                         )
                     }
                     AppText(
-                        text = "GitHub/链接",
+                        text = stringResource(R.string.w8s_oss_link_label),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.link(),
                         maxLines = 1,

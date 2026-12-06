@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home.components.cards
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.transition.NavigationReturnLandingStyle
 import com.android.purebilibili.core.ui.common.copyPlainTextToClipboard
 import com.android.purebilibili.core.ui.components.VideoStatusBadges
@@ -352,7 +354,7 @@ private fun VideoCardOwnerMetadata(
                                 ),
                             ) {
                                 AppText(
-                                    text = "已关注",
+                                    text = stringResource(R.string.w8h_followed),
                                     style = contentTypography.coverBadge,
                                     color = AppContentColors.accent(),
                                     modifier = Modifier.padding(
@@ -363,7 +365,7 @@ private fun VideoCardOwnerMetadata(
                             }
                         } else {
                             AppText(
-                                text = "已关注",
+                                text = stringResource(R.string.w8h_followed),
                                 style = contentTypography.coverBadge,
                                 color = AppContentColors.accent(),
                             )
@@ -670,7 +672,7 @@ internal fun ElegantVideoCard(
     onDismiss: (() -> Unit)? = null,    //  [新增] 删除/过滤回调（长按触发）
     onWatchLater: (() -> Unit)? = null,  //  [新增] 稍后再看回调
     onUnfavorite: (() -> Unit)? = null,  //  [新增] 取消收藏回调
-    dismissMenuText: String = "不感兴趣", //  [新增] 自定义长按菜单删除文案
+    dismissMenuText: String = stringResource(R.string.w8h_not_interested), //  [新增] 自定义长按菜单删除文案
     onLongClick: ((VideoItem) -> Unit)? = null, // [Feature] Long Press Preview
     onUpClick: ((Long) -> Unit)? = null,
     singleColumn: Boolean = false,
@@ -805,8 +807,8 @@ internal fun ElegantVideoCard(
     if (showBlockDialog) {
         AppAlertDialog(
             onDismissRequest = { showBlockDialog = false },
-            title = { AppText("屏蔽 UP 主") },
-            text = { AppText("屏蔽后，将不再推荐该 UP 主的视频。\n确定要屏蔽 ${video.owner.name} 吗？") },
+            title = { AppText(stringResource(R.string.w8h_block_up_title)) },
+            text = { AppText(stringResource(R.string.w8h_block_up_confirm, video.owner.name)) },
             confirmButton = {
                 AppTextButton(
                     onClick = {
@@ -822,12 +824,12 @@ internal fun ElegantVideoCard(
                         }
                     }
                 ) {
-                    AppText("确认")
+                    AppText(stringResource(R.string.w8h_confirm))
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { showBlockDialog = false }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w8h_cancel))
                 }
             }
         )
@@ -842,14 +844,14 @@ internal fun ElegantVideoCard(
                     summary.loading = false
                 },
                 onFailure = { error ->
-                    summary.error = error.message ?: "获取 AI 总结失败"
+                    summary.error = error.message ?: context.getString(R.string.w8h_ai_summary_failed)
                     summary.loading = false
                 },
             )
         }
         AppAlertDialog(
             onDismissRequest = { summary.visible = false },
-            title = { AppText("AI 总结") },
+            title = { AppText(stringResource(R.string.w8h_ai_summary_title)) },
             text = {
                 Column(
                     modifier = Modifier
@@ -857,10 +859,10 @@ internal fun ElegantVideoCard(
                         .verticalScroll(rememberScrollState())
                 ) {
                     when {
-                        summary.loading -> AppText("正在获取 AI 总结…", color = AppContentColors.secondaryText())
+                        summary.loading -> AppText(stringResource(R.string.w8h_ai_summary_loading), color = AppContentColors.secondaryText())
                         summary.error != null -> AppText(summary.error!!, color = AppContentColors.error())
                         else -> AppText(
-                            summary.data?.modelResult?.summary?.takeIf { it.isNotBlank() } ?: "该视频暂无 AI 总结",
+                            summary.data?.modelResult?.summary?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w8h_ai_summary_empty),
                             color = AppContentColors.primaryText()
                         )
                     }
@@ -868,7 +870,7 @@ internal fun ElegantVideoCard(
             },
             confirmButton = {
                 AppTextButton(onClick = { summary.visible = false }) {
-                    AppText("关闭")
+                    AppText(stringResource(R.string.w8h_close))
                 }
             }
         )
@@ -901,42 +903,42 @@ internal fun ElegantVideoCard(
         val actions = buildList {
             if (video.bvid.isNotBlank()) {
                 add(com.android.purebilibili.core.ui.components.AppWindowAction(
-                    label = "复制BV号",
+                    label = stringResource(R.string.w8h_copy_bvid),
                     onClick = {
-                        copyPlainTextToClipboard(context, video.bvid, "BV号")
-                        android.widget.Toast.makeText(context, "已复制 ${video.bvid}", android.widget.Toast.LENGTH_SHORT).show()
+                        copyPlainTextToClipboard(context, video.bvid, context.getString(R.string.w8h_bvid_label))
+                        android.widget.Toast.makeText(context, context.getString(R.string.w8h_copied_value, video.bvid), android.widget.Toast.LENGTH_SHORT).show()
                     },
                 ))
             }
             onUpClick?.let { visit ->
                 add(com.android.purebilibili.core.ui.components.AppWindowAction(
-                    label = "访问UP主", onClick = { visit(video.owner.mid) },
+                    label = stringResource(R.string.w8h_visit_up), onClick = { visit(video.owner.mid) },
                 ))
             }
             onWatchLater?.let {
-                add(com.android.purebilibili.core.ui.components.AppWindowAction(label = "加入稍后再看", onClick = it))
+                add(com.android.purebilibili.core.ui.components.AppWindowAction(label = stringResource(R.string.w8h_menu_watch_later), onClick = it))
             }
             if (video.supportsBatchVideoDownload()) {
                 add(com.android.purebilibili.core.ui.components.AppWindowAction(
-                    label = "缓存视频",
+                    label = stringResource(R.string.w8h_cache_video),
                     icon = rememberAppDownloadIcon(),
                     onClick = { pendingDownloadVideos = listOf(FeedDownloadVideo(video.bvid, video.title)) },
                 ))
             }
             if (video.cid > 0L && video.bvid.isNotBlank()) {
                 add(com.android.purebilibili.core.ui.components.AppWindowAction(
-                    label = "AI总结",
+                    label = stringResource(R.string.w8h_ai_summary_short),
                     onClick = launchAiSummary,
                     iconContent = { ClientAiSummaryIcon(it.size(20.dp)) },
                 ))
             }
             if (video.owner.mid > 0L) {
                 add(com.android.purebilibili.core.ui.components.AppWindowAction(
-                    label = "拉黑：${video.owner.name}", onClick = { showBlockDialog = true },
+                    label = stringResource(R.string.w8h_block_name_format, video.owner.name), onClick = { showBlockDialog = true },
                 ))
             }
             onUnfavorite?.let {
-                add(com.android.purebilibili.core.ui.components.AppWindowAction(label = "取消收藏", onClick = it))
+                add(com.android.purebilibili.core.ui.components.AppWindowAction(label = stringResource(R.string.w8h_unfavorite), onClick = it))
             }
             onDismiss?.let {
                 add(com.android.purebilibili.core.ui.components.AppWindowAction(label = dismissMenuText, onClick = it))
@@ -959,7 +961,7 @@ internal fun ElegantVideoCard(
             onLongClick = if (isLongPressEnabled) onLongClick?.let { callback -> { callback(video) } } else null,
             trailingContent = if (actions.isEmpty()) null else ({
                 com.android.purebilibili.core.ui.components.AppWindowActionMenu(groups = listOf(actions)) {
-                    AppIcon(Icons.Outlined.MoreVert, contentDescription = "更多操作")
+                    AppIcon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.w8h_more_actions))
                 }
             }),
         )
@@ -1820,7 +1822,10 @@ internal fun ElegantVideoCard(
                     isReturningFromDetail = isReturningFromVideoDetail,
                 )
                 .testTag("home_video_cover")
-                .semantics { semanticClick(label = "播放视频") { requestCardClick(); true } }
+                .let { mod ->
+                    val playLabel = stringResource(R.string.w8h_play_video)
+                    mod.semantics { semanticClick(label = playLabel) { requestCardClick(); true } }
+                }
                 .aspectRatio(coverAspectRatio)
                 .clip(coverShape)
                 .onPlaced { coordinates -> coverCoordsRef.value = coordinates }
@@ -2347,7 +2352,7 @@ internal fun ElegantVideoCard(
                 AppIconButton(onClick = { showUnfavoriteDialog = true }) {
                     AppIcon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "从收藏夹移除",
+                        contentDescription = stringResource(R.string.w8h_remove_from_favorites_desc),
                         modifier = nativeGlyphModifier.size(AppSpacingTokens.Large),
                         tint = adaptiveContentColors.subtitleColor.copy(alpha = 0.7f),
                     )
@@ -2360,7 +2365,7 @@ internal fun ElegantVideoCard(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "更多操作",
+                        contentDescription = stringResource(R.string.w8h_more_actions),
                         tint = adaptiveContentColors.subtitleColor,
                         modifier = nativeGlyphModifier.size(17.dp),
                     )
@@ -2451,9 +2456,13 @@ internal fun ElegantVideoCard(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics {
-                    contentDescription = "视频标题: ${video.title}"
-                    semanticClick(label = "播放视频") { requestCardClick(); true }
+                .let { mod ->
+                    val titleA11y = stringResource(R.string.w8h_video_title_a11y, video.title)
+                    val playLabel = stringResource(R.string.w8h_play_video)
+                    mod.semantics {
+                        contentDescription = titleA11y
+                        semanticClick(label = playLabel) { requestCardClick(); true }
+                    }
                 }
                 .onPlaced { coordinates ->
                     titleCoordsRef.value = coordinates
@@ -2576,7 +2585,7 @@ internal fun ElegantVideoCard(
                             // 后者会被理解为点赞，与行为不符。
                             AppIcon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = "从收藏夹移除",
+                                contentDescription = stringResource(R.string.w8h_remove_from_favorites_desc),
                                 modifier = Modifier.size(AppSpacingTokens.Large),
                                 tint = adaptiveContentColors.subtitleColor.copy(alpha = 0.7f)
                             )
@@ -2587,7 +2596,10 @@ internal fun ElegantVideoCard(
                         Box(
                             modifier = Modifier
                                 .size(cornerActionSize)
-                                .semantics { contentDescription = "更多操作" }
+                                .let { mod ->
+                                    val moreDesc = stringResource(R.string.w8h_more_actions)
+                                    mod.semantics { contentDescription = moreDesc }
+                                }
                                 .onPlaced { coordinates ->
                                     menuButtonCoordsRef.value = coordinates
                                 }
@@ -2642,15 +2654,15 @@ internal fun ElegantVideoCard(
                                 leadingIcon = { AppIcon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(20.dp), tint = AppContentColors.primaryText()) },
                                 onClick = {
                                     menu.expanded = false
-                                    copyPlainTextToClipboard(context, video.bvid, "BV号")
-                                    android.widget.Toast.makeText(context, "已复制 ${video.bvid}", android.widget.Toast.LENGTH_SHORT).show()
+                                    copyPlainTextToClipboard(context, video.bvid, context.getString(R.string.w8h_bvid_label))
+                                    android.widget.Toast.makeText(context, context.getString(R.string.w8h_copied_value, video.bvid), android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             )
                             val adaptiveInfo = LocalAppWindowAdaptiveInfo.current
                             if (adaptiveInfo.windowSizeClass.isTablet || adaptiveInfo.displayContext.isInMultiWindowMode) {
                                 AppDropdownMenuItem(
                                     leadingIcon = { AppIcon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(20.dp), tint = AppContentColors.primaryText()) },
-                                    text = { AppText("在分屏新窗口打开", color = AppContentColors.primaryText()) },
+                                    text = { AppText(stringResource(R.string.w8h_open_split_window), color = AppContentColors.primaryText()) },
                                     onClick = {
                                         menu.expanded = false
                                         VideoActivityLauncher.openInAdjacentWindow(
@@ -2671,7 +2683,7 @@ internal fun ElegantVideoCard(
                                 leadingIcon = { AppIcon(Icons.Outlined.WatchLater, contentDescription = null, modifier = Modifier.size(20.dp), tint = AppContentColors.primaryText()) },
                                 text = {
                                     AppText(
-                                        "稍后再看",
+                                        stringResource(R.string.w8h_watch_later_short),
                                         color = AppContentColors.primaryText()
                                     )
                                 },
@@ -2692,7 +2704,7 @@ internal fun ElegantVideoCard(
                                         tint = AppContentColors.primaryText(),
                                     )
                                 },
-                                text = { AppText("下一集播放", color = AppContentColors.primaryText()) },
+                                text = { AppText(stringResource(R.string.w8h_play_next), color = AppContentColors.primaryText()) },
                                 onClick = {
                                     menu.expanded = false
                                     val added = com.android.purebilibili.feature.video.player.PlaylistManager.enqueuePlayNext(
@@ -2708,7 +2720,7 @@ internal fun ElegantVideoCard(
                                     )
                                     android.widget.Toast.makeText(
                                         context,
-                                        if (added) "已设为下一集播放" else "当前正在播放该视频",
+                                        context.getString(if (added) R.string.w8h_added_play_next else R.string.w8h_already_playing_now),
                                         android.widget.Toast.LENGTH_SHORT,
                                     ).show()
                                 }
@@ -2722,7 +2734,7 @@ internal fun ElegantVideoCard(
                                         tint = AppContentColors.primaryText(),
                                     )
                                 },
-                                text = { AppText("加入待播队列", color = AppContentColors.primaryText()) },
+                                text = { AppText(stringResource(R.string.w8h_add_to_queue), color = AppContentColors.primaryText()) },
                                 onClick = {
                                     menu.expanded = false
                                     val added = com.android.purebilibili.feature.video.player.PlaylistManager.enqueueToEnd(
@@ -2738,7 +2750,7 @@ internal fun ElegantVideoCard(
                                     )
                                     android.widget.Toast.makeText(
                                         context,
-                                        if (added) "已加入待播队列" else "已在待播队列中",
+                                        context.getString(if (added) R.string.w8h_added_to_queue else R.string.w8h_already_in_queue),
                                         android.widget.Toast.LENGTH_SHORT,
                                     ).show()
                                 }
@@ -2753,7 +2765,7 @@ internal fun ElegantVideoCard(
                                             tint = AppContentColors.primaryText(),
                                         )
                                     },
-                                    text = { AppText("缓存视频", color = AppContentColors.primaryText()) },
+                                    text = { AppText(stringResource(R.string.w8h_cache_video), color = AppContentColors.primaryText()) },
                                     onClick = {
                                         menu.expanded = false
                                         pendingDownloadVideos = listOf(FeedDownloadVideo(video.bvid, video.title))
@@ -2766,7 +2778,7 @@ internal fun ElegantVideoCard(
                         if (video.cid > 0L && video.bvid.isNotBlank()) {
                             AppDropdownMenuItem(
                                 leadingIcon = { ClientAiSummaryIcon(Modifier.size(20.dp)) },
-                                text = { AppText("AI总结", color = AppContentColors.primaryText()) },
+                                text = { AppText(stringResource(R.string.w8h_ai_summary_short), color = AppContentColors.primaryText()) },
                                 onClick = {
                                     menu.expanded = false
                                     launchAiSummary()
@@ -2778,7 +2790,7 @@ internal fun ElegantVideoCard(
                         if (onUpClick != null && video.owner.mid > 0L) {
                             AppDropdownMenuItem(
                                 leadingIcon = { AppIcon(Icons.Outlined.Person, contentDescription = null, modifier = Modifier.size(20.dp), tint = AppContentColors.primaryText()) },
-                                text = { AppText("访问：${video.owner.name}", color = AppContentColors.primaryText()) },
+                                text = { AppText(stringResource(R.string.w8h_visit_name_format, video.owner.name), color = AppContentColors.primaryText()) },
                                 onClick = {
                                     menu.expanded = false
                                     onUpClick.invoke(video.owner.mid)
@@ -2809,7 +2821,7 @@ internal fun ElegantVideoCard(
                                 leadingIcon = { AppIcon(Icons.Outlined.BookmarkRemove, contentDescription = null, modifier = Modifier.size(20.dp), tint = AppContentColors.error()) },
                                 text = {
                                     AppText(
-                                        "取消收藏",
+                                        stringResource(R.string.w8h_unfavorite),
                                         color = AppContentColors.error()  // 使用错误色强调删除操作
                                     )
                                 },
@@ -2825,7 +2837,7 @@ internal fun ElegantVideoCard(
                         if (video.owner.mid > 0L) {
                             AppDropdownMenuItem(
                                 leadingIcon = { AppIcon(Icons.Outlined.PersonOff, contentDescription = null, modifier = Modifier.size(20.dp), tint = AppContentColors.primaryText()) },
-                                text = { AppText("拉黑：${video.owner.name}", color = AppContentColors.primaryText()) },
+                                text = { AppText(stringResource(R.string.w8h_block_name_format, video.owner.name), color = AppContentColors.primaryText()) },
                                 onClick = {
                                     menu.expanded = false
                                     showBlockDialog = true
@@ -2842,8 +2854,8 @@ internal fun ElegantVideoCard(
     if (showUnfavoriteDialog) {
         AppAlertDialog(
             onDismissRequest = { showUnfavoriteDialog = false },
-            title = { AppText("取消收藏") },
-            text = { AppText("确定要将此视频从收藏夹中移除吗？") },
+            title = { AppText(stringResource(R.string.w8h_unfavorite)) },
+            text = { AppText(stringResource(R.string.w8h_unfavorite_confirm_body)) },
             confirmButton = {
                 AppTextButton(
                     onClick = {
@@ -2851,12 +2863,12 @@ internal fun ElegantVideoCard(
                         onUnfavorite?.invoke()
                     }
                 ) {
-                    AppText("移除", color = AppContentColors.error())
+                    AppText(stringResource(R.string.w8h_remove), color = AppContentColors.error())
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { showUnfavoriteDialog = false }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w8h_cancel))
                 }
             }
         )

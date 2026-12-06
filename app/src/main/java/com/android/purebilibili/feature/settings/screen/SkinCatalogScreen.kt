@@ -2,6 +2,7 @@
 
 package com.android.purebilibili.feature.settings.screen
 
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.app.rememberStatusBarLazyGridState
 
 import android.content.Context
@@ -90,12 +91,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
-enum class SkinCatalogFilter(val label: String) {
-    ALL("全部"),
-    LIGHT("浅色系"),
-    DARK("深色系"),
-    DYNAMIC_EFFECT("含动效"),
-    INSTALLED("已安装"),
+enum class SkinCatalogFilter(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    ALL("全部", R.string.w8s_skin_filter_all),
+    LIGHT("浅色系", R.string.w8s_skin_filter_light),
+    DARK("深色系", R.string.w8s_skin_filter_dark),
+    DYNAMIC_EFFECT("含动效", R.string.w8s_skin_filter_dynamic),
+    INSTALLED("已安装", R.string.w8s_skin_filter_installed),
 }
 
 data class SkinCatalogUiState(
@@ -197,7 +198,7 @@ fun SkinCatalogScreen(
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val packageUrl = entry.preferredPackageUrl()
-                        ?: throw IllegalArgumentException("该主题没有可用的资源包链接")
+                        ?: throw IllegalArgumentException(context.getString(R.string.w8s_skin_no_package_url))
                     val packageBytes = downloadUiSkinRemotePackage(packageUrl)
                     val remoteMetadataBytes = entry.resolvedThemeMetadataUrl()?.let { metadataUrl ->
                         runCatching { downloadUiSkinRemotePackage(metadataUrl) }.getOrNull()
@@ -238,7 +239,7 @@ fun SkinCatalogScreen(
     fun confirmInstall(entry: SkinCatalogEntry, onInstalledCallback: () -> Unit) {
         val pending = stateHolder.consumePendingInstall()
         if (pending == null) {
-            stateHolder.setInstallResult(Result.failure(IllegalArgumentException("请先完成预览")))
+            stateHolder.setInstallResult(Result.failure(IllegalArgumentException(context.getString(R.string.w8s_skin_preview_first))))
             return
         }
         scope.launch {
@@ -269,9 +270,9 @@ fun SkinCatalogScreen(
     }
 
     SettingsPageScaffold(
-        title = "在线装扮 (${state.catalog.themes.size})",
+        title = stringResource(R.string.w8s_skin_title_format, state.catalog.themes.size),
         onBack = onBack,
-        backContentDescription = "返回插件中心",
+        backContentDescription = stringResource(R.string.w8s_skin_back_plugins),
         bottomContentPadding = 0.dp,
         scrollHost = SettingsPageScrollHost.External,
     ) {
@@ -291,7 +292,7 @@ fun SkinCatalogScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 AppText(
-                    text = "装扮目录为空或加载失败",
+                    text = stringResource(R.string.w8s_skin_empty_catalog),
                     color = AppContentColors.secondaryText(),
                 )
             }
@@ -303,7 +304,7 @@ fun SkinCatalogScreen(
             AppLiquidAwareSearchField(
                 query = state.searchQuery,
                 onQueryChange = stateHolder::setSearchQuery,
-                placeholder = "搜索装扮名称（共 ${state.catalog.themes.size} 款）",
+                placeholder = stringResource(R.string.w8s_skin_search_hint, state.catalog.themes.size),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
@@ -335,7 +336,7 @@ fun SkinCatalogScreen(
                             .clickable { stateHolder.setFilter(filter) },
                     ) {
                         AppText(
-                            text = filter.label,
+                            text = stringResource(filter.labelRes),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) {
@@ -354,7 +355,7 @@ fun SkinCatalogScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     AppText(
-                        text = "没有找到符合条件的装扮",
+                        text = stringResource(R.string.w8s_skin_no_match),
                         color = AppContentColors.secondaryText(),
                     )
                 }
@@ -530,7 +531,7 @@ private fun SkinCatalogCard(
                         modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
                     ) {
                         AppText(
-                            text = "使用中",
+                            text = stringResource(R.string.w8s_skin_in_use),
                             color = MaterialTheme.colorScheme.onPrimary,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
@@ -544,7 +545,7 @@ private fun SkinCatalogCard(
                         modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
                     ) {
                         AppText(
-                            text = "已安装",
+                            text = stringResource(R.string.w8s_skin_filter_installed),
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -557,7 +558,7 @@ private fun SkinCatalogCard(
                         modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
                     ) {
                         AppText(
-                            text = "官方示例",
+                            text = stringResource(R.string.w8s_skin_official_sample),
                             color = AppContentColors.onAccent(),
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -606,7 +607,7 @@ private fun SkinCatalogCard(
                     modifier = Modifier.weight(1f),
                 )
                 AppText(
-                    text = if (entry.isDark) "深色" else "浅色",
+                    text = stringResource(if (entry.isDark) R.string.w8s_skin_dark else R.string.w8s_skin_light),
                     style = MaterialTheme.typography.labelSmall,
                     color = AppContentColors.secondaryText(),
                     modifier = Modifier.padding(start = 6.dp),
@@ -655,20 +656,20 @@ private fun SkinCatalogPreviewDialog(
                 if (loading) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppCircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        AppText("正在下载并生成多场景预览…", style = MaterialTheme.typography.bodySmall)
+                        AppText(stringResource(R.string.w8s_skin_preview_loading), style = MaterialTheme.typography.bodySmall)
                     }
                 } else if (error != null) {
                     AppText(error, color = AppContentColors.error(), style = MaterialTheme.typography.bodySmall)
                 } else if (previewData != null) {
                     UiSkinCompositionPreview(data = previewData)
                     AppText(
-                        text = "可点击上方胶囊切换预览「沉底原画」「悬浮液态玻璃」与「渐进模糊顶栏」三种实际装扮效果；安装后还可在插件中心单独开关任一部件。",
+                        text = stringResource(R.string.w8s_skin_preview_tip),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
                     AppText(
                         text = entry.licenseNote
-                            ?: "素材来自 B 站官方付费/限定主题存档，仅供本地私用，不得作为社区包分发。",
+                            ?: stringResource(R.string.w8s_skin_credit_default),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -680,20 +681,20 @@ private fun SkinCatalogPreviewDialog(
         },
         confirmButton = {
             when {
-                isActive -> AppTextButton(onClick = onDismiss) { AppText("当前生效中") }
-                onActivateExisting != null -> AppTextButton(onClick = onActivateExisting) { AppText("立即启用") }
-                installed -> AppTextButton(onClick = onDismiss) { AppText("完成") }
+                isActive -> AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w8s_skin_active_btn)) }
+                onActivateExisting != null -> AppTextButton(onClick = onActivateExisting) { AppText(stringResource(R.string.w8s_skin_activate_now)) }
+                installed -> AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w8s_skin_done)) }
                 else -> AppTextButton(
                     onClick = onInstall,
                     enabled = !loading && !installing && previewData != null && error == null,
                 ) {
-                    AppText(if (installing) "导入中…" else "下载并启用")
+                    AppText(stringResource(if (installing) R.string.w8s_skin_importing else R.string.w8s_skin_download_apply))
                 }
             }
         },
         dismissButton = {
             if (!installing) {
-                AppTextButton(onClick = onDismiss) { AppText("关闭") }
+                AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w8s_action_close)) }
             }
         }
     )

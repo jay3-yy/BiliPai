@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.animation.*
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -226,7 +228,7 @@ private fun HomeRefreshUndoOverlay(
                     )
                     Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
                     AppText(
-                        text = "撤销刷新",
+                        text = stringResource(R.string.w8h_undo_refresh),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                     )
@@ -240,7 +242,7 @@ private fun HomeRefreshUndoOverlay(
                     ) {
                         AppIcon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = "关闭",
+                            contentDescription = stringResource(R.string.w8h_close),
                             modifier = Modifier.size(14.dp)
                         )
                     }
