@@ -677,7 +677,7 @@ class VideoPlaybackUseCase(
                     }
 
                     if (selection == null) {
-                        PlaybackCooldownManager.recordFailure(bvid, "播放地址为空")
+                        PlaybackCooldownManager.recordFailure(bvid, com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_play_url_empty) ?: "播放地址为空")
                         return@fold VideoLoadResult.Error(
                             error = VideoLoadError.PlayUrlEmpty,
                             canRetry = true

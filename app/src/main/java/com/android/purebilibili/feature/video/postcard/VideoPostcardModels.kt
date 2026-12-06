@@ -5,10 +5,16 @@ import com.android.purebilibili.feature.video.note.VideoNoteBlock
 import com.android.purebilibili.feature.video.note.formatVideoNoteTimestamp
 import kotlin.math.abs
 
-enum class VideoPostcardTemplate(val label: String) {
-    CINEMA("电影胶片"),
-    POLAROID("相纸明信片"),
-    ATMOSPHERE("流光卡片"),
+enum class VideoPostcardTemplate(
+    val label: String,
+    @androidx.annotation.StringRes val labelRes: Int,
+) {
+    CINEMA("电影胶片", com.android.purebilibili.R.string.w10b_postcard_tpl_cinema),
+    POLAROID("相纸明信片", com.android.purebilibili.R.string.w10b_postcard_tpl_polaroid),
+    ATMOSPHERE("流光卡片", com.android.purebilibili.R.string.w10b_postcard_tpl_atmosphere);
+
+    @androidx.compose.runtime.Composable
+    fun localizedLabel(): String = androidx.compose.ui.res.stringResource(labelRes)
 }
 
 data class VideoPostcardDraft(

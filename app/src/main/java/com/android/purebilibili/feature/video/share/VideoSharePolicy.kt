@@ -77,10 +77,10 @@ internal fun buildVideoSharePayload(
 internal fun resolveVideoShareCardMetaLine(payload: VideoSharePayload): String {
     val parts = buildList {
         if (payload.upName.isNotBlank()) {
-            add("UP主：${payload.upName}")
+            add(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_up_prefix_fmt, payload.upName) ?: "UP主：${payload.upName}")
         }
         if (payload.playCountText.isNotBlank()) {
-            add("播放：${payload.playCountText}")
+            add(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_share_play_count_fmt, payload.playCountText) ?: "播放：${payload.playCountText}")
         }
     }
     return parts.joinToString("  ·  ")
@@ -152,7 +152,7 @@ internal fun buildVideoCoverShareIntent(
 }
 
 internal fun resolveVideoShareChooserTitle(payload: VideoSharePayload): String {
-    return "分享「${payload.title}」"
+    return com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_share_title_quote_fmt, payload.title) ?: "分享「${payload.title}」"
 }
 
 /**

@@ -1779,14 +1779,14 @@ internal fun VideoCommentTab(
             } else {
                 CommentListHeader(
                     count = replyCount,
-                    title = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.label),
+                    title = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.localizedLabel()),
                     compactTypography = compactSortHeader,
                 )
             }
         } else if (showHeader) {
             CommentListHeader(
                 count = replyCount,
-                title = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.label),
+                title = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.localizedLabel()),
                 compactTypography = compactSortHeader,
             )
         }
@@ -2195,7 +2195,7 @@ internal fun LandscapeCommentPanel(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             AppText(
-                                                text = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.label),
+                                                text = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.localizedLabel()),
                                                 modifier = Modifier.weight(1f),
                                                 style = MaterialTheme.typography.titleSmall,
                                                 maxLines = 1,

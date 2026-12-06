@@ -167,7 +167,7 @@ fun CommentSortHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         CommentListTitle(
-            title = if (uiStyle == AppUiStyle.MIUIX) stringResource(R.string.w10v_comments) else stringResource(R.string.w10v_sorted_comments_fmt, sortMode.label),
+            title = if (uiStyle == AppUiStyle.MIUIX) stringResource(R.string.w10v_comments) else stringResource(R.string.w10v_sorted_comments_fmt, sortMode.localizedLabel()),
             count = count,
             liquidGlassEnabled = liquidGlassEnabled,
             compactTypography = compactTypography,
@@ -229,7 +229,7 @@ fun CommentSortHeader(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    AppText(text = sortMode.label, style = MaterialTheme.typography.bodyMedium)
+                    AppText(text = sortMode.localizedLabel(), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -272,7 +272,8 @@ fun CommentSortFilterBar(
                 )
             }
         }
-        val sortLabels = remember(sortModes) { sortModes.map { it.label } }
+        val sortCtx = androidx.compose.ui.platform.LocalContext.current
+        val sortLabels = remember(sortModes, sortCtx) { sortModes.map { it.localizedLabel(sortCtx) } }
         Box(
             modifier = Modifier.requiredWidth((spec.itemWidthDp * sortModes.size).dp),
             contentAlignment = Alignment.CenterStart,

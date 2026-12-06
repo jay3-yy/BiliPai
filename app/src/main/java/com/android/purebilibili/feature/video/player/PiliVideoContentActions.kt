@@ -49,6 +49,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 data class PiliVideoContentActions(
     val onWatchLater: () -> Unit,
@@ -108,14 +110,14 @@ private fun rememberPiliVideoContentActionsForIdentity(
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: android.content.ActivityNotFoundException) {
-            feedback("没有可打开此链接的应用")
+            feedback(context.getString(R.string.w10b_no_app_open_link))
         }
     }
     suspend fun targetInfo(): ViewInfo {
         metadata?.let { return it }
         val info = VideoRepository.getVideoInfoOnly(bvid, aid, cid).getOrThrow()
-        require(info.bvid == bvid && (aid <= 0L || info.aid == aid)) { "视频信息与当前播放目标不一致，请重新打开视频" }
-        require(cid > 0L && (info.cid == cid || info.pages.any { it.cid == cid })) { "找不到当前分 P，无法执行此操作" }
+        require(info.bvid == bvid && (aid <= 0L || info.aid == aid)) { context.getString(R.string.w10b_video_target_mismatch) }
+        require(cid > 0L && (info.cid == cid || info.pages.any { it.cid == cid })) { context.getString(R.string.w10b_part_not_found) }
         metadata = info
         return info
     }
@@ -126,9 +128,9 @@ private fun rememberPiliVideoContentActionsForIdentity(
             putExtra(Intent.EXTRA_TEXT, buildVideoNoteShareText(activeTitle, bvid, document))
         }
         try {
-            context.startActivity(Intent.createChooser(intent, "分享视频笔记"))
+            context.startActivity(Intent.createChooser(intent, context.getString(R.string.w10b_share_video_note)))
         } catch (_: android.content.ActivityNotFoundException) {
-            feedback("没有可分享笔记的应用")
+            feedback(context.getString(R.string.w10b_no_app_share_note))
         }
     }
     fun loadNotes() {
@@ -156,15 +158,15 @@ private fun rememberPiliVideoContentActionsForIdentity(
                 )
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                noteState = noteState.copy(status = VideoNoteLoadStatus.ERROR, errorMessage = error.message ?: "笔记加载失败")
+                noteState = noteState.copy(status = VideoNoteLoadStatus.ERROR, errorMessage = error.message ?: context.getString(R.string.w10b_note_load_failed))
             }
         }
     }
     val openEditor: () -> Unit = {
         when {
-            !isLoggedIn -> feedback("请先登录后再编辑笔记")
-            noteState.forbidNoteEntrance -> feedback("该视频暂不支持笔记")
-            noteState.status != VideoNoteLoadStatus.READY -> feedback("请等待笔记加载完成，加载失败时请重试")
+            !isLoggedIn -> feedback(context.getString(R.string.w10b_login_before_edit_note))
+            noteState.forbidNoteEntrance -> feedback(context.getString(R.string.w10b_note_forbid_entrance))
+            noteState.status != VideoNoteLoadStatus.READY -> feedback(context.getString(R.string.w10b_note_wait_load))
             else -> {
                 showNotes = false
                 noteState = noteState.copy(editorVisible = true, editorDocument = resolveVideoNoteEditableDocument(noteState, activeTitle))
@@ -175,27 +177,27 @@ private fun rememberPiliVideoContentActionsForIdentity(
     coverToSave?.let { targetUrl ->
         AppAlertDialog(
             onDismissRequest = { if (!savingCover) coverToSave = null },
-            title = { AppText("保存封面") },
-            text = { AppText("将此选集封面保存到系统相册？") },
+            title = { AppText(stringResource(R.string.w10b_save_cover)) },
+            text = { AppText(stringResource(R.string.w10b_save_cover_confirm)) },
             confirmButton = {
                 AppTextButton(enabled = !savingCover, onClick = {
                     savingCover = true
                     scope.launch {
                         try {
                             val saved = DownloadManager.saveImageToGallery(context, targetUrl, activeTitle)
-                            feedback(if (saved) "封面已保存到相册" else "封面保存失败，请检查网络和相册权限")
+                            feedback(context.getString(if (saved) R.string.w10b_cover_saved else R.string.w10b_cover_save_failed_hint))
                             coverToSave = null
                         } catch (error: Exception) {
                             if (error is CancellationException) throw error
-                            feedback(error.message ?: "封面保存失败")
+                            feedback(error.message ?: context.getString(R.string.w10b_cover_save_failed))
                         } finally {
                             savingCover = false
                         }
                     }
-                }) { AppText(if (savingCover) "保存中" else "保存") }
+                }) { AppText(stringResource(if (savingCover) R.string.w10b_saving_short else R.string.w10b_save)) }
             },
             dismissButton = {
-                AppTextButton(enabled = !savingCover, onClick = { coverToSave = null }) { AppText("取消") }
+                AppTextButton(enabled = !savingCover, onClick = { coverToSave = null }) { AppText(stringResource(R.string.w10b_cancel)) }
             }
         )
     }
@@ -206,13 +208,13 @@ private fun rememberPiliVideoContentActionsForIdentity(
         onDismiss = { showNotes = false },
         onCreateOrEditClick = openEditor,
         onOfficialEditorClick = {
-            if (!isLoggedIn) feedback("请先登录")
-            else if (noteState.forbidNoteEntrance) feedback("该视频暂不支持笔记")
+            if (!isLoggedIn) feedback(context.getString(R.string.w10b_please_login))
+            else if (noteState.forbidNoteEntrance) feedback(context.getString(R.string.w10b_note_forbid_entrance))
             else metadata?.let { openUrl("https://www.bilibili.com/h5/note-app?oid=${it.aid}&pagefrom=ugcvideo") }
-                ?: feedback("请等待视频信息加载完成")
+                ?: feedback(context.getString(R.string.w10b_wait_video_load))
         },
         onRetryClick = { loadNotes() },
-        onDeleteClick = { if (isLoggedIn) confirmDelete = true else feedback("请先登录") },
+        onDeleteClick = { if (isLoggedIn) confirmDelete = true else feedback(context.getString(R.string.w10b_please_login)) },
         onShareClick = { share(it) },
         onPublicNoteClick = { cvid, url -> openUrl(url.ifBlank { "https://www.bilibili.com/read/cv$cvid" }) },
         onAuthorClick = { mid -> openUrl("https://space.bilibili.com/$mid") },
@@ -230,7 +232,7 @@ private fun rememberPiliVideoContentActionsForIdentity(
                             publicNotesLoadingMore = false, errorMessage = null)
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        noteState = noteState.copy(publicNotesLoadingMore = false, errorMessage = error.message ?: "公开笔记加载失败")
+                        noteState = noteState.copy(publicNotesLoadingMore = false, errorMessage = error.message ?: context.getString(R.string.w10b_public_notes_load_failed))
                     }
                 }
             }
@@ -246,13 +248,13 @@ private fun rememberPiliVideoContentActionsForIdentity(
             player?.let { buildPiliVideoNoteTimestamp(cid, activePages.ifEmpty { metadata?.pages.orEmpty() }, it.currentPosition) }
         },
         onSave = { source ->
-            if (!isLoggedIn) feedback("请先登录")
-            else if (noteState.forbidNoteEntrance) feedback("该视频暂不支持笔记")
+            if (!isLoggedIn) feedback(context.getString(R.string.w10b_please_login))
+            else if (noteState.forbidNoteEntrance) feedback(context.getString(R.string.w10b_note_forbid_entrance))
             else if (!noteState.saving) {
                 val document = source.copy(title = source.title.ifBlank { activeTitle })
                 val encoded = VideoNoteContentCodec.encode(document)
                 if (encoded.contentLength <= 0) {
-                    noteState = noteState.copy(errorMessage = "先写一点内容再保存。")
+                    noteState = noteState.copy(errorMessage = context.getString(R.string.w10b_note_empty_warning))
                 } else {
                     noteState = noteState.copy(saving = true, errorMessage = null)
                     scope.launch {
@@ -264,11 +266,11 @@ private fun rememberPiliVideoContentActionsForIdentity(
                             )).getOrThrow()
                             noteState = noteState.copy(privateNoteId = id, privateNoteTitle = document.title,
                                 privateNoteSummary = encoded.summary, privateNoteDocument = document,
-                                editorDocument = document, saving = false, editorVisible = false, feedbackMessage = "笔记已保存。")
+                                editorDocument = document, saving = false, editorVisible = false, feedbackMessage = context.getString(R.string.w10b_note_saved))
                             showNotes = true
                         } catch (error: Exception) {
                             if (error is CancellationException) throw error
-                            noteState = noteState.copy(saving = false, errorMessage = error.message ?: "笔记保存失败")
+                            noteState = noteState.copy(saving = false, errorMessage = error.message ?: context.getString(R.string.w10b_note_save_failed))
                         }
                     }
                 }
@@ -281,7 +283,7 @@ private fun rememberPiliVideoContentActionsForIdentity(
         onDismiss = { if (!noteState.deleting) confirmDelete = false },
         onConfirm = {
             val id = noteState.privateNoteId
-            if (!isLoggedIn) feedback("请先登录")
+            if (!isLoggedIn) feedback(context.getString(R.string.w10b_please_login))
             else if (id != null && !noteState.deleting) {
                 noteState = noteState.copy(deleting = true, errorMessage = null)
                 scope.launch {
@@ -289,11 +291,11 @@ private fun rememberPiliVideoContentActionsForIdentity(
                         VideoNoteRepository.deletePrivateNote(targetInfo().aid, id).getOrThrow()
                         noteState = noteState.copy(privateNoteId = null, privateNoteDocument = null,
                             privateNoteTitle = "", privateNoteSummary = "", editorDocument = VideoNoteEditorDocument(),
-                            deleting = false, feedbackMessage = "笔记已删除。")
+                            deleting = false, feedbackMessage = context.getString(R.string.w10b_note_deleted))
                         confirmDelete = false
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        noteState = noteState.copy(deleting = false, errorMessage = error.message ?: "笔记删除失败")
+                        noteState = noteState.copy(deleting = false, errorMessage = error.message ?: context.getString(R.string.w10b_note_delete_failed))
                         confirmDelete = false
                     }
                 }
@@ -316,7 +318,7 @@ private fun rememberPiliVideoContentActionsForIdentity(
                             val task = observeDownloadStreamResolution {
                                 val info = targetInfo()
                                 val data = VideoRepository.getPlayUrlData(bvid, cid, quality, retainOriginalUrls = true)
-                                    ?: throw DownloadStreamUnavailableException("无法获取下载地址，请检查登录状态和网络")
+                                    ?: throw DownloadStreamUnavailableException(context.getString(R.string.w10b_download_url_missing))
                                 val audioPreference = com.android.purebilibili.feature.video.playback.audio.resolveRequestedAudioQuality(
                                     defaultAudioQuality = com.android.purebilibili.core.store.player.PlayerSettingsStore
                                         .getCachedDefaultAudioQuality(context),
@@ -327,7 +329,7 @@ private fun rememberPiliVideoContentActionsForIdentity(
                                     playUrlData = data,
                                     targetQuality = quality,
                                     audioQualityPreference = audioPreference,
-                                ) ?: throw DownloadStreamUnavailableException("未取得所选画质的完整音视频流，请选择其他画质")
+                                ) ?: throw DownloadStreamUnavailableException(context.getString(R.string.w10b_download_incomplete_stream))
                                 val audioUrl = checkNotNull(selection.audioUrl)
                                 val page = info.pages.firstOrNull { it.cid == cid }
                                 DownloadTask(
@@ -342,10 +344,10 @@ private fun rememberPiliVideoContentActionsForIdentity(
                                     isVerticalVideo = info.dimension?.isVertical == true, options = options
                                 )
                             }
-                            feedback(if (DownloadManager.addTask(task)) "已加入下载队列：${task.title}" else "下载任务已存在")
+                            feedback(if (DownloadManager.addTask(task)) context.getString(R.string.w10b_download_enqueued_fmt, task.title) else context.getString(R.string.w10b_download_exists))
                         } catch (error: Exception) {
                             if (error is CancellationException) throw error
-                            feedback(error.message ?: "视频下载失败")
+                            feedback(error.message ?: context.getString(R.string.w10b_video_download_failed))
                         } finally {
                             downloadBusy = false
                         }
@@ -357,24 +359,24 @@ private fun rememberPiliVideoContentActionsForIdentity(
     }
     return PiliVideoContentActions(
         onSaveCollectionCover = { url ->
-            if (url.isBlank()) feedback("此选集没有可保存的封面")
+            if (url.isBlank()) feedback(context.getString(R.string.w10b_episode_no_cover))
             else if (!savingCover) coverToSave = url
         },
         onWatchLater = {
-            if (!isLoggedIn) feedback("请先登录")
+            if (!isLoggedIn) feedback(context.getString(R.string.w10b_please_login))
             else if (!watchLaterBusy) {
                 watchLaterBusy = true
                 scope.launch {
                     try {
                         val targetAid = targetInfo().aid
                         val response = withContext(Dispatchers.IO) { NetworkModule.api.getWatchLaterList() }
-                        require(response.code == 0) { response.message.ifBlank { "无法读取稍后再看状态" } }
+                        require(response.code == 0) { response.message.ifBlank { context.getString(R.string.w10b_watch_later_read_err) } }
                         val existing = response.data?.list.orEmpty().any { it.aid == targetAid }
                         val added = ActionRepository.toggleWatchLater(targetAid, !existing).getOrThrow()
-                        feedback(if (added) "已加入稍后再看" else "已移出稍后再看")
+                        feedback(context.getString(if (added) R.string.w10b_watch_later_added_alt else R.string.w10b_watch_later_removed))
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        feedback(error.message ?: "稍后再看操作失败")
+                        feedback(error.message ?: context.getString(R.string.w10b_watch_later_failed))
                     } finally {
                         watchLaterBusy = false
                     }
@@ -383,7 +385,7 @@ private fun rememberPiliVideoContentActionsForIdentity(
         },
         onShowNotes = { showNotes = true; loadNotes() },
         onDownloadVideo = {
-            if (!isLoggedIn) feedback("请先登录后下载视频")
+            if (!isLoggedIn) feedback(context.getString(R.string.w10b_login_to_download))
             else if (!downloadBusy) {
                 downloadBusy = true
                 scope.launch {
@@ -392,17 +394,17 @@ private fun rememberPiliVideoContentActionsForIdentity(
                         // 用下载专用查询：允许服务端降级（请求 8K 只有 4K 时就按 4K 列画质），
                         // 否则绝大多数视频都会因为「没有 8K」被判成无法获取下载画质。
                         val data = VideoRepository.getPlayUrlDataForDownload(bvid, cid, 127)
-                            ?: error("无法获取视频下载画质，请检查网络或视频权限")
+                            ?: error(context.getString(R.string.w10b_download_quality_err))
                         val ids = (data.acceptQuality + data.dash?.video.orEmpty().map { it.id }).distinct().sortedDescending()
                         qualityOptions = ids.map { id ->
                             id to (data.acceptDescription.getOrNull(data.acceptQuality.indexOf(id)) ?: "${id}P")
                         }
-                        require(qualityOptions.isNotEmpty()) { "此视频暂无可下载画质" }
+                        require(qualityOptions.isNotEmpty()) { context.getString(R.string.w10b_no_downloadable_quality) }
                         vipQualityIds = data.vipVideoQualityIds()
                         showDownload = true
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        feedback(error.message ?: "下载信息加载失败")
+                        feedback(error.message ?: context.getString(R.string.w10b_download_info_load_failed))
                     } finally {
                         downloadBusy = false
                     }

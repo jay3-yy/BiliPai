@@ -8,9 +8,13 @@ internal enum class VideoClipExportMode(
     val label: String,
     val extension: String,
     val mimeType: String,
+    @androidx.annotation.StringRes val labelRes: Int,
 ) {
-    MP4_VIDEO("MP4 视频片段", "mp4", "video/mp4"),
-    M4A_AUDIO("M4A 纯音频", "m4a", "audio/mp4"),
+    MP4_VIDEO("MP4 视频片段", "mp4", "video/mp4", com.android.purebilibili.R.string.w10b_clip_fmt_mp4),
+    M4A_AUDIO("M4A 纯音频", "m4a", "audio/mp4", com.android.purebilibili.R.string.w10b_clip_fmt_m4a);
+
+    @androidx.compose.runtime.Composable
+    fun localizedLabel(): String = androidx.compose.ui.res.stringResource(labelRes)
 }
 
 internal data class VideoClipRange(

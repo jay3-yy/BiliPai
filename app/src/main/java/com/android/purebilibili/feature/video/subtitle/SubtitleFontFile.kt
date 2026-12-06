@@ -18,12 +18,12 @@ suspend fun importSubtitleFont(context: Context, uri: Uri): Pair<String, String>
         if (it.moveToFirst()) it.getString(0) else null
     } ?: uri.lastPathSegment.orEmpty()
     val extension = name.substringAfterLast('.', "").lowercase()
-    require(extension in setOf("ttf", "otf", "ttc")) { "请选择 TTF、OTF 或 TTC 字体文件" }
+    require(extension in setOf("ttf", "otf", "ttc")) { context.getString(com.android.purebilibili.R.string.w10b_font_select_type) }
     val directory = File(context.filesDir, "subtitle_fonts").apply { mkdirs() }
     val temporary = File.createTempFile("import-", ".tmp", directory)
     try {
         context.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "无法读取字体文件" }
+            requireNotNull(input) { context.getString(com.android.purebilibili.R.string.w10b_font_read_err) }
             temporary.outputStream().use { output ->
                 val buffer = ByteArray(8192)
                 var total = 0L
@@ -31,15 +31,15 @@ suspend fun importSubtitleFont(context: Context, uri: Uri): Pair<String, String>
                     val count = input.read(buffer)
                     if (count < 0) break
                     total += count
-                    require(total <= MAX_SUBTITLE_FONT_BYTES) { "字体文件不能超过 32 MB" }
+                    require(total <= MAX_SUBTITLE_FONT_BYTES) { context.getString(com.android.purebilibili.R.string.w10b_font_size_limit) }
                     output.write(buffer, 0, count)
                 }
-                require(total > 0) { "字体文件为空" }
+                require(total > 0) { context.getString(com.android.purebilibili.R.string.w10b_font_empty_err) }
             }
         }
         Typeface.createFromFile(temporary)
         val target = File(directory, "${UUID.randomUUID()}.$extension")
-        check(temporary.renameTo(target)) { "无法保存字幕字体" }
+        check(temporary.renameTo(target)) { context.getString(com.android.purebilibili.R.string.w10b_font_save_err) }
         target.name to name
     } finally {
         temporary.delete()

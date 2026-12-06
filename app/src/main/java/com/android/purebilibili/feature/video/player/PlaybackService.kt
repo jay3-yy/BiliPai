@@ -177,7 +177,7 @@ class PlaybackService : MediaSessionService() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(resolveNotificationIconRes(SettingsManager.getAppIconSync(this)))
             .setContentTitle("BiliPai")
-            .setContentText("正在准备播放控件")
+            .setContentText(getString(com.android.purebilibili.R.string.w10b_preparing_playback_controls))
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setSilent(true)
@@ -190,10 +190,10 @@ class PlaybackService : MediaSessionService() {
         if (notificationManager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "小窗播放",
+            getString(com.android.purebilibili.R.string.w10b_pip_playback),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "小窗播放控制"
+            description = getString(com.android.purebilibili.R.string.w10b_pip_playback_desc)
             setShowBadge(false)
             setSound(null, null)
         }

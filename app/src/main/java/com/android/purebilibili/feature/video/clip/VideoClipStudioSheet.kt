@@ -47,6 +47,8 @@ import com.android.purebilibili.core.ui.rememberRichHapticFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToLong
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,11 +104,11 @@ internal fun VideoClipStudioSheet(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     AppText(
-                        text = "随手切片工坊（Media3 硬件导出）",
+                        text = stringResource(R.string.w10b_clip_studio_title),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     AppText(
-                        text = videoTitle.ifBlank { "当前视频" },
+                        text = videoTitle.ifBlank { stringResource(R.string.w10b_current_video) },
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                         maxLines = 1,
@@ -138,7 +140,7 @@ internal fun VideoClipStudioSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             AppText(
-                                text = mode.label,
+                                text = mode.localizedLabel(),
                                 style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (selected) {
@@ -158,9 +160,9 @@ internal fun VideoClipStudioSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            AppText("起点 ${formatClipTimeLabel(normalized.startMs)}", style = MaterialTheme.typography.labelMedium)
+                            AppText(stringResource(R.string.w10b_clip_start_fmt, formatClipTimeLabel(normalized.startMs)), style = MaterialTheme.typography.labelMedium)
                             AppText(
-                                "时长 ${normalized.durationMs / 1_000L} 秒（上限 60 秒）",
+                                stringResource(R.string.w10b_clip_duration_fmt, normalized.durationMs / 1_000L),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.secondaryText(),
                             )
@@ -183,7 +185,7 @@ internal fun VideoClipStudioSheet(
                             valueRange = 0f..maxFloat,
                             enabled = !exporting,
                         )
-                        AppText("终点 ${formatClipTimeLabel(normalized.endMs)}", style = MaterialTheme.typography.labelMedium)
+                        AppText(stringResource(R.string.w10b_clip_end_fmt, formatClipTimeLabel(normalized.endMs)), style = MaterialTheme.typography.labelMedium)
                         AppSlider(
                             value = normalized.endMs.toFloat(),
                             onValueChange = { raw ->
@@ -212,7 +214,7 @@ internal fun VideoClipStudioSheet(
                     }
                 } else {
                     AppText(
-                        text = "当前流时长未知或过短，暂不支持区间截取",
+                        text = stringResource(R.string.w10b_clip_too_short),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -225,7 +227,7 @@ internal fun VideoClipStudioSheet(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         AppText(
-                            text = "正在硬件导出 ${exportProgress.coerceIn(0, 100)}%…",
+                            text = stringResource(R.string.w10b_clip_exporting_fmt, exportProgress.coerceIn(0, 100)),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -242,7 +244,7 @@ internal fun VideoClipStudioSheet(
 
                 if (exportedUri != null) {
                     AppText(
-                        text = "已导出至系统媒体库，可直接分享给好友",
+                        text = stringResource(R.string.w10b_clip_exported_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -258,7 +260,7 @@ internal fun VideoClipStudioSheet(
                     enabled = !exporting,
                     modifier = Modifier.weight(1f),
                 ) {
-                    AppText("关闭")
+                    AppText(stringResource(R.string.w10b_close))
                 }
                 val readyUri = exportedUri
                 if (readyUri != null) {
@@ -268,17 +270,17 @@ internal fun VideoClipStudioSheet(
                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                     type = exportMode.mimeType
                                     putExtra(Intent.EXTRA_STREAM, readyUri)
-                                    clipData = ClipData.newRawUri("BiliPai 片段", readyUri)
+                                    clipData = ClipData.newRawUri(context.getString(R.string.w10b_clip_raw_label), readyUri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(intent, "分享导出片段"))
+                                context.startActivity(Intent.createChooser(intent, context.getString(R.string.w10b_clip_share_title)))
                             }.onFailure {
-                                Toast.makeText(context, "无法打开系统分享", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.w10b_system_share_open_failed), Toast.LENGTH_SHORT).show()
                             }
                         },
                         modifier = Modifier.weight(1f),
                     ) {
-                        AppText("立即分享")
+                        AppText(stringResource(R.string.w10b_share_now))
                     }
                 } else {
                     AppButton(
@@ -303,7 +305,7 @@ internal fun VideoClipStudioSheet(
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (error: Exception) {
-                                    errorMessage = "导出失败：${error.message ?: "请检查网络或切换片段区间"}"
+                                    errorMessage = context.getString(R.string.w10b_clip_export_failed_fmt, error.message ?: context.getString(R.string.w10b_clip_export_failed_default))
                                 } finally {
                                     exporting = false
                                 }
@@ -312,7 +314,7 @@ internal fun VideoClipStudioSheet(
                         enabled = !exporting && hasValidSource && normalized.durationMs >= MIN_CLIP_DURATION_MS,
                         modifier = Modifier.weight(1f),
                     ) {
-                        AppText("开始导出")
+                        AppText(stringResource(R.string.w10b_start_export))
                     }
                 }
             }

@@ -57,13 +57,13 @@ internal class ReplyTranslationViewModel : ViewModel() {
                 ).fold(
                     onSuccess = { translated ->
                         if (translated.isNullOrBlank()) {
-                            onError("翻译结果为空")
+                            onError(w10bStr(com.android.purebilibili.R.string.w10b_translation_empty, "翻译结果为空"))
                         } else {
                             recordTranslation(key, ReplyTranslationState(translated, visible = true))
                         }
                     },
                     onFailure = { e ->
-                        onError("翻译失败: ${e.message ?: "请稍后重试"}")
+                        onError(w10bStr(com.android.purebilibili.R.string.w10b_translation_failed_fmt, "翻译失败: ${e.message ?: "请稍后重试"}", e.message ?: w10bStr(com.android.purebilibili.R.string.w10b_please_retry_later, "请稍后重试")))
                     },
                 )
             } finally {

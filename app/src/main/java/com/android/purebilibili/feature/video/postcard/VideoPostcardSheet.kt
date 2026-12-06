@@ -73,6 +73,8 @@ import com.android.purebilibili.core.util.rememberStoragePermissionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 原生截图保存后在安全角落浮现 4 秒的轻量化提示胶囊：
@@ -118,7 +120,7 @@ internal fun PostcardCaptureHintPill(
             ) {
                 AsyncImage(
                     model = active.imageUri,
-                    contentDescription = "已保存的截图预览",
+                    contentDescription = stringResource(R.string.w10b_postcard_saved_preview_cd),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(width = 52.dp, height = 34.dp)
@@ -135,7 +137,7 @@ internal fun PostcardCaptureHintPill(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    AppText(" 台词明信片")
+                    AppText(stringResource(R.string.w10b_postcard_pill_label))
                 }
                 if (onExtractText != null) {
                     AppTextButton(
@@ -149,7 +151,7 @@ internal fun PostcardCaptureHintPill(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        AppText(" 识字")
+                        AppText(stringResource(R.string.w10b_ocr_pill_label))
                     }
                 }
                 if (onAnnotateFrame != null) {
@@ -159,7 +161,7 @@ internal fun PostcardCaptureHintPill(
                             onAnnotateFrame(active)
                         },
                     ) {
-                        AppText("批注")
+                        AppText(stringResource(R.string.w10b_annot_pill_label))
                     }
                 }
                 AppIconButton(
@@ -168,7 +170,7 @@ internal fun PostcardCaptureHintPill(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.Share,
-                        contentDescription = "分享截图",
+                        contentDescription = stringResource(R.string.w10b_share_screenshot_cd),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(17.dp),
                     )
@@ -179,7 +181,7 @@ internal fun PostcardCaptureHintPill(
                 ) {
                     AppIcon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "关闭提示",
+                        contentDescription = stringResource(R.string.w10b_dismiss_hint_cd),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(15.dp),
                     )
@@ -234,9 +236,9 @@ internal fun VideoPostcardSheet(
             val savedUri = saveVideoPostcardToGallery(context, currentBitmap, draft.videoTitle)
             if (savedUri != null) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                Toast.makeText(context, "台词明信片已保存到相册", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.w10b_postcard_saved_toast), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(context, "保存失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.w10b_save_failed_retry), Toast.LENGTH_SHORT).show()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -269,7 +271,7 @@ internal fun VideoPostcardSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AppText(
-                    text = "台词明信片",
+                    text = stringResource(R.string.w10b_postcard_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = AppContentColors.primaryText(),
                 )
@@ -287,8 +289,8 @@ internal fun VideoPostcardSheet(
                     .heightIn(min = 180.dp, max = 340.dp)
                     .externalImageDragSource(
                         uri = preparedShareUri,
-                        label = "台词明信片",
-                        previewTitle = draft.videoTitle.ifBlank { "台词明信片" },
+                        label = stringResource(R.string.w10b_postcard_title),
+                        previewTitle = draft.videoTitle.ifBlank { stringResource(R.string.w10b_postcard_title) },
                         enabled = !busy,
                     )
                     .clip(AppShapes.container(ContainerLevel.Card)),
@@ -298,7 +300,7 @@ internal fun VideoPostcardSheet(
                 if (bitmap != null && !bitmap.isRecycled) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "台词明信片预览",
+                        contentDescription = stringResource(R.string.w10b_postcard_preview_cd),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -324,7 +326,7 @@ internal fun VideoPostcardSheet(
                     AppFilterChip(
                         selected = template == option,
                         onClick = { template = option },
-                        label = { AppText(option.label) },
+                        label = { AppText(option.localizedLabel()) },
                     )
                 }
             }
@@ -333,7 +335,7 @@ internal fun VideoPostcardSheet(
             if (draft.danmakuCandidates.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AppText(
-                        text = "点选附近弹幕作为台词",
+                        text = stringResource(R.string.w10b_postcard_pick_danmaku),
                         style = MaterialTheme.typography.labelMedium,
                         color = AppContentColors.secondaryText(),
                     )
@@ -363,8 +365,8 @@ internal fun VideoPostcardSheet(
             AppOutlinedTextField(
                 value = quoteText,
                 onValueChange = { quoteText = it.take(120) },
-                label = { AppText("画面台词 / 弹幕摘录") },
-                placeholder = { AppText("写下这一帧打动你的句子…") },
+                label = { AppText(stringResource(R.string.w10b_postcard_quote_label)) },
+                placeholder = { AppText(stringResource(R.string.w10b_postcard_quote_hint)) },
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -372,8 +374,8 @@ internal fun VideoPostcardSheet(
             AppOutlinedTextField(
                 value = moodNote,
                 onValueChange = { moodNote = it.take(100) },
-                label = { AppText("此刻心情（可选）") },
-                placeholder = { AppText("留一句给未来的自己") },
+                label = { AppText(stringResource(R.string.w10b_postcard_mood_label)) },
+                placeholder = { AppText(stringResource(R.string.w10b_postcard_mood_hint)) },
                 maxLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -384,7 +386,7 @@ internal fun VideoPostcardSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AppText(
-                    text = "显示片名、UP 主与时间码",
+                    text = stringResource(R.string.w10b_postcard_show_meta),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AppContentColors.primaryText(),
                 )
@@ -414,7 +416,7 @@ internal fun VideoPostcardSheet(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        AppText(" 存笔记")
+                        AppText(stringResource(R.string.w10b_save_note_pill_label))
                     }
                 }
                 AppOutlinedButton(
@@ -428,17 +430,17 @@ internal fun VideoPostcardSheet(
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "image/png"
                                         putExtra(Intent.EXTRA_STREAM, shareUri)
-                                        clipData = ClipData.newRawUri("台词明信片", shareUri)
+                                        clipData = ClipData.newRawUri(context.getString(R.string.w10b_postcard_title), shareUri)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
-                                    context.startActivity(Intent.createChooser(intent, "分享台词明信片"))
+                                    context.startActivity(Intent.createChooser(intent, context.getString(R.string.w10b_postcard_share_title)))
                                 } else {
-                                    Toast.makeText(context, "生成分享图片失败", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.w10b_postcard_gen_failed), Toast.LENGTH_SHORT).show()
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                Toast.makeText(context, "无法打开分享，请稍后重试", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.w10b_share_open_failed_retry), Toast.LENGTH_SHORT).show()
                             } finally {
                                 busy = false
                             }
@@ -447,7 +449,7 @@ internal fun VideoPostcardSheet(
                     enabled = !busy && previewBitmap != null,
                     modifier = Modifier.weight(1f),
                 ) {
-                    AppText("分享")
+                    AppText(stringResource(R.string.w10b_share))
                 }
                 AppButton(
                     onClick = {
@@ -460,7 +462,7 @@ internal fun VideoPostcardSheet(
                     enabled = !busy && previewBitmap != null,
                     modifier = Modifier.weight(1f),
                 ) {
-                    AppText(if (busy) "处理中…" else "保存相册")
+                    AppText(stringResource(if (busy) R.string.w10b_processing_dots else R.string.w10b_save_to_gallery))
                 }
             }
         }

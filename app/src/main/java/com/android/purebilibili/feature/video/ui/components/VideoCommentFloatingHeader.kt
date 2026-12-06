@@ -54,7 +54,7 @@ internal fun VideoCommentFloatingHeader(
     ) {
         CommentListTitle(
             count = count,
-            title = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.label),
+            title = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.localizedLabel()),
             liquidGlassEnabled = liquidGlassEnabled,
             compactTypography = compactTitleTypography,
             modifier = Modifier.graphicsLayer {

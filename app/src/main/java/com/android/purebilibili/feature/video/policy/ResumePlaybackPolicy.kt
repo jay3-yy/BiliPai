@@ -62,7 +62,7 @@ internal fun resolveResumePlaybackSuggestion(
             ResumeProgressSource(
                 bvid = bvid,
                 cid = cid,
-                label = if (title.isBlank()) "第${index + 1}集" else "第${index + 1}集 $title"
+                label = if (title.isBlank()) (com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_ep_num_fmt, index + 1) ?: "第${index + 1}集") else (com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_ep_num_title_fmt, index + 1, title) ?: "第${index + 1}集 $title")
             )
         }
 

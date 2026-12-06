@@ -217,6 +217,12 @@ import com.android.purebilibili.feature.video.subtitle.isLikelyAiSubtitleTrack
 import com.android.purebilibili.feature.video.subtitle.mapPlayerInfoSubtitleTracks
 import com.android.purebilibili.feature.video.subtitle.normalizeBilibiliSubtitleUrl
 import com.android.purebilibili.feature.video.subtitle.resolveDefaultSubtitleLanguages
+import com.android.purebilibili.R
+
+internal fun w10bStr(@androidx.annotation.StringRes id: Int, fallback: String, vararg args: Any): String {
+    val ctx = com.android.purebilibili.core.network.NetworkModule.appContext ?: return fallback
+    return if (args.isEmpty()) ctx.getString(id) else ctx.getString(id, *args)
+}
 
 private const val PLAYBACK_CDN_FIRST_FRAME_FALLBACK_TIMEOUT_MS = 2_500L
 private const val PLAYBACK_STALL_RECOVERY_TIMEOUT_MS = 10_000L
@@ -692,7 +698,7 @@ internal data class PlaybackRecoveryUpdate(
     val accountScope: String,
     val message: String,
     val finished: Boolean = false,
-    val successMessage: String = "已恢复播放",
+    val successMessage: String = w10bStr(R.string.w10b_resumed_playback, "已恢复播放"),
     val updatedAtMs: Long = android.os.SystemClock.elapsedRealtime(),
     val steps: List<PlaybackDiagnosticEvent> = listOf(PlaybackDiagnosticEvent(updatedAtMs, message)),
 ) {
@@ -819,7 +825,7 @@ sealed class VideoPlaybackUiState {
         val mediaSourceFailed: Boolean = false,
     ) : VideoPlaybackUiState() {
         val cdnCount: Int get() = allVideoUrls.size.coerceAtLeast(1)
-        val currentCdnLabel: String get() = "线路${currentCdnIndex + 1}"
+        val currentCdnLabel: String get() = w10bStr(R.string.w10b_cdn_line_fmt, "线路${currentCdnIndex + 1}", currentCdnIndex + 1)
     }
     
     data class Error(
@@ -1073,11 +1079,11 @@ internal fun formatQualitySwitchCooldownMessage(
     val minutes = totalSeconds / 60L
     val seconds = totalSeconds % 60L
     val waitHint = if (minutes > 0L) {
-        "大约 ${minutes} 分 ${seconds} 秒后"
+        w10bStr(R.string.w10b_wait_min_sec_fmt, w10bStr(R.string.w10b_wait_min_sec_fmt, w10bStr(R.string.w10b_wait_min_sec_fmt, "大约 ${minutes} 分 ${seconds} 秒后", minutes, seconds), minutes, seconds), minutes, seconds)
     } else {
-        "大约 ${seconds} 秒后"
+        w10bStr(R.string.w10b_wait_sec_fmt, w10bStr(R.string.w10b_wait_sec_fmt, w10bStr(R.string.w10b_wait_sec_fmt, "大约 ${seconds} 秒后", seconds), seconds), seconds)
     }
-    return "$requestedQualityLabel 当前受接口风控影响，暂时拿不到可切换轨道。请 $waitHint 再试，或切换网络后重试。"
+    return w10bStr(R.string.w10b_q_fail_risk_fmt, "$requestedQualityLabel 当前受接口风控影响，暂时拿不到可切换轨道。请 $waitHint 再试，或切换网络后重试。", requestedQualityLabel, waitHint)
 }
 
 internal fun resolveQualitySwitchFailureMessage(
@@ -1092,32 +1098,32 @@ internal fun resolveQualitySwitchFailureMessage(
     initialUnavailableReason?.let { reason ->
         return when (reason) {
             InitialQualityUnavailableReason.DATA_SAVER ->
-                "本次加载受省流量模式限制，已按 480P 请求。关闭应用内的省流量模式后，可在播放器中重新选择 $requestedQualityLabel。"
+                w10bStr(R.string.w10b_q_fail_data_saver_fmt, w10bStr(R.string.w10b_q_fail_data_saver_fmt, w10bStr(R.string.w10b_q_fail_data_saver_fmt, "本次加载受省流量模式限制，已按 480P 请求。关闭应用内的省流量模式后，可在播放器中重新选择 $requestedQualityLabel。", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
             InitialQualityUnavailableReason.LOGIN_REQUIRED ->
-                "$requestedQualityLabel 需要有效登录 Cookie，当前取流接口没有通过登录鉴权，所以服务端只返回了低画质。"
+                w10bStr(R.string.w10b_q_fail_auth_cookie_fmt, w10bStr(R.string.w10b_q_fail_auth_cookie_fmt, w10bStr(R.string.w10b_q_fail_auth_cookie_fmt, "$requestedQualityLabel 需要有效登录 Cookie，当前取流接口没有通过登录鉴权，所以服务端只返回了低画质。", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
             InitialQualityUnavailableReason.VIP_REQUIRED ->
-                "$requestedQualityLabel 属于大会员画质，当前账号不是大会员，已自动使用可播放的较低画质。"
+                w10bStr(R.string.w10b_q_fail_vip_auto_fmt, w10bStr(R.string.w10b_q_fail_vip_auto_fmt, w10bStr(R.string.w10b_q_fail_vip_auto_fmt, "$requestedQualityLabel 属于大会员画质，当前账号不是大会员，已自动使用可播放的较低画质。", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
             InitialQualityUnavailableReason.SERVER_DOWNGRADED ->
-                "服务端没有返回 $requestedQualityLabel 的可播放轨道，可能是该分P不支持、接口临时降档或当前 Cookie 已失效。"
+                w10bStr(R.string.w10b_q_fail_no_track_server_fmt, w10bStr(R.string.w10b_q_fail_no_track_server_fmt, w10bStr(R.string.w10b_q_fail_no_track_server_fmt, "服务端没有返回 $requestedQualityLabel 的可播放轨道，可能是该分P不支持、接口临时降档或当前 Cookie 已失效。", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
         }
     }
 
     permissionResult?.let { permission ->
         return when (permission) {
-            is QualityPermissionResult.RequiresVip -> "$requestedQualityLabel 需要大会员，当前账号暂时不能切换到这个画质。"
-            is QualityPermissionResult.RequiresLogin -> "$requestedQualityLabel 需要先登录，登录后再试一次就好。"
-            is QualityPermissionResult.UnsupportedByDevice -> "$requestedQualityLabel 需要当前设备支持对应的显示能力或解码能力。"
+            is QualityPermissionResult.RequiresVip -> w10bStr(R.string.w10b_q_fail_requires_vip_fmt, "$requestedQualityLabel 需要大会员，当前账号暂时不能切换到这个画质。", requestedQualityLabel)
+            is QualityPermissionResult.RequiresLogin -> w10bStr(R.string.w10b_q_fail_requires_login_fmt, "$requestedQualityLabel 需要先登录，登录后再试一次就好。", requestedQualityLabel)
+            is QualityPermissionResult.UnsupportedByDevice -> w10bStr(R.string.w10b_q_fail_unsupported_dev_fmt, "$requestedQualityLabel 需要当前设备支持对应的显示能力或解码能力。", requestedQualityLabel)
             is QualityPermissionResult.Permitted -> ""
         }
     }
 
     loadError?.let { error ->
         return when (error) {
-            is VideoLoadError.Timeout -> "请求 $requestedQualityLabel 超时了，网络或 CDN 可能正在抖动。"
-            is VideoLoadError.NetworkError -> "请求 $requestedQualityLabel 失败，当前网络连接不稳定。"
-            is VideoLoadError.VipRequired -> "$requestedQualityLabel 需要大会员，服务端没有返回可播放地址。"
-            is VideoLoadError.RegionRestricted -> "$requestedQualityLabel 在当前地区不可用。"
-            is VideoLoadError.PlayUrlEmpty -> "服务端没有返回 $requestedQualityLabel 的可播放地址，可能是接口临时降档。"
+            is VideoLoadError.Timeout -> w10bStr(R.string.w10b_q_fail_timeout_fmt, "请求 $requestedQualityLabel 超时了，网络或 CDN 可能正在抖动。", requestedQualityLabel)
+            is VideoLoadError.NetworkError -> w10bStr(R.string.w10b_q_fail_network_fmt, "请求 $requestedQualityLabel 失败，当前网络连接不稳定。", requestedQualityLabel)
+            is VideoLoadError.VipRequired -> w10bStr(R.string.w10b_q_fail_vip_server_fmt, "$requestedQualityLabel 需要大会员，服务端没有返回可播放地址。", requestedQualityLabel)
+            is VideoLoadError.RegionRestricted -> w10bStr(R.string.w10b_q_fail_region_fmt, "$requestedQualityLabel 在当前地区不可用。", requestedQualityLabel)
+            is VideoLoadError.PlayUrlEmpty -> w10bStr(R.string.w10b_q_fail_empty_url_fmt, "服务端没有返回 $requestedQualityLabel 的可播放地址，可能是接口临时降档。", requestedQualityLabel)
             else -> error.toUserMessage()
         }
     }
@@ -1130,12 +1136,12 @@ internal fun resolveQualitySwitchFailureMessage(
     }
 
     if (!hasCachedDashTracks) {
-        return "当前页面没有缓存到可切换轨道，重新请求目标画质时也没有拿到结果。"
+        return w10bStr(R.string.w10b_q_fail_no_cached_track, "当前页面没有缓存到可切换轨道，重新请求目标画质时也没有拿到结果。")
     }
     if (!cacheContainsRequestedQuality) {
-        return "当前视频没有返回 $requestedQualityLabel 的可播放轨道，可能是该分P暂不支持或接口临时降档。"
+        return w10bStr(R.string.w10b_q_fail_no_track_part_fmt, "当前视频没有返回 $requestedQualityLabel 的可播放轨道，可能是该分P暂不支持或接口临时降档。", requestedQualityLabel)
     }
-    return "$requestedQualityLabel 的轨道已经找到，但播放器没能完成切换。"
+    return w10bStr(R.string.w10b_q_fail_switch_incomplete_fmt, "$requestedQualityLabel 的轨道已经找到，但播放器没能完成切换。", requestedQualityLabel)
 }
 
 internal fun buildQualitySwitchFailureDialogState(
@@ -1152,9 +1158,9 @@ internal fun buildQualitySwitchFailureDialogState(
         requestedQualityId = requestedQualityId,
         requestedQualityLabel = requestedQualityLabel,
         title = if (initialUnavailableReason != null) {
-            "未能使用 $requestedQualityLabel"
+            w10bStr(R.string.w10b_q_fail_unable_title_fmt, w10bStr(R.string.w10b_q_fail_unable_title_fmt, w10bStr(R.string.w10b_q_fail_unable_title_fmt, "未能使用 $requestedQualityLabel", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
         } else {
-            "切换到 $requestedQualityLabel 失败"
+            w10bStr(R.string.w10b_q_fail_switch_title_fmt, w10bStr(R.string.w10b_q_fail_switch_title_fmt, w10bStr(R.string.w10b_q_fail_switch_title_fmt, "切换到 $requestedQualityLabel 失败", requestedQualityLabel), requestedQualityLabel), requestedQualityLabel)
         },
         message = resolveQualitySwitchFailureMessage(
             requestedQualityLabel = requestedQualityLabel,
@@ -2109,7 +2115,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     seasonId = prompt.seasonId,
                 ),
             )
-            toast("已收进完结纪念")
+            toast(w10bStr(R.string.w10b_added_keepsake, "已收进完结纪念"))
         }
     }
     
@@ -2167,7 +2173,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         exoPlayer?.play()
                     }
                 } else {
-                    toast("互动分支切换失败")
+                    toast(w10bStr(R.string.w10b_branch_switch_failed, "互动分支切换失败"))
                 }
             } finally {
                 interactivePausedByQuestion = false
@@ -2346,7 +2352,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             PlaybackSleepTimer.Countdown(it, android.os.SystemClock.elapsedRealtime() + it * 60_000L)
         }
         sleepTimerManager.setSleepTimer(player, timer)
-        toast(if (minutes == null) "定时关闭已取消" else "将在 ${minutes} 分钟后停止播放")
+        toast(if (minutes == null) w10bStr(R.string.w10b_sleep_timer_cancelled, "定时关闭已取消") else w10bStr(R.string.w10b_sleep_timer_minutes_fmt, "将在 ${minutes} 分钟后停止播放", minutes))
     }
 
     fun setSleepAfterCurrent(enabled: Boolean) {
@@ -2354,7 +2360,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val timer = currentBvid.takeIf { enabled && it.isNotBlank() }
             ?.let { PlaybackSleepTimer.AfterCurrent(it, currentCid) }
         sleepTimerManager.setSleepTimer(player, timer)
-        toast(if (timer != null) "播完当前内容后暂停" else "定时关闭已取消")
+        toast(if (timer != null) w10bStr(R.string.w10b_sleep_timer_after_current, "播完当前内容后暂停") else w10bStr(R.string.w10b_sleep_timer_cancelled, "定时关闭已取消"))
     }
 
     private fun cancelSleepAfterCurrentForSwitch(bvid: String, cid: Long) {
@@ -2481,7 +2487,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     )
                 },
                 onFailure = { e ->
-                    toast("加载收藏夹失败: ${e.message}")
+                    toast(w10bStr(R.string.w10b_fav_folders_failed_fmt, "加载收藏夹失败: ${e.message}", e.message.toString()))
                 }
             )
             _isFavoriteFoldersLoading.value = false
@@ -2520,7 +2526,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
         if (mutation.addFolderIds.isEmpty() && mutation.removeFolderIds.isEmpty()) {
             dismissFavoriteFolderDialog()
-            toast("收藏夹未变更")
+            toast(w10bStr(R.string.w10b_fav_folders_unchanged, "收藏夹未变更"))
             return
         }
 
@@ -2554,9 +2560,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     version = favoriteFolderSaveEventVersion
                 )
                 dismissFavoriteFolderDialog()
-                toast(if (selectedFolderIds.isEmpty()) "已取消收藏" else "收藏设置已保存")
+                toast(if (selectedFolderIds.isEmpty()) w10bStr(R.string.w10b_unfavorited, "已取消收藏") else w10bStr(R.string.w10b_fav_saved, "收藏设置已保存"))
             }.onFailure { e ->
-                toast("收藏失败: ${e.message}")
+                toast(w10bStr(R.string.w10b_fav_failed_fmt, "收藏失败: ${e.message}", e.message.toString()))
             }
             _isSavingFavoriteFolders.value = false
         }
@@ -2603,10 +2609,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             val result = com.android.purebilibili.data.repository.ActionRepository.createFavFolder(title, intro, isPrivate)
             result.onSuccess {
-                toast("创建收藏夹成功")
+                toast(w10bStr(R.string.w10b_folder_created, "创建收藏夹成功"))
                 loadFavoriteFolders(aid = favoriteFoldersBoundAid, keepCurrentSelection = true)
             }.onFailure { e ->
-                toast("创建失败: ${e.message}")
+                toast(w10bStr(R.string.w10b_create_failed_fmt, "创建失败: ${e.message}", e.message.toString()))
             }
         }
     }
@@ -2641,10 +2647,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 )
                 .onSuccess {
                     dismissFollowGroupDialog()
-                    toast("分组设置已保存")
+                    toast(w10bStr(R.string.w10b_group_saved, "分组设置已保存"))
                 }
                 .onFailure { e ->
-                    toast("分组设置失败: ${e.message}")
+                    toast(w10bStr(R.string.w10b_group_save_failed_fmt, "分组设置失败: ${e.message}", e.message.toString()))
                 }
             _isSavingFollowGroups.value = false
         }
@@ -2662,7 +2668,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 _followGroupTags.value = tags.filter { it.tagid != 0L }
             }.onFailure { e ->
                 _followGroupTags.value = emptyList()
-                toast("加载分组失败: ${e.message}")
+                toast(w10bStr(R.string.w10b_group_load_failed_fmt, "加载分组失败: ${e.message}", e.message.toString()))
             }
 
             userGroupResult.onSuccess { groupIds ->
@@ -3100,7 +3106,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 ?.takeIf { it.httpMethod == DataSpec.HTTP_METHOD_GET }
             if (failedRequest != null && recoverFailedTrack(current, failedRequest.uri.toString())) return@launch
             if (failedRequest != null && playbackCdnFallbackState.usesCdnRewrite) {
-                publishPlaybackRecovery(current, "播放请求失败，正在检查备用线路")
+                publishPlaybackRecovery(current, w10bStr(R.string.w10b_recovery_checking_backup, "播放请求失败，正在检查备用线路"))
             }
             val measured = failedRequest?.let {
                 measureCurrentPlaybackFallback(it.uri.toString(), it.position, it.length, playbackCdnFallbackState)
@@ -3111,7 +3117,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             val media = current.info.bvid to current.info.cid
             if (refreshedPlaybackSource != media) {
                 refreshedPlaybackSource = media
-                publishPlaybackRecovery(current, "备用线路未能恢复，正在重新获取播放地址")
+                publishPlaybackRecovery(current, w10bStr(R.string.w10b_recovery_refetching, "备用线路未能恢复，正在重新获取播放地址"))
                 Logger.w("PlayerVM", "Playback CDN candidates exhausted, refreshing playurl")
                 retryPlayback(refreshingMediaSource = true)
             } else {
@@ -3121,7 +3127,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     .maxOrNull()
                 if (!recoveryQualityAttempted && lowerQuality != null) {
                     recoveryQualityAttempted = true
-                    publishPlaybackRecovery(current, "正在尝试 ${qualityManager.getQualityLabel(lowerQuality)}")
+                    publishPlaybackRecovery(current, w10bStr(R.string.w10b_recovery_trying_fmt, "正在尝试 ${qualityManager.getQualityLabel(lowerQuality)}", qualityManager.getQualityLabel(lowerQuality)))
                     requestQuality(lowerQuality, source = "network_recovery")
                     return@launch
                 }
@@ -3141,7 +3147,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         current: VideoPlaybackUiState.Success,
         message: String,
         finished: Boolean = false,
-        successMessage: String = "已恢复播放",
+        successMessage: String = w10bStr(R.string.w10b_resumed_playback, "已恢复播放"),
     ) {
         val bvid = current.info.bvid
         val cid = current.info.cid
@@ -3158,7 +3164,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private fun finishNetworkRecoveryFailure(
         current: VideoPlaybackUiState.Success,
-        message: String = "可用的备用线路已试完",
+        message: String = w10bStr(R.string.w10b_recovery_backups_exhausted, "可用的备用线路已试完"),
     ) {
         publishPlaybackRecovery(current, message, finished = true)
         _uiState.update {
@@ -3188,10 +3194,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             current.adaptiveDashSource, current.playUrl, current.audioUrl, videoUrl, audioUrl
         )
         val player = exoPlayer ?: return false
-        val trackLabel = if (audioFailed) "音频" else "视频"
+        val trackLabel = if (audioFailed) w10bStr(R.string.w10b_track_audio, "音频") else w10bStr(R.string.w10b_track_video, "视频")
         publishPlaybackRecovery(
-            current, "${trackLabel}请求失败，正在切换${trackLabel}线路",
-            successMessage = "${trackLabel}线路已切换，播放已恢复",
+            current, w10bStr(R.string.w10b_recovery_track_switching_fmt, "${trackLabel}请求失败，正在切换${trackLabel}线路", trackLabel, trackLabel),
+            successMessage = w10bStr(R.string.w10b_recovery_track_switched_fmt, "${trackLabel}线路已切换，播放已恢复", trackLabel),
         )
         val fallback = playbackCdnFallbackState
         playResolvedPlayback(
@@ -3404,7 +3410,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             )
             val next = items.getOrNull(nextIndex) ?: return null
             if (next.isBangumi || next.bvid.isBlank() || (next.bvid == info.bvid && next.cid == info.cid)) return null
-            return suggestion(next.bvid, next.cid, next.title, next.cover, "接下来观看", queue = nextIndex)
+            return suggestion(next.bvid, next.cid, next.title, next.cover, w10bStr(R.string.w10b_up_next, "接下来观看"), queue = nextIndex)
         }
         // Ordinary single videos do not auto-play recommendations; this is an explicit click offer.
         val feedback = com.android.purebilibili.core.store.TodayWatchFeedbackStore.getSnapshot(context)
@@ -3413,7 +3419,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 it.owner.mid !in feedback.dislikedCreatorMids &&
                 feedback.dislikedKeywords.none { keyword -> keyword.isNotBlank() && it.title.contains(keyword, ignoreCase = true) }
         } ?: return null
-        return suggestion(next.bvid, 0L, next.title, next.pic, "推荐观看")
+        return suggestion(next.bvid, 0L, next.title, next.pic, w10bStr(R.string.w10b_rec_watch, "推荐观看"))
     }
 
     internal fun playNextWatchSuggestion(target: NextWatchSuggestion): Boolean {
@@ -3434,7 +3440,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         
         if (nextItem != null) {
             viewModelScope.launch {
-                toast("正在播放: ${nextItem.title}")
+                toast(w10bStr(R.string.w10b_now_playing_fmt, "正在播放: ${nextItem.title}", nextItem.title))
             }
             // 续播和用户主动切换都由调用方指定是否立即播放。
             markInPageInitiatedPlayback(nextItem.bvid, nextItem.cid)
@@ -3449,13 +3455,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             // 根据播放模式显示不同提示
             val mode = PlaylistManager.playMode.value
             when (mode) {
-                PlayMode.SEQUENTIAL -> toast(" 播放列表结束")
+                PlayMode.SEQUENTIAL -> toast(w10bStr(R.string.w10b_playlist_ended, "播放列表结束"))
                 PlayMode.REPEAT_ONE -> {
                     // 单曲循环：重新播放当前视频
                     exoPlayer?.seekTo(0)
                     exoPlayer?.play()
                 }
-                else -> toast("没有更多视频")
+                else -> toast(w10bStr(R.string.w10b_no_more_videos, "没有更多视频"))
             }
             return false
         }
@@ -3860,7 +3866,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
         return playAudioModePlaylistItem(
             item = if (forward) PlaylistManager.playNext() else PlaylistManager.playPrevious(),
-            emptyMessage = if (forward) "播放列表结束" else "没有上一个视频",
+            emptyMessage = if (forward) w10bStr(R.string.w10b_playlist_ended, "播放列表结束") else w10bStr(R.string.w10b_no_prev_video, "没有上一个视频"),
             ignoreSavedProgress = ignoreSavedProgress
         )
     }
@@ -3893,7 +3899,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
         }
         viewModelScope.launch {
-            toast("正在播放: ${item.title}")
+            toast(w10bStr(R.string.w10b_now_playing_fmt, "正在播放: ${item.title}", item.title))
         }
         markInPageInitiatedPlayback(item.bvid, item.cid)
         loadVideo(
@@ -3910,7 +3916,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
         if (prevItem != null) {
             viewModelScope.launch {
-                toast("正在播放: ${prevItem.title}")
+                toast(w10bStr(R.string.w10b_now_playing_fmt, "正在播放: ${prevItem.title}", prevItem.title))
             }
             markInPageInitiatedPlayback(prevItem.bvid, prevItem.cid)
             loadVideo(
@@ -3922,7 +3928,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             return true
         }
 
-        toast("没有上一个视频")
+        toast(w10bStr(R.string.w10b_no_prev_video, "没有上一个视频"))
         return false
     }
     
@@ -4588,7 +4594,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 if (update != null && update.bvid == result.info.bvid &&
                                     update.cid == result.info.cid && update.accountScope == loadAccount && !update.finished
                                 ) {
-                                    update.advance("已获取新的播放地址，正在尝试播放", loadedAtMs)
+                                    update.advance(w10bStr(R.string.w10b_recovery_got_new_url, "已获取新的播放地址，正在尝试播放"), loadedAtMs)
                                 } else update
                             }
                         }
@@ -4891,7 +4897,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             update.accountScope == loadAccount &&
                             (playbackRequest.cid <= 0 || update.cid == playbackRequest.cid)
                         ) {
-                            update.advance("重新获取播放地址失败", failedAtMs, finished = true)
+                            update.advance(w10bStr(R.string.w10b_recovery_refetching, "重新获取播放地址失败"), failedAtMs, finished = true)
                         } else update
                     }
                 }
@@ -5158,7 +5164,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
      */
     fun likeDanmaku(dmid: Long) {
         if (dmid <= 0L) {
-            viewModelScope.launch { toast("当前弹幕不支持点赞") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_danmaku_like_unsupported, "当前弹幕不支持点赞")) }
             return
         }
 
@@ -5532,7 +5538,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         }
         
         if (current.cdnCount <= 1) {
-            viewModelScope.launch { toast("没有其他可用线路") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_no_other_cdn, "没有其他可用线路")) }
             return
         }
         
@@ -5578,7 +5584,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
             }
             
-            toast("已切换到线路${nextIndex + 1}")
+            toast(w10bStr(R.string.w10b_switched_to_line_fmt, "已切换到线路${nextIndex + 1}", nextIndex + 1))
         }
     }
     
@@ -5595,7 +5601,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         
         if (index < 0 || index >= current.cdnCount) return
         if (index == current.currentCdnIndex) {
-            viewModelScope.launch { toast("已是当前线路") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_already_current_line, "已是当前线路")) }
             return
         }
         
@@ -5619,7 +5625,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 account != com.android.purebilibili.data.repository.videoPlaybackAccountScope()
             ) return@launch
             if (!announce) {
-                publishPlaybackRecovery(current, "播放线路不可用，正在切换到线路${index + 1}")
+                publishPlaybackRecovery(current, w10bStr(R.string.w10b_recovery_line_unavail_switch_fmt, "播放线路不可用，正在切换到线路${index + 1}", index + 1))
             }
             Logger.d("PlayerVM", "📡 切换到线路: ${index + 1}")
             
@@ -5645,7 +5651,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
             }
             
-            if (announce) toast("已切换到线路${index + 1}")
+            if (announce) toast(w10bStr(R.string.w10b_switched_to_line_fmt, "已切换到线路${index + 1}", index + 1))
         }
     }
     
@@ -5664,7 +5670,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         require(com.android.purebilibili.feature.video.ui.overlay.isEditablePlaybackUrl(videoUrl))
         require(com.android.purebilibili.feature.video.ui.overlay.isEditablePlaybackUrl(audioUrl, allowEmpty = true))
         val player = exoPlayer ?: return false
-        check(!current.isQualitySwitching) { "正在切换画质，请稍后再编辑播放地址" }
+        check(!current.isQualitySwitching) { w10bStr(R.string.w10b_editing_while_quality_switching, "正在切换画质，请稍后再编辑播放地址") }
         explicitQualitySelectionGeneration++
         hdrAutoUpgradeJob?.cancel()
         val position = player.currentPosition.coerceAtLeast(0L)
@@ -5778,7 +5784,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
                 .onFailure {
                     if (it is CancellationException) throw it
-                    toast(it.message ?: "操作失败")
+                    toast(it.message ?: w10bStr(R.string.w10b_op_failed, "操作失败"))
                 }
         }
     }
@@ -5820,10 +5826,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     isFavorited = favorited,
                     version = favoriteFolderSaveEventVersion
                 )
-                toast(if (favorited) "已收藏" else "已取消收藏")
+                toast(if (favorited) w10bStr(R.string.w10b_favorited, "已收藏") else w10bStr(R.string.w10b_unfavorited, "已取消收藏"))
             }.onFailure { e ->
                 if (e is CancellationException) throw e
-                toast(e.message ?: "收藏操作失败")
+                toast(e.message ?: w10bStr(R.string.w10b_favorite_failed, "收藏操作失败"))
             }
         }
     }
@@ -5863,13 +5869,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     val message = if (liked && appContext?.let { ctx -> com.android.purebilibili.core.store.SettingsManager.isEasterEggEnabledSync(ctx) } == true) {
                         com.android.purebilibili.core.util.EasterEggs.getLikeMessage()
                     } else {
-                        if (liked) "已点赞" else "已取消点赞"
+                        if (liked) w10bStr(R.string.w10b_liked, "已点赞") else w10bStr(R.string.w10b_unliked, "已取消点赞")
                     }
                     toast(message)
                 }
                 .onFailure {
                     if (it is CancellationException) throw it
-                    toast(it.message ?: "操作失败")
+                    toast(it.message ?: w10bStr(R.string.w10b_op_failed, "操作失败"))
                 }
         }
     }
@@ -5877,12 +5883,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     fun markVideoNotInterested() {
         val current = _uiState.value as? VideoPlaybackUiState.Success
         if (current == null) {
-            toast("视频未加载")
+            toast(w10bStr(R.string.w10b_video_not_loaded, "视频未加载"))
             return
         }
         val context = appContext
         if (context == null) {
-            toast("暂时无法记录反馈")
+            toast(w10bStr(R.string.w10b_feedback_unavail_temp, "暂时无法记录反馈"))
             return
         }
         viewModelScope.launch(Dispatchers.Default) {
@@ -5899,7 +5905,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 "Recorded not interested feedback: bvid=${current.info.bvid}, mid=${current.info.owner.mid}"
             )
             withContext(Dispatchers.Main.immediate) {
-                toast("已减少此类推荐")
+                toast(w10bStr(R.string.w10b_feedback_reduced_similar, "已减少此类推荐"))
             }
         }
     }
@@ -5996,7 +6002,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         if (com.android.purebilibili.data.repository.DanmakuRepository
                 .isDanmakuServerDisabled(currentCid)
         ) {
-            viewModelScope.launch { toast("UP主已关闭弹幕") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_up_disabled_danmaku, "UP主已关闭弹幕")) }
             return false
         }
         // 对齐 PiliPlus：发弹幕时暂停播放，关闭后恢复
@@ -6083,18 +6089,18 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             else toast(reason)
         }
         if (_isSendingDanmaku.value) {
-            if (onResult != null) reject("正在发送弹幕")
+            if (onResult != null) reject(w10bStr(R.string.w10b_sending_danmaku, "正在发送弹幕"))
             return
         }
         val requestCid = currentCid
         val current = _uiState.value as? VideoPlaybackUiState.Success
         if (current == null || requestCid == 0L) {
-            reject("视频未加载")
+            reject(w10bStr(R.string.w10b_video_not_loaded, "视频未加载"))
             return
         }
 
         if (com.android.purebilibili.data.repository.DanmakuRepository.isDanmakuServerDisabled(requestCid)) {
-            reject("UP主已关闭弹幕")
+            reject(w10bStr(R.string.w10b_up_disabled_danmaku, "UP主已关闭弹幕"))
             return
         }
         
@@ -6132,7 +6138,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 result
                     .onSuccess {
                         if (currentCid != requestCid) return@onSuccess
-                        toast("发送成功")
+                        toast(w10bStr(R.string.w10b_send_success, "发送成功"))
                         if (onResult == null) {
                             hideDanmakuSendDialog()
                             _composerDrafts.update {
@@ -6148,7 +6154,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         }
                     }
                     .onFailure { error ->
-                        if (onResult == null) toast(error.message ?: "发送失败")
+                        if (onResult == null) toast(error.message ?: w10bStr(R.string.w10b_send_failed, "发送失败"))
                     }
             
             } finally {
@@ -6270,7 +6276,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
      */
     fun recallDanmaku(dmid: Long) {
         if (currentCid == 0L) {
-            viewModelScope.launch { toast("视频未加载") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_video_not_loaded, "视频未加载")) }
             return
         }
         
@@ -6278,10 +6284,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             com.android.purebilibili.data.repository.DanmakuRepository
                 .recallDanmaku(cid = currentCid, dmid = dmid)
                 .onSuccess { message ->
-                    toast(message.ifEmpty { "撤回成功" })
+                    toast(message.ifEmpty { w10bStr(R.string.w10b_recall_success, "撤回成功") })
                 }
                 .onFailure { error ->
-                    toast(error.message ?: "撤回失败")
+                    toast(error.message ?: w10bStr(R.string.w10b_recall_failed, "撤回失败"))
                 }
         }
     }
@@ -6294,11 +6300,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
      */
     fun likeDanmaku(dmid: Long, like: Boolean = true) {
         if (currentCid == 0L) {
-            viewModelScope.launch { toast("视频未加载") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_video_not_loaded, "视频未加载")) }
             return
         }
         if (dmid <= 0L) {
-            viewModelScope.launch { toast("当前弹幕不支持点赞") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_danmaku_like_unsupported, "当前弹幕不支持点赞")) }
             return
         }
 
@@ -6347,7 +6353,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 )
                             }
                         }
-                        toast(if (confirmedLike) "已点赞" else "已取消点赞")
+                        toast(if (confirmedLike) w10bStr(R.string.w10b_liked, "已点赞") else w10bStr(R.string.w10b_unliked, "已取消点赞"))
                     }
                     .onFailure { error ->
                         if (currentCid != requestCid) return@onFailure
@@ -6356,7 +6362,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             if (!current.visible || current.dmid != dmid) current
                             else current.copy(voteLoading = false)
                         }
-                        toast(error.message ?: "操作失败")
+                        toast(error.message ?: w10bStr(R.string.w10b_op_failed, "操作失败"))
                     }
             } finally {
                 pendingDanmakuLikes.remove(requestKey)
@@ -6372,7 +6378,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
      */
     fun reportDanmaku(dmid: Long, reason: Int, content: String = "") {
         if (currentCid == 0L) {
-            viewModelScope.launch { toast("视频未加载") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_video_not_loaded, "视频未加载")) }
             return
         }
         
@@ -6380,10 +6386,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             com.android.purebilibili.data.repository.DanmakuRepository
                 .reportDanmaku(cid = currentCid, dmid = dmid, reason = reason, content = content)
                 .onSuccess {
-                    toast("举报成功")
+                    toast(w10bStr(R.string.w10b_report_success, "举报成功"))
                 }
                 .onFailure { error ->
-                    toast(error.message ?: "举报失败")
+                    toast(error.message ?: w10bStr(R.string.w10b_report_failed, "举报失败"))
                 }
         }
     }
@@ -6444,7 +6450,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             it.copy(
                                 users = emptyList(),
                                 isLoading = false,
-                                errorMessage = error.message ?: "搜索@好友失败"
+                                errorMessage = error.message ?: w10bStr(R.string.w10b_search_friends_failed, "搜索@好友失败")
                             )
                         } else {
                             it
@@ -6481,7 +6487,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val message = _commentInput.value.trim()
         
         if (message.isEmpty() && imageUris.isEmpty()) {
-            viewModelScope.launch { toast("请输入评论内容") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_enter_comment_content, "请输入评论内容")) }
             return
         }
 
@@ -6515,7 +6521,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         "Comment image upload failed: aid=$sendAid, imageCount=${imageUris.size}, message=${uploadError.message}",
                         uploadError
                     )
-                    toast(uploadError.message ?: "图片上传失败")
+                    toast(uploadError.message ?: w10bStr(R.string.w10b_image_upload_failed, "图片上传失败"))
                     return@launch
                 }
 
@@ -6530,7 +6536,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     )
                     .onSuccess { reply ->
                         if (sendAccount != com.android.purebilibili.core.store.TokenManager.accountIdentity.value) return@onSuccess
-                        toast(if (replyTo != null) "回复成功" else "评论成功")
+                        toast(if (replyTo != null) w10bStr(R.string.w10b_reply_success, "回复成功") else w10bStr(R.string.w10b_comment_success, "评论成功"))
                         val currentVideoId = (_uiState.value as? VideoPlaybackUiState.Success)
                             ?.info?.bvid.orEmpty()
                         val isSameVideo = currentVideoId.isBlank() || currentVideoId == sendVideoId
@@ -6573,7 +6579,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             "Comment send failed: aid=$sendAid, root=$root, parent=$parent, pictureCount=${pictures.size}, message=${error.message}",
                             error
                         )
-                        toast(error.message ?: "发送失败")
+                        toast(error.message ?: w10bStr(R.string.w10b_send_failed, "发送失败"))
                     }
             } finally {
                 _isSendingComment.value = false
@@ -6583,7 +6589,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
     private suspend fun uploadCommentPictures(imageUris: List<Uri>): Result<List<ReplyPicture>> {
         if (imageUris.isEmpty()) return Result.success(emptyList())
-        val context = appContext ?: return Result.failure(Exception("应用上下文不可用"))
+        val context = appContext ?: return Result.failure(Exception(w10bStr(R.string.w10b_app_context_unavailable, "应用上下文不可用")))
         val selectedUris = imageUris.take(9)
         return withContext(Dispatchers.IO) {
             runCatching {
@@ -6693,7 +6699,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             if (!switched) {
                 _audioQualityPreference.value = previousAudioQuality
                 if (recoveryGeneration != playbackRecoveryGeneration || !isCurrentPlaybackSnapshot(current)) return@launch
-                toast("音质切换失败，请稍后重试")
+                toast(w10bStr(R.string.w10b_audio_quality_switch_failed, "音质切换失败，请稍后重试"))
                 return@launch
             }
 
@@ -6717,20 +6723,20 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 ?.firstOrNull { it.preferenceId == nextState.selectedAudioQuality }
                 ?.label
                 ?: when (nextState?.selectedAudioQuality) {
-                    30250, 30255 -> "杜比全景声"
-                    30251 -> "Hi-Res 无损"
+                    30250, 30255 -> w10bStr(R.string.w10b_audio_atmos, "杜比全景声")
+                    30251 -> w10bStr(R.string.w10b_audio_hires, "Hi-Res 无损")
                     else -> "AAC"
                 }
             val message = when (nextState?.audioFallbackReason) {
                 AudioFallbackReason.SPEED_INCOMPATIBLE ->
-                    "当前倍速暂不支持所选音质，已临时使用 $selectedLabel"
+                    w10bStr(R.string.w10b_audio_fallback_speed_fmt, w10bStr(R.string.w10b_audio_fallback_speed_fmt, w10bStr(R.string.w10b_audio_fallback_speed_fmt, "当前倍速暂不支持所选音质，已临时使用 $selectedLabel", selectedLabel), selectedLabel), selectedLabel)
                 AudioFallbackReason.REQUESTED_UNAVAILABLE ->
-                    "当前视频不支持所选音质，已使用 $selectedLabel"
+                    w10bStr(R.string.w10b_audio_fallback_video_fmt, w10bStr(R.string.w10b_audio_fallback_video_fmt, w10bStr(R.string.w10b_audio_fallback_video_fmt, "当前视频不支持所选音质，已使用 $selectedLabel", selectedLabel), selectedLabel), selectedLabel)
                 AudioFallbackReason.DECODER_ERROR ->
-                    "当前设备无法稳定解码所选音质，已临时使用 $selectedLabel"
+                    w10bStr(R.string.w10b_audio_fallback_device_fmt, w10bStr(R.string.w10b_audio_fallback_device_fmt, w10bStr(R.string.w10b_audio_fallback_device_fmt, "当前设备无法稳定解码所选音质，已临时使用 $selectedLabel", selectedLabel), selectedLabel), selectedLabel)
                 AudioFallbackReason.NO_PLAYABLE_AUDIO ->
-                    "当前视频没有可用音轨"
-                null -> "✓ 已切换至 $selectedLabel"
+                    w10bStr(R.string.w10b_no_audio_track, w10bStr(R.string.w10b_no_audio_track, w10bStr(R.string.w10b_no_audio_track, "当前视频没有可用音轨")))
+                null -> w10bStr(R.string.w10b_switched_badge_fmt, "✓ 已切换至 $selectedLabel", selectedLabel)
             }
             toast(message, PlayerToastPresentation.CenteredHighlight)
         }
@@ -6747,7 +6753,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         if (!hasStandardAudio) {
             player.pause()
             viewModelScope.launch {
-                toast("当前设备无法解码该 Hi-Res 音轨，且没有可回退的 AAC 音轨")
+                toast(w10bStr(R.string.w10b_hires_decode_no_aac, "当前设备无法解码该 Hi-Res 音轨，且没有可回退的 AAC 音轨"))
             }
             return
         }
@@ -6791,12 +6797,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
                 if (fallbackSucceeded) {
                     toast(
-                        "当前设备无法稳定解码 Hi-Res，已临时切换至 AAC",
+                        w10bStr(R.string.w10b_hires_fallback_aac, "当前设备无法稳定解码 Hi-Res，已临时切换至 AAC"),
                         PlayerToastPresentation.CenteredHighlight
                     )
                 } else if ((switched || recoveryGeneration == playbackRecoveryGeneration) && isCurrentPlaybackSnapshot(current)) {
                     player.pause()
-                    toast("Hi-Res 解码失败，AAC 回退也未能完成")
+                    toast(w10bStr(R.string.w10b_hires_aac_both_failed, "Hi-Res 解码失败，AAC 回退也未能完成"))
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -6804,7 +6810,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 Logger.w("PlayerVM", "Hi-Res audio fallback failed: ${error.message}")
                 if (recoveryGeneration == playbackRecoveryGeneration && isCurrentPlaybackSnapshot(current)) {
                     player.pause()
-                    toast("Hi-Res 解码失败，AAC 回退也未能完成")
+                    toast(w10bStr(R.string.w10b_hires_aac_both_failed, "Hi-Res 解码失败，AAC 回退也未能完成"))
                 }
             } finally {
                 premiumAudioFallbackInProgress = false
@@ -6827,9 +6833,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             latest.copy(isInWatchLater = inWatchLater)
                         } else latest
                     }
-                    toast(if (inWatchLater) "已添加到稍后再看" else "已从稍后再看移除")
+                    toast(if (inWatchLater) w10bStr(R.string.w10b_watch_later_added, "已添加到稍后再看") else w10bStr(R.string.w10b_removed_watch_later, "已从稍后再看移除"))
                 }
-                .onFailure { toast(it.message ?: "操作失败") }
+                .onFailure { toast(it.message ?: w10bStr(R.string.w10b_op_failed, "操作失败")) }
         }
     }
 
@@ -7079,7 +7085,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             val success = com.android.purebilibili.feature.download.DownloadManager.saveImageToGallery(context, coverUrl, title)
             if (success) notifyCoverSaved(title, coverUrl)
-            else toast("保存失败")
+            else toast(w10bStr(R.string.w10b_save_failed, "保存失败"))
         }
     }
 
@@ -7088,12 +7094,12 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
      */
     fun downloadAudio(context: android.content.Context) {
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: run {
-            toast("无法获取视频信息")
+            toast(w10bStr(R.string.w10b_video_info_unavailable, "无法获取视频信息"))
             return
         }
         val audioUrl = current.audioUrl
         if (audioUrl.isNullOrEmpty()) {
-            toast("无法获取音频地址")
+            toast(w10bStr(R.string.w10b_audio_url_missing, "无法获取音频地址"))
             return
         }
         
@@ -7119,7 +7125,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 ?: exoPlayer?.duration?.toInt()?.div(1000)?.coerceAtLeast(0)
                 ?: 0,
             quality = 0,
-            qualityDesc = "音频",
+            qualityDesc = w10bStr(R.string.w10b_track_audio, "音频"),
             videoUrl = "",
             audioUrl = audioUrl,
             audioBackupUrls = current.cachedDashAudios.downloadAudioBackupUrls(audioUrl),
@@ -7138,9 +7144,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             val started = com.android.purebilibili.feature.download.DownloadManager.addTask(task)
             if (started) {
-                toast("已开始下载音频")
+                toast(w10bStr(R.string.w10b_audio_download_started, "已开始下载音频"))
             } else {
-                toast("该任务已在下载中或已完成")
+                toast(w10bStr(R.string.w10b_download_already_running_or_done, "该任务已在下载中或已完成"))
             }
         }
     }
@@ -7279,7 +7285,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         )
                         val total = response.data?.total
                         if (response.code == 0 && !total.isNullOrBlank()) {
-                            "${total}人正在看"
+                            w10bStr(R.string.w10b_watching_now_fmt, w10bStr(R.string.w10b_watching_now_fmt, w10bStr(R.string.w10b_watching_now_fmt, "${total}人正在看", total.toString()), total.toString()), total.toString())
                         } else {
                             Logger.d("PlayerVM", "Online count unavailable: code=${response.code}")
                             null
@@ -7395,7 +7401,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                             _uiState.update { state ->
                                 if (state is VideoPlaybackUiState.Success && state.info.bvid == bvid &&
                                     state.info.cid == cid && state.onlineCount.isBlank()
-                                ) state.copy(onlineCount = "${count}人正在看") else state
+                                ) state.copy(onlineCount = w10bStr(R.string.w10b_watching_now_fmt, "${count}人正在看", count.toString())) else state
                             }
                         }
                     }
@@ -7688,7 +7694,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val selectedPrimaryTrack = selectedPrimaryTrackKey
             ?.let { key -> trackMetas.firstOrNull { it.trackKey == key } }
         if (selectedPrimaryTrackKey != null && selectedPrimaryTrack == null) {
-            android.widget.Toast.makeText(getApplication(), "字幕轨道已失效，请重新选择", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(getApplication(), w10bStr(R.string.w10b_subtitle_track_expired, "字幕轨道已失效，请重新选择"), android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         val selection = resolveDefaultSubtitleLanguages(
@@ -7922,7 +7928,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
 
             if (selectedPrimaryTrackKey != null && (primaryResult.isFailure || primaryResult.getOrNull().isNullOrEmpty())) {
-                android.widget.Toast.makeText(getApplication(), "字幕加载失败，请重新选择重试", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(getApplication(), w10bStr(R.string.w10b_subtitle_load_retry, "字幕加载失败，请重新选择重试"), android.widget.Toast.LENGTH_SHORT).show()
             }
             val primaryCues = primaryResult.getOrElse {
                 emptyList()
@@ -8076,7 +8082,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         scheduleInteractiveQuestion(
             edgeId = resolvedEdgeId,
             questionId = question.id,
-            title = if (question.title.isBlank()) "剧情分支" else question.title,
+            title = if (question.title.isBlank()) w10bStr(R.string.w10b_story_branch_title, "剧情分支") else question.title,
             questionType = question.type,
             triggerMs = absoluteTriggerMs,
             durationMs = normalizeInteractiveCountdownMs(question.duration),
@@ -8117,7 +8123,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 InteractiveChoiceUiModel(
                     edgeId = resolvedEdgeId,
                     cid = resolvedCid,
-                    text = choice.option.ifBlank { "继续" },
+                    text = choice.option.ifBlank { w10bStr(R.string.w10b_continue_label, "继续") },
                     isDefault = choice.isDefault == 1,
                     nativeAction = choice.nativeAction,
                     x = choice.x.takeIf { it > 0 },
@@ -8463,7 +8469,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         success.copy(
                             videoNoteState = success.videoNoteState.copy(
                                 status = VideoNoteLoadStatus.ERROR,
-                                errorMessage = throwable.message ?: "笔记加载失败"
+                                errorMessage = throwable.message ?: w10bStr(R.string.w10b_note_load_failed, "笔记加载失败")
                             )
                         )
                     }
@@ -8639,7 +8645,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     editorVisible = true,
                     editorDocument = mergedDoc,
                     editorFromAiSummary = false,
-                    feedbackMessage = "已将台词明信片摘录加入笔记草稿",
+                    feedbackMessage = w10bStr(R.string.w10b_postcard_added_to_note_draft, "已将台词明信片摘录加入笔记草稿"),
                     errorMessage = null,
                 )
             )
@@ -8658,7 +8664,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         if (encoded.contentLength <= 0) {
             _uiState.update { state ->
                 val success = state as? VideoPlaybackUiState.Success ?: return@update state
-                success.copy(videoNoteState = success.videoNoteState.copy(errorMessage = "先写一点内容再保存。"))
+                success.copy(videoNoteState = success.videoNoteState.copy(errorMessage = w10bStr(R.string.w10b_note_empty_warning, "先写一点内容再保存。")))
             }
             return
         }
@@ -8701,7 +8707,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     success.copy(
                         videoNoteState = success.videoNoteState.copy(
                             saving = false,
-                            errorMessage = throwable.message ?: "笔记保存失败"
+                            errorMessage = throwable.message ?: w10bStr(R.string.w10b_note_save_failed, "笔记保存失败")
                         )
                     )
                 }
@@ -8730,7 +8736,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                                 privateNoteSummary = "",
                                 privateNoteDocument = null,
                                 deleting = false,
-                                feedbackMessage = "笔记已删除。"
+                                feedbackMessage = w10bStr(R.string.w10b_note_deleted, "笔记已删除。")
                             )
                         )
                     }
@@ -8741,7 +8747,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                         success.copy(
                             videoNoteState = success.videoNoteState.copy(
                                 deleting = false,
-                                errorMessage = throwable.message ?: "笔记删除失败"
+                                errorMessage = throwable.message ?: w10bStr(R.string.w10b_note_delete_failed, "笔记删除失败")
                             )
                         )
                     }
@@ -8892,16 +8898,16 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             )
             
             if (task == null) {
-                toast("无法获取下载地址")
+                toast(w10bStr(R.string.w10b_download_url_missing, "无法获取下载地址"))
                 return@launch
             }
 
             val added = com.android.purebilibili.feature.download.DownloadManager.addTask(task)
             if (added) {
-                toast("开始下载: ${task.title} [${task.qualityDesc}]")
+                toast(w10bStr(R.string.w10b_download_started_fmt, "开始下载: ${task.title} [${task.qualityDesc}]", task.title, task.qualityDesc))
                 watchDownloadProgress(task.id)
             } else {
-                toast("下载任务已存在")
+                toast(w10bStr(R.string.w10b_download_exists, "下载任务已存在"))
             }
         }
     }
@@ -8995,11 +9001,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: return
         val recoveringNetwork = source == "network_recovery"
         if (current.isQualitySwitching || pendingPageSwitchCid != null) {
-            toast("正在切换中...", PlayerToastPresentation.CenteredHighlight)
+            toast(w10bStr(R.string.w10b_switching_dots, "正在切换中..."), PlayerToastPresentation.CenteredHighlight)
             return
         }
         if (current.currentQuality == qualityId) {
-            toast("已是当前清晰度", PlayerToastPresentation.CenteredHighlight)
+            toast(w10bStr(R.string.w10b_already_current_quality, "已是当前清晰度"), PlayerToastPresentation.CenteredHighlight)
             return
         }
         finishQualitySwitchTelemetry("canceled", "superseded")
@@ -9082,7 +9088,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
 
         if (recoveringNetwork && permissionResult !is QualityPermissionResult.Permitted) {
             finishAttempt("blocked", "unavailable_quality")
-            finishNetworkRecoveryFailure(current, "下一档清晰度当前不可用")
+            finishNetworkRecoveryFailure(current, w10bStr(R.string.w10b_next_quality_unavailable, "下一档清晰度当前不可用"))
             return
         }
         when (permissionResult) {
@@ -9148,7 +9154,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         ) {
             finishAttempt("blocked", "cooldown")
             if (recoveringNetwork) {
-                finishNetworkRecoveryFailure(current, "暂时无法获取下一档清晰度")
+                finishNetworkRecoveryFailure(current, w10bStr(R.string.w10b_next_quality_fetch_failed, "暂时无法获取下一档清晰度"))
                 return
             }
             showQualitySwitchFailureDialog(
@@ -9233,7 +9239,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 if (result != null && (!recoveringNetwork || result.actualQuality < current.currentQuality)) {
                     if (recoveringNetwork) {
                         val label = qualityManager.getQualityLabel(result.actualQuality)
-                        publishPlaybackRecovery(current, "正在以 $label 恢复播放", successMessage = "已切换至 $label，播放已恢复")
+                        publishPlaybackRecovery(current, w10bStr(R.string.w10b_recovering_with_quality_fmt, "正在以 $label 恢复播放", label), successMessage = w10bStr(R.string.w10b_switched_quality_resumed_fmt, "已切换至 $label，播放已恢复", label))
                     }
                     val nextCachedDashVideos = result.cachedDashVideos.ifEmpty { current.cachedDashVideos }
                     val nextCachedDashAudios = result.cachedDashAudios.ifEmpty { current.cachedDashAudios }
@@ -9278,7 +9284,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     finishAttempt("failed", "no_playable_quality")
                     clearQualitySwitchPendingState()
                     if (recoveringNetwork) {
-                        finishNetworkRecoveryFailure(current, "下一档清晰度也无法播放")
+                        finishNetworkRecoveryFailure(current, w10bStr(R.string.w10b_next_quality_unplayable, "下一档清晰度也无法播放"))
                         return@launch
                     }
                     showQualitySwitchFailureDialog(
@@ -9298,7 +9304,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 if (!isCurrentRequest()) return@launch
                 clearQualitySwitchPendingState()
                 if (recoveringNetwork) {
-                    finishNetworkRecoveryFailure(current, "尝试下一档清晰度失败")
+                    finishNetworkRecoveryFailure(current, w10bStr(R.string.w10b_try_next_quality_failed, "尝试下一档清晰度失败"))
                     return@launch
                 }
                 showQualitySwitchFailureDialog(
@@ -9967,7 +9973,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 logVideoLoadStage(VideoLoadStage.RELATED_REQUEST_STARTED, requestToken)
                 val result = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
                     VideoRepository.getRelatedVideosResult(bvid)
-                } ?: Result.failure(IllegalStateException("相关推荐请求超时"))
+                } ?: Result.failure(IllegalStateException(w10bStr(R.string.w10b_related_timeout, "相关推荐请求超时")))
                 if (result.isFailure && attempt == 0) {
                     delay(500L)
                     return@repeat
@@ -10352,13 +10358,13 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 }
                 toast(
                     when {
-                        isLocalSegment && voteType == 1 -> "已确认此本地空降片段"
-                        isLocalSegment && voteType == 0 -> "已屏蔽此片段"
-                        else -> "已提交社区投票"
+                        isLocalSegment && voteType == 1 -> w10bStr(R.string.w10b_sponsor_confirmed_local, "已确认此本地空降片段")
+                        isLocalSegment && voteType == 0 -> w10bStr(R.string.w10b_sponsor_blocked_segment, "已屏蔽此片段")
+                        else -> w10bStr(R.string.w10b_sponsor_voted_community, "已提交社区投票")
                     }
                 )
             }.onFailure { error ->
-                toast(error.message ?: "反馈提交失败")
+                toast(error.message ?: w10bStr(R.string.w10b_feedback_submit_failed, "反馈提交失败"))
             }
         }
     }
@@ -10470,7 +10476,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val record = buildSponsorBlockSkipRecord(
             snapshot = capturedSnapshot,
             segmentId = capturedSegmentId,
-            segmentCategoryName = segmentCategoryName.orEmpty().ifBlank { "可跳过片段" },
+            segmentCategoryName = segmentCategoryName.orEmpty().ifBlank { w10bStr(R.string.w10b_sponsor_skippable_segment, "可跳过片段") },
             startMs = startMs ?: 0L,
             endMs = endMs,
             trigger = trigger,
@@ -10514,7 +10520,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         if (currentSegment != null) {
             val action = SkipAction.ShowButton(
                 skipToMs = currentSegment.endTimeMs,
-                label = "跳过${currentSegment.categoryName}",
+                label = w10bStr(R.string.w10b_skip_segment_fmt, "跳过${currentSegment.categoryName}", currentSegment.categoryName),
                 segmentId = currentSegment.UUID
             )
             _sponsorSkipUiState.update { reduceSponsorSkipUiState(it, action) }
@@ -10631,7 +10637,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     }
                     if (reachedStart != true) {
                         if (isActivePlayerPluginSession(request.entry)) {
-                            _sponsorContributionUiState.update { it.copy(message = "预览等待视频加载超时") }
+                            _sponsorContributionUiState.update { it.copy(message = w10bStr(R.string.w10b_sponsor_preview_timeout, "预览等待视频加载超时")) }
                         }
                         return@launch
                     }
@@ -10659,7 +10665,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         ) return
         val drafts = current.drafts.mapNotNull { it.validatedDraft(request.durationMs) }
         if (drafts.isEmpty() || drafts.size != current.drafts.size) {
-            _sponsorContributionUiState.update { it.copy(message = "请修正无效的片段时间") }
+            _sponsorContributionUiState.update { it.copy(message = w10bStr(R.string.w10b_sponsor_fix_invalid_times, "请修正无效的片段时间")) }
             return
         }
         _sponsorContributionUiState.update {
@@ -10689,10 +10695,10 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     it.copy(
                         phase = SponsorContributionPhase.SUCCESS,
                         message = when {
-                            detail != null -> "已保存到本地，社区提交失败：$detail"
-                            outcome.submittedRemotely && outcome.savedLocally -> "已提交到社区并保存本地副本"
-                            outcome.submittedRemotely -> "已提交到社区"
-                            else -> "已保存到本地空降库"
+                            detail != null -> w10bStr(R.string.w10b_sponsor_saved_local_remote_fail_fmt, "已保存到本地，社区提交失败：$detail", detail)
+                            outcome.submittedRemotely && outcome.savedLocally -> w10bStr(R.string.w10b_sponsor_submitted_and_saved_local, "已提交到社区并保存本地副本")
+                            outcome.submittedRemotely -> w10bStr(R.string.w10b_sponsor_submitted_community, "已提交到社区")
+                            else -> w10bStr(R.string.w10b_sponsor_saved_local, "已保存到本地空降库")
                         },
                         remoteSyncFailed = detail != null,
                     )
@@ -10703,8 +10709,8 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     it.copy(
                         phase = SponsorContributionPhase.REVIEW,
                         message = if (!current.sendsRemotely) {
-                            "保存本地片段失败：${error.message.orEmpty()}"
-                        } else error.message ?: "提交失败，请重试",
+                            w10bStr(R.string.w10b_sponsor_save_local_failed_fmt, w10bStr(R.string.w10b_sponsor_save_local_failed_fmt, w10bStr(R.string.w10b_sponsor_save_local_failed_fmt, "保存本地片段失败：${error.message.orEmpty()}", error.message.orEmpty()), error.message.orEmpty()), error.message.orEmpty())
+                        } else error.message ?: w10bStr(R.string.w10b_submit_failed_retry, "提交失败，请重试"),
                     )
                 }
             }
@@ -11302,7 +11308,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         recordCurrentCdnHealthEvent(event)
         val fallbackVideoUrl = state.fallbackVideoUrl ?: return false
         (_uiState.value as? VideoPlaybackUiState.Success)?.let {
-            publishPlaybackRecovery(it, "播放线路不可用，正在切换备用线路")
+            publishPlaybackRecovery(it, w10bStr(R.string.w10b_recovery_switching_backup_line, "播放线路不可用，正在切换备用线路"))
         }
         val currentPos = exoPlayer?.currentPosition?.coerceAtLeast(0L) ?: 0L
         val playWhenReadyAfterFallback = exoPlayer?.let { player ->
@@ -11353,7 +11359,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
             }
         }
         if (state.usesCustomRule) {
-            viewModelScope.launch { toast("自定义线路不可用，已切换至原始线路") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_custom_line_fallback_original, "自定义线路不可用，已切换至原始线路")) }
         }
         return true
     }
@@ -11384,11 +11390,11 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
     fun probeCurrentCdnCandidates() {
         val current = _uiState.value as? VideoPlaybackUiState.Success ?: return
         val plugin = PluginManager.getEnabledPlugins(PlaybackCdnPlugin::class).firstOrNull() ?: run {
-            viewModelScope.launch { toast("CDN 优选插件未启用") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_cdn_optimizer_disabled, "CDN 优选插件未启用")) }
             return
         }
         if (current.allVideoUrls.isEmpty()) {
-            viewModelScope.launch { toast("没有可检测的线路") }
+            viewModelScope.launch { toast(w10bStr(R.string.w10b_no_lines_to_probe, "没有可检测的线路")) }
             return
         }
         _uiState.update { state ->
@@ -11413,7 +11419,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                     state
                 }
             }
-            toast("线路检测完成")
+            toast(w10bStr(R.string.w10b_line_probe_done, "线路检测完成"))
         }
     }
 
@@ -11429,7 +11435,7 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
         val requestedQualityLabel = if (requestedQualityId > 0) {
             qualityManager.getQualityLabel(requestedQualityId)
         } else {
-            "自动"
+            w10bStr(R.string.w10b_auto, "自动")
         }
         val dialogState = buildQualitySwitchFailureDialogState(
             requestedQualityId = requestedQualityId,
@@ -11725,9 +11731,9 @@ class VideoPlaybackViewModel(application: Application) : AndroidViewModel(applic
                 ) ?: qualityManager.getQualityLabel(payload.actualQuality)
                 toast(
                     if (payload.wasFallback) {
-                        "目标清晰度不可用，已切换至 $label"
+                        w10bStr(R.string.w10b_target_quality_fallback_fmt, w10bStr(R.string.w10b_target_quality_fallback_fmt, w10bStr(R.string.w10b_target_quality_fallback_fmt, "目标清晰度不可用，已切换至 $label", label), label), label)
                     } else {
-                        "✓ 已切换至 $label"
+                        w10bStr(R.string.w10b_switched_badge_fmt, w10bStr(R.string.w10b_switched_badge_fmt, w10bStr(R.string.w10b_switched_badge_fmt, "✓ 已切换至 $label", label), label), label)
                     },
                     PlayerToastPresentation.CenteredHighlight
                 )

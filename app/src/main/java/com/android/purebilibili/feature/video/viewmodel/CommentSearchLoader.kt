@@ -43,8 +43,8 @@ internal suspend fun loadCommentSearchReplies(
             batch.forEach { roots[it.rpid] = it }
             onProgress(snapshot())
             if (data.cursor.isEnd) break
-            val next = requireNotNull(data.mainListContinuation) { "主评论缺少后续游标" }
-            require(next != continuation) { "主评论分页游标未前进" }
+            val next = requireNotNull(data.mainListContinuation) { w10bStr(com.android.purebilibili.R.string.w10b_comment_main_missing_cursor, "主评论缺少后续游标") }
+            require(next != continuation) { w10bStr(com.android.purebilibili.R.string.w10b_comment_main_cursor_stuck, "主评论分页游标未前进") }
             continuation = next
             page++
         }
@@ -63,7 +63,7 @@ internal suspend fun loadCommentSearchReplies(
                 onProgress(snapshot())
                 if (data.cursor.isEnd) break
                 val next = data.grpcNextOffset.takeIf { it.isNotBlank() }
-                require(next != null && next != offset) { "楼中楼缺少有效的后续游标" }
+                require(next != null && next != offset) { w10bStr(com.android.purebilibili.R.string.w10b_comment_sub_missing_cursor, "楼中楼缺少有效的后续游标") }
                 offset = next
             }
         }
@@ -71,6 +71,6 @@ internal suspend fun loadCommentSearchReplies(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        return snapshot(error = e.message ?: "评论加载失败，请稍后重试")
+        return snapshot(error = e.message ?: w10bStr(com.android.purebilibili.R.string.w10b_comment_load_failed_retry, "评论加载失败，请稍后重试"))
     }
 }
