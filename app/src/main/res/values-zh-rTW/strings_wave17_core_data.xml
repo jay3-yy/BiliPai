@@ -258,6 +258,7 @@
     <string name="w17_skin_bad_path">佈景包包含非法路徑</string>
     <string name="w17_theme_too_many_fmt">裝扮封存檔案數超過 %1$d</string>
     <string name="w17_theme_total_big_fmt">裝扮封存解壓後超過 %1$s 位元組</string>
+    <string name="w17_skin_total_big_fmt">皮膚包解壓後內容超過 %1$s 位元組</string>
     <string name="w17_theme_dup_path_fmt">裝扮封存包含重複路徑：%1$s</string>
     <string name="w17_skin_unsafe_url">佈景 package_url 非安全 HTTPS 連結</string>
     <string name="w17_theme_pack_bad_path">裝扮資源包包含非法路徑</string>

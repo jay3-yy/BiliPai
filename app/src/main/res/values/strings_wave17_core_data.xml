@@ -258,6 +258,7 @@
     <string name="w17_skin_bad_path">皮肤包包含非法路径</string>
     <string name="w17_theme_too_many_fmt">装扮存档文件数量超过 %1$d</string>
     <string name="w17_theme_total_big_fmt">装扮存档解压后内容超过 %1$s 字节</string>
+    <string name="w17_skin_total_big_fmt">皮肤包解压后内容超过 %1$s 字节</string>
     <string name="w17_theme_dup_path_fmt">装扮存档包含重复路径: %1$s</string>
     <string name="w17_skin_unsafe_url">皮肤 package_url 不是安全 HTTPS 链接</string>
     <string name="w17_theme_pack_bad_path">装扮资源包包含非法路径</string>

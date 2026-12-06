@@ -283,7 +283,7 @@ private fun ZipInputStream.readRemainingLimited(remainingBytes: Long): ByteArray
         if (read == -1) break
         total += read
         if (total > remainingBytes) {
-            throw IllegalArgumentException(localizedString(R.string.w17_theme_total_big_fmt, "装扮存档解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节", MAX_TOTAL_UNCOMPRESSED_BYTES.toString()))
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_total_big_fmt, "皮肤包解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节", MAX_TOTAL_UNCOMPRESSED_BYTES.toString()))
         }
         output.write(buffer, 0, read)
     }
@@ -293,7 +293,7 @@ private fun ZipInputStream.readRemainingLimited(remainingBytes: Long): ByteArray
 private fun Long.plusChecked(delta: Long): Long {
     val total = this + delta
     if (total > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-        throw IllegalArgumentException(localizedString(R.string.w17_theme_total_big_fmt, "装扮存档解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节", MAX_TOTAL_UNCOMPRESSED_BYTES.toString()))
+        throw IllegalArgumentException(localizedString(R.string.w17_skin_total_big_fmt, "皮肤包解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节", MAX_TOTAL_UNCOMPRESSED_BYTES.toString()))
     }
     return total
 }

@@ -22,8 +22,8 @@ fun resolveVideoStatusLabels(
     if (interactive) add(coreDataLocalizedString(R.string.cd_badge_interactive, "互动"))
     addAll(serverLabels.map(String::trim).filter(String::isNotBlank).map {
         when (it) {
-            coreDataLocalizedString(R.string.cd_course, "课程") -> coreDataLocalizedString(R.string.cd_classroom, "课堂")
-            coreDataLocalizedString(R.string.cd_badge_charging, "充电") -> coreDataLocalizedString(R.string.cd_charging_only, "充电专属")
+            "课程" -> coreDataLocalizedString(R.string.cd_classroom, "课堂")
+            "充电" -> coreDataLocalizedString(R.string.cd_charging_only, "充电专属")
             else -> it
         }
     })

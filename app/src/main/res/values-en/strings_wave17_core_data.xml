@@ -258,6 +258,7 @@
     <string name="w17_skin_bad_path">Theme pack contains illegal path</string>
     <string name="w17_theme_too_many_fmt">Theme archive exceeds %1$d files</string>
     <string name="w17_theme_total_big_fmt">Uncompressed theme exceeds %1$s bytes</string>
+    <string name="w17_skin_total_big_fmt">Skin package uncompressed content exceeds %1$s bytes</string>
     <string name="w17_theme_dup_path_fmt">Duplicate path in theme archive: %1$s</string>
     <string name="w17_skin_unsafe_url">Theme package_url is not a valid HTTPS URL</string>
     <string name="w17_theme_pack_bad_path">Theme asset pack contains illegal path</string>

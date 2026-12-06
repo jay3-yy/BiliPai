@@ -68,7 +68,7 @@ sealed class VideoLoadError {
         is VipRequired -> localizedString(R.string.w17_err_vip_req, "该视频需要大会员才能观看")
         is CidNotFound -> localizedString(R.string.w17_err_cid_fail, "视频信息加载失败，请重试")
         is ApiError -> localizedString(R.string.w17_err_api_code_fmt, "加载失败: $message (错误码: $code)", message, code)
-        is UnknownError -> localizedString(R.string.w17_err_msg_fmt, "加载失败: ${throwable.message ?: "未知错误"}", throwable.message ?: localizedString(R.string.w17_unknown_err_code_fmt, "未知错误 (0)", 0))
+        is UnknownError -> localizedString(R.string.w17_err_msg_fmt, "加载失败: ${throwable.message ?: "未知错误"}", throwable.message ?: localizedString(R.string.w10v_unknown_error, "未知错误"))
         //  风控冷却相关
         is RateLimited -> if (remainingMinutes > 0) {
             localizedString(R.string.w17_err_rate_min_fmt, "该视频暂时无法播放\n请 ${remainingMinutes} 分钟后重试", remainingMinutes)
