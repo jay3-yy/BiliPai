@@ -20,6 +20,8 @@ import com.android.purebilibili.feature.live.livePreferredQualityOptions
 import com.android.purebilibili.feature.live.normalizeLiveCdnHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun LivePlaybackPreferencesDialog(onDismiss: () -> Unit, onQualityChanged: () -> Unit) {
@@ -44,14 +46,14 @@ internal fun LivePlaybackPreferencesDialog(onDismiss: () -> Unit, onQualityChang
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Toast.makeText(context, error.toUserFriendlyMessage("保存失败，请重试"), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, error.toUserFriendlyMessage(context.getString(R.string.w12_save_failed_retry)), Toast.LENGTH_SHORT).show()
             } finally { saving = false }
         }
     }
     if (editingHost) {
         AppAlertDialog(
             onDismissRequest = { if (!saving) editingHost = false },
-            title = { AppText("直播 CDN 域名") },
+            title = { AppText(stringResource(R.string.w12_live_cdn_host_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppOutlinedTextField(
@@ -59,10 +61,10 @@ internal fun LivePlaybackPreferencesDialog(onDismiss: () -> Unit, onQualityChang
                         onValueChange = { hostDraft = it; hostError = null },
                         singleLine = true,
                         enabled = !saving,
-                        label = { AppText("域名及可选端口") },
+                        label = { AppText(stringResource(R.string.w12_live_cdn_host_label)) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    AppText(hostError ?: "留空使用原始线路；保留播放路径和鉴权参数。", color = AppContentColors.secondaryText())
+                    AppText(hostError ?: stringResource(R.string.w12_live_cdn_host_default_hint), color = AppContentColors.secondaryText())
                 }
             },
             confirmButton = {
@@ -74,51 +76,51 @@ internal fun LivePlaybackPreferencesDialog(onDismiss: () -> Unit, onQualityChang
                             onQualityChanged()
                         }
                     }.onFailure { hostError = it.message }
-                }) { AppText("保存") }
+                }) { AppText(stringResource(R.string.w12_save)) }
             },
-            dismissButton = { AppTextButton(enabled = !saving, onClick = { editingHost = false }) { AppText("取消") } },
+            dismissButton = { AppTextButton(enabled = !saving, onClick = { editingHost = false }) { AppText(stringResource(R.string.w12_cancel)) } },
         )
         return
     }
     AppAlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { AppText("直播偏好") },
+        title = { AppText(stringResource(R.string.w12_live_playback_prefs_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                LiveQualityPreferenceRow("Wi-Fi 画质", wifi, !saving) { quality ->
+                LiveQualityPreferenceRow(stringResource(R.string.w12_live_wifi_quality), wifi, !saving) { quality ->
                     save {
                         SettingsManager.setLivePreferredQuality(context, quality, true)
                         if (NetworkUtils.isWifi(context)) onQualityChanged()
                     }
                 }
-                LiveQualityPreferenceRow("流量画质", mobile, !saving) { quality ->
+                LiveQualityPreferenceRow(stringResource(R.string.w12_live_mobile_quality), mobile, !saving) { quality ->
                     save {
                         SettingsManager.setLivePreferredQuality(context, quality, false)
                         if (!NetworkUtils.isWifi(context)) onQualityChanged()
                     }
                 }
-                AppText("可用画质受直播间及账号权限限制。", color = AppContentColors.secondaryText())
+                AppText(stringResource(R.string.w12_live_quality_permission_hint), color = AppContentColors.secondaryText())
                 AppTextButton(enabled = !saving, onClick = { hostDraft = cdnHost.orEmpty(); hostError = null; editingHost = true }) {
-                    AppText("直播 CDN 域名：${cdnHost ?: "默认"}")
+                    AppText(stringResource(R.string.w12_live_cdn_host_value_fmt, cdnHost ?: stringResource(R.string.w12_default)))
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        AppText("退出直播间时开启小窗")
-                        AppText("返回列表后通过应用内小窗继续观看", color = AppContentColors.secondaryText())
+                        AppText(stringResource(R.string.w12_live_exit_pip_title))
+                        AppText(stringResource(R.string.w12_live_exit_pip_subtitle), color = AppContentColors.secondaryText())
                     }
                     AppSwitch(checked = autoMiniEnabled, enabled = !saving, onCheckedChange = { enabled ->
                         save { SettingsManager.setLiveAutoMiniPlayerEnabled(context, enabled) }
                     })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    AppText("显示醒目留言")
+                    AppText(stringResource(R.string.w12_live_show_sc_title))
                     AppSwitch(checked = scEnabled, enabled = !saving, onCheckedChange = { enabled ->
                         save { SettingsManager.setLiveSuperChatEnabled(context, enabled) }
                     })
                 }
                 AppSwitchPreference(
-                    title = "自动佩戴当前主播的勋章",
-                    subtitle = "进入直播间时切换到已拥有的粉丝勋章",
+                    title = stringResource(R.string.w12_live_auto_wear_medal_title),
+                    subtitle = stringResource(R.string.w12_live_auto_wear_medal_subtitle),
                     checked = autoWearMedal,
                     enabled = !saving,
                     onCheckedChange = { enabled ->
@@ -127,19 +129,19 @@ internal fun LivePlaybackPreferencesDialog(onDismiss: () -> Unit, onQualityChang
                 )
             }
         },
-        confirmButton = { AppTextButton(enabled = !saving, onClick = onDismiss) { AppText("完成") } },
+        confirmButton = { AppTextButton(enabled = !saving, onClick = onDismiss) { AppText(stringResource(R.string.w12_done)) } },
     )
 }
 
 @Composable
 private fun LiveQualityPreferenceRow(title: String, quality: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    val label = livePreferredQualityOptions.firstOrNull { it.first == quality }?.second ?: "画质 $quality"
+    val label = livePreferredQualityOptions.firstOrNull { it.first == quality }?.second ?: stringResource(R.string.w12_live_quality_code_fmt, quality)
     com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(onOpen = { expanded = true }, enabled = enabled) {
         AppTextButton(enabled = enabled, onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { AppText("$title：$label") }
         AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             livePreferredQualityOptions.forEach { (code, name) ->
-                AppDropdownMenuItem(selected = code == quality, text = { AppText(if (code == quality) "$name · 当前" else name) }, onClick = { expanded = false; onSelect(code) })
+                AppDropdownMenuItem(selected = code == quality, text = { AppText(if (code == quality) stringResource(R.string.w12_live_quality_current_fmt, name) else name) }, onClick = { expanded = false; onSelect(code) })
             }
         }
     }

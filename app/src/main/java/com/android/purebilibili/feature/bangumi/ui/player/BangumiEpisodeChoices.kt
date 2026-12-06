@@ -53,6 +53,8 @@ import com.android.purebilibili.core.util.rememberHapticFeedback
 import com.android.purebilibili.data.model.response.BangumiEpisode
 import com.android.purebilibili.feature.bangumi.ui.detail.rememberBangumiEpisodeProgressLookup
 import com.android.purebilibili.feature.video.ui.components.PagePreviewNestedScrollConnection
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** 大屏按实际内容栏宽度排选集，每组最多 50 集；手机保留横向选集。 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -201,7 +203,7 @@ private fun BangumiEpisodeGridCard(
                         )
                     }
                     AppText(
-                        text = episode.title.ifEmpty { if (isCourse) "第${episode.id}讲" else "第${episode.id}话" },
+                        text = episode.title.ifEmpty { stringResource(if (isCourse) R.string.w12_pgm_ep_lec_fmt else R.string.w12_pgm_ep_hua_fmt, episode.id) },
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,

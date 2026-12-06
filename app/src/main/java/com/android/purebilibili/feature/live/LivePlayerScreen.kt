@@ -209,6 +209,7 @@ import kotlin.math.roundToInt
 import androidx.lifecycle.compose.currentStateAsState
 import com.android.purebilibili.feature.video.playback.session.PlaybackWindowLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "LivePlayerScreen"
 
@@ -965,7 +966,7 @@ private fun LiveRoomScreen(
                         CrashReporter.markLivePlaybackStage("recover_next_source")
                         Logger.w(
                             TAG,
-                            "直播源播放失败，切换备用线路：code=${httpResponseCode ?: error.errorCode}"
+                            localizedString(R.string.w12_live_source_failed_switch_fmt, localizedString(R.string.w12_live_source_failed_switch_fmt, "直播源播放失败，切换备用线路：code=${httpResponseCode ?: error.errorCode}", (httpResponseCode ?: error.errorCode).toString()), (httpResponseCode ?: error.errorCode).toString())
                         )
                         viewModel.tryNextUrl()
                     }

@@ -58,6 +58,8 @@ import com.android.purebilibili.feature.live.remainingLiveSuperChatSeconds
 import com.android.purebilibili.feature.live.resolveLiveSuperChatFlashEndTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * SC 左下角浮层与列表复用同一张留言卡片
@@ -131,7 +133,7 @@ fun LiveSuperChatFlashOverlay(
                         .clickable { current = null },
                     contentAlignment = Alignment.Center,
                 ) {
-                    AppIcon(Icons.Filled.Close, "关闭", tint = Color.Black, modifier = Modifier.size(14.dp))
+                    AppIcon(Icons.Filled.Close, stringResource(R.string.w12_close), tint = Color.Black, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -145,10 +147,12 @@ internal fun LiveSuperChatPreview(
     cardScale: Float,
     modifier: Modifier = Modifier,
 ) {
-    val example = remember {
+    val sampleText = stringResource(R.string.w12_live_sc_sample_text)
+    val sampleUname = stringResource(R.string.w12_live_sc_sample_uname)
+    val example = remember(sampleText, sampleUname) {
         LiveDanmakuItem(
-            text = "这是一条醒目留言示例",
-            uname = "全屏醒目留言预览",
+            text = sampleText,
+            uname = sampleUname,
             isSuperChat = true,
             superChatPrice = "¥30",
         )

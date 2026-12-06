@@ -17,6 +17,8 @@ import com.android.purebilibili.core.ui.AppModalBottomSheet
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.data.model.response.LiveMatchPlayerGrade
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,27 +58,27 @@ internal fun LiveMatchPlayerGradeSheet(
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        AppText("${player.nickname} · 第 ${state.game} 局", fontWeight = FontWeight.SemiBold)
-                        AppText("均分 ${liveMatchGradeLabel(player.average, player.users)} · ${player.users?.let { "${it}人评分" } ?: "人数未知"}", color = AppContentColors.secondaryText())
+                        AppText(stringResource(R.string.w12_match_player_game_title_fmt, player.nickname, state.game), fontWeight = FontWeight.SemiBold)
+                        AppText(stringResource(R.string.w12_match_avg_score_summary_fmt, liveMatchGradeLabel(player.average, player.users), player.users?.let { stringResource(R.string.w12_match_rated_users_fmt, it) } ?: stringResource(R.string.w12_match_users_unknown)), color = AppContentColors.secondaryText())
                     }
-                    AppTextButton(onClick = onDismiss) { AppText("返回") }
+                    AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w12_back)) }
                 }
             }
             item {
-                AppText(if (player.rated) "我的评分：${player.userScore ?: "—"} 分" else "尚未评分", color = AppContentColors.secondaryText())
+                AppText(if (player.rated) stringResource(R.string.w12_match_my_score_fmt, (player.userScore ?: "—").toString()) else stringResource(R.string.w12_match_not_rated_yet), color = AppContentColors.secondaryText())
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(Modifier.weight(1f), onOpen = { scoreMenu = true }, enabled = loggedIn && !state.submitting) {
                         AppTextButton(enabled = loggedIn && !state.submitting, onClick = { scoreMenu = true }) {
-                            AppText(if (score < 0) "选择分数" else "$score 分")
+                            AppText(if (score < 0) stringResource(R.string.w12_match_choose_score) else stringResource(R.string.w12_match_score_fmt, score))
                         }
                         AppDropdownMenu(expanded = scoreMenu, onDismissRequest = { scoreMenu = false }) {
                             liveMatchRatingScores.forEach { value ->
-                                AppDropdownMenuItem(text = { AppText("$value 分") }, onClick = { score = value; scoreMenu = false })
+                                AppDropdownMenuItem(text = { AppText(stringResource(R.string.w12_match_score_fmt, value)) }, onClick = { score = value; scoreMenu = false })
                             }
                         }
                     }
-                    if (loggedIn) AppTextButton(enabled = score in liveMatchRatingScores && !state.submitting, onClick = { onSubmit(score, "") }) { AppText(if (state.submitting) "提交中…" else "提交评分") }
-                    else AppTextButton(onClick = onLoginClick) { AppText("登录后评分") }
+                    if (loggedIn) AppTextButton(enabled = score in liveMatchRatingScores && !state.submitting, onClick = { onSubmit(score, "") }) { AppText(stringResource(if (state.submitting) R.string.w12_match_submitting else R.string.w12_match_submit_rating)) }
+                    else AppTextButton(onClick = onLoginClick) { AppText(stringResource(R.string.w12_match_login_and_rate)) }
                 }
                 state.feedback?.takeIf { state.feedbackPlayerId == player.playerId }?.let { AppText(it, color = AppContentColors.secondaryText()) }
             }
@@ -84,24 +86,24 @@ internal fun LiveMatchPlayerGradeSheet(
                 item {
                     AppOutlinedTextField(value = draft, onValueChange = { if (it.length <= 1000) draft = it },
                         modifier = Modifier.fillMaxWidth(), enabled = loggedIn && !state.submitting,
-                        label = { AppText("评分评论") }, placeholder = { AppText("说说对本局选手表现的看法") },
+                        label = { AppText(stringResource(R.string.w12_match_rating_comment_label)) }, placeholder = { AppText(stringResource(R.string.w12_match_rating_comment_hint)) },
                         minLines = 2, maxLines = 5,
                         supportingText = { AppText("${draft.length}/1000") })
                     AppTextButton(enabled = loggedIn && score in liveMatchRatingScores && draft.isNotBlank() && !state.submitting,
-                        onClick = { onSubmit(score, draft) }) { AppText("发布评分评论") }
+                        onClick = { onSubmit(score, draft) }) { AppText(stringResource(R.string.w12_match_publish_rating_comment)) }
                 }
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppText("选手评分评论", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        AppText(stringResource(R.string.w12_match_player_rating_comments), modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                         com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(onOpen = { sortMenu = true }, enabled = !comments.loading) {
-                            AppTextButton(enabled = !comments.loading, onClick = { sortMenu = true }) { AppText(if (comments.mode == 2) "最新" else "热门") }
+                            AppTextButton(enabled = !comments.loading, onClick = { sortMenu = true }) { AppText(stringResource(if (comments.mode == 2) R.string.w12_latest else R.string.w12_hot)) }
                             AppDropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                                listOf(3 to "热门", 2 to "最新").forEach { (mode, label) ->
+                                listOf(3 to stringResource(R.string.w12_hot), 2 to stringResource(R.string.w12_latest)).forEach { (mode, label) ->
                                     AppDropdownMenuItem(text = { AppText(label) }, onClick = { sortMenu = false; onLoadComments(mode, false) })
                                 }
                             }
                         }
-                        AppTextButton(enabled = !comments.loading, onClick = { onLoadComments(comments.mode, false) }) { AppText("刷新") }
+                        AppTextButton(enabled = !comments.loading, onClick = { onLoadComments(comments.mode, false) }) { AppText(stringResource(R.string.w12_refresh)) }
                     }
                 }
                 items(comments.items, key = { it.rpid }, contentType = { "match_comment" }) { reply ->
@@ -109,7 +111,7 @@ internal fun LiveMatchPlayerGradeSheet(
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             AppText(reply.member.uname, fontWeight = FontWeight.SemiBold)
                             AppText(reply.content.message)
-                            AppTextButton(onClick = { onCommentClick(reply.rpid) }) { AppText("查看回复（${reply.rcount}）") }
+                            AppTextButton(onClick = { onCommentClick(reply.rpid) }) { AppText(stringResource(R.string.w12_match_view_replies_fmt, reply.rcount)) }
                         }
                     }
                 }
@@ -118,25 +120,25 @@ internal fun LiveMatchPlayerGradeSheet(
                         when {
                             comments.loading -> AppCircularProgressIndicator()
                             comments.error != null -> AppErrorState(
-                                title = "加载失败",
+                                title = stringResource(R.string.w12_load_failed),
                                 message = comments.error,
                                 presentation = AppContentStatePresentation.INLINE,
-                                primaryAction = AppContentStateAction("重试") { onLoadComments(comments.mode, comments.items.isNotEmpty()) },
+                                primaryAction = AppContentStateAction(stringResource(R.string.w12_retry)) { onLoadComments(comments.mode, comments.items.isNotEmpty()) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             comments.items.isEmpty() -> AppEmptyState(
-                                title = "暂无该选手的评分评论",
+                                title = stringResource(R.string.w12_match_no_player_comments),
                                 presentation = AppContentStatePresentation.INLINE,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            !comments.end -> AppTextButton(onClick = { onLoadComments(comments.mode, true) }) { AppText("加载更多") }
-                            else -> AppText("已显示全部评分评论", color = AppContentColors.secondaryText())
+                            !comments.end -> AppTextButton(onClick = { onLoadComments(comments.mode, true) }) { AppText(stringResource(R.string.w12_load_more)) }
+                            else -> AppText(stringResource(R.string.w12_match_all_comments_shown), color = AppContentColors.secondaryText())
                         }
                     }
                 }
             } else item {
                 AppEmptyState(
-                    title = "本局暂未开放选手评分评论",
+                    title = stringResource(R.string.w12_match_comments_unavailable),
                     presentation = AppContentStatePresentation.INLINE,
                     modifier = Modifier.fillMaxWidth(),
                 )

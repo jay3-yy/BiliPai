@@ -34,6 +34,8 @@ import com.android.purebilibili.navigation.tabIndicatorPosition
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** 在当前内容栏展开详情，播放器保持原位；手机与大屏复用相同内容。 */
 @Composable
@@ -65,7 +67,7 @@ internal fun BangumiIntroductionPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppThemeAdaptiveTabRow(
-                options = listOf(AppSegmentOption(0, "详情"), AppSegmentOption(1, "点评")),
+                options = listOf(AppSegmentOption(0, stringResource(R.string.w12_details)), AppSegmentOption(1, stringResource(R.string.w12_pgm_review_title))),
                 selectedValue = pagerState.tabSelectedPage,
                 onSelectionChange = { page ->
                     scope.launch {
@@ -87,7 +89,7 @@ internal fun BangumiIntroductionPanel(
                 miuixBackdrop = if (glass) backdrop else null,
             )
             AppIconButton(onClick = onDismiss) {
-                AppIcon(Icons.Rounded.Close, contentDescription = "关闭")
+                AppIcon(Icons.Rounded.Close, contentDescription = stringResource(R.string.w12_close))
             }
         }
     }
@@ -135,7 +137,7 @@ internal fun BangumiIntroductionPanel(
                             detail.stat?.let { stat ->
                                 item {
                                     AppText(
-                                        "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views)}播放 · ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.danmakus)}弹幕",
+                                        stringResource(R.string.w12_pgm_views_dm_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views), com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.danmakus)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = AppContentColors.secondaryText(),
                                     )
@@ -152,7 +154,7 @@ internal fun BangumiIntroductionPanel(
                                     color = AppContentColors.secondaryText(),
                                 )
                             }
-                            listOf("简介" to detail.evaluate, "演职人员" to detail.actors, "制作人员" to detail.staff)
+                            listOf(stringResource(R.string.w12_intro) to detail.evaluate, stringResource(R.string.w12_pgm_actors) to detail.actors, stringResource(R.string.w12_pgm_staff) to detail.staff)
                                 .filter { it.second.isNotBlank() }
                                 .forEach { (title, content) ->
                                     item {
@@ -188,7 +190,7 @@ internal fun BangumiIntroductionPanel(
                             }
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                AppText("当前内容暂无点评", color = AppContentColors.secondaryText())
+                                AppText(stringResource(R.string.w12_pgm_no_reviews_for_content), color = AppContentColors.secondaryText())
                             }
                         }
                     }

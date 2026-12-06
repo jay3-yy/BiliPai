@@ -19,6 +19,8 @@ import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.data.model.response.*
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun LiveMatchGradeDialog(
@@ -88,14 +90,14 @@ private fun LiveMatchGradeContent(
     }
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("选手评分 · 第 ${state.game} 局") },
+        title = { AppText(stringResource(R.string.w12_match_grade_title_fmt, state.game)) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(onOpen = { menu = true }, enabled = !state.loading && !state.submitting && state.availableGames > 1) {
-                    AppTextButton(enabled = !state.loading && !state.submitting && state.availableGames > 1, onClick = { menu = true }) { AppText("切换局次") }
+                    AppTextButton(enabled = !state.loading && !state.submitting && state.availableGames > 1, onClick = { menu = true }) { AppText(stringResource(R.string.w12_match_switch_game)) }
                     AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         (1..state.availableGames.coerceIn(1, 99)).forEach { index ->
-                            AppDropdownMenuItem(text = { AppText("第 $index 局") }, onClick = { menu = false; onGameSelected(index) })
+                            AppDropdownMenuItem(text = { AppText(stringResource(R.string.w12_match_game_fmt, index)) }, onClick = { menu = false; onGameSelected(index) })
                         }
                     }
                 }
@@ -103,9 +105,9 @@ private fun LiveMatchGradeContent(
                     state.loading -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { AppCircularProgressIndicator() }
                     state.error != null -> Column {
                         AppText(state.error, color = AppContentColors.secondaryText())
-                        AppTextButton(onClick = onRetry) { AppText("重试") }
+                        AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.w12_retry)) }
                     }
-                    teams.all { it.players.isEmpty() } -> AppText("该场比赛暂未提供本局选手评分。", color = AppContentColors.secondaryText())
+                    teams.all { it.players.isEmpty() } -> AppText(stringResource(R.string.w12_match_no_player_grades), color = AppContentColors.secondaryText())
                     else -> LazyColumn(
                         Modifier.heightIn(max = 440.dp),
                         state = rememberStatusBarLazyListState(overlay = true),
@@ -114,7 +116,7 @@ private fun LiveMatchGradeContent(
                         teams.forEachIndexed { index, team ->
                             val teamKey = teamKeys[index]
                             item(key = "team:$teamKey", contentType = "team_header") {
-                                AppText(team.name.ifBlank { "队伍" }, fontWeight = FontWeight.SemiBold)
+                                AppText(team.name.ifBlank { stringResource(R.string.w12_match_team) }, fontWeight = FontWeight.SemiBold)
                             }
                             itemsIndexed(
                                 team.players,
@@ -129,12 +131,15 @@ private fun LiveMatchGradeContent(
                 val data = state.data
                 val bvid = data?.replayUrl?.let(::liveMatchPlaybackBvid)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (bvid != null) AppTextButton(onClick = { onDismiss(); onVideoClick(bvid) }) { AppText("本局回放") }
-                    if (data != null && data.liveRoom > 0) AppTextButton(onClick = { onDismiss(); onLiveClick(data.liveRoom, "赛事直播", "") }) { AppText("直播间") }
+                    if (bvid != null) AppTextButton(onClick = { onDismiss(); onVideoClick(bvid) }) { AppText(stringResource(R.string.w12_match_replay_this_game)) }
+                    if (data != null && data.liveRoom > 0) {
+                        val matchLiveTitle = stringResource(R.string.w12_match_esports_live)
+                        AppTextButton(onClick = { onDismiss(); onLiveClick(data.liveRoom, matchLiveTitle, "") }) { AppText(stringResource(R.string.w12_live_room)) }
+                    }
                 }
             }
         },
-        confirmButton = { AppTextButton(onClick = onDismiss) { AppText("关闭") } },
+        confirmButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w12_close)) } },
     )
 }
 
@@ -145,15 +150,15 @@ private fun LiveMatchPlayerGradeRow(player: LiveMatchPlayerGrade, modifier: Modi
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AsyncImage(model = liveMatchImageUrl(player.portrait), contentDescription = null, modifier = Modifier.size(36.dp))
                 Column(Modifier.weight(1f)) {
-                    AppText(player.nickname.ifBlank { "选手" }, fontWeight = FontWeight.SemiBold)
+                    AppText(player.nickname.ifBlank { stringResource(R.string.w12_match_player) }, fontWeight = FontWeight.SemiBold)
                     if (player.position.isNotBlank()) AppText(player.position, color = AppContentColors.secondaryText())
                 }
                 AppText(liveMatchGradeLabel(player.average, player.users), color = AppContentColors.accent())
             }
-            AppText("${player.users?.let { "${it}人评分" } ?: "评分人数未知"} · K/D/A ${player.kill ?: "—"}/${player.death ?: "—"}/${player.assist ?: "—"}", color = AppContentColors.secondaryText())
+            AppText(stringResource(R.string.w12_match_kda_stats_fmt, player.users?.let { stringResource(R.string.w12_match_rated_users_fmt, it) } ?: stringResource(R.string.w12_match_rated_users_unknown), player.kill ?: "—", player.death ?: "—", player.assist ?: "—"), color = AppContentColors.secondaryText())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 AppTextButton(enabled = player.playerId > 0, onClick = onClick) {
-                    AppText(if (player.rated) "我的评分 ${player.userScore ?: "—"} · 评论" else "评分与评论")
+                    AppText(if (player.rated) stringResource(R.string.w12_match_my_score_comment_fmt, (player.userScore ?: "—").toString()) else stringResource(R.string.w12_match_rate_and_comment))
                 }
             }
         }

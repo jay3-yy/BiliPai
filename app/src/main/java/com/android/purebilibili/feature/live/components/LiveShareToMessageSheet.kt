@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.live.components
 import androidx.compose.runtime.Composable
 import com.android.purebilibili.feature.share.ContentMessageShareSheet
 import com.android.purebilibili.feature.share.buildLiveSharePayload
+import com.android.purebilibili.R
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 internal fun LiveShareToMessageSheet(
@@ -14,7 +16,8 @@ internal fun LiveShareToMessageSheet(
     author: String = "",
     authorId: Long = 0,
 ) {
+    val ctx = LocalContext.current
     ContentMessageShareSheet(buildLiveSharePayload(roomId, roomTitle, cover, author, authorId), onDismiss) {
-        onResult(true, "已分享给 $it 人")
+        onResult(true, ctx.getString(R.string.w12_live_shared_to_count_fmt, it))
     }
 }

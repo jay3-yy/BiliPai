@@ -34,6 +34,8 @@ import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.feature.bangumi.resolveBangumiCoverBadgeColors
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * 番剧卡片组件 - 用于列表/网格显示
@@ -203,7 +205,7 @@ fun BangumiSearchCard(
                             fontWeight = FontWeight.Bold
                         )
                         AppText(
-                            text = " · ${score.userCount}人评分",
+                            text = stringResource(R.string.w12_pgm_list_score_users_fmt, score.userCount.toString()),
                             color = AppContentColors.secondaryText(),
                             style = MaterialTheme.typography.labelSmall
                         )
@@ -319,7 +321,7 @@ fun BangumiSearchCardGrid(
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
             ) {
                 AppText(
-                    text = item.buttonText.ifBlank { "播匹配分集" },
+                    text = item.buttonText.ifBlank { stringResource(R.string.w12_pgm_play_matched_ep) },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall

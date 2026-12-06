@@ -28,6 +28,8 @@ import com.android.purebilibili.core.ui.components.AppLinearProgressIndicator
 import com.android.purebilibili.data.repository.LiveVoteInfo
 import com.android.purebilibili.data.repository.LiveVoteSnapshot
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 fun LiveVotePanel(snapshot: LiveVoteSnapshot, modifier: Modifier = Modifier) {
@@ -43,9 +45,9 @@ fun LiveVotePanel(snapshot: LiveVoteSnapshot, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AppText("当前暂无投票", color = AppContentColors.secondaryText())
+            AppText(stringResource(R.string.w12_live_vote_empty), color = AppContentColors.secondaryText())
             AppText(
-                "投票开始后会自动显示，仅提供查看。",
+                stringResource(R.string.w12_live_vote_empty_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText()
             )
@@ -80,7 +82,7 @@ private fun LiveVoteCard(vote: LiveVoteInfo) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 AppText(vote.question, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 AppText(
-                    if (vote.isActive) "进行中" else vote.resultText.ifBlank { "已结束" },
+                    if (vote.isActive) stringResource(R.string.w12_match_status_live) else vote.resultText.ifBlank { stringResource(R.string.w12_match_status_ended) },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (vote.isActive) AppContentColors.accent() else AppContentColors.secondaryText()
                 )
@@ -105,8 +107,8 @@ private fun LiveVoteCard(vote: LiveVoteInfo) {
                 )
             }
             val timing = when {
-                vote.isActive && vote.remainingMillis > 0L -> "剩余 ${vote.remainingMillis / 1000L} 秒"
-                vote.endTimeText.isNotBlank() -> "结束于 ${vote.endTimeText}"
+                vote.isActive && vote.remainingMillis > 0L -> stringResource(R.string.w12_live_vote_remaining_sec_fmt, vote.remainingMillis / 1000L)
+                vote.endTimeText.isNotBlank() -> stringResource(R.string.w12_live_vote_ended_at_fmt, vote.endTimeText)
                 else -> ""
             }
             if (timing.isNotBlank()) {

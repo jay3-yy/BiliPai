@@ -56,6 +56,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 private data class CachedBangumiReviews(
     val items: List<BangumiReviewItem>,
@@ -164,8 +166,8 @@ fun BangumiReviewScreen(
                 reviewCache[reviewType to sort] = CachedBangumiReviews(items, nextCursor, hasMore, reviewCount)
             },
             onFailure = { error ->
-                if (items.isEmpty()) errorMessage = error.message ?: "点评加载失败"
-                else Toast.makeText(context, error.toUserFriendlyMessage("点评刷新失败"), Toast.LENGTH_SHORT).show()
+                if (items.isEmpty()) errorMessage = error.message ?: context.getString(R.string.w12_pgm_review_load_failed)
+                else Toast.makeText(context, error.toUserFriendlyMessage(context.getString(R.string.w12_pgm_review_refresh_failed)), Toast.LENGTH_SHORT).show()
             },
         )
         loading = false
@@ -231,7 +233,7 @@ fun BangumiReviewScreen(
                             ))
                         }
                     }
-                }.onFailure { Toast.makeText(context, it.toUserFriendlyMessage("操作失败"), Toast.LENGTH_SHORT).show() }
+                }.onFailure { Toast.makeText(context, it.toUserFriendlyMessage(context.getString(R.string.w12_operation_failed)), Toast.LENGTH_SHORT).show() }
             busyReviews = busyReviews - item.review_id
         }
     }
@@ -267,7 +269,7 @@ fun BangumiReviewScreen(
                 .onFailure { error ->
                     Toast.makeText(
                         context,
-                        error.message ?: "点赞失败",
+                        error.message ?: context.getString(R.string.w12_like_failed),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -300,14 +302,14 @@ fun BangumiReviewScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppText(
-                reviewCount?.let { "${com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it.toLong())}条点评" }.orEmpty(),
+                reviewCount?.let { stringResource(R.string.w12_pgm_reviews_count_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it.toLong())) }.orEmpty(),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.labelMedium,
             )
             AppTextButton(onClick = { selectQuery(reviewType, 1 - sort) }, enabled = !loading) {
                 AppIcon(Icons.AutoMirrored.Outlined.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                AppText(if (sort == 0) "默认" else "最新", style = MaterialTheme.typography.labelMedium)
+                AppText(stringResource(if (sort == 0) R.string.w12_default else R.string.w12_latest), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -316,10 +318,10 @@ fun BangumiReviewScreen(
         blurContentReady = !loading,
         topBar = if (embedded) null else ({
             AppTopBar(
-                title = title.ifBlank { "点评" },
+                title = title.ifBlank { stringResource(R.string.w12_pgm_review_title) },
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w12_back))
                     }
                 },
             )
@@ -377,21 +379,21 @@ fun BangumiReviewScreen(
                                 Box(Modifier.fillMaxWidth().heightIn(min = 160.dp), contentAlignment = Alignment.Center) {
                                     // 隐藏或滑动中的点评页不启动装饰性加载动画。
                                     if (visualWorkActive && !reduceMotion) com.android.purebilibili.core.ui.CutePersonLoadingIndicator()
-                                    else AppText("加载中…", color = AppContentColors.secondaryText())
+                                    else AppText(stringResource(R.string.w12_loading), color = AppContentColors.secondaryText())
                                 }
                             }
                             errorMessage != null && items.isEmpty() -> item {
                                 AppErrorState(
-                                    title = "加载失败",
+                                    title = stringResource(R.string.w12_load_failed),
                                     message = errorMessage,
                                     presentation = AppContentStatePresentation.INLINE,
-                                    primaryAction = AppContentStateAction("重试") { reload() },
+                                    primaryAction = AppContentStateAction(stringResource(R.string.w12_retry)) { reload() },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                             items.isEmpty() -> item {
                                 AppEmptyState(
-                                    title = "还没有点评",
+                                    title = stringResource(R.string.w12_pgm_no_reviews),
                                     presentation = AppContentStatePresentation.INLINE,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -415,7 +417,7 @@ fun BangumiReviewScreen(
                             }
                         }
                         if (loadingMore) item {
-                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { AppText("正在加载更多…") }
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { AppText(stringResource(R.string.w12_loading_more)) }
                         }
                     }
                     reviewHeader(
@@ -427,17 +429,17 @@ fun BangumiReviewScreen(
             }
             Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).navigationBarsPadding()) {
                 AppFloatingActionButton(onClick = { showPostMenu = true }) {
-                    AppIcon(Icons.Outlined.Edit, contentDescription = "写点评")
+                    AppIcon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.w12_pgm_write_review))
                 }
                 AppDropdownMenu(expanded = showPostMenu, onDismissRequest = { showPostMenu = false }) {
-                    AppDropdownMenuItem(text = { AppText("写短评") }, onClick = {
+                    AppDropdownMenuItem(text = { AppText(stringResource(R.string.w12_pgm_write_short_review)) }, onClick = {
                         showPostMenu = false
                         editingReview = null
                         showComposer = true
                     })
-                    AppDropdownMenuItem(text = { AppText("写长评") }, onClick = {
+                    AppDropdownMenuItem(text = { AppText(stringResource(R.string.w12_pgm_write_long_review)) }, onClick = {
                         showPostMenu = false
-                        onOpenWeb("https://member.bilibili.com/article-text/mobile?theme=${if (darkTheme) 1 else 0}&media_id=$mediaId", "写长评")
+                        onOpenWeb("https://member.bilibili.com/article-text/mobile?theme=${if (darkTheme) 1 else 0}&media_id=$mediaId", context.getString(R.string.w12_pgm_write_long_review))
                     })
                 }
             }
@@ -447,20 +449,20 @@ fun BangumiReviewScreen(
     actionReview?.let { review ->
         AppAlertDialog(
             onDismissRequest = { actionReview = null },
-            title = { AppText("短评操作") },
+            title = { AppText(stringResource(R.string.w12_pgm_short_review_actions)) },
             text = {
                 Column {
                     if (review.author?.mid == TokenManager.midCache) {
-                        AppTextButton(onClick = { actionReview = null; editingReview = review; showComposer = true }) { AppText("编辑") }
-                        AppTextButton(onClick = { actionReview = null; deletingReview = review }) { AppText("删除") }
+                        AppTextButton(onClick = { actionReview = null; editingReview = review; showComposer = true }) { AppText(stringResource(R.string.w12_edit)) }
+                        AppTextButton(onClick = { actionReview = null; deletingReview = review }) { AppText(stringResource(R.string.w12_delete)) }
                     }
                     AppTextButton(onClick = {
                         actionReview = null
-                        onOpenWeb("https://www.bilibili.com/appeal/?reviewId=${review.review_id}&type=shortComment&mediaId=$mediaId", "举报短评")
-                    }) { AppText("举报") }
+                        onOpenWeb("https://www.bilibili.com/appeal/?reviewId=${review.review_id}&type=shortComment&mediaId=$mediaId", context.getString(R.string.w12_pgm_report_short_review))
+                    }) { AppText(stringResource(R.string.w12_report)) }
                 }
             },
-            confirmButton = { AppDialogAction(onClick = { actionReview = null }) { AppText("取消") } },
+            confirmButton = { AppDialogAction(onClick = { actionReview = null }) { AppText(stringResource(R.string.w12_cancel)) } },
         )
     }
 
@@ -478,14 +480,14 @@ fun BangumiReviewScreen(
                         else BangumiReviewRepository.modifyShortReview(mediaId, editing.review_id, score, content)
                     result.fold(
                         onSuccess = {
-                            Toast.makeText(context, if (editing == null) "已发布短评" else "已更新短评", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(if (editing == null) R.string.w12_pgm_short_review_published else R.string.w12_pgm_short_review_updated), Toast.LENGTH_SHORT).show()
                             showComposer = false
                             editingReview = null
                             reviewCache.keys.filter { it.first == BangumiReviewType.SHORT }.toList().forEach(reviewCache::remove)
                             if (reviewType == BangumiReviewType.SHORT) reload()
                         },
                         onFailure = { error ->
-                            Toast.makeText(context, error.toUserFriendlyMessage("操作失败"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, error.toUserFriendlyMessage(context.getString(R.string.w12_operation_failed)), Toast.LENGTH_SHORT).show()
                         }
                     )
                     submittingReview = false
@@ -496,8 +498,8 @@ fun BangumiReviewScreen(
     deletingReview?.let { review ->
         AppAlertDialog(
             onDismissRequest = { deletingReview = null },
-            title = { AppText("删除短评") },
-            text = { AppText("删除短评时会同时删除评分。") },
+            title = { AppText(stringResource(R.string.w12_pgm_delete_short_review)) },
+            text = { AppText(stringResource(R.string.w12_pgm_delete_short_review_confirm)) },
             confirmButton = {
                 AppDialogAction(onClick = {
                     deletingReview = null
@@ -511,12 +513,12 @@ fun BangumiReviewScreen(
                                     reviewCount = reviewCount?.minus(1)
                                 }
                             }
-                            .onFailure { Toast.makeText(context, it.toUserFriendlyMessage("删除失败"), Toast.LENGTH_SHORT).show() }
+                            .onFailure { Toast.makeText(context, it.toUserFriendlyMessage(context.getString(R.string.w12_delete_failed)), Toast.LENGTH_SHORT).show() }
                         busyReviews = busyReviews - review.review_id
                     }
-                }) { AppText("删除") }
+                }) { AppText(stringResource(R.string.w12_delete)) }
             },
-            dismissButton = { AppDialogAction(onClick = { deletingReview = null }) { AppText("取消") } },
+            dismissButton = { AppDialogAction(onClick = { deletingReview = null }) { AppText(stringResource(R.string.w12_cancel)) } },
         )
     }
 }
@@ -540,7 +542,7 @@ private fun BangumiShortReviewComposer(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 AppText(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 AppIconButton(onClick = onDismiss, enabled = !submitting) {
-                    AppIcon(Icons.Rounded.Close, contentDescription = "关闭")
+                    AppIcon(Icons.Rounded.Close, contentDescription = stringResource(R.string.w12_close))
                 }
             }
             AppHorizontalDivider(color = AppContentColors.secondaryText().copy(alpha = 0.1f))
@@ -565,7 +567,7 @@ private fun BangumiShortReviewComposer(
                     ) {
                         AppIcon(
                             if (index < score / 2) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            contentDescription = "${index + 1}星",
+                            contentDescription = stringResource(R.string.w12_pgm_stars_fmt, index + 1),
                             tint = if (index < score / 2) Color(0xFFFFAD35) else AppContentColors.secondaryText(),
                             modifier = Modifier.size(40.dp),
                         )
@@ -574,12 +576,12 @@ private fun BangumiShortReviewComposer(
             }
             AppText(
                 when (score / 2) {
-                    1 -> "很差"
-                    2 -> "较差"
-                    3 -> "还行"
-                    4 -> "很好"
-                    5 -> "佳作"
-                    else -> "轻触评分"
+                    1 -> stringResource(R.string.w12_pgm_rate_1)
+                    2 -> stringResource(R.string.w12_pgm_rate_2)
+                    3 -> stringResource(R.string.w12_pgm_rate_3)
+                    4 -> stringResource(R.string.w12_pgm_rate_4)
+                    5 -> stringResource(R.string.w12_pgm_rate_5)
+                    else -> stringResource(R.string.w12_pgm_rate_hint)
                 },
                 modifier = Modifier.align(Alignment.CenterHorizontally),
                 color = if (score > 0) Color(0xFFFFAD35) else AppContentColors.secondaryText(),
@@ -588,7 +590,7 @@ private fun BangumiShortReviewComposer(
                 value = content,
                 onValueChange = { content = it.take(100) },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = "写下你的观后感",
+                placeholder = stringResource(R.string.w12_pgm_review_placeholder),
                 singleLine = false,
                 minLines = 5,
                 maxLines = 5,
@@ -605,14 +607,14 @@ private fun BangumiShortReviewComposer(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppCheckbox(checked = shareFeed, onCheckedChange = null, enabled = !submitting)
-                    AppText("分享到动态")
+                    AppText(stringResource(R.string.w12_pgm_share_to_dynamic))
                 }
             }
             AppButton(
                 onClick = { onSubmit(score, content, shareFeed) },
                 enabled = !submitting && score > 0,
                 modifier = Modifier.fillMaxWidth(),
-            ) { AppText(if (submitting) "正在提交…" else if (initialReview == null) "点评" else "编辑") }
+            ) { AppText(stringResource(if (submitting) R.string.w12_submitting else if (initialReview == null) R.string.w12_pgm_review_title else R.string.w12_edit)) }
         }
     }
 }

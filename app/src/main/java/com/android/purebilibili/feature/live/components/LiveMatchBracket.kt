@@ -20,6 +20,8 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.data.model.response.LiveMatchBracketNode
 import com.android.purebilibili.feature.live.liveMatchBracketLayout
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun LiveMatchBracket(
@@ -37,7 +39,7 @@ internal fun LiveMatchBracket(
     val scrollState = rememberScrollState()
     LaunchedEffect(roots) { scrollState.scrollTo(0) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (layout.truncated) AppText("对阵图仅显示部分轮次，完整比赛请查看全部赛程。", color = AppContentColors.secondaryText())
+        if (layout.truncated) AppText(stringResource(R.string.w12_match_bracket_truncated_hint), color = AppContentColors.secondaryText())
         Box(Modifier.horizontalScroll(scrollState)) {
             Box(Modifier.size(
                 width = columnPitch * (layout.columns - 1) + nodeWidth,
@@ -58,10 +60,10 @@ internal fun LiveMatchBracket(
                     val scoresKnown = node.contest?.status?.let { it in 2..3 } == true || node.winnerId > 0
                     AppCard(Modifier.offset(columnPitch * placed.column, rowPitch * placed.row).size(nodeWidth, nodeHeight)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AppText(node.stage.ifBlank { "对阵" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            AppText(node.stage.ifBlank { stringResource(R.string.w12_match_bracket_node_fallback) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             BracketTeam(node.homeName, node.homeScore.takeIf { scoresKnown }, node.homeId > 0 && node.homeId == node.winnerId)
                             BracketTeam(node.awayName, node.awayScore.takeIf { scoresKnown }, node.awayId > 0 && node.awayId == node.winnerId)
-                            if (node.contestId > 0) AppTextButton(onClick = { onOpenGrades(node.contestId) }) { AppText("选手评分") }
+                            if (node.contestId > 0) AppTextButton(onClick = { onOpenGrades(node.contestId) }) { AppText(stringResource(R.string.w12_match_player_grade_btn)) }
                         }
                     }
                 }
@@ -73,7 +75,7 @@ internal fun LiveMatchBracket(
 @Composable
 private fun BracketTeam(name: String, score: Int?, winner: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppText(name.ifBlank { "待定" }, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        AppText(name.ifBlank { stringResource(R.string.w12_match_tbd) }, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             fontWeight = if (winner) FontWeight.Bold else FontWeight.Normal)
         AppText(score?.takeIf { it >= 0 }?.toString() ?: "—")
     }

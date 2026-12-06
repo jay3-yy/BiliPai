@@ -24,6 +24,8 @@ import com.android.purebilibili.core.ui.LocalNavigationBackHandler
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.data.repository.LiveDanmakuPermission
 import com.android.purebilibili.feature.live.LiveDanmakuItem
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** 页面底部共用的弹幕编辑器；键盘、表情共用草稿，成功发送后由调用方清理。 */
 @Composable
@@ -69,7 +71,7 @@ fun LiveSendDanmakuSheet(
         Box(Modifier.fillMaxSize().clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
-            onClickLabel = "关闭输入，保留草稿",
+            onClickLabel = stringResource(R.string.w12_live_close_input_keep_draft),
             onClick = dismiss,
         ))
         AppSurface(
@@ -83,7 +85,7 @@ fun LiveSendDanmakuSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppIconButton(onClick = { onOpenEmote?.invoke() }, enabled = !isSending) {
-                        AppIcon(Icons.Outlined.EmojiEmotions, if (showingEmoticons) "切换键盘" else "表情",
+                        AppIcon(Icons.Outlined.EmojiEmotions, stringResource(if (showingEmoticons) R.string.w12_live_switch_keyboard else R.string.w12_emote),
                             tint = if (showingEmoticons) AppContentColors.accent() else AppContentColors.secondaryText())
                     }
                     Spacer(Modifier.width(12.dp))
@@ -100,17 +102,17 @@ fun LiveSendDanmakuSheet(
                     )
                     if (replyTarget != null) {
                         AppIconButton(onClick = onClearReply, enabled = !isSending, modifier = Modifier.size(30.dp)) {
-                            AppIcon(Icons.Outlined.Close, "取消回复，保留正文")
+                            AppIcon(Icons.Outlined.Close, stringResource(R.string.w12_live_cancel_reply_keep_text))
                         }
                     }
                     if (message.text.isNotEmpty()) {
                         AppIconButton(onClick = { onMessageChange(TextFieldValue("")) }, enabled = !isSending) {
-                            AppIcon(Icons.Outlined.ClearAll, "清空正文，保留回复对象")
+                            AppIcon(Icons.Outlined.ClearAll, stringResource(R.string.w12_live_clear_text_keep_reply))
                         }
                     }
                     Spacer(Modifier.width(12.dp))
                     AppIconButton(onClick = { send(message.text) }, enabled = canSend) {
-                        AppIcon(Icons.AutoMirrored.Outlined.Send, if (isSending) "发送中" else "发送",
+                        AppIcon(Icons.AutoMirrored.Outlined.Send, stringResource(if (isSending) R.string.w12_sending else R.string.w12_send),
                             tint = if (canSend) AppContentColors.accent() else AppContentColors.secondaryText())
                     }
                 }
@@ -119,7 +121,7 @@ fun LiveSendDanmakuSheet(
                 }
                 if (!permission.canSend || message.text.length > maxLength) {
                     AppText(
-                        if (!permission.canSend) permission.statusText else "弹幕最多 $maxLength 字",
+                        if (!permission.canSend) permission.statusText else stringResource(R.string.w12_live_dm_max_chars_hint_fmt, maxLength),
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         color = AppContentColors.secondaryText(), style = MaterialTheme.typography.bodySmall,
                     )

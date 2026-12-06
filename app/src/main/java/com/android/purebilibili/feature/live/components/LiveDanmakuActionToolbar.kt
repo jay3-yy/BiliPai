@@ -32,6 +32,8 @@ import com.android.purebilibili.feature.live.LiveDanmakuItem
 import com.android.purebilibili.feature.video.danmaku.DanmakuTapAnchor
 import com.android.purebilibili.feature.video.ui.components.DanmakuToolbarPopupProperties
 import com.android.purebilibili.feature.video.ui.components.resolveDanmakuToolbarPosition
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** 直播消息工具条不提供单条点赞；举报继续使用直播消息携带的签名信息。 */
 @Composable
@@ -68,16 +70,16 @@ internal fun LiveDanmakuActionToolbar(
         ) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp)) {
                 AppIconButton(onClick = onUserClick, enabled = item.uid > 0L, modifier = Modifier.size(40.dp)) {
-                    AppIcon(Icons.Outlined.Person, "个人空间", Modifier.size(20.dp))
+                    AppIcon(Icons.Outlined.Person, stringResource(R.string.w12_live_personal_space_cd), Modifier.size(20.dp))
                 }
                 AppIconButton(onClick = {
                     clipboard.setText(AnnotatedString(item.text))
                     onDismiss()
                 }, modifier = Modifier.size(40.dp)) {
-                    AppIcon(Icons.Outlined.ContentCopy, "复制弹幕", Modifier.size(20.dp))
+                    AppIcon(Icons.Outlined.ContentCopy, stringResource(R.string.w12_live_copy_dm_cd), Modifier.size(20.dp))
                 }
                 AppIconButton(onClick = onReport, modifier = Modifier.size(40.dp)) {
-                    AppIcon(Icons.Outlined.Report, "举报弹幕", Modifier.size(20.dp))
+                    AppIcon(Icons.Outlined.Report, stringResource(R.string.w12_live_report_dm_cd), Modifier.size(20.dp))
                 }
             }
         }

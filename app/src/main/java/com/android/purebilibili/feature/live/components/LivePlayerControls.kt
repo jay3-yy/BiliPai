@@ -109,6 +109,8 @@ import com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuSetti
 import com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuSendIcon
 import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 private fun LivePlayerIconButton(
@@ -555,7 +557,7 @@ fun LivePlayerControls(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (glass) 6.dp else 0.dp),
                 ) {
-                    if (isFullscreen) LivePlayerIconButton(backIcon, "返回", false, true, onBack, glassShape = CircleShape)
+                    if (isFullscreen) LivePlayerIconButton(backIcon, stringResource(R.string.w12_back), false, true, onBack, glassShape = CircleShape)
                     Column(Modifier.weight(1f).padding(end = 10.dp)) {
                         AppText(title, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (isFullscreen && subtitle.isNotBlank()) {
@@ -565,33 +567,44 @@ fun LivePlayerControls(
                     if (isFullscreen && !compactTop) {
                         LivePlayerStatus(Modifier.padding(end = 10.dp))
                         LivePlayerIconButton(
-                            null, "发弹幕", false, true, onOpenSend,
+                            null, stringResource(R.string.w12_live_ctrl_send_dm), false, true, onOpenSend,
                             iconContent = { tint -> PiliPlusDanmakuSendIcon(tint = tint, size = 22.dp) },
                         )
                     }
                     if (showInteractionToggle) LivePlayerIconButton(
-                        Icons.Outlined.ChatBubbleOutline, "弹幕互动窗", interactionWindowVisible, true,
-                        onToggleInteractionWindow, stateDescription = if (interactionWindowVisible) "已打开" else "已关闭",
+                        Icons.Outlined.ChatBubbleOutline, stringResource(R.string.w12_live_ctrl_interact_win), interactionWindowVisible, true,
+                        onToggleInteractionWindow, stateDescription = stringResource(if (interactionWindowVisible) R.string.w12_live_state_open else R.string.w12_live_state_closed),
                         modifier = if (glass && interactionWindowSource != null) {
                             Modifier.appGlassMenuSource(interactionWindowSource, onToggleInteractionWindow)
                         } else Modifier,
                     )
                     if (!compactTop && showPipButton) LivePlayerIconButton(
-                        Icons.Outlined.PictureInPictureAlt, "画中画", false, canEnterPip, onEnterPip,
-                        stateDescription = if (isAudioOnly) "请先恢复视频" else null,
+                        Icons.Outlined.PictureInPictureAlt, stringResource(R.string.w12_live_ctrl_pip), false, canEnterPip, onEnterPip,
+                        stateDescription = if (isAudioOnly) stringResource(R.string.w12_live_ctrl_restore_video_first) else null,
                         glassShape = CircleShape,
                     )
                     if (!compactTop) LivePlayerIconButton(
-                        Icons.Outlined.MusicNote, if (isAudioOnly) "恢复视频" else "仅播放音频",
+                        Icons.Outlined.MusicNote, stringResource(if (isAudioOnly) R.string.w12_live_ctrl_restore_video else R.string.w12_live_ctrl_audio_only),
                         isAudioOnly, !switchingAudioOnly, onToggleAudioOnly,
-                        if (switchingAudioOnly) "切换中" else null,
+                        if (switchingAudioOnly) stringResource(R.string.w12_live_ctrl_switching) else null,
                         glassShape = CircleShape,
                     )
-                    if (!compactTop) LivePlayerIconButton(Icons.Outlined.PlayCircleOutline, "后台播放", isBackgroundPlaybackEnabled, true, onToggleBackgroundPlayback, if (isBackgroundPlaybackEnabled) "已开启" else "已关闭", glassShape = CircleShape)
-                    if (!compactTop) LivePlayerIconButton(Icons.Outlined.Timer, "定时关闭", false, true, onOpenShutdownTimer, glassShape = CircleShape)
+                    if (!compactTop) LivePlayerIconButton(Icons.Outlined.PlayCircleOutline, stringResource(R.string.w12_live_ctrl_bg_play), isBackgroundPlaybackEnabled, true, onToggleBackgroundPlayback, stringResource(if (isBackgroundPlaybackEnabled) R.string.w12_live_state_enabled else R.string.w12_live_state_closed), glassShape = CircleShape)
+                    if (!compactTop) LivePlayerIconButton(Icons.Outlined.Timer, stringResource(R.string.w12_live_ctrl_sleep_timer), false, true, onOpenShutdownTimer, glassShape = CircleShape)
                     if (showShareButton && onShareRoom != null) {
-                        LivePlayerIconButton(Icons.Outlined.Share, "分享直播间", false, true, onShareRoom)
+                        LivePlayerIconButton(Icons.Outlined.Share, stringResource(R.string.w12_live_ctrl_share_room), false, true, onShareRoom)
                     }
+                    val menuSendDm = stringResource(R.string.w12_live_ctrl_send_dm)
+                    val menuPip = stringResource(R.string.w12_live_ctrl_pip)
+                    val menuRestoreVideoFirst = stringResource(R.string.w12_live_ctrl_restore_video_first)
+                    val menuAudioToggleLabel = stringResource(if (switchingAudioOnly) R.string.w12_live_ctrl_switching_ellipsis else if (isAudioOnly) R.string.w12_live_ctrl_restore_video else R.string.w12_live_ctrl_audio_only)
+                    val menuBgPlayLabel = stringResource(if (isBackgroundPlaybackEnabled) R.string.w12_live_ctrl_disable_bg_play else R.string.w12_live_ctrl_enable_bg_play)
+                    val menuSleepTimer = stringResource(R.string.w12_live_ctrl_sleep_timer)
+                    val menuShareRoom = stringResource(R.string.w12_live_ctrl_share_room)
+                    val menuSwitchSource = stringResource(R.string.w12_live_ctrl_switch_source)
+                    val menuPlayerInfo = stringResource(R.string.w12_live_ctrl_player_info)
+                    val menuPlayerVolume = stringResource(R.string.w12_live_ctrl_player_volume)
+                    val menuPlaybackPrefs = stringResource(R.string.w12_live_ctrl_playback_settings)
                     LivePlayerActionMenu(
                         compact = true,
                         glassShape = CircleShape,
@@ -599,30 +612,30 @@ fun LivePlayerControls(
                         anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(30.dp),
                         groups = listOf(buildList {
                             if (compactTop) {
-                                if (isFullscreen) add(AppWindowAction("发弹幕", onClick = onOpenSend))
+                                if (isFullscreen) add(AppWindowAction(menuSendDm, onClick = onOpenSend))
                                 if (showPipButton) add(AppWindowAction(
-                                    label = "画中画",
+                                    label = menuPip,
                                     onClick = onEnterPip,
                                     enabled = canEnterPip,
-                                    summary = if (isAudioOnly) "请先恢复视频" else null,
+                                    summary = if (isAudioOnly) menuRestoreVideoFirst else null,
                                 ))
                                 add(AppWindowAction(
-                                    label = if (switchingAudioOnly) "切换中…" else if (isAudioOnly) "恢复视频" else "仅播放音频",
+                                    label = menuAudioToggleLabel,
                                     onClick = onToggleAudioOnly,
                                     enabled = !switchingAudioOnly,
                                 ))
-                                add(AppWindowAction(if (isBackgroundPlaybackEnabled) "关闭后台播放" else "开启后台播放", onClick = onToggleBackgroundPlayback))
-                                add(AppWindowAction("定时关闭", onClick = onOpenShutdownTimer))
+                                add(AppWindowAction(menuBgPlayLabel, onClick = onToggleBackgroundPlayback))
+                                add(AppWindowAction(menuSleepTimer, onClick = onOpenShutdownTimer))
                             }
                             if (!showShareButton && onShareRoom != null) {
-                                add(AppWindowAction("分享直播间", onClick = onShareRoom))
+                                add(AppWindowAction(menuShareRoom, onClick = onShareRoom))
                             }
-                            add(AppWindowAction("切换路线", onClick = onSourceClick))
-                            add(AppWindowAction("播放信息", onClick = onOpenPlayerInfo))
-                            add(AppWindowAction("播放器音量", onClick = onOpenVolume))
-                            add(AppWindowAction("直播偏好", onClick = onOpenPlaybackPreferences))
+                            add(AppWindowAction(menuSwitchSource, onClick = onSourceClick))
+                            add(AppWindowAction(menuPlayerInfo, onClick = onOpenPlayerInfo))
+                            add(AppWindowAction(menuPlayerVolume, onClick = onOpenVolume))
+                            add(AppWindowAction(menuPlaybackPrefs, onClick = onOpenPlaybackPreferences))
                         }),
-                    ) { AppIcon(Icons.Outlined.Settings, "播放设置", tint = Color.White, modifier = Modifier.size(18.dp)) }
+                    ) { AppIcon(Icons.Outlined.Settings, stringResource(R.string.w12_live_ctrl_playback_settings), tint = Color.White, modifier = Modifier.size(18.dp)) }
                 }
             }
         }
@@ -644,11 +657,11 @@ fun LivePlayerControls(
                     .then(if (applyBottomSystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
                     .padding(horizontal = 14.dp, vertical = 13.dp)
                 val playbackButtons: @Composable () -> Unit = {
-                    LivePlayerIconButton(if (isPlaying) Icons.Outlined.Pause else playIcon, if (isPlaying) "暂停" else "播放", false, true, onPlayPause)
-                    if (!collapseRefresh) LivePlayerIconButton(refreshIcon, "刷新", false, true, onRefresh)
+                    LivePlayerIconButton(if (isPlaying) Icons.Outlined.Pause else playIcon, stringResource(if (isPlaying) R.string.w12_live_ctrl_pause else R.string.w12_live_ctrl_play), false, true, onPlayPause)
+                    if (!collapseRefresh) LivePlayerIconButton(refreshIcon, stringResource(R.string.w12_refresh), false, true, onRefresh)
                 }
                 val danmakuButtons: @Composable () -> Unit = {
-                    if (!collapseTools) LivePlayerIconButton(Icons.Outlined.Block, "屏蔽", false, true, onOpenBlockSettings)
+                    if (!collapseTools) LivePlayerIconButton(Icons.Outlined.Block, stringResource(R.string.w12_live_ctrl_block), false, true, onOpenBlockSettings)
                     LivePlayerDanmakuControls(
                         enabled = isDanmakuEnabled,
                         showSettings = isFullscreen || !collapseTools,
@@ -660,26 +673,28 @@ fun LivePlayerControls(
                 val fullscreenButton: @Composable () -> Unit = {
                     LivePlayerIconButton(
                         if (isFullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                        if (isFullscreen) "退出全屏" else "全屏",
+                        stringResource(if (isFullscreen) R.string.w12_live_ctrl_exit_fullscreen else R.string.w12_live_ctrl_fullscreen),
                         false, true, onToggleFullscreen,
                     )
                 }
                 val pictureMenus: @Composable () -> Unit = {
                     val anchorSize = Modifier.height(if (glass) 34.dp else 30.dp).widthIn(min = 50.dp, max = 90.dp)
+                    val aspectRatioCd = stringResource(R.string.w12_live_ctrl_aspect_ratio)
                     LivePlayerActionMenu(
                         compact = true,
                         onExpandedChange = { menuExpanded = it },
-                        anchorModifier = anchorSize.semantics { contentDescription = "画面比例" },
+                        anchorModifier = anchorSize.semantics { contentDescription = aspectRatioCd },
                         groups = listOf(videoFitOptions),
                     ) {
                         AppText(videoFitDesc, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1,
                             modifier = Modifier.padding(horizontal = 10.dp), overflow = TextOverflow.Ellipsis)
                     }
                     if (qualityOptions.isNotEmpty()) {
+                        val qualityCd = stringResource(R.string.w12_live_ctrl_quality)
                         LivePlayerActionMenu(
                             compact = true,
                             onExpandedChange = { menuExpanded = it },
-                            anchorModifier = anchorSize.semantics { contentDescription = "画质" },
+                            anchorModifier = anchorSize.semantics { contentDescription = qualityCd },
                             groups = listOf(qualityOptions),
                         ) {
                             AppText(currentQualityDesc, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1,
@@ -719,21 +734,26 @@ fun LivePlayerControls(
                         if (!compact) {
                             pictureMenus()
                         } else {
+                            val actRefresh = stringResource(R.string.w12_refresh)
+                            val actBlock = stringResource(R.string.w12_live_ctrl_block)
+                            val actDmSettings = stringResource(R.string.w12_live_ctrl_dm_settings)
+                            val actAspect = stringResource(R.string.w12_live_ctrl_aspect_fmt, videoFitDesc)
+                            val actQuality = stringResource(R.string.w12_live_ctrl_quality_fmt, currentQualityDesc)
                             LivePlayerActionMenu(
                                 sourceOverride = danmakuSettingsSource.takeIf { collapseTools },
                                 compact = true,
                                 onExpandedChange = { menuExpanded = it },
                                 anchorModifier = if (glass) Modifier.size(PlayerGlassIconButtonSize) else Modifier.size(30.dp),
                                 groups = listOf(buildList {
-                                    if (collapseRefresh) add(AppWindowAction("刷新", onClick = onRefresh))
+                                    if (collapseRefresh) add(AppWindowAction(actRefresh, onClick = onRefresh))
                                     if (collapseTools) {
-                                        add(AppWindowAction("屏蔽", onClick = onOpenBlockSettings))
-                                        add(AppWindowAction("弹幕设置", onClick = onOpenDanmakuSettings))
+                                        add(AppWindowAction(actBlock, onClick = onOpenBlockSettings))
+                                        add(AppWindowAction(actDmSettings, onClick = onOpenDanmakuSettings))
                                     }
-                                    add(AppWindowAction("画面比例：$videoFitDesc", children = videoFitOptions))
-                                    if (qualityOptions.isNotEmpty()) add(AppWindowAction("画质：$currentQualityDesc", children = qualityOptions))
+                                    add(AppWindowAction(actAspect, children = videoFitOptions))
+                                    if (qualityOptions.isNotEmpty()) add(AppWindowAction(actQuality, children = qualityOptions))
                                 }),
-                            ) { AppIcon(Icons.Outlined.Tune, if (collapseTools) "播放工具" else "画面比例与画质", tint = Color.White, modifier = Modifier.size(18.dp)) }
+                            ) { AppIcon(Icons.Outlined.Tune, stringResource(if (collapseTools) R.string.w12_live_ctrl_player_tools else R.string.w12_live_ctrl_aspect_and_quality), tint = Color.White, modifier = Modifier.size(18.dp)) }
                         }
                         fullscreenButton()
                     }
@@ -741,8 +761,8 @@ fun LivePlayerControls(
             }
         }
         if (effectiveControlsVisible && showLockButton) {
-            LivePlayerIconButton(Icons.Outlined.LockOpen, "锁定", false, true, { isLocked = true }, hapticType = HapticType.MEDIUM, hapticScene = com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES, glassShape = CircleShape, modifier = Modifier.align(Alignment.CenterStart).padding(start = AppSpacingTokens.Small))
-            LivePlayerIconButton(Icons.Outlined.PhotoCamera, "截图", false, true, onCaptureScreenshot, glassShape = CircleShape, modifier = Modifier.align(Alignment.CenterEnd).padding(end = AppSpacingTokens.Small))
+            LivePlayerIconButton(Icons.Outlined.LockOpen, stringResource(R.string.w12_live_ctrl_lock), false, true, { isLocked = true }, hapticType = HapticType.MEDIUM, hapticScene = com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES, glassShape = CircleShape, modifier = Modifier.align(Alignment.CenterStart).padding(start = AppSpacingTokens.Small))
+            LivePlayerIconButton(Icons.Outlined.PhotoCamera, stringResource(R.string.w12_live_ctrl_screenshot), false, true, onCaptureScreenshot, glassShape = CircleShape, modifier = Modifier.align(Alignment.CenterEnd).padding(end = AppSpacingTokens.Small))
         }
         if (effectiveControlsVisible && videoScale != 1f) {
             LivePlayerGlassDock(
@@ -754,7 +774,7 @@ fun LivePlayerControls(
                     shape = AppShapes.container(ContainerLevel.Pill),
                     color = if (glass) Color.Transparent else palette.scrim.copy(alpha = 0.6f),
                 ) {
-                    AppText("恢复缩放", color = LiveStatusPalette.MediaContent, modifier = Modifier.padding(AppSpacingTokens.Small))
+                    AppText(stringResource(R.string.w12_live_ctrl_reset_zoom), color = LiveStatusPalette.MediaContent, modifier = Modifier.padding(AppSpacingTokens.Small))
                 }
             }
         }
@@ -762,14 +782,14 @@ fun LivePlayerControls(
         if (isLocked) {
             LivePlayerIconButton(
                 icon = Icons.Outlined.Lock,
-                label = "解锁",
+                label = stringResource(R.string.w12_live_ctrl_unlock),
                 glassShape = CircleShape,
                 selected = true,
                 enabled = true,
                 hapticType = HapticType.MEDIUM,
                 onClick = ::unlockControls,
                 hapticScene = com.android.purebilibili.core.ui.AppHapticScene.PLAYER_GESTURES,
-                stateDescription = "已锁定，点击解锁",
+                stateDescription = stringResource(R.string.w12_live_ctrl_locked_hint),
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = AppSpacingTokens.Large)

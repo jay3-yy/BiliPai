@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * 播放器折叠导航栏 (对齐 PiliPlus 的下滑收起播放器交互)
@@ -102,7 +104,7 @@ fun BangumiCollapsedPlayerBar(
                     ) {
                         AppIcon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.w12_back),
                             tint = AppContentColors.primaryText(),
                         )
                     }
@@ -120,10 +122,12 @@ fun BangumiCollapsedPlayerBar(
                         modifier = Modifier.size(22.dp)
                     )
                     val playLabel = when {
-                        !hasPlayed -> "立即播放"
-                        isCompleted -> "重新播放"
-                        isPlaying -> "暂停播放"
-                        else -> "继续播放"
+                        stringResource(when {
+                        !hasPlayed -> R.string.w12_play_now
+                        isCompleted -> R.string.w12_replay
+                        isPlaying -> R.string.w12_pause_playback
+                        else -> R.string.w12_resume_playback
+                    })
                     }
                     AppText(
                         text = playLabel,

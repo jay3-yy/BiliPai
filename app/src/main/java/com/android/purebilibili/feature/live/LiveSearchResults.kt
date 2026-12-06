@@ -8,6 +8,8 @@ import com.android.purebilibili.data.repository.LIVE_SEARCH_PAGE_SIZE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal class LiveSearchResults<T> {
     var items by mutableStateOf<List<T>>(emptyList())
@@ -73,8 +75,8 @@ internal class LiveSearchResults<T> {
                 }
                 .onFailure {
                     requests.fail(request)
-                    if (reset) error = it.message ?: "直播搜索失败"
-                    else moreError = it.message ?: "加载更多失败"
+                    if (reset) error = it.message ?: localizedString(R.string.w12_live_search_failed, "直播搜索失败")
+                    else moreError = it.message ?: localizedString(R.string.w12_load_more_failed, "加载更多失败")
                 }
             loading = false
             loadingMore = false

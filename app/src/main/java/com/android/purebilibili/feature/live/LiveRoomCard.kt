@@ -53,6 +53,8 @@ import com.android.purebilibili.core.ui.LocalAnimatedVisibilityScope
 import com.android.purebilibili.core.ui.LocalSharedTransitionScope
 import com.android.purebilibili.core.ui.transition.liveCoverSharedElementKey
 import com.android.purebilibili.core.ui.rememberAppTopChromePolicy
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 internal data class LiveRoomCardUiModel(
     val roomId: Long,
@@ -165,7 +167,7 @@ internal fun LiveRoomCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppText(
-                        text = if (searchResult) model.hostName else model.areaName.ifBlank { "直播间" },
+                        text = if (searchResult) model.hostName else model.areaName.ifBlank { stringResource(R.string.w12_live_room) },
                         color = LiveStatusPalette.MediaContent.copy(alpha = 0.92f),
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
@@ -174,7 +176,7 @@ internal fun LiveRoomCard(
                     )
                     val lfmtLiveCtx = androidx.compose.ui.platform.LocalContext.current
                     val viewerLabel = model.viewerText.ifBlank {
-                        model.viewerCount?.let { "${formatLiveViewerCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtLiveCtx, v) }}人看过" }.orEmpty()
+                        model.viewerCount?.let { stringResource(R.string.w12_live_watched_fmt, formatLiveViewerCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtLiveCtx, v) }) }.orEmpty()
                     }
                     if (viewerLabel.isNotEmpty()) {
                         Spacer(Modifier.width(AppSpacingTokens.Small))
@@ -231,7 +233,7 @@ internal fun LiveRoomCard(
         ) {
             com.android.purebilibili.core.ui.components.AppIcon(
                 androidx.compose.material.icons.Icons.Outlined.MoreVert,
-                contentDescription = "不感兴趣与推荐反馈",
+                contentDescription = stringResource(R.string.w12_live_dislike_feedback_cd),
                 tint = AppContentColors.secondaryText(),
                 modifier = Modifier.size(17.dp),
             )

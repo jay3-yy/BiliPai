@@ -58,6 +58,9 @@ import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.data.model.response.LiveRoom
 import com.android.purebilibili.data.repository.LiveRepository
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 fun LiveFollowingScreen(
@@ -126,8 +129,8 @@ fun LiveFollowingScreen(
                 }
                 .onFailure {
                     if (!requests.fail(request)) return@onFailure
-                    if (refresh) error = it.message ?: "加载关注直播失败"
-                    else loadMoreError = it.message ?: "加载更多失败"
+                    if (refresh) error = it.message ?: localizedString(R.string.w12_live_following_load_failed, "加载关注直播失败")
+                    else loadMoreError = it.message ?: localizedString(R.string.w12_load_more_failed, "加载更多失败")
                     isLoading = false
                     isRefreshing = false
                     isLoadingMore = false
@@ -159,12 +162,12 @@ fun LiveFollowingScreen(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             AppTopBar(
-                title = totalCount?.let { "${it}人正在直播" } ?: "关注直播",
+                title = totalCount?.let { stringResource(R.string.w12_live_following_count_fmt, it) } ?: stringResource(R.string.w12_live_following_title),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
                         AppIcon(
                             imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.w12_back),
                         )
                     }
                 },
@@ -193,13 +196,13 @@ fun LiveFollowingScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     AppText(error.orEmpty(), color = colorScheme.onSurfaceVariant)
-                    AppButton(onClick = { loadPage(refresh = true) }) { AppText("重新加载") }
+                    AppButton(onClick = { loadPage(refresh = true) }) { AppText(stringResource(R.string.w12_reload)) }
                 }
             }
             items.isEmpty() && !hasMore -> Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    AppText("关注的主播暂时都未开播", color = colorScheme.onSurfaceVariant)
-                    AppButton(onClick = { loadPage(refresh = true) }) { AppText("重新加载") }
+                    AppText(stringResource(R.string.w12_live_following_empty), color = colorScheme.onSurfaceVariant)
+                    AppButton(onClick = { loadPage(refresh = true) }) { AppText(stringResource(R.string.w12_reload)) }
                 }
             }
             else -> {

@@ -5,6 +5,8 @@ import com.android.purebilibili.data.model.response.BangumiIndexConditionData
 import com.android.purebilibili.data.model.response.BangumiSearchItem
 import com.android.purebilibili.data.model.response.TimelineDay
 import com.android.purebilibili.data.model.response.TimelineEpisode
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private val bangumiYearRangeLabel = Regex("""^(\d{4})\s*[-–~至]\s*(\d{4})(年?)$""")
 
@@ -23,9 +25,10 @@ internal fun resolveBangumiIndexChoiceDisplayLabel(
     return "$startYear–${(endYear % 100).toString().padStart(2, '0')}${match.groupValues[3]}"
 }
 
-enum class BangumiChannel(val followType: Int, val label: String) {
-    BANGUMI(MY_FOLLOW_TYPE_BANGUMI, "番剧"),
-    CINEMA(MY_FOLLOW_TYPE_CINEMA, "影视"),
+enum class BangumiChannel(val followType: Int, val label: String, val labelRes: Int) {
+    BANGUMI(MY_FOLLOW_TYPE_BANGUMI, "番剧", R.string.w12_pgm_channel_bangumi),
+    CINEMA(MY_FOLLOW_TYPE_CINEMA, "影视", R.string.w12_pgm_channel_cinema);
+    fun localizedLabel(): String = localizedString(labelRes, label)
 }
 
 enum class BangumiHubPage {
@@ -35,24 +38,27 @@ enum class BangumiHubPage {
     SEARCH,
 }
 
-enum class BangumiFollowStatus(val value: Int, val label: String) {
-    WANT(1, "想看"),
-    WATCHING(2, "在看"),
-    WATCHED(3, "看过"),
+enum class BangumiFollowStatus(val value: Int, val label: String, val labelRes: Int) {
+    WANT(1, "想看", R.string.w12_pgm_status_want),
+    WATCHING(2, "在看", R.string.w12_pgm_status_watching),
+    WATCHED(3, "看过", R.string.w12_pgm_status_watched);
+    fun localizedLabel(): String = localizedString(labelRes, label)
 }
 
 enum class BangumiIndexCategory(
     val label: String,
+    val labelRes: Int,
     val seasonType: Int? = null,
     val indexType: Int? = null,
 ) {
-    BANGUMI(label = "番剧", seasonType = 1),
-    GUOCHUANG(label = "国创", seasonType = 4),
-    CINEMA_ALL(label = "全部", indexType = 102),
-    MOVIE(label = "电影", indexType = 2),
-    TV_SHOW(label = "电视剧", indexType = 5),
-    DOCUMENTARY(label = "纪录片", indexType = 3),
-    VARIETY(label = "综艺", indexType = 7),
+    BANGUMI(label = "番剧", labelRes = R.string.w12_pgm_channel_bangumi, seasonType = 1),
+    GUOCHUANG(label = "国创", labelRes = R.string.w12_pgm_cat_guochuang, seasonType = 4),
+    CINEMA_ALL(label = "全部", labelRes = R.string.w12_all, indexType = 102),
+    MOVIE(label = "电影", labelRes = R.string.w12_pgm_cat_movie, indexType = 2),
+    TV_SHOW(label = "电视剧", labelRes = R.string.w12_pgm_cat_tv, indexType = 5),
+    DOCUMENTARY(label = "纪录片", labelRes = R.string.w12_pgm_cat_documentary, indexType = 3),
+    VARIETY(label = "综艺", labelRes = R.string.w12_pgm_cat_variety, indexType = 7);
+    fun localizedLabel(): String = localizedString(labelRes, label)
 }
 
 fun bangumiIndexCategoriesForChannel(
@@ -168,7 +174,7 @@ fun buildBangumiIndexFilterGroups(
     }.takeIf { it.isNotEmpty() }?.let { choices ->
         BangumiIndexFilterGroupUi(
             field = "order",
-            label = "排序",
+            label = localizedString(R.string.w12_pgm_sort_label, "排序"),
             choices = choices,
         )
     }
@@ -253,11 +259,11 @@ fun resolveBangumiTimelineDayLabel(day: TimelineDay): String {
         }
         ?: day.date.takeLast(5)
     val weekday = if (day.isToday == 1) {
-        "今天"
+        localizedString(R.string.w12_today, "今天")
     } else {
         day.dayOfWeek
             .takeIf { it in 1..7 }
-            ?.let { listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")[it - 1] }
+            ?.let { listOf(localizedString(R.string.w12_weekday_mon, "周一"), localizedString(R.string.w12_weekday_tue, "周二"), localizedString(R.string.w12_weekday_wed, "周三"), localizedString(R.string.w12_weekday_thu, "周四"), localizedString(R.string.w12_weekday_fri, "周五"), localizedString(R.string.w12_weekday_sat, "周六"), localizedString(R.string.w12_weekday_sun, "周日"))[it - 1] }
             .orEmpty()
     }
     return listOf(dateLabel, weekday).filter(String::isNotBlank).joinToString(" ")
@@ -276,7 +282,7 @@ fun resolveTimelineEpisodeUpdateLabel(episode: TimelineEpisode): String {
     return when {
         episode.delay == 1 && episode.delayIndex.isNotBlank() -> episode.delayIndex
         episode.pubIndex.isNotBlank() -> episode.pubIndex
-        episode.published == 0 -> "待更新"
+        episode.published == 0 -> localizedString(R.string.w12_pgm_pending_update, "待更新")
         else -> ""
     }
 }
@@ -284,8 +290,8 @@ fun resolveTimelineEpisodeUpdateLabel(episode: TimelineEpisode): String {
 fun resolveTimelineEpisodeScheduleLabel(episode: TimelineEpisode): String {
     return when {
         episode.delay == 1 && episode.delayReason.isNotBlank() -> episode.delayReason
-        episode.delay == 1 -> "延期"
-        episode.published == 0 && episode.pubTime.isNotBlank() -> "预计 ${episode.pubTime}"
+        episode.delay == 1 -> localizedString(R.string.w12_pgm_delayed, "延期")
+        episode.published == 0 && episode.pubTime.isNotBlank() -> localizedString(R.string.w12_pgm_expected_pub_fmt, "预计 ${episode.pubTime}", episode.pubTime)
         else -> episode.pubTime
     }
 }

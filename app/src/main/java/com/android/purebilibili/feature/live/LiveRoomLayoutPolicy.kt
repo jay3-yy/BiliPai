@@ -4,6 +4,8 @@ import com.android.purebilibili.core.util.AppDisplayContext
 import com.android.purebilibili.core.util.shouldUsePhonePlayerOrientation
 import kotlin.math.roundToInt
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val LIVE_INPUT_HEIGHT_DP = 70
 internal const val LIVE_CHAT_INPUT_GAP_DP = 55
@@ -157,13 +159,13 @@ fun formatLiveDuration(
         return ""
     }
     val totalMinutes = ((nowMillis - liveStartTimeSeconds * 1000L) / 60_000L).coerceAtLeast(0L)
-    if (totalMinutes <= 0L) return "刚刚开播"
+    if (totalMinutes <= 0L) return localizedString(R.string.w12_live_just_started, "刚刚开播")
     val hours = totalMinutes / 60L
     val minutes = totalMinutes % 60L
     return buildString {
-        append("开播")
-        if (hours > 0L) append(hours).append("小时")
-        if (minutes > 0L || hours == 0L) append(minutes).append("分钟")
+        append(localizedString(R.string.w12_live_started_prefix, "开播"))
+        if (hours > 0L) append(hours).append(localizedString(R.string.w12_live_hours_unit, "小时"))
+        if (minutes > 0L || hours == 0L) append(minutes).append(localizedString(R.string.w12_live_minutes_unit, "分钟"))
     }
 }
 
