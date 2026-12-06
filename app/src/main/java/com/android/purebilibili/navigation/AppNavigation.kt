@@ -1,6 +1,7 @@
 // 文件路径: navigation/AppNavigation.kt
 package com.android.purebilibili.navigation
 
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.transition.VideoCardSourceAnchor
 import kotlinx.coroutines.flow.first
 import android.app.Activity
@@ -345,6 +346,8 @@ import com.android.purebilibili.feature.privacy.isPrivacyProtectedNavigationTarg
 import com.android.purebilibili.feature.privacy.shouldRequirePrivacyAuthentication
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 // 定义路由参数结构
 object VideoRoute {
@@ -504,7 +507,7 @@ fun AppNavigation(
         PrivacyAuthenticationRequest,
         (PrivacyAuthenticationResult) -> Unit
     ) -> Unit = { _, onResult ->
-        onResult(PrivacyAuthenticationResult.Failure("请先设置系统锁屏后再解锁隐私内容"))
+        onResult(PrivacyAuthenticationResult.Failure(localizedString(R.string.w15_priv_no_lock, "请先设置系统锁屏后再解锁隐私内容")))
     },
     mainHazeState: dev.chrisbanes.haze.HazeState? = null, //  全局 Haze 状态
     bulletinController: com.android.purebilibili.core.ui.components.AppBulletinController? = null,
@@ -2450,7 +2453,7 @@ fun AppNavigation(
                 return
             }
             if (!isNetworkAvailable) {
-                Toast.makeText(context, "当前无网络，仅支持播放已缓存视频", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.w15_nav_offline_only), Toast.LENGTH_SHORT).show()
                 return
             }
             val videoRoute = resolveStandardVideoRoute(
@@ -4372,7 +4375,7 @@ fun AppNavigation(
 
                 val esportsHomeKey = BiliPaiNavKey.Web(
                     url = buildEsportsMatchHomeUrl(dark = com.android.purebilibili.core.ui.isAppInDarkTheme()),
-                    title = "游戏赛事",
+                    title = stringResource(R.string.w15_match_esports),
                     mobileUserAgent = true,
                 )
 
@@ -4890,7 +4893,7 @@ fun AppNavigation(
                                                 ))
                                             },
                                             onLinkClick = { url -> openBilibiliLinkInNavigation3(url) },
-                                            onOpenWeb = { url -> pushNavigation3Key(BiliPaiNavKey.Web(url, "专栏")) },
+                                            onOpenWeb = { url -> pushNavigation3Key(BiliPaiNavKey.Web(url, localizedString(R.string.w15_article, "专栏"))) },
                                             contentTransitionReady = ready,
                                             backHandlerEnabled = false,
                                             onBack = { close() },
@@ -5312,7 +5315,7 @@ fun AppNavigation(
                             if (musicId.isNotBlank()) {
                                 pushNavigation3Key(BiliPaiNavKey.BgmDetail(musicId, cid = videoKey.cid))
                             } else if (bgm.jumpUrl.isNotBlank()) {
-                                pushNavigation3Key(BiliPaiNavKey.Web(bgm.jumpUrl, "发现音乐"))
+                                pushNavigation3Key(BiliPaiNavKey.Web(bgm.jumpUrl, context.getString(R.string.w15_nav_discover_music)))
                             }
                         },
                     )
@@ -5463,7 +5466,7 @@ fun AppNavigation(
                                 if (musicId.isNotBlank()) {
                                     pushNavigation3Key(BiliPaiNavKey.BgmDetail(musicId, cid = videoKey.cid))
                                 } else if (bgm.jumpUrl.isNotBlank()) {
-                                    pushNavigation3Key(BiliPaiNavKey.Web(bgm.jumpUrl, "发现音乐"))
+                                    pushNavigation3Key(BiliPaiNavKey.Web(bgm.jumpUrl, context.getString(R.string.w15_nav_discover_music)))
                                 }
                             },
                         )
@@ -5837,7 +5840,7 @@ fun AppNavigation(
                     com.android.purebilibili.feature.message.ChatScreen(
                         talkerId = chatKey.talkerId,
                         sessionType = chatKey.sessionType,
-                        userName = chatKey.userName.ifBlank { "用户${chatKey.talkerId}" },
+                        userName = chatKey.userName.ifBlank { stringResource(R.string.w15_user_id_fmt, chatKey.talkerId) },
                         userFace = chatKey.userFace,
                         onBack = { performSystemBackAction() },
                         onNavigateToVideo = { bvid ->
@@ -6330,7 +6333,7 @@ fun AppNavigation(
                 fun RenderNativeMusicEntryContent(key: BiliPaiNavKey) {
                     val nativeMusicKey = key as BiliPaiNavKey.NativeMusic
                     com.android.purebilibili.feature.audio.screen.MusicDetailScreen(
-                        musicTitle = nativeMusicKey.title.ifEmpty { "背景音乐" },
+                        musicTitle = nativeMusicKey.title.ifEmpty { stringResource(R.string.w15_nav_bgm) },
                         bvid = nativeMusicKey.bvid,
                         cid = nativeMusicKey.cid,
                         onBack = { performSystemBackAction() },
@@ -6391,7 +6394,7 @@ fun AppNavigation(
                                 com.android.purebilibili.core.ui.components.AppTextButton(
                                     onClick = { openEsportsDestination(BiliPaiNavKey.LiveMatch) },
                                 ) {
-                                    com.android.purebilibili.core.ui.components.AppText("原生赛程")
+                                    com.android.purebilibili.core.ui.components.AppText(stringResource(R.string.w15_nav_native_match))
                                 }
                             }
                         } else null,
@@ -6535,7 +6538,7 @@ fun AppNavigation(
                             ))
                         },
                         onLinkClick = { url -> openBilibiliLinkInNavigation3(url) },
-                        onOpenWeb = { url -> pushNavigation3Key(BiliPaiNavKey.Web(url, "专栏")) },
+                        onOpenWeb = { url -> pushNavigation3Key(BiliPaiNavKey.Web(url, localizedString(R.string.w15_article, "专栏"))) },
                         transitionEnabled = cardTransitionEnabled,
                         onBack = { useSharedReturn ->
                             navigation3ReturnSession = if (useSharedReturn) {
@@ -6588,7 +6591,7 @@ fun AppNavigation(
                         startFullscreen = startFullscreen,
                         onBack = { performSystemBackAction() },
                         onUserClick = { mid -> pushNavigation3Key(BiliPaiNavKey.Space(mid)) },
-                        onOpenWeb = { url -> pushNavigation3Key(BiliPaiNavKey.Web(url, "直播间", mobileUserAgent = true)) },
+                        onOpenWeb = { url -> pushNavigation3Key(BiliPaiNavKey.Web(url, context.getString(R.string.w15_live_room), mobileUserAgent = true)) },
                         onSearchSelectedText = ::pushSearchRouteInNavigation3,
                         onOpenSelectedVideo = { target -> openBilibiliNativeTargetInNavigation3(target) },
                     )

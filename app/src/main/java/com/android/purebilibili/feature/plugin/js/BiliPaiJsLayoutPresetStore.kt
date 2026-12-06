@@ -4,6 +4,8 @@ import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * `.bplayout` 布局预设：分享某个插件模块的「参数 + 布局」组合。
@@ -28,10 +30,10 @@ object BiliPaiJsLayoutPresetStore {
 
     fun parsePreset(text: String): Result<BiliPaiJsLayoutPreset> = runCatching {
         val preset = json.decodeFromString(BiliPaiJsLayoutPreset.serializer(), text)
-        require(preset.formatVersion == 1) { "不支持的 .bplayout 版本: ${preset.formatVersion}" }
-        require(preset.pluginId.isNotBlank()) { ".bplayout 缺少 pluginId" }
-        require(preset.moduleId.isNotBlank()) { ".bplayout 缺少 moduleId" }
-        require(preset.layout in listOf("list", "grid")) { ".bplayout 布局无效: ${preset.layout}" }
+        require(preset.formatVersion == 1) { localizedString(R.string.w15_js_layout_ver_err_fmt, "不支持的 .bplayout 版本: ${preset.formatVersion}", preset.formatVersion) }
+        require(preset.pluginId.isNotBlank()) { localizedString(R.string.w15_js_layout_missing_pid, ".bplayout 缺少 pluginId") }
+        require(preset.moduleId.isNotBlank()) { localizedString(R.string.w15_js_layout_missing_mid, ".bplayout 缺少 moduleId") }
+        require(preset.layout in listOf("list", "grid")) { localizedString(R.string.w15_js_layout_bad_layout_fmt, ".bplayout 布局无效: ${preset.layout}", preset.layout) }
         preset
     }
 

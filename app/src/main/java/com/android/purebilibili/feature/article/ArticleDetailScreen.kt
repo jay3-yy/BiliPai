@@ -210,7 +210,7 @@ fun ArticleDetailScreen(
     )
     val screenTitle = when (val state = uiState) {
         is ArticleDetailUiState.Success -> state.article.title
-        else -> initialTitle.ifBlank { "专栏详情" }
+        else -> initialTitle.ifBlank { stringResource(R.string.w15_art_detail_title) }
     }
     var sharedReturnReady by remember(articleId, account) { mutableStateOf(false) }
     var showShare by remember(articleId, account) { mutableStateOf(false) }
@@ -275,7 +275,7 @@ fun ArticleDetailScreen(
                     if (uiState is ArticleDetailUiState.Success) {
                         Box(Modifier.appGlassMenuSource(shareMenuSource, onOpen = { showShare = true })) {
                             AppIconButton(onClick = { showShare = true }) {
-                                AppIcon(com.android.purebilibili.core.ui.rememberAppShareIcon(), contentDescription = "分享专栏")
+                                AppIcon(com.android.purebilibili.core.ui.rememberAppShareIcon(), contentDescription = stringResource(R.string.w15_art_share_cd))
                             }
                         }
                         Spacer(Modifier.width(8.dp))

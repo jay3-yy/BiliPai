@@ -29,6 +29,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 class HuyaLiveSite(
     private val client: OkHttpClient = defaultClient(),
@@ -38,7 +40,7 @@ class HuyaLiveSite(
 ) : LiveSite {
 
     override val id: String = HUYA_ID
-    override val displayName: String = "虎牙直播"
+    override val displayName: String get() = localizedString(R.string.w15_huya_name, "虎牙直播")
 
     override suspend fun getCategories(): Result<List<LiveSiteCategory>> = runCatching {
         TOP_CATEGORIES.map { parent ->
@@ -120,7 +122,7 @@ class HuyaLiveSite(
             if (bitRate > 0) url += "&ratio=$bitRate"
             LiveSiteStream(
                 url = url,
-                title = line.cdnType.ifBlank { "线路" },
+                title = line.cdnType.ifBlank { localizedString(R.string.w15_route_line, "线路") },
                 contentType = "video/x-flv",
                 headers = headers
             )
@@ -141,7 +143,7 @@ class HuyaLiveSite(
         }.get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("虎牙请求失败: HTTP ${response.code}")
+                throw IOException(localizedString(R.string.w15_huya_req_err_fmt, "虎牙请求失败: HTTP ${response.code}", response.code))
             }
             response.body.string()
         }
@@ -246,8 +248,8 @@ class HuyaLiveSite(
             }
         }
         if (bitRates.isEmpty()) {
-            bitRates.add(HuyaBitRate(0, "原画"))
-            bitRates.add(HuyaBitRate(2000, "高清"))
+            bitRates.add(HuyaBitRate(0, localizedString(R.string.w15_q_raw, "原画")))
+            bitRates.add(HuyaBitRate(2000, localizedString(R.string.w15_q_hd, "高清")))
         }
 
         val liveStatus = data["liveStatus"].str()
@@ -318,10 +320,10 @@ class HuyaLiveSite(
         internal const val PLAYER_UA =
             "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/102.0.0.0 Safari/537.36"
         private val TOP_CATEGORIES = listOf(
-            LiveSiteCategory(id = "1", name = "网游"),
-            LiveSiteCategory(id = "2", name = "单机"),
-            LiveSiteCategory(id = "8", name = "娱乐"),
-            LiveSiteCategory(id = "3", name = "手游")
+            LiveSiteCategory(id = "1", name = localizedString(R.string.w15_cat_online_games, "网游")),
+            LiveSiteCategory(id = "2", name = localizedString(R.string.w15_cat_pc_games, "单机")),
+            LiveSiteCategory(id = "8", name = localizedString(R.string.w15_cat_ent, "娱乐")),
+            LiveSiteCategory(id = "3", name = localizedString(R.string.w15_cat_mobile_games, "手游"))
         )
         private val json = Json {
             ignoreUnknownKeys = true

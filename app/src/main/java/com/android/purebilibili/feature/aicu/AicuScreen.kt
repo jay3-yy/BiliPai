@@ -57,6 +57,9 @@ import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 internal fun AicuRoute(
@@ -143,13 +146,13 @@ internal fun AicuRoute(
             val text = buildString {
                 append(record.text)
                 append("\nUID: ${state.uid}\n${formatAicuTime(record.timestampSeconds)}")
-                if (record.id.isNotBlank()) append("\n记录 ID: ${record.id}")
-                if (record.objectId.isNotBlank()) append("\n内容 ID: ${record.objectId}")
-                if (record.roomId.isNotBlank()) append("\n直播间: ${record.roomId}")
-                append("\n数据来自 Aicu，非实时且可能不完整")
+                if (record.id.isNotBlank()) append(localizedString(R.string.w15_aicu_id_line_fmt, "\n记录 ID: ${record.id}", record.id))
+                if (record.objectId.isNotBlank()) append(localizedString(R.string.w15_aicu_obj_line_fmt, "\n内容 ID: ${record.objectId}", record.objectId))
+                if (record.roomId.isNotBlank()) append(localizedString(R.string.w15_aicu_room_line_fmt, "\n直播间: ${record.roomId}", record.roomId))
+                append(localizedString(R.string.w15_aicu_footer_line, "\n数据来自 Aicu，非实时且可能不完整"))
             }
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                .setPrimaryClip(ClipData.newPlainText("查询记录", text))
+                .setPrimaryClip(ClipData.newPlainText(context.getString(R.string.w15_aicu_clip_label), text))
         },
     )
 }
@@ -189,13 +192,13 @@ internal fun AicuScreen(
         modifier = modifier,
         topBar = {
             AppTopBar(
-                title = "评论与弹幕查询",
+                title = stringResource(R.string.w15_aicu_title),
                 navigationIcon = { AppIconButton(onClick = onBack, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                    AppIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+                    AppIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.w15_back))
                 } },
                 actions = {
-                    AppTextButton(onClick = { showTrending = true; onLoadTrending() }, modifier = Modifier.heightIn(min = 48.dp)) { AppText("Aicu 热搜") }
-                    AppTextButton(onClick = { showInformation = true }, modifier = Modifier.heightIn(min = 48.dp)) { AppText("使用说明") }
+                    AppTextButton(onClick = { showTrending = true; onLoadTrending() }, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_aicu_trending)) }
+                    AppTextButton(onClick = { showInformation = true }, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_aicu_guide)) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
@@ -214,7 +217,7 @@ internal fun AicuScreen(
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { AdaptiveLoadingIndicator() }
                 } else if (state.consent == AicuConsentState.ERROR) {
                     AppText(state.consentError.orEmpty(), modifier = Modifier.padding(16.dp))
-                    AppTextButton(onClick = onRetryConsent, modifier = Modifier.heightIn(min = 48.dp)) { AppText("重新读取") }
+                    AppTextButton(onClick = onRetryConsent, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_retry_load)) }
                 } else if (state.consent == AicuConsentState.ACCEPTED) {
                     AicuCategoryTabs(state.category, liquidEnabled, onCategoryChange)
                     val listState = rememberLazyListState()
@@ -231,25 +234,25 @@ internal fun AicuScreen(
                         }
                         item("status") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AppText("数据来自 Aicu · 非实时且可能不完整", style = MaterialTheme.typography.bodySmall)
+                                AppText(stringResource(R.string.w15_aicu_banner), style = MaterialTheme.typography.bodySmall)
                                 if (state.busy) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         AdaptiveLoadingIndicator(size = 24.dp)
-                                        AppText(if (state.loadState == AicuLoadState.QUEUING) state.queueAhead?.let { "排队中，前面还有 $it 人" } ?: "正在申请查询…" else "正在加载…", modifier = Modifier.weight(1f))
-                                        AppTextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { AppText("取消") }
+                                        AppText(if (state.loadState == AicuLoadState.QUEUING) state.queueAhead?.let { stringResource(R.string.w15_aicu_queue_ahead_fmt, it) } ?: stringResource(R.string.w15_aicu_requesting) else stringResource(R.string.w15_loading_dots), modifier = Modifier.weight(1f))
+                                        AppTextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_cancel)) }
                                     }
                                 }
                                 state.error?.let { AppText(it, color = AppContentColors.error()) }
                                 if (state.loadState == AicuLoadState.ERROR || state.retrySeconds > 0) {
                                     AppTextButton(onClick = onRetry, enabled = state.retrySeconds == 0 && !state.busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                                        AppText(if (state.retrySeconds > 0) "${state.retrySeconds} 秒后可重试" else "重试")
+                                        AppText(if (state.retrySeconds > 0) stringResource(R.string.w15_aicu_retry_in_fmt, state.retrySeconds) else stringResource(R.string.w15_retry))
                                     }
                                 }
-                                if (state.loadState == AicuLoadState.IDLE) AppText("输入 UID 后点击查询。")
-                                if (state.loadState == AicuLoadState.EMPTY) AppText("未收录符合条件的记录，不代表该用户从未发布内容。")
+                                if (state.loadState == AicuLoadState.IDLE) AppText(stringResource(R.string.w15_aicu_idle_hint))
+                                if (state.loadState == AicuLoadState.EMPTY) AppText(stringResource(R.string.w15_aicu_empty_hint))
                                 state.page?.let {
-                                    AppText("第 ${it.query.page} 页" + (it.total?.let { total -> " · 已收录 $total 条" } ?: ""))
-                                    if (it.query.filter != state.filter) AppText("筛选已修改，点击查询后生效。", style = MaterialTheme.typography.bodySmall)
+                                    AppText(stringResource(R.string.w15_aicu_page_fmt, it.query.page) + (it.total?.let { total -> stringResource(R.string.w15_aicu_indexed_fmt, total) } ?: ""))
+                                    if (it.query.filter != state.filter) AppText(stringResource(R.string.w15_aicu_filter_dirty), style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -258,7 +261,7 @@ internal fun AicuScreen(
                             key = { index, item -> "${state.category}:${item.id}:${item.groupKey}:$index" },
                             contentType = { index, _ -> if (startsRoomGroup(index)) "live_room_record" else state.category },
                         ) { index, record ->
-                            if (startsRoomGroup(index)) AppText("${record.roomName.ifBlank { "直播间 ${record.roomId}" }} · ${record.upName}", modifier = Modifier.padding(vertical = 8.dp))
+                            if (startsRoomGroup(index)) AppText("${record.roomName.ifBlank { stringResource(R.string.w15_aicu_room_fallback_fmt, record.roomId) }} · ${record.upName}", modifier = Modifier.padding(vertical = 8.dp))
                             AicuRecordCard(
                                 record = record,
                                 category = state.category,
@@ -270,8 +273,8 @@ internal fun AicuScreen(
                         }
                         if (loadedPage != null) item("pagination") {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                AppTextButton(onClick = { onPageChange(-1) }, enabled = !state.busy && state.retrySeconds == 0 && loadedPage.query.page > 1, modifier = Modifier.heightIn(min = 48.dp)) { AppText("上一页") }
-                                AppTextButton(onClick = { onPageChange(1) }, enabled = !state.busy && state.retrySeconds == 0 && !loadedPage.isEnd, modifier = Modifier.heightIn(min = 48.dp)) { AppText(if (loadedPage.isEnd) "没有更多" else "下一页") }
+                                AppTextButton(onClick = { onPageChange(-1) }, enabled = !state.busy && state.retrySeconds == 0 && loadedPage.query.page > 1, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_prev_page)) }
+                                AppTextButton(onClick = { onPageChange(1) }, enabled = !state.busy && state.retrySeconds == 0 && !loadedPage.isEnd, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(if (loadedPage.isEnd) R.string.w15_no_more else R.string.w15_next_page)) }
                             }
                         }
                     }
@@ -284,19 +287,19 @@ internal fun AicuScreen(
     } else if (showInformation) {
         AppAlertDialog(
             onDismissRequest = { showInformation = false },
-            title = { AppText("使用说明") },
+            title = { AppText(stringResource(R.string.w15_aicu_guide)) },
             text = {
                 SelectionContainer {
-                    AppText(AICU_DISCLAIMER_TEXT, modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
+                    AppText(stringResource(R.string.w15_aicu_disclaimer), modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()))
                 }
             },
-            confirmButton = { AppTextButton(onClick = { showInformation = false }, modifier = Modifier.heightIn(min = 48.dp)) { AppText("关闭") } },
+            confirmButton = { AppTextButton(onClick = { showInformation = false }, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_close)) } },
         )
     }
     if (showTrending) {
         AppAlertDialog(
             onDismissRequest = { showTrending = false },
-            title = { AppText("Aicu 24 小时热搜") },
+            title = { AppText(stringResource(R.string.w15_aicu_hot_title)) },
             text = {
                 if (state.trendingLoading) {
                     Box(
@@ -324,14 +327,14 @@ internal fun AicuScreen(
                             coil3.compose.AsyncImage(model = item.avatar, contentDescription = null, modifier = Modifier.size(32.dp))
                             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                                 AppText(item.display_name, maxLines = 1)
-                                AppText("UID ${item.uid} · 搜索 ${item.search_count} 次 · 热度 ${item.hot_value}", style = MaterialTheme.typography.bodySmall)
+                                AppText(stringResource(R.string.w15_aicu_hot_meta_fmt, item.uid, item.search_count, item.hot_value), style = MaterialTheme.typography.bodySmall)
                             }
-                            AppText(when (item.trend) { "up" -> "上升"; "down" -> "下降"; else -> "持平" }, style = MaterialTheme.typography.bodySmall)
+                            AppText(stringResource(when (item.trend) { "up" -> R.string.w15_trend_up; "down" -> R.string.w15_trend_down; else -> R.string.w15_trend_flat }), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             },
-            confirmButton = { AppTextButton(onClick = { showTrending = false }, modifier = Modifier.heightIn(min = 48.dp)) { AppText("关闭") } },
+            confirmButton = { AppTextButton(onClick = { showTrending = false }, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_close)) } },
         )
     }
 }
@@ -376,17 +379,17 @@ private fun AicuFilters(
     onReset: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AppOutlinedTextField(state.uid, onUid, labelText = "B 站用户 UID", singleLine = true,
+        AppOutlinedTextField(state.uid, onUid, labelText = stringResource(R.string.w15_aicu_uid_label), singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }), modifier = Modifier.fillMaxWidth())
-        AppOutlinedTextField(state.filter.keyword, { onFilter(state.filter.copy(keyword = it)) }, labelText = "关键词", singleLine = true,
+        AppOutlinedTextField(state.filter.keyword, { onFilter(state.filter.copy(keyword = it)) }, labelText = stringResource(R.string.w15_aicu_kw_label), singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { onSubmit() }), modifier = Modifier.fillMaxWidth())
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppOutlinedTextField(state.filter.startDate, { onFilter(state.filter.copy(startDate = it)) }, labelText = "开始日期", placeholderText = "YYYY-MM-DD", singleLine = true, modifier = Modifier.widthIn(min = 140.dp, max = 240.dp).weight(1f))
-            AppOutlinedTextField(state.filter.endDate, { onFilter(state.filter.copy(endDate = it)) }, labelText = "结束日期", placeholderText = "YYYY-MM-DD", singleLine = true, modifier = Modifier.widthIn(min = 140.dp, max = 240.dp).weight(1f))
+            AppOutlinedTextField(state.filter.startDate, { onFilter(state.filter.copy(startDate = it)) }, labelText = stringResource(R.string.w15_aicu_start_date), placeholderText = "YYYY-MM-DD", singleLine = true, modifier = Modifier.widthIn(min = 140.dp, max = 240.dp).weight(1f))
+            AppOutlinedTextField(state.filter.endDate, { onFilter(state.filter.copy(endDate = it)) }, labelText = stringResource(R.string.w15_aicu_end_date), placeholderText = "YYYY-MM-DD", singleLine = true, modifier = Modifier.widthIn(min = 140.dp, max = 240.dp).weight(1f))
         }
         if (state.category == AicuCategory.COMMENT) {
-            AppText("评论类型", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppText(stringResource(R.string.w15_aicu_comment_type), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             AicuCommentModeDock(
                 selectedMode = state.filter.commentMode,
                 liquidEnabled = liquidEnabled,
@@ -394,8 +397,8 @@ private fun AicuFilters(
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AppButton(onClick = onSubmit, enabled = !state.busy && state.retrySeconds == 0, modifier = Modifier.heightIn(min = 48.dp)) { AppText("查询") }
-            AppTextButton(onClick = onReset, enabled = !state.busy && state.retrySeconds == 0, modifier = Modifier.heightIn(min = 48.dp)) { AppText("重置筛选") }
+            AppButton(onClick = onSubmit, enabled = !state.busy && state.retrySeconds == 0, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_query_btn)) }
+            AppTextButton(onClick = onReset, enabled = !state.busy && state.retrySeconds == 0, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_reset_filter)) }
         }
     }
 }
@@ -406,8 +409,11 @@ private fun AicuCommentModeDock(
     liquidEnabled: Boolean,
     onSelect: (Int) -> Unit,
 ) {
-    val options = remember {
-        listOf(AppSegmentOption(0, "全部"), AppSegmentOption(1, "一级"), AppSegmentOption(2, "二级"))
+    val allLabel = stringResource(R.string.w15_all)
+    val lvl1Label = stringResource(R.string.w15_aicu_lvl_1)
+    val lvl2Label = stringResource(R.string.w15_aicu_lvl_2)
+    val options = remember(allLabel, lvl1Label, lvl2Label) {
+        listOf(AppSegmentOption(0, allLabel), AppSegmentOption(1, lvl1Label), AppSegmentOption(2, lvl2Label))
     }
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -451,19 +457,19 @@ private fun AicuDisclaimerDialog(seconds: Int, saving: Boolean, error: String?, 
     AppAlertDialog(
         onDismissRequest = onCancel,
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false),
-        title = { AppText("第三方查询免责声明") },
+        title = { AppText(stringResource(R.string.w15_aicu_disclaimer_title)) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SelectionContainer {
-                    AppText(AICU_DISCLAIMER_TEXT)
+                    AppText(stringResource(R.string.w15_aicu_disclaimer))
                 }
                 error?.let { AppText(it, color = AppContentColors.error()) }
             }
         },
         confirmButton = { AppTextButton(onClick = onAccept, enabled = seconds == 0 && !saving, modifier = Modifier.heightIn(min = 48.dp)) {
-            AppText(when { saving -> "正在保存…"; seconds > 0 -> "我已知晓并继续（$seconds 秒）"; else -> "我已知晓并继续" })
+            AppText(when { saving -> stringResource(R.string.w15_saving); seconds > 0 -> stringResource(R.string.w15_aicu_agree_countdown_fmt, seconds); else -> stringResource(R.string.w15_aicu_agree_btn) })
         } },
-        dismissButton = { AppTextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { AppText("取消") } },
+        dismissButton = { AppTextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_cancel)) } },
     )
 }
 
@@ -481,25 +487,25 @@ private fun AicuRecordCard(
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AppText(formatAicuTime(record.timestampSeconds) + when {
-                category == AicuCategory.COMMENT && record.rank in 1..2 -> " · ${if (record.rank == 1) "一级" else "二级"}评论"
-                category == AicuCategory.VIDEO_DANMAKU && progressMs != null -> " · 视频内 ${progressMs / 1000.0} 秒"
+                category == AicuCategory.COMMENT && record.rank in 1..2 -> stringResource(R.string.w15_aicu_comment_rank_fmt, stringResource(if (record.rank == 1) R.string.w15_aicu_lvl_1 else R.string.w15_aicu_lvl_2))
+                category == AicuCategory.VIDEO_DANMAKU && progressMs != null -> stringResource(R.string.w15_aicu_dm_at_fmt, "${progressMs / 1000.0}")
                 else -> ""
             }, style = MaterialTheme.typography.bodySmall)
             if (record.authorName.isNotBlank()) AppText(record.authorName, style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle())
             RichCommentText(
-                text = record.text.ifBlank { "（正文缺失）" },
+                text = record.text.ifBlank { stringResource(R.string.w15_aicu_empty_body) },
                 fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                 color = AppContentColors.primaryText(),
                 emoteMap = emoteMap,
                 onUrlClick = onOpenLink,
             )
             if (target != null && category == AicuCategory.COMMENT && record.rank == 2 && record.rootId.toLongOrNull() == null) {
-                AppText("缺少完整评论定位信息，将打开原内容。", style = MaterialTheme.typography.bodySmall)
+                AppText(stringResource(R.string.w15_aicu_missing_loc), style = MaterialTheme.typography.bodySmall)
             }
-            if (target == null) AppText("暂不支持原生打开此记录，可复制信息。", style = MaterialTheme.typography.bodySmall)
+            if (target == null) AppText(stringResource(R.string.w15_aicu_no_native), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppTextButton(onClick = onCopy, modifier = Modifier.heightIn(min = 48.dp)) { AppText("复制") }
-                if (target != null) AppTextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) { AppText(if (category == AicuCategory.LIVE_DANMAKU) "打开直播间" else "打开原内容") }
+                AppTextButton(onClick = onCopy, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_copy)) }
+                if (target != null) AppTextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) { AppText(stringResource(if (category == AicuCategory.LIVE_DANMAKU) R.string.w15_aicu_open_room else R.string.w15_aicu_open_orig)) }
             }
         }
     }
@@ -508,4 +514,4 @@ private fun AicuRecordCard(
 private val aicuTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 private fun formatAicuTime(seconds: Long?): String = seconds?.let {
     runCatching { Instant.ofEpochSecond(it).atZone(ZoneId.systemDefault()).format(aicuTimeFormatter) }.getOrNull()
-} ?: "时间未知"
+} ?: localizedString(R.string.w15_time_unknown, "时间未知")

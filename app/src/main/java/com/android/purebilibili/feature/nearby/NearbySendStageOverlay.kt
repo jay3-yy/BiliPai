@@ -80,6 +80,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 private val NearbyGestureFlingEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 private val NearbyButtonLaunchEasing = CubicBezierEasing(0.32f, 0f, 0.18f, 1f)
@@ -481,7 +483,7 @@ internal fun NearbySendStageOverlay(
                         verticalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
                         AppText(
-                            text = "流转至 ${peer.name}",
+                            text = "${stringResource(R.string.w15_nb_to_peer_prefix)}${peer.name}",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = if (glassEnabled) Color.White else AppContentColors.primaryText(),
                             maxLines = 1,
@@ -489,9 +491,9 @@ internal fun NearbySendStageOverlay(
                         )
                         AppText(
                             text = when {
-                                launching -> "正在发送接力…"
-                                armedToSend -> "松手立即接力播放"
-                                else -> "${peer.formFactor.label} · 向上拖动或轻甩发送"
+                                launching -> stringResource(R.string.w15_nb_sending_handoff)
+                                armedToSend -> stringResource(R.string.w15_nb_release_to_send)
+                                else -> stringResource(R.string.w15_nb_drag_up_hint_fmt, peer.formFactor.label)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (armedToSend) accent else if (glassEnabled) Color.White.copy(alpha = 0.72f) else AppContentColors.secondaryText(),
@@ -502,7 +504,7 @@ internal fun NearbySendStageOverlay(
                     if (!launching) {
                         AppTextButton(onClick = onSwitchDevice) {
                             AppText(
-                                text = if (canSwitchDevice) "切换" else "设备",
+                                text = stringResource(if (canSwitchDevice) R.string.w15_switch else R.string.w15_device),
                                 color = if (glassEnabled) Color.White else Color.Unspecified,
                             )
                         }
@@ -788,7 +790,7 @@ internal fun NearbySendStageOverlay(
                                 video.mediaTypeLabel
                             } else {
                                 val speedPart = if (video.speed != 1f) " · ${video.speed}x" else ""
-                                val queuePart = video.queue?.items?.size?.takeIf { it > 1 }?.let { " · ${it}集播单" }.orEmpty()
+                                val queuePart = video.queue?.items?.size?.takeIf { it > 1 }?.let { stringResource(R.string.w15_nb_queue_eps_fmt, it) }.orEmpty()
                                 "${video.mediaTypeLabel} · ${formatNearbyDuration(video.positionMs)}$speedPart$queuePart"
                             }
                             AppText(
@@ -823,7 +825,7 @@ internal fun NearbySendStageOverlay(
                                 modifier = Modifier.size(13.dp),
                             )
                             AppText(
-                                text = if (armedToSend) "松手发送" else "上滑发送",
+                                text = stringResource(if (armedToSend) R.string.w15_nb_release_short else R.string.w15_nb_swipe_up_short),
                                 color = if (armedToSend) AppContentColors.onAccent() else Color.White,
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = if (armedToSend) FontWeight.SemiBold else FontWeight.Medium
@@ -849,7 +851,7 @@ internal fun NearbySendStageOverlay(
                         )
                         val prefSummary = formatNearbyPreferenceSummary(video)
                         val subtitle = listOfNotNull(
-                            if (video.isLive && video.uname.isNotBlank()) "主播 · ${video.uname}" else null,
+                            if (video.isLive && video.uname.isNotBlank()) stringResource(R.string.w15_nb_host_fmt, video.uname) else null,
                             prefSummary.takeIf { it.isNotBlank() },
                         ).joinToString(" · ")
                         if (subtitle.isNotBlank()) {
@@ -895,7 +897,7 @@ internal fun NearbySendStageOverlay(
                     ) {
                         AppIcon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = "取消接力",
+                            contentDescription = stringResource(R.string.w15_nb_cancel_handoff_cd),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -903,7 +905,7 @@ internal fun NearbySendStageOverlay(
                 }
                 Spacer(Modifier.size(0.dp))
                 AppPrimaryButton(
-                    text = "立即接力",
+                    text = stringResource(R.string.w15_nb_send_now),
                     onClick = { triggerLaunch(fromY = 0f, fromScale = 1f, fromRotationX = 0f, fromButton = true) },
                     enabled = !launching,
                     leadingIcon = Icons.Outlined.SwapHoriz,

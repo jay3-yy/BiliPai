@@ -58,6 +58,7 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.motion.AppMotionTokens
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.stringResource
 
 private const val GLOBAL_SCREENSHOT_PROMPT_TIMEOUT_MS = 8_000L
 
@@ -173,7 +174,7 @@ fun GlobalScreenshotPromptOverlay(
                         }
                         Image(
                             bitmap = imageBitmap,
-                            contentDescription = "截图预览",
+                            contentDescription = stringResource(R.string.w15_scr_preview_cd),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -193,7 +194,7 @@ fun GlobalScreenshotPromptOverlay(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 AppText(
-                                    text = "带 BiliPai 水印分享",
+                                    text = stringResource(R.string.w15_scr_watermark_share),
                                     style = MaterialTheme.typography.titleSmall.copy(
                                         fontWeight = FontWeight.SemiBold,
                                     ),
@@ -201,12 +202,15 @@ fun GlobalScreenshotPromptOverlay(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val subtitleText = remember(watermarkContext) {
+                                val metadataLine = remember(watermarkContext) {
                                     buildWatermarkVideoMetadataLine(
                                         title = watermarkContext?.title,
                                         bvid = watermarkContext?.bvid,
-                                    )?.let { "附带：$it" } ?: "自动拼接顶部客户端标识"
+                                    )
                                 }
+                                val subtitleText = metadataLine?.let {
+                                    stringResource(R.string.w15_scr_attach_fmt, it)
+                                } ?: stringResource(R.string.w15_scr_auto_header)
                                 AppText(
                                     text = subtitleText,
                                     style = MaterialTheme.typography.bodySmall,
@@ -222,7 +226,7 @@ fun GlobalScreenshotPromptOverlay(
                             ) {
                                 AppIcon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ms_close_24),
-                                    contentDescription = "关闭",
+                                    contentDescription = stringResource(R.string.w15_close),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -240,7 +244,7 @@ fun GlobalScreenshotPromptOverlay(
                                 modifier = Modifier.height(34.dp),
                             ) {
                                 AppText(
-                                    text = if (busy) "生成中..." else "分享",
+                                    text = stringResource(if (busy) R.string.w15_generating_dots else R.string.w15_share),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.SemiBold,
                                     ),
@@ -253,7 +257,7 @@ fun GlobalScreenshotPromptOverlay(
                                 modifier = Modifier.height(34.dp),
                             ) {
                                 AppText(
-                                    text = "保存",
+                                    text = stringResource(R.string.w15_save),
                                     style = MaterialTheme.typography.labelMedium,
                                 )
                             }

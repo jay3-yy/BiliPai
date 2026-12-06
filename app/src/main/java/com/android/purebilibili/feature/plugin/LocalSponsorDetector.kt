@@ -29,6 +29,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "LocalSponsorDetector"
 
@@ -215,7 +217,7 @@ internal fun detectSponsorSegmentsFromViewPoints(
             source = SponsorSegmentSource.LOCAL_CHAPTER,
             // A chapter title alone cannot establish that the whole interval is skippable.
             confidence = 0.72f,
-            note = "章节: ${vp.content.trim().take(28)}",
+            val ch = vp.content.trim().take(28); note = localizedString(R.string.w15_sb_note_chapter_fmt, "章节: $ch", ch),
         )
     }
 }
@@ -275,7 +277,7 @@ internal fun detectSponsorSegmentsFromAiSummary(
             videoDuration = effectiveDuration,
             source = SponsorSegmentSource.LOCAL_AI_SUMMARY,
             confidence = 0.85f,
-            note = "AI总结: ${point.title.trim().take(28)}",
+            val pt = point.title.trim().take(28); note = localizedString(R.string.w15_sb_note_ai_fmt, "AI总结: $pt", pt),
         )
     }
 }
@@ -357,7 +359,7 @@ internal fun detectSponsorSegmentsFromCommentsDetailed(
                         videoDuration = videoDurationSeconds,
                         source = SponsorSegmentSource.LOCAL_COMMENT,
                         confidence = confidence,
-                        note = "评论指路: ${line.take(28)}",
+                        val cmt = line.take(28); note = localizedString(R.string.w15_sb_note_comment_fmt, "评论指路: $cmt", cmt),
                     )
                 }
                 continue
@@ -417,7 +419,7 @@ internal fun detectSponsorSegmentsFromCommentsDetailed(
                 videoDuration = videoDurationSeconds,
                 source = SponsorSegmentSource.LOCAL_COMMENT,
                 confidence = confidence,
-                note = "评论空降(${cluster.size}条): ${best.snippet}",
+                note = localizedString(R.string.w15_sb_note_comment_cluster_fmt, "评论空降(${cluster.size}条): ${best.snippet}", cluster.size, best.snippet),
             )
         } else {
             // Without an explicit start timestamp in mid-video, expose a non-destructive POI marker.
@@ -431,7 +433,7 @@ internal fun detectSponsorSegmentsFromCommentsDetailed(
                 videoDuration = videoDurationSeconds,
                 source = SponsorSegmentSource.LOCAL_COMMENT,
                 confidence = if (hasConsensus) 0.85f else 0.70f,
-                note = "评论空降坐标: ${best.snippet}",
+                note = localizedString(R.string.w15_sb_note_comment_coord_fmt, "评论空降坐标: ${best.snippet}", best.snippet),
             )
         }
     }
@@ -525,7 +527,7 @@ internal fun detectSponsorSegmentsFromSubtitles(
                 videoDuration = effectiveDuration,
                 source = SponsorSegmentSource.LOCAL_SUBTITLE,
                 confidence = if (explicitOpener && promoCount >= 2) 0.78f else 0.65f,
-                note = "字幕识别: ${cue.content.trim().take(24)}",
+                val sc = cue.content.trim().take(24); note = localizedString(R.string.w15_sb_note_sub_fmt, "字幕识别: $sc", sc),
             )
             i = j
             continue
@@ -559,7 +561,7 @@ internal fun detectSponsorSegmentsFromSubtitles(
                     videoDuration = effectiveDuration,
                     source = SponsorSegmentSource.LOCAL_SUBTITLE,
                     confidence = 0.68f,
-                    note = "字幕结尾识别: ${tailAnchor.content.trim().take(24)}",
+                    val st = tailAnchor.content.trim().take(24); note = localizedString(R.string.w15_sb_note_sub_tail_fmt, "字幕结尾识别: $st", st),
                 )
             }
         }
@@ -628,7 +630,7 @@ internal fun detectSponsorSegmentsFromDanmaku(
             videoDuration = videoDurationSeconds,
             source = SponsorSegmentSource.LOCAL_DANMAKU,
             confidence = confidence,
-            note = "弹幕空降(${cluster.size}条): ${cluster.first().text.take(24)}",
+            val dc = cluster.first().text.take(24); note = localizedString(R.string.w15_sb_note_dm_cluster_fmt, "弹幕空降(${cluster.size}条): $dc", cluster.size, dc),
         )
     }
 
@@ -660,7 +662,7 @@ internal fun detectSponsorSegmentsFromDanmaku(
             videoDuration = videoDurationSeconds,
             source = SponsorSegmentSource.LOCAL_DANMAKU,
             confidence = if (crossValidated) 0.86f else 0.74f,
-            note = if (crossValidated) "弹幕恰饭簇 + 评论指路" else "弹幕恰饭/欢迎回来簇",
+            note = if (crossValidated) localizedString(R.string.w15_sb_note_dm_cross, "弹幕恰饭簇 + 评论指路") else localizedString(R.string.w15_sb_note_dm_only, "弹幕恰饭/欢迎回来簇"),
         )
     }
 
@@ -689,7 +691,7 @@ private fun detectPinnedCampaignMarker(
         votes = 2,
         source = SponsorSegmentSource.LOCAL_DANMAKU,
         confidence = 0.78f,
-        note = "推广提示：$product（置顶评论与弹幕，结束时间未知）",
+        note = localizedString(R.string.w15_sb_note_promo_fmt, "推广提示：$product（置顶评论与弹幕，结束时间未知）", product),
     )
 }
 
@@ -758,7 +760,7 @@ internal fun detectAllLocalInferredSegments(
         } else {
             segment.copy(
                 confidence = (segment.confidence + 0.12f).coerceAtMost(0.95f),
-                note = "${segment.note} · ${corroboratingSources.joinToString("+")}印证",
+                val srcs = corroboratingSources.joinToString("+"); note = localizedString(R.string.w15_sb_note_corroborated_fmt, "${segment.note} · ${srcs}印证", segment.note, srcs),
             )
         }
     }

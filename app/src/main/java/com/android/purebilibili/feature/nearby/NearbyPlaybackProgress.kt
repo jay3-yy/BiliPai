@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.nearby
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 准备阶段可停留在起点，也可正常前进；使用单调时间限制可接受的进度范围。 */
 internal fun nearbyPlaybackPositionMatches(video: NearbyVideo, positionMs: Long, elapsedMs: Long): Boolean {
@@ -95,30 +97,30 @@ internal fun buildNearbyPreferenceHint(
         if (qualityDiffers && sourceQualityLabel.isNotBlank()) add(sourceQualityLabel)
         if (audioQualityDiffers && sourceAudioLabel.isNotBlank()) add(sourceAudioLabel)
         if (audioLangDiffers && source.effectiveAudioLangLabel.isNotBlank()) add(source.effectiveAudioLangLabel)
-        if (danmakuDiffers) add(if (source.danmakuEnabled == true) "弹幕开" else "弹幕关")
+        if (danmakuDiffers) add(if (source.danmakuEnabled == true) localizedString(R.string.w15_nb_dm_on, "弹幕开") else localizedString(R.string.w15_nb_dm_off, "弹幕关"))
     }
     val localParts = buildList {
         if (qualityDiffers && localQualityLabel.isNotBlank()) add(localQualityLabel)
         if (audioQualityDiffers && localAudioLabel.isNotBlank()) add(localAudioLabel)
-        if (audioLangDiffers) add(localActual?.effectiveAudioLangLabel?.ifBlank { "原声" } ?: "原声")
-        if (danmakuDiffers) add(if (effectiveLocalDanmaku == true) "弹幕开" else "弹幕关")
+        if (audioLangDiffers) add(localActual?.effectiveAudioLangLabel?.ifBlank { localizedString(R.string.w15_nb_orig_audio, "原声") } ?: localizedString(R.string.w15_nb_orig_audio, "原声"))
+        if (danmakuDiffers) add(if (effectiveLocalDanmaku == true) localizedString(R.string.w15_nb_dm_on, "弹幕开") else localizedString(R.string.w15_nb_dm_off, "弹幕关"))
     }
     val headline = buildString {
         if (peerName.isNotBlank()) {
             append(peerName)
-            append(" 为 ")
+            append(localizedString(R.string.w15_nb_is_sep, " 为 "))
         } else {
-            append("对端为 ")
+            append(localizedString(R.string.w15_nb_peer_is_prefix, "对端为 "))
         }
         append(remoteParts.joinToString(" · "))
     }
     val speedNote = if (!source.isLive && kotlin.math.abs(source.speed - 1f) >= 0.01f) {
-        "已同步 ${formatNearbySpeed(source.speed)}"
+        localizedString(R.string.w15_nb_synced_speed_fmt, "已同步 ${formatNearbySpeed(source.speed)}", formatNearbySpeed(source.speed))
     } else ""
     val detail = buildList {
-        if (localParts.isNotEmpty()) add("本机当前 ${localParts.joinToString(" · ")}")
+        if (localParts.isNotEmpty()) add(localizedString(R.string.w15_nb_local_cur_fmt, "本机当前 ${localParts.joinToString(" · ")}", localParts.joinToString(" · ")))
         if (speedNote.isNotBlank()) add(speedNote)
-    }.joinToString(" · ").ifBlank { "可按需同步当前播放偏好" }
+    }.joinToString(" · ").ifBlank { localizedString(R.string.w15_nb_sync_pref_hint, "可按需同步当前播放偏好") }
 
     val switchableTargetQualityId = if (
         qualityDiffers &&

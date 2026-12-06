@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 桌面与锁屏交互式「稍后再看 · 今日追番」小组件。
@@ -211,7 +212,7 @@ class WatchLaterBangumiWidgetProvider : AppWidgetProvider() {
                         WidgetFeedItem(
                             id = stableId,
                             title = item.title.trim(),
-                            subtitle = item.owner.name.trim().ifBlank { "稍后再看" },
+                            subtitle = item.owner.name.trim().ifBlank { localizedString(R.string.w15_watchlater, "稍后再看") },
                             targetRoute = ScreenRoutes.VideoPlayer.createRoute(
                                 bvid = item.bvid,
                                 cid = item.cid,

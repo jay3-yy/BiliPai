@@ -4,6 +4,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val TOP_RIGHT_LONG_PRESS_MILLIS = 600L
 private val APP_SCREENSHOT_FILE_TIME_FORMAT: DateTimeFormatter =
@@ -13,18 +15,18 @@ private val ILLEGAL_FILE_CHAR_REGEX = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]")
 enum class AppScreenshotGestureMode(val value: Int, val label: String, val description: String) {
     TOP_RIGHT_TWO_FINGER_LONG_PRESS(
         value = 0,
-        label = "右上角双指长按",
-        description = "双指按住右上角约 0.6 秒，避免和系统三指截图冲突"
+        label = localizedString(R.string.w15_scr_trigger_corner, "右上角双指长按"),
+        description = localizedString(R.string.w15_scr_trigger_corner_desc, "双指按住右上角约 0.6 秒，避免和系统三指截图冲突")
     ),
     THREE_FINGER_SWIPE_DOWN(
         value = 1,
-        label = "三指下滑",
-        description = "可能与部分国产系统截图手势冲突"
+        label = localizedString(R.string.w15_scr_trigger_swipe, "三指下滑"),
+        description = localizedString(R.string.w15_scr_trigger_swipe_desc, "可能与部分国产系统截图手势冲突")
     ),
     DISABLED(
         value = 2,
-        label = "关闭",
-        description = "关闭手势触发，仅保留设置开关"
+        label = localizedString(R.string.w15_off, "关闭"),
+        description = localizedString(R.string.w15_scr_trigger_off_desc, "关闭手势触发，仅保留设置开关")
     );
 
     companion object {

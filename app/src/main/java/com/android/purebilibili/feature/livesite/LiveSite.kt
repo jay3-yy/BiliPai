@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.livesite
 
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 interface LiveSite {
     val id: String
@@ -71,7 +73,7 @@ data class LiveSiteQuality(
 @Serializable
 data class LiveSiteStream(
     val url: String,
-    val title: String = "线路",
+    val title: String = localizedString(R.string.w15_route_line, "线路"),
     val contentType: String? = null,
     val headers: Map<String, String> = emptyMap()
 )

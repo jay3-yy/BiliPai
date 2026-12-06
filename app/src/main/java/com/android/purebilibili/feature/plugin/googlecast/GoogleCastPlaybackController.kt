@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal object GoogleCastPlaybackController {
 
@@ -110,19 +112,19 @@ internal object GoogleCastPlaybackController {
 
     suspend fun play(): Result<Unit> = runCatching {
         val client = session?.remoteMediaClient
-            ?: error("无活动投屏会话")
+            ?: error(localizedString(R.string.w15_cast_no_active, "无活动投屏会话"))
         client.play()
     }
 
     suspend fun pause(): Result<Unit> = runCatching {
         val client = session?.remoteMediaClient
-            ?: error("无活动投屏会话")
+            ?: error(localizedString(R.string.w15_cast_no_active, "无活动投屏会话"))
         client.pause()
     }
 
     suspend fun seek(positionMs: Long): Result<Unit> = runCatching {
         val client = session?.remoteMediaClient
-            ?: error("无活动投屏会话")
+            ?: error(localizedString(R.string.w15_cast_no_active, "无活动投屏会话"))
         val options = com.google.android.gms.cast.MediaSeekOptions.Builder()
             .setPosition(positionMs)
             .build()

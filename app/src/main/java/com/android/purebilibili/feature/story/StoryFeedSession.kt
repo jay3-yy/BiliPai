@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal enum class StoryFeedSource { STORY, HOME }
 
@@ -181,7 +183,7 @@ internal class StoryFeedSession(
                         emptyPages = 0
                         continue
                     }
-                    val errorMsg = result.exceptionOrNull()?.message ?: "推荐加载失败"
+                    val errorMsg = result.exceptionOrNull()?.message ?: localizedString(R.string.w15_story_rec_err, "推荐加载失败")
                     mutableState.update {
                         it.copy(
                             isLoading = false,
@@ -225,7 +227,7 @@ internal class StoryFeedSession(
                     emptyPages = 0
                 } else if (emptyPages >= emptyPageLimit) {
                     mutableState.update {
-                        it.copy(isLoading = false, error = "暂时没有新的推荐视频，请重试")
+                        it.copy(isLoading = false, error = localizedString(R.string.w15_story_no_new_rec, "暂时没有新的推荐视频，请重试"))
                     }
                     return@launch
                 }

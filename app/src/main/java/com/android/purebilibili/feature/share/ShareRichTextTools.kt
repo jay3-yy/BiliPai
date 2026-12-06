@@ -18,6 +18,9 @@ import com.android.purebilibili.feature.dynamic.components.DynamicEmoteCatalog
 import com.android.purebilibili.feature.message.ChatEmotePanel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 /** 发布与转发共用输入工具，提及和话题同时保留展示文字与资源身份。 */
 @Composable
@@ -56,32 +59,32 @@ internal fun ShareRichTextTools(
                 delay(250)
                 if (panel == "mention") {
                     val response = NetworkModule.api.searchMentionUsers(query.ifBlank { null })
-                    check(response.code == 0) { response.message.ifBlank { "搜索用户失败" } }
+                    check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w15_shr_search_user_err, "搜索用户失败") } }
                     users = response.data?.groups.orEmpty().flatMap { it.items }.distinctBy { it.uid }
                 } else {
                     val response = NetworkModule.api.searchDynamicPublishTopics(query.ifBlank { null })
-                    check(response.code == 0) { response.message.ifBlank { "搜索话题失败" } }
+                    check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w15_shr_search_topic_err, "搜索话题失败") } }
                     topics = response.data?.topic_items.orEmpty()
                 }
             }
         } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) {
-            loadError = failure.message ?: "加载失败"
+            loadError = failure.message ?: localizedString(R.string.w15_load_failed, "加载失败")
         } finally { loading = false }
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row {
-            AppTextButton(onClick = { panel = if (panel == "emoji") "" else "emoji"; query = "" }, enabled = enabled) { AppText("表情") }
-            AppTextButton(onClick = { panel = if (panel == "mention") "" else "mention"; query = "" }, enabled = enabled) { AppText("@ 用户") }
-            AppTextButton(onClick = { panel = if (panel == "topic") "" else "topic"; query = "" }, enabled = enabled) { AppText("# 话题") }
+            AppTextButton(onClick = { panel = if (panel == "emoji") "" else "emoji"; query = "" }, enabled = enabled) { AppText(stringResource(R.string.w15_emote)) }
+            AppTextButton(onClick = { panel = if (panel == "mention") "" else "mention"; query = "" }, enabled = enabled) { AppText(stringResource(R.string.w15_shr_mention_btn)) }
+            AppTextButton(onClick = { panel = if (panel == "topic") "" else "topic"; query = "" }, enabled = enabled) { AppText(stringResource(R.string.w15_shr_topic_btn)) }
         }
         if (panel == "emoji") ChatEmotePanel(packages, panelHeight = 180.dp, loading = loading, error = loadError, onRetry = { retry++ }, onChoose = { if (enabled) onAppend(it) })
         if (panel == "mention" || panel == "topic") {
-            AppSearchField(query = query, onQueryChange = { query = it }, placeholder = if (panel == "mention") "搜索用户" else "搜索话题", modifier = Modifier.fillMaxWidth())
-            if (loading) AppText("搜索中…")
+            AppSearchField(query = query, onQueryChange = { query = it }, placeholder = stringResource(if (panel == "mention") R.string.w15_shr_search_user_hint else R.string.w15_shr_search_topic_hint), modifier = Modifier.fillMaxWidth())
+            if (loading) AppText(stringResource(R.string.w15_searching))
             if (loadError != null) {
                 AppText(loadError.orEmpty())
-                AppTextButton(onClick = { retry++ }, enabled = !loading) { AppText("重试") }
-            } else if (!loading && (if (panel == "mention") users.isEmpty() else topics.isEmpty())) AppText("没有匹配结果")
+                AppTextButton(onClick = { retry++ }, enabled = !loading) { AppText(stringResource(R.string.w15_retry)) }
+            } else if (!loading && (if (panel == "mention") users.isEmpty() else topics.isEmpty())) AppText(stringResource(R.string.w15_no_matches))
             AppLazyColumn(Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
                 if (panel == "mention") items(users, key = { it.uid }, contentType = { "mention_user" }) { user ->
                     Row(
@@ -112,12 +115,12 @@ internal fun ShareRichTextTools(
                         }) { AppText("${user.name} ×") }
                     }
                 }
-                if (mentionLimitError) AppText("插入后将超过 2000 字，请减少选择或缩短正文")
+                if (mentionLimitError) AppText(stringResource(R.string.w15_shr_mention_limit_err))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     AppTextButton(enabled = enabled && selectedUsers.isNotEmpty(), onClick = {
                         selectedUsers = emptyList()
                         mentionLimitError = false
-                    }) { AppText("清空") }
+                    }) { AppText(stringResource(R.string.w15_clear)) }
                     Spacer(Modifier.weight(1f))
                     AppTextButton(enabled = enabled && selectedUsers.isNotEmpty(), onClick = {
                         if (onMentions(selectedUsers)) {
@@ -125,7 +128,7 @@ internal fun ShareRichTextTools(
                             mentionLimitError = false
                             panel = ""
                         } else mentionLimitError = true
-                    }) { AppText("插入 @（${selectedUsers.size}）") }
+                    }) { AppText(stringResource(R.string.w15_shr_insert_mentions_fmt, selectedUsers.size)) }
                 }
             }
         }

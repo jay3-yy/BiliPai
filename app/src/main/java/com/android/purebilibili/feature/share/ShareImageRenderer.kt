@@ -20,6 +20,8 @@ import java.io.File
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
 import kotlin.math.min
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 分页导出限制单张位图内存，不截断正文；预览、保存和分享始终使用同一批文件。 */
 internal suspend fun renderShareImages(context: Context, document: ShareImageDocument, footer: Boolean, isDarkTheme: Boolean = false): List<File> = withContext(Dispatchers.IO) {
@@ -43,7 +45,7 @@ internal suspend fun renderShareImages(context: Context, document: ShareImageDoc
     fun finishPage() {
         val file = File(directory, "content_${token}_${files.size + 1}.png")
         val cropped = Bitmap.createBitmap(bitmap, 0, 0, width, (y + margin).coerceAtMost(pageHeight))
-        try { file.outputStream().use { check(cropped.compress(Bitmap.CompressFormat.PNG, 100, it)) { "图片写入失败" } } } finally { if (cropped !== bitmap) cropped.recycle() }
+        try { file.outputStream().use { check(cropped.compress(Bitmap.CompressFormat.PNG, 100, it)) { localizedString(R.string.w15_shr_write_img_err, "图片写入失败") } } } finally { if (cropped !== bitmap) cropped.recycle() }
         files += file
     }
     fun nextPage() {
@@ -59,7 +61,7 @@ internal suspend fun renderShareImages(context: Context, document: ShareImageDoc
         val result = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context)
             .data(normalized).size(1080, 4096).allowHardware(false).build())
         return (result as? SuccessResult)?.image?.toBitmap()
-            ?: kotlin.error("部分图片加载失败，请重试以导出完整内容")
+            ?: kotlin.error(localizedString(R.string.w15_shr_partial_img_err, "部分图片加载失败，请重试以导出完整内容"))
     }
     suspend fun drawText(block: ShareImageBlock.Text) {
         if (block.text.isEmpty()) return
@@ -137,7 +139,7 @@ internal suspend fun renderShareImages(context: Context, document: ShareImageDoc
                 canvas.drawBitmap(qr, (width - margin - 180).toFloat(), y.toFloat(), paint)
             } finally { qr.recycle() }
             val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = footerColor; textSize = 32f }
-            canvas.drawText("识别二维码，查看${document.title}", margin.toFloat(), y + 60f, textPaint)
+            canvas.drawText(localizedString(R.string.w15_shr_scan_qr_fmt, "识别二维码，查看${document.title}", document.title), margin.toFloat(), y + 60f, textPaint)
             textPaint.textSize = 27f
             canvas.drawText("BiliPai · ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date())}", margin.toFloat(), y + 110f, textPaint)
             y += 208
@@ -156,10 +158,10 @@ internal fun shareImageFiles(context: Context, files: List<File>) {
     val intent = android.content.Intent(if (uris.size == 1) android.content.Intent.ACTION_SEND else android.content.Intent.ACTION_SEND_MULTIPLE).apply {
         type = "image/png"
         if (uris.size == 1) putExtra(android.content.Intent.EXTRA_STREAM, uris.first()) else putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
-        clipData = android.content.ClipData.newUri(context.contentResolver, "分享图片", uris.first()).also { data -> uris.drop(1).forEach { data.addItem(android.content.ClipData.Item(it)) } }
+        clipData = android.content.ClipData.newUri(context.contentResolver, localizedString(R.string.w15_shr_share_image, "分享图片"), uris.first()).also { data -> uris.drop(1).forEach { data.addItem(android.content.ClipData.Item(it)) } }
         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(android.content.Intent.createChooser(intent, "分享图片").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    context.startActivity(android.content.Intent.createChooser(intent, localizedString(R.string.w15_shr_share_image, "分享图片")).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
 }
 
 internal suspend fun saveShareImageDocument(context: Context, document: ShareImageDocument): Boolean = withContext(Dispatchers.IO) {
@@ -173,6 +175,6 @@ internal suspend fun saveShareImageDocument(context: Context, document: ShareIma
 internal suspend fun cacheCapturedShareImage(context: Context, bitmap: Bitmap): File = withContext(Dispatchers.IO) {
     val directory = File(context.cacheDir, "shared_images").apply { mkdirs() }
     File(directory, "content_${UUID.randomUUID()}.png").also { file ->
-        file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) { "保存图片失败" } }
+        file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) { localizedString(R.string.w15_shr_save_img_err, "保存图片失败") } }
     }
 }

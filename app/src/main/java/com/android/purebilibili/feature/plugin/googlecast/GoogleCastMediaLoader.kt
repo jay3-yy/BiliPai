@@ -10,6 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class GoogleCastMediaMetadataPolicy(val title: String, val subtitle: String?)
 
@@ -81,7 +83,7 @@ internal object GoogleCastMediaLoader {
             val mediaRoute = cachedRoute ?: router.routes.firstOrNull { it.id == routeId }
             if (mediaRoute == null) {
                 return@withContext Result.failure(
-                    IllegalArgumentException("未找到 Google Cast 设备")
+                    IllegalArgumentException(localizedString(R.string.w15_cast_no_dev, "未找到 Google Cast 设备"))
                 )
             }
 
@@ -100,7 +102,7 @@ internal object GoogleCastMediaLoader {
                     session = castContext.sessionManager.currentCastSession
                 }
                 if (session == null || session.remoteMediaClient == null) {
-                    throw IllegalStateException("无法获取远程媒体客户端")
+                    throw IllegalStateException(localizedString(R.string.w15_cast_no_client, "无法获取远程媒体客户端"))
                 }
                 session
             }
@@ -111,7 +113,7 @@ internal object GoogleCastMediaLoader {
 
             Result.success(Unit)
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            Result.failure(IllegalStateException("Google Cast 会话连接超时"))
+            Result.failure(IllegalStateException(localizedString(R.string.w15_cast_timeout, "Google Cast 会话连接超时")))
         } catch (e: Exception) {
             Result.failure(e)
         }

@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.net.SocketTimeoutException
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal enum class AicuConsentState { CHECKING, REQUIRED, ACCEPTED, ERROR }
 internal enum class AicuLoadState { IDLE, QUEUING, LOADING, CONTENT, EMPTY, ERROR }
@@ -79,7 +81,7 @@ internal class AicuViewModel(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                mutableState.update { it.copy(trendingLoading = false, trendingError = error.message ?: "热搜加载失败") }
+                mutableState.update { it.copy(trendingLoading = false, trendingError = error.message ?: localizedString(R.string.w14_srch_hot_load_err, "热搜加载失败")) }
             }
         }
     }
@@ -98,7 +100,7 @@ internal class AicuViewModel(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                mutableState.update { it.copy(consent = AicuConsentState.ERROR, consentError = "无法读取确认状态，请重试。") }
+                mutableState.update { it.copy(consent = AicuConsentState.ERROR, consentError = localizedString(R.string.w15_aicu_consent_read_err, "无法读取确认状态，请重试。")) }
             }
         }
     }
@@ -141,7 +143,7 @@ internal class AicuViewModel(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                mutableState.update { it.copy(savingConsent = false, consentError = "确认状态保存失败，请重试。") }
+                mutableState.update { it.copy(savingConsent = false, consentError = localizedString(R.string.w15_aicu_consent_save_err, "确认状态保存失败，请重试。")) }
             }
         }
     }
@@ -178,7 +180,7 @@ internal class AicuViewModel(
         if (!canRequest()) return
         val uid = parseAicuUid(state.value.uid)
         if (uid == null) {
-            mutableState.update { it.copy(error = "请输入有效的正整数 UID。") }
+            mutableState.update { it.copy(error = localizedString(R.string.w15_aicu_invalid_uid, "请输入有效的正整数 UID。")) }
             return
         }
         val current = state.value
@@ -244,8 +246,8 @@ internal class AicuViewModel(
                     if (seconds > 0) startCooldown(seconds)
                     mutableState.update { it.copy(loadState = AicuLoadState.ERROR, queueAhead = null, error = when (error) {
                         is AicuRequestException -> error.message
-                        is SocketTimeoutException -> "连接超时，请重新查询。"
-                        else -> "查询连接失败，请检查网络后重试。"
+                        is SocketTimeoutException -> localizedString(R.string.w15_aicu_timeout, "连接超时，请重新查询。")
+                        else -> localizedString(R.string.w15_aicu_conn_err, "查询连接失败，请检查网络后重试。")
                     }) }
                 }
             }

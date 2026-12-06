@@ -28,6 +28,9 @@ import com.android.purebilibili.core.ui.*
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.data.model.response.*
 import com.android.purebilibili.data.repository.ArticleRepository
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,8 +49,8 @@ internal fun ArticleCollectionEntry(
     }, modifier = modifier.fillMaxWidth()) {
         AppIcon(rememberAppCollectionIcon(), contentDescription = null)
         Spacer(Modifier.width(8.dp))
-        AppText("文集 · ${collection.name.ifBlank { "查看全部文章" }}", modifier = Modifier.weight(1f), maxLines = 2, tapToCopyEnabled = false)
-        AppIcon(rememberAppChevronForwardIcon(), contentDescription = "打开文集")
+        AppText(stringResource(R.string.w15_art_col_prefix_fmt, collection.name.ifBlank { stringResource(R.string.w15_art_view_all_articles) }), modifier = Modifier.weight(1f), maxLines = 2, tapToCopyEnabled = false)
+        AppIcon(rememberAppChevronForwardIcon(), contentDescription = stringResource(R.string.w15_art_open_col_cd))
     }
     if (expanded) {
         AppModalBottomSheet(onDismissRequest = { expanded = false }) {
@@ -112,7 +115,7 @@ private fun ArticleCollectionSession(
         error = null
         ArticleRepository.getCollection(seed.id).fold(
             onSuccess = { data = it },
-            onFailure = { error = it.message ?: "文集加载失败" },
+            onFailure = { error = it.message ?: localizedString(R.string.w15_art_col_load_err, "文集加载失败") },
         )
         loading = false
     }
@@ -177,29 +180,29 @@ private fun ArticleCollectionBody(
                         Spacer(Modifier.width(12.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        AppText(collection.name.ifBlank { "专栏文集" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        AppText(collection.name.ifBlank { stringResource(R.string.w15_art_col_title) }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         val author = data?.author
                         if (author != null && author.name.isNotBlank()) {
                             AppTextButton(onClick = { onAuthorClick(author.mid) }, enabled = author.mid > 0L) {
                                 AppText(author.name, color = AppContentColors.secondaryText(), tapToCopyEnabled = false)
                             }
                         }
-                        AppText("文集号：${seed.id}", style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText())
+                        AppText(stringResource(R.string.w15_art_col_id_fmt, seed.id), style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText())
                     }
                 }
                 if (canLocateCurrent) {
-                    AppTextButton(onClick = onLocateCurrent) { AppText("定位正在阅读", tapToCopyEnabled = false) }
+                    AppTextButton(onClick = onLocateCurrent) { AppText(stringResource(R.string.w15_art_locate_cur), tapToCopyEnabled = false) }
                 }
                 if (collection.summary.isNotBlank()) AppText(collection.summary)
                 val lfmtMetaCtx = androidx.compose.ui.platform.LocalContext.current
                 val metadata = listOfNotNull(
-                    collection.articlesCount?.let { "${it}篇专栏" },
-                    collection.words?.let { "${formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtMetaCtx, v) }}字" },
-                    collection.read?.let { "${formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtMetaCtx, v) }}阅读" },
+                    collection.articlesCount?.let { stringResource(R.string.w15_art_count_articles_fmt, it) },
+                    collection.words?.let { stringResource(R.string.w15_art_words_fmt, formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtMetaCtx, v) }) },
+                    collection.read?.let { stringResource(R.string.w15_art_reads_fmt, formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtMetaCtx, v) }) },
                 ).joinToString(" · ")
                 if (metadata.isNotBlank()) AppText(metadata, color = AppContentColors.secondaryText())
                 collection.updateTime?.takeIf { it > 0L }?.let {
-                    AppText("更新于 ${com.android.purebilibili.core.util.FormatUtils.formatPrecisePublishTime(it)}",
+                    AppText(stringResource(R.string.w15_art_updated_at_fmt, com.android.purebilibili.core.util.FormatUtils.formatPrecisePublishTime(it)),
                         style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
                 }
             }
@@ -208,14 +211,14 @@ private fun ArticleCollectionBody(
             item(key = "collection-error", contentType = "collection_error") {
                 Column {
                     AppText(error)
-                    AppButton(onClick = onRetry, enabled = !loading) { AppText("重试", tapToCopyEnabled = false) }
+                    AppButton(onClick = onRetry, enabled = !loading) { AppText(stringResource(R.string.w15_retry), tapToCopyEnabled = false) }
                 }
             }
         }
         if (data == null && loading) {
-            item(key = "collection-loading", contentType = "collection_loading") { AppText("正在加载文集…", modifier = Modifier.padding(vertical = 24.dp)) }
+            item(key = "collection-loading", contentType = "collection_loading") { AppText(stringResource(R.string.w15_art_loading_col), modifier = Modifier.padding(vertical = 24.dp)) }
         } else if (data != null && articles.isEmpty() && error == null) {
-            item(key = "collection-empty", contentType = "collection_empty") { AppText("文集暂无文章", modifier = Modifier.padding(vertical = 24.dp)) }
+            item(key = "collection-empty", contentType = "collection_empty") { AppText(stringResource(R.string.w15_art_col_empty), modifier = Modifier.padding(vertical = 24.dp)) }
         }
         items(articles, key = { it.id }, contentType = { "collection_article" }) { item ->
             val current = item.id == currentArticleId
@@ -241,13 +244,13 @@ private fun ArticleCollectionBody(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AppText(item.title, maxLines = 2, fontWeight = FontWeight.Medium, tapToCopyEnabled = false)
-                    if (current) AppText("正在阅读", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                    if (current) AppText(stringResource(R.string.w15_art_reading_now), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                     if (item.summary.isNotBlank()) AppText(item.summary, maxLines = 2, color = AppContentColors.secondaryText(), style = MaterialTheme.typography.bodySmall)
                     val lfmtStatsCtx = androidx.compose.ui.platform.LocalContext.current
                     val stats = listOfNotNull(
-                        item.stats?.view?.let { "${formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtStatsCtx, v) }}阅读" },
-                        item.stats?.like?.let { "${formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtStatsCtx, v) }}赞" },
-                        item.stats?.reply?.let { "${formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtStatsCtx, v) }}评论" },
+                        item.stats?.view?.let { stringResource(R.string.w15_art_reads_fmt, formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtStatsCtx, v) }) },
+                        item.stats?.like?.let { stringResource(R.string.w15_art_likes_fmt, formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtStatsCtx, v) }) },
+                        item.stats?.reply?.let { stringResource(R.string.w15_art_replies_fmt, formatArticleActionCount(it) { v -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtStatsCtx, v) }) },
                     ).joinToString(" · ")
                     if (stats.isNotBlank()) AppText(stats, style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText())
                 }

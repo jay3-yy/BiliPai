@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class MatchInfoUiState(
     val loading: Boolean = false,
@@ -47,7 +49,7 @@ internal class MatchInfoViewModel : ViewModel() {
                     if (failure is CancellationException) throw failure
                     if (this@MatchInfoViewModel.cid != requestCid) return@launch
                     mutableState.value = MatchInfoUiState(
-                        error = failure.message?.takeIf { it.isNotBlank() } ?: "比赛详情加载失败",
+                        error = failure.message?.takeIf { it.isNotBlank() } ?: localizedString(R.string.w15_match_load_err, "比赛详情加载失败"),
                     )
                     return@launch
                 }
@@ -55,10 +57,10 @@ internal class MatchInfoViewModel : ViewModel() {
             val contest = response.data?.contest
             when {
                 response.code != 0 -> mutableState.value = MatchInfoUiState(
-                    error = response.message.ifBlank { "比赛详情加载失败" },
+                    error = response.message.ifBlank { localizedString(R.string.w15_match_load_err, "比赛详情加载失败") },
                 )
                 contest == null -> mutableState.value = MatchInfoUiState(
-                    error = "未找到该场比赛的信息",
+                    error = localizedString(R.string.w15_match_not_found, "未找到该场比赛的信息"),
                 )
                 else -> mutableState.value = MatchInfoUiState(contest = contest)
             }

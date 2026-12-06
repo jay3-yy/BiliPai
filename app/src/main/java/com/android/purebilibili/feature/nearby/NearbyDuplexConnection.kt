@@ -22,6 +22,8 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLSocket
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 一个 TLS 流承载两个方向的请求。读取循环不等待用户确认或播放器准备。 */
 internal class NearbyDuplexConnection(
@@ -49,7 +51,7 @@ internal class NearbyDuplexConnection(
         failure.get()?.let { throw it }
         val requestId = nearbyToken()
         val answer = CompletableDeferred<NearbyMessage>()
-        check(pending.size < 8) { "接力请求过多" }
+        check(pending.size < 8) { localizedString(R.string.w15_nb_too_many_reqs, "接力请求过多") }
         pending[requestId] = answer
         // close 与请求注册可能并发；关闭后的请求不能继续等待读取循环。
         failure.get()?.let { pending.remove(requestId); throw it }
@@ -58,7 +60,7 @@ internal class NearbyDuplexConnection(
         val deadline = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
             try {
                 delay(60_000)
-                close(NearbyConnectionFailure("接力请求超时，请保持对端前台并确认请求后重新发送"))
+                close(NearbyConnectionFailure(localizedString(R.string.w15_nb_req_timeout, "接力请求超时，请保持对端前台并确认请求后重新发送")))
             }
             finally { if (!finished.get()) close() }
         }
@@ -84,7 +86,7 @@ internal class NearbyDuplexConnection(
                         pending[message.replyTo]?.complete(message)
                     } else {
                         require(message.requestId.isNotEmpty())
-                        if (!slots.tryAcquire()) throw IOException("接力请求过多")
+                        if (!slots.tryAcquire()) throw IOException(localizedString(R.string.w15_nb_too_many_reqs, "接力请求过多"))
                         launch {
                             try {
                                 val reply = handle(this@NearbyDuplexConnection, message)
@@ -105,7 +107,7 @@ internal class NearbyDuplexConnection(
     private suspend fun write(message: NearbyMessage) = writes.withLock { output.writeNearby(message) }
 
     fun close(cause: Exception? = null) {
-        val error = cause as? IOException ?: IOException("设备连接已断开", cause)
+        val error = cause as? IOException ?: IOException(localizedString(R.string.w15_nb_disconnected, "设备连接已断开"), cause)
         if (!failure.compareAndSet(null, error)) return
         runCatching { socket.close() }
         pending.values.forEach { it.completeExceptionally(error) }

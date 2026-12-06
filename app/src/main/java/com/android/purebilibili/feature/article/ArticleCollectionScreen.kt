@@ -18,6 +18,8 @@ import com.android.purebilibili.core.ui.rememberAppMoreIcon
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.data.model.response.ArticleCollectionInfo
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun ArticleCollectionScreen(
@@ -39,25 +41,25 @@ internal fun ArticleCollectionScreen(
         modifier = modifier,
         topBar = {
             AppTopBar(
-                title = resolvedTitle.ifBlank { "专栏文集" },
-                navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), contentDescription = "返回") } },
+                title = resolvedTitle.ifBlank { stringResource(R.string.w15_art_col_title) },
+                navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w15_back)) } },
                 actions = {
                     AppGlassMenuAnchor(onOpen = { showMenu = true }) {
-                        AppIconButton(onClick = { showMenu = true }) { AppIcon(rememberAppMoreIcon(), contentDescription = "更多文集操作") }
+                        AppIconButton(onClick = { showMenu = true }) { AppIcon(rememberAppMoreIcon(), contentDescription = stringResource(R.string.w15_art_more_col_ops)) }
                         AppDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            AppDropdownMenuItem(text = { AppText("分享文集") }, onClick = {
+                            AppDropdownMenuItem(text = { AppText(stringResource(R.string.w15_art_share_col)) }, onClick = {
                                 showMenu = false
                                 val share = Intent(Intent.ACTION_SEND).setType("text/plain")
-                                    .putExtra(Intent.EXTRA_TEXT, "${resolvedTitle.ifBlank { "专栏文集" }}\n$url")
-                                context.startActivity(Intent.createChooser(share, "分享文集"))
+                                    .putExtra(Intent.EXTRA_TEXT, "${resolvedTitle.ifBlank { stringResource(R.string.w15_art_col_title) }}\n$url")
+                                context.startActivity(Intent.createChooser(share, context.getString(R.string.w15_art_share_col)))
                             })
-                            AppDropdownMenuItem(text = { AppText("复制链接") }, onClick = {
+                            AppDropdownMenuItem(text = { AppText(stringResource(R.string.w15_copy_link)) }, onClick = {
                                 showMenu = false
                                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                                    .setPrimaryClip(ClipData.newPlainText("文集链接", url))
-                                Toast.makeText(context, "已复制链接", Toast.LENGTH_SHORT).show()
+                                    .setPrimaryClip(ClipData.newPlainText(context.getString(R.string.w15_art_col_link_clip), url))
+                                Toast.makeText(context, context.getString(R.string.w15_copied_link), Toast.LENGTH_SHORT).show()
                             })
-                            AppDropdownMenuItem(text = { AppText("浏览器打开") }, onClick = {
+                            AppDropdownMenuItem(text = { AppText(stringResource(R.string.w15_open_in_browser)) }, onClick = {
                                 showMenu = false
                                 onOpenWeb(url)
                             })

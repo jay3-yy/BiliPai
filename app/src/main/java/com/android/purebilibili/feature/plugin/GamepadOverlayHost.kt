@@ -41,6 +41,8 @@ import com.android.purebilibili.core.input.gamepad.formatGamepadKeyBadge
 import com.android.purebilibili.core.input.gamepad.formatTriggerPairLabels
 import com.android.purebilibili.core.input.gamepad.resolveBoundKeyCode
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 全局手柄视觉覆盖层（挂载于 MainActivity 与 VideoActivity 最顶层，不拦截任何触控事件）：
@@ -246,46 +248,46 @@ private fun resolveLegendHints(
     return buildList {
         when (scene) {
             GamepadScene.VIDEO_FULLSCREEN -> if (cursorVisible) {
-                add("LS" to "光标")
-                confirm?.let { add(it to "点击/拖") }
-                back?.let { add(it to "退出") }
-                add(rtBadge to "倍速")
-                badge(GamepadActionSlot.TOGGLE_DANMAKU)?.let { add(it to "弹幕") }
-                toggleCursor?.let { add(it to "隐光标") }
+                add("LS" to localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, "光标")))))
+                confirm?.let { add(it to localizedString(R.string.w15_gp_click_drag, localizedString(R.string.w15_gp_click_drag, localizedString(R.string.w15_gp_click_drag, localizedString(R.string.w15_gp_click_drag, "点击/拖"))))) }
+                back?.let { add(it to localizedString(R.string.w15_gp_exit, localizedString(R.string.w15_gp_exit, localizedString(R.string.w15_gp_exit, localizedString(R.string.w15_gp_exit, "退出"))))) }
+                add(rtBadge to localizedString(R.string.w15_gp_speed, localizedString(R.string.w15_gp_speed, localizedString(R.string.w15_gp_speed, localizedString(R.string.w15_gp_speed, "倍速")))))
+                badge(GamepadActionSlot.TOGGLE_DANMAKU)?.let { add(it to localizedString(R.string.w15_danmaku, localizedString(R.string.w15_danmaku, localizedString(R.string.w15_danmaku, localizedString(R.string.w15_danmaku, "弹幕"))))) }
+                toggleCursor?.let { add(it to localizedString(R.string.w15_gp_hide_cursor, localizedString(R.string.w15_gp_hide_cursor, localizedString(R.string.w15_gp_hide_cursor, localizedString(R.string.w15_gp_hide_cursor, "隐光标"))))) }
             } else {
-                confirm?.let { add(it to "播/停") }
-                back?.let { add(it to "退出") }
+                confirm?.let { add(it to localizedString(R.string.w15_gp_play_pause, localizedString(R.string.w15_gp_play_pause, localizedString(R.string.w15_gp_play_pause, localizedString(R.string.w15_gp_play_pause, "播/停"))))) }
+                back?.let { add(it to localizedString(R.string.w15_gp_exit, localizedString(R.string.w15_gp_exit, localizedString(R.string.w15_gp_exit, localizedString(R.string.w15_gp_exit, "退出"))))) }
                 val prev = badge(GamepadActionSlot.SEEK_BACKWARD)
                 val next = badge(GamepadActionSlot.SEEK_FORWARD)
                 if (prev != null && next != null) {
                     add("$prev/$next" to "±${config.seekStepSeconds}s")
                 }
-                add(rtBadge to "倍速")
-                badge(GamepadActionSlot.TOGGLE_DANMAKU)?.let { add(it to "弹幕") }
-                toggleCursor?.let { add(it to "光标") }
+                add(rtBadge to localizedString(R.string.w15_gp_speed, localizedString(R.string.w15_gp_speed, localizedString(R.string.w15_gp_speed, localizedString(R.string.w15_gp_speed, "倍速")))))
+                badge(GamepadActionSlot.TOGGLE_DANMAKU)?.let { add(it to localizedString(R.string.w15_danmaku, localizedString(R.string.w15_danmaku, localizedString(R.string.w15_danmaku, localizedString(R.string.w15_danmaku, "弹幕"))))) }
+                toggleCursor?.let { add(it to localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, "光标"))))) }
             }
 
             GamepadScene.VIDEO_DETAIL -> {
-                add("LS" to if (mode == GamepadControlMode.CURSOR) "光标" else "焦点")
-                add("RS" to "滚动")
-                confirm?.let { add(it to "选择") }
-                back?.let { add(it to "返回") }
-                badge(GamepadActionSlot.TOGGLE_FULLSCREEN)?.let { add(it to "全屏/三连") }
-                add(rtBadge to "倍速")
+                add("LS" to if (mode == GamepadControlMode.CURSOR) localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, "光标")))) else localizedString(R.string.w15_gp_focus, localizedString(R.string.w15_gp_focus, localizedString(R.string.w15_gp_focus, localizedString(R.string.w15_gp_focus, "焦点")))))
+                add("RS" to localizedString(R.string.w15_gp_scroll, localizedString(R.string.w15_gp_scroll, localizedString(R.string.w15_gp_scroll, localizedString(R.string.w15_gp_scroll, "滚动")))))
+                confirm?.let { add(it to localizedString(R.string.w15_gp_select, localizedString(R.string.w15_gp_select, localizedString(R.string.w15_gp_select, localizedString(R.string.w15_gp_select, "选择"))))) }
+                back?.let { add(it to localizedString(R.string.w15_back, localizedString(R.string.w15_back, localizedString(R.string.w15_back, localizedString(R.string.w15_back, "返回"))))) }
+                badge(GamepadActionSlot.TOGGLE_FULLSCREEN)?.let { add(it to localizedString(R.string.w15_gp_fs_triple, localizedString(R.string.w15_gp_fs_triple, localizedString(R.string.w15_gp_fs_triple, localizedString(R.string.w15_gp_fs_triple, "全屏/三连"))))) }
+                add(rtBadge to localizedString(R.string.w15_gp_speed, localizedString(R.string.w15_gp_speed, localizedString(R.string.w15_gp_speed, localizedString(R.string.w15_gp_speed, "倍速")))))
             }
 
             GamepadScene.BROWSING -> {
-                add("LS" to if (mode == GamepadControlMode.CURSOR) "光标" else "焦点")
-                add("RS" to "滚动")
-                confirm?.let { add(it to "选择") }
-                back?.let { add(it to "返回") }
+                add("LS" to if (mode == GamepadControlMode.CURSOR) localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, localizedString(R.string.w15_gp_cursor, "光标")))) else localizedString(R.string.w15_gp_focus, localizedString(R.string.w15_gp_focus, localizedString(R.string.w15_gp_focus, localizedString(R.string.w15_gp_focus, "焦点")))))
+                add("RS" to localizedString(R.string.w15_gp_scroll, localizedString(R.string.w15_gp_scroll, localizedString(R.string.w15_gp_scroll, localizedString(R.string.w15_gp_scroll, "滚动")))))
+                confirm?.let { add(it to localizedString(R.string.w15_gp_select, localizedString(R.string.w15_gp_select, localizedString(R.string.w15_gp_select, localizedString(R.string.w15_gp_select, "选择"))))) }
+                back?.let { add(it to localizedString(R.string.w15_back, localizedString(R.string.w15_back, localizedString(R.string.w15_back, localizedString(R.string.w15_back, "返回"))))) }
                 val prevTab = badge(GamepadActionSlot.PREV_TAB)
                 val nextTab = badge(GamepadActionSlot.NEXT_TAB)
                 if (prevTab != null && nextTab != null) {
-                    add("$prevTab/$nextTab" to "切页")
+                    add("$prevTab/$nextTab" to localizedString(R.string.w15_gp_switch_tab, localizedString(R.string.w15_gp_switch_tab, localizedString(R.string.w15_gp_switch_tab, localizedString(R.string.w15_gp_switch_tab, "切页")))))
                 }
-                badge(GamepadActionSlot.OPEN_SEARCH)?.let { add(it to "搜索") }
-                toggleMode?.let { add(it to "切模式") }
+                badge(GamepadActionSlot.OPEN_SEARCH)?.let { add(it to localizedString(R.string.w15_gp_search, localizedString(R.string.w15_gp_search, localizedString(R.string.w15_gp_search, localizedString(R.string.w15_gp_search, "搜索"))))) }
+                toggleMode?.let { add(it to localizedString(R.string.w15_gp_switch_mode, localizedString(R.string.w15_gp_switch_mode, localizedString(R.string.w15_gp_switch_mode, localizedString(R.string.w15_gp_switch_mode, "切模式"))))) }
             }
         }
     }

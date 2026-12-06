@@ -84,6 +84,9 @@ import kotlinx.serialization.json.Json
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "TodayWatchPlugin"
 
@@ -120,10 +123,10 @@ data class TodayWatchPluginConfig(
 class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, TodayWatchControls {
 
     override val id: String = BuiltinPluginIds.TODAY_WATCH
-    override val name: String = "今日推荐单"
-    override val description: String = "本地分析观看历史，生成可定制推荐队列"
+    override val name: String get() = localizedString(R.string.w15_tw_name, "今日推荐单")
+    override val description: String get() = localizedString(R.string.w15_tw_desc, "本地分析观看历史，生成可定制推荐队列")
     override val version: String = "1.1.0"
-    override val author: String = "BiliPai项目组"
+    override val author: String get() = localizedString(R.string.w15_author_bilipai, "BiliPai项目组")
     override val icon: ImageVector = Icons.Outlined.ViewList
     override val capabilityManifest: PluginCapabilityManifest = PluginCapabilityManifest(
         pluginId = id,
@@ -202,7 +205,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                     actions = listOf(
                         RecommendationAction(
                             id = "open",
-                            label = "播放",
+                            label = localizedString(R.string.w15_play, "播放"),
                             targetBvid = video.bvid
                         )
                     )
@@ -211,12 +214,12 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
             groups = listOf(
                 RecommendationGroup(
                     id = "preferred_creators",
-                    title = "偏好 UP",
+                    title = localizedString(R.string.w15_tw_pref_up, "偏好 UP"),
                     items = plan.upRanks.map { rank ->
                         RecommendationGroupItem(
                             id = rank.mid.toString(),
                             title = rank.name,
-                            subtitle = "${rank.watchCount} 次观看",
+                            subtitle = localizedString(R.string.w15_tw_watches_fmt, "${rank.watchCount} 次观看", rank.watchCount),
                             score = rank.score,
                             watchCount = rank.watchCount
                         )
@@ -376,7 +379,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
             AppText(
-                text = "默认模式",
+                text = stringResource(R.string.w15_tw_default_mode),
                 style = MaterialTheme.typography.titleSmall,
                 color = AppContentColors.accent()
             )
@@ -387,12 +390,12 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 miuixBackdrop = settingsBackdrop,
             )
 
-            AppText("推荐策略", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppText(stringResource(R.string.w15_tw_strategy), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    RecommendationStrategy.BALANCED to "均衡推荐",
-                    RecommendationStrategy.AFFINITY to "兴趣优先",
-                    RecommendationStrategy.EXPLORE to "探索优先"
+                    RecommendationStrategy.BALANCED to stringResource(R.string.w15_tw_strat_bal),
+                    RecommendationStrategy.AFFINITY to stringResource(R.string.w15_tw_strat_aff),
+                    RecommendationStrategy.EXPLORE to stringResource(R.string.w15_tw_strat_exp)
                 ).forEach { (strategy, label) ->
                     AppFilterChip(
                         selected = uiConfig.recommendationStrategy == strategy,
@@ -402,20 +405,22 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                 }
             }
             AppText(
-                text = when (uiConfig.recommendationStrategy) {
-                    RecommendationStrategy.BALANCED -> "兼顾兴趣、新鲜度与内容多样性"
-                    RecommendationStrategy.AFFINITY -> "优先匹配常看 UP 与主题"
-                    RecommendationStrategy.EXPLORE -> "增加新 UP、新主题与近期内容"
-                },
+                text = stringResource(
+                    when (uiConfig.recommendationStrategy) {
+                        RecommendationStrategy.BALANCED -> R.string.w15_tw_strat_bal_sub
+                        RecommendationStrategy.AFFINITY -> R.string.w15_tw_strat_aff_sub
+                        RecommendationStrategy.EXPLORE -> R.string.w15_tw_strat_exp_sub
+                    }
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText()
             )
 
-            AppText("候选范围", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppText(stringResource(R.string.w15_tw_pool_scope), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    TodayWatchCandidatePoolMode.LOCAL to "本地候选",
-                    TodayWatchCandidatePoolMode.EXPANDED to "扩大候选池"
+                    TodayWatchCandidatePoolMode.LOCAL to stringResource(R.string.w15_tw_pool_local),
+                    TodayWatchCandidatePoolMode.EXPANDED to stringResource(R.string.w15_tw_pool_exp)
                 ).forEach { (poolMode, label) ->
                     AppFilterChip(
                         selected = uiConfig.candidatePoolMode == poolMode,
@@ -426,9 +431,9 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
             }
             AppText(
                 text = if (uiConfig.candidatePoolMode == TodayWatchCandidatePoolMode.EXPANDED) {
-                    "先显示本地结果，再在后台获取一批候选"
+                    stringResource(R.string.w15_tw_pool_exp_sub)
                 } else {
-                    "仅重排首页已有内容，不产生额外请求"
+                    stringResource(R.string.w15_tw_pool_local_sub)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText()
@@ -437,22 +442,22 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
             AppHorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             AppText(
-                text = "推荐规模",
+                text = stringResource(R.string.w15_tw_scale),
                 style = MaterialTheme.typography.titleSmall,
                 color = AppContentColors.accent()
             )
-            AppText("UP主榜数量", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppText(stringResource(R.string.w15_tw_up_rank_count), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(3, 5, 8, 10).forEach { value ->
                     AppFilterChip(
                         selected = uiConfig.upRankLimit == value,
                         onClick = { commit(uiConfig.copy(upRankLimit = value)) },
-                        label = { AppText("$value 个") }
+                        label = { AppText(stringResource(R.string.w15_ad_count_items_fmt, value)) }
                     )
                 }
             }
 
-            AppText("队列生成长度", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppText(stringResource(R.string.w15_tw_queue_len), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(12, 20, 30, 40).forEach { value ->
                     AppFilterChip(
@@ -461,30 +466,30 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
                             val preview = uiConfig.queuePreviewLimit.coerceAtMost(value)
                             commit(uiConfig.copy(queueBuildLimit = value, queuePreviewLimit = preview))
                         },
-                        label = { AppText("$value 条") }
+                        label = { AppText(stringResource(R.string.w15_count_records_fmt, value)) }
                     )
                 }
             }
 
-            AppText("卡片展示条数", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppText(stringResource(R.string.w15_tw_card_items), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(4, 6, 8, 10).forEach { value ->
                     val clamped = value.coerceAtMost(uiConfig.queueBuildLimit)
                     AppFilterChip(
                         selected = uiConfig.queuePreviewLimit == clamped,
                         onClick = { commit(uiConfig.copy(queuePreviewLimit = clamped)) },
-                        label = { AppText("$clamped 条") }
+                        label = { AppText(stringResource(R.string.w15_count_records_fmt, clamped)) }
                     )
                 }
             }
 
-            AppText("历史样本量", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppText(stringResource(R.string.w15_tw_hist_samples), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(40, 80, 120).forEach { value ->
                     AppFilterChip(
                         selected = uiConfig.historySampleLimit == value,
                         onClick = { commit(uiConfig.copy(historySampleLimit = value)) },
-                        label = { AppText("$value 条") }
+                        label = { AppText(stringResource(R.string.w15_count_records_fmt, value)) }
                     )
                 }
             }
@@ -493,45 +498,45 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
 
             AppSwitchPreference(
                 icon = Icons.Outlined.AutoAwesome,
-                title = "联动护眼信号",
-                subtitle = "夜间优先短时长、低刺激内容",
+                title = stringResource(R.string.w15_tw_link_eyecare),
+                subtitle = stringResource(R.string.w15_tw_link_eyecare_sub),
                 checked = uiConfig.linkEyeCareSignal,
                 onCheckedChange = { enabled -> commit(uiConfig.copy(linkEyeCareSignal = enabled)) }
             )
 
             AppSwitchPreference(
                 icon = Icons.Outlined.Lightbulb,
-                title = "显示模式说明",
-                subtitle = "显示“已结合护眼状态”等提示文案",
+                title = stringResource(R.string.w15_tw_show_mode_note),
+                subtitle = stringResource(R.string.w15_tw_show_mode_note_sub),
                 checked = uiConfig.showReasonHint,
                 onCheckedChange = { enabled -> commit(uiConfig.copy(showReasonHint = enabled)) }
             )
 
             AppSwitchPreference(
                 icon = Icons.Outlined.ViewList,
-                title = "显示 UP 主榜",
-                subtitle = "在卡片中展示你近期偏好的创作者",
+                title = stringResource(R.string.w15_tw_show_up_rank),
+                subtitle = stringResource(R.string.w15_tw_show_up_rank_sub),
                 checked = uiConfig.showUpRank,
                 onCheckedChange = { enabled -> commit(uiConfig.copy(showUpRank = enabled)) }
             )
 
             AppSwitchPreference(
                 icon = Icons.Outlined.AutoAwesome,
-                title = "瀑布展开动画",
-                subtitle = "卡片内容按非线性节奏依次展开",
+                title = stringResource(R.string.w15_tw_waterfall_anim),
+                subtitle = stringResource(R.string.w15_tw_waterfall_anim_sub),
                 checked = uiConfig.enableWaterfallAnimation,
                 onCheckedChange = { enabled -> commit(uiConfig.copy(enableWaterfallAnimation = enabled)) }
             )
 
             if (uiConfig.enableWaterfallAnimation) {
                 Spacer(modifier = Modifier.height(4.dp))
-                AppText("动画曲率", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+                AppText(stringResource(R.string.w15_tw_anim_curve), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
-                        1.2f to "柔和",
-                        1.38f to "标准",
-                        1.6f to "明显",
-                        1.9f to "强烈"
+                        1.2f to stringResource(R.string.w15_tw_curve_gentle),
+                        1.38f to stringResource(R.string.w15_tw_curve_std),
+                        1.6f to stringResource(R.string.w15_tw_curve_clear),
+                        1.9f to stringResource(R.string.w15_tw_curve_strong)
                     ).forEach { (value, label) ->
                         AppFilterChip(
                             selected = kotlin.math.abs(uiConfig.waterfallExponent - value) < 0.01f,
@@ -562,19 +567,19 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
 
             AppHorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             AppText(
-                text = "推荐画像维护",
+                text = stringResource(R.string.w15_tw_maint),
                 style = MaterialTheme.typography.titleSmall,
                 color = AppContentColors.accent()
             )
             AppText(
-                text = "会清空本地学习到的偏好与不感兴趣反馈，推荐会回到冷启动状态。",
+                text = stringResource(R.string.w15_tw_maint_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText()
             )
             AppTextButton(
                 onClick = { showResetDialog = true }
             ) {
-                AppText("清空本地推荐画像与反馈")
+                AppText(stringResource(R.string.w15_tw_clear_profile_btn))
             }
 
             if (!resetMessage.isNullOrBlank()) {
@@ -587,7 +592,7 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
 
             Spacer(modifier = Modifier.height(4.dp))
             AppText(
-                text = "所有设置仅在本地生效，不上传你的历史记录。",
+                text = stringResource(R.string.w15_tw_privacy_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText()
             )
@@ -597,24 +602,24 @@ class TodayWatchPlugin : BuiltinPlugin, RecommendationPluginApi<VideoItem>, Toda
         if (showResetDialog) {
             AppAlertDialog(
                 onDismissRequest = { showResetDialog = false },
-                title = { AppText("清空推荐画像") },
-                text = { AppText("确定清空本地推荐画像与不感兴趣反馈吗？该操作不可恢复。") },
+                title = { AppText(stringResource(R.string.w15_tw_clear_dialog_title)) },
+                text = { AppText(stringResource(R.string.w15_tw_clear_dialog_desc)) },
                 confirmButton = {
                     AppTextButton(
                         onClick = {
                             clearPersonalizationData()
                             feedbackSnapshot = TodayWatchFeedbackSnapshot()
                             creatorSignals = emptyList()
-                            resetMessage = "已清空，本地推荐将重新学习"
+                            resetMessage = context.getString(R.string.w15_tw_cleared_msg)
                             showResetDialog = false
                         }
                     ) {
-                        AppText("确定")
+                        AppText(stringResource(R.string.w15_confirm))
                     }
                 },
                 dismissButton = {
                     AppTextButton(onClick = { showResetDialog = false }) {
-                        AppText("取消")
+                        AppText(stringResource(R.string.w15_cancel))
                     }
                 }
             )
@@ -633,7 +638,7 @@ private fun TodayWatchPluginModeSegmentedControl(
     val modes = TodayWatchPluginMode.entries
     val selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0)
     val labels = modes.map { mode ->
-        if (mode == TodayWatchPluginMode.RELAX) "今晚轻松看" else "深度学习看"
+        stringResource(if (mode == TodayWatchPluginMode.RELAX) R.string.w15_tw_mode_relax else R.string.w15_tw_mode_learn)
     }
     BottomBarLiquidSegmentedControl(
         // Glass indicator fills the measured slot; native geometry keeps its defaults.
@@ -670,7 +675,7 @@ private fun TodayWatchTasteInsightSection(
     onUndoKeyword: (String) -> Unit,
 ) {
     AppText(
-        text = "推荐依据",
+        text = stringResource(R.string.w15_tw_basis),
         style = MaterialTheme.typography.titleSmall,
         color = AppContentColors.accent()
     )
@@ -681,7 +686,7 @@ private fun TodayWatchTasteInsightSection(
     )
 
     if (state.preferredCreators.isNotEmpty()) {
-        AppText("近期偏好 UP", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+        AppText(stringResource(R.string.w15_tw_recent_pref_ups), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.preferredCreators.forEach { signal ->
                 AppFilterChip(
@@ -693,7 +698,7 @@ private fun TodayWatchTasteInsightSection(
         }
     }
 
-    AppText("最近不感兴趣", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+    AppText(stringResource(R.string.w15_tw_recent_dislikes), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
     val recentVideos = remember(feedbackSnapshot.recentDislikedVideos) {
         feedbackSnapshot.recentDislikedVideos
             .sortedByDescending { it.dislikedAtMillis }
@@ -701,7 +706,7 @@ private fun TodayWatchTasteInsightSection(
     }
     if (recentVideos.isEmpty()) {
         AppText(
-            text = "还没有本地负反馈。点视频菜单里的“不感兴趣”后，会在这里显示近期样本。",
+            text = stringResource(R.string.w15_tw_no_dislikes),
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText()
         )
@@ -724,14 +729,14 @@ private fun TodayWatchTasteInsightSection(
                         )
                         AppText(
                             text = item.creatorName.ifBlank {
-                                if (item.creatorMid > 0L) "UP主${item.creatorMid}" else "未知 UP"
+                                if (item.creatorMid > 0L) stringResource(R.string.w15_up_mid_fmt, item.creatorMid) else stringResource(R.string.w15_unknown_up)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = AppContentColors.secondaryText(),
                         )
                     }
                     AppTextButton(onClick = { onUndoVideo(item.bvid) }) {
-                        AppText("撤销")
+                        AppText(stringResource(R.string.w15_undo))
                     }
                 }
             }
@@ -739,27 +744,27 @@ private fun TodayWatchTasteInsightSection(
     }
 
     if (feedbackSnapshot.dislikedCreatorMids.isNotEmpty()) {
-        AppText("已减少推荐的 UP（点击恢复）", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+        AppText(stringResource(R.string.w15_tw_muted_ups), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             feedbackSnapshot.dislikedCreatorMids.forEach { mid ->
                 val name = feedbackSnapshot.resolveDislikedCreatorName(mid)
                 AppFilterChip(
                     selected = false,
                     onClick = { onUndoCreator(mid) },
-                    label = { AppText("$name · 恢复") },
+                    label = { AppText(stringResource(R.string.w15_tw_restore_chip_fmt, name)) },
                 )
             }
         }
     }
 
     if (feedbackSnapshot.dislikedKeywords.isNotEmpty()) {
-        AppText("已降权关键词（点击移除）", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+        AppText(stringResource(R.string.w15_tw_downweighted_kws), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             feedbackSnapshot.dislikedKeywords.forEach { keyword ->
                 AppFilterChip(
                     selected = false,
                     onClick = { onUndoKeyword(keyword) },
-                    label = { AppText("$keyword · 移除") },
+                    label = { AppText(stringResource(R.string.w15_tw_remove_chip_fmt, keyword)) },
                 )
             }
         }

@@ -13,6 +13,8 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.data.model.response.ArticleCollectionData
 import com.android.purebilibili.data.model.response.ArticleCollectionInfo
 import com.android.purebilibili.data.model.response.ArticleCollectionItem
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun ArticleCollectionNavigation(
@@ -39,28 +41,28 @@ internal fun ArticleCollectionNavigation(
             onAuthorClick = onAuthorClick,
         )
         when {
-            result == null -> AppText("正在加载相邻文章…", color = AppContentColors.secondaryText())
+            result == null -> AppText(stringResource(R.string.w15_art_loading_neighbors), color = AppContentColors.secondaryText())
             result.isFailure -> {
-                AppText(result.exceptionOrNull()?.message ?: "相邻文章加载失败", color = AppContentColors.secondaryText())
-                AppTextButton(onClick = onRetry) { AppText("重试", tapToCopyEnabled = false) }
+                AppText(result.exceptionOrNull()?.message ?: stringResource(R.string.w15_art_neighbors_err), color = AppContentColors.secondaryText())
+                AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.w15_retry), tapToCopyEnabled = false) }
             }
             neighbors.position == null -> AppText(
-                if (neighbors.total == 0) "文集暂无文章" else "文集中未找到当前文章，可打开文集查看",
+                stringResource(if (neighbors.total == 0) R.string.w15_art_col_empty else R.string.w15_art_not_in_col),
                 color = AppContentColors.secondaryText(),
             )
             else -> {
-                AppText("第 ${neighbors.position} / ${neighbors.total} 篇", style = MaterialTheme.typography.labelMedium,
+                AppText(stringResource(R.string.w15_art_pos_fmt, neighbors.position, neighbors.total), style = MaterialTheme.typography.labelMedium,
                     color = AppContentColors.secondaryText())
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     if (maxWidth >= 400.dp) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ArticleNeighborButton("上一篇", neighbors.previous, "已是第一篇", onAdjacentArticleClick, Modifier.weight(1f))
-                            ArticleNeighborButton("下一篇", neighbors.next, "已是最后一篇", onAdjacentArticleClick, Modifier.weight(1f))
+                            ArticleNeighborButton(stringResource(R.string.w15_art_prev), neighbors.previous, stringResource(R.string.w15_art_first), onAdjacentArticleClick, Modifier.weight(1f))
+                            ArticleNeighborButton(stringResource(R.string.w15_art_next), neighbors.next, stringResource(R.string.w15_art_last), onAdjacentArticleClick, Modifier.weight(1f))
                         }
                     } else {
                         Column {
-                            ArticleNeighborButton("上一篇", neighbors.previous, "已是第一篇", onAdjacentArticleClick)
-                            ArticleNeighborButton("下一篇", neighbors.next, "已是最后一篇", onAdjacentArticleClick)
+                            ArticleNeighborButton(stringResource(R.string.w15_art_prev), neighbors.previous, stringResource(R.string.w15_art_first), onAdjacentArticleClick)
+                            ArticleNeighborButton(stringResource(R.string.w15_art_next), neighbors.next, stringResource(R.string.w15_art_last), onAdjacentArticleClick)
                         }
                     }
                 }
@@ -84,7 +86,7 @@ private fun ArticleNeighborButton(
     ) {
         Column(Modifier.fillMaxWidth()) {
             AppText(label, style = MaterialTheme.typography.labelMedium, tapToCopyEnabled = false)
-            AppText(article?.let { it.title.ifBlank { "专栏 cv${it.id}" } } ?: boundaryLabel,
+            AppText(article?.let { it.title.ifBlank { stringResource(R.string.w15_art_cv_fmt, it.id) } } ?: boundaryLabel,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, tapToCopyEnabled = false)
         }
     }

@@ -24,6 +24,8 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.concurrent.atomic.AtomicLong
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "GamepadControlPlugin"
 
@@ -36,8 +38,8 @@ private const val TAG = "GamepadControlPlugin"
 class GamepadControlPlugin : BuiltinPlugin {
 
     override val id: String = BuiltinPluginIds.GAMEPAD_CONTROL
-    override val name: String = "手柄控制"
-    override val description: String = "支持 Xbox / PlayStation / Switch 等手柄双摇杆操控、隐藏底部键位与自定义键位"
+    override val name: String get() = localizedString(R.string.w15_gp_plugin_name, "手柄控制")
+    override val description: String get() = localizedString(R.string.w15_gp_plugin_desc, "支持 Xbox / PlayStation / Switch 等手柄双摇杆操控、隐藏底部键位与自定义键位")
     override val version: String = "2.0.0"
     override val author: String = "longdaydream40"
     override val icon: ImageVector = Icons.Outlined.SportsEsports

@@ -5,6 +5,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal fun parseArticleOpsMediaCard(insert: JsonObject): ArticleContentBlock.MediaCard? {
     return listOf("article-card", "video-card", "live-card", "vote-card", "goods-card", "mall-card")
@@ -65,11 +67,11 @@ private fun articleMediaCard(kind: String, id: String, cover: String, title: Str
     return ArticleContentBlock.MediaCard(card = OpusLinkCard(
         type = type, oid = positiveId?.toString() ?: cleanedId,
         title = title.takeUnless { it.isBlank() || it == "undefined" } ?: when (kind) {
-            "article-card" -> "专栏 $cleanedId"
-            "video-card" -> "视频 $cleanedId"
-            "live-card" -> "直播 $cleanedId"
-            "vote-card" -> "投票"
-            else -> "商品"
+            "article-card" -> localizedString(R.string.w15_art_card_article_fmt, "专栏 $cleanedId", cleanedId)
+            "video-card" -> localizedString(R.string.w15_art_card_video_fmt, "视频 $cleanedId", cleanedId)
+            "live-card" -> localizedString(R.string.w15_art_card_live_fmt, "直播 $cleanedId", cleanedId)
+            "vote-card" -> localizedString(R.string.w15_vote, "投票")
+            else -> localizedString(R.string.w15_goods, "商品")
         },
         cover = normalizedCover,
         jumpUrl = target.orEmpty(),

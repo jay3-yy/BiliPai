@@ -2,6 +2,8 @@ package com.android.purebilibili.feature.share
 
 import com.android.purebilibili.data.model.response.*
 import com.android.purebilibili.feature.video.ui.components.resolveReplyCommentShareUrl
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal sealed interface ShareImageBlock {
     data class Text(val text: String, val heading: Boolean = false, val emotes: Map<String, String> = emptyMap()) : ShareImageBlock
@@ -13,7 +15,7 @@ internal data class ShareImageDocument(val key: String, val title: String, val u
 
 internal fun replyShareDocument(item: ReplyItem, context: ReplyShareContext? = null, emotes: Map<String, String> = emptyMap()): ShareImageDocument {
     val spec = com.android.purebilibili.feature.video.ui.components.buildReplyCommentImageSpec(item)
-    return ShareImageDocument("reply:${item.oid}:${item.rpid}", "评论", resolveReplyCommentShareUrl(item, context), buildList {
+    return ShareImageDocument("reply:${item.oid}:${item.rpid}", localizedString(R.string.w15_comments, "评论"), resolveReplyCommentShareUrl(item, context), buildList {
         add(ShareImageBlock.Author(item.member.uname, item.member.avatar, spec.metadataText))
         add(ShareImageBlock.Text(item.content.message, emotes = emotes + item.content.emote.orEmpty().mapValues { it.value.url }))
         item.content.pictures.orEmpty().forEach { add(ShareImageBlock.Image(it.imgSrc)) }
@@ -21,7 +23,7 @@ internal fun replyShareDocument(item: ReplyItem, context: ReplyShareContext? = n
             if (note.summary.isNotBlank() && note.summary != item.content.message) add(ShareImageBlock.Text(note.summary))
             note.images.forEach { add(ShareImageBlock.Image(it)) }
         }
-        item.content.vote?.let { add(ShareImageBlock.Text("投票：${it.title}")) }
+        item.content.vote?.let { add(ShareImageBlock.Text(localizedString(R.string.w15_shr_vote_line_fmt, "投票：${it.title}", it.title))) }
         context?.let {
             if (it.title.isNotBlank()) add(ShareImageBlock.Text(it.title, heading = true))
             if (it.cover.isNotBlank()) add(ShareImageBlock.Image(it.cover))
@@ -37,7 +39,7 @@ private fun List<RichTextNode>.shareEmotes(): Map<String, String> = mapNotNull {
 }.toMap()
 
 internal fun dynamicShareDocument(item: DynamicItem): ShareImageDocument = ShareImageDocument(
-    "dynamic:${item.id_str}", "动态", "https://t.bilibili.com/${item.id_str}", buildList {
+    "dynamic:${item.id_str}", localizedString(R.string.w15_dynamic, "动态"), "https://t.bilibili.com/${item.id_str}", buildList {
         val visited = mutableSetOf<String>()
         fun appendDynamic(current: DynamicItem) {
             if (!visited.add(current.id_str)) return
@@ -88,7 +90,7 @@ internal fun dynamicShareDocument(item: DynamicItem): ShareImageDocument = Share
                 }
             }
             major?.none?.let { add(ShareImageBlock.Text(it.tips)) }
-            current.orig?.let { add(ShareImageBlock.Text("转发内容", heading = true)); appendDynamic(it) }
+            current.orig?.let { add(ShareImageBlock.Text(localizedString(R.string.w15_shr_repost_content, "转发内容"), heading = true)); appendDynamic(it) }
         }
         appendDynamic(item)
     },

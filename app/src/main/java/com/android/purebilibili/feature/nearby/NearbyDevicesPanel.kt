@@ -88,6 +88,9 @@ import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import kotlinx.coroutines.delay
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 全新「设备接力」流转面板：
@@ -194,7 +197,7 @@ internal fun NearbyDevicesPanel(
                                 )
                                 AppIcon(
                                     imageVector = Icons.Outlined.Edit,
-                                    contentDescription = "修改本机名称",
+                                    contentDescription = stringResource(R.string.w15_nb_edit_name_cd),
                                     tint = if (state.receiving) accent else AppContentColors.secondaryText(),
                                     modifier = Modifier.size(12.dp),
                                 )
@@ -244,7 +247,7 @@ internal fun NearbyDevicesPanel(
                         AppOutlinedTextField(
                             value = deviceNameDraft,
                             onValueChange = { deviceNameDraft = it.take(24) },
-                            label = { AppText("本机显示名称（${state.localFormFactor.label}）") },
+                            label = { AppText(stringResource(R.string.w15_nb_dev_name_label_fmt, state.localFormFactor.label)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -257,16 +260,16 @@ internal fun NearbyDevicesPanel(
                                 onUpdateDeviceName("")
                                 editingDeviceName = false
                             }) {
-                                AppText("恢复默认")
+                                AppText(stringResource(R.string.w15_restore_default))
                             }
                             AppTextButton(onClick = { editingDeviceName = false }) {
-                                AppText("取消")
+                                AppText(stringResource(R.string.w15_cancel))
                             }
                             AppTextButton(onClick = {
                                 onUpdateDeviceName(deviceNameDraft)
                                 editingDeviceName = false
                             }) {
-                                AppText("保存")
+                                AppText(stringResource(R.string.w15_save))
                             }
                         }
                     }
@@ -283,7 +286,7 @@ internal fun NearbyDevicesPanel(
                 if (sortedPeers.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NearbySectionHeader(
-                            title = if (video != null && state.receiving) "选择接力设备" else "我的设备",
+                            title = stringResource(if (video != null && state.receiving) R.string.w15_nb_pick_device else R.string.w15_nb_my_devices),
                             badge = "${sortedPeers.size}",
                         )
                         sortedPeers.forEach { peer ->
@@ -326,12 +329,12 @@ internal fun NearbyDevicesPanel(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             AppText(
-                                text = "暂未配对设备",
+                                text = stringResource(R.string.w15_nb_no_paired),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = AppContentColors.primaryText(),
                             )
                             AppText(
-                                text = "在另一台手机或平板上打开 BiliPai 的「设备接力」并连接同一 Wi-Fi，即可在下方自动发现或扫码完成加密配对。",
+                                text = stringResource(R.string.w15_nb_no_paired_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                             )
@@ -354,12 +357,12 @@ internal fun NearbyDevicesPanel(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 AppText(
-                                    text = "受信任设备自动接续",
+                                    text = stringResource(R.string.w15_nb_auto_resume),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                     color = AppContentColors.primaryText(),
                                 )
                                 AppText(
-                                    text = "收到已配对设备推送时，下落展示后自动开始播放",
+                                    text = stringResource(R.string.w15_nb_auto_resume_sub),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppContentColors.secondaryText(),
                                 )
@@ -391,12 +394,12 @@ internal fun NearbyDevicesPanel(
                                     modifier = Modifier.size(15.dp),
                                 )
                                 AppText(
-                                    text = "附近设备",
+                                    text = stringResource(R.string.w15_nb_nearby_devices),
                                     style = com.android.purebilibili.core.ui.appSectionLabelTextStyle().copy(fontWeight = FontWeight.Medium),
                                     color = AppContentColors.secondaryText(),
                                 )
                                 AppText(
-                                    text = if (discoveredUnpaired.isEmpty()) "· 扫描中" else "· ${discoveredUnpaired.size} 台",
+                                    text = if (discoveredUnpaired.isEmpty()) stringResource(R.string.w15_nb_scanning) else stringResource(R.string.w15_nb_devices_found_fmt, discoveredUnpaired.size),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AppContentColors.secondaryText(),
                                 )
@@ -411,7 +414,7 @@ internal fun NearbyDevicesPanel(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.size(4.dp))
-                                AppText("扫码配对")
+                                AppText(stringResource(R.string.w15_nb_scan_pair))
                             }
                         }
 
@@ -462,7 +465,7 @@ internal fun NearbyDevicesPanel(
                                         onClick = { onNearbyPair(peer) },
                                         enabled = !state.busy,
                                     ) {
-                                        AppText("配对")
+                                        AppText(stringResource(R.string.w15_nb_pair))
                                     }
                                 }
                             }
@@ -487,13 +490,13 @@ internal fun NearbyDevicesPanel(
                                 ) {
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                         AppText(
-                                            text = "二维码 / 配对码配对",
+                                            text = stringResource(R.string.w15_nb_qr_code_pair),
                                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                             color = AppContentColors.primaryText(),
                                         )
                                         state.localEndpoint?.let { addr ->
                                             AppText(
-                                                text = "本机 ${state.localDeviceName} · $addr",
+                                                text = stringResource(R.string.w15_nb_local_host_fmt, state.localDeviceName, addr),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = AppContentColors.secondaryText(),
                                                 maxLines = 1,
@@ -503,7 +506,7 @@ internal fun NearbyDevicesPanel(
                                     }
                                     AppIcon(
                                         imageVector = if (showManualPairing) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                                        contentDescription = if (showManualPairing) "收起" else "展开",
+                                        contentDescription = stringResource(if (showManualPairing) R.string.w15_collapse else R.string.w15_expand),
                                         tint = AppContentColors.secondaryText(),
                                         modifier = Modifier.size(20.dp),
                                     )
@@ -516,7 +519,7 @@ internal fun NearbyDevicesPanel(
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         AppText(
-                                            text = "支持扫码直连或粘贴配对码；真机与模拟器配对时，请由真机生成后在模拟器中扫描或粘贴（手机无法直连模拟器 10.0.2.x 地址）。",
+                                            text = stringResource(R.string.w15_nb_manual_pair_note),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = AppContentColors.secondaryText(),
                                         )
@@ -525,16 +528,16 @@ internal fun NearbyDevicesPanel(
                                                 onClick = { onPairingCode(endpoint) },
                                                 enabled = !state.busy,
                                             ) {
-                                                AppText("生成二维码")
+                                                AppText(stringResource(R.string.w15_nb_gen_qr))
                                             }
                                             AppTextButton(
                                                 onClick = { showQrScanner = true },
                                                 enabled = !state.busy,
                                             ) {
-                                                AppText("扫码")
+                                                AppText(stringResource(R.string.w15_nb_scan))
                                             }
                                             AppTextButton(onClick = { showEndpoint = !showEndpoint }) {
-                                                AppText(if (showEndpoint) "隐藏地址" else "自定义地址")
+                                                AppText(stringResource(if (showEndpoint) R.string.w15_nb_hide_addr else R.string.w15_nb_custom_addr))
                                             }
                                         }
                                         state.pairingCode?.let { pairingCode ->
@@ -549,7 +552,7 @@ internal fun NearbyDevicesPanel(
                                             AppOutlinedTextField(
                                                 value = endpoint,
                                                 onValueChange = { endpoint = it.take(80) },
-                                                label = { AppText("接收地址（IP:端口，可留空）") },
+                                                label = { AppText(stringResource(R.string.w15_nb_recv_addr_label)) },
                                                 singleLine = true,
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
@@ -557,7 +560,7 @@ internal fun NearbyDevicesPanel(
                                         AppOutlinedTextField(
                                             value = code,
                                             onValueChange = { code = it.take(2048) },
-                                            label = { AppText("粘贴另一台设备的配对码") },
+                                            label = { AppText(stringResource(R.string.w15_nb_paste_code_label)) },
                                             maxLines = 3,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
@@ -571,13 +574,13 @@ internal fun NearbyDevicesPanel(
                                                     modifier = Modifier.size(16.dp),
                                                 )
                                                 Spacer(Modifier.size(4.dp))
-                                                AppText("粘贴")
+                                                AppText(stringResource(R.string.w15_paste))
                                             }
                                             AppTextButton(
                                                 onClick = { onPair(code) },
                                                 enabled = code.isNotBlank() && !state.busy,
                                             ) {
-                                                AppText("开始配对")
+                                                AppText(stringResource(R.string.w15_nb_start_pair))
                                             }
                                         }
                                     }
@@ -733,9 +736,9 @@ private fun NearbyDeviceTransferCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val statusText = when {
-                        isConnected -> "${peer.formFactor.label} · 已加密连接"
-                        isOnline -> "${peer.formFactor.label} · 局域网在线"
-                        else -> "${peer.formFactor.label} · 未连接"
+                        isConnected -> stringResource(R.string.w15_nb_peer_encrypted_fmt, peer.formFactor.label)
+                        isOnline -> stringResource(R.string.w15_nb_peer_lan_fmt, peer.formFactor.label)
+                        else -> stringResource(R.string.w15_nb_peer_offline_fmt, peer.formFactor.label)
                     }
                     AppText(
                         text = statusText,
@@ -752,7 +755,7 @@ private fun NearbyDeviceTransferCard(
                 ) {
                     if (canPush && isConnected) {
                         AppPrimaryButton(
-                            text = "接力",
+                            text = stringResource(R.string.w15_nb_handoff_short),
                             onClick = onPush,
                             enabled = !busy,
                             leadingIcon = Icons.Outlined.SwapHoriz,
@@ -768,7 +771,7 @@ private fun NearbyDeviceTransferCard(
                                 modifier = Modifier.size(15.dp),
                             )
                             Spacer(Modifier.size(4.dp))
-                            AppText("连接")
+                            AppText(stringResource(R.string.w15_connect))
                         }
                     }
                     if (confirmForget) {
@@ -780,7 +783,7 @@ private fun NearbyDeviceTransferCard(
                             enabled = !busy,
                         ) {
                             AppText(
-                                text = "确认解除",
+                                text = stringResource(R.string.w15_nb_confirm_unpair),
                                 color = AppSurfaceTokens.error(),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             )
@@ -793,7 +796,7 @@ private fun NearbyDeviceTransferCard(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = "解除配对",
+                                contentDescription = stringResource(R.string.w15_nb_unpair),
                                 tint = AppContentColors.secondaryText(),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -851,12 +854,12 @@ private fun NearbyDeviceTransferCard(
                             )
                             val prefSummary = formatNearbyPreferenceSummary(remoteMedia, includeSpeed = true)
                             val detail = buildString {
-                                if (remoteSameAsLocal) append("同内容 · ")
+                                if (remoteSameAsLocal) append(localizedString(R.string.w15_nb_same_content_prefix, "同内容 · "))
                                 if (remoteMedia.isLive) {
-                                    append("直播")
+                                    append(localizedString(R.string.w15_live, "直播"))
                                     if (remoteMedia.uname.isNotBlank()) append(" · ${remoteMedia.uname}")
                                 } else {
-                                    append(if (remoteMedia.playing) "对端播放至 " else "对端暂停在 ")
+                                    append(if (remoteMedia.playing) localizedString(R.string.w15_nb_peer_playing, "对端播放至 ") else localizedString(R.string.w15_nb_peer_paused, "对端暂停在 "))
                                     append(formatNearbyDuration(estPos))
                                 }
                                 if (prefSummary.isNotBlank()) {
@@ -882,7 +885,7 @@ private fun NearbyDeviceTransferCard(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.size(2.dp))
-                            AppText("拉回本机")
+                            AppText(stringResource(R.string.w15_nb_pull_here))
                         }
                     }
                 }
@@ -1010,7 +1013,7 @@ internal fun NearbyFlightOverlay(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val travel = (constraints.maxHeight * 0.44f).coerceAtLeast(180f)
         val caption = buildString {
-            append(if (flight.incoming) "接力来自" else "流转至")
+            append(if (flight.incoming) localizedString(R.string.w15_nb_from_peer_prefix, "接力来自") else localizedString(R.string.w15_nb_to_peer_prefix, "流转至"))
             if (flight.peerName.isNotBlank()) append(" ${flight.peerName}")
         }
 

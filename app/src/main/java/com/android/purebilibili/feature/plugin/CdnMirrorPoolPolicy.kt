@@ -1,34 +1,49 @@
 package com.android.purebilibili.feature.plugin
 
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.data.model.response.biliMediaResourcePath
 import com.android.purebilibili.data.model.response.isAkamaiCdnHost
 import java.net.URI
 
 enum class CdnParallelMirrorMode(
     val storageValue: String,
-    val label: String,
-    val description: String,
+    private val defaultLabel: String,
+    private val defaultDescription: String,
+    val labelRes: Int,
+    val descriptionRes: Int,
 ) {
     SAFE_SIGNED(
         storageValue = "safe_signed",
-        label = "仅签名",
-        description = "仅使用 B 站当前返回的签名线路，不合成额外镜像",
+        defaultLabel = "仅签名",
+        defaultDescription = "仅使用 B 站当前返回的签名线路，不合成额外镜像",
+        labelRes = R.string.w15_cdn_mirror_signed,
+        descriptionRes = R.string.w15_cdn_mirror_signed_desc,
     ),
     MAINLAND_UPOS(
         storageValue = "mainland_upos",
-        label = "大陆节点",
-        description = "海外观看冷门/4K 视频推荐：从多个大陆官方 UPOS 节点并发拉取，失败自动回退原线路",
+        defaultLabel = "大陆节点",
+        defaultDescription = "海外观看冷门/4K 视频推荐：从多个大陆官方 UPOS 节点并发拉取，失败自动回退原线路",
+        labelRes = R.string.w15_cdn_mirror_cn,
+        descriptionRes = R.string.w15_cdn_mirror_cn_desc,
     ),
     OVERSEAS_UPOS(
         storageValue = "overseas_upos",
-        label = "海外节点",
-        description = "优先使用海外与香港官方镜像节点并发拉取",
+        defaultLabel = "海外节点",
+        defaultDescription = "优先使用海外与香港官方镜像节点并发拉取",
+        labelRes = R.string.w15_cdn_mirror_os,
+        descriptionRes = R.string.w15_cdn_mirror_os_desc,
     ),
     CUSTOM_HOSTS(
         storageValue = "custom_hosts",
-        label = "自定义",
-        description = "仅在手动指定的 B 站官方 CDN 域名间并发拉取",
+        defaultLabel = "自定义",
+        defaultDescription = "仅在手动指定的 B 站官方 CDN 域名间并发拉取",
+        labelRes = R.string.w15_custom,
+        descriptionRes = R.string.w15_cdn_mirror_custom_desc,
     );
+
+    val label: String get() = localizedString(labelRes, defaultLabel)
+    val description: String get() = localizedString(descriptionRes, defaultDescription)
 
     companion object {
         fun fromStorageValue(value: String?): CdnParallelMirrorMode =
@@ -38,40 +53,46 @@ enum class CdnParallelMirrorMode(
 
 enum class CdnConcurrencyPreset(
     val storageValue: Int,
-    val label: String,
+    private val defaultLabel: String,
+    val labelRes: Int? = null,
     val maxConnections: Int,
     val isAuto: Boolean,
 ) {
     CONSERVATIVE(
         storageValue = 4,
-        label = "保守",
+        defaultLabel = "保守",
+        labelRes = R.string.w15_cdn_con_conservative,
         maxConnections = CDN_MAX_CONNECTIONS,
         isAuto = false,
     ),
     AUTO(
         storageValue = 0,
-        label = "自动",
+        defaultLabel = "自动",
+        labelRes = R.string.w15_cdn_con_auto,
         maxConnections = CDN_ENHANCED_MAX_CONNECTIONS,
         isAuto = true,
     ),
     THREADS_8(
         storageValue = 8,
-        label = "8",
+        defaultLabel = "8",
         maxConnections = 8,
         isAuto = false,
     ),
     THREADS_16(
         storageValue = 16,
-        label = "16",
+        defaultLabel = "16",
         maxConnections = 16,
         isAuto = false,
     ),
     THREADS_32(
         storageValue = 32,
-        label = "32",
+        defaultLabel = "32",
         maxConnections = 32,
         isAuto = false,
     );
+
+    val label: String
+        get() = labelRes?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromStorageValue(value: Int?): CdnConcurrencyPreset =

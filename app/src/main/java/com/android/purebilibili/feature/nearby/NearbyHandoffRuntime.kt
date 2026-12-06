@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal fun needsNearbyLocalNetworkPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT >= 37 && context.applicationInfo.targetSdkVersion >= 37 &&
@@ -77,7 +79,7 @@ internal class NearbyHandoffRuntime private constructor(private val appContext: 
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                session.status("无法读取设备身份，请稍后重试")
+                session.status(localizedString(R.string.w15_nb_id_read_err, "无法读取设备身份，请稍后重试"))
             }
         }
     }
@@ -138,7 +140,7 @@ internal class NearbyHandoffRuntime private constructor(private val appContext: 
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                session.status("无法开启局域网连接，请检查网络或端口占用后重新开启")
+                session.status(localizedString(R.string.w15_nb_listen_err, "无法开启局域网连接，请检查网络或端口占用后重新开启"))
                 _enabled.value = false
             } finally {
                 session.close()

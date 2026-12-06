@@ -21,6 +21,8 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 import kotlin.math.abs
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val LOCAL_SPONSOR_FILE_NAME = "sponsor_block_local_library.json"
 private const val LOCAL_SPONSOR_SEGMENT_LIMIT = 2000
@@ -121,7 +123,7 @@ internal fun resolveUpRuleSegments(
                     videoDuration = videoDurationSeconds,
                     source = SponsorSegmentSource.LOCAL_UP_RULE,
                     confidence = 0.95f,
-                    note = "$upLabel 固定片头 (${intro.toInt()}s)",
+                    note = localizedString(R.string.w15_sb_up_intro_fmt, "$upLabel 固定片头 (${intro.toInt()}s)", upLabel, intro.toInt()),
                 )
             )
         }
@@ -139,7 +141,7 @@ internal fun resolveUpRuleSegments(
                         videoDuration = videoDurationSeconds,
                         source = SponsorSegmentSource.LOCAL_UP_RULE,
                         confidence = 0.95f,
-                        note = "$upLabel 固定片尾 (${outro.toInt()}s)",
+                        note = localizedString(R.string.w15_sb_up_outro_fmt, "$upLabel 固定片尾 (${outro.toInt()}s)", upLabel, outro.toInt()),
                     )
                 )
             }
@@ -396,7 +398,7 @@ object LocalSponsorStore {
             category = segment.category,
             actionType = segment.actionType,
             source = SponsorSegmentSource.LOCAL_CONFIRMED,
-            note = segment.note.ifBlank { "用户确认有效" },
+            note = segment.note.ifBlank { localizedString(R.string.w15_sb_user_confirmed, "用户确认有效") },
         )
     }
 
@@ -437,7 +439,7 @@ object LocalSponsorStore {
         withContext(Dispatchers.IO) {
             require(category in SponsorCategory.ALL_CATEGORIES &&
                 segment.actionType in sponsorBlockAllowedActionTypes(category)
-            ) { "该类别不支持原片段动作" }
+            ) { localizedString(R.string.w15_sb_cat_no_action, localizedString(R.string.w15_sb_cat_no_action, "该类别不支持原片段动作")) }
             if (category == segment.category) return@withContext
 
             val current = readUnlocked(context)
@@ -452,7 +454,7 @@ object LocalSponsorStore {
                 return@withContext
             }
 
-            check(!isSponsorSegmentSuppressed(current.suppressed, bvid, cid, segment)) { "本地片段已发生变化" }
+            check(!isSponsorSegmentSuppressed(current.suppressed, bvid, cid, segment)) { localizedString(R.string.w15_sb_local_changed, localizedString(R.string.w15_sb_local_changed, "本地片段已发生变化")) }
             val video = LocalSponsorVideoContextCache.get(bvid, cid)
             val corrected = LocalSponsorSegmentRecord(
                 id = "local_${UUID.randomUUID().toString().replace("-", "").take(16)}",

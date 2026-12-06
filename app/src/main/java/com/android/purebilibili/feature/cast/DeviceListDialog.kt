@@ -37,6 +37,8 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 private data class PluginRouteEntry(
     val plugin: CastPluginApi,
@@ -139,7 +141,7 @@ fun DeviceListDialog(
         icon = { AppIcon(Icons.Rounded.Cast, null) },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AppText("选择投屏设备")
+                AppText(stringResource(R.string.w15_cast_choose_dev))
                 Spacer(Modifier.weight(1f))
                 AppIconButton(
                     enabled = !isDiscovering,
@@ -154,7 +156,7 @@ fun DeviceListDialog(
                         }
                     }
                 ) {
-                    AppIcon(Icons.Rounded.Refresh, "刷新")
+                    AppIcon(Icons.Rounded.Refresh, stringResource(R.string.w15_refresh))
                 }
             }
         },
@@ -164,9 +166,9 @@ fun DeviceListDialog(
             if (castPlugins.isEmpty() && hasDisabledCastPlugins) {
                 Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        AppText("投屏插件未启用", style = MaterialTheme.typography.bodyMedium)
+                        AppText(stringResource(R.string.w15_cast_not_enabled), style = MaterialTheme.typography.bodyMedium)
                         AppText(
-                            "请前往 设置 > 插件，启用 DLNA 或 Google Cast",
+                            stringResource(R.string.w15_cast_not_enabled_sub),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -181,13 +183,13 @@ fun DeviceListDialog(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
                 ) {
-                    AppText("搜索投屏设备需要本地网络权限", style = MaterialTheme.typography.bodyMedium)
+                    AppText(stringResource(R.string.w15_cast_perm_title), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(6.dp))
                     AppText(
                         if (permissionRequested) {
-                            "权限未开启，需要本地网络权限的设备搜索已停止。"
+                            stringResource(R.string.w15_cast_perm_denied)
                         } else {
-                            "用于搜索和连接同一网络中的投屏设备，不会上传局域网信息。"
+                            stringResource(R.string.w15_cast_perm_reason)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
@@ -204,7 +206,7 @@ fun DeviceListDialog(
                             }
                         }
                     ) {
-                        AppText("允许并搜索设备")
+                        AppText(stringResource(R.string.w15_cast_allow_scan))
                     }
                     if (permissionRequested) {
                         AppTextButton(
@@ -219,7 +221,7 @@ fun DeviceListDialog(
                                 }
                             }
                         ) {
-                            AppText("前往系统设置")
+                            AppText(stringResource(R.string.w15_open_sys_settings))
                         }
                     }
                 }
@@ -229,16 +231,10 @@ fun DeviceListDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     ) {
-                        AppText("未找到设备", style = MaterialTheme.typography.bodyMedium)
+                        AppText(stringResource(R.string.w15_cast_no_devices), style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(6.dp))
                         AppText(
-                            "排查建议：\n" +
-                                "1. 手机与电视/盒子同一 Wi‑Fi（勿用访客网络/AP 隔离）\n" +
-                                "2. 系统设置中允许 BiliPai「附近设备/本地网络」权限\n" +
-                                "3. 关闭 VPN；双卡手机请确认流量未抢走局域网\n" +
-                                "4. DLNA 需接收端开启 DLNA/UPnP（CastFlow 选 DLNA 接收）\n" +
-                                "5. 小米自带投屏多为 Miracast，不一定支持 DLNA\n" +
-                                "6. Google Cast 需接收端支持 Chromecast 且手机有 GMS",
+                            stringResource(R.string.w15_cast_troubleshoot),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -249,7 +245,7 @@ fun DeviceListDialog(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         AdaptiveLoadingIndicator(size = 32.dp)
                         Spacer(Modifier.height(8.dp))
-                        AppText("搜索设备中...", style = MaterialTheme.typography.bodyMedium)
+                        AppText(stringResource(R.string.w15_cast_searching), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             } else {
@@ -260,7 +256,7 @@ fun DeviceListDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             AppText(
-                                "授权本地网络后可搜索更多投屏设备",
+                                stringResource(R.string.w15_cast_more_perm_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                                 modifier = Modifier.weight(1f)
@@ -268,7 +264,7 @@ fun DeviceListDialog(
                             AppTextButton(
                                 onClick = { permissionLauncher.launch(localNetworkRuntimePermissions()) }
                             ) {
-                                AppText("允许本地网络")
+                                AppText(stringResource(R.string.w15_cast_allow_lan))
                             }
                         }
                     }
@@ -300,11 +296,11 @@ fun DeviceListDialog(
                         com.android.purebilibili.core.util.LogCollector.exportAndShare(context)
                     }
                 ) {
-                    AppText("导出日志")
+                    AppText(stringResource(R.string.w15_export_logs))
                 }
 
                 AppTextButton(onClick = onDismissRequest) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w15_cancel))
                 }
             }
         }

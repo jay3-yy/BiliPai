@@ -2,6 +2,8 @@ package com.android.purebilibili.feature.widget
 
 import com.android.purebilibili.data.model.response.TimelineDay
 import com.android.purebilibili.navigation.ScreenRoutes
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal enum class WatchLaterBangumiWidgetTab(val storageKey: String) {
     WATCH_LATER("watch_later"),
@@ -36,7 +38,7 @@ internal fun mapBangumiTimelineToWidgetItems(
             WidgetFeedItem(
                 id = if (ep.episodeId > 0L) ep.episodeId else ep.seasonId,
                 title = ep.title.trim(),
-                subtitle = sub.ifBlank { "今日更新" },
+                subtitle = sub.ifBlank { localizedString(R.string.w15_wgt_today_update, "今日更新") },
                 targetRoute = ScreenRoutes.BangumiDetail.createRoute(
                     seasonId = ep.seasonId,
                     epId = ep.episodeId,
@@ -51,11 +53,11 @@ internal fun resolveWidgetEmptyStateMessage(
     isLoggedIn: Boolean,
     loadFailed: Boolean,
 ): String = when {
-    tab == WatchLaterBangumiWidgetTab.WATCH_LATER && libraryProtected -> "已开启隐私验证，请在应用内查看"
-    tab == WatchLaterBangumiWidgetTab.WATCH_LATER && !isLoggedIn -> "登录后即可查看稍后再看"
-    loadFailed -> "加载失败，点击右上角重试"
-    tab == WatchLaterBangumiWidgetTab.WATCH_LATER -> "稍后再看为空"
-    else -> "今日暂无番剧更新"
+    tab == WatchLaterBangumiWidgetTab.WATCH_LATER && libraryProtected -> localizedString(R.string.w15_wgt_privacy_locked, "已开启隐私验证，请在应用内查看")
+    tab == WatchLaterBangumiWidgetTab.WATCH_LATER && !isLoggedIn -> localizedString(R.string.w15_wgt_login_wl, "登录后即可查看稍后再看")
+    loadFailed -> localizedString(R.string.w15_wgt_retry_top_right, "加载失败，点击右上角重试")
+    tab == WatchLaterBangumiWidgetTab.WATCH_LATER -> localizedString(R.string.w15_wgt_wl_empty, "稍后再看为空")
+    else -> localizedString(R.string.w15_wgt_no_anime_today, "今日暂无番剧更新")
 }
 
 internal data class WidgetPublishSnapshot(

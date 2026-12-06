@@ -12,6 +12,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.max
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val SPONSOR_BLOCK_HISTORY_STORE_NAME = "skip_history"
 private const val SPONSOR_BLOCK_HISTORY_LIMIT = 100
@@ -58,8 +60,8 @@ internal data class SponsorBlockSkipRecord(
 
     val triggerLabel: String
         get() = when (trigger) {
-            SponsorBlockSkipTrigger.AUTO -> "自动"
-            SponsorBlockSkipTrigger.MANUAL -> "手动"
+            SponsorBlockSkipTrigger.AUTO -> localizedString(R.string.w15_sb_trig_auto, "自动")
+            SponsorBlockSkipTrigger.MANUAL -> localizedString(R.string.w15_sb_trig_manual, "手动")
         }
 }
 
@@ -182,17 +184,17 @@ internal fun resolveSponsorBlockInsightSummary(
 
 internal fun buildSponsorBlockInsightShareText(summary: SponsorBlockInsightSummary): String {
     val periodText = summary.periodStats.joinToString("\n") { stat ->
-        "${stat.label}: ${stat.skipCount} 次 / ${stat.uniqueVideoCount} 个视频 / 节省 ${stat.savedText}"
+        localizedString(R.string.w15_sb_stat_row_fmt, "${stat.label}: ${stat.skipCount} 次 / ${stat.uniqueVideoCount} 个视频 / 节省 ${stat.savedText}", stat.label, stat.skipCount, stat.uniqueVideoCount, stat.savedText)
     }
     val topVideo = summary.topVideo?.let {
-        "最常跳过视频: ${it.title.ifBlank { it.bvid }}（${it.skipCount} 次）"
-    } ?: "最常跳过视频: 暂无"
+        localizedString(R.string.w15_sb_top_vid_line_fmt, "最常跳过视频: ${it.title.ifBlank { it.bvid }}（${it.skipCount} 次）", it.title.ifBlank { it.bvid }, it.skipCount)
+    } ?: localizedString(R.string.w15_sb_top_vid_none, "最常跳过视频: 暂无")
     val topUp = summary.topUp?.let {
-        "最常命中 UP: ${it.name.ifBlank { "未知UP" }}（${it.skipCount} 次，${it.uniqueVideoCount} 个视频）"
-    } ?: "最常命中 UP: 暂无"
+        localizedString(R.string.w15_sb_top_up_line_fmt, "最常命中 UP: ${it.name.ifBlank { "未知UP" }}（${it.skipCount} 次，${it.uniqueVideoCount} 个视频）", it.name.ifBlank { localizedString(R.string.w15_unknown_up_compact, "未知UP") }, it.skipCount, it.uniqueVideoCount)
+    } ?: localizedString(R.string.w15_sb_top_up_none, "最常命中 UP: 暂无")
     return buildString {
-        appendLine("BiliPai 空降助手统计")
-        appendLine("累计跳过 ${summary.totalSkipCount} 次，节省 ${summary.totalSavedText}")
+        appendLine(localizedString(R.string.w15_sb_stats_title, "BiliPai 空降助手统计"))
+        appendLine(localizedString(R.string.w15_sb_stats_summary_fmt, "累计跳过 ${summary.totalSkipCount} 次，节省 ${summary.totalSavedText}", summary.totalSkipCount, summary.totalSavedText))
         appendLine(periodText)
         appendLine(topVideo)
         append(topUp)
@@ -206,10 +208,10 @@ private fun buildSponsorBlockPeriodStats(
 ): List<SponsorBlockPeriodStat> {
     val oneDayMs = 24L * 60L * 60L * 1000L
     val periods = listOf(
-        "昨天" to (dayStartMs - oneDayMs until dayStartMs),
-        "近一周" to (nowMs - 7L * oneDayMs..nowMs),
-        "近一月" to (nowMs - 30L * oneDayMs..nowMs),
-        "近一年" to (nowMs - 365L * oneDayMs..nowMs)
+        localizedString(R.string.w15_yesterday, "昨天") to (dayStartMs - oneDayMs until dayStartMs),
+        localizedString(R.string.w15_sb_range_7d, "近一周") to (nowMs - 7L * oneDayMs..nowMs),
+        localizedString(R.string.w15_sb_range_30d, "近一月") to (nowMs - 30L * oneDayMs..nowMs),
+        localizedString(R.string.w15_sb_range_1y, "近一年") to (nowMs - 365L * oneDayMs..nowMs)
     )
     return periods.map { (label, range) ->
         val items = records.filter { it.timestampMs in range }
@@ -263,8 +265,8 @@ internal fun buildSponsorBlockDailySummaryNotification(
         SponsorBlockConfig.DEFAULT_DAILY_SUMMARY_PREFIX
     }
     return SponsorBlockDailySummaryNotification(
-        title = "空降助手今日汇总",
-        body = "$prefix ${todayRecords.size} 次，累计 $savedText"
+        title = localizedString(R.string.w15_sb_daily_title, "空降助手今日汇总"),
+        body = localizedString(R.string.w15_sb_daily_body_fmt, "$prefix ${todayRecords.size} 次，累计 $savedText", prefix, todayRecords.size, savedText)
     )
 }
 
@@ -275,8 +277,8 @@ internal fun buildSponsorBlockTestNotification(
         SponsorBlockConfig.DEFAULT_DAILY_SUMMARY_PREFIX
     }
     return SponsorBlockDailySummaryNotification(
-        title = "空降助手测试通知",
-        body = "$prefix 1 次，累计 30 秒"
+        title = localizedString(R.string.w15_sb_test_title, "空降助手测试通知"),
+        body = localizedString(R.string.w15_sb_test_body_fmt, "$prefix 1 次，累计 30 秒", prefix)
     )
 }
 
@@ -289,13 +291,13 @@ internal fun formatSponsorBlockPosition(positionMs: Long): String {
 
 internal fun formatSponsorBlockSavedDuration(durationMs: Long): String {
     val totalSeconds = (durationMs.coerceAtLeast(0L) / 1000L).toInt()
-    if (totalSeconds < 60) return "${totalSeconds} 秒"
+    if (totalSeconds < 60) return localizedString(R.string.w15_sec_fmt, "${totalSeconds} 秒", totalSeconds)
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return if (seconds == 0) {
-        "${minutes} 分"
+        localizedString(R.string.w15_min_unit_fmt, "${minutes} 分", minutes)
     } else {
-        "${minutes} 分 %02d 秒".format(seconds)
+        localizedString(R.string.w15_min_sec_fmt, "${minutes} 分 %02d 秒".format(seconds), minutes, "%02d".format(seconds))
     }
 }
 

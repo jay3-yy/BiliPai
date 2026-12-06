@@ -141,6 +141,7 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
 
 private val ONBOARDING_GLASS_PREVIEW_ITEMS = listOf(
     BottomNavItem.HOME,
@@ -154,14 +155,6 @@ private val THEME_MODE_ORDER = listOf(
     AppThemeMode.LIGHT,
     AppThemeMode.DARK,
 )
-
-private val THEME_MODE_SEGMENT_LABELS = listOf("跟随系统", "浅色", "深色")
-
-private val LIQUID_GLASS_SEGMENT_LABELS = listOf("液态玻璃", "原生材质")
-
-private val HOME_DISPLAY_MODE_LABELS = listOf("双列网格", "单列大图")
-
-private val BOTTOM_BAR_LABEL_MODE_LABELS = listOf("图标+文字", "仅图标", "仅文字")
 
 /**
  * 首次启动与重放引导：
@@ -503,7 +496,7 @@ private fun FirstLaunchSetupContent(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "上一步",
+                            contentDescription = stringResource(R.string.w15_ob_prev_step),
                             tint = AppContentColors.primaryText(),
                             modifier = Modifier.size(19.dp),
                         )
@@ -519,7 +512,7 @@ private fun FirstLaunchSetupContent(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "关闭",
+                            contentDescription = stringResource(R.string.w15_close),
                             tint = AppContentColors.primaryText(),
                             modifier = Modifier.size(18.dp),
                         )
@@ -536,7 +529,7 @@ private fun FirstLaunchSetupContent(
                             enabled = !isSaving,
                         ) {
                             AppText(
-                                text = "跳过",
+                                text = stringResource(R.string.w15_skip),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = AppContentColors.secondaryText(),
                             )
@@ -569,10 +562,12 @@ private fun FirstLaunchSetupContent(
                 ) {
                     AppText(
                         text = when (step) {
-                            FirstLaunchSetupStep.THEME_STYLE -> "外观风格"
-                            FirstLaunchSetupStep.APPEARANCE_COLOR -> "深浅与配色"
-                            FirstLaunchSetupStep.LIQUID_GLASS -> "液态玻璃"
-                            FirstLaunchSetupStep.HOME_LAYOUT -> "首页与底栏"
+                            stringResource(when (currentStep) {
+                                FirstLaunchSetupStep.THEME_STYLE -> R.string.w15_ob_step_style
+                                FirstLaunchSetupStep.APPEARANCE_COLOR -> R.string.w15_ob_step_color
+                                FirstLaunchSetupStep.LIQUID_GLASS -> R.string.w15_ob_step_glass
+                                FirstLaunchSetupStep.HOME_LAYOUT -> R.string.w15_ob_step_home
+                            })
                         },
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
@@ -581,10 +576,12 @@ private fun FirstLaunchSetupContent(
                     )
                     AppText(
                         text = when (step) {
-                            FirstLaunchSetupStep.THEME_STYLE -> "选择你喜欢的界面语言，之后可随时在设置中更改"
-                            FirstLaunchSetupStep.APPEARANCE_COLOR -> "实时预览深浅模式与主题强调色，打造顺眼的视觉基调"
-                            FirstLaunchSetupStep.LIQUID_GLASS -> "为悬浮底栏与控件赋予通透光学折射质感"
-                            FirstLaunchSetupStep.HOME_LAYOUT -> "挑选每天高频使用的视频排版与底部导航形态"
+                            stringResource(when (currentStep) {
+                                FirstLaunchSetupStep.THEME_STYLE -> R.string.w15_ob_step_style_desc
+                                FirstLaunchSetupStep.APPEARANCE_COLOR -> R.string.w15_ob_step_color_desc
+                                FirstLaunchSetupStep.LIQUID_GLASS -> R.string.w15_ob_step_glass_desc
+                                FirstLaunchSetupStep.HOME_LAYOUT -> R.string.w15_ob_step_home_desc
+                            })
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppContentColors.secondaryText(),
@@ -720,11 +717,11 @@ private fun FirstLaunchSetupContent(
             }
 
             // 底部唯一主按钮
-            val ctaLabel = when {
-                hasNext -> "继续"
-                isReplay -> "应用更改"
-                else -> "开始使用"
-            }
+            val ctaLabel = stringResource(when {
+                hasNext -> R.string.w15_continue
+                isReplay -> R.string.w15_ob_apply_changes
+                else -> R.string.w15_ob_get_started
+            })
             AppButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -767,7 +764,7 @@ private fun FirstLaunchSetupContent(
                         .padding(top = 4.dp),
                 ) {
                     AppText(
-                        text = "完成并立即登录（解锁高画质与推荐）",
+                        text = stringResource(R.string.w15_ob_finish_and_login),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -838,9 +835,9 @@ private fun MinimalThemePickerStage(
         ) { style ->
             AppText(
                 text = if (style == AppUiStyle.MIUIX) {
-                    "超椭圆连续曲率、弹簧回弹与流动柔光渐变"
+                    stringResource(R.string.w15_ob_glass_card_desc)
                 } else {
-                    "Material You 动态取色与原生极简层次"
+                    stringResource(R.string.w15_ob_native_card_desc)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
@@ -866,7 +863,7 @@ private fun AppearanceColorStage(
     onSelectThemeColorIndex: (Int) -> Unit,
 ) {
     val activeColorName = if (dynamicColor) {
-        "跟随系统壁纸"
+        stringResource(R.string.w15_follow_wallpaper)
     } else {
         ThemeColorNames.getOrElse(themeColorIndex) { ThemeColorNames.first() }
     }
@@ -882,7 +879,7 @@ private fun AppearanceColorStage(
         // 深浅模式分段选择器（复用项目玻璃/原生自适应分段控件，非玻璃 Miuix 不叠加底栏 dock）
         val themeModeIndex = THEME_MODE_ORDER.indexOf(themeMode).coerceAtLeast(0)
         BottomBarLiquidSegmentedControl(
-            items = THEME_MODE_SEGMENT_LABELS,
+            items = listOf(stringResource(R.string.w15_ob_follow_sys), stringResource(R.string.w15_ob_light), stringResource(R.string.w15_ob_dark)),
             selectedIndex = themeModeIndex,
             onSelected = { idx ->
                 THEME_MODE_ORDER.getOrNull(idx)?.let(onSelectThemeMode)
@@ -913,7 +910,7 @@ private fun AppearanceColorStage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppText(
-                        text = "主题强调色",
+                        text = stringResource(R.string.w15_theme_accent_color),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
@@ -948,8 +945,8 @@ private fun AppearanceColorStage(
                 AppPreferenceDivider()
                 AppSwitchPreference(
                     icon = ImageVector.vectorResource(R.drawable.ms_wallpaper_24),
-                    title = "跟随系统壁纸取色",
-                    subtitle = "自动提取壁纸主色生成莫奈配色方案",
+                    title = stringResource(R.string.w15_follow_wallpaper_title),
+                    subtitle = stringResource(R.string.w15_follow_wallpaper_sub),
                     checked = dynamicColor,
                     onCheckedChange = onToggleDynamicColor,
                 )
@@ -1550,7 +1547,7 @@ private fun MinimalLiquidGlassStage(
         Spacer(modifier = Modifier.height(20.dp))
 
         BottomBarLiquidSegmentedControl(
-            items = LIQUID_GLASS_SEGMENT_LABELS,
+            items = listOf(stringResource(R.string.w15_ob_liquid_glass), stringResource(R.string.w15_ob_native_mat)),
             selectedIndex = if (liquidGlassEnabled) 0 else 1,
             onSelected = { idx -> onSelectLiquidGlass(idx == 0) },
             forceEqualWidth = true,
@@ -1580,9 +1577,9 @@ private fun MinimalLiquidGlassStage(
         ) { enabled ->
             AppText(
                 text = if (enabled) {
-                    "点按或拖动上方底栏体验实时光学折射与透光层次"
+                    stringResource(R.string.w15_ob_glass_bar_tip)
                 } else {
-                    "保持纯粹原生实色表面，更轻盈省电"
+                    stringResource(R.string.w15_ob_native_bar_tip)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
@@ -1628,7 +1625,7 @@ private fun HomeLayoutStage(
         Spacer(modifier = Modifier.height(16.dp))
 
         BottomBarLiquidSegmentedControl(
-            items = HOME_DISPLAY_MODE_LABELS,
+            items = listOf(stringResource(R.string.w15_ob_home_grid), stringResource(R.string.w15_ob_home_single)),
             selectedIndex = if (displayMode == 1) 1 else 0,
             onSelected = onSelectDisplayMode,
             forceEqualWidth = true,
@@ -1646,8 +1643,8 @@ private fun HomeLayoutStage(
         AppPreferenceGroup(modifier = Modifier.fillMaxWidth()) {
             AppSwitchPreference(
                 icon = ImageVector.vectorResource(R.drawable.ms_bottom_panel_open_24),
-                title = "悬浮胶囊底栏",
-                subtitle = if (bottomBarFloating) "悬浮居中胶囊样式，留出通透视野" else "贴底铺满样式，单手切换更稳妥",
+                title = stringResource(R.string.w15_ob_floating_bar),
+                subtitle = stringResource(if (bottomBarFloating) R.string.w15_ob_floating_bar_on_sub else R.string.w15_ob_floating_bar_off_sub),
                 checked = bottomBarFloating,
                 onCheckedChange = onToggleBottomBarFloating,
             )
@@ -1669,14 +1666,14 @@ private fun HomeLayoutStage(
                         modifier = Modifier.size(20.dp),
                     )
                     AppText(
-                        text = "底栏标签显示",
+                        text = stringResource(R.string.w15_ob_bar_label_mode),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium,
                         color = AppContentColors.primaryText(),
                     )
                 }
                 BottomBarLiquidSegmentedControl(
-                    items = BOTTOM_BAR_LABEL_MODE_LABELS,
+                    items = listOf(stringResource(R.string.w15_ob_bar_both), stringResource(R.string.w15_ob_bar_icon), stringResource(R.string.w15_ob_bar_text)),
                     selectedIndex = bottomBarLabelMode.coerceIn(0, 2),
                     onSelected = onSelectBottomBarLabelMode,
                     forceEqualWidth = true,
