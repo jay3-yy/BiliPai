@@ -1,5 +1,6 @@
 package com.android.bilipai.tv.ui
 
+import com.android.bilipai.tv.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -26,7 +27,7 @@ internal data class TvSubtitleState(val bvid: String = "", val cid: Long = 0,
     val cues: List<SubtitleCue> = emptyList(), val loading: Boolean = false, val error: String? = null)
 
 /** No scope or player ownership; the route owns cancellation on CID/selection changes. */
-internal class TvSubtitleStateHolder {
+internal class TvSubtitleStateHolder(private val context: android.content.Context) {
     private val mutable = MutableStateFlow(TvSubtitleState())
     val state = mutable.asStateFlow()
     private var language: String? = null // Off until the user explicitly selects a language.
@@ -36,7 +37,7 @@ internal class TvSubtitleStateHolder {
         result.fold(onSuccess = { info ->
             val tracks = mapPlayerInfoSubtitleTracks(info.subtitle?.subtitles.orEmpty())
             mutable.value = TvSubtitleState(bvid, cid, tracks, tracks.firstOrNull { it.lan == language })
-        }, onFailure = { error -> mutable.update { it.copy(loading = false, error = error.message ?: "字幕信息读取失败") } })
+        }, onFailure = { error -> mutable.update { it.copy(loading = false, error = error.message ?: context.getString(R.string.tv_subtitle_info_load_failed)) } })
     }
     fun select(key: String) {
         val track = mutable.value.tracks.firstOrNull { it.trackKey == key }
@@ -50,7 +51,7 @@ internal class TvSubtitleStateHolder {
         val result = SubtitleContentRepository.cues(track.subtitleUrl, snapshot.bvid, snapshot.cid, track.id, track.idStr, track.lan)
         if (mutable.value.cid != snapshot.cid || mutable.value.selected?.trackKey != track.trackKey) return
         result.fold(onSuccess = { cues -> mutable.update { it.copy(cues = cues, loading = false) } },
-            onFailure = { error -> mutable.update { it.copy(cues = emptyList(), loading = false, error = error.message ?: "字幕加载失败") } })
+            onFailure = { error -> mutable.update { it.copy(cues = emptyList(), loading = false, error = error.message ?: context.getString(R.string.tv_subtitle_load_failed)) } })
     }
 }
 

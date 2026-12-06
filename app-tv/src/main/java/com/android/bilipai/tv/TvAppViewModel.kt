@@ -162,6 +162,9 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
     private var catalogOwner: Long? = TokenManager.midCache
     private var accountRevision = 0L
     private var started = false
+    private fun str(@androidx.annotation.StringRes id: Int, vararg args: Any): String =
+        getApplication<Application>().getString(id, *args)
+
     private var revision = 0L
     // 自动分页失败后阻断继续自动请求，避免滚动位置未变时形成重试风暴；刷新/重试后解除
     private var autoLoadBlocked = false
@@ -184,7 +187,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
             // 长按 OK 缩放列数是隐藏手势，首次使用给一次性提示。
             if (!preferences.gridZoomHintShown) {
                 preferences.gridZoomHintShown = true
-                feedback("长按 OK 键可调整网格列数")
+                feedback(str(R.string.tv_hint_long_press_grid_columns))
             }
         }
     }
@@ -197,7 +200,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         if (root) { stack.clear(); stack.add(route) } else stack.add(route)
         savedState["routes"] = Json.encodeToString(stack.toList())
         mutableState.update { it.copy(route = route, rootScreen = stack.first().screen, catalog = catalogs[route.key] ?: TvCatalogState(),
-            detail = details[route.key], detailLoading = false, detailError = null, detailResumePositionMs = 0, notice = null, favoriteFolders = null, favoriteLoading = false, favoriteError = null, moveTargets = null, moveAids = emptySet(), related = emptyList(), relatedLoading = false, creator = null, liked = null, following = null, resumeAction = null, brandFeedback = null,
+            detail = details[route.key], detailLoading = false, detailError = null, detailResumePositionMs = 0, notice = null, favoriteFolders = null, favoriteLoading = false, favoriteError = null, moveTargets = null, moveAids = emptySet(), related = emptyList(), relatedLoading = false, creator = null, liked = null, following = null, resumeAction = null,
             comments = commentsStates[route.key] ?: TvCommentsState()) }
         loadRoute()
     }
@@ -220,7 +223,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         val route = stack.last()
         savedState["routes"] = Json.encodeToString(stack.toList())
         mutableState.update { it.copy(route = route, rootScreen = stack.first().screen, catalog = catalogs[route.key] ?: TvCatalogState(),
-            detail = details[route.key], detailLoading = false, detailError = null, detailResumePositionMs = 0, notice = null, favoriteFolders = null, favoriteLoading = false, favoriteError = null, moveTargets = null, moveAids = emptySet(), related = emptyList(), relatedLoading = false, creator = null, liked = null, following = null, resumeAction = null, brandFeedback = null,
+            detail = details[route.key], detailLoading = false, detailError = null, detailResumePositionMs = 0, notice = null, favoriteFolders = null, favoriteLoading = false, favoriteError = null, moveTargets = null, moveAids = emptySet(), related = emptyList(), relatedLoading = false, creator = null, liked = null, following = null, resumeAction = null,
             comments = commentsStates[route.key] ?: TvCommentsState()) }
         loadRoute()
         if (route.screen == TvScreen.Home) refreshContinueWatching()
@@ -313,7 +316,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
             } catch (error: Exception) {
                 if (ticket != revision) return@launch
                 if (isAuthenticationFailure(error)) { requestLogin("comments"); return@launch }
-                mutableState.update { it.copy(comments = it.comments.copy(loading = false, error = error.message ?: "评论加载失败")) }
+                mutableState.update { it.copy(comments = it.comments.copy(loading = false, error = error.message ?: str(R.string.tv_error_comments_load))) }
             }
         }
     }
@@ -349,7 +352,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
                 // 楼中楼遇到登录失效：收起面板回到评论列表，走统一扫码恢复，回来后可重开。
                 if (isAuthenticationFailure(error)) { closeSubReplies(); requestLogin("comments"); return@launch }
                 mutableState.update { it.copy(comments = it.comments.copy(sub = it.comments.sub?.copy(
-                    loading = false, error = error.message ?: "回复加载失败"))) }
+                    loading = false, error = error.message ?: str(R.string.tv_error_replies_load)))) }
             }
         }
     }
@@ -387,7 +390,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
                 // 楼中楼分页遇到登录失效：收起面板走统一扫码恢复。
                 if (isAuthenticationFailure(error)) { closeSubReplies(); requestLogin("comments"); return@launch }
                 mutableState.update { it.copy(comments = it.comments.copy(sub = sub.copy(
-                    loading = false, error = error.message ?: "回复加载失败"))) }
+                    loading = false, error = error.message ?: str(R.string.tv_error_replies_load)))) }
             }
         }
     }
@@ -484,7 +487,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         if (route.screen !in setOf(TvScreen.Home, TvScreen.Following, TvScreen.Followings, TvScreen.Space, TvScreen.Search, TvScreen.History, TvScreen.Folders, TvScreen.Favorites, TvScreen.WatchLater)) return
         if (route.screen in setOf(TvScreen.Following, TvScreen.Followings, TvScreen.History, TvScreen.Folders, TvScreen.Favorites, TvScreen.WatchLater)
             && TokenManager.sessDataCache.isNullOrBlank()) {
-            mutableState.update { it.copy(catalog = it.catalog.copy(error = "请先扫码登录", loading = false, hasMore = false)) }
+            mutableState.update { it.copy(catalog = it.catalog.copy(error = str(R.string.tv_error_qr_login_required), loading = false, hasMore = false)) }
             return
         }
         contentJob?.cancel()
@@ -583,7 +586,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
                 if (ticket == revision) {
                     if (!reset) autoLoadBlocked = true
                     if (isAuthenticationFailure(error)) { requestLogin("catalog"); return@launch }
-                    mutableState.update { it.copy(catalog = it.catalog.copy(loading = false, error = error.message ?: "加载失败")) }
+                    mutableState.update { it.copy(catalog = it.catalog.copy(loading = false, error = error.message ?: str(R.string.tv_error_load_failed))) }
                 }
             }
         }
@@ -618,7 +621,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
                     mutableState.update { it.copy(detailLoading = false) }
                     requestLogin("detail"); return@fold
                 }
-                mutableState.update { it.copy(detailLoading = false, detailError = error.message ?: "详情加载失败") }
+                mutableState.update { it.copy(detailLoading = false, detailError = error.message ?: str(R.string.tv_error_detail_load)) }
             })
         }
     }
@@ -705,11 +708,11 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         qrJob = viewModelScope.launch {
             try {
                 val response = withContext(Dispatchers.IO) { QrLoginRepository.generate() }
-                check(response.code == 0) { response.message.ifBlank { "二维码申请失败" } }
-                val data = response.data ?: error("二维码数据为空")
-                val code = data.authCode?.takeIf { it.isNotBlank() } ?: error("二维码凭据为空")
+                check(response.code == 0) { response.message.ifBlank { str(R.string.tv_error_qr_request_failed) } }
+                val data = response.data ?: error(str(R.string.tv_error_qr_data_empty))
+                val code = data.authCode?.takeIf { it.isNotBlank() } ?: error(str(R.string.tv_error_qr_token_empty))
                 val bitmap = withContext(Dispatchers.Default) {
-                    val matrix = QRCodeWriter().encode(data.url ?: error("二维码地址为空"), BarcodeFormat.QR_CODE, 360, 360)
+                    val matrix = QRCodeWriter().encode(data.url ?: error(str(R.string.tv_error_qr_url_empty)), BarcodeFormat.QR_CODE, 360, 360)
                     val pixels = IntArray(360 * 360) { index -> if (matrix[index % 360, index / 360]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
                     Bitmap.createBitmap(pixels, 360, 360, Bitmap.Config.ARGB_8888)
                 }
@@ -735,7 +738,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
                                 if (action == "comments") refreshComments()
                                 if (action == "detail") loadDetail(force = true)
                                 mutableState.update { it.copy(resumeAction = action.takeIf { sameAccount },
-                                    notice = if (sameAccount && action !in setOf("catalog", "player", "comments", "detail")) "登录成功，请再次确认操作" else if (!sameAccount) "已切换账号，请重新选择操作" else null) }
+                                    notice = if (sameAccount && action !in setOf("catalog", "player", "comments", "detail")) str(R.string.tv_notice_login_success_confirm) else if (!sameAccount) str(R.string.tv_notice_account_switched) else null) }
                             }
                             refreshContinueWatching()
                             return@launch
@@ -743,13 +746,13 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
                         86039 -> Unit
                         86090 -> mutableState.update { it.copy(qr = it.qr.copy(phase = QrPhase.Scanned)) }
                         86038 -> break
-                        else -> error(poll.message.ifBlank { "扫码登录失败（${poll.code}）" })
+                        else -> error(poll.message.ifBlank { str(R.string.tv_error_qr_login_code, poll.code) })
                     }
                 }
                 mutableState.update { it.copy(qr = TvQrState(QrPhase.Expired)) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) { mutableState.update { it.copy(qr = TvQrState(QrPhase.Failed, error = error.message ?: "登录失败")) } }
+            } catch (error: Exception) { mutableState.update { it.copy(qr = TvQrState(QrPhase.Failed, error = error.message ?: str(R.string.tv_error_login_failed))) } }
         }
     }
 
@@ -757,7 +760,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         accountJob?.cancel(); accountRevision++
         qrJob?.cancel()
         SessionRepository.signOut(getApplication()); catalogOwner = null; catalogs.clear(); details.clear(); continueJob?.cancel(); actionJob?.cancel(); pendingAction = null; savedState["pendingAction"] = null; savedState["pendingOwner"] = null
-        mutableState.update { it.copy(account = null, accountError = null, qr = TvQrState(), continuing = recent.items(null), favoriteFolders = null, actionBusy = false, liked = null, following = null, brandFeedback = null) }
+        mutableState.update { it.copy(account = null, accountError = null, qr = TvQrState(), continuing = recent.items(null), favoriteFolders = null, actionBusy = false, liked = null, following = null) }
         navigate(TvRoute(), root = true)
         if (mutableState.value.route.screen == TvScreen.Home) loadCatalog(reset = true)
     }
@@ -814,7 +817,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
                 }, onFailure = { error ->
                     if (mutableState.value.route.key != routeKey) return@fold
                     if (isAuthenticationFailure(error)) requestLogin(identity)
-                    else mutableState.update { it.copy(notice = error.message ?: "操作失败") }
+                    else mutableState.update { it.copy(notice = error.message ?: str(R.string.tv_error_action_failed)) }
                 })
             } finally { mutableState.update { it.copy(actionBusy = false) } }
         }
@@ -827,7 +830,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
     fun addWatchLater() {
         val info = mutableState.value.detail ?: return
         action("later", { WatchLaterRepository.add(info.aid) }) {
-            catalogs.entries.removeAll { it.key.startsWith("WatchLater:") }; feedback("已加入稍后再看")
+            catalogs.entries.removeAll { it.key.startsWith("WatchLater:") }; feedback(str(R.string.tv_feedback_added_watch_later))
         }
     }
     fun toggleLike() {
@@ -835,13 +838,13 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         val known = mutableState.value.liked
         if (known == null && !TokenManager.sessDataCache.isNullOrBlank()) {
             action("like", { UserActionRepository.liked(info.aid).onSuccess { liked -> mutableState.update { it.copy(liked = liked) } } }) {
-                feedback("点赞状态已刷新，请再次确认")
+                feedback(str(R.string.tv_feedback_like_refreshed_confirm))
             }
             return
         }
         val next = !(known ?: false)
         action("like", { UserActionRepository.like(info.aid, next) }) {
-            mutableState.update { it.copy(liked = next) }; feedback(if (next) "已点赞" else "已取消点赞")
+            mutableState.update { it.copy(liked = next) }; feedback(str(if (next) R.string.tv_feedback_liked else R.string.tv_feedback_unliked))
         }
     }
     fun openSpace(mid: Long, name: String = "") = navigate(TvRoute(TvScreen.Space, mid = mid, label = name))
@@ -851,7 +854,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         action("follow", { UserActionRepository.follow(profile.mid, next) }) {
             catalogs.entries.removeAll { it.key.startsWith("Following:") || it.key.startsWith("Followings:") }
             mutableState.update { it.copy(catalog = it.catalog.copy(space = profile.copy(isFollowed = next))) }
-            feedback(if (next) "已关注" else "已取关")
+            feedback(str(if (next) R.string.tv_feedback_followed else R.string.tv_feedback_unfollowed))
         }
     }
     fun chooseFavorites() {
@@ -879,7 +882,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         if (add.isEmpty() && remove.isEmpty()) { mutableState.update { it.copy(favoriteSaved = true) }; return }
         action("favorite", { UserActionRepository.favorite(info.aid, add, remove) }) {
             catalogs.entries.removeAll { it.key.startsWith("Favorites:") || it.key.startsWith("Folders:") }
-            mutableState.update { it.copy(favoriteSaved = true) }; feedback("收藏夹已更新")
+            mutableState.update { it.copy(favoriteSaved = true) }; feedback(str(R.string.tv_feedback_favorites_updated))
         }
     }
     fun toggleManagement() = mutableState.update { it.copy(catalog = it.catalog.copy(managing = !it.catalog.managing)) }
@@ -892,11 +895,11 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
             TvScreen.History -> HistoryRepository.deleteHistoryItem("archive_${video.aid.takeIf { it > 0 } ?: video.id}", TokenManager.csrfCache.orEmpty())
             TvScreen.WatchLater -> WatchLaterRepository.remove(video.aid.takeIf { it > 0 } ?: video.id)
             TvScreen.Favorites -> FavoriteRepository.removeResource(route.folderId, video.aid.takeIf { it > 0 } ?: video.id)
-            else -> Result.failure<Unit>(IllegalStateException("当前列表不可移除"))
+            else -> Result.failure<Unit>(IllegalStateException(str(R.string.tv_error_list_remove_unsupported)))
         } }) {
             if (route.screen == TvScreen.History) recent.remove(TokenManager.midCache, video.bvid)
             removeFromCatalogAndFocus(video)
-            feedback("已移除")
+            feedback(str(R.string.tv_feedback_removed))
         }
     }
 
@@ -913,22 +916,22 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
     /** 稍后再看移入/复制到收藏夹：先选目标收藏夹（与手机端同一仓库与语义）。 */
     fun requestMoveToFavorite(video: VideoItem, copy: Boolean) {
         val aid = video.aid.takeIf { it > 0 } ?: video.id
-        if (aid <= 0) { feedback("该内容不支持移入收藏夹"); return }
+        if (aid <= 0) { feedback(str(R.string.tv_feedback_favorite_unsupported)); return }
         if (TokenManager.sessDataCache.isNullOrBlank()) { requestLogin("manage"); return }
         val mid = TokenManager.midCache
-        if (mid == null) { feedback("请先登录"); return }
+        if (mid == null) { feedback(str(R.string.tv_feedback_please_sign_in)); return }
         mutableState.update { it.copy(moveCopy = copy, moveAids = setOf(aid), moveTargets = null, favoriteLoading = true, notice = null) }
         viewModelScope.launch {
             val result = FavoriteRepository.getFavFolders(mid)
             if (mid != TokenManager.midCache) return@launch
             result.fold(onSuccess = { folders ->
                 if (folders.isEmpty()) {
-                    mutableState.update { it.copy(favoriteLoading = false, moveAids = emptySet(), notice = "还没有可用的收藏夹") }
+                    mutableState.update { it.copy(favoriteLoading = false, moveAids = emptySet(), notice = str(R.string.tv_notice_no_favorite_folders)) }
                 } else {
                     mutableState.update { it.copy(favoriteLoading = false, moveTargets = folders) }
                 }
             }, onFailure = { error ->
-                mutableState.update { it.copy(favoriteLoading = false, moveTargets = null, moveAids = emptySet(), notice = error.message ?: "加载收藏夹失败") }
+                mutableState.update { it.copy(favoriteLoading = false, moveTargets = null, moveAids = emptySet(), notice = error.message ?: str(R.string.tv_error_favorite_folders_load)) }
                 if (isAuthenticationFailure(error)) requestLogin("manage")
             })
         }
@@ -945,19 +948,19 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
         action("manage", { WatchLaterRepository.copyOrMoveToFavorite(mediaId, aids, copy) }) {
             catalogs.entries.removeAll { it.key.startsWith("WatchLater:") }
             if (copy) {
-                feedback("已复制到收藏夹")
+                feedback(str(R.string.tv_feedback_copied_to_favorites))
             } else {
                 // 移动语义：源条目不再保留在稍后再看，本地按移除规则收敛并恢复相邻焦点。
                 mutableState.value.catalog.items.firstOrNull { (it.aid.takeIf { a -> a > 0 } ?: it.id) in aids }
                     ?.let { removeFromCatalogAndFocus(it) }
-                feedback("已移动到收藏夹")
+                feedback(str(R.string.tv_feedback_moved_to_favorites))
             }
         }
     }
     fun clearHistory() = action("manage", { HistoryRepository.clearHistory(TokenManager.csrfCache.orEmpty()) }) {
         recent.clear(TokenManager.midCache)
         mutableState.update { it.copy(catalog = it.catalog.copy(items = emptyList(), page = 1, hasMore = false), continuing = emptyList()) }
-        feedback("观看历史已清空")
+        feedback(str(R.string.tv_feedback_history_cleared))
     }
     fun toggleReduceMotion() { preferences.reduceMotion = !preferences.reduceMotion; mutableState.update { it.copy(reduceMotion = preferences.reduceMotion) } }
     fun toggleSimpleEffects() { preferences.simpleEffects = !preferences.simpleEffects; mutableState.update { it.copy(simpleEffects = preferences.simpleEffects) } }
@@ -991,7 +994,7 @@ class TvAppViewModel(application: Application, private val savedState: SavedStat
     fun coin(count: Int, alsoLike: Boolean) {
         val info = mutableState.value.detail ?: return
         action("coin", { UserActionRepository.coin(info.aid, count, alsoLike) }) {
-            feedback("投币成功")
+            feedback(str(R.string.tv_feedback_coined))
         }
     }
 

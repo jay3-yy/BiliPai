@@ -23,107 +23,123 @@ class LocalizationStringResourceIntegrityTest {
 
     @Test
     fun allLocales_haveNoDuplicateStringKeys() {
-        for (localeDir in listOf("values", "values-en", "values-zh-rTW")) {
-            val resources = loadLocaleResources(localeDir)
-            assertTrue(
-                resources.duplicateKeys.isEmpty(),
-                "Duplicate string keys in $localeDir: ${resources.duplicateKeys}"
-            )
+        for ((module, resRoot) in resolveModuleResRoots()) {
+            for (localeDir in listOf("values", "values-en", "values-zh-rTW")) {
+                val resources = loadLocaleResources(resRoot, localeDir)
+                assertTrue(
+                    resources.duplicateKeys.isEmpty(),
+                    "[$module] Duplicate string keys in $localeDir: ${resources.duplicateKeys}"
+                )
+            }
         }
     }
 
     @Test
     fun valuesEn_matchesDefaultKeysAndHasNoChineseCharacters() {
-        val defaultRes = loadLocaleResources("values")
-        val enRes = loadLocaleResources("values-en")
-
-        val expectedKeys = defaultRes.strings
-            .filterValues { it.translatable }
-            .keys
-        val actualKeys = enRes.strings.keys
-
-        val missing = (expectedKeys - actualKeys).sorted()
-        val extra = (actualKeys - defaultRes.strings.keys).sorted()
-        assertTrue(missing.isEmpty(), "Missing keys in values-en: $missing")
-        assertTrue(extra.isEmpty(), "Extra orphan keys in values-en: $extra")
-        assertEquals(defaultRes.plurals.keys, enRes.plurals.keys)
-
         val cjkRegex = Regex("[\u4e00-\u9fff]")
-        val untranslated = enRes.strings
-            .filterValues { cjkRegex.containsMatchIn(it.value) }
-            .keys
-            .sorted()
-        assertTrue(
-            untranslated.isEmpty(),
-            "values-en contains untranslated CJK characters in keys: $untranslated"
-        )
+        for ((module, resRoot) in resolveModuleResRoots()) {
+            val defaultRes = loadLocaleResources(resRoot, "values")
+            val enRes = loadLocaleResources(resRoot, "values-en")
 
-        val untranslatedPlurals = enRes.plurals.entries
-            .filter { (_, items) -> items.values.any { cjkRegex.containsMatchIn(it) } }
-            .map { it.key }
-        assertTrue(
-            untranslatedPlurals.isEmpty(),
-            "values-en plurals contain untranslated CJK characters: $untranslatedPlurals"
-        )
+            val expectedKeys = defaultRes.strings
+                .filterValues { it.translatable }
+                .keys
+            val actualKeys = enRes.strings.keys
+
+            val missing = (expectedKeys - actualKeys).sorted()
+            val extra = (actualKeys - defaultRes.strings.keys).sorted()
+            assertTrue(missing.isEmpty(), "[$module] Missing keys in values-en: $missing")
+            assertTrue(extra.isEmpty(), "[$module] Extra orphan keys in values-en: $extra")
+            assertEquals(
+                defaultRes.plurals.keys,
+                enRes.plurals.keys,
+                "[$module] Plurals key mismatch in values-en",
+            )
+
+            val untranslated = enRes.strings
+                .filterValues { cjkRegex.containsMatchIn(it.value) }
+                .keys
+                .sorted()
+            assertTrue(
+                untranslated.isEmpty(),
+                "[$module] values-en contains untranslated CJK characters in keys: $untranslated"
+            )
+
+            val untranslatedPlurals = enRes.plurals.entries
+                .filter { (_, items) -> items.values.any { cjkRegex.containsMatchIn(it) } }
+                .map { it.key }
+            assertTrue(
+                untranslatedPlurals.isEmpty(),
+                "[$module] values-en plurals contain untranslated CJK characters: $untranslatedPlurals"
+            )
+        }
     }
 
     @Test
     fun valuesZhTw_matchesDefaultKeysAndHasNoSimplifiedOnlyCharacters() {
-        val defaultRes = loadLocaleResources("values")
-        val twRes = loadLocaleResources("values-zh-rTW")
+        for ((module, resRoot) in resolveModuleResRoots()) {
+            val defaultRes = loadLocaleResources(resRoot, "values")
+            val twRes = loadLocaleResources(resRoot, "values-zh-rTW")
 
-        val expectedKeys = defaultRes.strings
-            .filterValues { it.translatable }
-            .keys
-        val actualKeys = twRes.strings.keys
+            val expectedKeys = defaultRes.strings
+                .filterValues { it.translatable }
+                .keys
+            val actualKeys = twRes.strings.keys
 
-        val missing = (expectedKeys - actualKeys).sorted()
-        val extra = (actualKeys - defaultRes.strings.keys).sorted()
-        assertTrue(missing.isEmpty(), "Missing keys in values-zh-rTW (${missing.size}): ${missing.take(20)}")
-        assertTrue(extra.isEmpty(), "Extra orphan keys in values-zh-rTW: $extra")
-        assertEquals(defaultRes.plurals.keys, twRes.plurals.keys)
+            val missing = (expectedKeys - actualKeys).sorted()
+            val extra = (actualKeys - defaultRes.strings.keys).sorted()
+            assertTrue(missing.isEmpty(), "[$module] Missing keys in values-zh-rTW (${missing.size}): ${missing.take(20)}")
+            assertTrue(extra.isEmpty(), "[$module] Extra orphan keys in values-zh-rTW: $extra")
+            assertEquals(
+                defaultRes.plurals.keys,
+                twRes.plurals.keys,
+                "[$module] Plurals key mismatch in values-zh-rTW",
+            )
 
-        val simplifiedHits = twRes.strings.entries
-            .mapNotNull { (key, entry) ->
-                val found = entry.value.filter { it in STRICT_SIMPLIFIED_ONLY_CHARS }.toSet()
-                if (found.isEmpty()) null else "$key (${found.joinToString("")})"
-            }
-        assertTrue(
-            simplifiedHits.isEmpty(),
-            "values-zh-rTW contains strictly Simplified-only chars: ${simplifiedHits.take(20)}"
-        )
+            val simplifiedHits = twRes.strings.entries
+                .mapNotNull { (key, entry) ->
+                    val found = entry.value.filter { it in STRICT_SIMPLIFIED_ONLY_CHARS }.toSet()
+                    if (found.isEmpty()) null else "$key (${found.joinToString("")})"
+                }
+            assertTrue(
+                simplifiedHits.isEmpty(),
+                "[$module] values-zh-rTW contains strictly Simplified-only chars: ${simplifiedHits.take(20)}"
+            )
 
-        val pluralHits = twRes.plurals.entries
-            .mapNotNull { (key, items) ->
-                val found = items.values.flatMap { value ->
-                    value.filter { it in STRICT_SIMPLIFIED_ONLY_CHARS }.toList()
-                }.toSet()
-                if (found.isEmpty()) null else "$key (${found.joinToString("")})"
-            }
-        assertTrue(
-            pluralHits.isEmpty(),
-            "values-zh-rTW plurals contain strictly Simplified-only chars: $pluralHits"
-        )
+            val pluralHits = twRes.plurals.entries
+                .mapNotNull { (key, items) ->
+                    val found = items.values.flatMap { value ->
+                        value.filter { it in STRICT_SIMPLIFIED_ONLY_CHARS }.toList()
+                    }.toSet()
+                    if (found.isEmpty()) null else "$key (${found.joinToString("")})"
+                }
+            assertTrue(
+                pluralHits.isEmpty(),
+                "[$module] values-zh-rTW plurals contain strictly Simplified-only chars: $pluralHits"
+            )
+        }
     }
 
     @Test
     fun allLocales_preserveFormatSpecifiers() {
-        val defaultRes = loadLocaleResources("values")
-        for (localeDir in listOf("values-en", "values-zh-rTW")) {
-            val localeRes = loadLocaleResources(localeDir)
-            val mismatches = mutableListOf<String>()
-            for ((key, baseEntry) in defaultRes.strings) {
-                val locEntry = localeRes.strings[key] ?: continue
-                val baseSpecs = extractFormatSpecifiers(baseEntry.value)
-                val locSpecs = extractFormatSpecifiers(locEntry.value)
-                if (baseSpecs != locSpecs) {
-                    mismatches += "$key: base=$baseSpecs vs $localeDir=$locSpecs"
+        for ((module, resRoot) in resolveModuleResRoots()) {
+            val defaultRes = loadLocaleResources(resRoot, "values")
+            for (localeDir in listOf("values-en", "values-zh-rTW")) {
+                val localeRes = loadLocaleResources(resRoot, localeDir)
+                val mismatches = mutableListOf<String>()
+                for ((key, baseEntry) in defaultRes.strings) {
+                    val locEntry = localeRes.strings[key] ?: continue
+                    val baseSpecs = extractFormatSpecifiers(baseEntry.value)
+                    val locSpecs = extractFormatSpecifiers(locEntry.value)
+                    if (baseSpecs != locSpecs) {
+                        mismatches += "$key: base=$baseSpecs vs $localeDir=$locSpecs"
+                    }
                 }
+                assertTrue(
+                    mismatches.isEmpty(),
+                    "[$module] Format specifier mismatches in $localeDir: $mismatches"
+                )
             }
-            assertTrue(
-                mismatches.isEmpty(),
-                "Format specifier mismatches in $localeDir: $mismatches"
-            )
         }
     }
 
@@ -135,10 +151,19 @@ class LocalizationStringResourceIntegrityTest {
             .toList()
     }
 
-    private fun loadLocaleResources(localeDir: String): LocaleResources {
-        val resRoot = listOf(File("src/main/res"), File("app/src/main/res"))
-            .firstOrNull { it.isDirectory }
-            ?: error("Could not locate app/src/main/res directory")
+    private fun resolveModuleResRoots(): List<Pair<String, File>> {
+        val modules = listOf("app", "app-wear", "app-tv")
+        return modules.map { module ->
+            val root = if (module == "app") {
+                listOf(File("src/main/res"), File("app/src/main/res")).firstOrNull { it.isDirectory }
+            } else {
+                listOf(File("../$module/src/main/res"), File("$module/src/main/res")).firstOrNull { it.isDirectory }
+            } ?: error("Could not locate $module/src/main/res directory")
+            module to root
+        }
+    }
+
+    private fun loadLocaleResources(resRoot: File, localeDir: String): LocaleResources {
         val targetDir = File(resRoot, localeDir)
         assertTrue(targetDir.isDirectory, "Missing locale directory: $targetDir")
 
