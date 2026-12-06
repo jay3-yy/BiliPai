@@ -85,6 +85,7 @@ import com.android.purebilibili.feature.home.components.cards.videoCardShellRetu
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoStatRow
 import com.android.purebilibili.feature.plugin.rememberSponsorFeedBadgeLabel
 import com.android.purebilibili.data.model.response.ArchiveMajor
+import androidx.compose.ui.res.stringResource
 
 /**
  * 对齐 BiliPai 的动态视频呈现：
@@ -312,7 +313,7 @@ private fun VideoCardLargeCover(
         }
 
         Box(modifier = Modifier.fillMaxSize().then(overlayModifier)) {
-        val badgeText = cornerBadgeText ?: if (isCollection) "合集" else null
+        val badgeText = cornerBadgeText ?: if (isCollection) stringResource(R.string.w11_collection) else null
         if (!badgeText.isNullOrBlank()) {
             Box(
                 modifier = Modifier
@@ -379,7 +380,7 @@ private fun VideoCardLargeCover(
 
             AppIcon(
                 painter = painterResource(R.drawable.ic_pili_tv_play),
-                contentDescription = "播放视频",
+                contentDescription = stringResource(R.string.w11_play_video),
                 tint = AppContentColors.accent(),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

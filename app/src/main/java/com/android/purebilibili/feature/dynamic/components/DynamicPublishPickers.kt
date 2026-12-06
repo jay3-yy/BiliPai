@@ -51,12 +51,16 @@ import kotlinx.coroutines.Job
 import androidx.compose.foundation.selection.toggleable
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 internal fun DynamicMentionPickerDialog(
     onDismiss: () -> Unit,
     onSelected: (List<DynamicPublishMention>) -> Unit,
 ) {
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var users by remember { mutableStateOf<List<MentionSearchUser>>(emptyList()) }
     var selected by remember { mutableStateOf<List<DynamicPublishMention>>(emptyList()) }
@@ -82,10 +86,10 @@ internal fun DynamicMentionPickerDialog(
                 onSuccess = {
                     if (query == requestedQuery) {
                         users = it
-                        message = if (it.isEmpty()) "没有找到用户" else null
+                        message = if (it.isEmpty()) context.getString(R.string.w11_no_users_found) else null
                     }
                 },
-                onFailure = { if (query == requestedQuery) { users = emptyList(); message = it.message ?: "搜索失败" } },
+                onFailure = { if (query == requestedQuery) { users = emptyList(); message = it.message ?: context.getString(R.string.w11_search_failed) } },
             )
             loading = false
         }
@@ -96,13 +100,13 @@ internal fun DynamicMentionPickerDialog(
     }
     PublishPickerSheet(
         onDismissRequest = ::dismiss,
-        title = { AppText("@ 用户") },
+        title = { AppText(stringResource(R.string.w11_rich_text_mention)) },
         text = {
             PublishPickerContent(
                 query = query,
                 onQueryChange = { query = it; searchJob?.cancel(); loading = false; users = emptyList(); message = null },
-                placeholder = "输入你想@的人",
-                actionLabel = if (loading) "搜索中…" else "搜索",
+                placeholder = stringResource(R.string.w11_mention_hint),
+                actionLabel = stringResource(if (loading) R.string.w11_searching_dots else R.string.w11_search),
                 onSearch = ::search,
                 message = message,
             ) {
@@ -116,7 +120,7 @@ internal fun DynamicMentionPickerDialog(
                 users.forEach { user ->
                     AppListItem(
                         headlineContent = { AppText(user.name) },
-                        supportingContent = { AppText("${user.fans} 粉丝") },
+                        supportingContent = { AppText(stringResource(R.string.w11_fans_fmt, user.fans)) },
                         leadingContent = {
                             AsyncImage(
                                 model = user.face,
@@ -139,8 +143,8 @@ internal fun DynamicMentionPickerDialog(
                 }
             }
         },
-        confirmButton = { AppTextButton(enabled = selected.isNotEmpty(), onClick = { onSelected(selected) }) { AppText("确定（${selected.size}）") } },
-        dismissButton = { AppTextButton(onClick = ::dismiss) { AppText("取消") } },
+        confirmButton = { AppTextButton(enabled = selected.isNotEmpty(), onClick = { onSelected(selected) }) { AppText(stringResource(R.string.w11_confirm_count_fmt, selected.size)) } },
+        dismissButton = { AppTextButton(onClick = ::dismiss) { AppText(stringResource(R.string.w11_cancel)) } },
     )
 }
 
@@ -150,6 +154,7 @@ internal fun DynamicTopicPickerDialog(
     onSelected: (DynamicPublishTopic) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    val context = LocalContext.current
     var topics by remember { mutableStateOf<List<DynamicTopicSearchItem>>(emptyList()) }
     var message by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -172,10 +177,10 @@ internal fun DynamicTopicPickerDialog(
                         page = requestedPage
                         activeQuery = requestedQuery
                         hasMore = result.page_info?.has_more ?: (result.topic_items.size >= 20)
-                        message = if (topics.isEmpty()) "没有找到话题" else null
+                        message = if (topics.isEmpty()) context.getString(R.string.w11_no_topics_found) else null
                     }
                 },
-                onFailure = { if (query == requestedQuery) message = it.message ?: "搜索失败" },
+                onFailure = { if (query == requestedQuery) message = it.message ?: context.getString(R.string.w11_search_failed) },
             )
             loading = false
         }
@@ -186,13 +191,13 @@ internal fun DynamicTopicPickerDialog(
     }
     PublishPickerSheet(
         onDismissRequest = onDismiss,
-        title = { AppText("选择话题") },
+        title = { AppText(stringResource(R.string.w11_choose_topic)) },
         text = {
             PublishPickerContent(
                 query = query,
                 onQueryChange = { searchJob?.cancel(); loading = false; query = it; topics = emptyList(); hasMore = false; message = null },
-                placeholder = "搜索话题",
-                actionLabel = if (loading) "搜索中…" else "搜索",
+                placeholder = stringResource(R.string.w11_search_topics),
+                actionLabel = stringResource(if (loading) R.string.w11_searching_dots else R.string.w11_search),
                 onSearch = { search(false) },
                 message = message,
             ) {
@@ -207,11 +212,11 @@ internal fun DynamicTopicPickerDialog(
                             .appActionClickable { onSelected(DynamicPublishTopic(topic.id, topic.name)) },
                     )
                 }
-                if (hasMore) AppTextButton(onClick = { search(true) }, enabled = !loading) { AppText(if (loading) "加载中…" else "加载更多") }
+                if (hasMore) AppTextButton(onClick = { search(true) }, enabled = !loading) { AppText(stringResource(if (loading) R.string.w11_loading_dots else R.string.w11_load_more)) }
             }
         },
         confirmButton = {},
-        dismissButton = { AppDialogAction(onClick = onDismiss) { AppText("取消") } },
+        dismissButton = { AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w11_cancel)) } },
     )
 }
 
@@ -244,7 +249,7 @@ internal fun DynamicEmotePanel(
     }
     if (emotes.isEmpty() && skinEmotePkg == null) {
         androidx.compose.foundation.layout.Box(modifier, contentAlignment = Alignment.Center) {
-            AppText(if (loading) "正在加载表情…" else "暂无表情")
+            AppText(stringResource(if (loading) R.string.w11_loading_emojis_dots else R.string.w11_no_emojis))
         }
     } else {
         Column(modifier) {

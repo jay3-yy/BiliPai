@@ -88,9 +88,9 @@ class DynamicNeutralUiStructureTest {
         val cardSource = File(sourceRoot, "components/DynamicCard.kt").readText()
 
         assertTrue(cardSource.contains("AppWindowActionMenu("))
-        assertTrue(cardSource.contains("label = \"复制链接\""))
-        assertTrue(cardSource.contains("label = \"分享动态\""))
-        assertTrue(cardSource.contains("label = \"屏蔽该 UP 主\""))
+        assertTrue(cardSource.contains("label = stringResource(R.string.w11_copy_link)"))
+        assertTrue(cardSource.contains("label = stringResource(R.string.w11_share_dynamic)"))
+        assertTrue(cardSource.contains("label = stringResource(R.string.w11_block_this_up)"))
         assertFalse(cardSource.contains("AppDropdownMenu("))
         assertFalse(cardSource.contains("AppDropdownMenuItem("))
     }

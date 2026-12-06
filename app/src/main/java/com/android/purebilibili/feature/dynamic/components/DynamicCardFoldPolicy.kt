@@ -52,7 +52,7 @@ internal fun unfoldRelatedDynamicItems(
         // Keep the full group order; retries fetch missing IDs but must not move them
         // ahead of cards that were already revealed by a partial success.
         ids = foldedIds,
-        statement = "重试加载${remainingIds.size}条相关动态",
+        statement = com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_retry_load_dyn_fmt, "重试加载${remainingIds.size}条相关动态", remainingIds.size),
     )
     val relatedIds = related.map { it.id_str }.toSet()
     return buildList {

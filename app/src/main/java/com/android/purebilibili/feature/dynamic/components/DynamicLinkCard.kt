@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.data.model.response.OpusLinkCard
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 动态附加内容卡片的统一渲染组件。
@@ -110,6 +112,7 @@ internal fun DynamicLinkCard(
                 if (card.badgeText.isNotBlank()) {
                     Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
                     val actionEnabled = (reserveUi?.actionEnabled ?: true) && !reserveSubmitting
+                    val badgeActionCd = stringResource(R.string.w11_action_cd_fmt, card.badgeText)
                     AppText(
                         text = card.badgeText,
                         style = MaterialTheme.typography.labelMedium,
@@ -121,7 +124,7 @@ internal fun DynamicLinkCard(
                                 if (onReserveAction != null) {
                                     Modifier
                                         .heightIn(min = AppChromeSizeTokens.MinimumTouchTarget)
-                                        .semantics { contentDescription = "操作：${card.badgeText}" }
+                                        .semantics { contentDescription = badgeActionCd }
                                         .appActionClickable(enabled = actionEnabled, onClick = onReserveAction)
                                 } else {
                                     Modifier
@@ -243,17 +246,17 @@ private fun LinkCardCover(card: OpusLinkCard) {
 
 private fun resolveLinkCardFallbackTitle(type: String): String {
     return when (type) {
-        LINK_CARD_TYPE_UGC -> "视频"
-        LINK_CARD_TYPE_COMMON -> "链接"
-        "LINK_CARD_TYPE_LIVE" -> "直播"
-        "LINK_CARD_TYPE_OPUS" -> "图文"
-        "LINK_CARD_TYPE_MUSIC" -> "音乐"
-        LINK_CARD_TYPE_GOODS -> "商品"
-        LINK_CARD_TYPE_VOTE -> "投票"
-        LINK_CARD_TYPE_RESERVE -> "预约"
-        LINK_CARD_TYPE_MATCH -> "赛事"
-        LINK_CARD_TYPE_UPOWER_LOTTERY -> "充电专属抽奖"
-        "LINK_CARD_TYPE_ITEM_NULL" -> "内容已失效"
-        else -> "链接"
+        LINK_CARD_TYPE_UGC -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_video, "视频")
+        LINK_CARD_TYPE_COMMON -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_link, "链接")
+        "LINK_CARD_TYPE_LIVE" -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_live, "直播")
+        "LINK_CARD_TYPE_OPUS" -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_opus_article, "图文")
+        "LINK_CARD_TYPE_MUSIC" -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_music, "音乐")
+        LINK_CARD_TYPE_GOODS -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_goods, "商品")
+        LINK_CARD_TYPE_VOTE -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_vote, "投票")
+        LINK_CARD_TYPE_RESERVE -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_reserve, "预约")
+        LINK_CARD_TYPE_MATCH -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_match, "赛事")
+        LINK_CARD_TYPE_UPOWER_LOTTERY -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_upower_lottery, "充电专属抽奖")
+        "LINK_CARD_TYPE_ITEM_NULL" -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_content_expired, "内容已失效")
+        else -> com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_link, "链接")
     }
 }

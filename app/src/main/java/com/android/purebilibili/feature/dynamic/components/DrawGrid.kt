@@ -326,7 +326,7 @@ private fun DrawGridImage(
                     )
             ) {
                 AppText(
-                    "长图",
+                    stringResource(R.string.w11_long_image),
                     color = MediaContrastPalette.Foreground,
                     fontSize = MaterialTheme.typography.labelSmall.fontSize
                 )

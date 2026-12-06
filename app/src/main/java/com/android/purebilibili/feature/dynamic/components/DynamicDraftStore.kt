@@ -10,6 +10,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
+import com.android.purebilibili.R
 
 /** Draft images belong to the current account and are kept until the draft is replaced or cleared. */
 internal object DynamicDraftStore {
@@ -25,9 +26,9 @@ internal object DynamicDraftStore {
 
     suspend fun save(context: Context, uid: Long, draft: DynamicPublishDraft, key: String = "main"): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            require(uid > 0) { "请先登录" }
+            require(uid > 0) { context.getString(R.string.w11_please_login) }
             val folder = File(context.filesDir, "dynamic_drafts/$uid/$key")
-            check(folder.isDirectory || folder.mkdirs()) { "无法保存草稿图片" }
+            check(folder.isDirectory || folder.mkdirs()) { context.getString(R.string.w11_draft_save_img_err) }
             val created = mutableListOf<File>()
             try {
                 val images = draft.imageUris.map { value ->
@@ -47,7 +48,7 @@ internal object DynamicDraftStore {
                     }
                     val destination = File(folder, "${UUID.randomUUID()}.$extension")
                     created += destination
-                    val source = context.contentResolver.openInputStream(uri) ?: error("无法读取草稿图片")
+                    val source = context.contentResolver.openInputStream(uri) ?: error(context.getString(R.string.w11_draft_read_img_err))
                     source.use { input -> destination.outputStream().use { output ->
                         val buffer = ByteArray(32 * 1024)
                         var total = 0L
@@ -55,16 +56,16 @@ internal object DynamicDraftStore {
                             val count = input.read(buffer)
                             if (count < 0) break
                             total += count
-                            check(total <= MAX_IMAGE_BYTES) { "图片超过 15 MB" }
+                            check(total <= MAX_IMAGE_BYTES) { context.getString(R.string.w11_img_over_15mb) }
                             output.write(buffer, 0, count)
                         }
-                        check(total > 0) { "图片内容为空" }
+                        check(total > 0) { context.getString(R.string.w11_img_empty_err) }
                     } }
                     Uri.fromFile(destination).toString()
                 }
                 val saved = draft.copy(imageUris = images)
                 val preferences = context.getSharedPreferences("dynamic_publish_drafts", Context.MODE_PRIVATE)
-                check(preferences.edit().putString("$uid:$key", json.encodeToString(saved)).commit()) { "草稿保存失败" }
+                check(preferences.edit().putString("$uid:$key", json.encodeToString(saved)).commit()) { context.getString(R.string.w11_draft_save_err) }
                 val keep = images.mapNotNull { value -> Uri.parse(value).takeIf { it.scheme == "file" }?.path }.toSet()
                 // The new draft is already committed; cleanup must not roll back its images.
                 runCatching { folder.listFiles()?.forEach { if (it.absolutePath !in keep) it.delete() } }
@@ -80,7 +81,7 @@ internal object DynamicDraftStore {
         runCatching {
             if (uid > 0) {
                 val preferences = context.getSharedPreferences("dynamic_publish_drafts", Context.MODE_PRIVATE)
-                check(preferences.edit().remove("$uid:$key").commit()) { "无法清除草稿" }
+                check(preferences.edit().remove("$uid:$key").commit()) { context.getString(R.string.w11_draft_clear_err) }
                 File(context.filesDir, "dynamic_drafts/$uid/$key").deleteRecursively()
             }
             Unit

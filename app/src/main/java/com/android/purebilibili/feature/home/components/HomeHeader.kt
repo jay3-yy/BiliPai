@@ -309,9 +309,9 @@ internal fun resolveHomeTopRightActionContentDescription(
     unreadCount: Int
 ): String {
     if (action != HomeTopRightAction.INBOX || unreadCount == 0) return action.label
-    if (unreadCount == HOME_TOP_RIGHT_BADGE_DOT) return "${action.label}，有未读消息"
+    if (unreadCount == HOME_TOP_RIGHT_BADGE_DOT) return com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_header_unread_dot_fmt, "${action.label}，有未读消息", action.label)
     val badgeText = formatHomeTopRightUnreadBadge(action, unreadCount) ?: return action.label
-    return "${action.label}，$badgeText 条未读"
+    return com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_header_unread_count_fmt, "${action.label}，$badgeText 条未读", action.label, badgeText)
 }
 
 internal fun resolveHomeTopChromeLiquidGlassEnabled(

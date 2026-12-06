@@ -4,6 +4,7 @@ import com.android.purebilibili.core.ui.AppPullRefreshIndicatorStyle
 import com.android.purebilibili.core.ui.AppPullRefreshMotionStyle
 import kotlin.math.max
 import kotlin.math.min
+import com.android.purebilibili.R
 
 internal fun resolveRequiredPullDistanceDp(
     thresholdDp: Float,
@@ -56,13 +57,13 @@ internal fun resolvePullRefreshHintText(
     isStateAnimating: Boolean
 ): String {
     return when {
-        isRefreshing -> "正在刷新..."
+        isRefreshing -> w11HomeStr(R.string.w11_refreshing_dots, "正在刷新...")
         shouldShowReleaseToRefreshHint(
             progress = progress,
             isRefreshing = isRefreshing,
             isStateAnimating = isStateAnimating
-        ) -> "松手刷新"
-        progress > 0f -> "下拉刷新..."
+        ) -> w11HomeStr(R.string.w11_release_to_refresh, "松手刷新")
+        progress > 0f -> w11HomeStr(R.string.w11_pull_to_refresh_dots, "下拉刷新...")
         else -> ""
     }
 }

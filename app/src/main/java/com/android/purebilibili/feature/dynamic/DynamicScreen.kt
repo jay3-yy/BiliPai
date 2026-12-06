@@ -519,7 +519,8 @@ fun DynamicScreen(
             visibleTabs = visibleTabs
         )
     }
-    val tabTitles = remember(visibleTabs) { visibleTabs.map { it.title } }
+    val dynTabCtx = androidx.compose.ui.platform.LocalContext.current
+    val tabTitles = remember(visibleTabs, dynTabCtx) { visibleTabs.map { it.localizedTitle(dynTabCtx) } }
     val pagerState = rememberPagerState(
         pageCount = { visibleTabs.size },
         initialPage = selectedVisibleTabIndex
@@ -776,7 +777,7 @@ fun DynamicScreen(
     val filteredItems = activePresentation.items
     val prevAllLabel = stringResource(R.string.sm_dyn_prev_all)
     val tabFallbackLabel = stringResource(R.string.sm_dyn_tab_fallback)
-    val selectedTabTitle = visibleTabs.firstOrNull { it.logicalIndex == displayedLogicalTab }?.title ?: tabFallbackLabel
+    val selectedTabTitle = visibleTabs.firstOrNull { it.logicalIndex == displayedLogicalTab }?.localizedTitle() ?: tabFallbackLabel
     val prevTabLabel = stringResource(R.string.sm_dyn_prev_tab, selectedTabTitle)
     val oldContentDividerLabel = remember(displayedLogicalTab, prevAllLabel, prevTabLabel) {
         if (displayedLogicalTab == 0) prevAllLabel else prevTabLabel
@@ -1182,7 +1183,7 @@ fun DynamicScreen(
                                 val pageDividerLabel = if (tab.logicalIndex == 0) {
                                     stringResource(R.string.sm_dyn_prev_all)
                                 } else {
-                                    stringResource(R.string.sm_dyn_prev_tab, tab.title)
+                                    stringResource(R.string.sm_dyn_prev_tab, tab.localizedTitle())
                                 }
                                 val pageListTopExtra = resolveDynamicListTopPaddingExtraDp(
                                     isHorizontalMode = false,
@@ -1420,7 +1421,7 @@ fun DynamicScreen(
                             val pageDividerLabel = if (tab.logicalIndex == 0) {
                                 stringResource(R.string.sm_dyn_prev_all)
                             } else {
-                                stringResource(R.string.sm_dyn_prev_tab, tab.title)
+                                stringResource(R.string.sm_dyn_prev_tab, tab.localizedTitle())
                             }
                             val pageListTopExtra = resolveDynamicListTopPaddingExtraDp(
                                 isHorizontalMode = true,
@@ -2148,7 +2149,7 @@ internal fun DynamicList(
                 ) {
                     AppText(activeError, color = AppContentColors.error())
                     Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
-                    if (activeError.contains("未登录")) {
+                    if (activeError.contains("未登录") || activeError.contains("Sign in", ignoreCase = true) || activeError.contains("未登入")) {
                         AppPrimaryButton(text = stringResource(R.string.sm_dyn_go_login), onClick = onLoginClick)
                     } else {
                         AppPrimaryButton(text = stringResource(R.string.common_retry), onClick = onRetry)
@@ -2522,7 +2523,7 @@ private fun ErrorOverlay(
         ) {
             AppText(error.orEmpty(), color = AppContentColors.error())
             Spacer(modifier = Modifier.height(AppSpacingTokens.Large))
-            if (error?.contains("未登录") == true) {
+            if (error?.contains("未登录") == true || error?.contains("Sign in", ignoreCase = true) == true || error?.contains("未登入") == true) {
                 AppPrimaryButton(text = stringResource(R.string.sm_dyn_go_login), onClick = onLoginClick)
             } else {
                 AppPrimaryButton(text = stringResource(R.string.common_retry), onClick = onRetry)

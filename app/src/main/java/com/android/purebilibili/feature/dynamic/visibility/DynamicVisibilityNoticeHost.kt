@@ -17,6 +17,8 @@ import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** 发布入口共用结果提示，账号变化时丢弃旧结果，后台不弹出。 */
 @Composable
@@ -32,15 +34,15 @@ internal fun DynamicVisibilityNoticeHost() {
         AppAlertDialog(
             onDismissRequest = { DynamicVisibilityFeedback.dismiss(notice) },
             properties = DialogProperties(dismissOnClickOutside = notice.manual),
-            title = { AppText("动态检查结果") },
+            title = { AppText(stringResource(R.string.w11_vis_result_title)) },
             text = {
                 Column {
-                    AppText(notice.status.message)
-                    notice.text?.takeIf { it.isNotBlank() }?.let { AppText("动态内容：$it") }
+                    AppText(notice.status.localizedMessage())
+                    notice.text?.takeIf { it.isNotBlank() }?.let { AppText(stringResource(R.string.w11_vis_content_fmt, it)) }
                 }
             },
             confirmButton = {
-                AppTextButton(onClick = { DynamicVisibilityFeedback.dismiss(notice) }) { AppText("知道了") }
+                AppTextButton(onClick = { DynamicVisibilityFeedback.dismiss(notice) }) { AppText(stringResource(R.string.w11_got_it)) }
             },
             dismissButton = if (notice.status == DynamicVisibilityStatus.UNAVAILABLE) {
                 {
@@ -48,7 +50,7 @@ internal fun DynamicVisibilityNoticeHost() {
                         clipboard.setText(AnnotatedString("https://www.bilibili.com/opus/${notice.dynamicId}"))
                         DynamicVisibilityFeedback.dismiss(notice)
                         uriHandler.openUri(VISIBILITY_APPEAL_URL)
-                    }) { AppText("申诉") }
+                    }) { AppText(stringResource(R.string.w11_appeal)) }
                 }
             } else null,
         )

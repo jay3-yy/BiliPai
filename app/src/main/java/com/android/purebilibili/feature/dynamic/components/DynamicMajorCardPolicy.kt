@@ -25,7 +25,7 @@ internal fun resolveDynamicMajorCard(
             subtitle = common.desc.takeUnless { it == common.title }.orEmpty(),
             cover = common.cover,
             jumpUrl = common.jump_url,
-            kindLabel = common.badge?.text.orEmpty().ifBlank { common.label.ifBlank { "相关内容" } },
+            kindLabel = common.badge?.text.orEmpty().ifBlank { common.label.ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_related_content, "相关内容") } },
         )
     }
     major.music?.takeIf { it.title.isNotBlank() }?.let { music ->
@@ -34,7 +34,7 @@ internal fun resolveDynamicMajorCard(
             subtitle = music.label,
             cover = music.cover,
             jumpUrl = music.jump_url,
-            kindLabel = "音乐",
+            kindLabel = com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_music, "音乐"),
         )
     }
     major.courses?.takeIf { it.title.isNotBlank() }?.let { courses ->
@@ -46,16 +46,16 @@ internal fun resolveDynamicMajorCard(
                 .joinToString(" · "),
             cover = courses.cover,
             jumpUrl = courses.jump_url,
-            kindLabel = courses.badge?.text.orEmpty().ifBlank { "课程" },
+            kindLabel = courses.badge?.text.orEmpty().ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_course, "课程") },
         )
     }
     major.medialist?.takeIf { it.title.isNotBlank() }?.let { medialist ->
         return DynamicMajorCardModel(
             title = medialist.title,
-            subtitle = medialist.sub_title.ifBlank { "收藏夹" },
+            subtitle = medialist.sub_title.ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_favorites_folder, "收藏夹") },
             cover = medialist.cover,
             jumpUrl = medialist.jump_url,
-            kindLabel = medialist.badge?.text.orEmpty().ifBlank { "收藏夹" },
+            kindLabel = medialist.badge?.text.orEmpty().ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_favorites_folder, "收藏夹") },
         )
     }
     major.upower_common?.takeIf { it.title.isNotBlank() }?.let { upower ->
@@ -67,17 +67,17 @@ internal fun resolveDynamicMajorCard(
                 if (darkTheme) upower.background?.dark_src.orEmpty() else upower.background?.light_src.orEmpty()
             },
             jumpUrl = upower.jump_url.ifBlank { upower.button?.jump_url.orEmpty() },
-            kindLabel = "充电专属",
+            kindLabel = com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_badge_charge_exclusive, "充电专属"),
             actionLabel = resolveDynamicCardButtonLabel(upower.button),
         )
     }
     major.none?.tips?.takeIf(String::isNotBlank)?.let { tips ->
         return DynamicMajorCardModel(
             title = tips,
-            subtitle = "内容暂不可用",
+            subtitle = com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_content_unavail_temp, "内容暂不可用"),
             cover = "",
             jumpUrl = "",
-            kindLabel = "提示",
+            kindLabel = com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_tip_badge, "提示"),
             enabled = false,
         )
     }

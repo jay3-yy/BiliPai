@@ -77,8 +77,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import com.android.purebilibili.R
 
 // 状态类已移至 HomeUiState.kt
+
+internal fun w11HomeStr(@androidx.annotation.StringRes id: Int, fallback: String, vararg args: Any): String {
+    val ctx = com.android.purebilibili.core.network.NetworkModule.appContext ?: return fallback
+    return if (args.isEmpty()) ctx.getString(id) else ctx.getString(id, *args)
+}
 
 private const val HOME_REFRESH_UNDO_TIMEOUT_MS = 5_000L
 private const val HOME_STARTUP_VIDEO_PREWARM_TIMEOUT_MS = 5_000L
@@ -742,7 +748,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     todayWatchPlan = null,
                     todayWatchLoading = false,
-                    todayWatchError = "今日推荐插件不可用"
+                    todayWatchError = w11HomeStr(R.string.w11_today_watch_plugin_unavail, "今日推荐插件不可用")
                 )
             }
             return
@@ -843,7 +849,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             if (error is CancellationException) throw error
             if (shouldApplyTodayWatchBuildResult(generation, todayWatchBuildGeneration)) {
                 _uiState.update {
-                    it.copy(todayWatchError = "扩充候选失败，已使用本地候选")
+                    it.copy(todayWatchError = w11HomeStr(R.string.w11_today_watch_expand_fallback, "扩充候选失败，已使用本地候选"))
                 }
             }
         }
@@ -1149,10 +1155,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val dislikedAtMillis = System.currentTimeMillis()
         val appContext = getApplication<Application>()
         if (blockCreator && creatorMid > 0L) {
-            val creatorLabel = video.owner.name.ifBlank { "该 UP 主" }
+            val creatorLabel = video.owner.name.ifBlank { w11HomeStr(R.string.w11_that_creator, "该 UP 主") }
             android.widget.Toast.makeText(
                 appContext,
-                "已减少「$creatorLabel」的今日推荐",
+                w11HomeStr(R.string.w11_today_watch_reduced_creator_fmt, "已减少「$creatorLabel」的今日推荐", creatorLabel),
                 android.widget.Toast.LENGTH_SHORT,
             ).show()
         }
@@ -1262,7 +1268,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             result.onSuccess {
                 _watchLaterAddedEvents.tryEmit(Unit)
             }.onFailure { e ->
-                android.widget.Toast.makeText(getApplication(), e.message ?: "添加失败", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(getApplication(), e.message ?: w11HomeStr(R.string.w11_add_failed, "添加失败"), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1321,15 +1327,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     ensureAccountCurrent(identity)
                     result.onSuccess {
                             _feedbackEvents.send(
-                                reason.toast.ifBlank { "已提交推荐反馈" }
+                                reason.toast.ifBlank { w11HomeStr(R.string.w11_feedback_submitted, "已提交推荐反馈") }
                             )
                         }
                         .onFailure {
-                            _feedbackEvents.send("已在本地生效，服务器同步失败")
+                            _feedbackEvents.send(w11HomeStr(R.string.w11_feedback_local_server_fail, "已在本地生效，服务器同步失败"))
                         }
                 }
             } else {
-                _feedbackEvents.send("已在本地屏蔽所选内容，未同步推荐偏好")
+                _feedbackEvents.send(w11HomeStr(R.string.w11_feedback_local_blocked_unsynced, "已在本地屏蔽所选内容，未同步推荐偏好"))
             }
             Logger.d("HomeVM", "已记录不感兴趣: ${video.bvid}, reason=${reason.name}")
         }
@@ -1339,12 +1345,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val action = resolveHomeNotInterestedAction(
             video = video,
             reason = RecommendationFeedbackReason(
-                name = "屏蔽 UP 主",
+                name = w11HomeStr(R.string.w11_block_up_title, "屏蔽 UP 主"),
                 localAction = RecommendationFeedbackLocalAction.CREATOR
             )
         )
         if (!action.shouldBlockCreator) {
-            android.widget.Toast.makeText(getApplication(), "无法获取 UP 主信息", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(getApplication(), w11HomeStr(R.string.w11_cannot_get_up_info, "无法获取 UP 主信息"), android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         accountRequests.launch {
@@ -2181,7 +2187,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     oldState.copy(
                         videos = if (reuseRecommendationAvatars) merge.videos else oldState.videos,
                         isLoading = false,
-                        error = if (!isLoadMore && oldState.videos.isEmpty()) "没有更多内容了" else null,
+                        error = if (!isLoadMore && oldState.videos.isEmpty()) w11HomeStr(R.string.w11_no_more_content, "没有更多内容了") else null,
                         hasMore = false,
                         pageIndex = resolvePagedFeedPageIndexAfterFetch(
                             isLoadMore = isLoadMore,
@@ -2200,7 +2206,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                  }
             }
         }.onFailure { error ->
-            val errorMessage = error.message ?: "网络错误"
+            val errorMessage = error.message ?: w11HomeStr(R.string.w11_network_error, "网络错误")
             val restoredFallback = currentCategory == HomeCategory.RECOMMEND &&
                 !isLoadMore &&
                 !isManualRefresh &&
@@ -2219,7 +2225,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             if (currentCategory == HomeCategory.RECOMMEND) {
                 val runtime = syncTodayWatchPluginState(clearWhenDisabled = true)
                 if (runtime.enabled) {
-                    val errMsg = error.message ?: "今日推荐单生成失败"
+                    val errMsg = error.message ?: w11HomeStr(R.string.w11_today_watch_gen_failed, "今日推荐单生成失败")
                     _uiState.update {
                         it.copy(
                             todayWatchLoading = false,
@@ -2356,7 +2362,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             updateCategoryState(HomeCategory.FOLLOW) {
                 it.copy(
                     isLoading = false,
-                    error = "未登录，请先登录以查看关注内容",
+                    error = w11HomeStr(R.string.w11_follow_feed_login_required, "未登录，请先登录以查看关注内容"),
                     videos = emptyList<VideoItem>().toImmutableList(),
                 )
             }
@@ -2373,7 +2379,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         )
         val response = result.getOrElse { error ->
             updateCategoryState(HomeCategory.FOLLOW) {
-                applyHomeFeedLoadFailure(it, isLoadMore, error.message ?: "加载关注内容失败")
+                applyHomeFeedLoadFailure(it, isLoadMore, error.message ?: w11HomeStr(R.string.w11_follow_feed_load_failed, "加载关注内容失败"))
             }
             return null
         }
@@ -2410,7 +2416,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 videos = merge.videos,
                 liveRooms = emptyList<LiveRoom>().toImmutableList(),
                 isLoading = false,
-                error = if (!isLoadMore && merge.videos.isEmpty()) "暂无关注动态，请先关注一些UP主" else null,
+                error = if (!isLoadMore && merge.videos.isEmpty()) w11HomeStr(R.string.w11_follow_feed_empty, "暂无关注动态，请先关注一些UP主") else null,
                 hasMore = hasMore,
             )
         }

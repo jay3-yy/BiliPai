@@ -32,6 +32,9 @@ import com.android.purebilibili.data.model.response.DynamicCreatedReserve
 import com.android.purebilibili.data.repository.DynamicCreateRepository
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import androidx.compose.ui.platform.LocalContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -40,6 +43,7 @@ fun DynamicCreateReserveDialog(
     onDismiss: () -> Unit,
     onCreated: (DynamicCreatedReserve) -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val initial = remember {
         Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 20); set(Calendar.MINUTE, 0) }
@@ -64,7 +68,7 @@ fun DynamicCreateReserveDialog(
                     subType = info.sub_type
                     if (info.live_plan_start_time > 0) startAtMillis = info.live_plan_start_time * 1000
                 },
-                onFailure = { loadFailed = true; errorMessage = it.message ?: "加载预约失败" },
+                onFailure = { loadFailed = true; errorMessage = it.message ?: context.getString(R.string.w11_load_reserve_failed) },
             )
             loading = false
         }
@@ -82,39 +86,39 @@ fun DynamicCreateReserveDialog(
 
     AppAlertDialog(
         onDismissRequest = { if (!submitting) onDismiss() },
-        title = { AppText(if (reserveId == null) "添加直播预约" else "编辑直播预约") },
+        title = { AppText(stringResource(if (reserveId == null) R.string.w11_add_live_reserve else R.string.w11_edit_live_reserve)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)
             ) {
-                if (loading) AppText("加载中…")
+                if (loading) AppText(stringResource(R.string.w11_loading_dots))
                 if (!loading && !loadFailed) {
-                AppTextField(value = title, onValueChange = { if (!submitting && it.length <= 14) title = it }, placeholder = "预约标题（最多 14 字）", singleLine = true)
+                AppTextField(value = title, onValueChange = { if (!submitting && it.length <= 14) title = it }, placeholder = stringResource(R.string.w11_reserve_title_hint), singleLine = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
                 AppFilterChip(
                     selected = subType == 0,
                     enabled = !submitting,
                     onClick = { subType = 0 },
-                    label = { AppText("公开直播") }
+                    label = { AppText(stringResource(R.string.w11_public_live)) }
                 )
                 AppFilterChip(
                     selected = subType == 1,
                     enabled = !submitting,
                     onClick = { subType = 1 },
-                    label = { AppText("大航海直播") }
+                    label = { AppText(stringResource(R.string.w11_guard_live)) }
                 )
                 }
                 AppTextButton(
                     enabled = !submitting,
                     onClick = { showDateTimePicker = true },
                 ) {
-                    AppText("开播时间 $startLabel")
+                    AppText(stringResource(R.string.w11_live_start_time_fmt, startLabel))
                 }
                 }
                 errorMessage?.let { AppText(it, color = AppContentColors.error()) }
                 if (loadFailed) {
-                    AppTextButton(onClick = { loadAttempt++ }) { AppText("重新加载") }
+                    AppTextButton(onClick = { loadAttempt++ }) { AppText(stringResource(R.string.w11_reload)) }
                 }
             }
         },
@@ -124,11 +128,11 @@ fun DynamicCreateReserveDialog(
                     if (submitting || loading || loadFailed) return@AppDialogAction
                     val now = System.currentTimeMillis()
                     if (title.isBlank()) {
-                        errorMessage = "请填写预约标题"
+                        errorMessage = context.getString(R.string.w11_reserve_title_required)
                         return@AppDialogAction
                     }
                     if (startAtMillis <= now || startAtMillis > now + 90L * 24 * 60 * 60 * 1000) {
-                        errorMessage = "请选择未来 90 天内的开播时间"
+                        errorMessage = context.getString(R.string.w11_reserve_time_range_err)
                         return@AppDialogAction
                     }
                     submitting = true
@@ -146,21 +150,21 @@ fun DynamicCreateReserveDialog(
                             },
                             onFailure = { error ->
                                 submitting = false
-                                errorMessage = error.message ?: "创建失败"
+                                errorMessage = error.message ?: context.getString(R.string.w11_create_failed)
                             }
                         )
                     }
                 }
             ) {
-                AppText(when { loading -> "加载中…"; submitting -> "保存中…"; reserveId != null -> "保存"; else -> "创建" })
+                AppText(stringResource(when { loading -> R.string.w11_loading_dots; submitting -> R.string.w11_saving_dots; reserveId != null -> R.string.w11_save; else -> R.string.w11_create }))
             }
         },
         dismissButton = {
-            AppDialogAction(onClick = { if (!submitting) onDismiss() }) { AppText("取消") }
+            AppDialogAction(onClick = { if (!submitting) onDismiss() }) { AppText(stringResource(R.string.w11_cancel)) }
         }
     )
     if (showDateTimePicker) {
-        DynamicDateTimeDialog("开播时间", startAtMillis, onDismiss = { showDateTimePicker = false }, onConfirm = {
+        DynamicDateTimeDialog(stringResource(R.string.w11_live_start_time), startAtMillis, onDismiss = { showDateTimePicker = false }, onConfirm = {
             startAtMillis = it
             showDateTimePicker = false
         })

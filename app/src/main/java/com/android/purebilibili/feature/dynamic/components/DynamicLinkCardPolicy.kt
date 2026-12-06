@@ -69,7 +69,7 @@ internal fun resolveDynamicLinkCard(additional: DynamicAdditional?): OpusLinkCar
                 OpusLinkCard(
                     type = LINK_CARD_TYPE_RESERVE,
                     oid = reserve.rid.takeIf { it > 0L }?.toString().orEmpty(),
-                    title = reserve.title.ifBlank { "预约" },
+                    title = reserve.title.ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_reserve, "预约") },
                     description = reserveDescription(reserve),
                     jumpUrl = reserve.jump_url.ifBlank { reserve.button?.jump_url.orEmpty() },
                     badgeText = resolveDynamicCardButtonText(reserve.button),
@@ -81,8 +81,8 @@ internal fun resolveDynamicLinkCard(additional: DynamicAdditional?): OpusLinkCar
                 OpusLinkCard(
                     type = LINK_CARD_TYPE_VOTE,
                     oid = vote.vote_id.takeIf { it > 0L }?.toString().orEmpty(),
-                    title = vote.title.ifBlank { vote.desc }.ifBlank { "投票" },
-                    description = if (vote.join_num > 0) "${vote.join_num} 人参与" else "",
+                    title = vote.title.ifBlank { vote.desc }.ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_vote, "投票") },
+                    description = if (vote.join_num > 0) com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_participants_fmt, "${vote.join_num} 人参与", vote.join_num) else "",
                 )
             }
         "ADDITIONAL_TYPE_MATCH" -> additional.match
@@ -91,7 +91,7 @@ internal fun resolveDynamicLinkCard(additional: DynamicAdditional?): OpusLinkCar
                     type = LINK_CARD_TYPE_MATCH,
                     title = match.title.ifBlank { match.matchInfo?.title.orEmpty() },
                     description = match.sub_title.ifBlank { match.matchInfo?.sub_title.orEmpty() },
-                    label = "赛事",
+                    label = com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_match, "赛事"),
                     cover = normalizeLinkCardCover(match.cover),
                     jumpUrl = match.jump_url,
                     match = match,
@@ -102,11 +102,11 @@ internal fun resolveDynamicLinkCard(additional: DynamicAdditional?): OpusLinkCar
                 OpusLinkCard(
                     type = LINK_CARD_TYPE_UPOWER_LOTTERY,
                     oid = lottery.rid.takeIf { it > 0L }?.toString().orEmpty(),
-                    title = lottery.title.ifBlank { "充电专属抽奖" },
+                    title = lottery.title.ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_upower_lottery, "充电专属抽奖") },
                     description = listOfNotNull(lottery.desc?.text, lottery.hint?.text)
                         .filter(String::isNotBlank)
                         .joinToString(" · "),
-                    label = "充电专属抽奖",
+                    label = com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_upower_lottery, "充电专属抽奖"),
                     jumpUrl = lottery.jump_url.ifBlank { lottery.button?.jump_url.orEmpty() },
                     badgeText = resolveDynamicCardButtonText(lottery.button),
                 )
@@ -273,7 +273,7 @@ internal fun resolveLiveReserveNotificationTime(
 internal fun resolveDynamicLinkCardDescriptions(card: OpusLinkCard): List<String> {
     val goods = card.goodsItem
     return if (goods != null) {
-        listOf(goods.brief, goods.price, if (card.jumpUrl.isBlank()) "暂无商品链接" else "")
+        listOf(goods.brief, goods.price, if (card.jumpUrl.isBlank()) com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_no_product_link, "暂无商品链接") else "")
             .filter(String::isNotBlank).distinct()
     } else listOf(card.description).filter(String::isNotBlank)
 }

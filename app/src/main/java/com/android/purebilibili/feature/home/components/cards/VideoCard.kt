@@ -611,7 +611,7 @@ internal data class VideoCardStyleConfig(
     val compactCornerFooter: Boolean = false,
     val bottomAlignedMetadata: Boolean = false,
     val showOnlineCount: Boolean = false,
-    val dismissMenuText: String = "不感兴趣",
+    val dismissMenuText: String = com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_not_interested, "不感兴趣"),
     val singleColumn: Boolean = false,
     val cardWidthDp: Float? = null,
 )

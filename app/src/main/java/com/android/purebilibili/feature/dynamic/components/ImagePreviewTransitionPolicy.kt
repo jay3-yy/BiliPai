@@ -598,11 +598,11 @@ internal fun resolveImagePreviewGalleryPageTransform(
 }
 
 internal fun resolveCommentImageOriginalSizeLabel(sizeKb: Float?): String {
-    val safeSize = sizeKb?.takeIf { it > 0f } ?: return "查看原图"
+    val safeSize = sizeKb?.takeIf { it > 0f } ?: return com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_view_original, "查看原图")
     return if (safeSize >= 1024f) {
-        "查看原图 (${String.format(java.util.Locale.US, "%.1f", safeSize / 1024f)}M)"
+        com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_view_original_m_fmt, "查看原图 (${String.format(java.util.Locale.US, "%.1f", safeSize / 1024f)}M)", String.format(java.util.Locale.US, "%.1f", safeSize / 1024f))
     } else {
-        "查看原图 (${safeSize.toInt()}K)"
+        com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_view_original_k_fmt, "查看原图 (${safeSize.toInt()}K)", safeSize.toInt())
     }
 }
 

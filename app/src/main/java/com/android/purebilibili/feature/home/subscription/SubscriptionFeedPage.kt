@@ -3327,10 +3327,10 @@ internal fun formatFeedAge(
     }
     val delta = (nowSec - epochSec).coerceAtLeast(0L)
     return when {
-        delta < 60 -> "刚刚"
-        delta < 3600 -> "${delta / 60}分钟前"
-        delta < 86_400 -> "${delta / 3600}小时前"
-        delta < 86_400 * 30 -> "${delta / 86_400}天前"
+        delta < 60 -> com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_just_now, "刚刚")
+        delta < 3600 -> com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_minutes_ago_fmt, "${delta / 60}分钟前", delta / 60)
+        delta < 86_400 -> com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_hours_ago_fmt, "${delta / 3600}小时前", delta / 3600)
+        delta < 86_400 * 30 -> com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_days_ago_fmt, "${delta / 86_400}天前", delta / 86_400)
         else -> Instant.ofEpochSecond(epochSec).atZone(ZoneId.systemDefault()).toLocalDate().toString()
     }
 }

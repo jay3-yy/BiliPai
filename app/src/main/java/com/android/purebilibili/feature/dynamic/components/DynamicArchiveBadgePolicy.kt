@@ -12,7 +12,7 @@ internal fun resolveDynamicArchiveBadgeLabel(archive: ArchiveMajor): String? {
         archive.ugcPay > 0 ||
         archive.ugcPayPreview > 0
     ) {
-        "充电专属"
+        com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_badge_charge_exclusive, "充电专属")
     } else {
         null
     }

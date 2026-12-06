@@ -135,7 +135,7 @@ fun Md3ScreenshotRefreshIndicator(
             if (hintText.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(AppSpacingTokens.Small + AppSpacingTokens.Micro))
                 AppText(
-                    text = if (hintText == "松手刷新") {
+                    text = if (hintText == stringResource(R.string.home_pull_release_to_refresh) || hintText == stringResource(R.string.w11_release_to_refresh) || hintText == "松手刷新") {
                         stringResource(R.string.home_pull_release_to_refresh)
                     } else {
                         hintText

@@ -49,6 +49,7 @@ import com.android.purebilibili.feature.dynamic.resolveDynamicActionButtonCountT
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import androidx.compose.ui.res.stringResource
 /**
  *  iOS 风格操作按钮 - 现代化胶囊设计
  *
@@ -69,9 +70,9 @@ fun ActionButton(
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isLike = label == "点赞"
-    val isForward = label == "转发"
-    val isComment = label == "评论"
+    val isLike = label == stringResource(R.string.w11_like) || label == "点赞"
+    val isForward = label == stringResource(R.string.w11_forward) || label == "转发"
+    val isComment = label == stringResource(R.string.w11_comments) || label == "评论"
 
     // Ordinary actions remain neutral; confirmed likes use the active theme accent.
     val miuix = LocalAppUiStyle.current == AppUiStyle.MIUIX

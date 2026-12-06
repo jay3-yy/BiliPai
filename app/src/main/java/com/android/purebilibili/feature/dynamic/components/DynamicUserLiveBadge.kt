@@ -47,6 +47,8 @@ import com.android.purebilibili.feature.dynamic.shouldShowDynamicUserLiveBadge
 import com.android.purebilibili.feature.live.rememberLiveCardContainerTransition
 import kotlin.math.PI
 import kotlin.math.sin
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 private val StaticLiveBarHeights = floatArrayOf(0.24f, 0.9f, 0.54f)
 
@@ -105,7 +107,7 @@ internal fun DynamicUserAvatarWithLiveBadge(
                             .clip(CircleShape)
                             .appActionClickable(
                                 role = Role.Button,
-                                onClickLabel = "进入${user.name}的直播间",
+                                onClickLabel = stringResource(R.string.w11_enter_live_room_cd_fmt, user.name),
                                 onClick = transition.onClick,
                             )
                     } else Modifier,
@@ -134,7 +136,7 @@ private fun DynamicUserLiveBadge(modifier: Modifier = Modifier) {
     ) {
         DynamicLivePulseIndicator(color = contentColor)
         AppText(
-            text = "直播中",
+            text = stringResource(R.string.w11_live_now),
             color = contentColor,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 13.sp),
             maxLines = 1,
