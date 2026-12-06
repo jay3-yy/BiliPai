@@ -28,6 +28,9 @@ internal val settingsItemDirectory: List<PlaybackSettingItem>
 internal fun settingItemTitle(settingId: String): String =
     settingsItemDirectory.first { it.settingId == settingId }.title
 
+internal fun settingItemTitleOrNull(settingId: String, context: Context): String? =
+    if (settingsItemDirectory.any { it.settingId == settingId }) settingItemTitle(settingId, context) else null
+
 internal fun settingItemTitle(settingId: String, context: Context): String = when (settingId) {
     AI_REPLY_FILTER_SETTING_ID -> context.getString(R.string.ai_reply_filter_title)
     SUB_REPLY_STYLE_SETTING_ID -> context.getString(R.string.sub_reply_style_title)

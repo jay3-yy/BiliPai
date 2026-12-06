@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fmt_stat_thousand">%1$.1f千</string>
+    <string name="fmt_stat_ten_thousand">%1$.1f萬</string>
+    <string name="fmt_stat_million">%1$.1f萬</string>
+    <string name="fmt_stat_hundred_million">%1$.1f億</string>
+    <string name="fmt_stat_billion">%1$.1f億</string>
+    <string name="fmt_progress_watched">已看</string>
+    <string name="fmt_progress_unwatched">未觀看</string>
+    <string name="fmt_progress_finished">已看完</string>
+    <string name="fmt_progress_percent">已看%1$d%%</string>
+    <string name="fmt_time_just_now">剛剛</string>
+    <string name="fmt_time_minutes_ago">%1$d分鐘前</string>
+    <string name="fmt_time_hours_ago">%1$d小時前</string>
+    <string name="fmt_time_yesterday">昨天 %1$s</string>
+    <string name="fmt_time_days_ago">%1$d天前</string>
+    <string name="fmt_time_today">今天 %1$s</string>
+    <string name="settings_search_topic_liquid_glass">液態玻璃</string>
+    <string name="settings_search_topic_ambient_light">動態環境光</string>
+    <string name="settings_search_topic_loudness">響度均衡</string>
+    <string name="settings_search_topic_speed_lock">長按鎖倍速</string>
+    <string name="settings_search_topic_app_icon">應用圖示</string>
+    <string name="settings_search_topic_mini_player">小窗</string>
+    <string name="settings_search_topic_background_play">背景播放</string>
+    <string name="settings_search_topic_sponsor_block">空降助手</string>
+    <string name="settings_search_topic_quality">畫質</string>
+    <string name="settings_search_topic_danmaku">彈幕</string>
+    <string name="settings_search_topic_bottom_bar">底列</string>
+    <string name="settings_search_topic_theme_color">主題色</string>
+    <string name="settings_search_hidden_gems_title">隱藏手感精選</string>
+    <string name="settings_search_hidden_gems_next">換一條推薦</string>
+    <string name="settings_search_hidden_gems_explore">去看看</string>
+</resources>

@@ -1045,10 +1045,63 @@ private val FOLDABLE_UNFOLD_SETTING_IDS = setOf(
     "animation.foldable_unfold_effect_mode",
 )
 
+internal val settingsSearchEntryIds: List<String>
+    get() = (settingsItemDirectory.map { it.settingId } + SETTINGS_SEARCH_INDEX.map { it.settingId }).distinct()
+
+private val MULTILINGUAL_SETTINGS_SEARCH_ALIASES: Map<String, List<String>> = mapOf(
+    "legacy.001" to listOf("Language", "App Language", "Theme", "Appearance", "Interface", "語言", "介面與主題", "外觀與主題"),
+    "legacy.002" to listOf("Home", "Feed", "Recommended", "Timeline", "首頁與推薦", "推薦流"),
+    "legacy.003" to listOf("Navigation", "Tabs", "Bottom Bar", "Top Tabs", "導航與標籤", "底列"),
+    "legacy.004" to listOf("Quality", "Playback", "Video Quality", "Audio Quality", "Codec", "播放與畫質", "畫質"),
+    "legacy.005" to listOf("Fullscreen", "Gestures", "Screenshot", "Brightness", "Volume", "全螢幕與手勢"),
+    "legacy.006" to listOf("Interaction", "Comments", "Like", "Favorite", "Notes", "互動與評論", "評論"),
+    "legacy.007" to listOf("IP Location", "IP Region", "IP屬地", "IP歸屬地"),
+    "legacy.008" to listOf("Full Comment Time", "Timestamp", "Absolute Time", "完整評論時間"),
+    "legacy.009" to listOf("Data", "Backup", "Storage", "WebDAV", "Cache", "資料與備份"),
+    "legacy.010" to listOf("Privacy", "Permissions", "Blocked", "Telemetry", "Proxy", "隱私與權限"),
+    "legacy.013" to listOf("Gender", "Show Gender", "顯示性別"),
+    "legacy.014" to listOf("Playback Settings", "Player Settings", "播放設定"),
+    "legacy.015" to listOf("Bottom Bar", "Dock", "底欄", "底列", "底部導航列"),
+    "legacy.023" to listOf("Clear Cache", "Cache", "Storage", "清除快取", "快取"),
+    "legacy.024" to listOf("SponsorBlock", "Plugins", "Extensions", "Skins", "空降助手", "外掛中心", "插件中心"),
+    "legacy.037" to listOf("Theme Color", "Accent Color", "Custom Color", "Material You", "主題色", "自訂主題顏色"),
+    "legacy.038" to listOf("Dark Mode", "Theme Style", "Material", "Miuix", "深色模式", "介面風格"),
+    "legacy.039" to listOf("Liquid Glass", "Frosted Glass", "Blur", "液態玻璃", "毛玻璃"),
+    "legacy.043" to listOf("Font Size", "Display Size", "UI Scale", "Text Size", "字體大小", "字型與顯示大小", "介面縮放"),
+    "legacy.044" to listOf("App Icon", "Splash", "Launcher Icon", "應用圖示", "啟動桌布"),
+    "legacy.045" to listOf("Animation", "Haptics", "Transition", "動畫與觸感"),
+    "legacy.049" to listOf("Mini Player", "Picture in Picture", "PiP", "Background Play", "小窗", "子母畫面", "背景播放"),
+    "legacy.053" to listOf("Quality", "Network", "Resolution", "4K", "1080P", "畫質", "網路與畫質"),
+    "legacy.056" to listOf("Bottom Bar", "Search Bar", "底列", "底欄"),
+    "legacy.057" to listOf("Bottom Bar", "Labels", "底列顯示與文字"),
+    "appearance.app_font_size_preset" to listOf("Font Size", "Text Size", "字體大小", "字型大小"),
+    "appearance.app_font_weight_preset" to listOf("Font Weight", "Bold", "文字粗細"),
+    "appearance.app_ui_scale_preset" to listOf("UI Scale", "DPI", "Density", "介面縮放", "螢幕縮放"),
+    "appearance.md3_color_source" to listOf("Theme Color", "Color Source", "主題顏色來源", "主題色"),
+    "appearance.app_icon_style" to listOf("App Icon", "Icon Style", "應用圖示", "圖示樣式"),
+    "appearance.effective_liquid_glass_enabled" to listOf("Liquid Glass", "Frosted Glass", "Blur", "液態玻璃", "毛玻璃"),
+    LIQUID_GLASS_SCENES_SETTING_ID to listOf("Liquid Glass", "Glass Scenes", "液態玻璃"),
+    "appearance.dark_theme_schedule" to listOf("Dark Mode Schedule", "Night Mode", "定時深色模式"),
+    "playback.hw_decode" to listOf("Hardware Decoding", "Codec", "硬體解碼", "優先硬體解碼"),
+    "playback.long_press_speed_lock_enabled" to listOf("Speed Lock", "Long Press Speed", "長按鎖倍速", "長按鎖定倍速"),
+    "playback.mini_player_mode" to listOf("Mini Player", "Picture in Picture", "PiP", "小窗", "小窗模式", "子母畫面"),
+    "playback.background_playback_enabled" to listOf("Background Play", "Background Playback", "背景播放"),
+    "playback.loudness_normalization_enabled" to listOf("Loudness", "Volume Normalization", "響度均衡"),
+    "playback.video_ambient_settings.enabled" to listOf("Ambient Light", "Ambilight", "動態環境光", "環境光"),
+    "playback.wifi_quality" to listOf("Quality", "Wi-Fi Quality", "無線網路預設畫質", "畫質"),
+    "playback.mobile_quality" to listOf("Quality", "Mobile Quality", "Cellular Quality", "行動網路預設畫質", "畫質"),
+    "playback.auto_highest_quality_enabled" to listOf("Highest Quality", "Auto Quality", "自動最高畫質"),
+    "playback.danmaku_tap_interaction_enabled" to listOf("Danmaku", "Tap Danmaku", "彈幕", "點擊彈幕操作"),
+    "playback.hide_interactive_command_danmaku" to listOf("Danmaku", "Interactive Prompts", "彈幕", "隱藏影片內互動提示"),
+    "playback.pip_no_danmaku_enabled" to listOf("Danmaku", "PiP Danmaku", "彈幕", "小窗中隱藏彈幕"),
+    "playback.progress_peak_danmaku_enabled" to listOf("Danmaku Heatmap", "Danmaku", "彈幕", "進度條顯示彈幕熱度"),
+)
+
 internal fun resolveSettingsSearchResults(
     query: String,
     maxResults: Int = 20,
     includeFoldableUnfoldSettings: Boolean = true,
+    localizedAliasesBySettingId: Map<String, List<String>> = emptyMap(),
 ): List<SettingsSearchResult> {
     val normalizedQuery = normalizeSettingsSearchText(query)
     if (normalizedQuery.isBlank() || maxResults <= 0) return emptyList()
@@ -1063,7 +1116,13 @@ internal fun resolveSettingsSearchResults(
             title = item.title,
             subtitle = settingSearchDescription(item.settingId).ifBlank { legacy?.subtitle.orEmpty() },
             section = item.page.title,
-            aliases = legacy?.aliases.orEmpty() + item.aliases + when (item.settingId) {
+            aliases = legacy?.aliases.orEmpty() +
+                item.aliases +
+                localizedAliasesBySettingId[item.settingId].orEmpty() +
+                legacy?.settingId?.let { localizedAliasesBySettingId[it].orEmpty() }.orEmpty() +
+                MULTILINGUAL_SETTINGS_SEARCH_ALIASES[item.settingId].orEmpty() +
+                legacy?.settingId?.let { MULTILINGUAL_SETTINGS_SEARCH_ALIASES[it].orEmpty() }.orEmpty() +
+                when (item.settingId) {
                 "playback.click_to_play_enabled", "playback.auto_play_enabled",
                 "playback.startup_auto_play_enabled", "playback.external_playlist_auto_continue_enabled" -> listOf("自动播放")
                 "playback.next_watch_hint_enabled" -> listOf("下一集", "相关推荐", "倒计时", "接下来观看", "接下来观看卡片", "片尾提示", "片尾推荐", "即将播放浮卡", "连播倒计时", "片尾即将播放倒计时")
@@ -1087,7 +1146,11 @@ internal fun resolveSettingsSearchResults(
     val concreteTitles = concreteEntries.map { it.title }.toSet()
     val assignedTerms = concreteEntries.flatMap { it.aliases + it.title }.map(::normalizeSettingsSearchText).toSet()
     val legacyEntries = SETTINGS_SEARCH_INDEX.filterNot { it.title in concreteTitles }.map { entry ->
-        entry.copy(aliases = entry.aliases.filterNot { normalizeSettingsSearchText(it) in assignedTerms })
+        entry.copy(
+            aliases = entry.aliases.filterNot { normalizeSettingsSearchText(it) in assignedTerms } +
+                localizedAliasesBySettingId[entry.settingId].orEmpty() +
+                MULTILINGUAL_SETTINGS_SEARCH_ALIASES[entry.settingId].orEmpty(),
+        )
     }
     return (concreteEntries + legacyEntries)
         .mapNotNull { entry -> scoreSettingsSearchMatch(entry, normalizedQuery)?.let { it to entry } }

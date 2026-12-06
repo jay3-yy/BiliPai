@@ -612,4 +612,37 @@ class SettingsSearchPolicyTest {
         )
     }
 
+    @Test
+    fun multilingualQuickTopicQueriesMatchInEnglishAndTraditionalChinese() {
+        val expectedTargets = listOf(
+            "Liquid Glass" to SettingsSearchTarget.ANIMATION,
+            "液態玻璃" to SettingsSearchTarget.ANIMATION,
+            "Ambient Light" to SettingsSearchTarget.PLAYBACK,
+            "動態環境光" to SettingsSearchTarget.PLAYBACK,
+            "Loudness" to SettingsSearchTarget.PLAYBACK,
+            "響度均衡" to SettingsSearchTarget.PLAYBACK,
+            "Speed Lock" to SettingsSearchTarget.PLAYBACK,
+            "長按鎖倍速" to SettingsSearchTarget.PLAYBACK,
+            "App Icon" to SettingsSearchTarget.APPEARANCE,
+            "應用圖示" to SettingsSearchTarget.APPEARANCE,
+            "Mini Player" to SettingsSearchTarget.PLAYBACK,
+            "Background Play" to SettingsSearchTarget.PLAYBACK,
+            "SponsorBlock" to SettingsSearchTarget.PLUGINS,
+            "Quality" to SettingsSearchTarget.PLAYBACK,
+            "畫質" to SettingsSearchTarget.PLAYBACK,
+            "Danmaku" to SettingsSearchTarget.PLAYBACK,
+            "彈幕" to SettingsSearchTarget.PLAYBACK,
+            "Bottom Bar" to SettingsSearchTarget.BOTTOM_BAR,
+            "Theme Color" to SettingsSearchTarget.APPEARANCE,
+            "主題色" to SettingsSearchTarget.APPEARANCE,
+        )
+        expectedTargets.forEach { (query, expectedTarget) ->
+            val results = resolveSettingsSearchResults(query, Int.MAX_VALUE)
+            assertTrue(
+                results.any { it.target == expectedTarget },
+                "Expected '$query' to return $expectedTarget, got $results",
+            )
+        }
+    }
+
 }

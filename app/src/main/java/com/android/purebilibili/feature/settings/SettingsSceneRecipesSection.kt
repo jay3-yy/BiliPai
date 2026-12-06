@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -508,7 +510,7 @@ internal fun SettingsHiddenGemsSpotlightCard(
                         modifier = Modifier.size(16.dp),
                     )
                     AppText(
-                        text = "隐藏手感精选",
+                        text = stringResource(R.string.settings_search_hidden_gems_title),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.accent(),
@@ -523,7 +525,7 @@ internal fun SettingsHiddenGemsSpotlightCard(
                 ) {
                     AppIcon(
                         imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "换一条推荐",
+                        contentDescription = stringResource(R.string.settings_search_hidden_gems_next),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(16.dp),
                     )
@@ -550,7 +552,7 @@ internal fun SettingsHiddenGemsSpotlightCard(
                         onExploreGem(current)
                     },
                 ) {
-                    AppText("去看看")
+                    AppText(stringResource(R.string.settings_search_hidden_gems_explore))
                 }
             }
         }

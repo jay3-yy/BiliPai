@@ -22,6 +22,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.R
@@ -111,11 +113,29 @@ fun SettingsSearchScreen(
         val foldableUnfoldEffectSupported = com.android.purebilibili.core.ui.foldable.rememberFoldableUnfoldEffectSupported(
             adaptiveInfo = com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo.current,
         )
-        val searchResults = remember(searchQuery, foldableUnfoldEffectSupported) {
+        val context = LocalContext.current
+        val localeSignature = LocalConfiguration.current.locales.toLanguageTags()
+        val localizedAliasesBySettingId = remember(context, localeSignature) {
+            buildMap<String, List<String>> {
+                com.android.purebilibili.feature.settings.settingsSearchEntryIds.forEach { settingId ->
+                    val terms = buildList {
+                        com.android.purebilibili.feature.settings.settingsSearchResultTitleResource(settingId)
+                            ?.let { add(context.getString(it)) }
+                        com.android.purebilibili.feature.settings.settingsSearchResultSummaryResource(settingId)
+                            ?.let { add(context.getString(it)) }
+                        com.android.purebilibili.feature.settings.settingItemTitleOrNull(settingId, context)
+                            ?.let { add(it) }
+                    }.distinct()
+                    if (terms.isNotEmpty()) put(settingId, terms)
+                }
+            }
+        }
+        val searchResults = remember(searchQuery, foldableUnfoldEffectSupported, localizedAliasesBySettingId) {
             resolveSettingsSearchResults(
                 query = searchQuery,
                 maxResults = Int.MAX_VALUE,
                 includeFoldableUnfoldSettings = foldableUnfoldEffectSupported,
+                localizedAliasesBySettingId = localizedAliasesBySettingId,
             )
         }
         AppLazyColumn(

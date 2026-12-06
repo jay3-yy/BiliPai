@@ -863,10 +863,11 @@
     <string name="appearance_font_reset_summary">刪除已匯入的字型檔案</string>
     <string name="appearance_font_reset_toast">已恢復預設字型</string>
     <string name="appearance_font_import_failed">字型匯入失敗，請選擇 .ttf / .otf / .ttc 檔案</string>
-    <string name="appearance_ui_scale_summary">整體放大或縮小列表、卡片和按鈕</string>
+    <string name="appearance_ui_scale_summary">整體放大或縮小清單、卡片和按鈕</string>
+    <string name="appearance_ui_scale_fine_tuning_active">目前使用顯示大小微調，選擇檔位即可切換</string>
     <string name="appearance_display_scale_title">顯示大小微調</string>
     <string name="appearance_display_scale_current">目前 %1$d%%</string>
-    <string name="appearance_display_scale_follow_system">目前跟隨系統</string>
+    <string name="appearance_display_scale_use_preset">目前使用介面縮放檔位</string>
     <string name="appearance_display_scale_summary">僅影響 BiliPai，不改變系統顯示設定</string>
     <string name="appearance_display_metrics_system">系統 %1$d dpi / 最小寬度 %2$d dp，%3$s</string>
     <string name="appearance_display_metrics_applied">套用生效後約 %1$d dpi / %2$d dp%3$s%4$s</string>
