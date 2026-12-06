@@ -3390,7 +3390,7 @@ private fun ProfileSpaceTabBody(
             0 -> {
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     AppText(contentError.orEmpty())
-                    AppTextButton(onClick = onContentRetry) { AppText("重试") }
+                    AppTextButton(onClick = onContentRetry) { AppText(stringResource(R.string.w14_retry)) }
                 }
             }
             1 -> {

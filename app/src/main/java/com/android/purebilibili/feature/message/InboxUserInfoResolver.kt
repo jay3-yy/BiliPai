@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.message
 
 import com.android.purebilibili.data.model.response.SessionItem
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class UserBasicInfo(val mid: Long, val name: String, val face: String)
 
@@ -25,7 +27,7 @@ internal object InboxUserInfoResolver {
         val sessionName = session.account_info?.name.cleanValue()
         if (sessionName.isNotEmpty()) return sessionName
 
-        return "用户${session.talker_id}"
+        return localizedString(R.string.w14_msg_user_id_fmt, "用户${session.talker_id}", session.talker_id)
     }
 
     fun resolveDisplayAvatar(cached: UserBasicInfo?, session: SessionItem): String {

@@ -42,6 +42,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @androidx.compose.runtime.Immutable
 data class SearchUiState(
@@ -78,7 +80,7 @@ data class SearchUiState(
     val defaultSearchKeyword: String = "",
     //  搜索发现 / 猜你想搜
     val discoverList: List<SearchKeywordUiModel> = emptyList(),
-    val discoverTitle: String = "搜索发现",
+    val discoverTitle: String = localizedString(R.string.w14_srch_discover, "搜索发现"),
     val isRefreshingHotList: Boolean = false,
     val isRefreshingDiscoverList: Boolean = false,
     val hotListError: String? = null,
@@ -596,8 +598,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                         query = normalizedKeyword,
                         isSearching = refresh is androidx.paging.LoadState.Loading,
                         isLoadingMore = append is androidx.paging.LoadState.Loading,
-                        error = if (refresh is androidx.paging.LoadState.Error) refresh.error.message ?: "搜索失败" else null,
-                        loadMoreError = if (append is androidx.paging.LoadState.Error) append.error.message ?: "加载更多失败" else null,
+                        error = if (refresh is androidx.paging.LoadState.Error) refresh.error.message ?: localizedString(R.string.w14_search_failed, "搜索失败") else null,
+                        loadMoreError = if (append is androidx.paging.LoadState.Error) append.error.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败") else null,
                     )
                     _uiState.update { current ->
                         val cached = current.withSearchResultPage(searchType, merged)
@@ -801,7 +803,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { state ->
                 state.copy(
                     isRefreshingHotList = false,
-                    hotListError = it.message ?: "热榜加载失败"
+                    hotListError = it.message ?: localizedString(R.string.w14_srch_hotlist_err, "热榜加载失败")
                 )
             }
         }
@@ -825,7 +827,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { state ->
                 state.copy(
                     isRefreshingDiscoverList = false,
-                    discoverListError = it.message ?: "搜索发现加载失败"
+                    discoverListError = it.message ?: localizedString(R.string.w14_srch_discover_err, "搜索发现加载失败")
                 )
             }
         }
@@ -905,7 +907,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
             result.onSuccess {
                 _watchLaterAddedEvents.tryEmit(Unit)
             }.onFailure { e ->
-                android.widget.Toast.makeText(getApplication(), e.message ?: "添加失败", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(getApplication(), e.message ?: localizedString(R.string.w14_add_failed, "添加失败"), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }

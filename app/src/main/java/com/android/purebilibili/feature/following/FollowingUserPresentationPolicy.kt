@@ -7,6 +7,8 @@ import com.android.purebilibili.data.model.response.OfficialVerify
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private val FollowingSinceFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
@@ -28,5 +30,5 @@ internal fun formatFollowingSinceLabel(
 ): String {
     if (mtimeSeconds <= 0L) return ""
     val date = Instant.ofEpochSecond(mtimeSeconds).atZone(zoneId).toLocalDate()
-    return "关注于 ${FollowingSinceFormatter.format(date)}"
+    return localizedString(R.string.w14_followed_since_fmt, "关注于 ${FollowingSinceFormatter.format(date)}", FollowingSinceFormatter.format(date))
 }

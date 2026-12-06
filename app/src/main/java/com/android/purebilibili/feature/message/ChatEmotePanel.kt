@@ -12,6 +12,8 @@ import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.ui.components.AppLazyVerticalGrid as LazyVerticalGrid
 import com.android.purebilibili.data.model.response.EmotePackage
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** 固定面板高度，网格按可用宽度调整；选择后保留面板以便连续输入。 */
 @Composable
@@ -33,14 +35,14 @@ internal fun ChatEmotePanel(
                     AppCircularProgressIndicator()
                 }
                 error != null -> AppErrorState(
-                    title = "表情加载失败",
+                    title = stringResource(R.string.w14_msg_emote_load_failed),
                     message = error,
                     presentation = AppContentStatePresentation.INLINE,
-                    primaryAction = AppContentStateAction("重试", onRetry),
+                    primaryAction = AppContentStateAction(stringResource(R.string.w14_retry), onRetry),
                     modifier = Modifier.fillMaxSize(),
                 )
                 packages.isEmpty() -> AppEmptyState(
-                    title = "暂无可用表情",
+                    title = stringResource(R.string.w14_msg_no_emotes),
                     presentation = AppContentStatePresentation.INLINE,
                     modifier = Modifier.fillMaxSize(),
                 )

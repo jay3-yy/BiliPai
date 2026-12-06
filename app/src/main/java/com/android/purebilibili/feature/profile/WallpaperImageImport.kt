@@ -9,6 +9,8 @@ import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** Copy while the picker grant is valid; previews and saved wallpapers then use our own file. */
 internal suspend fun importWallpaperImage(
@@ -40,7 +42,7 @@ internal suspend fun importWallpaperImage(
             }
             val renamed = File(file.parentFile, "${file.nameWithoutExtension}.$extension")
             val result = if (renamed == file) file else {
-                check(file.renameTo(renamed)) { "无法保存壁纸文件" }
+                check(file.renameTo(renamed)) { localizedString(R.string.w14_wp_file_save_err, "无法保存壁纸文件") }
                 renamed
             }
             imported = result
@@ -60,16 +62,16 @@ internal fun copyWallpaperImage(
     validateImage: (File) -> Boolean,
 ): File {
     if (!destinationDirectory.isDirectory && !destinationDirectory.mkdirs()) {
-        throw IOException("无法创建壁纸目录")
+        throw IOException(localizedString(R.string.w14_wp_mkdir_err, "无法创建壁纸目录"))
     }
     val destination = File.createTempFile("wallpaper_", ".img", destinationDirectory)
     try {
-        val source = openSource() ?: throw IOException("无法读取所选图片，请重新从相册选择")
+        val source = openSource() ?: throw IOException(localizedString(R.string.w14_wp_img_read_err, "无法读取所选图片，请重新从相册选择"))
         source.use { input ->
             destination.outputStream().use { output -> input.copyTo(output) }
         }
         if (destination.length() == 0L || !validateImage(destination)) {
-            throw IOException("图片为空、已损坏或格式不受支持，请选择其他图片")
+            throw IOException(localizedString(R.string.w14_wp_img_corrupt, "图片为空、已损坏或格式不受支持，请选择其他图片"))
         }
         return destination
     } catch (error: Throwable) {
@@ -94,7 +96,7 @@ internal suspend fun importWallpaperMedia(
     try {
         return withContext(Dispatchers.IO) {
             if (!destinationDirectory.isDirectory && !destinationDirectory.mkdirs()) {
-                throw IOException("无法创建壁纸目录")
+                throw IOException(localizedString(R.string.w14_wp_mkdir_err, "无法创建壁纸目录"))
             }
             val extension = android.webkit.MimeTypeMap.getSingleton()
                 .getExtensionFromMimeType(context.contentResolver.getType(source).orEmpty())
@@ -105,17 +107,17 @@ internal suspend fun importWallpaperMedia(
             val file = File.createTempFile("wallpaper_", ".$extension", destinationDirectory)
             imported = file
             val input = context.contentResolver.openInputStream(source)
-                ?: throw IOException("无法读取所选视频")
+                ?: throw IOException(localizedString(R.string.w14_wp_vid_read_err, "无法读取所选视频"))
             input.use { stream -> file.outputStream().use { stream.copyTo(it) } }
-            if (file.length() == 0L) throw IOException("视频文件为空，请选择其他视频")
+            if (file.length() == 0L) throw IOException(localizedString(R.string.w14_wp_vid_empty, "视频文件为空，请选择其他视频"))
             val metadata = android.media.MediaMetadataRetriever()
             try {
                 runCatching { metadata.setDataSource(file.absolutePath) }.getOrElse {
-                    throw IOException("视频损坏或格式不受支持", it)
+                    throw IOException(localizedString(R.string.w14_wp_vid_corrupt, "视频损坏或格式不受支持"), it)
                 }
                 val width = metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
                     ?.toIntOrNull() ?: 0
-                if (width <= 0) throw IOException("视频损坏或格式不受支持")
+                if (width <= 0) throw IOException(localizedString(R.string.w14_wp_vid_corrupt, "视频损坏或格式不受支持"))
             } finally {
                 metadata.release()
             }

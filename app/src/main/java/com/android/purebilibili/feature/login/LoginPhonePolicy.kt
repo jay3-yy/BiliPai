@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.login
 import com.android.purebilibili.data.model.response.PassportCountryItem
 import com.android.purebilibili.data.model.response.PassportCountryListData
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 短信登录国际地区。
@@ -36,20 +38,20 @@ const val DEFAULT_PHONE_REGION_CID = 1
  */
 fun resolveFallbackPhoneRegions(): List<PhoneRegion> {
     return listOf(
-        phoneRegion(cid = 1, countryId = "86", name = "中国大陆", isCommon = true),
-        phoneRegion(cid = 5, countryId = "852", name = "中国香港特别行政区", isCommon = true),
-        phoneRegion(cid = 2, countryId = "853", name = "中国澳门特别行政区", isCommon = true),
-        phoneRegion(cid = 3, countryId = "886", name = "中国台湾", isCommon = true),
-        phoneRegion(cid = 4, countryId = "1", name = "美国", isCommon = true),
-        phoneRegion(cid = 9, countryId = "1", name = "加拿大", isCommon = true),
-        phoneRegion(cid = 10, countryId = "81", name = "日本", isCommon = true),
-        phoneRegion(cid = 12, countryId = "82", name = "韩国", isCommon = true),
-        phoneRegion(cid = 11, countryId = "65", name = "新加坡", isCommon = true),
-        phoneRegion(cid = 13, countryId = "60", name = "马来西亚", isCommon = true),
-        phoneRegion(cid = 7, countryId = "61", name = "澳大利亚", isCommon = true),
-        phoneRegion(cid = 14, countryId = "44", name = "英国", isCommon = true),
-        phoneRegion(cid = 8, countryId = "33", name = "法国", isCommon = true),
-        phoneRegion(cid = 16, countryId = "49", name = "德国", isCommon = true),
+        phoneRegion(cid = 1, countryId = "86", name = localizedString(R.string.w14_region_cn, "中国大陆"), isCommon = true),
+        phoneRegion(cid = 5, countryId = "852", name = localizedString(R.string.w14_region_hk, "中国香港特别行政区"), isCommon = true),
+        phoneRegion(cid = 2, countryId = "853", name = localizedString(R.string.w14_region_mo, "中国澳门特别行政区"), isCommon = true),
+        phoneRegion(cid = 3, countryId = "886", name = localizedString(R.string.w14_region_tw, "中国台湾"), isCommon = true),
+        phoneRegion(cid = 4, countryId = "1", name = localizedString(R.string.w14_region_us, "美国"), isCommon = true),
+        phoneRegion(cid = 9, countryId = "1", name = localizedString(R.string.w14_region_ca, "加拿大"), isCommon = true),
+        phoneRegion(cid = 10, countryId = "81", name = localizedString(R.string.w14_region_jp, "日本"), isCommon = true),
+        phoneRegion(cid = 12, countryId = "82", name = localizedString(R.string.w14_region_kr, "韩国"), isCommon = true),
+        phoneRegion(cid = 11, countryId = "65", name = localizedString(R.string.w14_region_sg, "新加坡"), isCommon = true),
+        phoneRegion(cid = 13, countryId = "60", name = localizedString(R.string.w14_region_my, "马来西亚"), isCommon = true),
+        phoneRegion(cid = 7, countryId = "61", name = localizedString(R.string.w14_region_au, "澳大利亚"), isCommon = true),
+        phoneRegion(cid = 14, countryId = "44", name = localizedString(R.string.w14_region_uk, "英国"), isCommon = true),
+        phoneRegion(cid = 8, countryId = "33", name = localizedString(R.string.w14_region_fr, "法国"), isCommon = true),
+        phoneRegion(cid = 16, countryId = "49", name = localizedString(R.string.w14_region_de, "德国"), isCommon = true),
     )
 }
 

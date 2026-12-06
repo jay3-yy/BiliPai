@@ -1,6 +1,7 @@
 package com.android.purebilibili.feature.login
 
 import coil3.request.crossfade
+import com.android.purebilibili.R
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.EaseInOutSine
@@ -89,6 +90,7 @@ import androidx.compose.material.icons.filled.*
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSpacingTokens
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
 
 @Immutable
 internal data class LoginPalette(
@@ -343,7 +345,7 @@ fun BrandingHeader(isSmall: Boolean = false) {
                 )
                 Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
                 AppText(
-                    text = "高画质登录",
+                    text = stringResource(R.string.w14_login_hd_badge),
                     color = palette.secondaryText,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold
@@ -369,14 +371,14 @@ fun BrandingHeader(isSmall: Boolean = false) {
 
         Spacer(modifier = Modifier.height(AppSpacingTokens.Large))
         AppText(
-            text = "BiliPai 登录",
+            text = stringResource(R.string.w14_login_title),
             color = palette.primaryText,
             style = if (isSmall) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
         AppText(
-            text = "安全登录，继续你的观看进度",
+            text = stringResource(R.string.w14_login_subtitle),
             color = palette.secondaryText,
             style = MaterialTheme.typography.bodySmall
         )
@@ -389,9 +391,10 @@ fun LoginMethodTabs(
     onMethodChange: (LoginMethod) -> Unit
 ) {
     val palette = rememberLoginPalette()
-    val methods = remember {
+    val qrTabLabel = stringResource(R.string.w14_login_tab_qr)
+    val methods = remember(qrTabLabel) {
         resolveAvailableLoginMethods().map { method ->
-            Triple(method, "扫码登录", Icons.Filled.CameraAlt)
+            Triple(method, qrTabLabel, Icons.Filled.CameraAlt)
         }
     }
 
@@ -474,7 +477,7 @@ fun QrCodeLoginContent(
         Spacer(modifier = Modifier.height(AppSpacingTokens.Large))
 
         AppText(
-            text = "打开哔哩哔哩 App 扫码",
+            text = stringResource(R.string.w14_login_open_bili_scan),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = palette.primaryText
@@ -489,9 +492,9 @@ fun QrCodeLoginContent(
 
         Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
         Row(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
-            LoginPill("推荐", palette)
+            LoginPill(stringResource(R.string.w14_login_pill_recommended), palette)
             LoginPill("4K/HDR", palette)
-            LoginPill("快速登录", palette)
+            LoginPill(stringResource(R.string.w14_login_pill_fast), palette)
         }
 
         Spacer(modifier = Modifier.height(AppSpacingTokens.Large))
@@ -526,14 +529,14 @@ fun QrCodeLoginContent(
                     is LoginState.QrCode -> {
                         Image(
                             bitmap = state.bitmap.asImageBitmap(),
-                            contentDescription = "登录二维码",
+                            contentDescription = stringResource(R.string.w14_login_qr_cd),
                             modifier = Modifier.fillMaxSize()
                         )
                     }
                     is LoginState.Scanned -> {
                         Image(
                             bitmap = state.bitmap.asImageBitmap(),
-                            contentDescription = "登录二维码",
+                            contentDescription = stringResource(R.string.w14_login_qr_cd),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .alpha(0.18f)
@@ -547,7 +550,7 @@ fun QrCodeLoginContent(
                             )
                             Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
                             AppText(
-                                text = "已扫码，请在手机确认",
+                                text = stringResource(R.string.w14_login_qr_scanned),
                                 color = palette.qrContent,
                                 style = MaterialTheme.typography.bodySmall,
                                 textAlign = TextAlign.Center
@@ -564,12 +567,12 @@ fun QrCodeLoginContent(
                             )
                             Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
                             AppText(
-                                text = "二维码加载失败",
+                                text = stringResource(R.string.w14_login_qr_failed),
                                 color = palette.qrContent,
                                 style = MaterialTheme.typography.bodySmall
                             )
                             AppTextButton(onClick = onRefresh) {
-                                AppText(text = "重试", color = palette.link)
+                                AppText(text = stringResource(R.string.w14_retry), color = palette.link)
                             }
                         }
                     }
@@ -592,7 +595,7 @@ fun QrCodeLoginContent(
             ) {
                 AppText(text = "↻", color = palette.link, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
-                AppText(text = "刷新二维码", color = palette.link, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                AppText(text = stringResource(R.string.w14_login_qr_refresh), color = palette.link, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -661,14 +664,14 @@ fun PhoneLoginContent(
         Spacer(modifier = Modifier.height(AppSpacingTokens.Large))
 
         AppText(
-            text = "手机号验证登录",
+            text = stringResource(R.string.w14_login_phone_title),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = palette.primaryText
         )
         Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
         AppText(
-            text = "验证码有效期 5 分钟，同手机号 60 秒内不可重复发送",
+            text = stringResource(R.string.w14_login_phone_hint_validity),
             color = palette.secondaryText,
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
@@ -694,7 +697,7 @@ fun PhoneLoginContent(
                 )
                 Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
                 AppText(
-                    text = "提示：仅扫码登录可解锁更高画质（4K/HDR/1080P60）",
+                    text = stringResource(R.string.w14_login_phone_qr_tip),
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.tertiaryText
                 )
@@ -720,7 +723,7 @@ fun PhoneLoginContent(
                         phoneNumber = value
                     }
                 },
-                placeholder = "${selectedRegion.dialingCode} ${selectedRegion.name}手机号",
+                placeholder = stringResource(R.string.w14_login_phone_input_fmt, selectedRegion.dialingCode, selectedRegion.name),
                 icon = Icons.Filled.Phone,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.weight(1f)
@@ -746,7 +749,7 @@ fun PhoneLoginContent(
         if (phoneNumber.isNotBlank() && !phoneEligible) {
             Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
             AppText(
-                text = "号码长度需为 ${selectedRegion.minDigits}-${selectedRegion.maxDigits} 位",
+                text = stringResource(R.string.w14_login_phone_len_err_fmt, selectedRegion.minDigits, selectedRegion.maxDigits),
                 color = palette.tertiaryText,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.fillMaxWidth(0.96f)
@@ -762,7 +765,7 @@ fun PhoneLoginContent(
                         smsCode = value
                     }
                 },
-                placeholder = "6 位短信验证码",
+                placeholder = stringResource(R.string.w14_login_sms_code_hint),
                 icon = Icons.Filled.Lock,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
@@ -787,7 +790,7 @@ fun PhoneLoginContent(
                 )
                 Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
                 AppText(
-                    text = "先完成安全验证，再发送短信验证码",
+                    text = stringResource(R.string.w14_login_captcha_first_tip),
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.tertiaryText
                 )
@@ -798,7 +801,7 @@ fun PhoneLoginContent(
 
         if (showCodeInput) {
             ModernButton(
-                text = "立即登录",
+                text = stringResource(R.string.w14_login_now),
                 onClick = { smsCode.toIntOrNull()?.let(viewModel::loginBySms) },
                 enabled = smsCode.length == 6,
                 isLoading = state is LoginState.Loading
@@ -812,11 +815,11 @@ fun PhoneLoginContent(
                 },
                 enabled = phoneEligible && state !is LoginState.Loading
             ) {
-                AppText(text = "重新获取验证码", color = palette.link, style = MaterialTheme.typography.labelMedium)
+                AppText(text = stringResource(R.string.w14_login_resend_code), color = palette.link, style = MaterialTheme.typography.labelMedium)
             }
         } else {
             ModernButton(
-                text = "获取验证码",
+                text = stringResource(R.string.w14_login_get_code),
                 onClick = {
                     focusManager.clearFocus(force = true)
                     keyboardController?.hide()

@@ -106,12 +106,13 @@ import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import com.android.purebilibili.navigation3.rememberSystemWindowControlNeighborModifier
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
+import com.android.purebilibili.core.util.localizedString
 
 private const val SEARCH_HIGHLIGHT_START_TOKEN = "§hl§"
 private const val SEARCH_HIGHLIGHT_END_TOKEN = "§/hl§"
 
 internal fun resolveSearchKeywordSectionToggleLabel(enabled: Boolean): String {
-    return if (enabled) "隐藏" else "显示"
+    return if (enabled) localizedString(R.string.w14_srch_hide, "隐藏") else localizedString(R.string.w14_srch_show, "显示")
 }
 
 internal fun shouldShowSearchKeywordSectionVisibilityToggle(
@@ -124,7 +125,7 @@ internal fun resolveSearchKeywordSectionToggleContentDescription(
 ): String = resolveSearchKeywordSectionToggleLabel(enabled) + title
 
 internal fun resolveSearchKeywordSectionHiddenText(title: String): String {
-    return "已隐藏$title"
+    return localizedString(R.string.w14_srch_hidden_fmt, "已隐藏$title", title)
 }
 
 internal fun shouldUseCompactSearchSectionActions(widthDp: Int, fontScale: Float): Boolean =

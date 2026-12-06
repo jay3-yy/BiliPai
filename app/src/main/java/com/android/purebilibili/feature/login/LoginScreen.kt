@@ -86,6 +86,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import android.graphics.Bitmap
 import android.graphics.Color
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.util.localizedString
 
 enum class LoginMethod {
     /** Official Bilibili TV QR login; the phone confirms on Bilibili's servers. */
@@ -107,7 +108,7 @@ internal fun resolveAvailableLoginMethods(): List<LoginMethod> =
     }
 
 internal fun resolveQrLoginReason(): String {
-    return "推荐使用 TV 扫码登录，可获得更完整的播放登录态并解锁高画质播放能力。"
+    return localizedString(R.string.w14_login_tv_recommended_reason, "推荐使用 TV 扫码登录，可获得更完整的播放登录态并解锁高画质播放能力。")
 }
 
 private sealed interface CaptchaRequest {

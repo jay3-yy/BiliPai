@@ -37,6 +37,8 @@ import com.android.purebilibili.core.ui.wallpaper.applyWallpaperGesture
 import com.android.purebilibili.core.ui.wallpaper.sanitizeWallpaperTransform
 import com.android.purebilibili.feature.home.HomeWallpaperBackdrop
 import com.android.purebilibili.feature.home.resolveHomeWallpaperBackdropAppearance
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** Draft-only editing; this sheet never writes settings or replaces the current wallpaper. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,13 +108,13 @@ internal fun HomeWallpaperAdjustmentSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                AppTextButton(onClick = onDismiss, enabled = !saving) { AppText("取消") }
-                AppText("调整壁纸", style = MaterialTheme.typography.titleMedium)
+                AppTextButton(onClick = onDismiss, enabled = !saving) { AppText(stringResource(R.string.w14_cancel)) }
+                AppText(stringResource(R.string.w14_wp_adjust_title), style = MaterialTheme.typography.titleMedium)
                 AppTextButton(
                     onClick = { onSave(mobile, tablet) },
                     enabled = !saving && loadState == WallpaperMediaLoadState.READY,
                 ) {
-                    if (saving) AppCircularProgressIndicator(Modifier.size(18.dp)) else AppText("保存")
+                    if (saving) AppCircularProgressIndicator(Modifier.size(18.dp)) else AppText(stringResource(R.string.w14_save))
                 }
             }
             WallpaperDeviceTabRow(
@@ -174,11 +176,11 @@ internal fun HomeWallpaperAdjustmentSheet(
                             Modifier.align(Alignment.Center).background(baseColor).padding(12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            AppText("壁纸加载失败")
+                            AppText(stringResource(R.string.w14_wp_load_failed))
                             AppTextButton(onClick = {
                                 loadState = WallpaperMediaLoadState.LOADING
                                 retry++
-                            }) { AppText("重试") }
+                            }) { AppText(stringResource(R.string.w14_retry)) }
                         }
                     }
                 }
@@ -197,13 +199,13 @@ internal fun HomeWallpaperAdjustmentSheet(
             )
             if (effectMode == HomeWallpaperEffectMode.OFF) {
                 AppText(
-                    "当前壁纸效果已关闭，保存位置后可在壁纸效果中开启。",
+                    stringResource(R.string.w14_wp_effect_disabled_hint),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
             AppText(
-                "双指缩放、单指拖动；手机和平板分别保存。",
+                stringResource(R.string.w14_wp_gesture_hint),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
@@ -219,8 +221,8 @@ private fun WallpaperZoomControls(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            AppText("缩放", style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
-            AppTextButton(onClick = { onChange(WallpaperTransform()) }, enabled = enabled) { AppText("重置位置") }
+            AppText(stringResource(R.string.w14_scale), style = com.android.purebilibili.core.ui.appSectionLabelTextStyle())
+            AppTextButton(onClick = { onChange(WallpaperTransform()) }, enabled = enabled) { AppText(stringResource(R.string.w14_reset_pos)) }
         }
         AppSlider(
             value = transformProvider().scale,

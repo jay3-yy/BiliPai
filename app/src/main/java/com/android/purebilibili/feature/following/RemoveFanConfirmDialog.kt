@@ -5,6 +5,8 @@ import androidx.compose.ui.Modifier
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun RemoveFanConfirmDialog(
@@ -16,9 +18,9 @@ internal fun RemoveFanConfirmDialog(
     AppAlertDialog(
         modifier = modifier,
         onDismissRequest = onDismiss,
-        title = { AppText("移除粉丝") },
-        text = { AppText("将“${name.ifBlank { "该用户" }}”从你的粉丝中移除？对方仍可再次关注你。此操作不会取消你对对方的关注，也不会将其拉黑。") },
-        confirmButton = { AppTextButton(onClick = onConfirm) { AppText("移除") } },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText("取消") } },
+        title = { AppText(stringResource(R.string.w14_remove_fan)) },
+        text = { AppText(stringResource(R.string.w14_remove_fan_confirm_fmt, name.ifBlank { stringResource(R.string.w14_that_user) })) },
+        confirmButton = { AppTextButton(onClick = onConfirm) { AppText(stringResource(R.string.w14_remove)) } },
+        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w14_cancel)) } },
     )
 }

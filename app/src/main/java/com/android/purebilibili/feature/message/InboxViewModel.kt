@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Immutable
 data class UiTextEvent(
@@ -51,7 +53,7 @@ data class InboxUiState(
     val endTs: Long = 0,
     val userInfoMap: ImmutableMap<Long, UserBasicInfo> = persistentMapOf(),
     val pageType: Int = 1,
-    val title: String = "消息",
+    val title: String = localizedString(R.string.w14_msg_title, "消息"),
     val menu: ImmutableList<ImMenuItem> = persistentListOf(),
     val outside: ImmutableList<ImMenuItem> = persistentListOf(),
 )
@@ -136,7 +138,7 @@ class InboxViewModel : ViewModel() {
     fun openFolder(session: SessionItem): Boolean {
         val folder = entry(session)?.folderPage ?: return false
         parents += _uiState.value.pageType to _uiState.value.title
-        navigatePage(folder, session.account_info?.name.orEmpty().ifBlank { "消息" })
+        navigatePage(folder, session.account_info?.name.orEmpty().ifBlank { localizedString(R.string.w14_msg_title, "消息") })
         return true
     }
 
@@ -201,7 +203,7 @@ class InboxViewModel : ViewModel() {
                         page = 1, endTs = it.endTs + 1,
                     ) }
                 }, onFailure = { error ->
-                    _uiState.update { it.copy(isLoading = false, isRefreshing = false, isBatchOperating = false, error = error.message ?: "加载失败") }
+                    _uiState.update { it.copy(isLoading = false, isRefreshing = false, isBatchOperating = false, error = error.message ?: localizedString(R.string.w14_load_failed, "加载失败")) }
                 })
             }
         }
@@ -233,7 +235,7 @@ class InboxViewModel : ViewModel() {
                     )
                 }
             }, onFailure = { error ->
-                if (version == generation) _uiState.update { it.copy(isLoadingMore = false, loadMoreError = error.message ?: "加载更多失败") }
+                if (version == generation) _uiState.update { it.copy(isLoadingMore = false, loadMoreError = error.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败")) }
             })
         }
     }
@@ -247,7 +249,7 @@ class InboxViewModel : ViewModel() {
                 if (version == generation) {
                     val errorEvent = UiTextEvent(
                         id = eventIds.incrementAndGet(),
-                        message = error.message ?: "操作失败",
+                        message = error.message ?: localizedString(R.string.w14_operation_failed, "操作失败"),
                     )
                     _uiState.update { it.copy(isBatchOperating = false, operationError = errorEvent) }
                 }

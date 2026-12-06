@@ -4,6 +4,8 @@ import com.android.purebilibili.data.model.response.VideoSortOrder
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.ui.AppChromeSizeTokens
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class SpaceSegmentedTabChromeSpec(
     val selectedIndex: Int,
@@ -140,10 +142,10 @@ internal fun resolveSpaceContributionCollapsedTabWidthDp(title: String, widthDp:
 
 internal fun resolveSpaceVideoSortCompactLabel(order: VideoSortOrder): String {
     return when (order) {
-        VideoSortOrder.PUBDATE -> "最新"
-        VideoSortOrder.OLDEST_PUBDATE -> "最早"
-        VideoSortOrder.CLICK -> "播放"
-        VideoSortOrder.STOW -> "收藏"
+        VideoSortOrder.PUBDATE -> localizedString(R.string.w14_latest, "最新")
+        VideoSortOrder.OLDEST_PUBDATE -> localizedString(R.string.w14_spc_sort_oldest, "最早")
+        VideoSortOrder.CLICK -> localizedString(R.string.w14_spc_sort_play, "播放")
+        VideoSortOrder.STOW -> localizedString(R.string.w14_tab_favorites, "收藏")
     }
 }
 

@@ -14,6 +14,8 @@ import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.data.repository.SpaceShopProduct
 import com.android.purebilibili.data.repository.shopWebUrl
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 internal val LocalShopContainerMotionEnabled = androidx.compose.runtime.staticCompositionLocalOf { false }
 
@@ -46,7 +48,7 @@ internal fun SpaceShopCard(product: SpaceShopProduct, onWebClick: (String, Strin
             if (product.labels.isNotBlank()) AppText(product.labels, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             if (product.price.isNotBlank()) AppText(product.price, color = MaterialTheme.colorScheme.error)
             if (product.benefits.isNotBlank()) AppText(product.benefits, style = MaterialTheme.typography.labelSmall)
-            if (product.source.isNotBlank()) AppText("来自${product.source}", style = MaterialTheme.typography.labelSmall)
+            if (product.source.isNotBlank()) AppText(stringResource(R.string.w14_spc_from_source_fmt, product.source), style = MaterialTheme.typography.labelSmall)
         }
     }
 }

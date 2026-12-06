@@ -14,6 +14,8 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Immutable
 internal data class FollowGroupOrderState(
@@ -47,7 +49,7 @@ internal class FollowGroupOrderViewModel : ViewModel() {
                     val custom = groups.filter { isSortableFollowGroup(it.tagid) }.toImmutableList()
                     mutableState.update { it.copy(original = custom, draft = custom, loading = false) }
                 },
-                onFailure = { error -> mutableState.update { it.copy(loading = false, error = error.message ?: "加载分组失败") } },
+                onFailure = { error -> mutableState.update { it.copy(loading = false, error = error.message ?: localizedString(R.string.w14_load_groups_failed, "加载分组失败")) } },
             )
         }
     }
@@ -68,7 +70,7 @@ internal class FollowGroupOrderViewModel : ViewModel() {
             if (!requests.isCurrent(current.identity)) return@launch
             result.fold(
                 onSuccess = { mutableState.update { it.copy(original = current.draft, saving = false, saved = true) } },
-                onFailure = { error -> mutableState.update { it.copy(saving = false, error = error.message ?: "保存失败，排序已保留") } },
+                onFailure = { error -> mutableState.update { it.copy(saving = false, error = error.message ?: localizedString(R.string.w14_save_failed_kept, "保存失败，排序已保留")) } },
             )
         }
     }

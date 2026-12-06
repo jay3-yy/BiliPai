@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** UP主充电排行页（对齐 PiliPlus member_upower_rank）。 */
 class SpaceUpowerRankViewModel(
@@ -119,7 +121,7 @@ class SpaceUpowerRankViewModel(
                 val response = spaceApi.getUpowerRank(params)
                 val data = response.data
                 if (response.code != 0 || data == null) {
-                    val errorMsg = response.message.ifBlank { "获取充电排行失败" }
+                    val errorMsg = response.message.ifBlank { localizedString(R.string.w14_spc_charge_rank_err, "获取充电排行失败") }
                     _uiState.update { current ->
                         if (current.selectedPrivilegeType != selectedType) current
                         else current.copy(
@@ -168,7 +170,7 @@ class SpaceUpowerRankViewModel(
                 throw e
             } catch (e: Exception) {
                 android.util.Log.e("SpaceUpowerRank", "load failed: ${e.message}")
-                val errorMsg = e.message ?: "网络请求失败"
+                val errorMsg = e.message ?: localizedString(R.string.w14_net_req_failed, "网络请求失败")
                 _uiState.update { current ->
                     if (current.selectedPrivilegeType != selectedType) current
                     else current.copy(

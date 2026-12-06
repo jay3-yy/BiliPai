@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.space
 
 import com.android.purebilibili.data.model.response.*
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 enum class SpaceMainTab {
     HOME,
@@ -67,9 +69,9 @@ data class SpaceHeaderState(
 
 fun buildDefaultSpaceMainTabs(): List<SpaceMainTabItem> {
     return listOf(
-        SpaceMainTabItem(SpaceMainTab.HOME, "主页"),
-        SpaceMainTabItem(SpaceMainTab.DYNAMIC, "动态"),
-        SpaceMainTabItem(SpaceMainTab.CONTRIBUTION, "投稿"),
+        SpaceMainTabItem(SpaceMainTab.HOME, localizedString(R.string.w14_tab_home, "主页")),
+        SpaceMainTabItem(SpaceMainTab.DYNAMIC, localizedString(R.string.w14_msg_type_dynamic, "动态")),
+        SpaceMainTabItem(SpaceMainTab.CONTRIBUTION, localizedString(R.string.w14_tab_contribution, "投稿")),
     )
 }
 
@@ -117,24 +119,24 @@ internal fun resolveSpaceSecondarySwitchItems(
     if (items.none { it.targetTab == SpaceMainTab.COLLECTIONS }) {
         items += SpaceSecondarySwitchItem(
             id = SPACE_SECONDARY_COLLECTIONS_ID,
-            title = "合集",
+            title = localizedString(R.string.w14_tab_collection, "合集"),
             targetTab = SpaceMainTab.COLLECTIONS,
         )
     }
     items += SpaceSecondarySwitchItem(
         id = SPACE_SECONDARY_FAVORITE_ID,
-        title = "收藏",
+        title = localizedString(R.string.w14_tab_favorites, "收藏"),
         targetTab = SpaceMainTab.FAVORITE,
     )
     items += SpaceSecondarySwitchItem(
         id = SPACE_SECONDARY_BANGUMI_ID,
-        title = "追番",
+        title = localizedString(R.string.w14_tab_follow_anime, "追番"),
         targetTab = SpaceMainTab.BANGUMI,
     )
     if (hasCheese) {
         items += SpaceSecondarySwitchItem(
             id = SPACE_SECONDARY_CHEESE_ID,
-            title = cheeseTitle.ifBlank { "课堂" },
+            title = cheeseTitle.ifBlank { localizedString(R.string.w14_tab_classroom, "课堂") },
             targetTab = SpaceMainTab.CHEESE,
         )
     }
@@ -175,7 +177,7 @@ internal fun resolveSpaceDisplayedMainTabs(
     if (cheeseTab != null) {
         result.add(cheeseTab)
     } else if (hasCheese || selectedTab == SpaceMainTab.CHEESE) {
-        result.add(SpaceMainTabItem(SpaceMainTab.CHEESE, cheeseTitle.ifBlank { "课堂" }))
+        result.add(SpaceMainTabItem(SpaceMainTab.CHEESE, cheeseTitle.ifBlank { localizedString(R.string.w14_tab_classroom, "课堂") }))
     }
     tabs.firstOrNull { it.tab == SpaceMainTab.SHOP }?.let { result.add(it) }
     return result
@@ -185,19 +187,19 @@ fun buildDefaultSpaceContributionTabs(): List<SpaceContributionTab> {
     return listOf(
         SpaceContributionTab(
             id = createSpaceContributionTabId(param = "video"),
-            title = "视频",
+            title = localizedString(R.string.w14_msg_type_video, "视频"),
             subTab = SpaceSubTab.VIDEO,
             param = "video"
         ),
         SpaceContributionTab(
             id = createSpaceContributionTabId(param = "article"),
-            title = "图文",
+            title = localizedString(R.string.w14_spc_article_opus, "图文"),
             subTab = SpaceSubTab.ARTICLE,
             param = "article"
         ),
         SpaceContributionTab(
             id = createSpaceContributionTabId(param = "audio"),
-            title = "音频",
+            title = localizedString(R.string.w14_tab_audio, "音频"),
             subTab = SpaceSubTab.AUDIO,
             param = "audio"
         )
@@ -265,14 +267,14 @@ internal fun resolveSpaceMainTabs(tab2: List<SpaceAggregateTab>): List<SpaceMain
 
     val resolved = tab2.mapNotNull { item ->
         when (item.param.lowercase()) {
-            "home" -> SpaceMainTabItem(SpaceMainTab.HOME, item.title.ifBlank { "主页" })
-            "dynamic" -> SpaceMainTabItem(SpaceMainTab.DYNAMIC, item.title.ifBlank { "动态" })
-            "contribute" -> SpaceMainTabItem(SpaceMainTab.CONTRIBUTION, item.title.ifBlank { "投稿" })
-            "favorite" -> SpaceMainTabItem(SpaceMainTab.FAVORITE, item.title.ifBlank { "收藏" })
-            "bangumi" -> SpaceMainTabItem(SpaceMainTab.BANGUMI, item.title.ifBlank { "追番" })
+            "home" -> SpaceMainTabItem(SpaceMainTab.HOME, item.title.ifBlank { localizedString(R.string.w14_tab_home, "主页") })
+            "dynamic" -> SpaceMainTabItem(SpaceMainTab.DYNAMIC, item.title.ifBlank { localizedString(R.string.w14_msg_type_dynamic, "动态") })
+            "contribute" -> SpaceMainTabItem(SpaceMainTab.CONTRIBUTION, item.title.ifBlank { localizedString(R.string.w14_tab_contribution, "投稿") })
+            "favorite" -> SpaceMainTabItem(SpaceMainTab.FAVORITE, item.title.ifBlank { localizedString(R.string.w14_tab_favorites, "收藏") })
+            "bangumi" -> SpaceMainTabItem(SpaceMainTab.BANGUMI, item.title.ifBlank { localizedString(R.string.w14_tab_follow_anime, "追番") })
             "channel", "collection", "collections", "series" ->
-                SpaceMainTabItem(SpaceMainTab.COLLECTIONS, item.title.ifBlank { "合集" })
-            "shop" -> SpaceMainTabItem(SpaceMainTab.SHOP, item.title.ifBlank { "小店" })
+                SpaceMainTabItem(SpaceMainTab.COLLECTIONS, item.title.ifBlank { localizedString(R.string.w14_tab_collection, "合集") })
+            "shop" -> SpaceMainTabItem(SpaceMainTab.SHOP, item.title.ifBlank { localizedString(R.string.w14_tab_shop, "小店") })
             "cheese" -> SpaceMainTabItem(SpaceMainTab.CHEESE, item.title.ifBlank { "课堂" })
             else -> null
         }
@@ -461,15 +463,15 @@ private fun resolveSpaceContributionSubTab(param: String): SpaceSubTab? {
 
 private fun resolveSpaceContributionTitleFallback(subTab: SpaceSubTab): String {
     return when (subTab) {
-        SpaceSubTab.VIDEO -> "视频"
-        SpaceSubTab.CHARGING_VIDEO -> "充电专属"
-        SpaceSubTab.ARTICLE -> "图文"
-        SpaceSubTab.OPUS -> "图文"
-        SpaceSubTab.AUDIO -> "音频"
-        SpaceSubTab.SEASON_VIDEO -> "合集"
-        SpaceSubTab.SERIES -> "系列"
-        SpaceSubTab.UGC_SEASON -> "合集和系列"
-        SpaceSubTab.COMIC -> "漫画"
+        SpaceSubTab.VIDEO -> localizedString(R.string.w14_msg_type_video, "视频")
+        SpaceSubTab.CHARGING_VIDEO -> localizedString(R.string.w14_charging_exclusive, "充电专属")
+        SpaceSubTab.ARTICLE -> localizedString(R.string.w14_spc_article_opus, "图文")
+        SpaceSubTab.OPUS -> localizedString(R.string.w14_spc_article_opus, "图文")
+        SpaceSubTab.AUDIO -> localizedString(R.string.w14_tab_audio, "音频")
+        SpaceSubTab.SEASON_VIDEO -> localizedString(R.string.w14_tab_collection, "合集")
+        SpaceSubTab.SERIES -> localizedString(R.string.w14_tab_series, "系列")
+        SpaceSubTab.UGC_SEASON -> localizedString(R.string.w14_tab_collections_series, "合集和系列")
+        SpaceSubTab.COMIC -> localizedString(R.string.w14_tab_comic, "漫画")
     }
 }
 

@@ -42,6 +42,8 @@ import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
 import com.android.purebilibili.feature.home.UserState
 import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.components.appScrollBoundaryHaptics
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** Keep native fusion off the page backdrop; only the avatar/cutout enter its buffers. */
 @Composable
@@ -114,7 +116,7 @@ internal fun ProfileAvatarEffect(
                             }
                             AsyncImage(
                                 model = avatarRequest,
-                                contentDescription = "${currentUser.name}的头像，查看大图",
+                                contentDescription = stringResource(R.string.w14_prof_avatar_view_cd_fmt, currentUser.name),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                                     .alpha(if (com.android.purebilibili.feature.dynamic.components.isImagePreviewSourceHidden(avatarSourceRect.value)) 0f else 1f)

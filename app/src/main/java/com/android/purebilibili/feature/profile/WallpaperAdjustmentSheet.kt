@@ -52,6 +52,8 @@ import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.util.Logger
 import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.core.util.WindowWidthSizeClass
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,7 +116,7 @@ fun WallpaperAdjustmentSheet(
                     .padding(horizontal = 16.dp, vertical = 16.dp)
             ) {
                 AppText(
-                    text = "取消",
+                    text = stringResource(R.string.w14_cancel),
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .clickable { onDismiss() },
@@ -122,7 +124,7 @@ fun WallpaperAdjustmentSheet(
                 )
 
                 AppText(
-                    text = "调整壁纸",
+                    text = stringResource(R.string.w14_wp_adjust_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center)
@@ -133,7 +135,7 @@ fun WallpaperAdjustmentSheet(
                     enabled = previewLoaded && !previewFailed,
                     modifier = Modifier.align(Alignment.CenterEnd).sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
-                    AppText(text = "保存", fontWeight = FontWeight.Bold)
+                    AppText(text = stringResource(R.string.w14_save), fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -220,7 +222,7 @@ fun WallpaperAdjustmentSheet(
                         // Text Overlay hint
                         if (previewLoaded) {
                             AppText(
-                                text = "预览效果",
+                                text = stringResource(R.string.w14_wp_preview),
                                 color = Color.White.copy(alpha = 0.8f),
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier
@@ -242,7 +244,7 @@ fun WallpaperAdjustmentSheet(
                                     Spacer(Modifier.height(12.dp))
                                 }
                                 AppText(
-                                    text = if (previewFailed) "图片加载失败，请返回重新选择" else "正在加载图片…",
+                                    text = stringResource(if (previewFailed) R.string.w14_wp_preview_failed else R.string.w14_wp_preview_loading),
                                     color = AppContentColors.secondaryText(),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -262,9 +264,9 @@ fun WallpaperAdjustmentSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    AppText("顶部对齐", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    AppText("居中", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    AppText("底部对齐", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    AppText(stringResource(R.string.w14_wp_align_top), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    AppText(stringResource(R.string.w14_wp_align_center), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    AppText(stringResource(R.string.w14_wp_align_bottom), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 }
 
                 AppSlider(
@@ -278,7 +280,7 @@ fun WallpaperAdjustmentSheet(
                 )
 
                 AppText(
-                    text = "上下拖动调整位置",
+                    text = stringResource(R.string.w14_wp_drag_vertical),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
@@ -290,10 +292,10 @@ fun WallpaperAdjustmentSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AppText("缩放", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    AppText(stringResource(R.string.w14_scale), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Spacer(modifier = Modifier.weight(1f))
                     AppText("${"%.2f".format(currentScale)}x", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-                    AppTextButton(onClick = resetCurrent) { AppText("重置") }
+                    AppTextButton(onClick = resetCurrent) { AppText(stringResource(R.string.w14_reset)) }
                 }
 
                 AppSlider(
@@ -307,7 +309,7 @@ fun WallpaperAdjustmentSheet(
                 )
 
                 AppText(
-                    text = "左右拖动调整大小",
+                    text = stringResource(R.string.w14_wp_drag_horizontal),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
@@ -362,7 +364,7 @@ fun ProfileWallpaperAdjustmentSheet(
                     .padding(horizontal = 16.dp, vertical = 16.dp)
             ) {
                 AppText(
-                    text = "取消",
+                    text = stringResource(R.string.w14_cancel),
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .clickable { onDismiss() },
@@ -370,14 +372,14 @@ fun ProfileWallpaperAdjustmentSheet(
                 )
 
                 AppText(
-                    text = "调整壁纸位置",
+                    text = stringResource(R.string.w14_wp_adjust_pos),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center)
                 )
 
                 AppText(
-                    text = "保存",
+                    text = stringResource(R.string.w14_save),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
@@ -483,7 +485,7 @@ fun ProfileWallpaperAdjustmentSheet(
                         )
 
                         AppText(
-                            text = "双指缩放  单指拖动",
+                            text = stringResource(R.string.w14_wp_gestures_spaced),
                             color = Color.White.copy(alpha = 0.86f),
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier
@@ -506,12 +508,12 @@ fun ProfileWallpaperAdjustmentSheet(
             ) {
                 Column {
                     AppText(
-                        text = if (selectedTab == 0) "手机端参数" else "平板端参数",
+                        text = stringResource(if (selectedTab == 0) R.string.w14_wp_phone_params else R.string.w14_wp_tablet_params),
                         style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                         color = AppContentColors.primaryText()
                     )
                     AppText(
-                        text = "缩放 ${"%.2f".format(currentTransform.scale)}x  横向 ${"%.2f".format(currentTransform.offsetX)}  纵向 ${"%.2f".format(currentTransform.offsetY)}",
+                        text = stringResource(R.string.w14_wp_transform_stats_fmt, "%.2f".format(currentTransform.scale), "%.2f".format(currentTransform.offsetX), "%.2f".format(currentTransform.offsetY)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.outline
                     )
@@ -520,12 +522,12 @@ fun ProfileWallpaperAdjustmentSheet(
                 AppTextButton(
                     onClick = { updateCurrentTransform(ProfileWallpaperTransform()) }
                 ) {
-                    AppText("重置位置")
+                    AppText(stringResource(R.string.w14_reset_pos))
                 }
             }
 
             AppText(
-                text = "不同设备分别保存；首次设置会以居中参数作为默认值。",
+                text = stringResource(R.string.w14_wp_device_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier
@@ -542,10 +544,12 @@ internal fun WallpaperDeviceTabRow(
     modifier: Modifier = Modifier,
     onSelectedTabChange: (Int) -> Unit,
 ) {
-    val options = remember {
+    val phoneLabel = stringResource(R.string.w14_phone_short)
+    val tabletLabel = stringResource(R.string.w14_tablet_short)
+    val options = remember(phoneLabel, tabletLabel) {
         listOf(
-            AppSegmentOption(0, "手机端"),
-            AppSegmentOption(1, "平板端"),
+            AppSegmentOption(0, phoneLabel),
+            AppSegmentOption(1, tabletLabel),
         )
     }
     AppThemeAdaptiveTabRow(

@@ -26,6 +26,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 // Interaction polling queries unread counts; list viewing and acknowledgements stay in message pages.
 internal interface MessageNotificationSource {
@@ -47,7 +49,7 @@ private object NetworkMessageNotificationSource : MessageNotificationSource {
         val response = NetworkModule.messageApi.getSessionDetail(talkerId, sessionType)
         check(response.code == 0) { "Session detail code ${response.code}" }
         return checkNotNull(response.data).also {
-            check(it.talker_id == talkerId && it.session_type == sessionType) { "会话详情标识不匹配" }
+            check(it.talker_id == talkerId && it.session_type == sessionType) { localizedString(R.string.w14_msg_err_session_mismatch, "会话详情标识不匹配") }
         }
     }
     override suspend fun feedUnread() = MessageRepository.getFeedUnread().getOrThrow()
@@ -133,7 +135,7 @@ internal class MessageNotificationPoller(
             }
             if (initializing || !page.hasMore ||
                 (lastRegularId != null && !isNewerDynamicNotificationId(lastRegularId, baseline))) break
-            check(page.offset.isNotBlank() && offsets.add(page.offset)) { "动态预加载分页未推进" }
+            check(page.offset.isNotBlank() && offsets.add(page.offset)) { localizedString(R.string.w14_msg_err_dyn_stuck, "动态预加载分页未推进") }
             offset = page.offset
             pageNumber++
         }
@@ -158,10 +160,10 @@ internal class MessageNotificationPoller(
             for (user in rows) if (user.mid > 0L) users[user.mid] = user
             if (expectedTotal > 0 && users.size >= expectedTotal) break
             if (rows.size < 50) {
-                check(expectedTotal == 0 || users.size >= expectedTotal) { "关注列表返回不完整" }
+                check(expectedTotal == 0 || users.size >= expectedTotal) { localizedString(R.string.w14_msg_err_follow_incomplete, "关注列表返回不完整") }
                 break
             }
-            check(users.size > before) { "关注列表分页未推进" }
+            check(users.size > before) { localizedString(R.string.w14_msg_err_follow_stuck, "关注列表分页未推进") }
             page++
         }
         users.remove(selfMid)
@@ -228,7 +230,7 @@ internal class MessageNotificationPoller(
                 category(null) {
                     val session = currentSessions[key] ?: run {
                         val separator = key.lastIndexOf('_')
-                        check(separator > 0) { "私信通知会话标识无效" }
+                        check(separator > 0) { localizedString(R.string.w14_msg_err_dm_id, "私信通知会话标识无效") }
                         fetch { source.sessionDetail(key.substring(0, separator).toLong(), key.substring(separator + 1).toInt()) }
                     }
                     if (session.unread_count == 0) {
@@ -241,8 +243,8 @@ internal class MessageNotificationPoller(
             for (session in fresh) pending += sessionNotificationKey(session)
             for (session in fresh.take(5)) {
                 val message = checkNotNull(session.last_msg)
-                val name = session.account_info?.name?.takeIf { it.isNotBlank() } ?: "私信"
-                val prefix = if (session.unread_count > 1) "[${session.unread_count} 条新消息] " else ""
+                val name = session.account_info?.name?.takeIf { it.isNotBlank() } ?: localizedString(R.string.w14_msg_dm_label, "私信")
+                val prefix = if (session.unread_count > 1) localizedString(R.string.w14_msg_unread_prefix_fmt, "[${session.unread_count} 条新消息] ", session.unread_count) else ""
                 val key = sessionNotificationKey(session)
                 notifications += PendingMessageNotification(
                     "dm:$key", 6000 + ("${session.talker_id}:${session.session_type}".hashCode() and 0xFFFF),
@@ -251,7 +253,7 @@ internal class MessageNotificationPoller(
                 )
             }
             if (fresh.size > 5) notifications += PendingMessageNotification(
-                "dm:summary", 5106, ScreenRoutes.Inbox.route, "新私信", "有 ${fresh.size} 个会话发来新消息", "dm",
+                "dm:summary", 5106, ScreenRoutes.Inbox.route, localizedString(R.string.w14_msg_new_dm_title, "新私信"), localizedString(R.string.w14_msg_new_dm_summary_fmt, "有 ${fresh.size} 个会话发来新消息", fresh.size), "dm",
                 isGroupSummary = true,
             )
             val keys = LinkedHashMap(state.sessionMsgKeys)
@@ -276,15 +278,15 @@ internal class MessageNotificationPoller(
             state = state.copy(
                 replyUnreadCount = if (settings.notifyReplies) {
                     feed("reply", unread.reply, state.replyUnreadCount,
-                        5101, ScreenRoutes.ReplyMe.route, "回复我的") { "你有 $it 条新回复" }
+                        5101, ScreenRoutes.ReplyMe.route, localizedString(R.string.w14_msg_reply_me, "回复我的")) { localizedString(R.string.w14_msg_new_replies_fmt, "你有 $it 条新回复", it) }
                 } else state.replyUnreadCount,
                 atUnreadCount = if (settings.notifyAtMe) {
                     feed("at", unread.at, state.atUnreadCount,
-                        5102, ScreenRoutes.AtMe.route, "@我") { "有 $it 条新消息提到你" }
+                        5102, ScreenRoutes.AtMe.route, localizedString(R.string.w14_msg_at_me, "@我")) { localizedString(R.string.w14_msg_new_mentions_fmt, "有 $it 条新消息提到你", it) }
                 } else state.atUnreadCount,
                 likeUnreadCount = if (settings.notifyLikes) {
                     feed("like", unread.like, state.likeUnreadCount,
-                        5103, ScreenRoutes.LikeMe.route, "收到的赞") { "你的内容收到 $it 个新赞" }
+                        5103, ScreenRoutes.LikeMe.route, localizedString(R.string.w14_msg_like_me, "收到的赞")) { localizedString(R.string.w14_msg_new_likes_fmt, "你的内容收到 $it 个新赞", it) }
                 } else state.likeUnreadCount,
             )
         }
@@ -293,7 +295,7 @@ internal class MessageNotificationPoller(
             val known = state.seenSystemCursors.toHashSet()
             val latest = items.firstOrNull { it.cursor !in known }
             if ("sysmsg" in state.initialized && latest != null && systemUnreadCount != 0) notifications += PendingMessageNotification(
-                "sysmsg", 5104, ScreenRoutes.SystemNotice.route, "系统通知", latest.title.ifBlank { latest.content }, "interactions",
+                "sysmsg", 5104, ScreenRoutes.SystemNotice.route, localizedString(R.string.w14_msg_sys_notice, "系统通知"), latest.title.ifBlank { latest.content }, "interactions",
             )
             state = state.copy(seenSystemCursors = mergeNotificationSeen(state.seenSystemCursors, items.map { it.cursor }, 100))
         }
@@ -406,16 +408,16 @@ internal class MessageNotificationPoller(
             for (item in previews) {
                 val route = resolveDynamicNotificationRoute(item) ?: continue
                 val author = item.modules.module_author?.name.orEmpty().ifBlank {
-                    item.modules.module_author?.mid?.let { users[it]?.uname }.orEmpty().ifBlank { "关注的 UP 主" }
+                    item.modules.module_author?.mid?.let { users[it]?.uname }.orEmpty().ifBlank { localizedString(R.string.w14_msg_followed_up, "关注的 UP 主") }
                 }
                 val archive = item.modules.module_dynamic?.major?.archive
                 notifications += PendingMessageNotification(
                     "dynamic:${item.id_str}", 8000 + (item.id_str.hashCode() and 0xFFFF), route,
-                    "$author 发布了${if (archive != null) "新视频" else "新动态"}", dynamicNotificationText(item), "dynamic",
+                    if (archive != null) localizedString(R.string.w14_msg_posted_new_video_fmt, "$author 发布了新视频", author) else localizedString(R.string.w14_msg_posted_new_dyn_fmt, "$author 发布了新动态", author), dynamicNotificationText(item), "dynamic",
                 )
             }
             if (freshCount > MAX_DYNAMIC_NOTIFICATION_PREVIEWS) notifications += PendingMessageNotification(
-                "dynamic:summary", 5105, ScreenRoutes.Dynamic.route, "关注更新", "有 $freshCount 条关注更新", "dynamic",
+                "dynamic:summary", 5105, ScreenRoutes.Dynamic.route, localizedString(R.string.w14_msg_follow_updates_title, "关注更新"), localizedString(R.string.w14_msg_follow_updates_summary_fmt, "有 $freshCount 条关注更新", freshCount), "dynamic",
                 isGroupSummary = true,
             )
         }
@@ -435,8 +437,8 @@ internal class MessageNotificationPoller(
             val (fresh, current) = resolveLiveSessionTransitions(living.values.toList(), state.liveSessions, "live" in state.initialized)
             for (room in fresh.take(5)) notifications += PendingMessageNotification(
                 "live:${room.uid}", 7000 + (room.uid % 100000).toInt(),
-                ScreenRoutes.Live.createRoute(room.roomid, room.title, room.uname), "开播提醒",
-                "${room.uname} 正在直播" + if (room.title.isBlank()) "" else "：${room.title}", "live",
+                ScreenRoutes.Live.createRoute(room.roomid, room.title, room.uname), localizedString(R.string.w14_msg_live_alert_title, "开播提醒"),
+                localizedString(R.string.w14_msg_live_now_fmt, "${room.uname} 正在直播", room.uname) + if (room.title.isBlank()) "" else "：${room.title}", "live",
             )
             // Hitting the page bound is not an offline transition for rooms outside the scan.
             state = state.copy(liveSessions = if (complete) current else state.liveSessions + current)

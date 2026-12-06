@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.space
 
 import com.android.purebilibili.data.model.response.FavoriteData
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal val FavoriteData.orderKey: String get() = "$id:$type"
 
@@ -16,8 +18,8 @@ internal fun favoriteResourceOrderPayload(original: List<FavoriteData>, draft: L
     val originalKeys = original.map { it.orderKey }
     val targetKeys = draft.map { it.orderKey }
     require(originalKeys.size == originalKeys.distinct().size && targetKeys.size == targetKeys.distinct().size)
-    require(originalKeys.toSet() == targetKeys.toSet()) { "收藏内容已变化，请重新读取" }
-    require(draft.all { it.id > 0L && it.type > 0 }) { "收藏内容身份无效" }
+    require(originalKeys.toSet() == targetKeys.toSet()) { localizedString(R.string.w14_spc_items_changed, "收藏内容已变化，请重新读取") }
+    require(draft.all { it.id > 0L && it.type > 0 }) { localizedString(R.string.w14_spc_invalid_item_id, "收藏内容身份无效") }
     val working = originalKeys.toMutableList()
     return buildList {
         targetKeys.forEachIndexed { index, key ->

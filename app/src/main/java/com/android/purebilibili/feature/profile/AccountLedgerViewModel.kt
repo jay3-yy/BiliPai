@@ -11,6 +11,8 @@ import com.android.purebilibili.data.repository.AccountLedgerRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class AccountLedgerSection(
     val entries: List<AccountLedgerEntry>? = null,
@@ -43,7 +45,7 @@ internal class AccountLedgerViewModel : ViewModel() {
             if (!requests.isCurrent(current.identity)) return@launch
             result.fold(
                 onSuccess = { entries -> mutableState.update { it.withSection(kind, AccountLedgerSection(entries = entries)) } },
-                onFailure = { error -> mutableState.update { it.withSection(kind, it.section(kind).copy(loading = false, error = error.message ?: "加载明细失败，请重试")) } },
+                onFailure = { error -> mutableState.update { it.withSection(kind, it.section(kind).copy(loading = false, error = error.message ?: localizedString(R.string.w14_prof_ledger_err, "加载明细失败，请重试"))) } },
             )
         }
     }

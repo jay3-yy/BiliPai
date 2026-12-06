@@ -38,6 +38,8 @@ import com.android.purebilibili.core.ui.skeleton.ContentSkeletonBlock
 import com.android.purebilibili.core.ui.skeleton.rememberStaticSkeletonBlockColor
 import com.android.purebilibili.feature.message.messageGlassContainer
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * 消息通知卡片的 lazy item 身份。骨架卡片与真实卡片共用同一个 contentType，
@@ -168,7 +170,7 @@ internal fun MessageFeedAvatar(
 ) {
     AsyncImage(
         model = avatarUrl,
-        contentDescription = "头像",
+        contentDescription = stringResource(R.string.w14_avatar_cd),
         modifier = modifier
             .size(46.dp)
             .clip(CircleShape)
@@ -211,7 +213,7 @@ internal fun MessageFeedError(
     ) {
         AppText(text = text, color = AppContentColors.secondaryText())
         AppButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) {
-            AppText("重试")
+            AppText(stringResource(R.string.w14_retry))
         }
     }
 }
@@ -235,7 +237,7 @@ internal fun MessageFeedLoadMore(
             )
         } else {
             AppTextButton(onClick = onLoadMore) {
-                AppText("加载更多")
+                AppText(stringResource(R.string.w14_load_more))
             }
         }
     }

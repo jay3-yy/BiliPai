@@ -196,6 +196,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
+import com.android.purebilibili.core.util.localizedString
 
 private val SearchVideoCardBottomScrimBrush = Brush.verticalGradient(
     colors = listOf(
@@ -468,12 +469,12 @@ internal fun resolveSearchFilterTabs(
 }
 
 internal fun resolveSearchDefaultPlaceholder(): String {
-    return "搜索视频、番剧、影视、直播、UP主、专栏等..."
+    return localizedString(R.string.w14_srch_placeholder, "搜索视频、番剧、影视、直播、UP主、专栏等...")
 }
 
 internal fun resolveSearchUpUserTypeFilterLabel(userType: SearchUserType): String {
     return when (userType) {
-        SearchUserType.ALL -> "用户类型"
+        SearchUserType.ALL -> localizedString(R.string.w14_srch_user_type, "用户类型")
         else -> userType.displayName
     }
 }
