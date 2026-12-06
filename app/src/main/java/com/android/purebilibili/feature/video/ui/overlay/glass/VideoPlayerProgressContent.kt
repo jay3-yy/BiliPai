@@ -44,13 +44,26 @@ internal fun PlayerControlProgressBar(
     abLoopPointBMs: Long? = null,
     neutralGlassTrack: Boolean = false,
 ) {
-    val progress = progressProvider()
+    val duration by remember(progressProvider) {
+        derivedStateOf { progressProvider().duration }
+    }
+    val currentChapter by remember(currentChapterProvider) {
+        derivedStateOf { currentChapterProvider() }
+    }
+    val currentPositionProvider = remember(progressProvider) {
+        { progressProvider().current }
+    }
+    val bufferedPositionProvider = remember(progressProvider) {
+        { progressProvider().buffered }
+    }
     VideoProgressBar(
-        currentPosition = progress.current,
-        displayPositionMs = displayPositionProvider(),
+        currentPosition = 0L,
+        displayPositionMs = 0L,
         displayPositionProvider = displayPositionProvider,
-        duration = progress.duration,
-        bufferedPosition = progress.buffered,
+        currentPositionProvider = currentPositionProvider,
+        bufferedPositionProvider = bufferedPositionProvider,
+        duration = duration,
+        bufferedPosition = 0L,
         isSeekScrubbing = isSeekScrubbing,
         layoutPolicy = layoutPolicy,
         onSeek = onSeek,
@@ -64,7 +77,7 @@ internal fun PlayerControlProgressBar(
         pbpRidgeSamples = pbpRidgeSamples,
         abLoopPointAMs = abLoopPointAMs,
         abLoopPointBMs = abLoopPointBMs,
-        currentChapter = currentChapterProvider(),
+        currentChapter = currentChapter,
         onChapterClick = onChapterClick,
         modifier = modifier,
         neutralGlassTrack = neutralGlassTrack,
@@ -81,13 +94,18 @@ internal fun PlayerControlViewPointSegments(
     positionProvider: (() -> Long)? = null,
 ) {
     if (viewPoints.isEmpty()) return
-    val progress = progressProvider()
-    if (progress.duration <= 0L) return
+    val durationMs by remember(progressProvider) {
+        derivedStateOf { progressProvider().duration }
+    }
+    if (durationMs <= 0L) return
+    val fallbackPositionProvider = remember(progressProvider) {
+        { progressProvider().current }
+    }
     ViewPointSegmentBar(
         viewPoints = viewPoints,
-        durationMs = progress.duration,
-        currentPositionMs = progress.current,
-        positionProvider = positionProvider,
+        durationMs = durationMs,
+        currentPositionMs = 0L,
+        positionProvider = positionProvider ?: fallbackPositionProvider,
         onSeek = onSeek,
         modifier = modifier,
     )
@@ -116,10 +134,8 @@ internal fun OverlayPersistentProgressBar(
     progressProvider: () -> PlayerProgress,
     modifier: Modifier = Modifier,
 ) {
-    val progress = progressProvider()
     PersistentBottomProgressBar(
-        current = progress.current,
-        duration = progress.duration,
+        progressProvider = progressProvider,
         modifier = modifier,
     )
 }

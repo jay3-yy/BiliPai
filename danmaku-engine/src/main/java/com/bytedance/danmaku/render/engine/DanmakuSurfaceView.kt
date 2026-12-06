@@ -15,6 +15,7 @@ import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.Surface
+import android.view.SurfaceControl
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -69,9 +70,12 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
     private var cachedDisplayRefreshRateHz = 0f
     @Volatile
     private var currentAlpha = 255
+    @Volatile
+    private var surfaceControlAlphaApplied = false
 
     // 以下字段仅在主线程读写。
     private var appliedSurfaceFrameRateHz = -1f
+    private var appliedSurfaceAlpha = -1
     private var controllerReady = false
 
     private val syncPlaybackAnchorOnMain = Runnable {
@@ -121,7 +125,13 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
     }
 
     override fun applyDanmakuAlpha(alpha: Int) {
-        currentAlpha = alpha.coerceIn(0, 255)
+        val clamped = alpha.coerceIn(0, 255)
+        currentAlpha = clamped
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            post { applySurfaceAlphaOnMain() }
+            return
+        }
+        applySurfaceAlphaOnMain()
     }
 
     override fun requestRenderFrame(delayMs: Long) {
@@ -249,6 +259,34 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
         }
     }
 
+    private fun applySurfaceAlphaOnMain(force: Boolean = false) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !surfaceReady) {
+            surfaceControlAlphaApplied = false
+            return
+        }
+        val control = surfaceControl
+        if (control == null || !control.isValid) {
+            surfaceControlAlphaApplied = false
+            return
+        }
+        val target = currentAlpha
+        if (!force && surfaceControlAlphaApplied && appliedSurfaceAlpha == target) return
+        val applied = runCatching {
+            val transaction = SurfaceControl.Transaction()
+            try {
+                transaction.setAlpha(control, target / 255f)
+                transaction.apply()
+            } finally {
+                transaction.close()
+            }
+            true
+        }.getOrDefault(false)
+        surfaceControlAlphaApplied = applied
+        if (applied) {
+            appliedSurfaceAlpha = target
+        }
+    }
+
     private fun applySurfaceFrameRateHint(force: Boolean = false) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surfaceReady) return
         val surface = holder.surface ?: return
@@ -285,8 +323,14 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
             } ?: return
             try {
                 canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                // 将透明度写入弹幕帧，窗口布局或 Surface 重建后仍使用当前设置。
-                controller.draw(this, canvas, contentAlpha = currentAlpha)
+                // API 29+ 优先由 SurfaceControl 在合成阶段做零拷贝 alpha 混合，避免逐帧离屏 saveLayerAlpha。
+                val alpha = currentAlpha
+                val effectiveContentAlpha = when {
+                    alpha == 0 -> 0
+                    surfaceControlAlphaApplied -> 255
+                    else -> alpha
+                }
+                controller.draw(this, canvas, contentAlpha = effectiveContentAlpha)
                 didDrawFrame = true
             } finally {
                 runCatching { holder.unlockCanvasAndPost(canvas) }
@@ -309,8 +353,11 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
         }
         updateHostVisibilityOnMain()
         appliedSurfaceFrameRateHz = -1f
+        appliedSurfaceAlpha = -1
+        surfaceControlAlphaApplied = false
         ensureRenderThreadStarted()
         updateCadenceForDisplayOnMain()
+        applySurfaceAlphaOnMain(force = true)
         applySurfaceFrameRateHint(force = true)
         pendingFrameBeforeThread = false
         requestRenderFrame()
@@ -321,6 +368,7 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
             controller.onLayoutSizeChanged(width, height)
         }
         updateCadenceForDisplayOnMain()
+        applySurfaceAlphaOnMain()
         applySurfaceFrameRateHint()
         requestRenderFrame()
     }
@@ -328,6 +376,8 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         surfaceReady = false
         appliedSurfaceFrameRateHz = -1f
+        appliedSurfaceAlpha = -1
+        surfaceControlAlphaApplied = false
         removeCallbacks(syncPlaybackAnchorOnMain)
         // 无超时阻塞等待正在进行的 drawToSurfaceOnRenderThread 完成 unlockCanvasAndPost，
         // 即使 onDetachedFromWindow 已提前清空渲染线程引用也能严格守住 Surface 销毁契约。
@@ -343,6 +393,7 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
         if (surfaceReady && visible) {
             ensureRenderThreadStarted()
             updateCadenceForDisplayOnMain()
+            applySurfaceAlphaOnMain()
             applySurfaceFrameRateHint()
             requestRenderFrame()
         }
@@ -377,6 +428,7 @@ internal class DanmakuSurfaceView @JvmOverloads constructor(
         if (surfaceReady && visible) {
             ensureRenderThreadStarted()
             updateCadenceForDisplayOnMain()
+            applySurfaceAlphaOnMain()
             applySurfaceFrameRateHint()
             if (pendingFrameBeforeThread) {
                 pendingFrameBeforeThread = false

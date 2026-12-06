@@ -41,6 +41,7 @@ internal interface AmbientFrameSource {
 internal class ViewAmbientFrameSource(private val view: View) : AmbientFrameSource {
     private var scratch: Bitmap? = null
     private val location = IntArray(2)
+    private val mainHandler = Handler(Looper.getMainLooper())
     override fun boundsInWindow(): androidx.compose.ui.geometry.Rect? {
         if (!view.isAttachedToWindow || view.width <= 0 || view.height <= 0) return null
         view.getLocationInWindow(location)
@@ -66,7 +67,7 @@ internal class ViewAmbientFrameSource(private val view: View) : AmbientFrameSour
                         try {
                             PixelCopy.request(view, destination, { result ->
                                 continuation.resume(destination.takeIf { result == PixelCopy.SUCCESS })
-                            }, Handler(Looper.getMainLooper()))
+                            }, mainHandler)
                         } catch (_: IllegalArgumentException) { continuation.resume(null) }
                     }
                 }

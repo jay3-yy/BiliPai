@@ -4083,8 +4083,9 @@ private fun VideoPlayerSectionContent(
             existingTextureRequest = shouldUseTextureSurfaceForFlip(
                 isFlippedHorizontal = effectiveFlippedHorizontal,
                 isFlippedVertical = effectiveFlippedVertical,
-                liveBackPreview = liveBackPreview || hasUsedLiveBackPreviewTexture,
-                navigationTransformEnabled = useTextureSurfaceForNavigation,
+                // 横屏全屏不参与详情卡片共享转场或返回预览，允许回落到 SurfaceView + 独立弹幕面。
+                liveBackPreview = liveBackPreview || (!isFullscreen && hasUsedLiveBackPreviewTexture),
+                navigationTransformEnabled = useTextureSurfaceForNavigation && !isFullscreen,
                 requiresHdrSurfaceOutput = requiresHdrSurface,
             ),
         )
@@ -4254,7 +4255,7 @@ private fun VideoPlayerSectionContent(
                         if (hasCurrentOutputFrame && texture?.isAvailable == true &&
                             texture.width > 0 && texture.height > 0
                         ) {
-                            val ratio = minOf(1f, 1280f / maxOf(texture.width, texture.height))
+                            val ratio = minOf(1f, 640f / maxOf(texture.width, texture.height))
                             outputHandoffFrame = try {
                                 com.android.purebilibili.core.ui.transition.VideoCardTransitionDiagnostics.measureWork(
                                     "output_handoff_readback",
@@ -4333,9 +4334,9 @@ private fun VideoPlayerSectionContent(
                         sharedSurfaceVisible = sharedSurfaceVisible,
                         viewportWidthPx = viewportLayout.width,
                         viewportHeightPx = viewportLayout.height,
-                        scale = scale,
-                        panX = panX,
-                        panY = panY,
+                        scaleProvider = { scale },
+                        panXProvider = { panX },
+                        panYProvider = { panY },
                         currentSurfaceViewRef = { anime4kSurfaceViewRef },
                         onSurfaceViewRefChange = { anime4kSurfaceViewRef = it },
                         onInputSurfaceChanged = { surface ->

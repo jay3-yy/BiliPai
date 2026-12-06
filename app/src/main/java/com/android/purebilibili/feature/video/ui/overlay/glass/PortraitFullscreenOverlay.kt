@@ -102,7 +102,8 @@ fun PortraitFullscreenOverlay(
     ownerMid: Long = 0L,
     onStaffMemberClick: (Long) -> Unit = {},
     isPlaying: Boolean,
-    progress: PlayerProgress,
+    progress: PlayerProgress = PlayerProgress(),
+    progressProvider: (() -> PlayerProgress)? = null,
 
     // 互动数据
     statView: Int = 0,
@@ -161,6 +162,7 @@ fun PortraitFullscreenOverlay(
     onSeek: (Long) -> Unit,
     onSeekStart: () -> Unit = {},
     seekPositionMs: Long = progress.current,
+    seekPositionProvider: (() -> Long)? = null,
     isSeekScrubbing: Boolean = false,
     onSeekDragStart: (Long) -> Unit = {},
     onSeekDragUpdate: (Long) -> Unit = {},
@@ -352,16 +354,11 @@ fun PortraitFullscreenOverlay(
                             .padding(bottom = 2.dp)
                     )
 
-                    // 底部进度条 (Progress Bar)
-                    PortraitBottomContainer(
-                        progress = if (progress.duration > 0) progress.current.toFloat() / progress.duration else 0f,
-                        duration = progress.duration,
-                        bufferProgress = if (progress.duration > 0L) {
-                            progress.buffered.toFloat() / progress.duration.toFloat()
-                        } else {
-                            0f
-                        },
-                        seekPositionMs = seekPositionMs,
+                    // 底部进度条 (Progress Bar)：在独立作用域读取 progressProvider，避免进度刷新带动整个竖屏控制层重组
+                    PortraitProgressBarSlot(
+                        progressProvider = progressProvider ?: { progress },
+                        seekPositionProvider = seekPositionProvider,
+                        fallbackSeekPositionMs = seekPositionMs,
                         isSeekScrubbing = isSeekScrubbing,
                         onSeek = onSeek,
                         onSeekStart = onSeekStart,
@@ -369,7 +366,7 @@ fun PortraitFullscreenOverlay(
                         onSeekDragUpdate = onSeekDragUpdate,
                         onSeekDragCancel = onSeekDragCancel,
                         videoshotData = videoshotData,
-                        videoAspectRatio = videoAspectRatio
+                        videoAspectRatio = videoAspectRatio,
                     )
 
                     // 底部输入栏占位 (Input Bar Spacer)
@@ -450,12 +447,50 @@ fun PortraitFullscreenOverlay(
         // 控件隐藏时仍显示底部细进度条，方便随时感知播放进度
         if (!showControls) {
             PersistentBottomProgressBar(
-                current = progress.current,
-                duration = progress.duration,
+                progressProvider = progressProvider ?: { progress },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
     }
+}
+
+@Composable
+private fun PortraitProgressBarSlot(
+    progressProvider: () -> PlayerProgress,
+    seekPositionProvider: (() -> Long)?,
+    fallbackSeekPositionMs: Long,
+    isSeekScrubbing: Boolean,
+    onSeek: (Long) -> Unit,
+    onSeekStart: () -> Unit,
+    onSeekDragStart: (Long) -> Unit,
+    onSeekDragUpdate: (Long) -> Unit,
+    onSeekDragCancel: () -> Unit,
+    videoshotData: VideoshotData?,
+    videoAspectRatio: Float?,
+) {
+    val currentProgress = progressProvider()
+    PortraitBottomContainer(
+        progress = if (currentProgress.duration > 0L) {
+            currentProgress.current.toFloat() / currentProgress.duration.toFloat()
+        } else {
+            0f
+        },
+        duration = currentProgress.duration,
+        bufferProgress = if (currentProgress.duration > 0L) {
+            currentProgress.buffered.toFloat() / currentProgress.duration.toFloat()
+        } else {
+            0f
+        },
+        seekPositionMs = seekPositionProvider?.invoke() ?: fallbackSeekPositionMs,
+        isSeekScrubbing = isSeekScrubbing,
+        onSeek = onSeek,
+        onSeekStart = onSeekStart,
+        onSeekDragStart = onSeekDragStart,
+        onSeekDragUpdate = onSeekDragUpdate,
+        onSeekDragCancel = onSeekDragCancel,
+        videoshotData = videoshotData,
+        videoAspectRatio = videoAspectRatio,
+    )
 }
 
 @Composable

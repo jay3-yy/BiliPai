@@ -147,7 +147,6 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
@@ -198,7 +197,6 @@ import com.android.purebilibili.feature.video.player.MiniPlayerManager
 import com.android.purebilibili.feature.video.player.PlayerBackgroundPlaybackSessions
 import com.android.purebilibili.feature.video.player.PlaylistManager
 import com.android.purebilibili.feature.video.danmaku.DanmakuManager
-import com.android.purebilibili.feature.video.danmaku.configureAsPassiveDanmakuOverlay
 import com.android.purebilibili.feature.video.danmaku.rememberIsolatedDanmakuManager
 import com.android.purebilibili.feature.video.playback.session.PlaybackSeekSessionState
 import com.android.purebilibili.feature.video.playback.session.SEEK_PLAYBACK_RECOVERY_DELAY_MS
@@ -250,7 +248,6 @@ import com.android.purebilibili.feature.video.viewmodel.toEngagementSeed
 import com.android.purebilibili.feature.video.viewmodel.toSupplementSeed
 import com.android.purebilibili.feature.video.viewmodel.resolvePlaybackCompletionRepeatMode
 import com.android.purebilibili.feature.video.viewmodel.resolvePlaybackEndAction
-import com.android.purebilibili.danmaku.engine.DanmakuRenderView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -297,6 +294,18 @@ private data class PortraitPlaybackFailure(
     val snapshot: PortraitPlaybackRecoverySnapshot,
     val message: String,
     val isPlayerError: Boolean = false,
+)
+
+@androidx.compose.runtime.Immutable
+private data class PortraitVideoSurfaceHostParams(
+    val session: com.android.purebilibili.feature.video.ui.components.PortraitVideoEnhancementSession,
+    val preferTexture: Boolean,
+    val resizeMode: Int,
+    val keepScreenOn: Boolean,
+    val flippedHorizontal: Boolean,
+    val flippedVertical: Boolean,
+    val surfaceVisible: Boolean,
+    val onPlayerViewChanged: (PlayerView?) -> Unit,
 )
 
 /**
@@ -1894,6 +1903,29 @@ fun PortraitVideoPager(
         }
     }
 
+    // 提前预热下一页封面到 Coil 缓存，降低上下切页时的黑屏闪动；严格受曝光门控约束。
+    val portraitCoverPrefetchAllowed = com.android.purebilibili.core.ui.components.LocalPageImageLoadingAllowed.current
+    LaunchedEffect(pagerState, pageItems, isPortraitPlaybackAllowed, canPlayInVisibleWindow, portraitCoverPrefetchAllowed) {
+        if (!isPortraitPlaybackAllowed || !canPlayInVisibleWindow || !portraitCoverPrefetchAllowed) return@LaunchedEffect
+        snapshotFlow {
+            val nextItem = pageItems.getOrNull(pagerState.settledPage + 1)
+            when (nextItem) {
+                is ViewInfo -> nextItem.pic
+                is RelatedVideo -> nextItem.pic
+                else -> ""
+            }
+        }.distinctUntilChanged().collect { rawCover ->
+            val coverUrl = FormatUtils.fixImageUrl(rawCover)
+            if (coverUrl.isBlank()) return@collect
+            coil3.SingletonImageLoader.get(context).enqueue(
+                coil3.request.ImageRequest.Builder(context)
+                    .data(coverUrl)
+                    .size(720, 1280)
+                    .build()
+            )
+        }
+    }
+
     // One effect owns the entire prefetch window, including cancellation of obsolete tasks.
     LaunchedEffect(
         pagerState, pageItems, portraitSelectedQuality, portraitRequestedAudioQuality,
@@ -1909,6 +1941,7 @@ fun PortraitVideoPager(
         try {
             snapshotFlow {
                 val anchorPage = pagerState.currentPage
+                val settledPage = pagerState.settledPage
                 val candidatePage = resolvePortraitSwipePrefetchTargetPage(
                     isScrollInProgress = pagerState.isScrollInProgress,
                     currentPage = anchorPage,
@@ -1918,7 +1951,7 @@ fun PortraitVideoPager(
                 PortraitPrefetchWindowState(
                     anchorPage = anchorPage,
                     candidatePage = candidatePage,
-                    warmAnchor = pagerState.isScrollInProgress && anchorPage != pagerState.settledPage,
+                    warmAnchor = pagerState.isScrollInProgress && anchorPage != settledPage,
                     pageCount = pageItems.size,
                 )
             }.distinctUntilChanged().collect { window ->
@@ -1929,13 +1962,25 @@ fun PortraitVideoPager(
                     isWifi = com.android.purebilibili.core.store.DataSaverState.get(context).isOnWifi,
                     availableTargets = (pageSnapshot.size - window.anchorPage - 1).coerceAtLeast(0)
                 )
+                val wifiQueuedNextMediaId = if (portraitWifiAvailable && playbackFailure == null) {
+                    pageSnapshot.getOrNull(pagerState.settledPage + 1)
+                        ?.let(::resolvePortraitPagePlaybackIdentity)
+                        ?.let { resolvePortraitMediaId(it.bvid, it.cid) }
+                } else {
+                    null
+                }
                 val targets = resolvePortraitPrefetchWindowTargets(
                     anchorPage = window.anchorPage,
                     pageItems = pageSnapshot,
                     preloadCount = preloadCount,
                     swipeTargetPage = window.candidatePage,
                     warmAnchor = window.warmAnchor
-                )
+                ).filterNot { target ->
+                    // Wi-Fi 下 settledPage + 1 已由 wifiPreloadQueue 通过 ExoPlayer 预缓冲，
+                    // 跳过重复 PlayURL/头部字节预取，避免并发重复下载与 SimpleCache 写锁竞争。
+                    wifiQueuedNextMediaId != null &&
+                        resolvePortraitMediaId(target.bvid, target.cid) == wifiQueuedNextMediaId
+                }
                 prefetchExecutor.updateTargets(scope = this, targets = targets) { target ->
                     val key = resolvePortraitMediaId(target.bvid, target.cid)
                     launch(Dispatchers.IO) {
@@ -2190,6 +2235,113 @@ fun PortraitVideoPager(
                 }
             }
     ) {
+    val resolvedPortraitMenuActions = remember(
+        menuActions,
+        portraitVideoUrlCandidates,
+        portraitAudioUrlCandidates,
+    ) {
+        menuActions.copy(
+            videoUrlCandidates = portraitVideoUrlCandidates,
+            audioUrlCandidates = portraitAudioUrlCandidates,
+        )
+    }
+    val latestRequestPortraitPlayback = rememberUpdatedState { targetPage: Int, forceReload: Boolean ->
+        requestPortraitPlaybackForPage(
+            targetPage = targetPage,
+            applyInitialSeekOnFirstPage = false,
+            forceReload = forceReload,
+        )
+    }
+    val latestSwitchPortraitAudioQuality = rememberUpdatedState(::switchPortraitAudioQuality)
+    val latestJumpToPortraitPageForVideo = rememberUpdatedState(::jumpToPortraitPageForVideo)
+    val handleReloadPlayback = remember(pagerState) {
+        {
+            latestRequestPortraitPlayback.value(pagerState.currentPage, true)
+            Unit
+        }
+    }
+    val handleAudioLanguageSelected = remember(pagerState) {
+        { language: String ->
+            portraitAudioLanguage = language.takeUnless { it.isBlank() }
+            latestRequestPortraitPlayback.value(pagerState.currentPage, true)
+            Unit
+        }
+    }
+    val handleCodecSelected = remember(viewModel, pagerState) {
+        { codec: String ->
+            viewModel.setVideoCodec(codec)
+            latestRequestPortraitPlayback.value(pagerState.currentPage, true)
+            Unit
+        }
+    }
+    val handleSecondCodecSelected = remember(viewModel, pagerState) {
+        { codec: String ->
+            viewModel.setVideoSecondCodec(codec)
+            latestRequestPortraitPlayback.value(pagerState.currentPage, true)
+            Unit
+        }
+    }
+    val handleAudioOnlyToggle = remember {
+        { portraitAudioOnly = !portraitAudioOnly }
+    }
+    val handleQualitySelected = remember(pagerState) {
+        { qualityId: Int ->
+            if (qualityId > 0 && qualityId != portraitSelectedQuality) {
+                portraitSelectedQuality = qualityId
+                portraitDisplayedQuality = qualityId
+                latestRequestPortraitPlayback.value(pagerState.currentPage, true)
+            }
+        }
+    }
+    val handleAudioQualitySelected = remember {
+        { audioQuality: Int ->
+            latestSwitchPortraitAudioQuality.value(audioQuality)
+            Unit
+        }
+    }
+    val handlePlaybackSpeedSelected = remember(exoPlayer) {
+        { speed: Float ->
+            val normalizedSpeed = speed.coerceAtLeast(0.1f)
+            exoPlayer.playbackParameters = PlaybackParameters(normalizedSpeed, 1.0f)
+        }
+    }
+    val handleAspectRatioChange = remember {
+        { ratio: VideoAspectRatio ->
+            // Runtime safety is applied per-page from actual video aspect.
+            portraitAspectRatio = ratio
+        }
+    }
+    val handleRequestVideoChange = remember {
+        { targetBvid: String ->
+            val normalizedBvid = targetBvid.trim()
+            if (normalizedBvid.isNotEmpty()) {
+                // UpPreview / detail picks may sit outside the current portrait pager.
+                // jumpToPortraitPageForVideo scrolls when present and inserts when missing.
+                latestJumpToPortraitPageForVideo.value(normalizedBvid, 0L, null)
+            }
+        }
+    }
+    val handleRequestCollectionItem = remember {
+        { targetBvid: String, targetCid: Long, season: UgcSeason? ->
+            latestJumpToPortraitPageForVideo.value(targetBvid, targetCid, season)
+        }
+    }
+    // 整个竖屏流共用单个 PlayerView 宿主，上下切页只迁移不销毁重建。
+    val sharedPortraitVideoSurface = remember {
+        androidx.compose.runtime.movableContentOf<PortraitVideoSurfaceHostParams> { params ->
+            com.android.purebilibili.feature.video.ui.components.PortraitVideoEnhancementSurface(
+                session = params.session,
+                preferTexture = params.preferTexture,
+                resizeMode = params.resizeMode,
+                keepScreenOn = params.keepScreenOn,
+                flippedHorizontal = params.flippedHorizontal,
+                flippedVertical = params.flippedVertical,
+                surfaceVisible = params.surfaceVisible,
+                onPlayerViewChanged = params.onPlayerViewChanged,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
     VerticalPager(
         state = pagerState,
         key = { index -> pageSlotIds.getOrNull(index) ?: (-index.toLong() - 1L) },
@@ -2267,58 +2419,23 @@ fun PortraitVideoPager(
                 videoUrl = portraitCurrentVideoUrl,
                 audioUrl = portraitCurrentAudioUrl,
                 enhancement = portraitEnhancement,
-                menuActions = menuActions.copy(
-                    videoUrlCandidates = portraitVideoUrlCandidates,
-                    audioUrlCandidates = portraitAudioUrlCandidates,
-                ),
+                menuActions = resolvedPortraitMenuActions,
                 availableCodecIds = portraitAvailableCodecIds,
-                onReloadPlayback = {
-                    requestPortraitPlaybackForPage(pagerState.currentPage, false, forceReload = true)
-                },
+                onReloadPlayback = handleReloadPlayback,
                 aiAudioInfo = portraitAiAudio,
                 currentAudioLanguage = portraitAudioLanguage,
-                onAudioLanguageSelected = { language ->
-                    portraitAudioLanguage = language.takeUnless { it.isBlank() }
-                    requestPortraitPlaybackForPage(
-                        targetPage = pagerState.currentPage,
-                        applyInitialSeekOnFirstPage = false,
-                        forceReload = true,
-                    )
-                },
-                onCodecSelected = { codec ->
-                    viewModel.setVideoCodec(codec)
-                    requestPortraitPlaybackForPage(pagerState.currentPage, false, forceReload = true)
-                },
-                onSecondCodecSelected = { codec ->
-                    viewModel.setVideoSecondCodec(codec)
-                    requestPortraitPlaybackForPage(pagerState.currentPage, false, forceReload = true)
-                },
+                onAudioLanguageSelected = handleAudioLanguageSelected,
+                onCodecSelected = handleCodecSelected,
+                onSecondCodecSelected = handleSecondCodecSelected,
                 aspectRatio = portraitAspectRatio,
                 isAudioOnly = portraitAudioOnly,
-                onAudioOnlyToggle = { portraitAudioOnly = !portraitAudioOnly },
+                onAudioOnlyToggle = handleAudioOnlyToggle,
                 isLoggedIn = isPortraitLoggedIn,
                 isVip = isPortraitVip,
-                onQualitySelected = { qualityId ->
-                    if (qualityId <= 0 || qualityId == portraitSelectedQuality) return@VideoPageItem
-                    portraitSelectedQuality = qualityId
-                    portraitDisplayedQuality = qualityId
-                    requestPortraitPlaybackForPage(
-                        targetPage = pagerState.currentPage,
-                        applyInitialSeekOnFirstPage = false,
-                        forceReload = true
-                    )
-                },
-                onAudioQualitySelected = { audioQuality ->
-                    switchPortraitAudioQuality(audioQuality)
-                },
-                onPlaybackSpeedSelected = { speed ->
-                    val normalizedSpeed = speed.coerceAtLeast(0.1f)
-                    exoPlayer.playbackParameters = PlaybackParameters(normalizedSpeed, 1.0f)
-                },
-                onAspectRatioChange = { ratio ->
-                    // Runtime safety is applied per-page from actual video aspect.
-                    portraitAspectRatio = ratio
-                },
+                onQualitySelected = handleQualitySelected,
+                onAudioQualitySelected = handleAudioQualitySelected,
+                onPlaybackSpeedSelected = handlePlaybackSpeedSelected,
+                onAspectRatioChange = handleAspectRatioChange,
                 hasRenderedFirstFrame = (renderedFirstFrameGeneration == activeLoadGeneration),
                 initialProgressPositionMs = resolvePortraitInitialProgressPosition(
                     isFirstPage = page == 0,
@@ -2349,14 +2466,9 @@ fun PortraitVideoPager(
                         if (visible) portraitCleanScreen = false
                     }
                 },
-                onRequestVideoChange = { targetBvid ->
-                    val normalizedBvid = targetBvid.trim()
-                    if (normalizedBvid.isEmpty()) return@VideoPageItem
-                    // UpPreview / detail picks may sit outside the current portrait pager.
-                    // jumpToPortraitPageForVideo scrolls when present and inserts when missing.
-                    jumpToPortraitPageForVideo(normalizedBvid, 0L, null)
-                },
-                onRequestCollectionItem = ::jumpToPortraitPageForVideo,
+                onRequestVideoChange = handleRequestVideoChange,
+                onRequestCollectionItem = handleRequestCollectionItem,
+                sharedVideoSurface = sharedPortraitVideoSurface,
                 stageWidthDp = stageWidthDp,
             )
             }
@@ -2568,6 +2680,7 @@ private fun VideoPageItem(
     onPortraitOverlayVisibleChange: (Boolean) -> Unit,
     onRequestVideoChange: (String) -> Unit,
     onRequestCollectionItem: (bvid: String, cid: Long, collectionContext: UgcSeason?) -> Unit,
+    sharedVideoSurface: @Composable (PortraitVideoSurfaceHostParams) -> Unit,
     stageWidthDp: Float? = null,
 ) {
     val context = LocalContext.current
@@ -2607,26 +2720,6 @@ private fun VideoPageItem(
         anime4k = enhancement.pipelineActive,
         audioOnly = isAudioOnly,
         pip = isInPipMode,
-    )
-    // 后台音频许可不作为采集许可；只有当前页实际可见且前台聚焦时保留退场采样。
-    val portraitCaptureActive = portraitVisualWorkActive && isCurrentPage && isPortraitPlaybackAllowed
-    val portraitGlassVisibility = androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (portraitGlassSupported && portraitCaptureActive && portraitOverlayVisible) 1f else 0f,
-        animationSpec = if (!portraitCaptureActive || !portraitGlassSupported) {
-            androidx.compose.animation.core.snap<Float>()
-        } else androidx.compose.animation.core.tween<Float>(
-            com.android.purebilibili.feature.video.ui.overlay.PLAYER_GLASS_VISIBILITY_DURATION_MS,
-        ),
-        label = "portraitPlayerGlassCapture",
-    )
-    val portraitGlassCaptureVisible by remember(portraitGlassVisibility) {
-        derivedStateOf { portraitGlassVisibility.value > 0f }
-    }
-    val capturePortraitPage = portraitGlassSupported && portraitCaptureActive &&
-        com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
-        (portraitOverlayVisible || portraitGlassCaptureVisible)
-    val portraitPageBackdrop = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
-        recordingEnabled = capturePortraitPage,
     )
 
     val longPressSpeed = portraitPlayerSettings.longPressSpeed
@@ -2938,8 +3031,22 @@ private fun VideoPageItem(
     var showDetailSheet by remember(bvid) { mutableStateOf(false) }
     var detailSheetTransitionActive by remember(bvid) { mutableStateOf(false) }
     var showUpPreview by remember(bvid) { mutableStateOf(false) }
-    var commentSheetVisibilityProgress by remember(bvid) { mutableFloatStateOf(0f) }
-    var upPreviewVisibilityProgress by remember(bvid) { mutableFloatStateOf(0f) }
+    // 保持 MutableFloatState 引用而非委托直读，使评论/UP 半屏弹窗展开动画只触发 graphicsLayer 更新，
+    // 不在每帧引发整页 VideoPageItem 重组与 LaunchedEffect 重启。
+    val commentSheetVisibilityProgressState = remember(bvid) { mutableFloatStateOf(0f) }
+    val upPreviewVisibilityProgressState = remember(bvid) { mutableFloatStateOf(0f) }
+    val commentSheetExpanding by remember(bvid) {
+        derivedStateOf { commentSheetVisibilityProgressState.floatValue > 0.001f }
+    }
+    val upPreviewExpanding by remember(bvid) {
+        derivedStateOf { upPreviewVisibilityProgressState.floatValue > 0.001f }
+    }
+    val anyOverlaySheetExpanding by remember(bvid) {
+        derivedStateOf { commentSheetExpanding || upPreviewExpanding }
+    }
+    val commentSheetSubtitleCompact by remember(bvid) {
+        derivedStateOf { commentSheetVisibilityProgressState.floatValue > 0.35f }
+    }
     val portraitCommentStateHandle = commentViewModel.commentState.collectAsStateWithLifecycle()
     val subReplyState by commentViewModel.subReplyState.collectAsStateWithLifecycle()
     var portraitPageWidthPx by remember { mutableIntStateOf(0) }
@@ -2967,32 +3074,11 @@ private fun VideoPageItem(
             liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
         ).dp.toPx()
     }
-    // 评论 / UP 半屏共用上缩：取较大进度；下拉 UP 预览时 progress 下降，视频跟手回位。
-    val overlaySheetExpansion = resolvePortraitOverlaySheetExpansion(
-        commentVisibilityProgress = commentSheetVisibilityProgress,
-        upPreviewVisibilityProgress = upPreviewVisibilityProgress,
-        commentSheetHeightFraction = 0.60f,
-        upPreviewSheetHeightFraction = UP_PREVIEW_SHEET_HEIGHT_FRACTION,
-    )
-    // UP 预览：缩放贴合顶区可用高度（对齐官方上浮幅度）；评论仍用固定 0.58。
-    val upPreviewDominatesOverlay =
-        upPreviewVisibilityProgress >= commentSheetVisibilityProgress &&
-            upPreviewVisibilityProgress > 0.001f
-    val commentExpansionTransform = resolvePortraitCommentPlayerTransform(
-        commentVisibilityProgress = overlaySheetExpansion.progress,
-        containerWidthPx = portraitPageWidthPx,
-        containerHeightPx = portraitPageHeightPx,
-        currentVideoAspect = portraitPagerViewportAspect,
-        viewportVerticalOffsetPx = portraitViewportVerticalOffsetPx,
-        fillContainer = portraitPagerFillContainer,
-        commentSheetHeightFraction = overlaySheetExpansion.sheetHeightFraction,
-        fitToAvailableBand = upPreviewDominatesOverlay,
-    )
     val danmakuInputVisible by viewModel.showDanmakuInputDialog.collectAsStateWithLifecycle()
     val commentInputVisible by viewModel.showCommentDialog.collectAsStateWithLifecycle()
     // 评论、预览和播放器菜单打开时暂停底层画面手势。
     val playerGesturesEnabled =
-        commentExpansionTransform.playerGesturesEnabled &&
+        !anyOverlaySheetExpanding &&
             !showCommentSheet && !subReplyState.visible && !showUpPreview &&
             !showDetailSheet && !detailSheetTransitionActive && !portraitAnyMenuVisible && !portraitScreenLocked && !portraitComposerVisible &&
             !danmakuInputVisible && !commentInputVisible
@@ -3006,8 +3092,8 @@ private fun VideoPageItem(
             pendingPortraitShare = null
             showPortraitExternalPlaylist = false
             portraitComposerVisible = false
-            commentSheetVisibilityProgress = 0f
-            upPreviewVisibilityProgress = 0f
+            commentSheetVisibilityProgressState.floatValue = 0f
+            upPreviewVisibilityProgressState.floatValue = 0f
             onCommentOverlayActiveChange(false)
             onUpPreviewActiveChange(false)
         }
@@ -3021,7 +3107,7 @@ private fun VideoPageItem(
         commentInputVisible,
         danmakuInputVisible,
         subReplyState.visible,
-        commentSheetVisibilityProgress,
+        commentSheetExpanding,
         portraitAnyMenuVisible,
         portraitScreenLocked,
         portraitComposerVisible,
@@ -3033,17 +3119,17 @@ private fun VideoPageItem(
                     shouldBlockPortraitPagerScrollForCommentOverlay(
                         commentSheetVisible = showCommentSheet,
                         subReplyVisible = subReplyState.visible,
-                        commentVisibilityProgress = commentSheetVisibilityProgress,
+                        commentVisibilityProgress = if (commentSheetExpanding) 1f else 0f,
                         detailSheetVisible = showDetailSheet || detailSheetTransitionActive,
                     )
                 )
         )
     }
 
-    LaunchedEffect(isCurrentPage, showUpPreview, upPreviewVisibilityProgress) {
+    LaunchedEffect(isCurrentPage, showUpPreview, upPreviewExpanding) {
         // 收起动画中 progress 仍 >0，继续挡竖滑，避免半屏回弹时被 pager 抢走手势
         onUpPreviewActiveChange(
-            isCurrentPage && (showUpPreview || upPreviewVisibilityProgress > 0.001f)
+            isCurrentPage && (showUpPreview || upPreviewExpanding)
         )
     }
 
@@ -3205,9 +3291,37 @@ private fun VideoPageItem(
 
     val playerLifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val controlsOverlayOpen = showCommentSheet || subReplyState.visible || showDetailSheet || detailSheetTransitionActive ||
-        showUpPreview || commentSheetVisibilityProgress > 0.001f || upPreviewVisibilityProgress > 0.001f ||
+        showUpPreview || anyOverlaySheetExpanding ||
         portraitAnyMenuVisible || portraitScreenLocked || portraitComposerVisible ||
         danmakuInputVisible || commentInputVisible
+    val portraitOverlayControlsVisible = isCurrentPage && !portraitCleanScreen &&
+        resolvePortraitOverlayControlsVisible(
+            portraitOverlayVisible = portraitOverlayVisible,
+            showDetailSheet = showDetailSheet || detailSheetTransitionActive,
+            otherSheetVisible = showCommentSheet || subReplyState.visible || showUpPreview ||
+                anyOverlaySheetExpanding,
+        )
+    // 后台音频许可不作为采集许可；仅当前页聚焦且玻璃控件实际可见时录制背景，评论/详情弹窗遮挡或清屏时暂停录制。
+    val portraitCaptureActive = portraitVisualWorkActive && isCurrentPage && isPortraitPlaybackAllowed &&
+        !isInPipMode && !entryTransitionInProgress
+    val portraitGlassVisibility = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (portraitGlassSupported && portraitCaptureActive && portraitOverlayControlsVisible) 1f else 0f,
+        animationSpec = if (!portraitCaptureActive || !portraitGlassSupported) {
+            androidx.compose.animation.core.snap<Float>()
+        } else androidx.compose.animation.core.tween<Float>(
+            com.android.purebilibili.feature.video.ui.overlay.PLAYER_GLASS_VISIBILITY_DURATION_MS,
+        ),
+        label = "portraitPlayerGlassCapture",
+    )
+    val portraitGlassCaptureVisible by remember(portraitGlassVisibility) {
+        derivedStateOf { portraitGlassVisibility.value > 0f }
+    }
+    val capturePortraitPage = portraitGlassSupported && portraitCaptureActive &&
+        com.android.purebilibili.core.ui.blur.LocalChromeBackdropRecordingAllowed.current &&
+        (portraitOverlayControlsVisible || portraitGlassCaptureVisible)
+    val portraitPageBackdrop = com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(
+        recordingEnabled = capturePortraitPage,
+    )
     com.android.purebilibili.core.ui.LocalNavigationBackHandler(
         enabled = isCurrentPage && portraitCleanScreen && !controlsOverlayOpen && !isInPipMode,
     ) {
@@ -3533,9 +3647,29 @@ private fun VideoPageItem(
         val mediaLayerModifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                scaleX = commentExpansionTransform.scale
-                scaleY = commentExpansionTransform.scale
-                translationY = commentExpansionTransform.translationYPx
+                // 在 graphicsLayer 阶段延迟读取半屏弹窗进度，动画期间零组合期重组。
+                val commentProgress = commentSheetVisibilityProgressState.floatValue
+                val upProgress = upPreviewVisibilityProgressState.floatValue
+                val expansion = resolvePortraitOverlaySheetExpansion(
+                    commentVisibilityProgress = commentProgress,
+                    upPreviewVisibilityProgress = upProgress,
+                    commentSheetHeightFraction = 0.60f,
+                    upPreviewSheetHeightFraction = UP_PREVIEW_SHEET_HEIGHT_FRACTION,
+                )
+                val upDominates = upProgress >= commentProgress && upProgress > 0.001f
+                val transform = resolvePortraitCommentPlayerTransform(
+                    commentVisibilityProgress = expansion.progress,
+                    containerWidthPx = portraitPageWidthPx,
+                    containerHeightPx = portraitPageHeightPx,
+                    currentVideoAspect = portraitPagerViewportAspect,
+                    viewportVerticalOffsetPx = portraitViewportVerticalOffsetPx,
+                    fillContainer = portraitPagerFillContainer,
+                    commentSheetHeightFraction = expansion.sheetHeightFraction,
+                    fitToAvailableBand = upDominates,
+                )
+                scaleX = transform.scale
+                scaleY = transform.scale
+                translationY = transform.translationYPx
                 transformOrigin = TransformOrigin(0.5f, 0f)
             }
         val danmakuVideoViewport = resolvePortraitPlayerViewportSize(
@@ -3548,29 +3682,49 @@ private fun VideoPageItem(
             videoHeight = exoPlayer.videoSize.height,
             liquidGlassEnabled = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled,
         )
-        val upperDanmakuRegion = resolvePortraitDanmakuUpperRegion(
-            containerWidthPx = portraitPageWidthPx,
-            containerHeightPx = portraitPageHeightPx,
-            videoViewportWidthPx = danmakuVideoViewport.width,
-            videoViewportHeightPx = danmakuVideoViewport.height,
-            videoWidth = exoPlayer.videoSize.width,
-            videoHeight = exoPlayer.videoSize.height,
-            fitVideoInsideViewport = !portraitPagerFillContainer,
-            viewportOffsetYPx = portraitViewportVerticalOffsetPx,
-            safeTopPx = with(density) { pageDanmakuTopInset.roundToPx() },
-            minimumHeightPx = resolveDanmakuLayerLineHeightPx(
-                fontSize = resolveDanmakuTextSizePx(
-                    context.resources.displayMetrics.density,
-                    portraitDanmakuSettings.fontScale,
-                    isFullscreen = true,
-                ),
-                lineHeightMultiplier = portraitDanmakuSettings.lineHeight,
+        val safeTopPx = with(density) { pageDanmakuTopInset.roundToPx() }
+        val danmakuMinimumHeightPx = resolveDanmakuLayerLineHeightPx(
+            fontSize = resolveDanmakuTextSizePx(
+                context.resources.displayMetrics.density,
+                portraitDanmakuSettings.fontScale,
+                isFullscreen = true,
             ),
-            videoScale = scale,
-            videoTranslationYPx = panY,
+            lineHeightMultiplier = portraitDanmakuSettings.lineHeight,
         )
+        // 延迟读取双指缩放/平移状态，避免捏合缩放与拖动每帧触发整页 VideoPageItem 重组。
+        val upperDanmakuRegionProvider = remember(
+            portraitPageWidthPx,
+            portraitPageHeightPx,
+            danmakuVideoViewport,
+            exoPlayer.videoSize.width,
+            exoPlayer.videoSize.height,
+            portraitPagerFillContainer,
+            portraitViewportVerticalOffsetPx,
+            safeTopPx,
+            danmakuMinimumHeightPx,
+        ) {
+            {
+                resolvePortraitDanmakuUpperRegion(
+                    containerWidthPx = portraitPageWidthPx,
+                    containerHeightPx = portraitPageHeightPx,
+                    videoViewportWidthPx = danmakuVideoViewport.width,
+                    videoViewportHeightPx = danmakuVideoViewport.height,
+                    videoWidth = exoPlayer.videoSize.width,
+                    videoHeight = exoPlayer.videoSize.height,
+                    fitVideoInsideViewport = !portraitPagerFillContainer,
+                    viewportOffsetYPx = portraitViewportVerticalOffsetPx,
+                    safeTopPx = safeTopPx,
+                    minimumHeightPx = danmakuMinimumHeightPx,
+                    videoScale = scale,
+                    videoTranslationYPx = panY,
+                )
+            }
+        }
+        val upperRegionAvailable by remember(upperDanmakuRegionProvider) {
+            derivedStateOf { upperDanmakuRegionProvider() != null }
+        }
         val danmakuSurfaceMode = resolvePortraitDanmakuSurfaceMode(
-            upperRegionAvailable = upperDanmakuRegion != null,
+            upperRegionAvailable = upperRegionAvailable,
             displayAreaMode = portraitDanmakuDisplayAreaMode
         )
         val viewportTransformModifier = Modifier
@@ -3593,18 +3747,42 @@ private fun VideoPageItem(
         }
 
         // Wait for persisted surface settings while retaining format-aware HDR selection.
-        if (isCurrentPage && isPlayerReadyForThisVideo && isPlayerSurfaceReady && !isAudioOnly) {
-            val preferTexture = com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture(
-                glassSupported = portraitGlassSupported,
-                retainedGlassTexture = hasUsedPortraitGlassTexture,
-                hdr = surfaceHdrRequired,
-                existingTextureRequest = shouldUseTextureSurfaceForFlip(
-                    isFlippedHorizontal = portraitFlippedHorizontal && !surfaceHdrRequired,
-                    isFlippedVertical = portraitFlippedVertical && !surfaceHdrRequired,
-                    navigationTransformEnabled = useTextureSurfaceForNavigation,
-                    requiresHdrSurfaceOutput = surfaceHdrRequired,
-                ),
+        val preferTexture = com.android.purebilibili.feature.video.ui.section.shouldUsePlayerPageTexture(
+            glassSupported = portraitGlassSupported,
+            retainedGlassTexture = hasUsedPortraitGlassTexture,
+            hdr = surfaceHdrRequired,
+            existingTextureRequest = shouldUseTextureSurfaceForFlip(
+                isFlippedHorizontal = portraitFlippedHorizontal && !surfaceHdrRequired,
+                isFlippedVertical = portraitFlippedVertical && !surfaceHdrRequired,
+                // 竖屏稳态播放不承载首页卡片共享转场，仅在入场过渡期间保留纹理面。
+                navigationTransformEnabled = useTextureSurfaceForNavigation && entryTransitionInProgress,
+                requiresHdrSurfaceOutput = surfaceHdrRequired,
+            ),
+        )
+        val portraitDanmakuVisible = danmakuEnabled && pipDanmakuVisible && !portraitCleanScreen
+        val portraitDanmakuPaused = !isCurrentPage || !portraitVisualWorkActive ||
+            !portraitDanmakuVisible || !isPortraitPlaybackAllowed
+        val portraitDanmakuTargetFrameRateHz = com.android.purebilibili.feature.video.danmaku
+            .rememberPlayerDanmakuTargetFrameRateHz(
+                player = exoPlayer,
+                isPlaying = isPlaying && !portraitDanmakuPaused,
             )
+        val useIndependentPortraitDanmakuSurface = com.android.purebilibili.feature.video.danmaku
+            .shouldUseIndependentDanmakuSurface(
+                useTextureVideoSurface = preferTexture,
+                anime4kActive = enhancement.pipelineActive,
+                capturePlayerPage = capturePortraitPage,
+                isInPipMode = isInPipMode,
+                fullscreenAmbientGlowEnabled = portraitAmbient != null,
+            ) && !isAudioOnly
+        val portraitDanmakuSurfaceVisible = portraitDanmakuVisible && (
+            !useIndependentPortraitDanmakuSurface ||
+                (!anyOverlaySheetExpanding && !viewportZoomed)
+            )
+        val handlePlayerViewChanged = remember {
+            { view: PlayerView? -> playerViewRef = view }
+        }
+        if (isCurrentPage && isPlayerSurfaceReady && !isAudioOnly) {
             PortraitVideoViewportContainer(
                 currentVideoAspect = portraitPagerViewportAspect,
                 modifier = mediaLayerModifier,
@@ -3613,41 +3791,42 @@ private fun VideoPageItem(
                 videoWidth = pageVideoSize.width,
                 videoHeight = pageVideoSize.height,
             ) {
-                key(currentPlayingBvid, currentPlayingCid, bvid, preferTexture) {
-                    Box(
-                        modifier = viewportTransformModifier
-                    ) {
-                        com.android.purebilibili.feature.video.ui.components.PortraitVideoEnhancementSurface(
+                Box(
+                    modifier = viewportTransformModifier
+                ) {
+                    sharedVideoSurface(
+                        PortraitVideoSurfaceHostParams(
                             session = enhancement,
                             preferTexture = preferTexture,
                             resizeMode = portraitPagerResizeMode,
                             keepScreenOn = shouldKeepPortraitPagerItemAwake,
                             flippedHorizontal = portraitFlippedHorizontal && !surfaceHdrRequired,
                             flippedVertical = portraitFlippedVertical && !surfaceHdrRequired,
-                            onPlayerViewChanged = { view -> playerViewRef = view },
-                            modifier = Modifier.fillMaxSize(),
+                            surfaceVisible = isPlayerReadyForThisVideo,
+                            onPlayerViewChanged = handlePlayerViewChanged,
                         )
+                    )
 
-                        if (shouldComposePortraitDanmakuOverlay(
-                                danmakuEnabled = danmakuEnabled && pipDanmakuVisible && !portraitCleanScreen,
-                                surfaceMode = danmakuSurfaceMode,
-                                expectedMode = PortraitDanmakuSurfaceMode.VideoViewport,
-                                isCurrentPage = isCurrentPage,
-                                isPlayerReadyForThisVideo = isPlayerReadyForThisVideo,
-                            )
-                        ) {
-                            PortraitDanmakuOverlay(
-                                danmakuManager = danmakuManager,
-                                videoWidth = exoPlayer.videoSize.width,
-                                videoHeight = exoPlayer.videoSize.height,
-                                resizeMode = playerViewRef?.resizeMode ?: portraitPagerResizeMode,
-                                // 沉浸时挖孔仍占顶部边缘：与 Page 表面共用同一安全 inset，
-                                // 首行弹幕不得被屏幕边缘/挖孔裁切。
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(top = pageDanmakuTopInset)
-                            )
-                        }
+                    if (shouldComposePortraitDanmakuOverlay(
+                            danmakuEnabled = portraitDanmakuVisible,
+                            surfaceMode = danmakuSurfaceMode,
+                            expectedMode = PortraitDanmakuSurfaceMode.VideoViewport,
+                            isCurrentPage = isCurrentPage,
+                            isPlayerReadyForThisVideo = isPlayerReadyForThisVideo,
+                        )
+                    ) {
+                        PortraitDanmakuOverlay(
+                            danmakuManager = danmakuManager,
+                            renderingPaused = portraitDanmakuPaused,
+                            useIndependentSurface = useIndependentPortraitDanmakuSurface,
+                            surfaceVisible = portraitDanmakuSurfaceVisible,
+                            targetFrameRateHz = portraitDanmakuTargetFrameRateHz,
+                            // 沉浸时挖孔仍占顶部边缘：与 Page 表面共用同一安全 inset，
+                            // 首行弹幕不得被屏幕边缘/挖孔裁切。
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = pageDanmakuTopInset)
+                        )
                     }
                 }
             }
@@ -3655,33 +3834,29 @@ private fun VideoPageItem(
 
         if (
             shouldComposePortraitDanmakuOverlay(
-                danmakuEnabled = danmakuEnabled && pipDanmakuVisible && !portraitCleanScreen,
+                danmakuEnabled = portraitDanmakuVisible,
                 surfaceMode = danmakuSurfaceMode,
                 expectedMode = PortraitDanmakuSurfaceMode.Page,
                 isCurrentPage = isCurrentPage,
                 isPlayerReadyForThisVideo = isPlayerReadyForThisVideo,
             )
         ) {
-            val region = requireNotNull(upperDanmakuRegion)
             Box(modifier = mediaLayerModifier) {
-                PortraitDanmakuOverlay(
+                PortraitUpperRegionDanmakuHost(
+                    regionProvider = upperDanmakuRegionProvider,
                     danmakuManager = danmakuManager,
-                    videoWidth = exoPlayer.videoSize.width,
-                    videoHeight = exoPlayer.videoSize.height,
-                    resizeMode = playerViewRef?.resizeMode ?: portraitPagerResizeMode,
-                    fillDisplayArea = true,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(y = with(density) { region.topPx.toDp() })
-                        .fillMaxWidth()
-                        .height(with(density) { region.heightPx.toDp() }),
+                    renderingPaused = portraitDanmakuPaused,
+                    useIndependentSurface = useIndependentPortraitDanmakuSurface,
+                    surfaceVisible = portraitDanmakuSurfaceVisible,
+                    targetFrameRateHz = portraitDanmakuTargetFrameRateHz,
+                    modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
         }
 
         if (
             shouldComposePortraitDanmakuOverlay(
-                danmakuEnabled = danmakuEnabled && pipDanmakuVisible && !portraitCleanScreen,
+                danmakuEnabled = portraitDanmakuVisible,
                 surfaceMode = danmakuSurfaceMode,
                 expectedMode = PortraitDanmakuSurfaceMode.FullScreen,
                 isCurrentPage = isCurrentPage,
@@ -3691,9 +3866,10 @@ private fun VideoPageItem(
             Box(modifier = mediaLayerModifier) {
                 PortraitDanmakuOverlay(
                     danmakuManager = danmakuManager,
-                    videoWidth = exoPlayer.videoSize.width,
-                    videoHeight = exoPlayer.videoSize.height,
-                    resizeMode = playerViewRef?.resizeMode ?: portraitPagerResizeMode,
+                    renderingPaused = portraitDanmakuPaused,
+                    useIndependentSurface = useIndependentPortraitDanmakuSurface,
+                    surfaceVisible = portraitDanmakuSurfaceVisible,
+                    targetFrameRateHz = portraitDanmakuTargetFrameRateHz,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = pageDanmakuTopInset),
@@ -4063,12 +4239,7 @@ private fun VideoPageItem(
                 debugInfo = com.android.purebilibili.feature.video.ui.overlay.PlaybackDebugInfo(
                     firstFrame = if (hasRenderedFirstFrame) "rendered" else "",
                 ),
-                isVisible = isCurrentPage && resolvePortraitOverlayControlsVisible(
-                    portraitOverlayVisible = portraitOverlayVisible,
-                    showDetailSheet = showDetailSheet || detailSheetTransitionActive,
-                    otherSheetVisible = showCommentSheet || subReplyState.visible || showUpPreview ||
-                        commentSheetVisibilityProgress > 0.001f || upPreviewVisibilityProgress > 0.001f,
-                ),
+                isVisible = portraitOverlayControlsVisible,
                 isFullscreen = true,
                 playerViewportSize = androidx.compose.ui.unit.IntSize(portraitPageWidthPx, portraitPageHeightPx),
                 currentQualityLabel = qualityLabel,
@@ -4642,9 +4813,9 @@ private fun VideoPageItem(
                 portraitOverlayVisible = portraitOverlayVisible,
                 showDetailSheet = showDetailSheet || detailSheetTransitionActive,
                 otherSheetVisible = showCommentSheet || subReplyState.visible || showUpPreview ||
-                    commentSheetVisibilityProgress > 0.001f || upPreviewVisibilityProgress > 0.001f,
+                    anyOverlaySheetExpanding,
             ),
-            commentExpansionProgress = commentSheetVisibilityProgress,
+            commentExpansionProgress = if (commentSheetSubtitleCompact) 1f else 0f,
             subtitleAutoPreference = subtitleAutoPreference,
             isMuted = exoPlayer.volume <= 0f,
             onSubtitleTrackSelected = { trackKey ->
@@ -4686,7 +4857,7 @@ private fun VideoPageItem(
                     showCommentSheet = false
                 },
                 onVisibilityProgressChange = { progress ->
-                    commentSheetVisibilityProgress = progress
+                    commentSheetVisibilityProgressState.floatValue = progress
                 },
                 commentViewModel = commentViewModel,
                 aid = activeAid,
@@ -4835,7 +5006,7 @@ private fun VideoPageItem(
                     onRequestVideoChange(targetBvid)
                 },
                 onVisibilityProgressChange = { progress ->
-                    upPreviewVisibilityProgress = progress
+                    upPreviewVisibilityProgressState.floatValue = progress
                 },
             )
         }
@@ -4914,42 +5085,52 @@ internal fun resolvePortraitFavoriteAction(
 
 
 @Composable
+private fun PortraitUpperRegionDanmakuHost(
+    regionProvider: () -> com.android.purebilibili.feature.video.danmaku.PortraitDanmakuUpperRegion?,
+    danmakuManager: DanmakuManager,
+    renderingPaused: Boolean,
+    useIndependentSurface: Boolean,
+    surfaceVisible: Boolean,
+    targetFrameRateHz: Float,
+    modifier: Modifier = Modifier,
+) {
+    val region = regionProvider() ?: return
+    val density = LocalDensity.current
+    PortraitDanmakuOverlay(
+        danmakuManager = danmakuManager,
+        renderingPaused = renderingPaused,
+        useIndependentSurface = useIndependentSurface,
+        surfaceVisible = surfaceVisible,
+        targetFrameRateHz = targetFrameRateHz,
+        fillDisplayArea = true,
+        modifier = modifier
+            .offset { IntOffset(0, region.topPx) }
+            .fillMaxWidth()
+            .height(with(density) { region.heightPx.toDp() }),
+    )
+}
+
+@Composable
 private fun PortraitDanmakuOverlay(
     danmakuManager: DanmakuManager,
-    videoWidth: Int,
-    videoHeight: Int,
-    resizeMode: Int,
+    renderingPaused: Boolean,
+    useIndependentSurface: Boolean,
+    surfaceVisible: Boolean,
+    targetFrameRateHz: Float,
     fillDisplayArea: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     DanmakuViewportHost(modifier, fillDisplayArea = fillDisplayArea) { viewport ->
-        key(danmakuManager) {
-            AndroidView(
-                factory = { ctx ->
-                    DanmakuRenderView(ctx).apply {
-                        danmakuManager.updateViewport(viewport)
-                        addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                            if (view.width > 0 && view.height > 0) danmakuManager.attachView(this)
-                        }
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        // 弹幕层必须 passive，否则会吞掉竖屏全屏的全部触控。
-                        configureAsPassiveDanmakuOverlay()
-                        danmakuManager.attachView(this)
-                    }
-                },
-                update = { view ->
-                    view.configureAsPassiveDanmakuOverlay()
-                    danmakuManager.updateViewport(viewport)
-                    val viewportTag = "$videoWidth:$videoHeight:$resizeMode:$fillDisplayArea:${view.width}x${view.height}"
-                    if (view.width > 0 && view.height > 0 && view.tag != viewportTag) {
-                        view.tag = viewportTag
-                        danmakuManager.attachView(view)
-                    }
-                },
-                onRelease = { view -> danmakuManager.detachView(view) },
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+        com.android.purebilibili.feature.video.ui.section.VideoDanmakuRenderSurface(
+            manager = danmakuManager,
+            viewport = viewport,
+            useFullscreenTextSize = false,
+            renderingPaused = renderingPaused,
+            useIndependentSurface = useIndependentSurface,
+            surfaceVisible = surfaceVisible,
+            targetFrameRateHz = targetFrameRateHz,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

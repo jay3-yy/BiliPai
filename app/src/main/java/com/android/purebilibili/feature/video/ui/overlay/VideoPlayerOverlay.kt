@@ -1295,13 +1295,31 @@ private fun VideoPlayerOverlayContent(
 
     val progressSamplingActive = com.android.purebilibili.feature.video.ui.overlay
         .rememberPlayerProgressSamplingActive()
+    // 无任何可见进度消费者（控条隐藏且底条/常驻章节/缓冲/诊断均关闭）时停止周期轮询，仅待交互唤起。
+    val hasVisibleProgressConsumer =
+        (isVisible && !isScreenLocked && !danmakuComposerVisible) ||
+            (!danmakuComposerVisible && shouldShowPersistentBottomProgressBar(
+                controlsVisible = isVisible,
+                isFullscreen = isFullscreen,
+                behavior = bottomProgressBehavior,
+            )) ||
+            (chapterDisplayMode == ChapterDisplayMode.PERSISTENT &&
+                isFullscreen && (!isVisible || isScreenLocked) &&
+                !danmakuComposerVisible && showViewPointMarkers && viewPoints.isNotEmpty()) ||
+            showChapterList ||
+            showInsightDetails ||
+            showSponsorSegments ||
+            isBuffering ||
+            hasPendingSeekResume ||
+            highFrequencyProgressActive
     val progressState = state.progressSource ?: rememberVideoPlayerOverlayProgress(
         player = player,
         bvid = bvid,
         cid = cid,
         videoDuration = videoDuration,
         controlsVisible = isVisible,
-        samplingActive = progressSamplingActive && progressInViewport && state.progressSamplingActive,
+        samplingActive = progressSamplingActive && progressInViewport &&
+            state.progressSamplingActive && hasVisibleProgressConsumer,
         hasPendingSeekResume = hasPendingSeekResume,
         highFrequencyProgressActive = highFrequencyProgressActive,
     )

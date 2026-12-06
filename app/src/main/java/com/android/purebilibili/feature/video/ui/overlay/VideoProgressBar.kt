@@ -82,6 +82,8 @@ fun VideoProgressBar(
     onChapterClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     displayPositionProvider: (() -> Long)? = null,
+    currentPositionProvider: (() -> Long)? = null,
+    bufferedPositionProvider: (() -> Long)? = null,
     seekAreaHeight: Dp? = null,
     verticalHeightScale: Float = 1f,
     horizontalSeekOnly: Boolean = false,
@@ -103,6 +105,8 @@ fun VideoProgressBar(
     }
     val currentSnapPoints by rememberUpdatedState(snapPoints)
     val currentDisplayPosition by rememberUpdatedState(currentPosition)
+    val currentDisplayPositionProvider by rememberUpdatedState(displayPositionProvider)
+    val currentPlaybackPositionProvider by rememberUpdatedState(currentPositionProvider)
     val currentOnSeek by rememberUpdatedState(onSeek)
     val currentOnSeekStart by rememberUpdatedState(onSeekStart)
     val currentOnSeekDragStart by rememberUpdatedState(onSeekDragStart)
@@ -112,9 +116,9 @@ fun VideoProgressBar(
     val seekHaptic = rememberHapticFeedback(AppHapticScene.PLAYER_SEEK)
     val seekRichHaptic = com.android.purebilibili.core.ui.rememberRichHapticFeedback(AppHapticScene.PLAYER_SEEK)
     val seekHapticPolicy = remember { SeekTickHapticPolicy() }
-    LaunchedEffect(displayPositionMs, isSeekScrubbing, duration) {
+    LaunchedEffect(isSeekScrubbing, duration) {
         if (!isSeekScrubbing) {
-            dragTargetPositionMs = displayPositionMs.coerceAtLeast(0L)
+            dragTargetPositionMs = (currentDisplayPositionProvider?.invoke() ?: displayPositionMs).coerceAtLeast(0L)
             isFineScrubbingActive = false
             activeSnapLabel = null
         } else {
@@ -158,10 +162,6 @@ fun VideoProgressBar(
             isSeekScrubbing = isSeekScrubbing
         )
     }
-    val bufferedProgress = resolveProgressFraction(
-        positionMs = bufferedPosition,
-        durationMs = duration
-    )
     val resolvedSponsorMarkers = remember(duration, sponsorMarkers) {
         resolveSponsorProgressBarMarkers(
             durationMs = duration,
@@ -223,7 +223,7 @@ fun VideoProgressBar(
                 ProgressSeekPreview(
                     videoshotData = videoshotData,
                     positionProvider = previewPositionProvider,
-                    currentPosition = currentPosition,
+                    currentPosition = currentPositionProvider?.invoke() ?: currentPosition,
                     duration = duration,
                     thumbCenterXPx = containerWidthPx * resolveProgressFraction(
                         positionMs = previewPositionProvider(),
@@ -315,7 +315,11 @@ fun VideoProgressBar(
                                     val enterFinePx = FINE_SCRUB_ENTER_UPWARD_DP.dp.toPx()
                                     val exitFinePx = FINE_SCRUB_EXIT_UPWARD_DP.dp.toPx()
                                     val startDrag: (Offset) -> Unit = { offset ->
-                                        val originMs = (displayPositionProvider?.invoke() ?: currentDisplayPosition).coerceAtLeast(0L)
+                                        val originMs = (
+                                            currentDisplayPositionProvider?.invoke()
+                                                ?: currentPlaybackPositionProvider?.invoke()
+                                                ?: currentDisplayPosition
+                                            ).coerceAtLeast(0L)
                                         val startResult = scrubSession.start(
                                             originPositionMs = originMs,
                                             touchX = offset.x,
@@ -509,7 +513,10 @@ fun VideoProgressBar(
                                     }
                                     drawMediaProgressTrack(
                                         progressFraction = resolveProgressFraction(activePositionProvider(), duration),
-                                        bufferedFraction = bufferedProgress,
+                                        bufferedFraction = resolveProgressFraction(
+                                            positionMs = bufferedPositionProvider?.invoke() ?: bufferedPosition,
+                                            durationMs = duration,
+                                        ),
                                         trackHeightPx = trackHeightPx,
                                         activeColor = primaryColor,
                                         bufferedColor = bufferedTrackColor,

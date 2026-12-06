@@ -108,8 +108,14 @@ internal fun BindPlayerAmbient(
         val texture = (surface as? TextureView)?.takeIf { surfaceObservationActive }
         val observer = texture?.viewTreeObserver
         val listener = android.view.ViewTreeObserver.OnPreDrawListener {
-            textureIdentity = texture?.surfaceTexture
-            surfaceAvailable = texture?.isAvailable == true
+            val currentTexture = texture?.surfaceTexture
+            if (textureIdentity !== currentTexture) {
+                textureIdentity = currentTexture
+            }
+            val currentAvailable = texture?.isAvailable == true
+            if (surfaceAvailable != currentAvailable) {
+                surfaceAvailable = currentAvailable
+            }
             true
         }
         observer?.addOnPreDrawListener(listener)

@@ -108,7 +108,17 @@ internal fun rememberPortraitVideoEnhancementSession(
     val lifecycleState by lifecycle.currentStateAsState()
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     val scope = rememberCoroutineScope()
-    val session = remember(player, mediaIdentity) { PortraitVideoEnhancementSession(player) }
+    val session = remember(player) { PortraitVideoEnhancementSession(player) }
+    var lastIdentity by remember(session) { mutableStateOf(mediaIdentity) }
+    LaunchedEffect(session, mediaIdentity) {
+        if (lastIdentity != mediaIdentity) {
+            lastIdentity = mediaIdentity
+            session.failed = false
+            session.firstFrame = false
+            session.nativeFirstFrame = false
+            session.requested = null
+        }
+    }
     val plugins by PluginManager.pluginsFlow.collectAsStateWithLifecycle()
     val info = plugins.firstOrNull { it.plugin.id == BuiltinPluginIds.VIDEO_ENHANCEMENT }
     val plugin = PluginManager.getPlugin(VideoEnhancementPluginApi::class)
@@ -218,6 +228,7 @@ internal fun PortraitVideoEnhancementSurface(
     flippedVertical: Boolean,
     onPlayerViewChanged: (PlayerView?) -> Unit,
     modifier: Modifier = Modifier,
+    surfaceVisible: Boolean = true,
 ) {
     val latestViewChanged by rememberUpdatedState(onPlayerViewChanged)
     val scaleMode = when (resizeMode) {
@@ -229,7 +240,8 @@ internal fun PortraitVideoEnhancementSurface(
         active = !preferTexture || session.usePipeline,
     )
     Box(modifier) {
-        key(session, preferTexture) {
+        key(session.player, preferTexture) {
+            val lastViewportRefreshState = remember { arrayOfNulls<Any>(4) }
             AndroidView(
                 factory = { ctx ->
                     val view = if (preferTexture) LayoutInflater.from(ctx)
@@ -246,6 +258,11 @@ internal fun PortraitVideoEnhancementSurface(
                         setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     }
                 },
+                // 跨页通过 movableContentOf 迁移同一 PlayerView 时保留底层播放器绑定，避免切页重建 Surface。
+                onReset = { view ->
+                    lastViewportRefreshState.fill(null)
+                    cancelPlayerViewViewportRefresh(view)
+                },
                 update = { view ->
                     session.nativeView = view
                     latestViewChanged(view)
@@ -254,17 +271,34 @@ internal fun PortraitVideoEnhancementSurface(
                         view.player = session.player
                     }
                     view.keepScreenOn = keepScreenOn
-                    // 原生布局完成及视频格式变化都需要恢复视口；不能只依赖组合时的旧 View 尺寸。
-                    // 玻璃、MD3 与 Miuix 共用出画修复，不改变各自的容器比例。
-                    schedulePlayerViewViewportRefresh(
-                        playerView = view,
-                        resizeMode = resizeMode,
-                        videoWidth = session.videoSize.width,
-                        videoHeight = session.videoSize.height,
-                    )
-                    view.visibility = if (session.pipelineActive && session.firstFrame) View.INVISIBLE else View.VISIBLE
+                    // 原生布局完成及视频格式变化都需要恢复视口；仅在实际参数变化时调度刷新，
+                    // 避免父级重组每帧重复触发 PlayerView 重排。
+                    val videoWidth = session.videoSize.width
+                    val videoHeight = session.videoSize.height
+                    if (lastViewportRefreshState[0] !== view ||
+                        lastViewportRefreshState[1] != resizeMode ||
+                        lastViewportRefreshState[2] != videoWidth ||
+                        lastViewportRefreshState[3] != videoHeight
+                    ) {
+                        lastViewportRefreshState[0] = view
+                        lastViewportRefreshState[1] = resizeMode
+                        lastViewportRefreshState[2] = videoWidth
+                        lastViewportRefreshState[3] = videoHeight
+                        schedulePlayerViewViewportRefresh(
+                            playerView = view,
+                            resizeMode = resizeMode,
+                            videoWidth = videoWidth,
+                            videoHeight = videoHeight,
+                        )
+                    }
+                    val shouldHideNative = !surfaceVisible || (session.pipelineActive && session.firstFrame)
+                    val targetVisibility = if (shouldHideNative) View.INVISIBLE else View.VISIBLE
+                    if (view.visibility != targetVisibility) {
+                        view.visibility = targetVisibility
+                    }
                 },
                 onRelease = { view ->
+                    lastViewportRefreshState.fill(null)
                     cancelPlayerViewViewportRefresh(view)
                     if (session.nativeView === view) {
                         session.nativeFirstFrame = false

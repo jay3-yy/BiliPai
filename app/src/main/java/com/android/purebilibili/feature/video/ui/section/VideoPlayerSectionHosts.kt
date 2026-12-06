@@ -482,9 +482,9 @@ internal fun VideoPlayerAnime4kSurfaceHost(
     sharedSurfaceVisible: Boolean,
     viewportWidthPx: Int,
     viewportHeightPx: Int,
-    scale: Float,
-    panX: Float,
-    panY: Float,
+    scaleProvider: () -> Float,
+    panXProvider: () -> Float,
+    panYProvider: () -> Float,
     currentSurfaceViewRef: () -> Anime4KGLSurfaceView?,
     onSurfaceViewRefChange: (Anime4KGLSurfaceView?) -> Unit,
     onInputSurfaceChanged: (Surface?) -> Unit,
@@ -573,10 +573,11 @@ internal fun VideoPlayerAnime4kSurfaceHost(
                     height = viewportHeightPx.toDp(),
                 )
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = panX
-                    translationY = panY
+                    val currentScale = scaleProvider()
+                    scaleX = currentScale
+                    scaleY = currentScale
+                    translationX = panXProvider()
+                    translationY = panYProvider()
                 }
         },
     )
