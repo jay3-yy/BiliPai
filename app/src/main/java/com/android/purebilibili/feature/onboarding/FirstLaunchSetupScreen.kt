@@ -99,7 +99,7 @@ import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.theme.PureBiliBiliTheme
-import com.android.purebilibili.core.theme.ThemeColorNames
+import com.android.purebilibili.core.theme.LocalizedThemeColorNames
 import com.android.purebilibili.core.theme.ThemeColors
 import com.android.purebilibili.core.theme.formatMd3CustomColorHex
 import com.android.purebilibili.core.ui.AppContentColors
@@ -865,7 +865,7 @@ private fun AppearanceColorStage(
     val activeColorName = if (dynamicColor) {
         stringResource(R.string.w15_follow_wallpaper)
     } else {
-        ThemeColorNames.getOrElse(themeColorIndex) { ThemeColorNames.first() }
+        LocalizedThemeColorNames.getOrElse(themeColorIndex) { LocalizedThemeColorNames.first() }
     }
 
     Column(
@@ -932,7 +932,7 @@ private fun AppearanceColorStage(
                         val selected = !dynamicColor && themeColorIndex == presetIndex
                         AccentColorSwatch(
                             color = swatchColor,
-                            label = ThemeColorNames[presetIndex],
+                            label = LocalizedThemeColorNames[presetIndex],
                             selected = selected,
                             reduceMotion = reduceMotion,
                             onClick = { onSelectThemeColorIndex(presetIndex) },

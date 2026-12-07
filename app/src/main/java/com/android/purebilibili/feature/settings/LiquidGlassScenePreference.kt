@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.localizedDescription
+import com.android.purebilibili.core.ui.localizedTitle
 import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
@@ -180,8 +182,8 @@ private fun LiquidGlassSceneList(
             SettingsItemAnchor(scene.settingId) {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(scene.iconRole),
-                    title = scene.title,
-                    subtitle = scene.description,
+                    title = scene.localizedTitle(),
+                    subtitle = scene.localizedDescription(),
                     checked = settings.isEnabled(scene),
                     onCheckedChange = { onSceneChanged(scene, it) },
                 )

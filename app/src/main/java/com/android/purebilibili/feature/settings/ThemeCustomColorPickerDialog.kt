@@ -427,7 +427,7 @@ internal fun ThemeColorSelectionControls(
                         .padding(4.dp).background(preset, CircleShape)
                         .border(if (selected) 2.dp else 1.dp,
                             if (selected) AppContentColors.primaryText() else AppSurfaceTokens.divider(), CircleShape)
-                        .semantics { contentDescription = "${ThemeColorNames.getOrElse(index) { "颜色" }} $hex" },
+                        .semantics { contentDescription = "${LocalizedThemeColorNames.getOrElse(index) { localizedString(R.string.w18_color_fallback, "颜色") }} $hex" },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (selected) AppText("✓", color = resolveReadableForeground(preset),

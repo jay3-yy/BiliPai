@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.theme.ThemeColors
-import com.android.purebilibili.core.theme.ThemeColorNames
+import com.android.purebilibili.core.theme.LocalizedThemeColorNames
 import com.android.purebilibili.core.theme.formatMd3CustomColorHex
 import com.android.purebilibili.core.theme.parseMd3CustomColorHex
 import com.android.purebilibili.core.ui.AppModalBottomSheet
@@ -61,7 +61,7 @@ internal fun LineIconColorPreference() {
         title = LINE_ICON_COLOR_TITLE,
         value = storedColor?.let { value ->
             ThemeColors.indexOfFirst { it.toArgb() == value }.takeIf { it >= 0 }
-                ?.let { ThemeColorNames[it] } ?: formatMd3CustomColorHex(Color(value))
+                ?.let { LocalizedThemeColorNames[it] } ?: formatMd3CustomColorHex(Color(value))
         } ?: localizedString(R.string.w16b_follow_theme, "跟随主题"),
         subtitle = stringResource(R.string.w16b_line_icon_color_sub),
         onClick = { showEditor = true },

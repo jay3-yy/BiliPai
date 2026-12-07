@@ -559,7 +559,7 @@ fun AppearanceSettingsContent(
         parseMd3CustomColorHex(state.md3CustomColorHex)
     }
     val displayedThemeColors = if (state.seedPaletteStyle.enabled) SeedPresetColors else ThemeColors
-    val displayedThemeColorNames = if (state.seedPaletteStyle.enabled) SeedPresetColorNames else ThemeColorNames
+    val displayedThemeColorNames = if (state.seedPaletteStyle.enabled) SeedPresetColorNames else LocalizedThemeColorNames
     val selectedThemeColorName = remember(selectedCustomThemeColor, state.seedPaletteStyle) {
         val selectedIndex = displayedThemeColors.indexOf(selectedCustomThemeColor)
         displayedThemeColorNames.getOrNull(selectedIndex) ?: context.getString(R.string.appearance_custom_theme_color_title)
