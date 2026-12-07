@@ -26,11 +26,6 @@ private const val GRPC_HD_USER_AGENT =
 private const val GRPC_SEARCH_USER_AGENT =
     "Mozilla/5.0 BiliDroid/8.43.0 (bbcallen@gmail.com) os/android model/android mobi_app/android build/8430300 channel/master innerVer/8430300 osVer/15 network/2"
 
-private const val GRPC_HD_USER_AGENT =
-    "Mozilla/5.0 BiliDroid/2.0.1 (bbcallen@gmail.com) os/android model/android_hd mobi_app/android_hd build/2001100 channel/master innerVer/2001100 osVer/15 network/2"
-private const val GRPC_SEARCH_USER_AGENT =
-    "Mozilla/5.0 BiliDroid/8.43.0 (bbcallen@gmail.com) os/android model/android mobi_app/android build/8430300 channel/master innerVer/8430300 osVer/15 network/2"
-
 enum class BiliGrpcProfile(
     internal val deviceMobiApp: String,
     internal val includeAccount: Boolean,
