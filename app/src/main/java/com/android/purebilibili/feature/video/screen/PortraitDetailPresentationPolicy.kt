@@ -71,7 +71,9 @@ internal fun shouldHidePausedInlinePlayerForComments(
     selectedTabIndex: Int,
     isPlaybackPaused: Boolean,
     isCommentThreadVisible: Boolean = false,
+    isVerticalVideo: Boolean = true,
 ): Boolean = collapseMode != PortraitPlayerCollapseMode.OFF &&
+    collapseMode.enablesVideoOrientation(isVerticalVideo) &&
     isPlaybackPaused && (selectedTabIndex in 0..1 || isCommentThreadVisible)
 
 /** Restore the whole player before giving a downward comment drag to refresh. */
@@ -98,7 +100,15 @@ internal fun shouldEnableInlinePortraitScrollTransform(
     isPlaybackPaused: Boolean = false,
     isCommentThreadVisible: Boolean = false,
 ): Boolean {
-    if (shouldHidePausedInlinePlayerForComments(collapseMode, selectedTabIndex, isPlaybackPaused, isCommentThreadVisible)) {
+    if (
+        shouldHidePausedInlinePlayerForComments(
+            collapseMode = collapseMode,
+            selectedTabIndex = selectedTabIndex,
+            isPlaybackPaused = isPlaybackPaused,
+            isCommentThreadVisible = isCommentThreadVisible,
+            isVerticalVideo = isVerticalVideo,
+        )
+    ) {
         return true
     }
     if (!collapseMode.enablesVideoOrientation(isVerticalVideo)) return false
