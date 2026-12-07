@@ -600,7 +600,8 @@ data class BangumiSearchData(
     val page: Int = 1,
     @SerialName("pagesize")
     val pageSize: Int = 20,
-    val result: List<BangumiSearchItem>? = null
+    val result: List<BangumiSearchItem>? = null,
+    val v_voucher: String? = null
 )
 
 @Serializable
