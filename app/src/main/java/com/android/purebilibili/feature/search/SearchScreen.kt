@@ -1970,6 +1970,18 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = contentTopPadding),
+                glassDropdownModifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = contentTopPadding + 6.dp)
+                    .padding(horizontal = searchLayoutPolicy.resultHorizontalPaddingDp.dp)
+                    .align(Alignment.TopCenter)
+                    .responsiveContentWidth(),
+                // 联想框开启液态玻璃时跟随搜索页的 OTHER_COMPONENTS 场景；关闭或未就绪时走原生全宽联想页。
+                glassEnabled = effectiveLiquidGlassEnabled,
+                backdrop = searchChromeBackdrop,
+                tuning = com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderConfig.current.tuning,
+                darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme(),
+                anchorBounds = searchInputBounds,
                 onDismiss = { viewModel.dismissSuggestions() },
             )
         }
