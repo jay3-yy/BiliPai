@@ -4403,6 +4403,7 @@ internal fun VideoDetailScreenStateHolder(
                                 selectedTabIndex = selectedVideoContentTabIndex,
                                 isPlaybackPaused = isPlaybackPausedForInlineLayout,
                                 isCommentThreadVisible = subReplyVisible,
+                                isVerticalVideo = isVerticalVideo,
                             )
                         val sharePausedPlayerCommentDrag = liquidGlassTabMotion &&
                             hidePausedPlayerForComments &&

@@ -784,4 +784,96 @@ class PortraitDetailPresentationPolicyTest {
             )
         )
     }
+
+    @Test
+    fun pausedCollapseRespectsVideoOrientationMode() {
+        for (tab in 0..1) {
+            assertFalse(
+                shouldHidePausedInlinePlayerForComments(
+                    collapseMode = PortraitPlayerCollapseMode.INTRO_ONLY,
+                    selectedTabIndex = tab,
+                    isPlaybackPaused = true,
+                    isVerticalVideo = false,
+                )
+            )
+            assertFalse(
+                shouldEnableInlinePortraitScrollTransform(
+                    collapseMode = PortraitPlayerCollapseMode.INTRO_ONLY,
+                    selectedTabIndex = tab,
+                    isVerticalVideo = false,
+                    isPlaybackPaused = true,
+                )
+            )
+            assertTrue(
+                shouldHidePausedInlinePlayerForComments(
+                    collapseMode = PortraitPlayerCollapseMode.INTRO_ONLY,
+                    selectedTabIndex = tab,
+                    isPlaybackPaused = true,
+                    isVerticalVideo = true,
+                )
+            )
+            assertTrue(
+                shouldEnableInlinePortraitScrollTransform(
+                    collapseMode = PortraitPlayerCollapseMode.INTRO_ONLY,
+                    selectedTabIndex = tab,
+                    isVerticalVideo = true,
+                    isPlaybackPaused = true,
+                )
+            )
+
+            assertTrue(
+                shouldHidePausedInlinePlayerForComments(
+                    collapseMode = PortraitPlayerCollapseMode.COMMENT_ONLY,
+                    selectedTabIndex = tab,
+                    isPlaybackPaused = true,
+                    isVerticalVideo = false,
+                )
+            )
+            assertTrue(
+                shouldEnableInlinePortraitScrollTransform(
+                    collapseMode = PortraitPlayerCollapseMode.COMMENT_ONLY,
+                    selectedTabIndex = tab,
+                    isVerticalVideo = false,
+                    isPlaybackPaused = true,
+                )
+            )
+            assertFalse(
+                shouldHidePausedInlinePlayerForComments(
+                    collapseMode = PortraitPlayerCollapseMode.COMMENT_ONLY,
+                    selectedTabIndex = tab,
+                    isPlaybackPaused = true,
+                    isVerticalVideo = true,
+                )
+            )
+            assertFalse(
+                shouldEnableInlinePortraitScrollTransform(
+                    collapseMode = PortraitPlayerCollapseMode.COMMENT_ONLY,
+                    selectedTabIndex = tab,
+                    isVerticalVideo = true,
+                    isPlaybackPaused = true,
+                )
+            )
+
+            for (isVertical in listOf(false, true)) {
+                for (mode in listOf(PortraitPlayerCollapseMode.BOTH, PortraitPlayerCollapseMode.PAUSED_ONLY)) {
+                    assertTrue(
+                        shouldHidePausedInlinePlayerForComments(
+                            collapseMode = mode,
+                            selectedTabIndex = tab,
+                            isPlaybackPaused = true,
+                            isVerticalVideo = isVertical,
+                        )
+                    )
+                    assertTrue(
+                        shouldEnableInlinePortraitScrollTransform(
+                            collapseMode = mode,
+                            selectedTabIndex = tab,
+                            isVerticalVideo = isVertical,
+                            isPlaybackPaused = true,
+                        )
+                    )
+                }
+            }
+        }
+    }
 }
