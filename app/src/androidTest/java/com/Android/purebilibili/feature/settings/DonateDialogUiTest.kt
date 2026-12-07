@@ -66,7 +66,7 @@ class DonateDialogUiTest {
         rule.onNodeWithContentDescription(text(R.string.settings_donate_qr_description))
             .performScrollTo().performClick()
         rule.runOnIdle { assertEquals(1, previews); assertEquals(0, dismisses) }
-        rule.onNodeWithText(text(R.string.settings_donate_open_wechat)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.settings_donate_open_alipay)).assertDoesNotExist()
         rule.onNodeWithText(text(R.string.settings_donate_save)).performScrollTo().performClick()
         rule.onNodeWithText(text(R.string.settings_donate_saving)).assertIsNotEnabled()
         rule.runOnIdle {
@@ -75,7 +75,7 @@ class DonateDialogUiTest {
             saving.value = false
             saved.value = true
         }
-        rule.onNodeWithText(text(R.string.settings_donate_open_wechat)).performScrollTo().performClick()
+        rule.onNodeWithText(text(R.string.settings_donate_open_alipay)).performScrollTo().performClick()
         rule.runOnIdle { assertEquals(1, opens); assertEquals(0, dismisses) }
         rule.onNodeWithText(text(R.string.settings_donate_save_again)).performScrollTo()
     }
@@ -101,7 +101,7 @@ class DonateDialogUiTest {
             }
         }
         rule.onNodeWithText(text(R.string.settings_donate_save_failed)).performScrollTo()
-        rule.onNodeWithText(text(R.string.settings_donate_open_wechat)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.settings_donate_open_alipay)).assertDoesNotExist()
         rule.onNodeWithText(text(R.string.settings_donate_save)).performScrollTo().performClick()
         rule.runOnIdle { assertEquals(1, retries) }
     }
@@ -119,7 +119,10 @@ class DonateDialogUiTest {
                         LocalAppThemeConfig provides AppThemeConfig(liquidGlassEnabled = glass.value),
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            DonationCardContent(false, false, false, null, {}, {}, {}, {})
+                            DonationCardContent(
+                                false, false, false, null, {}, {}, {}, {},
+                                channel = DonationPaymentChannel.WECHAT_ALT,
+                            )
                         }
                     }
                 }

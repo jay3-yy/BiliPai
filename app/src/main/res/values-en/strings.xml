@@ -375,7 +375,7 @@
     <string name="icon_preview_current_label">Current app icon</string>
     <string name="icon_group_editing_light">Picking light icon</string>
     <string name="icon_group_editing_dark">Picking dark icon</string>
-    <string name="icon_settings_switching">Switching icon…</string>
+    <string name="icon_settings_switching">Saved — icon updates when returning to home screen</string>
     <string name="animation_glass_advanced_title">Advanced glass settings</string>
     <string name="animation_glass_import_read_failed">Could not read the Liquid Glass settings file</string>
     <string name="animation_motion_tier_reduced">Reduced</string>
@@ -770,6 +770,10 @@
     <string name="search_zone_all_sections">All categories</string>
     <string name="search_zone_unavailable">Category {0}</string>
     <string name="search_user_type">User type</string>
+    <string name="search_suggest_fill_query">Fill search box</string>
+    <string name="search_suggest_rating">%1$.1f</string>
+    <string name="search_correction_original">Search instead for \"%1$s\"</string>
+    <string name="search_related_queries">Related searches</string>
 
     <!-- Notification settings -->
     <string name="notify_settings_title">Message notifications</string>
@@ -846,10 +850,14 @@
     <string name="appearance_list_item_style_summary">Use rounded list items throughout or follow the current interface preset.</string>
     <string name="appearance_icon_style_title">Icon style</string>
     <string name="appearance_icon_style_summary">Choose soft or vivid color, themed containers, or monochrome line icons across Settings.</string>
-    <string name="appearance_settings_icon_glyphs_title">Settings icon glyphs</string>
-    <string name="appearance_settings_icon_glyphs_summary">Choose the icon shapes used across Settings.</string>
-    <string name="appearance_settings_icon_glyphs_phosphor">Phosphor</string>
-    <string name="appearance_settings_icon_glyphs_original">Original</string>
+    <string name="appearance_settings_icon_glyphs_title">Icon glyphs</string>
+    <string name="appearance_settings_icon_glyphs_summary">Choose icon shapes for Settings or across the whole app.</string>
+    <string name="appearance_settings_icon_glyphs_phosphor">Phosphor (Settings only)</string>
+    <string name="appearance_settings_icon_glyphs_phosphor_desc">Use Phosphor in Settings; other pages follow the active theme.</string>
+    <string name="appearance_settings_icon_glyphs_phosphor_global">Phosphor (Global)</string>
+    <string name="appearance_settings_icon_glyphs_phosphor_global_desc">Use Phosphor outlines across Settings and shared app icons.</string>
+    <string name="appearance_settings_icon_glyphs_original">Follow theme (Original)</string>
+    <string name="appearance_settings_icon_glyphs_original_desc">Use the active theme\'s native icon shapes everywhere.</string>
     <string name="appearance_single_choice_title">Single-choice menu style</string>
     <string name="appearance_single_choice_summary">Open beside the setting or in a centered dialog.</string>
 <string name="appearance_md3_color_source_wallpaper_summary">Follow the system color scheme, or choose a style and specification for wallpaper-derived colors.</string>
@@ -1140,7 +1148,8 @@
     <string name="settings_donate_title">Help BiliPai keep getting better</string>
     <string name="settings_donate_intro">If BiliPai makes watching videos more enjoyable, you can support its ongoing development and maintenance.</string>
     <string name="settings_donate_voluntary">Support is optional. Choose any amount.</string>
-    <string name="settings_donate_channel_wechat">WeChat</string>
+    <string name="settings_donate_channel_wechat">WeChat 1</string>
+    <string name="settings_donate_channel_wechat_alt">WeChat 2</string>
     <string name="settings_donate_channel_alipay">Alipay</string>
     <string name="settings_donate_steps">1. Save the appreciation code to your gallery\n2. Open WeChat → Scan → Album\n3. Select the image and complete your contribution in WeChat</string>
     <string name="settings_donate_steps_alipay">1. Save the payment code to your gallery\n2. Open Alipay → Scan → Album\n3. Select the image and complete your contribution in Alipay</string>

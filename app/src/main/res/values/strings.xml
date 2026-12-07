@@ -378,7 +378,7 @@
     <string name="icon_preview_current_label">当前应用图标</string>
     <string name="icon_group_editing_light">正在选择浅色图标</string>
     <string name="icon_group_editing_dark">正在选择深色图标</string>
-    <string name="icon_settings_switching">正在切换图标…</string>
+    <string name="icon_settings_switching">已保存，返回桌面后更新图标</string>
     <string name="animation_glass_advanced_title">玻璃高级调节</string>
     <string name="animation_glass_import_read_failed">无法读取液态玻璃设置文件</string>
     <string name="animation_motion_tier_reduced">低动效</string>
@@ -773,6 +773,10 @@
     <string name="search_zone_all_sections">全部分区</string>
     <string name="search_zone_unavailable">分区{0}</string>
     <string name="search_user_type">用户类型</string>
+    <string name="search_suggest_fill_query">填入搜索框</string>
+    <string name="search_suggest_rating">%1$.1f分</string>
+    <string name="search_correction_original">仍要搜索「%1$s」</string>
+    <string name="search_related_queries">相关搜索</string>
 
     <!-- Notification settings -->
     <string name="notify_settings_title">消息通知</string>
@@ -849,10 +853,14 @@
     <string name="appearance_list_item_style_summary">统一圆角条目，或跟随当前界面预设</string>
     <string name="appearance_icon_style_title">图标样式</string>
     <string name="appearance_icon_style_summary">柔和或鲜明的多色、主题色容器、单色线性；所有设置入口统一切换</string>
-    <string name="appearance_settings_icon_glyphs_title">设置图标字形</string>
-    <string name="appearance_settings_icon_glyphs_summary">选择设置页面使用的图标轮廓</string>
-    <string name="appearance_settings_icon_glyphs_phosphor">Phosphor</string>
-    <string name="appearance_settings_icon_glyphs_original">原版</string>
+    <string name="appearance_settings_icon_glyphs_title">图标字形</string>
+    <string name="appearance_settings_icon_glyphs_summary">切换设置页或全局通用图标的轮廓样式</string>
+    <string name="appearance_settings_icon_glyphs_phosphor">Phosphor（仅设置）</string>
+    <string name="appearance_settings_icon_glyphs_phosphor_desc">设置页用 Phosphor，其余页面跟随当前主题</string>
+    <string name="appearance_settings_icon_glyphs_phosphor_global">Phosphor（全局）</string>
+    <string name="appearance_settings_icon_glyphs_phosphor_global_desc">设置页与应用通用图标统一使用 Phosphor 轮廓</string>
+    <string name="appearance_settings_icon_glyphs_original">跟随主题（原版）</string>
+    <string name="appearance_settings_icon_glyphs_original_desc">全应用沿用当前主题的原生图标轮廓</string>
     <string name="appearance_single_choice_title">单选菜单样式</string>
     <string name="appearance_single_choice_summary">从条目旁展开，或居中弹出</string>
     <string name="appearance_md3_color_source_wallpaper_summary">直接跟随系统壁纸配色，或基于壁纸色重新调整鲜艳度与对比度</string>
@@ -1142,7 +1150,8 @@
     <string name="settings_donate_title">支持 BiliPai 继续打磨</string>
     <string name="settings_donate_intro">如果 BiliPai 让您看视频更舒服，欢迎支持后续开发与维护。</string>
     <string name="settings_donate_voluntary">自愿赞赏，金额随心</string>
-    <string name="settings_donate_channel_wechat">微信赞赏</string>
+    <string name="settings_donate_channel_wechat">微信赞赏 1</string>
+    <string name="settings_donate_channel_wechat_alt">微信赞赏 2</string>
     <string name="settings_donate_channel_alipay">支付宝</string>
     <string name="settings_donate_steps">1. 保存赞赏码到相册\n2. 微信 → 扫一扫 → 相册\n3. 选择赞赏码，在微信中完成赞赏</string>
     <string name="settings_donate_steps_alipay">1. 保存收款码到相册\n2. 支付宝 → 扫一扫 → 相册\n3. 选择收款码，在支付宝中完成赞赏</string>

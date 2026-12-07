@@ -257,4 +257,20 @@
     <string name="ai_reply_filter_open_thread">疑似 AI 掛機回覆 · 查看對話</string>
     <string name="playback_http3_notice">HTTP/3 已生效</string>
     <string name="settings_download_folder_permission_failed">無法儲存匯出資料夾的授權，請選擇可寫入的資料夾</string>
+    <string name="settings_donate_channel_wechat">微信贊助 1</string>
+    <string name="settings_donate_channel_wechat_alt">微信贊助 2</string>
+    <string name="settings_donate_channel_alipay">支付寶</string>
+    <string name="appearance_settings_icon_glyphs_title">圖示字形</string>
+    <string name="appearance_settings_icon_glyphs_summary">切換設定頁面或全域通用圖示的輪廓樣式</string>
+    <string name="appearance_settings_icon_glyphs_phosphor">Phosphor（僅設定）</string>
+    <string name="appearance_settings_icon_glyphs_phosphor_desc">設定頁面使用 Phosphor，其餘頁面跟隨目前主題</string>
+    <string name="appearance_settings_icon_glyphs_phosphor_global">Phosphor（全域）</string>
+    <string name="appearance_settings_icon_glyphs_phosphor_global_desc">設定頁面與應用程式通用圖示統一使用 Phosphor 輪廓</string>
+    <string name="appearance_settings_icon_glyphs_original">跟隨主題（原版）</string>
+    <string name="appearance_settings_icon_glyphs_original_desc">全應用程式沿用目前主題的原生圖示輪廓</string>
+    <string name="search_live_now">直播中</string>
+    <string name="search_suggest_fill_query">填入搜尋框</string>
+    <string name="search_suggest_rating">%1$.1f分</string>
+    <string name="search_correction_original">仍要搜尋「%1$s」</string>
+    <string name="search_related_queries">相關搜尋</string>
 </resources>
