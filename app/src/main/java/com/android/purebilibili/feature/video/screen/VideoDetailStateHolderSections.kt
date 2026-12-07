@@ -581,9 +581,8 @@ internal fun VideoDetailErrorContent(
                             AccountSessionStore.setPlaybackAccountMid(context, vipCandidate.mid)
                             AppStatusPillBus.showOrToast(
                                 context,
-                                context.getString(R.string.w10v_vip_account_used_fmt, vipCandidate.name.ifBlank { context.getString(R.string.w10v_vip_candidate_uid_fmt, vipCandidate.mid) }),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                                context.getString(R.string.w10v_vip_account_used_fmt, vipCandidate.name.ifBlank { context.getString(R.string.w10v_vip_candidate_uid_fmt, vipCandidate.mid) })
+                            )
                             onRetry()
                         },
                         colors = ButtonDefaults.buttonColors(

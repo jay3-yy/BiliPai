@@ -107,9 +107,8 @@ fun RelatedVideoActionSheet(
                             )
                             AppStatusPillBus.showOrToast(
                                 sheetContext,
-                                sheetContext.getString(if (added) R.string.w10v_set_play_next_done else R.string.w10v_already_playing_this),
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                                sheetContext.getString(if (added) R.string.w10v_set_play_next_done else R.string.w10v_already_playing_this)
+                            )
                         }
                     }
                 )
@@ -133,9 +132,8 @@ fun RelatedVideoActionSheet(
                             )
                             AppStatusPillBus.showOrToast(
                                 sheetContext,
-                                sheetContext.getString(if (added) R.string.w10v_added_to_queue else R.string.w10v_already_in_queue),
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                                sheetContext.getString(if (added) R.string.w10v_added_to_queue else R.string.w10v_already_in_queue)
+                            )
                         }
                     }
                 )

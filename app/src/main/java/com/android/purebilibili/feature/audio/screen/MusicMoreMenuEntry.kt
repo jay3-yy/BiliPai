@@ -118,6 +118,7 @@ internal fun MusicMoreMenuEntry.localizedTitle(): String = when (this) {
     MusicMoreMenuEntry.VIDEO_MODE -> stringResource(R.string.w9u_music_menu_video_mode)
     MusicMoreMenuEntry.PLAYER_UI_STYLE -> stringResource(R.string.w9u_music_menu_player_ui_style)
     MusicMoreMenuEntry.PODCAST_VIDEO_PREVIEW -> stringResource(R.string.w9u_music_menu_podcast_video_preview)
+    MusicMoreMenuEntry.PODCAST_CARD_SUBTITLE_OVERLAY -> stringResource(R.string.w9u_music_menu_podcast_card_subtitle_overlay)
     MusicMoreMenuEntry.COVER_STYLE -> stringResource(R.string.w9u_music_menu_cover_style)
     MusicMoreMenuEntry.COVER_MOTION -> stringResource(R.string.w9u_music_menu_cover_motion)
     MusicMoreMenuEntry.LYRICS_STYLE -> stringResource(R.string.w9u_music_menu_lyrics_style)

@@ -268,9 +268,7 @@ fun BangumiReviewScreen(
                 .onFailure { error ->
                     AppStatusPillBus.showOrToast(
                         context,
-                        error.message ?: context.getString(R.string.w12_like_failed),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                        error.message ?: context.getString(R.string.w12_like_failed))
                 }
             busyReviews = busyReviews - item.review_id
         }

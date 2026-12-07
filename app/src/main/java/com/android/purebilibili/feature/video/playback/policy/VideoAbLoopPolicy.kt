@@ -124,9 +124,8 @@ fun rememberPlayerAbLoopController(
             abLoopState = next
             AppStatusPillBus.showOrToast(
                 context,
-                context.getString(R.string.w10b_ab_point_a_set_fmt, formatAbLoopTime(next.pointAMs ?: pos)),
-                Toast.LENGTH_SHORT,
-            ).show()
+                context.getString(R.string.w10b_ab_point_a_set_fmt, formatAbLoopTime(next.pointAMs ?: pos))
+            )
         },
         setPointB = {
             val pos = readPosition()
@@ -140,9 +139,8 @@ fun rememberPlayerAbLoopController(
                 latestOnSeekedToA(start)
                 AppStatusPillBus.showOrToast(
                     context,
-                    context.getString(R.string.w10b_ab_loop_enabled_fmt, formatAbLoopSummary(next)),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                    context.getString(R.string.w10b_ab_loop_enabled_fmt, formatAbLoopSummary(next))
+                )
             }
         },
         clear = {

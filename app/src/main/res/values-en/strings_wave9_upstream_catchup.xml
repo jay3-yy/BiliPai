@@ -29,6 +29,7 @@
     <string name="w9u_music_menu_video_mode">Back to video</string>
     <string name="w9u_music_menu_player_ui_style">Listen layout</string>
     <string name="w9u_music_menu_podcast_video_preview">Podcast card media</string>
+    <string name="w9u_music_menu_podcast_card_subtitle_overlay">Video subtitle overlay</string>
     <string name="w9u_music_menu_cover_style">Switch cover style</string>
     <string name="w9u_music_menu_cover_motion">Cover beat motion</string>
     <string name="w9u_music_menu_lyrics_style">Lyrics style</string>

@@ -449,9 +449,8 @@ fun DownloadListScreen(
                                                         DownloadManager.setWifiOnly(nextWifiOnly)
                                                         AppStatusPillBus.showOrToast(
                                                             context,
-                                                            context.getString(if (nextWifiOnly) R.string.sm_dl_wifi_only_on_toast else R.string.sm_dl_wifi_only_off_toast),
-                                                            Toast.LENGTH_SHORT,
-                                                        ).show()
+                                                            context.getString(if (nextWifiOnly) R.string.sm_dl_wifi_only_on_toast else R.string.sm_dl_wifi_only_off_toast)
+                                                        )
                                                     }
                                                 },
                                             )
@@ -632,9 +631,8 @@ fun DownloadListScreen(
                                                             if (count > 0) {
                                                                 AppStatusPillBus.showOrToast(
                                                                     context,
-                                                                    context.getString(R.string.sm_dl_requeued_count, count),
-                                                                    Toast.LENGTH_SHORT,
-                                                                ).show()
+                                                                    context.getString(R.string.sm_dl_requeued_count, count)
+                                                                )
                                                             }
                                                         }
                                                     },
@@ -1337,9 +1335,8 @@ fun DownloadListScreen(
                                 if (failedCount == 0) exitSelection()
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    if (failedCount == 0) context.getString(R.string.sm_dl_batch_deleted_ok) else context.getString(R.string.sm_dl_batch_delete_partial_fail, failedCount),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                    if (failedCount == 0) context.getString(R.string.sm_dl_batch_deleted_ok) else context.getString(R.string.sm_dl_batch_delete_partial_fail, failedCount)
+                                )
                             } finally {
                                 deletingBatch = false
                             }
@@ -1456,9 +1453,8 @@ fun DownloadListScreen(
                                 }
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    if (failed == 0) context.getString(R.string.sm_dl_group_deleted_ok) else context.getString(R.string.sm_dl_group_delete_fail, failed),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                    if (failed == 0) context.getString(R.string.sm_dl_group_deleted_ok) else context.getString(R.string.sm_dl_group_delete_fail, failed)
+                                )
                             }
                         }
                     },
@@ -1605,9 +1601,8 @@ fun DownloadListScreen(
                                         val (exported, _) = DownloadManager.exportCompletedTasksToUserDirectory(listOf(detailTask.id))
                                         AppStatusPillBus.showOrToast(
                                             context,
-                                            context.getString(if (exported > 0) R.string.sm_dl_backfill_single_ok else R.string.sm_dl_backfill_single_fail),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                                            context.getString(if (exported > 0) R.string.sm_dl_backfill_single_ok else R.string.sm_dl_backfill_single_fail)
+                                        )
                                     } finally {
                                         exportingBatch = false
                                     }

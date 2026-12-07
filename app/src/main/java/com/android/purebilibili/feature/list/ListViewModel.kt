@@ -671,9 +671,7 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
                 restoreHistoryClearSnapshot(snapshot)
                 AppStatusPillBus.showOrToast(
                     getApplication(),
-                    localizedString(R.string.w13_list_history_clear_failed_fmt, "清空历史失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                    localizedString(R.string.w13_list_history_clear_failed_fmt, "清空历史失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")))
             }
             historyClearInProgress = false
             _isHistoryManagementBusyState.value = false
@@ -688,9 +686,8 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
         if (viewedKeys.isEmpty()) {
             AppStatusPillBus.showOrToast(
                 getApplication(),
-                localizedString(R.string.w13_list_no_watched, "无已看记录"),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+                localizedString(R.string.w13_list_no_watched, "无已看记录")
+            )
             return
         }
         deleteHistoryItems(viewedKeys)
@@ -700,9 +697,8 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
         if (!canAddHistoryToWatchLater(item)) {
             AppStatusPillBus.showOrToast(
                 getApplication(),
-                localizedString(R.string.w13_list_cannot_watchlater, "该内容无法加入稍后再看"),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+                localizedString(R.string.w13_list_cannot_watchlater, "该内容无法加入稍后再看")
+            )
             return
         }
         accountRequests.launch {
@@ -773,9 +769,7 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
                 _isHistoryPausedState.value = currentPaused
                 AppStatusPillBus.showOrToast(
                     getApplication(),
-                    localizedString(R.string.w13_list_history_setting_failed_fmt, "设置历史记录失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                    localizedString(R.string.w13_list_history_setting_failed_fmt, "设置历史记录失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")))
             }
             _isHistoryManagementBusyState.value = false
         }
@@ -1657,9 +1651,8 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
         } catch (e: Exception) {
             AppStatusPillBus.showOrToast(
                 getApplication(),
-                e.message ?: localizedString(R.string.w13_list_refresh_folders_failed, "刷新收藏夹失败"),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+                e.message ?: localizedString(R.string.w13_list_refresh_folders_failed, "刷新收藏夹失败")
+            )
         } finally {
             _isFavoriteManagingState.value = false
         }

@@ -590,9 +590,8 @@ internal fun RelatedVideoGridRow(
                                     )
                                     AppStatusPillBus.showOrToast(
                                         context,
-                                        context.getString(if (added) R.string.w10v_set_play_next_done else R.string.w10v_already_playing_this),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                        context.getString(if (added) R.string.w10v_set_play_next_done else R.string.w10v_already_playing_this)
+                                    )
                                 }
                             )
                             AppDropdownMenuItem(
@@ -613,9 +612,8 @@ internal fun RelatedVideoGridRow(
                                     )
                                     AppStatusPillBus.showOrToast(
                                         context,
-                                        context.getString(if (added) R.string.w10v_added_to_queue else R.string.w10v_already_in_queue),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                        context.getString(if (added) R.string.w10v_added_to_queue else R.string.w10v_already_in_queue)
+                                    )
                                 }
                             )
                         }

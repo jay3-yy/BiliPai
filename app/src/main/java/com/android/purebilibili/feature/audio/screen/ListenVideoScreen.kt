@@ -311,9 +311,7 @@ internal fun ListenVideoRoute(
                 } else {
                     AppStatusPillBus.showOrToast(
                         context,
-                        if (minutes == null) context.getString(R.string.w13_aud_timer_cancelled) else context.getString(R.string.w13_aud_stop_in_minutes_fmt, minutes),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                        if (minutes == null) context.getString(R.string.w13_aud_timer_cancelled) else context.getString(R.string.w13_aud_stop_in_minutes_fmt, minutes))
                 }
                 showSleepTimerDialog = false
             },

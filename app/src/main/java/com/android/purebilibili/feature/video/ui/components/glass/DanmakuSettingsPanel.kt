@@ -516,9 +516,7 @@ private fun DanmakuBlockManagerDialog(
                     if (manual) {
                         AppStatusPillBus.showOrToast(
                             context,
-                            context.getString(R.string.vp_dm_cloud_sync_ok, mapped.size),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                            context.getString(R.string.vp_dm_cloud_sync_ok, mapped.size))
                     }
                     result.toast?.takeIf { it.isNotBlank() }?.let {
                         AppStatusPillBus.showOrToast(context, it)
@@ -528,9 +526,7 @@ private fun DanmakuBlockManagerDialog(
                     if (manual) {
                         AppStatusPillBus.showOrToast(
                             context,
-                            error.message?.takeIf(String::isNotBlank) ?: context.getString(R.string.vp_dm_cloud_sync_failed),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                            error.message?.takeIf(String::isNotBlank) ?: context.getString(R.string.vp_dm_cloud_sync_failed))
                     }
                 }
             cloudSyncInProgress = false

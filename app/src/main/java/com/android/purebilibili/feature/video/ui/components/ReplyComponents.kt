@@ -3835,9 +3835,7 @@ internal fun ReplyActionSheet(
                                 sheetContext,
                                 sheetContext.getString(
                                     if (next) R.string.vp_cmt_switched_abs else R.string.vp_cmt_switched_rel
-                                ),
-                                Toast.LENGTH_LONG
-                            ).show()
+                                ))
                         }
                         ReplyActionSheetAction.TOGGLE_REPLY_PREVIEW -> {
                             // 写盘走独立作用域：弹层随即关闭并取消 sheetScope，
@@ -3846,9 +3844,7 @@ internal fun ReplyActionSheet(
                             SettingsManager.setCommentReplyPreviewVisibleDetached(sheetContext, next)
                             AppStatusPillBus.showOrToast(
                                 sheetContext,
-                                sheetContext.getString(if (next) R.string.vp_cmt_shown_reply_btn else R.string.vp_cmt_hidden_reply_btn),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                                sheetContext.getString(if (next) R.string.vp_cmt_shown_reply_btn else R.string.vp_cmt_hidden_reply_btn))
                         }
                         ReplyActionSheetAction.SAVE -> onSave()
                         ReplyActionSheetAction.SHARE -> onShare()

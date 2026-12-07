@@ -253,9 +253,7 @@ fun DanmakuPoolSheet(
                                 onSeekTo(item.showAtTime)
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    context.getString(R.string.w9v_danmaku_jumped_to_fmt, FormatUtils.formatDuration(item.showAtTime)),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                    context.getString(R.string.w9v_danmaku_jumped_to_fmt, FormatUtils.formatDuration(item.showAtTime)))
                             },
                             onLongClick = {
                                 selectedItemForAction = item

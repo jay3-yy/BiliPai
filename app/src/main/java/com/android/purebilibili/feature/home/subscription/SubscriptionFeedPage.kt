@@ -672,9 +672,8 @@ fun SubscriptionFeedPage(
             }
             AppStatusPillBus.showOrToast(
                 context,
-                context.getString(R.string.w8h_sub_marked_read_count, unreadTargets.size),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+                context.getString(R.string.w8h_sub_marked_read_count, unreadTargets.size)
+            )
         }
     }
     val visibleUnreadCount = remember(visibleItems, readKeys) {
@@ -2177,9 +2176,8 @@ private fun SubscriptionArticleScreen(
                 )
                 AppStatusPillBus.showOrToast(
                     context,
-                    context.getString(R.string.w8h_sub_resumed_percent, savedPercent),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                    context.getString(R.string.w8h_sub_resumed_percent, savedPercent)
+                )
             }
         }
     }
@@ -2243,9 +2241,8 @@ private fun SubscriptionArticleScreen(
                         }
                         AppStatusPillBus.showOrToast(
                             context,
-                            context.getString(R.string.w8h_sub_text_size_format, label),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                            context.getString(R.string.w8h_sub_text_size_format, label)
+                        )
                         articleScope.launch {
                             SettingsManager.setSubscriptionArticleFontScale(context, fontScale)
                         }
@@ -2281,9 +2278,8 @@ private fun SubscriptionArticleScreen(
                                     if (pureReading) {
                                         AppStatusPillBus.showOrToast(
                                             context,
-                                            context.getString(R.string.w8h_sub_pure_toast),
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
+                                            context.getString(R.string.w8h_sub_pure_toast)
+                                        )
                                     }
                                     actionsExpanded = false
                                 },

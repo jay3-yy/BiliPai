@@ -699,8 +699,8 @@ internal fun Music3DCoverFlow(
                             onClick = onPlayPause,
                             modifier = Modifier.size(48.dp)
                         ) {
-                            AppIcon(
-                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
+                                isPlaying = isPlaying,
                                 contentDescription = stringResource(if (isPlaying) R.string.w13_pause else R.string.w13_play),
                                 tint = pillContentColor.copy(alpha = 0.95f),
                                 modifier = Modifier.size(21.dp),

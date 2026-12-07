@@ -2072,9 +2072,8 @@ internal fun MusicPlayerContent(
                                 }
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    context.getString(if (nextEnabled) R.string.pm_aud_spectrum_on else R.string.pm_aud_spectrum_off),
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
+                                    context.getString(if (nextEnabled) R.string.pm_aud_spectrum_on else R.string.pm_aud_spectrum_off)
+                                )
                             }
                             add(MusicMoreMenuEntry.LYRICS_STYLE, currentValue = storedLyricsUiStyle?.label) {
                                 val nextStyle = lyricsUiStyle.next()

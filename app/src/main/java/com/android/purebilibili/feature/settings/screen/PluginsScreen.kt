@@ -1004,9 +1004,7 @@ fun PluginsContent(
                                             com.android.purebilibili.core.plugin.json.JsonPluginManager.resetStats(loadedPlugin.plugin.id)
                                             AppStatusPillBus.showOrToast(
                                                 context,
-                                                context.getString(R.string.plug_stats_reset_toast),
-                                                android.widget.Toast.LENGTH_SHORT
-                                            ).show()
+                                                context.getString(R.string.plug_stats_reset_toast))
                                         }
                                     },
                                     onTest = {
@@ -1029,16 +1027,12 @@ fun PluginsContent(
                                                 }.onFailure {
                                                     AppStatusPillBus.showOrToast(
                                                         context,
-                                                        context.getString(R.string.plug_test_fetch_failed),
-                                                        android.widget.Toast.LENGTH_SHORT
-                                                    ).show()
+                                                        context.getString(R.string.plug_test_fetch_failed))
                                                 }
                                             } catch (e: Exception) {
                                                 AppStatusPillBus.showOrToast(
                                                     context,
-                                                    context.getString(R.string.plug_test_failed_msg, e.message.orEmpty()),
-                                                    android.widget.Toast.LENGTH_SHORT
-                                                ).show()
+                                                    context.getString(R.string.plug_test_failed_msg, e.message.orEmpty()))
                                             }
                                         }
                                     }
@@ -1536,9 +1530,7 @@ fun PluginsContent(
                             jsImportError = null
                             AppStatusPillBus.showOrToast(
                                 context,
-                                context.getString(R.string.plug_js_installed_toast),
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
+                                context.getString(R.string.plug_js_installed_toast))
                         }.onFailure { error ->
                             jsImportError = error.message ?: context.getString(R.string.plug_js_install_failed)
                         }
@@ -1740,9 +1732,7 @@ fun PluginsContent(
                                     previewSourceUrl = null
                                     AppStatusPillBus.showOrToast(
                                         context,
-                                        context.getString(R.string.plug_installed_success_toast, result.getOrNull()?.name.orEmpty()),
-                                        android.widget.Toast.LENGTH_SHORT
-                                    ).show()
+                                        context.getString(R.string.plug_installed_success_toast, result.getOrNull()?.name.orEmpty()))
                                 } else {
                                     importError = result.exceptionOrNull()?.message ?: context.getString(R.string.plug_install_failed)
                                     showImportDialog = true
@@ -1888,9 +1878,7 @@ fun PluginsContent(
                             uiSkinPreviewAssetFiles = emptyMap()
                             AppStatusPillBus.showOrToast(
                                 context,
-                                context.getString(R.string.plug_skin_saved_enabled_toast),
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
+                                context.getString(R.string.plug_skin_saved_enabled_toast))
                         }.onFailure { error ->
                             uiSkinImportError = error.message ?: context.getString(R.string.plug_skin_import_failed)
                             uiSkinPreview = null
@@ -2091,9 +2079,7 @@ fun PluginsContent(
                         uiSkinInstalledPreview = null
                         AppStatusPillBus.showOrToast(
                             context,
-                            context.getString(R.string.plug_skin_enabled_toast),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                            context.getString(R.string.plug_skin_enabled_toast))
                     },
                     enabled = !isActive
                 ) {
@@ -2131,9 +2117,7 @@ fun PluginsContent(
                                 }
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    context.getString(R.string.plug_skin_deleted_toast),
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
+                                    context.getString(R.string.plug_skin_deleted_toast))
                             }
                             uiSkinPendingDelete = null
                         }.onFailure { error ->

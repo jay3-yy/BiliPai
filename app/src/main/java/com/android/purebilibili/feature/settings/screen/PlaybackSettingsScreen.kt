@@ -475,9 +475,8 @@ fun PlaybackSettingsContent(
                                                 }
                                                 AppStatusPillBus.showOrToast(
                                                     context,
-                                                    context.getString(R.string.pb_weak_net_reset_toast),
-                                                    android.widget.Toast.LENGTH_SHORT,
-                                                ).show()
+                                                    context.getString(R.string.pb_weak_net_reset_toast)
+                                                )
                                             },
                                         ) {
                                             Text(

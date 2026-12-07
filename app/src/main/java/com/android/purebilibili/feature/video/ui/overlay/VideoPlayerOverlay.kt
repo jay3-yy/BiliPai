@@ -2176,9 +2176,7 @@ private fun VideoPlayerOverlayContent(
                         )
                         AppStatusPillBus.showOrToast(
                             context,
-                            context.getString(R.string.vp_ov_diag_copied),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                            context.getString(R.string.vp_ov_diag_copied))
                     }
                 } else {
                     null
@@ -3219,9 +3217,7 @@ private fun VideoPlayerOverlayContent(
             } else {
                 AppStatusPillBus.showOrToast(
                     context,
-                    context.getString(R.string.vp_ov_cast_quality_failed, result.exceptionOrNull()?.message ?: context.getString(R.string.plug_unknown_error)),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                    context.getString(R.string.vp_ov_cast_quality_failed, result.exceptionOrNull()?.message ?: context.getString(R.string.plug_unknown_error)))
             }
         }
     }

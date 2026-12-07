@@ -788,9 +788,7 @@ fun DynamicCardV2(
                                         )
                                         AppStatusPillBus.showOrToast(
                                             context,
-                                            context.getString(R.string.w11_link_copied),
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
+                                            context.getString(R.string.w11_link_copied))
                                     },
                                 )
                             )
@@ -812,9 +810,8 @@ fun DynamicCardV2(
                                             if (!launchSystemTextTranslation(context, fullText)) {
                                                 AppStatusPillBus.showOrToast(
                                                     context,
-                                                    context.getString(R.string.w11_no_translator_app),
-                                                    android.widget.Toast.LENGTH_SHORT,
-                                                ).show()
+                                                    context.getString(R.string.w11_no_translator_app)
+                                                )
                                             }
                                         },
                                     )
@@ -943,9 +940,7 @@ fun DynamicCardV2(
                                             if (oid == null || onLoadReplyInteractionStatus == null) {
                                                 AppStatusPillBus.showOrToast(
                                                     context,
-                                                    context.getString(R.string.w11_reply_settings_unsupported),
-                                                    android.widget.Toast.LENGTH_SHORT
-                                                ).show()
+                                                    context.getString(R.string.w11_reply_settings_unsupported))
                                             } else {
                                                 onLoadReplyInteractionStatus(
                                                     oid,
@@ -954,9 +949,7 @@ fun DynamicCardV2(
                                                     if (data == null) {
                                                         AppStatusPillBus.showOrToast(
                                                             context,
-                                                            context.getString(R.string.w11_fetch_reply_settings_failed),
-                                                            android.widget.Toast.LENGTH_SHORT
-                                                        ).show()
+                                                            context.getString(R.string.w11_fetch_reply_settings_failed))
                                                     } else {
                                                         replyInteractionOid = oid
                                                         replyInteractionType = resolveDynamicReplySubjectType(item)

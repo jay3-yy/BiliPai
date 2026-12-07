@@ -230,9 +230,8 @@ fun KeyboardShortcutsSettingsScreen(
                                 )
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    context.getString(R.string.keyboard_shortcuts_exported_toast),
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
+                                    context.getString(R.string.keyboard_shortcuts_exported_toast)
+                                )
                             },
                         ) {
                             AppText(stringResource(R.string.keyboard_shortcuts_export_button))
@@ -250,16 +249,14 @@ fun KeyboardShortcutsSettingsScreen(
                                 if (imported == null) {
                                     AppStatusPillBus.showOrToast(
                                         context,
-                                        context.getString(R.string.keyboard_shortcuts_import_invalid_toast),
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
+                                        context.getString(R.string.keyboard_shortcuts_import_invalid_toast)
+                                    )
                                 } else {
                                     scope.launch { KeyboardShortcutStore.replaceAll(context, imported) }
                                     AppStatusPillBus.showOrToast(
                                         context,
-                                        context.getString(R.string.keyboard_shortcuts_imported_toast),
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
+                                        context.getString(R.string.keyboard_shortcuts_imported_toast)
+                                    )
                                 }
                             },
                         ) {

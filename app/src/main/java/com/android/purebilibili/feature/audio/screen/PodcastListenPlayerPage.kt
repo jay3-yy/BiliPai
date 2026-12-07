@@ -1333,7 +1333,7 @@ private fun PodcastEngagementSpeedRow(
             horizontalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             PodcastEngagementActionItem(
-                icon = if (isLiked) resolveAppLikeFilledIcon() else rememberAppLikeIcon(),
+                icon = if (isLiked) rememberAppLikeFilledIcon() else rememberAppLikeIcon(),
                 label = formatPodcastActionCount(likeCount, stringResource(R.string.w9u_podcast_like)) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtCtx, it) },
                 tint = when {
                     !isLikeStatusKnown -> MusicContentColor.copy(alpha = 0.36f)

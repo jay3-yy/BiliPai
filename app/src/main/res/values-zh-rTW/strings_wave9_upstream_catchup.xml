@@ -29,6 +29,7 @@
     <string name="w9u_music_menu_video_mode">返回影片</string>
     <string name="w9u_music_menu_player_ui_style">聽影片介面</string>
     <string name="w9u_music_menu_podcast_video_preview">播客卡片畫面</string>
+    <string name="w9u_music_menu_podcast_card_subtitle_overlay">畫面字幕浮層</string>
     <string name="w9u_music_menu_cover_style">切換封面</string>
     <string name="w9u_music_menu_cover_motion">封面律動</string>
     <string name="w9u_music_menu_lyrics_style">歌詞介面</string>

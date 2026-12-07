@@ -157,9 +157,8 @@ internal fun AppNavigationSidebarAccountSwitchDialogHost(
                     } else {
                         AppStatusPillBus.showOrToast(
                             context,
-                            context.getString(R.string.w15_nav_play_acc_unavail),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                            context.getString(R.string.w15_nav_play_acc_unavail)
+                        )
                     }
                 }
             }

@@ -62,9 +62,8 @@ fun rememberPiliSponsorMenuSession(
         } catch (error: Exception) {
             AppStatusPillBus.showOrToast(
                 context,
-                error.toUserFriendlyMessage(context.getString(R.string.w9v_sponsor_load_settings_failed)),
-                Toast.LENGTH_LONG,
-            ).show()
+                error.toUserFriendlyMessage(context.getString(R.string.w9v_sponsor_load_settings_failed))
+            )
             latestOnConfigFailure()
         }
     }
@@ -111,9 +110,8 @@ fun rememberPiliSponsorMenuSession(
                     } catch (error: Exception) {
                         AppStatusPillBus.showOrToast(
                             context,
-                            error.toUserFriendlyMessage(context.getString(R.string.w9v_sponsor_local_action_failed)),
-                            Toast.LENGTH_LONG,
-                        ).show()
+                            error.toUserFriendlyMessage(context.getString(R.string.w9v_sponsor_local_action_failed))
+                        )
                     }
                     return@launch
                 }

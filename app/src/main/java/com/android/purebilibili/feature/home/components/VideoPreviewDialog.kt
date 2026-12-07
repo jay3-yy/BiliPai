@@ -457,6 +457,7 @@ fun VideoPreviewDialog(
                                 }
                             }
                             PreviewMenuItem(
+                                itemId = "play",
                                 text = stringResource(
                                     if (isPlaying) R.string.preview_fullscreen_play else R.string.preview_play_now
                                 ),
@@ -473,6 +474,7 @@ fun VideoPreviewDialog(
                             MenuDivider()
 
                             PreviewMenuItem(
+                                itemId = "watch_later",
                                 text = stringResource(R.string.bottom_nav_watch_later_desc),
                                 icon = watchLaterIcon,
                                 isHovered = hoveredMenuId == "watch_later",
@@ -516,6 +518,7 @@ fun VideoPreviewDialog(
                             if (onSaveCover != null && shouldEnableSaveCoverAction(video.pic)) {
                                 MenuDivider()
                                 PreviewMenuItem(
+                                    itemId = "save_cover",
                                     text = stringResource(R.string.preview_save_cover),
                                     icon = photoIcon,
                                     isHovered = hoveredMenuId == "save_cover",
@@ -531,6 +534,7 @@ fun VideoPreviewDialog(
                             MenuDivider()
 
                             PreviewMenuItem(
+                                itemId = "share",
                                 text = stringResource(R.string.common_share),
                                 icon = shareIcon,
                                 isHovered = hoveredMenuId == "share",
@@ -545,6 +549,7 @@ fun VideoPreviewDialog(
                             if (onBlockCreator != null && shouldShowBlockCreatorAction(video.owner.mid)) {
                                 MenuDivider()
                                 PreviewMenuItem(
+                                    itemId = "block_creator",
                                     text = stringResource(R.string.space_block_user),
                                     icon = blockCreatorIcon,
                                     isDestructive = true,
@@ -561,6 +566,7 @@ fun VideoPreviewDialog(
                             if (onNotInterested != null) {
                                 MenuDivider()
                                 PreviewMenuItem(
+                                    itemId = "not_interested",
                                     text = stringResource(R.string.preview_not_interested),
                                     icon = clearIcon,
                                     isDestructive = true,

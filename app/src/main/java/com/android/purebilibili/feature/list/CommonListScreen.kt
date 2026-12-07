@@ -4435,6 +4435,7 @@ private fun HistoryTopBarActions(
             contentDescription = "更多管理",
         )
     }
+}
 
 @Composable
 private fun localizedFavDetailSortLabel(order: FavoriteDetailSortOrder): String = when (order) {

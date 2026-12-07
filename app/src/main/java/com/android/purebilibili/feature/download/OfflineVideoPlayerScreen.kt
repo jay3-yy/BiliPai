@@ -2549,9 +2549,8 @@ fun OfflineVideoPlayerScreen(
                         DownloadManager.removeTask(targetTask.id)
                         AppStatusPillBus.showOrToast(
                             context,
-                            context.getString(R.string.w13_offline_deleted_target_fmt, targetTask.episodeLabel ?: targetTask.title),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                            context.getString(R.string.w13_offline_deleted_target_fmt, targetTask.episodeLabel ?: targetTask.title)
+                        )
                     }
                 }
             },

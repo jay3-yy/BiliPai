@@ -109,17 +109,13 @@ internal fun CollectionSubscriptionButton(
                                 SettingsManager.setCollectionSubscription(context, collectionId, subscribed)
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    context.getString(if (subscribed) R.string.w10v_collection_subscribed else R.string.w10v_collection_unsubscribed),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                    context.getString(if (subscribed) R.string.w10v_collection_subscribed else R.string.w10v_collection_unsubscribed))
                             }
                             .onFailure { error ->
                                 if (identity != TokenManager.accountIdentity.value) return@onFailure
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    error.message ?: context.getString(R.string.w10v_collection_sub_failed),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                    error.message ?: context.getString(R.string.w10v_collection_sub_failed))
                             }
                     } finally {
                         if (identity == TokenManager.accountIdentity.value) {

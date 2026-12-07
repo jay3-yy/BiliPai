@@ -2748,9 +2748,8 @@ internal fun ElegantVideoCard(
                                     )
                                     AppStatusPillBus.showOrToast(
                                         context,
-                                        context.getString(if (added) R.string.w8h_added_play_next else R.string.w8h_already_playing_now),
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
+                                        context.getString(if (added) R.string.w8h_added_play_next else R.string.w8h_already_playing_now)
+                                    )
                                 }
                             )
                             AppDropdownMenuItem(
@@ -2778,9 +2777,8 @@ internal fun ElegantVideoCard(
                                     )
                                     AppStatusPillBus.showOrToast(
                                         context,
-                                        context.getString(if (added) R.string.w8h_added_to_queue else R.string.w8h_already_in_queue),
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
+                                        context.getString(if (added) R.string.w8h_added_to_queue else R.string.w8h_already_in_queue)
+                                    )
                                 }
                             )
                             if (video.supportsBatchVideoDownload()) {

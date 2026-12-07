@@ -601,9 +601,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     restoreRemovedItem()
                     AppStatusPillBus.showOrToast(
                         getApplication(),
-                        localizedString(R.string.w13_wl_remove_failed_fmt, "移除失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")),
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                        localizedString(R.string.w13_wl_remove_failed_fmt, "移除失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")))
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -648,9 +646,8 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 AppStatusPillBus.showOrToast(
                     getApplication(),
-                    localizedString(R.string.w13_wl_undo_failed_fmt, "撤销失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                    localizedString(R.string.w13_wl_undo_failed_fmt, "撤销失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试"))
+                )
             }
         }
     }
@@ -718,9 +715,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     } else {
                         AppStatusPillBus.showOrToast(
                             app,
-                            localizedString(R.string.w13_list_batch_delete_summary_fmt, "批量删除完成：成功 $successCount / ${aids.size}", successCount, aids.size),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                            localizedString(R.string.w13_list_batch_delete_summary_fmt, "批量删除完成：成功 $successCount / ${aids.size}", successCount, aids.size))
                     }
                 }
             } catch (e: Exception) {
@@ -831,9 +826,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
             }
             AppStatusPillBus.showOrToast(
                 getApplication(),
-                localizedString(R.string.w13_wl_op_failed_fmt, "操作失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")),
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+                localizedString(R.string.w13_wl_op_failed_fmt, "操作失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")))
         }
     }
 
@@ -878,9 +871,8 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         _uiState.update { it.copy(isTransferLoading = false) }
                         AppStatusPillBus.showOrToast(
                             getApplication(),
-                            error.message ?: localizedString(R.string.w13_aud_load_folder_failed, "收藏夹加载失败"),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                            error.message ?: localizedString(R.string.w13_aud_load_folder_failed, "收藏夹加载失败")
+                        )
                     },
                 )
             } catch (e: CancellationException) {
@@ -922,9 +914,8 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         _uiState.update { it.copy(isTransferLoading = false) }
                         AppStatusPillBus.showOrToast(
                             getApplication(),
-                            if (copy) localizedString(R.string.w13_wl_copy_success, "复制成功") else localizedString(R.string.w13_wl_move_success, "移动成功"),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                            if (copy) localizedString(R.string.w13_wl_copy_success, "复制成功") else localizedString(R.string.w13_wl_move_success, "移动成功")
+                        )
                         if (!copy) loadData(showLoading = false)
                     },
                     onFailure = { error ->
@@ -944,9 +935,8 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         }
                         AppStatusPillBus.showOrToast(
                             getApplication(),
-                            error.message ?: if (copy) localizedString(R.string.w13_wl_copy_failed, "复制失败") else localizedString(R.string.w13_wl_move_failed, "移动失败"),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                            error.message ?: if (copy) localizedString(R.string.w13_wl_copy_failed, "复制失败") else localizedString(R.string.w13_wl_move_failed, "移动失败")
+                        )
                     },
                 )
             } catch (e: CancellationException) {

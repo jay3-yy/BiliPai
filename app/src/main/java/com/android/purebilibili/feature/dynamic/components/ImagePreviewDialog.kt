@@ -579,9 +579,7 @@ private fun ImagePreviewOverlayContent(
         haptic(resolveImagePreviewSaveFeedback(success))
         AppStatusPillBus.showOrToast(
             context,
-            if (success) successMessage else context.getString(R.string.w11_save_failed_retry),
-            Toast.LENGTH_SHORT
-        ).show()
+            if (success) successMessage else context.getString(R.string.w11_save_failed_retry))
     }
 
     fun handleImageShareResult(success: Boolean) {
