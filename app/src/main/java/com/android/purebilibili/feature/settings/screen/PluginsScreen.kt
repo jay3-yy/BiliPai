@@ -112,6 +112,7 @@ import okhttp3.Request
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal fun downloadUiSkinRemotePackage(url: String): ByteArray {
     val request = Request.Builder()
@@ -281,7 +282,7 @@ fun PluginsContent(
         mutableStateOf(readJsonPluginStatsNotificationConfig(context).enabled)
     }
     fun showToast(message: String) {
-        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(context, message)
     }
     fun sendJsonStatsTestNotification() {
         val posted = postJsonPluginStatsTestNotification(context)
@@ -980,11 +981,10 @@ fun PluginsContent(
                                     onResetStats = {
                                         scope.launch {
                                             com.android.purebilibili.core.plugin.json.JsonPluginManager.resetStats(loadedPlugin.plugin.id)
-                                            android.widget.Toast.makeText(
+                                            AppStatusPillBus.showOrToast(
                                                 context,
                                                 "统计已重置",
-                                                android.widget.Toast.LENGTH_SHORT
-                                            ).show()
+                                            )
                                         }
                                     },
                                     onTest = {
@@ -1005,18 +1005,16 @@ fun PluginsContent(
                                                     testResult = Triple(original, filtered, blockedVideos)
                                                     testingPluginId = loadedPlugin.plugin.id
                                                 }.onFailure {
-                                                    android.widget.Toast.makeText(
+                                                    AppStatusPillBus.showOrToast(
                                                         context,
                                                         "获取测试数据失败",
-                                                        android.widget.Toast.LENGTH_SHORT
-                                                    ).show()
+                                                    )
                                                 }
                                             } catch (e: Exception) {
-                                                android.widget.Toast.makeText(
+                                                AppStatusPillBus.showOrToast(
                                                     context,
                                                     "测试失败: ${e.message}",
-                                                    android.widget.Toast.LENGTH_SHORT
-                                                ).show()
+                                                )
                                             }
                                         }
                                     }
@@ -1512,11 +1510,10 @@ fun PluginsContent(
                             jsPreview = null
                             jsImportUrl = ""
                             jsImportError = null
-                            android.widget.Toast.makeText(
+                            AppStatusPillBus.showOrToast(
                                 context,
                                 "JS 插件已安装，默认未启用",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
+                            )
                         }.onFailure { error ->
                             jsImportError = error.message ?: "JS 插件安装失败"
                         }
@@ -1716,11 +1713,10 @@ fun PluginsContent(
                                     importError = null
                                     previewPlugin = null
                                     previewSourceUrl = null
-                                    android.widget.Toast.makeText(
+                                    AppStatusPillBus.showOrToast(
                                         context,
                                         "插件 \"${result.getOrNull()?.name}\" 安装成功！",
-                                        android.widget.Toast.LENGTH_SHORT
-                                    ).show()
+                                    )
                                 } else {
                                     importError = result.exceptionOrNull()?.message ?: "安装失败"
                                     showImportDialog = true
@@ -1864,11 +1860,10 @@ fun PluginsContent(
                             uiSkinPreview = null
                             uiSkinPackageBytes = null
                             uiSkinPreviewAssetFiles = emptyMap()
-                            android.widget.Toast.makeText(
+                            AppStatusPillBus.showOrToast(
                                 context,
                                 "皮肤包已保存并启用",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
+                            )
                         }.onFailure { error ->
                             uiSkinImportError = error.message ?: "皮肤包导入失败"
                             uiSkinPreview = null
@@ -2067,11 +2062,10 @@ fun PluginsContent(
                             scope.launch { SettingsManager.setProfileBgUseSkin(context, true) }
                         }
                         uiSkinInstalledPreview = null
-                        android.widget.Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             context,
                             "已启用皮肤",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        )
                     },
                     enabled = !isActive
                 ) {
@@ -2107,11 +2101,10 @@ fun PluginsContent(
                                         selection = UiSkinSelection()
                                     )
                                 }
-                                android.widget.Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     "皮肤已删除",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
+                                )
                             }
                             uiSkinPendingDelete = null
                         }.onFailure { error ->

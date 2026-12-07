@@ -8,7 +8,6 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
@@ -68,6 +67,7 @@ import com.android.purebilibili.core.util.PickGalleryVisualMedia
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 🖼️ 开屏壁纸选择器 (用于设置页)
@@ -136,7 +136,7 @@ fun SplashWallpaperPickerSheet(
                     throw cancelled
                 } catch (error: Exception) {
                     Logger.w("SplashWallpaperPicker", "Unable to import selected wallpaper", error)
-                    Toast.makeText(context, "无法导入壁纸，请确认文件已下载到本机且格式受支持", Toast.LENGTH_LONG).show()
+                    AppStatusPillBus.showOrToast(context, "无法导入壁纸，请确认文件已下载到本机且格式受支持", longDuration = true)
                 } finally {
                     isImportingWallpaper = false
                 }
@@ -386,7 +386,7 @@ fun SplashWallpaperPickerSheet(
                                 WallpaperPickerTarget.SUBSCRIPTION_ARTICLE -> {
                                     viewModel.setAsSubscriptionArticleWallpaper(url, saveToGallery) {
                                         onDismiss()
-                                        Toast.makeText(context, "正文壁纸设置成功", Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, "正文壁纸设置成功")
                                     }
                                 }
 
@@ -419,7 +419,7 @@ fun SplashWallpaperPickerSheet(
                                 val done = {
                                     showHomeAdjustmentSheet = false
                                     onDismiss()
-                                    Toast.makeText(context, "壁纸设置成功", Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, "壁纸设置成功")
                                 }
                                 if (bundledWallpaperSelected || isUserSelectedSplashWallpaperUri(previewUri)) {
                                     viewModel.setLocalHomeWallpaper(
@@ -461,7 +461,7 @@ fun SplashWallpaperPickerSheet(
                                             tabletScale = tScale
                                         ) {
                                             onDismiss()
-                                            Toast.makeText(context, "自定义壁纸设置成功", Toast.LENGTH_SHORT).show()
+                                            AppStatusPillBus.showOrToast(context, "自定义壁纸设置成功")
                                         }
                                     } else {
                                         viewModel.setAsSplashWallpaper(
@@ -473,7 +473,7 @@ fun SplashWallpaperPickerSheet(
                                             tabletScale = tScale
                                         ) {
                                             onDismiss()
-                                            Toast.makeText(context, "开屏壁纸设置成功", Toast.LENGTH_SHORT).show()
+                                            AppStatusPillBus.showOrToast(context, "开屏壁纸设置成功")
                                         }
                                     }
                                 }

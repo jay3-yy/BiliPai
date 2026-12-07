@@ -13,10 +13,12 @@ class MusicMoreMenuGroupingPolicyTest {
         assertTrue(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.COVER_STYLE, SettingsManager.MusicPlayerUiStyle.ALBUM))
         assertTrue(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.TITLE_COLLAPSE, SettingsManager.MusicPlayerUiStyle.ALBUM))
         assertFalse(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.PODCAST_VIDEO_PREVIEW, SettingsManager.MusicPlayerUiStyle.ALBUM))
+        assertFalse(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.PODCAST_CARD_SUBTITLE_OVERLAY, SettingsManager.MusicPlayerUiStyle.ALBUM))
 
         assertFalse(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.COVER_STYLE, SettingsManager.MusicPlayerUiStyle.PODCAST))
         assertFalse(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.TITLE_COLLAPSE, SettingsManager.MusicPlayerUiStyle.PODCAST))
         assertTrue(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.PODCAST_VIDEO_PREVIEW, SettingsManager.MusicPlayerUiStyle.PODCAST))
+        assertTrue(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.PODCAST_CARD_SUBTITLE_OVERLAY, SettingsManager.MusicPlayerUiStyle.PODCAST))
 
         assertTrue(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.SPEED, SettingsManager.MusicPlayerUiStyle.ALBUM))
         assertTrue(isMusicMoreMenuEntrySupportedForStyle(MusicMoreMenuEntry.SPEED, SettingsManager.MusicPlayerUiStyle.PODCAST))

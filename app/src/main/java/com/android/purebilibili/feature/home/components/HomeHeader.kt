@@ -1684,8 +1684,24 @@ internal fun HomeHeader(
         )
     }
     val edgeButtonShape = resolveHomeTopEdgeButtonShape(topChromePolicy)
-    val topActionIcons = resolveHomeTopActionIcons(semanticVisualPolicy.effectiveIconFamily)
-    val searchIconOpticalScale = resolveAppSearchGlyphOpticalScale(semanticVisualPolicy.effectiveIconFamily)
+    val themeTopActionIcons = resolveHomeTopActionIcons(semanticVisualPolicy.effectiveIconFamily)
+    val phosphorSearchIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
+    val phosphorSettingsIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Settings")
+    val phosphorInboxIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("MailOutline")
+    val topActionIcons = if (phosphorSearchIcon != null && phosphorSettingsIcon != null && phosphorInboxIcon != null) {
+        HomeTopActionIcons(
+            search = phosphorSearchIcon,
+            settings = phosphorSettingsIcon,
+            inbox = phosphorInboxIcon,
+        )
+    } else {
+        themeTopActionIcons
+    }
+    val searchIconOpticalScale = if (phosphorSearchIcon != null) {
+        1f
+    } else {
+        resolveAppSearchGlyphOpticalScale(semanticVisualPolicy.effectiveIconFamily)
+    }
     val topRightAction = homeSettings?.homeTopRightAction ?: HomeTopRightAction.SETTINGS
     val topRightActionIcon = if (topRightAction == HomeTopRightAction.INBOX) {
         topActionIcons.inbox
@@ -2828,6 +2844,10 @@ internal fun HomeHeader(
         }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.android.purebilibili.core.ui.LocalProgressiveTopChromeActive provides
+            (isProgressiveBlurActive || isProgressiveFadeActive),
+    ) {
     HomeHeaderControlBounds(
         modifier = Modifier
             .fillMaxWidth()
@@ -3368,6 +3388,7 @@ internal fun HomeHeader(
             }
         }
         }
+    }
     }
 }
 

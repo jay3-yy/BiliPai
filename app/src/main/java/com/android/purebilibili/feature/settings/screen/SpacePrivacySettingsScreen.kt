@@ -1,6 +1,4 @@
 package com.android.purebilibili.feature.settings
-
-import android.widget.Toast
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
@@ -24,6 +22,7 @@ import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun SpacePrivacySettingsScreen(
@@ -38,7 +37,7 @@ internal fun SpacePrivacySettingsScreen(
     LaunchedEffect(model) { model.load() }
     LaunchedEffect(model, context) {
         model.events.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
     SpacePrivacySettingsContent(state, model::change, model::save, model::load, onBack, modifier)

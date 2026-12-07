@@ -1,8 +1,14 @@
 package com.android.purebilibili.feature.settings
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,14 +19,26 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.R
+import com.android.purebilibili.core.store.SettingsIconGlyphs
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.AppSemanticIconFamily
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
+import com.android.purebilibili.core.ui.resolveAppBackIcon
+import com.android.purebilibili.core.ui.resolveAppLikeIcon
+import com.android.purebilibili.core.ui.resolveAppSearchGlyphOpticalScale
+import com.android.purebilibili.core.ui.resolveAppSearchIcon
+import com.android.purebilibili.core.ui.resolveAppSettingsIcon
 
 internal sealed interface SettingsOptionPreview {
     data class Feed(val columns: Int, val horizontalCards: Boolean = false) : SettingsOptionPreview
@@ -234,6 +252,99 @@ internal fun SettingsOptionPreviewThumb(
                 // 会与对应档位渲染成同一粗细,样例失去区分。
                 fontWeight = preview.weight ?: FontWeight.Normal,
                 maxLines = 1)
+        }
+    }
+}
+
+internal enum class IconGlyphPreviewSample {
+    BACK,
+    SEARCH,
+    LIKE,
+    SETTINGS,
+}
+
+internal data class IconGlyphPreviewSlot(
+    val sample: IconGlyphPreviewSample,
+    @DrawableRes val phosphorResId: Int?,
+    val accentTint: Boolean,
+    val opticalScale: Float = 1f,
+)
+
+internal fun resolveIconGlyphPreviewPlan(
+    glyphs: SettingsIconGlyphs,
+    iconFamily: AppSemanticIconFamily,
+): List<IconGlyphPreviewSlot> {
+    val useGlobalPhosphor = glyphs == SettingsIconGlyphs.PHOSPHOR_GLOBAL
+    val useSettingsPhosphor = glyphs != SettingsIconGlyphs.ORIGINAL
+    val searchScale = if (useGlobalPhosphor) 1f else resolveAppSearchGlyphOpticalScale(iconFamily)
+    return listOf(
+        IconGlyphPreviewSlot(
+            sample = IconGlyphPreviewSample.BACK,
+            phosphorResId = if (useGlobalPhosphor) R.drawable.ph_arrow_left_24 else null,
+            accentTint = useGlobalPhosphor,
+        ),
+        IconGlyphPreviewSlot(
+            sample = IconGlyphPreviewSample.SEARCH,
+            phosphorResId = if (useGlobalPhosphor) R.drawable.ph_magnifying_glass_24 else null,
+            accentTint = useGlobalPhosphor,
+            opticalScale = searchScale,
+        ),
+        IconGlyphPreviewSlot(
+            sample = IconGlyphPreviewSample.LIKE,
+            phosphorResId = if (useGlobalPhosphor) R.drawable.ph_thumbs_up_24 else null,
+            accentTint = useGlobalPhosphor,
+        ),
+        IconGlyphPreviewSlot(
+            sample = IconGlyphPreviewSample.SETTINGS,
+            phosphorResId = if (useSettingsPhosphor) R.drawable.ph_gear_24 else null,
+            accentTint = useSettingsPhosphor,
+        ),
+    )
+}
+
+/**
+ * 图标字形选择项的四枚示例预览（返回、搜索、点赞、设置）。
+ * 直接按选项解析目标矢量，不随当前已启用的全局字形被覆盖。
+ */
+@Composable
+internal fun SettingsIconGlyphPreviewStrip(
+    glyphs: SettingsIconGlyphs,
+    modifier: Modifier = Modifier,
+) {
+    val iconFamily = currentAppSemanticIconFamily()
+    val slots = resolveIconGlyphPreviewPlan(glyphs = glyphs, iconFamily = iconFamily)
+    val neutralTint = AppContentColors.primaryText().copy(alpha = 0.82f)
+    val accentTint = AppContentColors.accent()
+    val shape = AppShapes.container(ContainerLevel.Chip)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(AppSurfaceTokens.background())
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .clearAndSetSemantics {},
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        slots.forEach { slot ->
+            val vector: ImageVector = slot.phosphorResId?.let { resId ->
+                ImageVector.vectorResource(resId)
+            } ?: when (slot.sample) {
+                IconGlyphPreviewSample.BACK -> resolveAppBackIcon(iconFamily)
+                IconGlyphPreviewSample.SEARCH -> resolveAppSearchIcon(iconFamily)
+                IconGlyphPreviewSample.LIKE -> resolveAppLikeIcon(iconFamily)
+                IconGlyphPreviewSample.SETTINGS -> resolveAppSettingsIcon(iconFamily)
+            }
+            Icon(
+                imageVector = vector,
+                contentDescription = null,
+                tint = if (slot.accentTint) accentTint else neutralTint,
+                modifier = Modifier
+                    .size(14.dp)
+                    .graphicsLayer {
+                        scaleX = slot.opticalScale
+                        scaleY = slot.opticalScale
+                    },
+            )
         }
     }
 }

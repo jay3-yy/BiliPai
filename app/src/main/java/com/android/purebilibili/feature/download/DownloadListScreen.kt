@@ -9,9 +9,6 @@ import com.android.purebilibili.core.util.HapticType
 
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.appElasticPress
-
-
-import android.widget.Toast
 import com.android.purebilibili.R
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -95,6 +92,7 @@ import com.android.purebilibili.navigation3.BiliPaiNavKey
 import com.android.purebilibili.navigation3.LocalNavigationControlMotionGroup
 import com.android.purebilibili.navigation3.rememberNavigationControlMotionGroup
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  *  离线缓存列表页面
@@ -201,7 +199,7 @@ fun DownloadListScreen(
             } else {
                 R.string.settings_download_folder_permission_failed
             }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
 
@@ -219,14 +217,20 @@ fun DownloadListScreen(
         }
         if (candidates.isEmpty()) return
         if (!NetworkUtils.isNetworkAvailable(context)) {
-            Toast.makeText(context, "当前无网络，无法更新$assetLabel", Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, "当前无网络，无法更新$assetLabel")
             return
         }
         val pendingIds = candidates.map { it.id }.toMutableSet()
         updateActiveIds { it + pendingIds }
+        val pillKey = "download_refresh_$assetLabel"
+        AppStatusPillBus.loading(
+            message = if (candidates.size == 1) "正在更新$assetLabel..." else "正在更新 ${candidates.size} 个视频$assetLabel...",
+            replaceKey = pillKey,
+        )
         actionScope.launch {
             var successCount = 0
             var lastError: String? = null
+            var completed = false
             try {
                 candidates.forEach { target ->
                     val result = refreshAction(target.id)
@@ -238,8 +242,10 @@ fun DownloadListScreen(
                     pendingIds.remove(target.id)
                     updateActiveIds { it - target.id }
                 }
+                completed = true
             } finally {
                 if (pendingIds.isNotEmpty()) updateActiveIds { it - pendingIds }
+                if (!completed) AppStatusPillBus.dismiss()
             }
             val message = when {
                 candidates.size == 1 && successCount == 1 -> "已更新$assetLabel"
@@ -248,7 +254,7 @@ fun DownloadListScreen(
                 successCount > 0 -> "已更新 $successCount/${candidates.size} 个视频$assetLabel"
                 else -> "更新${assetLabel}失败：${lastError ?: "请稍后重试"}"
             }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message, replaceKey = pillKey)
         }
     }
 
@@ -437,11 +443,10 @@ fun DownloadListScreen(
                                                     val nextWifiOnly = !downloadWifiOnly
                                                     actionScope.launch {
                                                         DownloadManager.setWifiOnly(nextWifiOnly)
-                                                        Toast.makeText(
+                                                        AppStatusPillBus.showOrToast(
                                                             context,
                                                             if (nextWifiOnly) "已限制为非计费网络" else "已允许使用计费网络缓存",
-                                                            Toast.LENGTH_SHORT,
-                                                        ).show()
+                                                        )
                                                     }
                                                 },
                                             )
@@ -507,7 +512,7 @@ fun DownloadListScreen(
                                                 onClick = {
                                                     runCatching { exportDirectoryPicker.launch(null) }
                                                         .onFailure {
-                                                            Toast.makeText(context, "无法打开系统目录选择器", Toast.LENGTH_SHORT).show()
+                                                            AppStatusPillBus.showOrToast(context, "无法打开系统目录选择器")
                                                         }
                                                 },
                                             )
@@ -519,7 +524,7 @@ fun DownloadListScreen(
                                                     onClick = {
                                                         actionScope.launch {
                                                             SettingsManager.setDownloadExportTreeUri(context, null)
-                                                            Toast.makeText(context, "已恢复默认应用内缓存目录", Toast.LENGTH_SHORT).show()
+                                                            AppStatusPillBus.showOrToast(context, "已恢复默认应用内缓存目录")
                                                         }
                                                     },
                                                 )
@@ -549,7 +554,7 @@ fun DownloadListScreen(
                                                                         failed > 0 -> "有 $failed 项未完整导出，请检查文件和目录授权"
                                                                         else -> "未发现需要补导出的文件"
                                                                     }
-                                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                                    AppStatusPillBus.showOrToast(context, msg)
                                                                 } finally {
                                                                     exportingBatch = false
                                                                 }
@@ -620,11 +625,10 @@ fun DownloadListScreen(
                                                         actionScope.launch {
                                                             val count = DownloadManager.retryFailedTasks()
                                                             if (count > 0) {
-                                                                Toast.makeText(
+                                                                AppStatusPillBus.showOrToast(
                                                                     context,
                                                                     "已重新加入队列：$count 项",
-                                                                    Toast.LENGTH_SHORT,
-                                                                ).show()
+                                                                )
                                                             }
                                                         }
                                                     },
@@ -840,7 +844,7 @@ fun DownloadListScreen(
                                                         exported > 0 -> "已完整导出 $exported 项到自定义目录"
                                                         else -> "导出未完成，请检查文件和目录授权"
                                                     }
-                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                    AppStatusPillBus.showOrToast(context, msg)
                                                     if (exported > 0) exitSelection()
                                                 } finally {
                                                     exportingBatch = false
@@ -969,7 +973,7 @@ fun DownloadListScreen(
                                                 throw cancelled
                                             } catch (error: Exception) {
                                                 android.util.Log.e("DownloadList", "Failed to delete cache task ${task.id}", error)
-                                                Toast.makeText(context, "删除失败，请重试", Toast.LENGTH_SHORT).show()
+                                                AppStatusPillBus.showOrToast(context, "删除失败，请重试")
                                             } finally {
                                                 dissolvingTaskIds = dissolvingTaskIds - task.id
                                                 deletingTaskId = null
@@ -999,7 +1003,7 @@ fun DownloadListScreen(
                                         when (target) {
                                             DownloadTaskClickTarget.OfflinePlayer -> onOfflineVideoClick(task.id)
                                             DownloadTaskClickTarget.OnlinePlayer -> {
-                                                Toast.makeText(context, "本地文件不可用，已切换在线播放", Toast.LENGTH_SHORT).show()
+                                                AppStatusPillBus.showOrToast(context, "本地文件不可用，已切换在线播放")
                                                 onVideoClick(task.bvid)
                                             }
                                             null -> Unit
@@ -1066,7 +1070,7 @@ fun DownloadListScreen(
                                             onPrioritize = {
                                                 actionScope.launch {
                                                     if (DownloadManager.prioritizeTask(task.id)) {
-                                                        Toast.makeText(context, "已设为优先下载", Toast.LENGTH_SHORT).show()
+                                                        AppStatusPillBus.showOrToast(context, "已设为优先下载")
                                                     }
                                                 }
                                             },
@@ -1153,7 +1157,7 @@ fun DownloadListScreen(
                                         when (resolveDownloadTaskClickTarget(part, isNetworkAvailable)) {
                                             DownloadTaskClickTarget.OfflinePlayer -> onOfflineVideoClick(part.id)
                                             DownloadTaskClickTarget.OnlinePlayer -> {
-                                                Toast.makeText(context, "本地文件不可用，已切换在线播放", Toast.LENGTH_SHORT).show()
+                                                AppStatusPillBus.showOrToast(context, "本地文件不可用，已切换在线播放")
                                                 onVideoClick(part.bvid)
                                             }
                                             null -> Unit
@@ -1166,7 +1170,7 @@ fun DownloadListScreen(
                                     onPartPrioritize = { part ->
                                         actionScope.launch {
                                             if (DownloadManager.prioritizeTask(part.id)) {
-                                                Toast.makeText(context, "已设为优先下载", Toast.LENGTH_SHORT).show()
+                                                AppStatusPillBus.showOrToast(context, "已设为优先下载")
                                             }
                                         }
                                     },
@@ -1321,11 +1325,10 @@ fun DownloadListScreen(
                                     }
                                 }
                                 if (failedCount == 0) exitSelection()
-                                Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     if (failedCount == 0) "已删除所选缓存" else "$failedCount 项删除失败，请重试",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                )
                             } finally {
                                 deletingBatch = false
                             }
@@ -1382,7 +1385,7 @@ fun DownloadListScreen(
                     when (resolveDownloadTaskClickTarget(part, isNetworkAvailable)) {
                         DownloadTaskClickTarget.OfflinePlayer -> onOfflineVideoClick(part.id)
                         DownloadTaskClickTarget.OnlinePlayer -> {
-                            Toast.makeText(context, "本地文件不可用，已切换在线播放", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, "本地文件不可用，已切换在线播放")
                             onVideoClick(part.bvid)
                         }
                         null -> Unit
@@ -1395,7 +1398,7 @@ fun DownloadListScreen(
                 onPartPrioritize = { part ->
                     actionScope.launch {
                         if (DownloadManager.prioritizeTask(part.id)) {
-                            Toast.makeText(context, "已设为优先下载", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, "已设为优先下载")
                         }
                     }
                 },
@@ -1440,11 +1443,10 @@ fun DownloadListScreen(
                                         failed++
                                     }
                                 }
-                                Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     if (failed == 0) "已删除全部分P缓存" else "$failed 个分P删除失败，请重试",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                )
                             }
                         }
                     },
@@ -1465,17 +1467,16 @@ fun DownloadListScreen(
         targetGroup = supplementTargetGroup,
         onDismissRequest = { supplementTargetGroup = null },
         onAllCached = { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         },
         onCompleted = { completed ->
             if (completed.failures.isNotEmpty()) {
                 supplementReport = completed
             } else {
-                Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     summarizeBatchDownloadQueueResult(completed.result),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         },
     )
@@ -1501,7 +1502,7 @@ fun DownloadListScreen(
                     actionScope.launch {
                         val removed = DownloadManager.removeFailedTasks()
                         if (removed > 0) {
-                            Toast.makeText(context, "已清理 $removed 个失败任务", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, "已清理 $removed 个失败任务")
                         }
                     }
                 }) {
@@ -1590,11 +1591,10 @@ fun DownloadListScreen(
                                 actionScope.launch {
                                     try {
                                         val (exported, _) = DownloadManager.exportCompletedTasksToUserDirectory(listOf(detailTask.id))
-                                        Toast.makeText(
+                                        AppStatusPillBus.showOrToast(
                                             context,
                                             if (exported > 0) "已补导出到自定义目录" else "补导出失败，请检查文件或目录授权",
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                                        )
                                     } finally {
                                         exportingBatch = false
                                     }
@@ -1684,7 +1684,7 @@ fun DownloadListScreen(
                                     throw cancelled
                                 } catch (error: Exception) {
                                     android.util.Log.e("DownloadList", "Failed to delete cache task ${taskToDelete.id}", error)
-                                    Toast.makeText(context, "删除失败，请重试", Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, "删除失败，请重试")
                                 } finally {
                                     deletingTaskId = null
                                 }

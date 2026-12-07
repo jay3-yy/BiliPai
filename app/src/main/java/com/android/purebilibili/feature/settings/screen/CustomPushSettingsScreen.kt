@@ -11,7 +11,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -75,6 +74,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 fun CustomPushSettingsScreen(onBack: () -> Unit) {
@@ -109,7 +109,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
     fun copyToClipboard(label: String, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-        Toast.makeText(context, "已复制 $label", Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(context, "已复制 $label")
     }
 
     fun openSystemNotificationSettings() {
@@ -599,7 +599,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                     onClick = {
                         val normalized = draftRelayUrl.trim()
                         if (normalized.isNotEmpty() && !normalized.startsWith("https://")) {
-                            Toast.makeText(context, "中转网关必须使用 https:// 地址", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, "中转网关必须使用 https:// 地址")
                             return@AppDialogAction
                         }
                         showRelayDialog = false
@@ -748,7 +748,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                                     if (imported.fcmRelayUrl != null) add("中转网关地址")
                                 }.joinToString("与")
                                 statusMessage = "已导入$appliedParts"
-                                Toast.makeText(context, "已导入$appliedParts", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "已导入$appliedParts")
                             } catch (cancellation: CancellationException) {
                                 throw cancellation
                             }

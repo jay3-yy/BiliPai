@@ -823,12 +823,19 @@ internal fun resolveHomeCardFrostedGlassEnabled(
 ): Boolean = storedValue ?: legacyCombinedValue ?: false
 
 enum class SettingsIconGlyphs {
-    PHOSPHOR,
-    ORIGINAL;
+    ORIGINAL,
+    PHOSPHOR_GLOBAL,
+    PHOSPHOR;
+
+    val usesGlobalPhosphor: Boolean
+        get() = this == PHOSPHOR_GLOBAL
 
     companion object {
-        fun fromStorageValue(value: String?): SettingsIconGlyphs =
-            if (value == ORIGINAL.name) ORIGINAL else PHOSPHOR
+        fun fromStorageValue(value: String?): SettingsIconGlyphs = when (value) {
+            PHOSPHOR_GLOBAL.name -> PHOSPHOR_GLOBAL
+            PHOSPHOR.name -> PHOSPHOR
+            else -> ORIGINAL
+        }
     }
 }
 
@@ -864,7 +871,7 @@ data class AppThemeSettings(
     val appListItemStyle: AppListItemStyle = AppListItemStyle.AUTO,
     val singleChoicePresentation: AppSingleChoicePresentation =
         AppSingleChoicePresentation.WINDOW_POPUP,
-    val settingsIconGlyphs: SettingsIconGlyphs = SettingsIconGlyphs.PHOSPHOR,
+    val settingsIconGlyphs: SettingsIconGlyphs = SettingsIconGlyphs.ORIGINAL,
     val themeSwitchTransitionStyle: com.android.purebilibili.core.theme.ThemeSwitchTransitionStyle =
         com.android.purebilibili.core.theme.ThemeSwitchTransitionStyle.RADIAL_REVEAL,
 )
@@ -1885,6 +1892,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     //  [新增] 界面入场动画 master 开关(全 App 统一入场动效),默认开启
     private val KEY_GLOBAL_DRAG_FEEDBACK_ENABLED = booleanPreferencesKey("global_drag_feedback_enabled")
     private val KEY_EXTERNAL_DRAG_SHARE_ENABLED = booleanPreferencesKey("external_drag_share_enabled")
+    private val KEY_STATUS_PILL_ENABLED = booleanPreferencesKey("status_pill_enabled")
+    private val KEY_MODAL_SHEET_DEPTH_ENABLED = booleanPreferencesKey("modal_sheet_depth_enabled")
+    private val KEY_INTERACTIVE_IME_SCROLL_ENABLED = booleanPreferencesKey("interactive_ime_scroll_enabled")
+    private val KEY_SEEK_PREVIEW_PENDULUM_ENABLED = booleanPreferencesKey("seek_preview_pendulum_enabled")
     private val KEY_UI_ENTRANCE_ANIMATION_ENABLED =
         booleanPreferencesKey("ui_entrance_animation_enabled")
     private val KEY_FOLDABLE_UNFOLD_EFFECT_ENABLED =
@@ -4273,6 +4284,38 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     suspend fun setExternalDragShareEnabled(context: Context, value: Boolean) {
         context.settingsDataStore.edit { preferences -> preferences[KEY_EXTERNAL_DRAG_SHARE_ENABLED] = value }
+    }
+
+    fun getStatusPillEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_STATUS_PILL_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setStatusPillEnabled(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences -> preferences[KEY_STATUS_PILL_ENABLED] = value }
+    }
+
+    fun getModalSheetDepthEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_MODAL_SHEET_DEPTH_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setModalSheetDepthEnabled(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences -> preferences[KEY_MODAL_SHEET_DEPTH_ENABLED] = value }
+    }
+
+    fun getInteractiveImeScrollEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_INTERACTIVE_IME_SCROLL_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setInteractiveImeScrollEnabled(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences -> preferences[KEY_INTERACTIVE_IME_SCROLL_ENABLED] = value }
+    }
+
+    fun getSeekPreviewPendulumEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_SEEK_PREVIEW_PENDULUM_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setSeekPreviewPendulumEnabled(context: Context, value: Boolean) {
+        context.settingsDataStore.edit { preferences -> preferences[KEY_SEEK_PREVIEW_PENDULUM_ENABLED] = value }
     }
 
     fun getUiEntranceAnimationEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
@@ -7349,6 +7392,8 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         stringPreferencesKey("subscription_article_wallpaper_uri")
     private val KEY_SUBSCRIPTION_RECAP_ENABLED =
         booleanPreferencesKey("subscription_recap_enabled")
+    private val KEY_HISTORY_MEMORY_CARD_ENABLED =
+        booleanPreferencesKey("history_memory_card_enabled")
 
     /** 阅读页独立壁纸 URI；空表示跟随首页壁纸。 */
     fun getSubscriptionArticleWallpaperUri(context: Context): Flow<String> = context.settingsDataStore.data
@@ -7367,6 +7412,16 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
     suspend fun setSubscriptionRecapEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { preferences ->
             preferences[KEY_SUBSCRIPTION_RECAP_ENABLED] = enabled
+        }
+    }
+
+    /** 历史页「往日重温」卡片开关，默认开启。 */
+    fun getHistoryMemoryCardEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map { preferences -> preferences[KEY_HISTORY_MEMORY_CARD_ENABLED] ?: true }.distinctUntilChanged()
+
+    suspend fun setHistoryMemoryCardEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[KEY_HISTORY_MEMORY_CARD_ENABLED] = enabled
         }
     }
 
@@ -7837,6 +7892,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         globalTextTapCopyEnabled = false,
         uiEntranceAnimationEnabled = true,
         globalDragFeedbackEnabled = true,
+        statusPillEnabled = true,
+        modalSheetDepthEnabled = true,
+        interactiveImeScrollEnabled = true,
+        seekPreviewPendulumEnabled = true,
         runtimeVisualGuardEnabled = true,
         nativeMiuixPopupsEnabled = true,
         liquidGlassEnabled = true,
@@ -7887,6 +7946,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
                     globalTextTapCopyEnabled = preferences[KEY_GLOBAL_TEXT_TAP_COPY_ENABLED] ?: false,
                     uiEntranceAnimationEnabled = preferences[KEY_UI_ENTRANCE_ANIMATION_ENABLED] ?: true,
                     globalDragFeedbackEnabled = preferences[KEY_GLOBAL_DRAG_FEEDBACK_ENABLED] ?: true,
+                    statusPillEnabled = preferences[KEY_STATUS_PILL_ENABLED] ?: true,
+                    modalSheetDepthEnabled = preferences[KEY_MODAL_SHEET_DEPTH_ENABLED] ?: true,
+                    interactiveImeScrollEnabled = preferences[KEY_INTERACTIVE_IME_SCROLL_ENABLED] ?: true,
+                    seekPreviewPendulumEnabled = preferences[KEY_SEEK_PREVIEW_PENDULUM_ENABLED] ?: true,
                     runtimeVisualGuardEnabled = preferences[KEY_RUNTIME_VISUAL_GUARD_ENABLED] ?: true,
                     nativeMiuixPopupsEnabled = true,
                     liquidGlassEnabled = liquidGlassMasterEnabled && liquidGlassScenes.isEnabled(
@@ -8333,6 +8396,7 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
         booleanPreferencesKey("privacy_content_authentication_enabled")
     
     private val KEY_LINK_PREVIEW_ENABLED = booleanPreferencesKey("link_preview_enabled")
+    private val KEY_SEARCH_AUTOCOMPLETE_ENABLED = booleanPreferencesKey("search_autocomplete_enabled")
 
     fun getLinkPreviewEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
         .map { it[KEY_LINK_PREVIEW_ENABLED] ?: true }
@@ -8340,6 +8404,17 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
 
     suspend fun setLinkPreviewEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { it[KEY_LINK_PREVIEW_ENABLED] = enabled }
+    }
+
+    internal fun resolveSearchAutocompleteEnabled(preferences: Preferences): Boolean =
+        preferences[KEY_SEARCH_AUTOCOMPLETE_ENABLED] ?: true
+
+    fun getSearchAutocompleteEnabled(context: Context): Flow<Boolean> = context.settingsDataStore.data
+        .map(::resolveSearchAutocompleteEnabled)
+        .distinctUntilChanged()
+
+    suspend fun setSearchAutocompleteEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[KEY_SEARCH_AUTOCOMPLETE_ENABLED] = enabled }
     }
 
     // --- 不记录播放历史和搜索历史 ---
@@ -10701,6 +10776,10 @@ private val KEY_APP_FONT_WEIGHT = intPreferencesKey("app_font_weight")
             StringShareablePreferenceDefinition(KEY_FOLDABLE_UNFOLD_EFFECT_MODE, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_GLOBAL_DRAG_FEEDBACK_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(KEY_EXTERNAL_DRAG_SHARE_ENABLED, SettingsShareSection.APPEARANCE),
+            BooleanShareablePreferenceDefinition(KEY_STATUS_PILL_ENABLED, SettingsShareSection.APPEARANCE),
+            BooleanShareablePreferenceDefinition(KEY_MODAL_SHEET_DEPTH_ENABLED, SettingsShareSection.APPEARANCE),
+            BooleanShareablePreferenceDefinition(KEY_INTERACTIVE_IME_SCROLL_ENABLED, SettingsShareSection.APPEARANCE),
+            BooleanShareablePreferenceDefinition(KEY_SEEK_PREVIEW_PENDULUM_ENABLED, SettingsShareSection.APPEARANCE),
             BooleanShareablePreferenceDefinition(
                 com.android.purebilibili.core.store.navigation.liquidIndicatorDynamicLengthPreferencesKey,
                 SettingsShareSection.APPEARANCE,

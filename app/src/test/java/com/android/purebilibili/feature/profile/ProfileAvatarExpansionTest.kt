@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.profile
 
+import com.android.purebilibili.core.ui.motion.rubberBandDistance
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -61,12 +62,13 @@ class ProfileAvatarExpansionTest {
         state.settle(true, 200f, 0f, 1f, motion = false)
         assertEquals(100f, state.dragBy(100f, 200f))
         assertEquals(200f, state.offsetPx)
-        assertEquals(50f, state.overPullPx)
-        assertEquals(250f, state.visualOffsetPx)
+        val expectedOverPull = rubberBandDistance(100f, 200f * 0.33f)
+        assertEquals(expectedOverPull, state.overPullPx, 0.01f)
+        assertEquals(200f + expectedOverPull, state.visualOffsetPx, 0.01f)
         assertEquals(1f, state.fraction(200f))
         // Consume the 100 physical pixels of stretch and 200 pixels of header.
         // The remaining 100 pixels of this drag belong to the list.
-        assertEquals(-300f, state.dragBy(-400f, 200f))
+        assertEquals(-300f, state.dragBy(-400f, 200f), 0.01f)
         assertEquals(0f, state.visualOffsetPx)
         state.settle(false, 200f, 0f, 1f, motion = false)
         assertEquals(0f, state.overPullPx)

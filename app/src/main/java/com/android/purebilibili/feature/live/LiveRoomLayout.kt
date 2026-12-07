@@ -42,8 +42,9 @@ internal fun LiveRoomLayout(
     val headerBackdrop = if (!isFullscreen && com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled) {
         com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource(recordingBackground = Color.Black)
     } else null
+    val liveBackdrop = headerBackdrop?.takeIf { it.isReady }?.backdrop
     val roomHeader: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalLiveRoomHeaderBackdrop provides headerBackdrop?.takeIf { it.isReady }?.backdrop) {
+        CompositionLocalProvider(LocalLiveRoomHeaderBackdrop provides liveBackdrop) {
             header()
         }
     }
@@ -60,6 +61,10 @@ internal fun LiveRoomLayout(
             backgroundUrl,
             Modifier.fillMaxSize().then(headerBackdrop?.modifier ?: Modifier),
         )
+        CompositionLocalProvider(
+            com.android.purebilibili.core.ui.blur.LocalFloatingChromeBackdrop provides
+                (liveBackdrop ?: com.android.purebilibili.core.ui.blur.LocalFloatingChromeBackdrop.current)
+        ) {
         // 全屏悬停态（Tabletop）由播放器内部将画面收进上半屏、控制条留于下半屏，避免整屏下黑。
         if (hasObstructingHinge && !tabletopFullscreen) {
             AppHingePaneLayout(
@@ -156,6 +161,7 @@ internal fun LiveRoomLayout(
                     footerPlaceable.place(0, height - footerHeight)
                 }
             }
+        }
         }
     }
 }

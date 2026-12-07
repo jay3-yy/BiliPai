@@ -410,15 +410,120 @@ class ListenVideoLibraryLoaderTest {
             has_more = false
         )
     }
+
+    @Test
+    fun `mapListenVideoAlbums merges duplicate season ids to preserve non blank cover`() {
+        val albums = mapListenVideoAlbums(
+            collectedFolders = listOf(
+                FavFolder(id = 88L, title = "合集A", type = 21, cover = "")
+            ),
+            resources = listOf(
+                FavoriteData(
+                    id = 88L,
+                    season_id = 88L,
+                    type = 21,
+                    title = "合集A",
+                    cover = "https://i0.hdslb.com/bfs/archive/album_cover.jpg",
+                    upper = Upper(mid = 12L, name = "UP主")
+                )
+            )
+        )
+
+        assertEquals(1, albums.size)
+        assertEquals("https://i0.hdslb.com/bfs/archive/album_cover.jpg", albums.single().coverUrl)
+        assertEquals("UP主", albums.single().artistName)
+    }
+
+    @Test
+    fun `album previews backfill blank album cover and reuse first page cache`() = runTest {
+        val source = FakeListenVideoDataSource(
+            albumPages = mapOf(
+                101L to mapOf(
+                    1 to Result.success(
+                        FavoriteResourceData(
+                            info = com.android.purebilibili.data.model.response.FavoriteInfo(
+                                id = 101L,
+                                cover = "https://i0.hdslb.com/bfs/archive/info_cover.jpg"
+                            ),
+                            medias = listOf(
+                                FavoriteData(
+                                    id = 1L,
+                                    bvid = "BV101",
+                                    title = "Track",
+                                    cover = "https://i0.hdslb.com/bfs/archive/media_cover.jpg",
+                                    upper = Upper(mid = 7L, name = "Artist")
+                                )
+                            ),
+                            has_more = false
+                        )
+                    )
+                ),
+                102L to mapOf(
+                    1 to Result.success(coverPage("https://i0.hdslb.com/bfs/archive/fallback_media.jpg"))
+                )
+            )
+        )
+        val loader = ListenVideoLibraryLoader(source = source, minimumRequestIntervalMillis = 0L)
+
+        val covers = loader.loadAlbumPreviewCovers(
+            listOf(
+                ListenVideoAlbum(seasonId = 101L, ownerMid = 1L, title = "A", coverUrl = "", trackCount = 1, artistName = ""),
+                ListenVideoAlbum(seasonId = 102L, ownerMid = 2L, title = "B", coverUrl = "", trackCount = 1, artistName = "")
+            )
+        )
+        val loaded = loader.loadAlbum(101L).getOrThrow()
+
+        assertEquals(
+            mapOf(
+                101L to "https://i0.hdslb.com/bfs/archive/info_cover.jpg",
+                102L to "https://i0.hdslb.com/bfs/archive/fallback_media.jpg"
+            ),
+            covers
+        )
+        assertEquals(listOf("BV101"), loaded.map { it.bvid })
+        assertEquals(listOf(101L, 102L), source.requestedAlbumIds)
+    }
+
+    @Test
+    fun `selecting albums section backfills blank covers for collected albums`() = runTest {
+        val source = object : FakeListenVideoDataSource(
+            albumPages = mapOf(
+                201L to mapOf(
+                    1 to Result.success(coverPage("https://i0.hdslb.com/bfs/archive/season201.jpg"))
+                )
+            )
+        ) {
+            override suspend fun collectedFolders(mid: Long, page: Int): Result<ListenVideoCollectedFoldersPage> {
+                return Result.success(
+                    ListenVideoCollectedFoldersPage(
+                        folders = listOf(FavFolder(id = 201L, title = "无封面合集", type = 21, cover = "")),
+                        hasMore = false
+                    )
+                )
+            }
+        }
+        val viewModel = createViewModel(source, mid = 42L)
+
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals("", viewModel.uiState.value.albums.single().coverUrl)
+
+        viewModel.selectSection(ListenVideoSection.ALBUMS)
+        advanceUntilIdle()
+
+        assertEquals("https://i0.hdslb.com/bfs/archive/season201.jpg", viewModel.uiState.value.albums.single().coverUrl)
+    }
 }
 
 private open class FakeListenVideoDataSource(
-    private val folderPages: Map<Long, Map<Int, Result<FavoriteResourceData>>> = emptyMap()
+    private val folderPages: Map<Long, Map<Int, Result<FavoriteResourceData>>> = emptyMap(),
+    private val albumPages: Map<Long, Map<Int, Result<FavoriteResourceData>>> = emptyMap()
 ) : ListenVideoLibraryDataSource {
     var ownedFolderRequests = 0
         private set
     val requestedFolderPages = mutableListOf<Int>()
     val requestedFolderIds = mutableListOf<Long>()
+    val requestedAlbumIds = mutableListOf<Long>()
 
     override suspend fun ownedFolders(mid: Long): Result<List<FavFolder>> {
         ownedFolderRequests += 1
@@ -437,7 +542,9 @@ private open class FakeListenVideoDataSource(
     }
 
     override suspend fun albumPage(seasonId: Long, page: Int): Result<FavoriteResourceData> {
-        return Result.failure(IllegalStateException("unused"))
+        requestedAlbumIds += seasonId
+        return albumPages[seasonId]?.get(page)
+            ?: Result.failure(IllegalStateException("unused"))
     }
 }
 

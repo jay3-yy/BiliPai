@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -61,6 +60,7 @@ import com.android.purebilibili.feature.settings.ui.LocalSettingsTopContentPaddi
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private enum class NotificationPermissionRequest {
     MASTER_ENABLE,
@@ -122,7 +122,7 @@ fun MessageNotificationSettingsScreen(
                     },
                 )
             }.onFailure {
-                Toast.makeText(context, context.getString(R.string.notify_open_settings_failed), Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, context.getString(R.string.notify_open_settings_failed))
             }
         }
     }
@@ -134,11 +134,10 @@ fun MessageNotificationSettingsScreen(
             save()
             if (!MessageNotificationSync.sync(context)) {
                 statusMessage = context.getString(R.string.notify_background_fallback_status)
-                Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     context.getString(R.string.notify_background_fallback_toast),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
@@ -146,7 +145,7 @@ fun MessageNotificationSettingsScreen(
             val message = error.message?.takeIf { it.isNotBlank() }
                 ?: context.getString(R.string.notify_save_failed)
             statusMessage = message
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
 
@@ -160,18 +159,17 @@ fun MessageNotificationSettingsScreen(
         if (request == NotificationPermissionRequest.MASTER_ENABLE) {
             if (!granted) {
                 statusMessage = context.getString(R.string.notify_permission_denied_status)
-                Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     context.getString(R.string.notify_permission_denied),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                )
             } else if (usable) {
                 scope.launch {
                     persistAndSync { MessageNotificationSettingsStore.setEnabled(context, true) }
                 }
             } else {
                 statusMessage = context.getString(R.string.notify_permission_channels_off)
-                Toast.makeText(context, context.getString(R.string.notify_enable_in_settings), Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, context.getString(R.string.notify_enable_in_settings))
             }
         } else if (request == NotificationPermissionRequest.PERMISSION_ROW) {
             if (granted && usable) {
@@ -185,7 +183,7 @@ fun MessageNotificationSettingsScreen(
                     context.getString(R.string.notify_permission_channels_off)
                 }
                 statusMessage = message
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, message)
             }
         }
     }
@@ -498,14 +496,13 @@ fun MessageNotificationSettingsScreen(
                                 }
                             } else if (!settings.enabled) {
                                 statusMessage = context.getString(R.string.notify_resident_first_status)
-                                Toast.makeText(context, context.getString(R.string.notify_resident_first_status), Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, context.getString(R.string.notify_resident_first_status))
                             } else if (!notificationPermissionGranted || !notificationsCanPost) {
                                 statusMessage = context.getString(R.string.notify_permission_setup_status)
-                                Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     context.getString(R.string.notify_permission_setup_status),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                )
                                 if (notificationPermissionGranted && !notificationsCanPost) {
                                     openNotificationSettings()
                                 }

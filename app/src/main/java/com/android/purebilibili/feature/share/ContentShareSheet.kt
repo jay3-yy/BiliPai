@@ -1,7 +1,6 @@
 package com.android.purebilibili.feature.share
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
@@ -20,6 +19,7 @@ import com.android.purebilibili.core.ui.adaptive.buildUrlDragShareText
 import com.android.purebilibili.core.ui.adaptive.touchLongPressExternalTextDragSource
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.ui.common.copyPlainTextToClipboard
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,7 +39,7 @@ internal fun ContentShareSheet(
         "dynamic" -> { ContentDynamicShareSheet(payload, onDismiss); return }
     }
     fun launchExternal(intent: Intent) {
-        try { context.startActivity(intent); onDismiss() } catch (_: Exception) { Toast.makeText(context, "无法打开此分享入口，请重试", Toast.LENGTH_SHORT).show() }
+        try { context.startActivity(intent); onDismiss() } catch (_: Exception) { AppStatusPillBus.showOrToast(context, "无法打开此分享入口，请重试") }
     }
     val anchoredGlass = glassSource != null && appGlassMenuAvailable()
     val scrollState = rememberScrollState()

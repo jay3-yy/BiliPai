@@ -86,6 +86,7 @@ import com.android.purebilibili.core.ui.adaptive.MotionTier
 import com.android.purebilibili.core.ui.adaptive.resolveDeviceUiProfile
 import com.android.purebilibili.core.ui.adaptive.resolveEffectiveMotionTier
 import com.android.purebilibili.core.ui.LocalBottomBarContentPadding
+import com.android.purebilibili.core.ui.AdaptivePullToRefreshBox
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -125,6 +126,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import com.android.purebilibili.core.ui.rememberAppRefreshIcon
 import com.android.purebilibili.core.ui.components.AppFloatingToolbar
@@ -215,6 +217,7 @@ import com.android.purebilibili.feature.video.player.PlaylistSession
 import com.android.purebilibili.core.util.animateScrollToTop
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal enum class FavoriteContentMode {
     BASE_LIST,
@@ -322,7 +325,7 @@ fun CommonListScreen(
     val context = LocalContext.current
     LaunchedEffect(viewModel) {
         viewModel.actionEvents.collect { message ->
-            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
     val density = LocalDensity.current
@@ -397,6 +400,10 @@ fun CommonListScreen(
         remember(context) { SettingsManager.getSubscriptionRecapEnabled(context) }
             .collectAsStateWithLifecycle(initialValue = null).value
     } else false
+    val historyMemoryCardEnabled: Boolean? = if (historyViewModel != null) {
+        remember(context) { SettingsManager.getHistoryMemoryCardEnabled(context) }
+            .collectAsStateWithLifecycle(initialValue = null).value
+    } else false
     val likedVideosViewModel = viewModel as? LikedVideosViewModel
     val isManagingLikes by likedVideosViewModel?.isManagingLikes?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(false) }
@@ -438,6 +445,8 @@ fun CommonListScreen(
     val isHistoryPaused by historyViewModel?.isHistoryPausedState?.collectAsStateWithLifecycle()
         ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val isHistoryManagementBusy by historyViewModel?.isHistoryManagementBusyState?.collectAsStateWithLifecycle()
+        ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val isHistoryRefreshing by historyViewModel?.isRefreshingState?.collectAsStateWithLifecycle()
         ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val historyHasMore by historyViewModel?.hasMoreState?.collectAsStateWithLifecycle()
         ?: androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -493,7 +502,7 @@ fun CommonListScreen(
             commonListBatchDownloadGroupTitle = groupTitleOverride
             commonListBatchDownloadRequest = videos
         } else {
-            android.widget.Toast.makeText(context, "当前列表暂无可缓存的视频", android.widget.Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, "当前列表暂无可缓存的视频")
         }
     }
     LaunchedEffect(state.items, isFavoriteDetailBatchMode, canCopyFavoriteDetailResources, canManageFavoriteDetailResources) {
@@ -1585,7 +1594,7 @@ fun CommonListScreen(
                             val pageFilter = historyFilters.getOrElse(pageIndex) { HistoryContentFilter.ALL }
                             // 开关未知时先不挂载列表，避免首批视频成为锚点后再在其前插入回顾。
                             // 玻璃、MD3 与 Miuix 共用此数据就绪边界，不改变各自布局参数。
-                            if (personalRecapEnabled == null) {
+                            if (personalRecapEnabled == null || historyMemoryCardEnabled == null) {
                                 Box(
                                     modifier = Modifier.fillMaxSize().padding(top = headerHeightDp),
                                     contentAlignment = Alignment.Center,
@@ -1610,60 +1619,31 @@ fun CommonListScreen(
                                 !isSearchDestination && searchQuery.isBlank() && !isHistoryBatchMode
                             ) {
                                 {
-                                    var historyMemoryPick by remember(historyViewModel, state.items.size) {
-                                        mutableStateOf<HistoryMemoryPick?>(null)
-                                    }
-                                    var memoryDismissed by rememberSaveable { mutableStateOf(false) }
-                                    LaunchedEffect(historyViewModel, isCurrentPage, state.items.isNotEmpty()) {
-                                        if (!isCurrentPage || memoryDismissed || state.items.isEmpty()) return@LaunchedEffect
-                                        try {
-                                            val recent = fetchPersonalVideoRecapHistory(
-                                                windowStartMs = 0L,
-                                                maxPages = 5,
-                                            )
-                                            historyMemoryPick = pickHistoryMemoryFromData(recent)
-                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                            throw cancelled
-                                        } catch (_: Exception) {
-                                            // 拾遗加载失败静默降级，不影响历史列表浏览。
-                                        }
-                                    }
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        if (personalRecapEnabled == true) {
-                                            if (onOpenPersonalRecap != null) {
-                                                HistoryRecapEntryBanner(
-                                                    onClick = onOpenPersonalRecap,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                )
-                                            } else {
-                                                HistoryRecapCard(
-                                                    refreshToken = state.items,
-                                                    active = isCurrentPage && !state.isLoading,
-                                                    onUpClick = onUpClick,
-                                                    expanded = personalRecapExpanded,
-                                                    onExpandedChange = { personalRecapExpanded = it },
-                                                    snapshotCache = historyViewModel.recapSnapshots,
-                                                    onShowAllUps = onRecapUpsClick,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                )
-                                            }
-                                        }
-                                        val activeMemory = historyMemoryPick
-                                        if (activeMemory != null && !memoryDismissed) {
-                                            HistoryMemoryCard(
-                                                pick = activeMemory,
-                                                onPlay = { pick ->
-                                                    onVideoClick(pick.bvid, pick.cid, pick.coverUrl, false)
-                                                },
-                                                onDismiss = { memoryDismissed = true },
-                                            )
-                                        }
-                                    }
+                                    HistoryRecapAndMemoryHeader(
+                                        historyViewModel = historyViewModel,
+                                        items = state.items,
+                                        isLoading = state.isLoading,
+                                        isCurrentPage = isCurrentPage,
+                                        personalRecapEnabled = personalRecapEnabled == true,
+                                        historyMemoryCardEnabled = historyMemoryCardEnabled == true,
+                                        personalRecapExpanded = personalRecapExpanded,
+                                        onPersonalRecapExpandedChange = { personalRecapExpanded = it },
+                                        onOpenPersonalRecap = onOpenPersonalRecap,
+                                        onUpClick = onUpClick,
+                                        onRecapUpsClick = onRecapUpsClick,
+                                        onPlayMemory = { pick ->
+                                            historyViewModel.markPendingRefreshOnReturn()
+                                            onVideoClick(pick.bvid, pick.cid, pick.coverUrl, false)
+                                        },
+                                    )
                                 }
                             } else null
+                            AdaptivePullToRefreshBox(
+                                isRefreshing = isHistoryRefreshing,
+                                onRefresh = { historyViewModel.refreshHistory(userInitiated = true) },
+                                indicatorTopInset = headerHeightDp,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
                             CommonListContent(
                                 allowAutomaticLoadMore = isCurrentPage,
                                 headerContent = recapHeader,
@@ -1688,6 +1668,7 @@ fun CommonListScreen(
                                 videoCardAppearance = videoCardAppearance,
                                 homeDurationStyle = homeSettings.homeDurationStyle,
                                 onVideoClick = { bvid, cid, coverUrl, isVertical ->
+                                    historyViewModel.markPendingRefreshOnReturn()
                                     onVideoClick(bvid, cid, coverUrl, isVertical)
                                 },
                                 onCollectionClick = onCollectionClick,
@@ -1731,6 +1712,7 @@ fun CommonListScreen(
                                 onPinchColumnsChange = onPinchColumnsChange,
                                 onPinchColumnsEnd = onPinchColumnsEnd,
                             )
+                            }
                         }
                     } else {
                         CommonListContent(
@@ -2376,63 +2358,34 @@ fun CommonListScreen(
                                     }
                                 }
 
-                                if (historyViewModel != null) {
-                                    if (!isHistoryBatchMode) {
-                                        AppIconButton(
-                                            enabled = state.items.any { it.bvid.isNotBlank() },
-                                            onClick = { showMealtimeGacha = true },
-                                        ) {
-                                            AppIcon(
-                                                imageVector = Icons.Outlined.CardGiftcard,
-                                                contentDescription = "下饭盲盒",
-                                            )
-                                        }
-                                        if (onOpenPersonalRecap != null) {
-                                            AppIconButton(onClick = onOpenPersonalRecap) {
-                                                AppIcon(
-                                                    imageVector = Icons.Outlined.BarChart,
-                                                    contentDescription = "观看与阅读统计",
-                                                )
+                                if (historyViewModel != null && !isHistoryBatchMode) {
+                                    HistoryTopBarActions(
+                                        isRefreshing = isHistoryRefreshing,
+                                        isManagementBusy = isHistoryManagementBusy,
+                                        hasPlayableItems = state.items.any { it.bvid.isNotBlank() },
+                                        hasItems = state.items.isNotEmpty(),
+                                        hasBatchDownloadableItems = visibleHistoryItems.any { it.supportsBatchVideoDownload() },
+                                        historyMemoryCardEnabled = historyMemoryCardEnabled,
+                                        isHistoryPaused = isHistoryPaused,
+                                        onRefresh = { historyViewModel.refreshHistory(userInitiated = true) },
+                                        onOpenMealtimeGacha = { showMealtimeGacha = true },
+                                        onOpenPersonalRecap = onOpenPersonalRecap,
+                                        onToggleHistoryMemoryCard = {
+                                            val next = historyMemoryCardEnabled != true
+                                            coroutineScope.launch {
+                                                SettingsManager.setHistoryMemoryCardEnabled(context, next)
                                             }
-                                        }
-                                        AppWindowActionMenu(
-                                            enabled = !isHistoryManagementBusy,
-                                            groups = listOf(
-                                                listOf(
-                                                    AppWindowAction(
-                                                        label = resolveHistoryPauseActionLabel(isHistoryPaused),
-                                                        enabled = !isHistoryManagementBusy,
-                                                        onClick = { historyViewModel.toggleHistoryPause() },
-                                                    ),
-                                                    AppWindowAction(
-                                                        label = "批量缓存最近视频",
-                                                        enabled = !isHistoryManagementBusy && visibleHistoryItems.any { it.supportsBatchVideoDownload() },
-                                                        onClick = {
-                                                            launchCommonListBatchDownload(
-                                                                items = visibleHistoryItems,
-                                                                dialogTitle = "历史记录",
-                                                            )
-                                                        },
-                                                    ),
-                                                    AppWindowAction(
-                                                        label = "删除已看记录",
-                                                        enabled = state.items.isNotEmpty() && !isHistoryManagementBusy,
-                                                        onClick = { historyViewModel.deleteViewedHistory() },
-                                                    ),
-                                                    AppWindowAction(
-                                                        label = "清空观看记录",
-                                                        enabled = state.items.isNotEmpty() && !isHistoryManagementBusy,
-                                                        onClick = { showHistoryClearConfirm = true },
-                                                    ),
-                                                ),
-                                            ),
-                                        ) {
-                                            AppIcon(
-                                                imageVector = Icons.Filled.MoreVert,
-                                                contentDescription = "更多管理"
+                                        },
+                                        onToggleHistoryPause = { historyViewModel.toggleHistoryPause() },
+                                        onBatchDownload = {
+                                            launchCommonListBatchDownload(
+                                                items = visibleHistoryItems,
+                                                dialogTitle = "历史记录",
                                             )
-                                        }
-                                    }
+                                        },
+                                        onDeleteViewed = { historyViewModel.deleteViewedHistory() },
+                                        onRequestClearAll = { showHistoryClearConfirm = true },
+                                    )
                                 }
 
                             }
@@ -3181,11 +3134,10 @@ fun CommonListScreen(
             if (completed.failures.isNotEmpty()) {
                 commonListBatchDownloadReport = completed
             } else {
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     summarizeBatchDownloadQueueResult(completed.result),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         },
     )
@@ -4328,5 +4280,159 @@ private fun FavoriteCollectionRow(
                 label = { AppText("合集") }
             )
         }
+    }
+}
+
+@Composable
+private fun HistoryRecapAndMemoryHeader(
+    historyViewModel: HistoryViewModel,
+    items: List<VideoItem>,
+    isLoading: Boolean,
+    isCurrentPage: Boolean,
+    personalRecapEnabled: Boolean,
+    historyMemoryCardEnabled: Boolean,
+    personalRecapExpanded: Boolean,
+    onPersonalRecapExpandedChange: (Boolean) -> Unit,
+    onOpenPersonalRecap: (() -> Unit)?,
+    onUpClick: ((Long) -> Unit)?,
+    onRecapUpsClick: ((PersonalRecapWindow, PersonalVideoRecapStats) -> Unit)?,
+    onPlayMemory: (HistoryMemoryPick) -> Unit,
+) {
+    var historyMemoryPick by remember(historyViewModel, items.size) {
+        mutableStateOf<HistoryMemoryPick?>(null)
+    }
+    var memoryDismissed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(historyViewModel, isCurrentPage, items.isNotEmpty(), historyMemoryCardEnabled) {
+        if (!historyMemoryCardEnabled) {
+            historyMemoryPick = null
+            return@LaunchedEffect
+        }
+        if (!isCurrentPage || memoryDismissed || items.isEmpty()) return@LaunchedEffect
+        try {
+            val recent = fetchPersonalVideoRecapHistory(
+                windowStartMs = 0L,
+                maxPages = 5,
+            )
+            historyMemoryPick = pickHistoryMemoryFromData(recent)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // 拾遗加载失败静默降级，不影响历史列表浏览。
+        }
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (personalRecapEnabled) {
+            if (onOpenPersonalRecap != null) {
+                HistoryRecapEntryBanner(
+                    onClick = onOpenPersonalRecap,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                HistoryRecapCard(
+                    refreshToken = items,
+                    active = isCurrentPage && !isLoading,
+                    onUpClick = onUpClick,
+                    expanded = personalRecapExpanded,
+                    onExpandedChange = onPersonalRecapExpandedChange,
+                    snapshotCache = historyViewModel.recapSnapshots,
+                    onShowAllUps = onRecapUpsClick,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        val activeMemory = historyMemoryPick
+        if (historyMemoryCardEnabled && activeMemory != null && !memoryDismissed) {
+            HistoryMemoryCard(
+                pick = activeMemory,
+                onPlay = onPlayMemory,
+                onDismiss = { memoryDismissed = true },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryTopBarActions(
+    isRefreshing: Boolean,
+    isManagementBusy: Boolean,
+    hasPlayableItems: Boolean,
+    hasItems: Boolean,
+    hasBatchDownloadableItems: Boolean,
+    historyMemoryCardEnabled: Boolean?,
+    isHistoryPaused: Boolean,
+    onRefresh: () -> Unit,
+    onOpenMealtimeGacha: () -> Unit,
+    onOpenPersonalRecap: (() -> Unit)?,
+    onToggleHistoryMemoryCard: () -> Unit,
+    onToggleHistoryPause: () -> Unit,
+    onBatchDownload: () -> Unit,
+    onDeleteViewed: () -> Unit,
+    onRequestClearAll: () -> Unit,
+) {
+    AppIconButton(
+        enabled = !isRefreshing && !isManagementBusy,
+        onClick = onRefresh,
+    ) {
+        AppIcon(
+            imageVector = Icons.Rounded.Refresh,
+            contentDescription = "刷新历史记录",
+        )
+    }
+    AppIconButton(
+        enabled = hasPlayableItems,
+        onClick = onOpenMealtimeGacha,
+    ) {
+        AppIcon(
+            imageVector = Icons.Outlined.CardGiftcard,
+            contentDescription = "下饭盲盒",
+        )
+    }
+    if (onOpenPersonalRecap != null) {
+        AppIconButton(onClick = onOpenPersonalRecap) {
+            AppIcon(
+                imageVector = Icons.Outlined.BarChart,
+                contentDescription = "观看与阅读统计",
+            )
+        }
+    }
+    AppWindowActionMenu(
+        enabled = !isManagementBusy,
+        groups = listOf(
+            listOf(
+                AppWindowAction(
+                    label = if (historyMemoryCardEnabled == true) "隐藏往日重温" else "显示往日重温",
+                    enabled = !isManagementBusy && historyMemoryCardEnabled != null,
+                    onClick = onToggleHistoryMemoryCard,
+                ),
+                AppWindowAction(
+                    label = resolveHistoryPauseActionLabel(isHistoryPaused),
+                    enabled = !isManagementBusy,
+                    onClick = onToggleHistoryPause,
+                ),
+                AppWindowAction(
+                    label = "批量缓存最近视频",
+                    enabled = !isManagementBusy && hasBatchDownloadableItems,
+                    onClick = onBatchDownload,
+                ),
+                AppWindowAction(
+                    label = "删除已看记录",
+                    enabled = hasItems && !isManagementBusy,
+                    onClick = onDeleteViewed,
+                ),
+                AppWindowAction(
+                    label = "清空观看记录",
+                    enabled = hasItems && !isManagementBusy,
+                    onClick = onRequestClearAll,
+                ),
+            ),
+        ),
+    ) {
+        AppIcon(
+            imageVector = Icons.Filled.MoreVert,
+            contentDescription = "更多管理",
+        )
     }
 }

@@ -34,6 +34,11 @@ half4 srcOver(half4 src, half4 dst) {
     return half4(outRGB, outA);
 }
 
+half interleavedGradientNoise(float2 coord) {
+    float n = fract(52.9829189 * fract(dot(coord, float2(0.06711056, 0.00583715))));
+    return half((n - 0.5) / 255.0);
+}
+
 half4 main(in float2 fragCoord) {
   half2 p = fragCoord - center;
   half sd = sdfRect(p, radius);
@@ -46,6 +51,10 @@ half4 main(in float2 fragCoord) {
     uv += direction * strength * max(refract_index - 1.0, 0.0);
   }
 
-  return srcOver(half4(foreground_color_premultiplied), img.eval(uv));
+  half4 result = srcOver(half4(foreground_color_premultiplied), img.eval(uv));
+  // 零采样开销的 8-bit 抗色带微噪点抖动，消除暗色玻璃与渐进模糊边缘的灰阶断层。
+  half dither = interleavedGradientNoise(fragCoord);
+  result.rgb = clamp(result.rgb + dither * result.a, half3(0.0), half3(result.a));
+  return result;
 }
 """

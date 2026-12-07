@@ -2,7 +2,6 @@ package com.android.purebilibili.feature.space
 
 import android.app.Application
 import android.net.Uri
-import android.widget.Toast
 import androidx.paging.LoadState
 import androidx.paging.PagingConfig
 import com.android.purebilibili.core.paging.ForwardPagingSession
@@ -23,6 +22,7 @@ import com.android.purebilibili.feature.list.BaseListViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CancellationException
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(application, "") {
 
@@ -391,9 +391,10 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                 loadData()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                android.widget.Toast.makeText(
-                    getApplication(), e.message ?: "移除失败，请稍后重试", android.widget.Toast.LENGTH_SHORT
-                ).show()
+                AppStatusPillBus.showOrToast(
+                    getApplication(),
+                    e.message ?: "移除失败，请稍后重试",
+                )
             } finally {
                 _isManagingState.value = false
             }
@@ -420,9 +421,10 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                 if (!copy) loadData()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                android.widget.Toast.makeText(
-                    getApplication(), e.message ?: "操作失败，请稍后重试", android.widget.Toast.LENGTH_SHORT
-                ).show()
+                AppStatusPillBus.showOrToast(
+                    getApplication(),
+                    e.message ?: "操作失败，请稍后重试",
+                )
             } finally {
                 _isManagingState.value = false
             }
@@ -451,11 +453,11 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                     mediaId = mediaId,
                     content = "分享收藏夹：${info.title}",
                 ).getOrThrow()
-                Toast.makeText(getApplication(), "已分享至动态", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), "已分享至动态")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(getApplication(), e.message ?: "分享失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), e.message ?: "分享失败，请稍后重试")
             } finally {
                 _isManagingState.value = false
             }
@@ -479,7 +481,7 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (generation == requestGeneration) {
-                    Toast.makeText(getApplication(), e.message ?: "获取收藏夹信息失败，请重试", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(getApplication(), e.message ?: "获取收藏夹信息失败，请重试")
                 }
             } finally {
                 _isManagingState.value = false
@@ -541,11 +543,11 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                     e.printStackTrace()
                 }
                 FavoriteFolderUpdateBus.notifyChanged(mediaId, accountMid, updated)
-                Toast.makeText(app, "已更新收藏夹", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(app, "已更新收藏夹")
                 onSuccess()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                Toast.makeText(getApplication(), e.message ?: "编辑收藏夹失败", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), e.message ?: "编辑收藏夹失败")
             } finally {
                 _isManagingState.value = false
             }

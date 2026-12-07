@@ -83,6 +83,7 @@ import java.io.FileOutputStream
 import com.android.purebilibili.core.ui.isMiuixNonGlassEnabled
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private const val TAG = "SponsorBlockPlugin"
 private const val SPONSOR_BLOCK_RECENT_COVER_ASPECT_RATIO = 16f / 10f
@@ -398,7 +399,7 @@ class SponsorBlockPlugin : BuiltinPlugin, PlayerPluginApi {
             }
         }
         fun showNotificationToast(message: String) {
-            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
         val communityBackupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@rememberLauncherForActivityResult
@@ -1981,7 +1982,7 @@ private fun shareSponsorBlockInsightImage(
         context.startActivity(Intent.createChooser(intent, "分享空降助手统计"))
     }.onFailure { error ->
         Logger.e(TAG, "分享空降助手统计图片失败: ${error.message}")
-        android.widget.Toast.makeText(context, "分享图片生成失败", android.widget.Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(context, "分享图片生成失败")
     }
 }
 

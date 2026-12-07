@@ -711,21 +711,12 @@ internal fun AudioNowPlayingBar(
                                     enabled = hostInteractive,
                                     modifier = Modifier.size(48.dp),
                                 ) {
-                                    AnimatedContent(
-                                        targetState = state.isPlaying,
-                                        transitionSpec = {
-                                            (fadeIn(tween(130)) + scaleIn(initialScale = 0.82f, animationSpec = tween(150))) togetherWith
-                                                (fadeOut(tween(100)) + scaleOut(targetScale = 0.82f, animationSpec = tween(110)))
-                                        },
-                                        label = "audio-bar-play-pause",
-                                    ) { playing ->
-                                        AppIcon(
-                                            imageVector = if (playing) MusicPlayerIcons.Pause else MusicPlayerIcons.Play,
-                                            modifier = Modifier.size(20.dp),
-                                            contentDescription = if (playing) "暂停" else "播放",
-                                            tint = immersiveContentColor ?: AppContentColors.primaryText()
-                                        )
-                                    }
+                                    com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
+                                        isPlaying = state.isPlaying,
+                                        modifier = Modifier.size(20.dp),
+                                        contentDescription = if (state.isPlaying) "暂停" else "播放",
+                                        tint = immersiveContentColor ?: AppContentColors.primaryText(),
+                                    )
                                 }
                             }
                         },

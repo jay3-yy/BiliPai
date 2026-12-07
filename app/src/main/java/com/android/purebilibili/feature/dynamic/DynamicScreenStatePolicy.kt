@@ -176,6 +176,46 @@ internal fun resolveDynamicUpPanelUsers(
     return listOfNotNull(allItem, selfItem) + rest
 }
 
+internal fun sortDynamicFollowedUsers(
+    users: List<SidebarUser>,
+    pinnedUserIds: Set<Long>,
+    hiddenUserIds: Set<Long>,
+    showHidden: Boolean,
+    sortUpdateMids: Set<Long>,
+    sortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode,
+): List<SidebarUser> {
+    val comparator = when (sortMode) {
+        com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST ->
+            compareByDescending<SidebarUser> { it.isPinned }
+                .thenByDescending { it.isLive }
+                .thenByDescending { it.uid in sortUpdateMids }
+                .thenByDescending { it.lastActiveTs }
+                .thenBy { it.name }
+        com.android.purebilibili.core.store.home.DynamicUpListSortMode.RECENT_ACTIVE ->
+            compareByDescending<SidebarUser> { it.isPinned }
+                .thenByDescending { it.isLive }
+                .thenByDescending { it.lastActiveTs }
+                .thenBy { it.name }
+        com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_ONLY_PRIORITY ->
+            compareByDescending<SidebarUser> { it.isPinned }
+                .thenByDescending { it.uid in sortUpdateMids }
+                .thenByDescending { it.lastActiveTs }
+                .thenBy { it.name }
+        com.android.purebilibili.core.store.home.DynamicUpListSortMode.NAME_ASC ->
+            compareByDescending<SidebarUser> { it.isPinned }
+                .thenBy { it.name }
+    }
+    return users
+        .map { user ->
+            user.copy(
+                isPinned = pinnedUserIds.contains(user.uid),
+                isHidden = hiddenUserIds.contains(user.uid),
+            )
+        }
+        .filter { showHidden || !it.isHidden }
+        .sortedWith(comparator)
+}
+
 internal fun isDynamicUpPanelAllShortcut(uid: Long?): Boolean {
     return uid == DYNAMIC_UP_PANEL_ALL_UID
 }

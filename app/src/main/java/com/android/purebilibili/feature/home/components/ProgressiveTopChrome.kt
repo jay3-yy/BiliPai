@@ -271,6 +271,8 @@ internal fun BiliPaiImmersiveTopBar(
             com.android.purebilibili.core.ui.components.LocalAppTopBarSurfaceColor provides iconBackground,
             com.android.purebilibili.core.ui.LocalImmersiveTopChromeActive provides
                 ((active || headerBlurActive) || solidFadeActive),
+            com.android.purebilibili.core.ui.LocalProgressiveTopChromeActive provides
+                (active || solidFadeActive),
             content = content,
         )
     }

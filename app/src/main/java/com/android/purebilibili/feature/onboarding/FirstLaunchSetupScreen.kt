@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
+import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -501,7 +502,7 @@ private fun FirstLaunchSetupContent(
                             onPreviousStep()
                         },
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "上一步",
                             tint = AppContentColors.primaryText(),
@@ -517,7 +518,7 @@ private fun FirstLaunchSetupContent(
                         onClick = onCloseReplay,
                         modifier = Modifier.align(Alignment.CenterEnd),
                     ) {
-                        Icon(
+                        AppIcon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "关闭",
                             tint = AppContentColors.primaryText(),
@@ -1017,7 +1018,7 @@ private fun AccentColorSwatch(
                 targetScale = 0.6f,
             ),
         ) {
-            Icon(
+            AppIcon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = label,
                 tint = Color.White,

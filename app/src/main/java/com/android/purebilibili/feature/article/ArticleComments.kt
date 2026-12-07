@@ -1,6 +1,4 @@
 package com.android.purebilibili.feature.article
-
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +14,7 @@ import com.android.purebilibili.feature.dynamic.DynamicViewModel
 import com.android.purebilibili.feature.dynamic.components.*
 import com.android.purebilibili.feature.video.ui.components.CommentFraudFeedbackHost
 import com.android.purebilibili.feature.video.ui.components.replyMenuCallbacks
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun rememberArticleCommentContent(
@@ -32,7 +31,7 @@ internal fun rememberArticleCommentContent(
     val belongsToArticle = state.dynamicId == commentId
     val loading = !belongsToArticle || state.isLoading
     val count = if (belongsToArticle && !loading && state.refreshError == null) state.totalCount.toLong() else article.stats?.reply
-    fun notify(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    fun notify(message: String) = AppStatusPillBus.showOrToast(context, message)
     val menuCallbacks = viewModel.replyMenuCallbacks(::notify)
     return {
         item(key = "article-comments-header") {
@@ -103,7 +102,7 @@ internal fun ArticleCommentOverlays(
     val commentUiState by viewModel.commentUiState.collectAsStateWithLifecycle()
     val subReplies by viewModel.subReplyState.collectAsStateWithLifecycle()
     val commentId = article.dynamicId.ifBlank { "article:${article.articleId}" }
-    fun notify(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    fun notify(message: String) = AppStatusPillBus.showOrToast(context, message)
     val menuCallbacks = viewModel.replyMenuCallbacks(::notify)
     CommentFraudFeedbackHost(
         fraudEvents = viewModel.commentFraudEvent,

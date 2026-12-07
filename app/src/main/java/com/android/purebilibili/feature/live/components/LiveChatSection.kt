@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.LocalDensity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,6 +79,7 @@ import com.android.purebilibili.core.ui.components.AppFilledIconButton
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppIconButtonDefaults
 import com.android.purebilibili.core.ui.components.AppSurface
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 直播聊天区域组件
@@ -249,7 +249,7 @@ private fun ChatMessageItem(
             onUserClick = { onUserClick(item.uid) },
             onReport = {
                 if (canInteract) onReportDanmaku(item)
-                else Toast.makeText(context, "账号未登录", Toast.LENGTH_SHORT).show()
+                else AppStatusPillBus.showOrToast(context, "账号未登录")
             },
         )
         return
@@ -514,7 +514,7 @@ private fun copyLiveDanmakuInfo(
             encodeLiveDanmakuInfo(item)
         )
     )
-    Toast.makeText(context, "已复制弹幕信息", Toast.LENGTH_SHORT).show()
+    AppStatusPillBus.showOrToast(context, "已复制弹幕信息")
 }
 
 // [新增] 用户等级组件
@@ -558,12 +558,10 @@ internal fun LiveChatInputBar(
 ) {
     val palette = rememberLiveChromePalette()
     val foreground = if (isOverlay) LiveStatusPalette.MediaContent else palette.primaryText
-    AppSurface(
-        modifier = modifier,
-        color = if (compact) Color.Transparent else if (isOverlay) foreground.copy(alpha = 0.10f) else palette.surfaceElevated,
-        shape = if (compact) RectangleShape else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        border = null,
-    ) {
+    val liquidGlassEnabled = !compact && com.android.purebilibili.core.ui.LocalAppThemeConfig.current.liquidGlassEnabled
+    val containerShape = if (compact) RectangleShape else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val containerColor = if (compact) Color.Transparent else if (isOverlay) foreground.copy(alpha = 0.10f) else palette.surfaceElevated
+    val barContent: @Composable () -> Unit = {
         Box {
         if (!compact) androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(20.dp)) {
             val radius = 20.dp.toPx()
@@ -615,6 +613,23 @@ internal fun LiveChatInputBar(
             }
         }
         }
+    }
+    if (liquidGlassEnabled) {
+        com.android.purebilibili.core.ui.AppPopupSurface(
+            type = com.android.purebilibili.core.ui.AppPopupSurfaceType.SHEET,
+            shape = containerShape,
+            containerColor = containerColor,
+            modifier = modifier,
+            content = barContent,
+        )
+    } else {
+        AppSurface(
+            modifier = modifier,
+            color = containerColor,
+            shape = containerShape,
+            border = null,
+            content = barContent,
+        )
     }
 }
 

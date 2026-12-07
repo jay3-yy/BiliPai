@@ -84,4 +84,18 @@ class ZoomableImageScalePolicyTest {
         assertTrue(isExtremeAspectRatio(imageWidth = 4000, imageHeight = 1000))
         assertFalse(isExtremeAspectRatio(imageWidth = 1000, imageHeight = 3000))
     }
+
+    @Test
+    fun rubberBandScaleAndPan_approachAsymptotesWithoutHardClampAndReturnCleanly() {
+        val under = resolveZoomableRubberBandScale(oldScale = 1f, rawScale = 0.5f, maxScale = 4f, allowRubberBand = true)
+        assertTrue(under > 0.82f && under < 1f)
+        val over = resolveZoomableRubberBandScale(oldScale = 4f, rawScale = 6f, maxScale = 4f, allowRubberBand = true)
+        assertTrue(over > 4f && over < 4f * 1.18f)
+        assertEquals(1f, resolveZoomableRubberBandScale(oldScale = 1f, rawScale = 0.5f, maxScale = 4f, allowRubberBand = false))
+
+        val stretched = resolveZoomableRubberBandPan(current = 100f, delta = 80f, limit = 100f, maxOverPanPx = 72f)
+        assertTrue(stretched > 100f && stretched < 172f)
+        val unwound = resolveZoomableRubberBandPan(current = stretched, delta = -120f, limit = 100f, maxOverPanPx = 72f)
+        assertEquals(60f, unwound, 0.05f)
+    }
 }

@@ -9,7 +9,6 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +77,7 @@ import com.android.purebilibili.core.util.findSuspiciousUnmatchedFoldableSensors
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private class StandaloneProbeCandidate(val sensor: Sensor) {
     var events = 0
@@ -634,7 +634,7 @@ internal fun FoldableUnfoldDiagnosticsSheet(
                 AppOutlinedButton(
                     onClick = {
                         motionState?.triggerDiagnosticTestPulse?.invoke()
-                        Toast.makeText(context, testPulseToastText, Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, testPulseToastText)
                     },
                     enabled = motionState != null && shadersReady,
                     modifier = Modifier.weight(1f),
@@ -694,7 +694,7 @@ internal fun FoldableUnfoldDiagnosticsSheet(
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         if (clipboard != null) {
                             clipboard.setPrimaryClip(ClipData.newPlainText("FoldableHingeDiagnostics", report))
-                            Toast.makeText(context, copiedToastText, Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, copiedToastText)
                         }
                     },
                     modifier = Modifier.weight(1f),

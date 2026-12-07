@@ -951,6 +951,72 @@ class DynamicScreenStatePolicyTest {
         val names = merged.map { it.name }
         assertEquals(listOf("相同UP", "另一个UP"), names)
     }
+
+    @Test
+    fun `sortDynamicFollowedUsers applies all four sort modes and respects pin and hidden flags`() {
+        val users = listOf(
+            SidebarUser(uid = 1L, name = "Delta", face = "", isLive = false, lastActiveTs = 100L),
+            SidebarUser(uid = 2L, name = "Bravo", face = "", isLive = true, lastActiveTs = 50L),
+            SidebarUser(uid = 3L, name = "Alpha", face = "", isLive = false, lastActiveTs = 0L),
+            SidebarUser(uid = 4L, name = "Charlie", face = "", isLive = false, lastActiveTs = 200L),
+            SidebarUser(uid = 5L, name = "Echo", face = "", isLive = false, lastActiveTs = 300L),
+        )
+        val pinned = setOf(1L)
+        val hidden = setOf(5L)
+        val updated = setOf(3L)
+
+        // 有更新优先: 置顶(1) -> 直播(2) -> 未读红点(3) -> 最近活跃(4)
+        assertEquals(
+            listOf(1L, 2L, 3L, 4L),
+            sortDynamicFollowedUsers(
+                users = users,
+                pinnedUserIds = pinned,
+                hiddenUserIds = hidden,
+                showHidden = false,
+                sortUpdateMids = updated,
+                sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST,
+            ).map { it.uid },
+        )
+
+        // 最近活跃: 置顶(1) -> 直播(2) -> 最近活跃(4) -> 名称/无活跃(3)
+        assertEquals(
+            listOf(1L, 2L, 4L, 3L),
+            sortDynamicFollowedUsers(
+                users = users,
+                pinnedUserIds = pinned,
+                hiddenUserIds = hidden,
+                showHidden = false,
+                sortUpdateMids = updated,
+                sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.RECENT_ACTIVE,
+            ).map { it.uid },
+        )
+
+        // 仅未读优先: 置顶(1) -> 未读红点(3) -> 最近活跃(4) -> 直播不提权(2)
+        assertEquals(
+            listOf(1L, 3L, 4L, 2L),
+            sortDynamicFollowedUsers(
+                users = users,
+                pinnedUserIds = pinned,
+                hiddenUserIds = hidden,
+                showHidden = false,
+                sortUpdateMids = updated,
+                sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_ONLY_PRIORITY,
+            ).map { it.uid },
+        )
+
+        // 按名称: 置顶(1) -> Alpha(3) -> Bravo(2) -> Charlie(4)
+        assertEquals(
+            listOf(1L, 3L, 2L, 4L),
+            sortDynamicFollowedUsers(
+                users = users,
+                pinnedUserIds = pinned,
+                hiddenUserIds = hidden,
+                showHidden = false,
+                sortUpdateMids = updated,
+                sortMode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.NAME_ASC,
+            ).map { it.uid },
+        )
+    }
 }
 
 private fun buildDynamicItem(

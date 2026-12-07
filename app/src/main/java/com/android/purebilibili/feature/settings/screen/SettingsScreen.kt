@@ -9,7 +9,6 @@ import com.android.purebilibili.core.ui.components.AppText
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.fadeIn
@@ -73,6 +72,7 @@ import com.android.purebilibili.feature.download.DownloadManager
 import com.android.purebilibili.feature.dynamic.defaultDynamicTabVisibleIds
 import com.android.purebilibili.feature.dynamic.resolveDynamicVisibleTabIdsAfterToggle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 const val GITHUB_URL = OFFICIAL_GITHUB_URL
 
@@ -273,7 +273,7 @@ fun SettingsScreen(
             } else {
                 R.string.settings_download_folder_permission_failed
             }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
     val imageSaveFolderPicker = rememberLauncherForActivityResult(
@@ -289,7 +289,7 @@ fun SettingsScreen(
         scope.launch {
             SettingsManager.setImageSaveTreeUri(context, uri.toString())
         }
-        Toast.makeText(context, context.getString(R.string.settings_image_folder_set), Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(context, context.getString(R.string.settings_image_folder_set))
     }
 
     // Callbacks
@@ -361,9 +361,9 @@ fun SettingsScreen(
 
         if (EasterEggs.isVersionEasterEggTriggered(versionClickCount, versionClickThreshold)) {
             showEasterEggDialog = true
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         } else if (versionClickCount >= 2 || remainingClicks <= 3) {
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
 
@@ -403,38 +403,64 @@ fun SettingsScreen(
         if (!silent) {
             updateStatusText = context.getString(R.string.settings_update_checking)
         }
-        val result = AppUpdateChecker.check(
-            currentVersion = com.android.purebilibili.BuildConfig.VERSION_NAME,
-            currentVersionCode = com.android.purebilibili.BuildConfig.VERSION_CODE,
-            includePrerelease = appUpdateChannel == SettingsManager.AppUpdateChannel.BETA
-        )
-        result.onSuccess { info ->
-            viewModel.recordReleaseEvidence(info)
-            updateStatusText = info.message
-            when (resolveAppUpdateDialogMode(info.isUpdateAvailable, shouldOpenReleaseNotes)) {
-                AppUpdateDialogMode.UPDATE_AVAILABLE -> {
-                    updateCheckResult = info
-                }
-                AppUpdateDialogMode.CHANGELOG -> {
-                    changelogCheckResult = info
-                }
-                AppUpdateDialogMode.NONE -> {
-                    if (!silent) {
-                        Toast.makeText(context, info.message, Toast.LENGTH_SHORT).show()
+        val showUpdatePill = !silent || shouldOpenReleaseNotes
+        if (showUpdatePill) {
+            AppStatusPillBus.loading(
+                message = context.getString(R.string.settings_update_in_progress),
+                replaceKey = "settings_update_check",
+            )
+        }
+        var pillResolved = false
+        try {
+            val result = AppUpdateChecker.check(
+                currentVersion = com.android.purebilibili.BuildConfig.VERSION_NAME,
+                currentVersionCode = com.android.purebilibili.BuildConfig.VERSION_CODE,
+                includePrerelease = appUpdateChannel == SettingsManager.AppUpdateChannel.BETA
+            )
+            result.onSuccess { info ->
+                viewModel.recordReleaseEvidence(info)
+                updateStatusText = info.message
+                when (resolveAppUpdateDialogMode(info.isUpdateAvailable, shouldOpenReleaseNotes)) {
+                    AppUpdateDialogMode.UPDATE_AVAILABLE -> {
+                        if (showUpdatePill) AppStatusPillBus.dismiss()
+                        pillResolved = true
+                        updateCheckResult = info
+                    }
+                    AppUpdateDialogMode.CHANGELOG -> {
+                        if (showUpdatePill) AppStatusPillBus.dismiss()
+                        pillResolved = true
+                        changelogCheckResult = info
+                    }
+                    AppUpdateDialogMode.NONE -> {
+                        if (!silent) {
+                            AppStatusPillBus.showOrToast(
+                                context = context,
+                                message = info.message,
+                                replaceKey = "settings_update_check",
+                            )
+                            pillResolved = true
+                        }
                     }
                 }
+            }.onFailure { error ->
+                if (showUpdatePill) {
+                    updateStatusText = context.getString(R.string.settings_update_failed)
+                    AppStatusPillBus.showOrToast(
+                        context = context,
+                        message = error.toUserFriendlyMessage(context.getString(R.string.settings_update_error)),
+                        replaceKey = "settings_update_check",
+                    )
+                    pillResolved = true
+                }
             }
-        }.onFailure { error ->
-            if (!silent || shouldOpenReleaseNotes) {
-                updateStatusText = context.getString(R.string.settings_update_failed)
-                Toast.makeText(context, error.toUserFriendlyMessage(context.getString(R.string.settings_update_error)), Toast.LENGTH_SHORT).show()
-            }
+        } finally {
+            if (showUpdatePill && !pillResolved) AppStatusPillBus.dismiss()
+            isCheckingUpdate = false
         }
-        isCheckingUpdate = false
     }
     val onCheckUpdateAction: () -> Unit = {
         if (isCheckingUpdate) {
-            Toast.makeText(context, context.getString(R.string.settings_update_in_progress), Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.settings_update_in_progress))
         } else {
             scope.launch {
                 runUpdateCheck(
@@ -446,7 +472,7 @@ fun SettingsScreen(
     }
     val onViewReleaseNotesAction: () -> Unit = {
         if (isCheckingUpdate) {
-            Toast.makeText(context, context.getString(R.string.settings_update_in_progress), Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.settings_update_in_progress))
         } else {
             scope.launch {
                 runUpdateCheck(
@@ -576,7 +602,7 @@ fun SettingsScreen(
             },
             onConfirm = {
                 if (selectedCacheClearTargets.isEmpty()) {
-                    Toast.makeText(context, context.getString(R.string.settings_cache_select_at_least_one), Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.settings_cache_select_at_least_one))
                 } else {
                     pendingCacheClearTargets = selectedCacheClearTargets
                     cacheDialogStage = CacheClearDialogStage.CLEARING
@@ -634,7 +660,7 @@ fun SettingsScreen(
                                 SettingsManager.setDownloadExportTreeUri(context, null)
                             }
                             showPathDialog = false
-                            Toast.makeText(context, context.getString(R.string.settings_download_location_reset_toast), Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, context.getString(R.string.settings_download_location_reset_toast))
                         }) { AppText(stringResource(R.string.common_reset_default), color = AppContentColors.error()) }
                     }
                 }
@@ -685,7 +711,7 @@ fun SettingsScreen(
                                 SettingsManager.setImageSaveTreeUri(context, null)
                             }
                             showImageSavePathDialog = false
-                            Toast.makeText(context, context.getString(R.string.settings_image_location_reset_toast), Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, context.getString(R.string.settings_image_location_reset_toast))
                         }) { AppText(stringResource(R.string.common_reset_default), color = AppContentColors.error()) }
                     }
                 }
@@ -751,7 +777,7 @@ fun SettingsScreen(
             }
             context.startActivity(intent)
         } catch (e: Exception) {
-            Toast.makeText(context, context.getString(R.string.settings_open_system_settings_failed), Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.settings_open_system_settings_failed))
         }
     }
     val settingsBackTarget = resolveSettingsBackTarget(
@@ -896,14 +922,13 @@ fun SettingsScreen(
                     onFeedSourcesChange = { sources ->
                         scope.launch {
                             SettingsManager.setFeedSources(context, sources)
-                            android.widget.Toast.makeText(
+                            AppStatusPillBus.showOrToast(
                                 context,
                                 context.getString(
                                     R.string.settings_feed_api_changed,
                                     com.android.purebilibili.feature.settings.localizedFeedSourcesSummary(context, sources),
                                 ),
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
+                            )
                         }
                     },
                     incrementalTimelineRefreshEnabled = incrementalTimelineRefreshEnabled,

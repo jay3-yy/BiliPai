@@ -127,6 +127,7 @@ import com.android.purebilibili.core.ui.LocalSharedTransitionEnabled
 import com.android.purebilibili.core.ui.transition.videoCardSourceCaptureEnabled
 import com.android.purebilibili.core.ui.videoCardTitleMaxLines
 import com.android.purebilibili.core.ui.videoCardTitleOverflow
+import com.android.purebilibili.core.ui.motion.appLongPressAnticipation
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.feedContentTypography
@@ -184,6 +185,8 @@ import com.android.purebilibili.core.player.PlaybackProgressManager
 //  [预览播放] 相关引用已移除
 
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.AppStatusPillAction
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private val VideoCardCoverScrimBrush = Brush.verticalGradient(
     colors = listOf(
@@ -814,9 +817,25 @@ internal fun ElegantVideoCard(
                         val targetName = video.owner.name
                         val targetFace = video.owner.face
                         com.android.purebilibili.core.coroutines.AppScope.mainScope.launch {
-                            val result = com.android.purebilibili.data.repository.BlockedUpRepository(appContext)
-                                .blockUpWithBilibiliSync(targetMid, targetName, targetFace)
-                            android.widget.Toast.makeText(appContext, result.message, android.widget.Toast.LENGTH_SHORT).show()
+                            val repo = com.android.purebilibili.data.repository.BlockedUpRepository(appContext)
+                            val result = repo.blockUpWithBilibiliSync(targetMid, targetName, targetFace)
+                            AppStatusPillBus.showOrToast(
+                                context = appContext,
+                                message = result.message,
+                                action = if (result.localChanged) {
+                                    AppStatusPillAction("撤销") {
+                                        com.android.purebilibili.core.coroutines.AppScope.mainScope.launch {
+                                            val undoResult = repo.unblockUpWithBilibiliSync(targetMid)
+                                            AppStatusPillBus.showOrToast(
+                                                context = appContext,
+                                                message = undoResult.message,
+                                                replaceKey = "block_up_$targetMid",
+                                            )
+                                        }
+                                    }
+                                } else null,
+                                replaceKey = "block_up_$targetMid",
+                            )
                         }
                     }
                 ) {
@@ -879,11 +898,10 @@ internal fun ElegantVideoCard(
             if (completed.failures.isNotEmpty()) {
                 pendingDownloadReport = completed
             } else {
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     summarizeBatchDownloadQueueResult(completed.result),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         },
     )
@@ -902,7 +920,7 @@ internal fun ElegantVideoCard(
                     label = "复制BV号",
                     onClick = {
                         copyPlainTextToClipboard(context, video.bvid, "BV号")
-                        android.widget.Toast.makeText(context, "已复制 ${video.bvid}", android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "已复制 ${video.bvid}")
                     },
                 ))
             }
@@ -1597,6 +1615,7 @@ internal fun ElegantVideoCard(
             )
             .then(cardVisibility.observerModifier)
             .adaptiveCardHoverEffect(shape = adaptiveHoverShape)
+            .appLongPressAnticipation(enabled = isLongPressEnabled && onLongClick != null)
             // 进场动画：挂载门控已含滚动/返回/切分类；与过渡并存时仅淡入不改几何
             .animateEnter(
                 index = index,
@@ -1776,11 +1795,16 @@ internal fun ElegantVideoCard(
             Modifier
         }
 
+        val previewPeekSession = com.android.purebilibili.feature.home.components.LocalVideoPreviewPeekSession.current
+
         // 鼠标右键与长按共用同一入口（预览/操作菜单），触屏路径不受影响。
         val handleCoverLongPress: (Offset) -> Unit = { pressOffset ->
             val hasPreviewAction = isLongPressEnabled && onLongClick != null
             val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
             if (hasPreviewAction) {
+                previewPeekSession?.captureSource(
+                    coverCoordsRef.value?.takeIf { it.isAttached }?.boundsInRoot(),
+                )
                 longPressHaptic(HapticType.HEAVY)
                 onLongClick(video)
             } else if (shouldOpenLongPressMenu(hasPreviewAction, hasLongPressMenu)) {
@@ -2371,6 +2395,10 @@ internal fun ElegantVideoCard(
             val hasPreviewAction = isLongPressEnabled && onLongClick != null
             val hasLongPressMenu = isLongPressEnabled && (onDismiss != null || onWatchLater != null || onUnfavorite != null)
             if (hasPreviewAction) {
+                previewPeekSession?.captureSource(
+                    (coverCoordsRef.value?.takeIf { it.isAttached }
+                        ?: infoLayoutCoordinates.value?.takeIf { it.isAttached })?.boundsInRoot(),
+                )
                 longPressHaptic(HapticType.HEAVY)
                 onLongClick(video)
             } else if (shouldOpenLongPressMenu(hasPreviewAction, hasLongPressMenu)) {
@@ -2641,7 +2669,7 @@ internal fun ElegantVideoCard(
                                 onClick = {
                                     menu.expanded = false
                                     copyPlainTextToClipboard(context, video.bvid, "BV号")
-                                    android.widget.Toast.makeText(context, "已复制 ${video.bvid}", android.widget.Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, "已复制 ${video.bvid}")
                                 }
                             )
                             val adaptiveInfo = LocalAppWindowAdaptiveInfo.current
@@ -2704,11 +2732,10 @@ internal fun ElegantVideoCard(
                                             duration = video.duration.toLong(),
                                         )
                                     )
-                                    android.widget.Toast.makeText(
+                                    AppStatusPillBus.showOrToast(
                                         context,
                                         if (added) "已设为下一集播放" else "当前正在播放该视频",
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
+                                    )
                                 }
                             )
                             AppDropdownMenuItem(
@@ -2734,11 +2761,10 @@ internal fun ElegantVideoCard(
                                             duration = video.duration.toLong(),
                                         )
                                     )
-                                    android.widget.Toast.makeText(
+                                    AppStatusPillBus.showOrToast(
                                         context,
                                         if (added) "已加入待播队列" else "已在待播队列中",
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
+                                    )
                                 }
                             )
                             if (video.supportsBatchVideoDownload()) {

@@ -261,6 +261,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 import com.android.purebilibili.core.ui.blur.rememberChromeBackdropSource
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal enum class MusicGlassMaterialMode {
     LIQUID,
@@ -655,6 +656,17 @@ internal fun MusicPlayerContent(
             com.android.purebilibili.core.store.AudioLyricsSettingsStore.setShowTranslations(context, !lyricsShowTranslations, videoAudioMode)
         }
     }
+    val podcastCardSubtitleOverlayEnabled by remember(context) {
+        com.android.purebilibili.core.store.AudioLyricsSettingsStore.observePodcastCardSubtitleOverlayEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = true)
+    val togglePodcastCardSubtitleOverlay: () -> Unit = {
+        lyricsPreferenceScope.launch {
+            com.android.purebilibili.core.store.AudioLyricsSettingsStore.setPodcastCardSubtitleOverlayEnabled(
+                context,
+                !podcastCardSubtitleOverlayEnabled,
+            )
+        }
+    }
     // All material/layout branches consume the same display projection. Keep original
     // source data intact so re-enabling translations needs no reload or track change.
     val displayLyrics = remember(state.lyrics, lyricsShowTranslations) {
@@ -1018,6 +1030,10 @@ internal fun MusicPlayerContent(
                                         fallbackPositionMs = if (isCurrentSlot) state.positionMs else 0L,
                                         onClick = onPlayPause,
                                         onOpenLyrics = null,
+                                        showSubtitleOverlay = resolvePodcastCardSubtitleOverlayVisible(
+                                            overlayEnabledByUser = podcastCardSubtitleOverlayEnabled,
+                                            hasAdjacentLyricsPane = landscapeLyrics,
+                                        ),
                                         fitInContainer = false,
                                         modifier = Modifier
                                             .widthIn(max = artworkWidth)
@@ -1281,6 +1297,10 @@ internal fun MusicPlayerContent(
                                             animatePagerSelection(pagerState, 1)
                                         }
                                     },
+                                    showSubtitleOverlay = resolvePodcastCardSubtitleOverlayVisible(
+                                        overlayEnabledByUser = podcastCardSubtitleOverlayEnabled,
+                                        hasAdjacentLyricsPane = false,
+                                    ),
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else {
@@ -1767,6 +1787,10 @@ internal fun MusicPlayerContent(
                                     },
                                     onFollowClick = onFollowClick,
                                     onAuthorClick = onAuthorClick,
+                                    showSubtitleOverlay = resolvePodcastCardSubtitleOverlayVisible(
+                                        overlayEnabledByUser = podcastCardSubtitleOverlayEnabled,
+                                        hasAdjacentLyricsPane = expandedRightPaneTab == ExpandedRightPaneTab.LYRICS,
+                                    ),
                                     isExpandedLayout = true,
                                     modifier = leftPaneModifier,
                                 )
@@ -2023,16 +2047,21 @@ internal fun MusicPlayerContent(
                                         .setPodcastVideoPreviewEnabled(context, nextEnabled)
                                 }
                             }
+                            add(
+                                MusicMoreMenuEntry.PODCAST_CARD_SUBTITLE_OVERLAY,
+                                currentValue = podcastCardSubtitleOverlayEnabled.playerMenuToggleValue(),
+                            ) {
+                                togglePodcastCardSubtitleOverlay()
+                            }
                             add(MusicMoreMenuEntry.COVER_MOTION, currentValue = storedAudioSpectrumEnabled?.playerMenuToggleValue()) {
                                 val nextEnabled = !audioSpectrumEnabled
                                 settingsScope.launch {
                                     SettingsManager.setAudioSpectrumEnabled(context, nextEnabled)
                                 }
-                                android.widget.Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     if (nextEnabled) "已开启封面律动" else "已关闭封面律动",
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
+                                )
                             }
                             add(MusicMoreMenuEntry.LYRICS_STYLE, currentValue = storedLyricsUiStyle?.label) {
                                 val nextStyle = lyricsUiStyle.next()
@@ -2687,6 +2716,8 @@ internal fun MusicPlayerContent(
                 secondarySubtitleError = secondarySubtitleError,
                 showTranslations = lyricsShowTranslations,
                 onToggleTranslations = { toggleLyricsTranslations() },
+                podcastCardSubtitleOverlayEnabled = podcastCardSubtitleOverlayEnabled,
+                onTogglePodcastCardSubtitleOverlay = if (isPodcastPlayerUi) togglePodcastCardSubtitleOverlay else null,
             )
         }
     }
@@ -5315,6 +5346,8 @@ private fun LyricsOffsetSettingsContent(
     secondarySubtitleError: String? = null,
     showTranslations: Boolean,
     onToggleTranslations: () -> Unit,
+    podcastCardSubtitleOverlayEnabled: Boolean = true,
+    onTogglePodcastCardSubtitleOverlay: (() -> Unit)? = null,
 ) {
     val contentColor = AppContentColors.primaryText()
     val secondaryColor = AppContentColors.secondaryText()
@@ -5343,7 +5376,19 @@ private fun LyricsOffsetSettingsContent(
                     color = contentColor,
                 )
             }
-            AppText("同时控制视频自带字幕和 AI 字幕，关闭后仍可显示匹配的音乐歌词。", color = secondaryColor)
+            AppText("控制视频自带字幕与 AI 字幕数据源；关闭后滚动字幕也会关闭，仅保留匹配的音乐歌词。", color = secondaryColor)
+        }
+        if (onTogglePodcastCardSubtitleOverlay != null) {
+            AppTextButton(
+                onClick = onTogglePodcastCardSubtitleOverlay,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                AppText(
+                    text = if (podcastCardSubtitleOverlayEnabled) "画面字幕浮层：开（点击关闭）" else "画面字幕浮层：关（点击开启）",
+                    color = contentColor,
+                )
+            }
+            AppText("仅控制封面 / 视频卡片上的单行字幕浮层，不影响右侧或全屏滚动字幕；并排显示歌词页时自动隐藏。", color = secondaryColor)
         }
         AppTextButton(
             onClick = onToggleTranslations,
@@ -5526,21 +5571,12 @@ internal fun MusicPlayPauseButton(
                 modifier = Modifier.size((sizeDp * 0.42f).dp)
             )
         } else {
-            AnimatedContent(
-                targetState = state.isPlaying,
-                transitionSpec = {
-                    (fadeIn(tween(140)) + scaleIn(initialScale = 0.82f, animationSpec = tween(160))) togetherWith
-                        (fadeOut(tween(110)) + scaleOut(targetScale = 0.82f, animationSpec = tween(120)))
-                },
-                label = "music-play-pause-icon",
-            ) { playing ->
-                AppIcon(
-                    imageVector = if (playing) MusicPlayerIcons.Pause else MusicPlayerIcons.Play,
-                    contentDescription = if (playing) "暂停" else "播放",
-                    tint = playButtonFg,
-                    modifier = Modifier.size((sizeDp * 0.46f).dp)
-                )
-            }
+            com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
+                isPlaying = state.isPlaying,
+                contentDescription = if (state.isPlaying) "暂停" else "播放",
+                tint = playButtonFg,
+                modifier = Modifier.size((sizeDp * 0.46f).dp),
+            )
         }
     }
 }

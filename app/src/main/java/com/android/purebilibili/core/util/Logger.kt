@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.app.ActivityManager
 import android.util.Log
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.android.purebilibili.BuildConfig
 import com.android.purebilibili.core.performance.Android17Diagnostics
@@ -16,6 +15,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.Executors
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private const val LOG_DIRECTORY_NAME = "logs"
 private const val RUNTIME_LOG_FILE_NAME = "runtime.log"
@@ -1161,7 +1161,7 @@ object LogCollector {
                     val message = if (savedPath != null) {
                         "文本日志已保存到 $savedPath"
                     } else "日志已准备好，请选择分享方式"
-                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    AppStatusPillBus.showOrToast(context, message, longDuration = true)
                     shareLogFilesFromCache(
                         context,
                         listOfNotNull(shareFile, rawShareFile) + profilingFiles
@@ -1176,7 +1176,7 @@ object LogCollector {
 
     private fun showExportToast(context: Context, message: String) {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
 

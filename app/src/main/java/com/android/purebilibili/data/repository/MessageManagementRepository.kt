@@ -1,6 +1,8 @@
 package com.android.purebilibili.data.repository
 
+import com.android.purebilibili.core.network.AccountCookieSession
 import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.EmotePackage
 import com.android.purebilibili.data.model.response.MessageLikeDetailData
@@ -16,13 +18,19 @@ internal object MessageManagementRepository {
     private suspend fun <T> io(block: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {
         runCatching { block() }.onFailure { if (it is CancellationException) throw it }
     }
-    suspend fun contacts(kind: String, page: Int, query: String = ""): Result<List<com.android.purebilibili.data.model.response.FollowingUser>> = io {
-        val mid = requireNotNull(TokenManager.midCache?.takeIf { it > 0 }) { "请先登录" }
+    suspend fun contacts(
+        kind: String,
+        page: Int,
+        query: String = "",
+        account: AccountSessionIdentity = TokenManager.accountIdentity.value,
+    ): Result<List<com.android.purebilibili.data.model.response.FollowingUser>> = io {
         if (kind == "blacklist") {
-            val response = NetworkModule.api.getRelationBlacks(pageSize = 50, page = page)
+            val session = blacklistSession(account)
+            val response = NetworkModule.api.getRelationBlacks(pageSize = 50, page = page, accountSession = session)
             check(response.code == 0) { response.message.ifBlank { "加载黑名单失败" } }
             response.data.list
         } else {
+            val mid = requireNotNull(TokenManager.midCache?.takeIf { it > 0 }) { "请先登录" }
             val response = when {
                 query.isNotBlank() -> NetworkModule.messageApi.searchMessageContacts(mid, query, page)
                 kind == "fans" -> NetworkModule.api.getFollowers(mid, pn = page, ps = 50)
@@ -49,10 +57,25 @@ internal object MessageManagementRepository {
         check(response.code == 0) { response.message.ifBlank { "删除通知失败" } }
     }
     suspend fun emotes(): Result<List<EmotePackage>> = com.android.purebilibili.data.repository.CommentRepository.getEmotePackages()
-    suspend fun block(mid: Long, blocked: Boolean): Result<Unit> = io {
-        val csrf = requireNotNull(TokenManager.csrfCache?.takeIf { it.isNotBlank() }) { "请先登录" }
-        val response = NetworkModule.api.modifyRelation(fid = mid, act = if (blocked) 5 else 6, csrf = csrf)
+    suspend fun block(
+        mid: Long,
+        blocked: Boolean,
+        account: AccountSessionIdentity = TokenManager.accountIdentity.value,
+    ): Result<Unit> = io {
+        val session = blacklistSession(account)
+        val csrf = requireNotNull(session.seed["bili_jct"]) { "请先登录" }
+        val response = NetworkModule.api.modifyRelation(
+            fid = mid, act = if (blocked) 5 else 6, csrf = csrf, accountSession = session,
+        )
         check(response.code == 0) { response.message.ifBlank { "更新黑名单失败" } }
+    }
+
+    private fun blacklistSession(account: AccountSessionIdentity): AccountCookieSession {
+        TokenManager.awaitRestore()
+        return synchronized(TokenManager) {
+            check(TokenManager.accountIdentity.value == account) { "账号已切换，请重新加载" }
+            AccountCookieSession.main().also { check(it.sessData.isNotBlank()) { "请先登录" } }
+        }
     }
     suspend fun report(mid: Long, messageKey: Long?, reason: Int, description: String): Result<Unit> = io {
         val csrf = requireNotNull(TokenManager.csrfCache?.takeIf { it.isNotBlank() }) { "请先登录" }

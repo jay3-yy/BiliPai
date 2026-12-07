@@ -92,6 +92,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.store.navigation.NavigationSettingsStore
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  *  播放设置二级页面
@@ -452,11 +453,10 @@ fun PlaybackSettingsContent(
                                                 scope.launch {
                                                     SettingsManager.resetWeakNetworkPromptLearning(context)
                                                 }
-                                                android.widget.Toast.makeText(
+                                                AppStatusPillBus.showOrToast(
                                                     context,
                                                     "已重置弱网提示习惯",
-                                                    android.widget.Toast.LENGTH_SHORT,
-                                                ).show()
+                                                )
                                             },
                                         ) {
                                             Text(

@@ -3,7 +3,6 @@ package com.android.purebilibili.feature.list
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +50,7 @@ import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.core.util.rememberStoragePermissionState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,9 +84,9 @@ internal fun PersonalRecapShareSheet(
             val saved = savePersonalRecapCardToGallery(context, current)
             if (saved != null) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                Toast.makeText(context, "时光卡片已保存到相册", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "时光卡片已保存到相册")
             } else {
-                Toast.makeText(context, "保存失败，请稍后重试", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "保存失败，请稍后重试")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -179,12 +179,12 @@ internal fun PersonalRecapShareSheet(
                                     }
                                     context.startActivity(Intent.createChooser(intent, "分享时光纪念卡片"))
                                 } else {
-                                    Toast.makeText(context, "生成分享图片失败", Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, "生成分享图片失败")
                                 }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
-                                Toast.makeText(context, "无法打开分享，请稍后重试", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "无法打开分享，请稍后重试")
                             } finally {
                                 busy = false
                             }

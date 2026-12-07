@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import com.android.purebilibili.core.store.settingsDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -13,6 +14,28 @@ internal val dynamicCommentPreviewVisiblePreferencesKey =
     booleanPreferencesKey("dynamic_comment_preview_visible")
 
 internal val dynamicUpListVisiblePreferencesKey = booleanPreferencesKey("dynamic_up_list_visible")
+
+internal val dynamicUpListSortModePreferencesKey = intPreferencesKey("dynamic_up_list_sort_mode")
+
+enum class DynamicUpListSortMode(
+    val value: Int,
+    val label: String,
+    val summary: String,
+) {
+    /** 默认：置顶 → 直播 → 有未读更新（红点）→ 最近活跃 → 名称 */
+    UPDATES_FIRST(0, "有更新优先", "置顶与直播后，有红点更新的 UP 主排在最前"),
+    /** 直播与活跃优先：置顶 → 直播 → 最近活跃 → 名称 */
+    RECENT_ACTIVE(1, "最近活跃", "置顶与直播后，按最近发布动态的时间排列"),
+    /** 仅未读更新优先：置顶 → 有未读更新 → 最近活跃 → 名称（直播不单独提权） */
+    UPDATES_ONLY_PRIORITY(2, "仅未读优先", "置顶后按红点更新与最近活跃排列，直播不单独置前"),
+    /** 按名称固定排列：置顶 → 名称 */
+    NAME_ASC(3, "按名称", "置顶后按 UP 主名称顺序固定排列");
+
+    companion object {
+        fun fromValue(value: Int): DynamicUpListSortMode =
+            entries.firstOrNull { it.value == value } ?: UPDATES_FIRST
+    }
+}
 
 data class DynamicFeedTypeFilterPreferences(
     val hideForward: Boolean = false,
@@ -49,6 +72,15 @@ object DynamicSettingsStore {
 
     suspend fun setUpListVisible(context: Context, visible: Boolean) {
         context.settingsDataStore.edit { it[dynamicUpListVisiblePreferencesKey] = visible }
+    }
+
+    fun observeUpListSortMode(context: Context): Flow<DynamicUpListSortMode> =
+        context.settingsDataStore.data
+            .map { DynamicUpListSortMode.fromValue(it[dynamicUpListSortModePreferencesKey] ?: DynamicUpListSortMode.UPDATES_FIRST.value) }
+            .distinctUntilChanged()
+
+    suspend fun setUpListSortMode(context: Context, mode: DynamicUpListSortMode) {
+        context.settingsDataStore.edit { it[dynamicUpListSortModePreferencesKey] = mode.value }
     }
 
     internal fun resolveCommentPreviewVisible(preferences: Preferences): Boolean =

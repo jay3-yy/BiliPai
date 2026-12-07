@@ -2,7 +2,7 @@
 package com.android.purebilibili.feature.profile
 
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.Velocity
 import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.motion.AppMotionEasing
-import com.android.purebilibili.core.ui.motion.ELASTIC_PULL_DRAG_MULTIPLIER
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import com.android.purebilibili.core.ui.motion.interactiveSnapSpring
-import com.android.purebilibili.core.ui.motion.resolveElasticPullOffset
+import com.android.purebilibili.core.ui.motion.resolveElasticPullStep
+import com.android.purebilibili.core.ui.motion.rubberBandSlopeAtOffset
 import com.android.purebilibili.core.ui.motion.scrollCompactExpansionSpring
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -98,13 +98,14 @@ internal class ProfileAvatarExpansionState {
         if (isPulledDown && (overPullPx > 0f || offsetPx >= range && delta > 0f)) {
             val previous = overPullPx
             val maxOverPull = range.coerceAtLeast(0f) * PROFILE_AVATAR_MAX_OVERPULL_FRACTION
-            overPullPx = resolveElasticPullOffset(previous, delta, maxOverPull)
-            if (overPullPx > 0f) return delta
+            val step = resolveElasticPullStep(previous, delta, maxOverPull)
+            overPullPx = step.offsetPx
+            if (overPullPx > 0f) return step.consumedDragPx
             // First consume the elastic stretch, then allow this drag to close the photo.
-            val remainder = delta + previous / ELASTIC_PULL_DRAG_MULTIPLIER
+            val remainder = delta - step.consumedDragPx
             val oldOffset = offsetPx
             offsetPx = (oldOffset + remainder).coerceIn(0f, range.coerceAtLeast(0f))
-            return -previous / ELASTIC_PULL_DRAG_MULTIPLIER + offsetPx - oldOffset
+            return step.consumedDragPx + (offsetPx - oldOffset)
         }
         overPullPx = 0f
         val damping = if (isPulledDown) 1f else 0.5f
@@ -131,7 +132,12 @@ internal class ProfileAvatarExpansionState {
             this.entranceSourceSize = null
             return
         }
-        val duration = profileAvatarExpandDuration(fraction(range), if (isPulledDown) 1f else 0f, velocity, density)
+        val maxOverPull = range.coerceAtLeast(0f) * PROFILE_AVATAR_MAX_OVERPULL_FRACTION
+        val maxVelocity = 2400f * density.coerceAtLeast(1f)
+        val handoffVelocity = velocity.coerceIn(-maxVelocity, maxVelocity)
+        val overPullVelocity = (
+            handoffVelocity * rubberBandSlopeAtOffset(overPullPx, maxOverPull)
+            ).coerceIn(-maxVelocity, maxVelocity)
         coroutineScope {
             val job = launch(start = CoroutineStart.UNDISPATCHED) {
                 if (entranceSourceSize != null) {
@@ -142,14 +148,28 @@ internal class ProfileAvatarExpansionState {
                     }
                 } else coroutineScope {
                     launch {
-                        animate(offsetPx, target, animationSpec = tween(duration, easing = ProfileAvatarExpandEasing)) { value, _ ->
-                            offsetPx = value
+                        animate(
+                            initialValue = offsetPx,
+                            targetValue = target,
+                            initialVelocity = handoffVelocity,
+                            animationSpec = spring(
+                                dampingRatio = 0.92f,
+                                stiffness = 420f,
+                                visibilityThreshold = 0.5f,
+                            ),
+                        ) { value, _ ->
+                            offsetPx = value.coerceIn(0f, range.coerceAtLeast(0f))
                         }
                     }
                     launch {
-                        // Main expansion uses a tween. Only extra stretch uses
-                        // the app's existing interactive spring, preserving interruption.
-                        animate(overPullPx, 0f, animationSpec = interactiveSnapSpring()) { value, _ -> overPullPx = value }
+                        animate(
+                            initialValue = overPullPx,
+                            targetValue = 0f,
+                            initialVelocity = overPullVelocity,
+                            animationSpec = interactiveSnapSpring(),
+                        ) { value, _ ->
+                            overPullPx = value.coerceAtLeast(0f)
+                        }
                     }
                 }
             }

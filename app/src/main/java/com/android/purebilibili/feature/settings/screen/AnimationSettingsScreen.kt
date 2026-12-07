@@ -10,7 +10,6 @@ import com.android.purebilibili.feature.settings.screen.rememberFoldableDiagnost
 import android.content.Intent
 import androidx.compose.ui.platform.LocalConfiguration
 import com.android.purebilibili.core.ui.findHostActivity
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -75,6 +74,7 @@ import kotlinx.coroutines.launch
 import android.os.Build
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 private fun localizedAnimationSettingTitle(settingId: String): String {
@@ -174,11 +174,10 @@ fun AnimationSettingsContent(
                 liquidGlassShareService.readLiquidGlassImportSession(uri)
                     .onSuccess { pendingLiquidGlassImport = it }
                     .onFailure { error ->
-                        Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             context,
                             error.message ?: context.getString(R.string.animation_glass_import_read_failed),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                     }
             } finally {
                 isLiquidGlassImporting = false
@@ -251,6 +250,14 @@ fun AnimationSettingsContent(
     val globalDragFeedbackEnabled by remember(context) { SettingsManager.getGlobalDragFeedbackEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = themeConfiguration.globalDragFeedbackEnabled)
     val externalDragShareEnabled by remember(context) { SettingsManager.getExternalDragShareEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val statusPillEnabled by remember(context) { SettingsManager.getStatusPillEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val modalSheetDepthEnabled by remember(context) { SettingsManager.getModalSheetDepthEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val interactiveImeScrollEnabled by remember(context) { SettingsManager.getInteractiveImeScrollEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
+    val seekPreviewPendulumEnabled by remember(context) { SettingsManager.getSeekPreviewPendulumEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = true)
     val skeletonBreathingEnabled = com.android.purebilibili.core.ui.skeleton.rememberSkeletonBreathingEnabled()
     val appNavigationSettings = rememberSettingsNavigationConfiguration()
@@ -557,19 +564,17 @@ fun AnimationSettingsContent(
                                                 )
                                             )
                                         }.onFailure { error ->
-                                            Toast.makeText(
+                                            AppStatusPillBus.showOrToast(
                                                 context,
                                                 error.message ?: context.getString(R.string.animation_glass_share_failed),
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
+                                            )
                                         }
                                     }
                                     .onFailure { error ->
-                                        Toast.makeText(
+                                        AppStatusPillBus.showOrToast(
                                             context,
                                             error.message ?: context.getString(R.string.animation_glass_export_failed),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                                        )
                                     }
                             }
                         },
@@ -1158,6 +1163,76 @@ fun AnimationSettingsContent(
                             )
                         }
                         AppPreferenceDivider()
+                        SettingsItemAnchor("animation.status_pill_enabled") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.STATUS_PILL),
+                                title = settingItemTitle("animation.status_pill_enabled"),
+                                subtitle = if (statusPillEnabled) {
+                                    "应用内短提示以顶部胶囊呈现并支持上滑关闭"
+                                } else {
+                                    "已关闭，应用内短提示恢复使用系统原生 Toast"
+                                },
+                                checked = statusPillEnabled,
+                                onCheckedChange = { value ->
+                                    scope.launch { SettingsManager.setStatusPillEnabled(context, value) }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        AppPreferenceDivider()
+                        SettingsItemAnchor("animation.modal_sheet_depth_enabled") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.MODAL_SHEET_DEPTH),
+                                title = settingItemTitle("animation.modal_sheet_depth_enabled"),
+                                subtitle = if (modalSheetDepthEnabled) {
+                                    "Miuix 与液态玻璃下打开大屏底部弹窗时，底层页面随拖动微缩退让"
+                                } else {
+                                    "关闭后底层页面保持静态，不随底部弹窗缩放"
+                                },
+                                checked = modalSheetDepthEnabled,
+                                onCheckedChange = { value ->
+                                    scope.launch { SettingsManager.setModalSheetDepthEnabled(context, value) }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            AppPreferenceDivider()
+                            SettingsItemAnchor("animation.interactive_ime_scroll_enabled") {
+                                AppSwitchPreference(
+                                    icon = rememberSettingsSemanticIcon(SettingsIconRole.INTERACTIVE_IME_SCROLL),
+                                    title = settingItemTitle("animation.interactive_ime_scroll_enabled"),
+                                    subtitle = if (interactiveImeScrollEnabled) {
+                                        "私信等对话列表支持手指沿边缘推拉收放软键盘"
+                                    } else {
+                                        "关闭后仅按系统默认方式弹出与收起软键盘"
+                                    },
+                                    checked = interactiveImeScrollEnabled,
+                                    onCheckedChange = { value ->
+                                        scope.launch { SettingsManager.setInteractiveImeScrollEnabled(context, value) }
+                                    },
+                                    iconTint = AppContentColors.secondaryText(),
+                                )
+                            }
+                        }
+                        AppPreferenceDivider()
+                        SettingsItemAnchor("animation.seek_preview_pendulum_enabled") {
+                            AppSwitchPreference(
+                                icon = rememberSettingsSemanticIcon(SettingsIconRole.SEEK_PREVIEW_PENDULUM),
+                                title = settingItemTitle("animation.seek_preview_pendulum_enabled"),
+                                subtitle = if (seekPreviewPendulumEnabled) {
+                                    "拖动视频进度条时，预览气泡按拖动速度轻度惯性倾斜"
+                                } else {
+                                    "关闭后进度条预览气泡保持水平稳定"
+                                },
+                                checked = seekPreviewPendulumEnabled,
+                                onCheckedChange = { value ->
+                                    scope.launch { SettingsManager.setSeekPreviewPendulumEnabled(context, value) }
+                                },
+                                iconTint = AppContentColors.secondaryText(),
+                            )
+                        }
+                        AppPreferenceDivider()
                         SettingsItemAnchor("animation.haptic_feedback_enabled") {
                             AppSwitchPreference(
                                 icon = rememberSettingsSemanticIcon(SettingsIconRole.HAPTIC_FEEDBACK),
@@ -1316,18 +1391,16 @@ fun AnimationSettingsContent(
                                 liquidGlassShareService.applyLiquidGlassImport(importSession)
                                     .onSuccess { result ->
                                         pendingLiquidGlassImport = null
-                                        Toast.makeText(
+                                        AppStatusPillBus.showOrToast(
                                             context,
                                             context.getString(R.string.animation_import_success, result.appliedKeys.size),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                                        )
                                     }
                                     .onFailure { error ->
-                                        Toast.makeText(
+                                        AppStatusPillBus.showOrToast(
                                             context,
                                             error.message ?: context.getString(R.string.animation_glass_import_failed),
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                                        )
                                     }
                             } finally {
                                 isLiquidGlassImporting = false

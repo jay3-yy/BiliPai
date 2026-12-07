@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +66,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private fun formatSecondsLabel(sec: Double): String {
     val total = sec.roundToInt().coerceAtLeast(0)
@@ -314,7 +314,7 @@ fun BpxDetailCompanionStrip(
                                             if (!btn.copyText.isNullOrBlank()) {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                 cm.setPrimaryClip(ClipData.newPlainText(btn.label, btn.copyText))
-                                                Toast.makeText(context, "已复制：${btn.label}", Toast.LENGTH_SHORT).show()
+                                                AppStatusPillBus.showOrToast(context, "已复制：${btn.label}")
                                             } else if (!btn.openUri.isNullOrBlank()) {
                                                 runCatching {
                                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(btn.openUri)))

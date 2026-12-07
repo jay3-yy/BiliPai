@@ -4,7 +4,6 @@ import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import android.app.WallpaperManager
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -34,6 +33,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** Explicit image fallback: never read a system default drawable as if it were the user's wallpaper. */
 @Composable
@@ -65,11 +65,11 @@ internal fun WallpaperCompatibilitySettings() {
                 check(currentId >= 0 && currentId == requestedWallpaperId) { "系统壁纸已变化，请重新选择当前壁纸图片" }
                 currentCoroutineContext().ensureActive()
                 saveManualWallpaperSeed(context, seed, currentId)
-                Toast.makeText(context, "已使用所选图片取色；更换系统壁纸后自动失效", Toast.LENGTH_LONG).show()
+                AppStatusPillBus.showOrToast(context, "已使用所选图片取色；更换系统壁纸后自动失效", longDuration = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Toast.makeText(context, error.toUserFriendlyMessage("图片取色失败"), Toast.LENGTH_LONG).show()
+                AppStatusPillBus.showOrToast(context, error.toUserFriendlyMessage("图片取色失败"), longDuration = true)
             } finally {
                 busy = false
             }
@@ -93,11 +93,11 @@ internal fun WallpaperCompatibilitySettings() {
                     if (requestedWallpaperId >= 0) picker.launch("image/*")
                     else {
                         busy = false
-                        Toast.makeText(context, "系统不支持读取壁纸标识，无法绑定图片取色", Toast.LENGTH_LONG).show()
+                        AppStatusPillBus.showOrToast(context, "系统不支持读取壁纸标识，无法绑定图片取色", longDuration = true)
                     }
                 } catch (_: android.content.ActivityNotFoundException) {
                     busy = false
-                    Toast.makeText(context, "未找到可用的图片选择器", Toast.LENGTH_LONG).show()
+                    AppStatusPillBus.showOrToast(context, "未找到可用的图片选择器", longDuration = true)
                 }
             }
         }) { AppText(if (busy) "正在取色…" else "选择当前壁纸图片取色") }
@@ -109,7 +109,7 @@ internal fun WallpaperCompatibilitySettings() {
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        Toast.makeText(context, "恢复系统取色失败，请重试", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "恢复系统取色失败，请重试")
                     }
                 }
             }) { AppText("恢复自动取色") }

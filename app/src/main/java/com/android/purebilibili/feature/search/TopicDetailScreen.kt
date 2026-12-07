@@ -92,6 +92,7 @@ import com.android.purebilibili.feature.home.components.resolveFloatingDockGeome
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 fun TopicDetailScreen(
@@ -330,16 +331,15 @@ fun TopicDetailScreen(
             onDismiss = { showPublishComposer = false },
             onSubmit = { draft ->
                 viewModel.publish(context, draft) { success, message ->
-                    android.widget.Toast.makeText(
+                    AppStatusPillBus.showOrToast(
                         context,
                         message,
-                        android.widget.Toast.LENGTH_SHORT,
-                    ).show()
+                    )
                     if (success) {
                         clearingDraft = true
                         draftScope.launch {
                             val result = com.android.purebilibili.feature.dynamic.components.DynamicDraftStore.clear(context, composerAccountId, draftKey)
-                            if (result.isFailure) android.widget.Toast.makeText(context, "发布成功，但草稿清除失败", android.widget.Toast.LENGTH_LONG).show()
+                            if (result.isFailure) AppStatusPillBus.showOrToast(context, "发布成功，但草稿清除失败", longDuration = true)
                             clearingDraft = false
                             showPublishComposer = false
                         }

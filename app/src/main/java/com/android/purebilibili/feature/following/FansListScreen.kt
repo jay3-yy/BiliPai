@@ -17,7 +17,6 @@ import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
-import android.widget.Toast
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +34,7 @@ import com.android.purebilibili.core.ui.ImmersiveAppScaffold
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.data.model.response.FollowingUser
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 fun FansListScreen(mid: Long, onBack: () -> Unit, onUserClick: (Long) -> Unit, onFansClick: (Long) -> Unit) {
@@ -49,7 +49,7 @@ fun FansListScreen(mid: Long, onBack: () -> Unit, onUserClick: (Long) -> Unit, o
     LaunchedEffect(model) { model.load() }
     LaunchedEffect(model, context) {
         model.events.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
     FansListContent(state, onBack, onUserClick, onFansClick, onRefresh = { model.load(true) }, onLoadMore = { model.load() }, onRemoveFan = model::removeFan)

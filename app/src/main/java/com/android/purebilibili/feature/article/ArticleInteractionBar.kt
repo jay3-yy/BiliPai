@@ -1,6 +1,4 @@
 package com.android.purebilibili.feature.article
-
-import android.widget.Toast
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -34,6 +32,7 @@ import com.android.purebilibili.core.ui.blur.BlurSurfaceType
 import com.android.purebilibili.core.ui.blur.currentUnifiedBlurIntensity
 import dev.chrisbanes.haze.HazeState
 import top.yukonga.miuix.kmp.blur.Backdrop
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun ArticleInteractionBar(
@@ -120,7 +119,7 @@ private fun ArticleInteractionSession(
             ),
         )
     }
-    fun notify(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    fun notify(message: String) = AppStatusPillBus.showOrToast(context, message)
     LaunchedEffect(retry) {
         infoLoading = true
         ArticleRepository.getArticleInfo(article.articleId).fold(

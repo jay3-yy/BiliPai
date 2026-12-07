@@ -1,6 +1,5 @@
 package com.android.purebilibili.feature.settings.screen
 
-import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.SnapPosition
@@ -29,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -128,20 +126,21 @@ private fun ThemeTimeWheelColumn(
     val reduceMotion = rememberSystemReduceMotion()
     val latestChange by rememberUpdatedState(onValueChange)
     val latestScrolling by rememberUpdatedState(onScrolling)
-    val haptic = com.android.purebilibili.core.ui.rememberAppHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.ADJUSTMENT)
-    val hapticEnabled by rememberUpdatedState(LocalAppThemeConfig.current.hapticFeedbackEnabled)
+    val wheelTickHaptic = com.android.purebilibili.core.ui.rememberVelocityAdaptiveTickHaptic(
+        scene = com.android.purebilibili.core.ui.AppHapticScene.ADJUSTMENT,
+        pattern = com.android.purebilibili.core.ui.AppRichHapticPattern.SELECTION_TICK,
+        minIntervalMs = 24L,
+        crispIntervalMs = 150L,
+    )
     val accent = AppContentColors.selectionAccent(LocalAppThemeConfig.current.liquidGlassEnabled)
     val neutral = AppContentColors.secondaryText()
-    LaunchedEffect(state, count, haptic) {
+    LaunchedEffect(state, count, wheelTickHaptic) {
         var previousIndex = initialIndex
-        var lastHapticTime = 0L
         snapshotFlow { closestTimeWheelIndex(state) }.distinctUntilChanged().collect { index ->
             if (index != null) {
                 latestChange(index % count)
-                val now = SystemClock.uptimeMillis()
-                if (index != previousIndex && state.isScrollInProgress && hapticEnabled && now - lastHapticTime >= 40L) {
-                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                    lastHapticTime = now
+                if (index != previousIndex && state.isScrollInProgress) {
+                    wheelTickHaptic()
                 }
                 previousIndex = index
             }

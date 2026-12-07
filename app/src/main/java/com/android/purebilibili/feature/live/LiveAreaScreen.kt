@@ -9,8 +9,6 @@ import com.android.purebilibili.navigation.tabIndicatorPosition
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 
 import com.android.purebilibili.core.ui.AppContentColors
-
-import android.widget.Toast
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,6 +64,7 @@ import com.android.purebilibili.navigation3.rememberSystemWindowNavigationContro
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun LiveAreaScreen(
@@ -119,8 +118,8 @@ internal fun LiveAreaScreen(
                 result.onSuccess {
                     SettingsManager.setLiveFavoriteTags(context, snapshot, owner.mid)
                     editing = false
-                    Toast.makeText(context, "设置成功", Toast.LENGTH_SHORT).show()
-                }.onFailure { Toast.makeText(context, it.toUserFriendlyMessage("保存失败，请重试"), Toast.LENGTH_SHORT).show() }
+                    AppStatusPillBus.showOrToast(context, "设置成功")
+                }.onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("保存失败，请重试")) }
             } finally { if (owner == TokenManager.accountIdentity.value) saving = false }
         }
     }

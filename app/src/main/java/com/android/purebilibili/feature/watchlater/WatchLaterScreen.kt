@@ -173,6 +173,7 @@ import com.android.purebilibili.core.util.FormatUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.animation.gl.isThanosEffectSupported
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 // 辅助函数：格式化时长
 private fun formatDuration(seconds: Int): String {
@@ -584,7 +585,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
             try {
                 if (csrf.isEmpty()) {
                     restoreRemovedItem()
-                    android.widget.Toast.makeText(getApplication(), "请先登录", android.widget.Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(getApplication(), "请先登录")
                     return@launch
                 }
                 val result = deleteWatchLaterAidWithRetry(aid, csrf, identity, session)
@@ -595,18 +596,17 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 } else {
                     result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
                     restoreRemovedItem()
-                    android.widget.Toast.makeText(
+                    AppStatusPillBus.showOrToast(
                         getApplication(),
                         "移除失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    )
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (!accountRequests.isCurrent(identity)) return@launch
                 e.printStackTrace()
                 restoreRemovedItem()
-                android.widget.Toast.makeText(getApplication(), "移除失败: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), "移除失败: ${e.message}")
             }
         }
     }
@@ -642,11 +642,10 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         totalCount = (latest.totalCount - 1).coerceAtLeast(0),
                     )
                 }
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     getApplication(),
                     "撤销失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}",
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         }
     }
@@ -681,7 +680,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         _uiState.update { latest ->
                             if (latest.filter != requestFilter) latest else snapshotState
                         }
-                        android.widget.Toast.makeText(app, "请先登录", android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(app, "请先登录")
                     }
                     return@launch
                 }
@@ -710,13 +709,12 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     }
 
                     if (successCount == aids.size) {
-                        android.widget.Toast.makeText(app, "已删除 ${aids.size} 个视频", android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(app, "已删除 ${aids.size} 个视频")
                     } else {
-                        android.widget.Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             app,
                             "批量删除完成：成功 $successCount / ${aids.size}",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        )
                     }
                 }
             } catch (e: Exception) {
@@ -727,7 +725,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     _uiState.update { latest ->
                         if (latest.filter != requestFilter) latest else snapshotState
                     }
-                    android.widget.Toast.makeText(getApplication(), "批量删除失败: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(getApplication(), "批量删除失败: ${e.message}")
                 }
             }
         }
@@ -765,7 +763,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     if (latest.filter != snapshot.state.filter) latest.copy(isManaging = false)
                     else snapshot.state
                 }
-                android.widget.Toast.makeText(getApplication(), "请先登录", android.widget.Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), "请先登录")
                 return@launch
             }
 
@@ -815,22 +813,20 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
         if (result.isSuccess) {
             tabCache.clear()
             _uiState.update { it.copy(isManaging = false) }
-            android.widget.Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 getApplication(),
                 resolveWatchLaterManagementSuccessMessage(action, snapshot.affectedCount),
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            )
             loadData()
         } else {
             _uiState.update { latest ->
                 if (latest.filter != snapshot.state.filter) latest.copy(isManaging = false)
                 else snapshot.state
             }
-            android.widget.Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 getApplication(),
                 "操作失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}",
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            )
         }
     }
 
@@ -854,7 +850,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
         val mid = identity.mid
         accountRequests.launch {
             if (mid == null) {
-                android.widget.Toast.makeText(getApplication(), "请先登录", android.widget.Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), "请先登录")
                 return@launch
             }
             _uiState.update { it.copy(isTransferLoading = true) }
@@ -873,11 +869,10 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     onFailure = { error ->
                         if (error is CancellationException) throw error
                         _uiState.update { it.copy(isTransferLoading = false) }
-                        android.widget.Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             getApplication(),
                             error.message ?: "加载收藏夹失败",
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                     },
                 )
             } catch (e: CancellationException) {
@@ -917,11 +912,10 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     onSuccess = {
                         tabCache.clear()
                         _uiState.update { it.copy(isTransferLoading = false) }
-                        android.widget.Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             getApplication(),
                             if (copy) "复制成功" else "移动成功",
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                         if (!copy) loadData(showLoading = false)
                     },
                     onFailure = { error ->
@@ -939,11 +933,10 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                                 )
                             }
                         }
-                        android.widget.Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             getApplication(),
                             error.message ?: if (copy) "复制失败" else "移动失败",
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                     },
                 )
             } catch (e: CancellationException) {
@@ -1353,7 +1346,7 @@ fun WatchLaterScreen(
                 if (videos.isNotEmpty()) {
                     watchLaterBatchDownloadRequest = videos
                 } else {
-                    android.widget.Toast.makeText(context, "所选条目不支持视频缓存", android.widget.Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "所选条目不支持视频缓存")
                 }
             },
         ) {
@@ -2070,11 +2063,10 @@ fun WatchLaterScreen(
             if (completed.failures.isNotEmpty()) {
                 watchLaterBatchDownloadReport = completed
             } else {
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     summarizeBatchDownloadQueueResult(completed.result),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         },
     )

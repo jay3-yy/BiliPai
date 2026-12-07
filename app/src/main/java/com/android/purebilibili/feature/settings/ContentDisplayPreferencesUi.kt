@@ -20,12 +20,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import android.content.Context
-import android.widget.Toast
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal object ContentDisplaySetting {
     const val LIST_QUALITY = "appearance.content_list_image_quality"
     const val PREVIEW_QUALITY = "appearance.content_preview_image_quality"
     const val DARK_DIM = "appearance.content_dark_image_dim"
+    const val PREVIEW_ROTATE_BUTTON = "appearance.content_preview_rotate_button"
     const val SCROLL_FEEDBACK = "animation.scroll_feedback_preset"
     const val REMEMBER_PLAYER_ADJUSTMENTS = "playback.remember_player_adjustments"
     const val ROTATION_SENSITIVITY = "playback.rotation_sensitivity"
@@ -38,6 +39,7 @@ internal object ContentDisplaySetting {
         LIST_QUALITY -> "列表图片质量"
         PREVIEW_QUALITY -> "大图预览质量"
         DARK_DIM -> "深色模式图片减亮"
+        PREVIEW_ROTATE_BUTTON -> "大图预览旋转按钮"
         SCROLL_FEEDBACK -> "滑动回弹手感"
         KEEP_RECOMMEND -> "刷新保留旧推荐"
         HOME_BACKGROUND_AUTO_REFRESH -> "后台返回自动刷新"
@@ -71,6 +73,8 @@ internal fun ContentImagePreferences(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val settings = LocalContentImageSettings.current
     val dataSaverActive by remember(context) { DataSaverState.get(context).active }
+    val previewRotateButtonVisible by remember(context) { ContentDisplayPreferences.previewRotateButtonVisible(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
     AppPreferenceGroup(modifier = modifier) {
         SettingsItemAnchor(ContentDisplaySetting.LIST_QUALITY) {
             SettingsSingleChoicePreference(
@@ -106,6 +110,16 @@ internal fun ContentImagePreferences(modifier: Modifier = Modifier) {
                 selectedValue = settings.darkDimPercent,
                 options = listOf(0, 10, 20, 30).map { AppSegmentOption(it, ContentDisplaySetting.dimLabel(it)) },
                 onSelectionChange = { scope.savePreference(context) { ContentDisplayPreferences.setImage(context, ContentDisplayPreferences.darkDimKey, it) } },
+            )
+        }
+        AppPreferenceDivider()
+        SettingsItemAnchor(ContentDisplaySetting.PREVIEW_ROTATE_BUTTON) {
+            AppSwitchPreference(
+                title = ContentDisplaySetting.title(ContentDisplaySetting.PREVIEW_ROTATE_BUTTON),
+                subtitle = "全局图片预览中显示 360° 旋转按钮，关闭后隐藏",
+                icon = rememberSettingsSemanticIcon(SettingsIconRole.PREVIEW_IMAGE_ROTATE),
+                checked = previewRotateButtonVisible,
+                onCheckedChange = { scope.savePreference(context) { ContentDisplayPreferences.setPreviewRotateButtonVisible(context, it) } },
             )
         }
     }
@@ -253,6 +267,6 @@ private fun CoroutineScope.savePreference(context: Context, save: suspend () -> 
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        Toast.makeText(context, "保存失败，请重试", Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(context, "保存失败，请重试")
     }
 }

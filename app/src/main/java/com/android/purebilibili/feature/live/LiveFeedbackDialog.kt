@@ -1,8 +1,6 @@
 package com.android.purebilibili.feature.live
 
 import com.android.purebilibili.core.util.toUserFriendlyMessage
-
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
@@ -16,6 +14,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.data.model.response.LiveFeedbackReason
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -34,10 +33,10 @@ internal fun LiveFeedbackDialog(
         scope.launch {
             try {
                 onSubmit(reason).onSuccess {
-                    Toast.makeText(context, "提交成功", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "提交成功")
                     onDismiss()
                 }.onFailure {
-                    Toast.makeText(context, it.toUserFriendlyMessage("提交失败，请重试"), Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("提交失败，请重试"))
                 }
             } finally { submitting = false }
         }

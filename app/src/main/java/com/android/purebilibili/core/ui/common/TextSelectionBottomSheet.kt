@@ -3,7 +3,6 @@
 package com.android.purebilibili.core.ui.common
 
 import android.os.Build
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +55,7 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 现代全宽沉浸式文本选择底栏。
@@ -214,7 +214,7 @@ fun TextSelectionBottomSheet(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             copyPlainTextToClipboard(context, selectedText, "所选内容")
                             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-                                Toast.makeText(context, "已复制所选内容", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "已复制所选内容")
                             }
                             onDismiss()
                         },
@@ -234,7 +234,7 @@ fun TextSelectionBottomSheet(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             copyPlainTextToClipboard(context, text, resolvedTitle)
                             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-                                Toast.makeText(context, "已复制全部内容", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "已复制全部内容")
                             }
                             onDismiss()
                         }
@@ -248,7 +248,7 @@ fun TextSelectionBottomSheet(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             copyPlainTextToClipboard(context, text, resolvedTitle)
                             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-                                Toast.makeText(context, "已复制全部内容", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "已复制全部内容")
                             }
                             onDismiss()
                         },

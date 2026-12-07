@@ -3,9 +3,6 @@ package com.android.purebilibili.feature.audio.screen
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.appElasticPress
-
-
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -74,6 +71,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * Import an external playlist, match its tracks to Bilibili videos, and save the local playlist.
@@ -204,7 +202,7 @@ fun ExternalPlaylistImportDialog(
             } else {
                 "已保存 ${items.size} 首到本地歌单"
             }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
             onDismiss()
         }
     }
@@ -254,7 +252,7 @@ fun ExternalPlaylistImportDialog(
             withContext(Dispatchers.IO) { TokenManager.awaitRestore() }
             val loggedIn = (TokenManager.midCache ?: 0L) > 0L && !TokenManager.csrfCache.isNullOrBlank()
             if (!loggedIn) {
-                Toast.makeText(context, "请先登录 B 站账号后再收藏", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "请先登录 B 站账号后再收藏")
                 return@launch
             }
             showFavoritePicker = true
@@ -277,7 +275,7 @@ fun ExternalPlaylistImportDialog(
         if (videos.isEmpty()) return
         val folderIds = selectedFolderIds
         if (folderIds.isEmpty()) {
-            Toast.makeText(context, "请至少选择一个收藏夹", Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, "请至少选择一个收藏夹")
             return
         }
         favoriteProcessed = 0
@@ -324,7 +322,7 @@ fun ExternalPlaylistImportDialog(
                     if (favoriteFailed > 0) append("，失败 ${favoriteFailed} 首")
                     stopReason?.let { append("（$it）") }
                 }
-                Toast.makeText(context, summary, Toast.LENGTH_LONG).show()
+                AppStatusPillBus.showOrToast(context, summary, longDuration = true)
             }
         }
     }

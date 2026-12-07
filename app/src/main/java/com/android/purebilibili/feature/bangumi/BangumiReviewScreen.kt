@@ -6,8 +6,6 @@ import com.android.purebilibili.app.StatusBarScrollToTopHandler
 import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.core.util.animateScrollToTop
-
-import android.widget.Toast
 import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -56,6 +54,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private data class CachedBangumiReviews(
     val items: List<BangumiReviewItem>,
@@ -164,7 +163,7 @@ fun BangumiReviewScreen(
             },
             onFailure = { error ->
                 if (items.isEmpty()) errorMessage = error.message ?: "点评加载失败"
-                else Toast.makeText(context, error.toUserFriendlyMessage("点评刷新失败"), Toast.LENGTH_SHORT).show()
+                else AppStatusPillBus.showOrToast(context, error.toUserFriendlyMessage("点评刷新失败"))
             },
         )
         loading = false
@@ -230,7 +229,7 @@ fun BangumiReviewScreen(
                             ))
                         }
                     }
-                }.onFailure { Toast.makeText(context, it.toUserFriendlyMessage("操作失败"), Toast.LENGTH_SHORT).show() }
+                }.onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("操作失败")) }
             busyReviews = busyReviews - item.review_id
         }
     }
@@ -264,11 +263,10 @@ fun BangumiReviewScreen(
                     }
                 }
                 .onFailure { error ->
-                    Toast.makeText(
+                    AppStatusPillBus.showOrToast(
                         context,
                         error.message ?: "点赞失败",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    )
                 }
             busyReviews = busyReviews - item.review_id
         }
@@ -477,14 +475,14 @@ fun BangumiReviewScreen(
                         else BangumiReviewRepository.modifyShortReview(mediaId, editing.review_id, score, content)
                     result.fold(
                         onSuccess = {
-                            Toast.makeText(context, if (editing == null) "已发布短评" else "已更新短评", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, if (editing == null) "已发布短评" else "已更新短评")
                             showComposer = false
                             editingReview = null
                             reviewCache.keys.filter { it.first == BangumiReviewType.SHORT }.toList().forEach(reviewCache::remove)
                             if (reviewType == BangumiReviewType.SHORT) reload()
                         },
                         onFailure = { error ->
-                            Toast.makeText(context, error.toUserFriendlyMessage("操作失败"), Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, error.toUserFriendlyMessage("操作失败"))
                         }
                     )
                     submittingReview = false
@@ -510,7 +508,7 @@ fun BangumiReviewScreen(
                                     reviewCount = reviewCount?.minus(1)
                                 }
                             }
-                            .onFailure { Toast.makeText(context, it.toUserFriendlyMessage("删除失败"), Toast.LENGTH_SHORT).show() }
+                            .onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("删除失败")) }
                         busyReviews = busyReviews - review.review_id
                     }
                 }) { AppText("删除") }

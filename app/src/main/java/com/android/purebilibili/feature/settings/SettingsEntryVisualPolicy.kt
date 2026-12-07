@@ -127,7 +127,7 @@ internal fun resolveSettingsEntryVisual(
     ),
     neutralColor: Color = Color.Unspecified,
     colorful: Boolean = false,
-    glyphs: SettingsIconGlyphs = SettingsIconGlyphs.PHOSPHOR,
+    glyphs: SettingsIconGlyphs = SettingsIconGlyphs.ORIGINAL,
 ): SettingsEntryVisual {
     val iconTint = if (colorful) resolveIosSettingsEntryTint(target) else neutralColor
     return when (target) {

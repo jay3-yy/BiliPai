@@ -49,6 +49,7 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.resolveBottomSafeAreaPadding
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private data class ShortcutDisplayRow(
     val title: String,
@@ -224,11 +225,10 @@ fun KeyboardShortcutsSettingsScreen(
                                 clipboard.setPrimaryClip(
                                     android.content.ClipData.newPlainText("BiliPai 快捷键配置", exported)
                                 )
-                                android.widget.Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     "已复制快捷键配置到剪贴板",
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
+                                )
                             },
                         ) {
                             AppText("导出键位")
@@ -244,18 +244,16 @@ fun KeyboardShortcutsSettingsScreen(
                                     ?.toString()
                                 val imported = importCustomShortcutConfigText(raw)
                                 if (imported == null) {
-                                    android.widget.Toast.makeText(
+                                    AppStatusPillBus.showOrToast(
                                         context,
                                         "剪贴板中未找到有效的快捷键配置",
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
+                                    )
                                 } else {
                                     scope.launch { KeyboardShortcutStore.replaceAll(context, imported) }
-                                    android.widget.Toast.makeText(
+                                    AppStatusPillBus.showOrToast(
                                         context,
                                         "已导入快捷键配置",
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
+                                    )
                                 }
                             },
                         ) {

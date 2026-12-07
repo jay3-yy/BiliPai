@@ -9,6 +9,7 @@ import coil3.network.httpHeaders
 
 import coil3.request.crossfade
 import com.android.purebilibili.core.ui.AppAlertDialog
+import com.android.purebilibili.core.ui.AppStatusPillHost
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 
@@ -29,7 +30,6 @@ import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
 import android.view.Window
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -112,6 +112,7 @@ import androidx.media3.common.Player
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.rounded.ScreenRotation
 import com.android.purebilibili.core.ui.rememberAppRefreshIcon
 import com.android.purebilibili.core.ui.rememberAppChevronDownIcon
 import com.android.purebilibili.core.ui.rememberAppChevronUpIcon
@@ -131,6 +132,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  *  图片预览对话框 - 支持左右滑动切换和3D立体动画
@@ -430,30 +432,33 @@ internal fun ImagePreviewOverlayHost(
                             window.setDimAmount(0f)
                         }
                 }
-                ImagePreviewOverlayContent(
-                    images = request.images,
-                    publicContent = request.publicContent,
-                    livePhotoVideos = request.livePhotoVideos,
-                    initialIndex = request.initialIndex,
-                    sourceRect = request.sourceRect,
-                    sourceRects = request.sourceRects,
-                    sourceKey = request.sourceKey,
-                    requestToken = request.token,
-                    sourceCornerRadiusDp = request.sourceCornerRadiusDp,
-                    textContent = request.textContent,
-                    defaultTextVisible = request.defaultTextVisible,
-                    onImageLongPress = request.onImageLongPress,
-                    pageMotion = request.sourcePageMotion ?: pageMotion,
-                    dismissRequestCount = dismissRequestCount,
-                    onPageSelected = request.onPageSelected,
-                    onDismiss = {
-                        ImagePreviewOverlayController.dismiss(request.token)
-                        request.onDismiss()
-                    },
-                    modifier = modifier
-                        .fillMaxSize()
-                        .zIndex(100f)
-                )
+                Box(Modifier.fillMaxSize()) {
+                    ImagePreviewOverlayContent(
+                        images = request.images,
+                        publicContent = request.publicContent,
+                        livePhotoVideos = request.livePhotoVideos,
+                        initialIndex = request.initialIndex,
+                        sourceRect = request.sourceRect,
+                        sourceRects = request.sourceRects,
+                        sourceKey = request.sourceKey,
+                        requestToken = request.token,
+                        sourceCornerRadiusDp = request.sourceCornerRadiusDp,
+                        textContent = request.textContent,
+                        defaultTextVisible = request.defaultTextVisible,
+                        onImageLongPress = request.onImageLongPress,
+                        pageMotion = request.sourcePageMotion ?: pageMotion,
+                        dismissRequestCount = dismissRequestCount,
+                        onPageSelected = request.onPageSelected,
+                        onDismiss = {
+                            ImagePreviewOverlayController.dismiss(request.token)
+                            request.onDismiss()
+                        },
+                        modifier = modifier
+                            .fillMaxSize()
+                            .zIndex(100f)
+                    )
+                    AppStatusPillHost()
+                }
             }
         }
     }
@@ -555,6 +560,10 @@ private fun ImagePreviewOverlayContent(
     var activeZoomScale by remember { mutableFloatStateOf(1f) }
     // 放大态退出: 先把 ZoomableImage 子层缩放回弹到 fit,再开始飞回。
     var zoomResetTrigger by remember { mutableIntStateOf(0) }
+    val pageRotationSteps = remember(requestToken) { mutableStateMapOf<Int, Int>() }
+    val previewRotateButtonVisible by remember(context) {
+        com.android.purebilibili.core.store.ContentDisplayPreferences.previewRotateButtonVisible(context)
+    }.collectAsStateWithLifecycle(initialValue = true)
     var isVerticalDismissDragging by remember { mutableStateOf(false) }
 
     // 竖滑跟手用状态值，避免每帧 launch snapTo 竞态导致滑不动。
@@ -566,17 +575,16 @@ private fun ImagePreviewOverlayContent(
 
     fun handleImageSaveResult(success: Boolean, successMessage: String = "图片已保存到相册") {
         haptic(resolveImagePreviewSaveFeedback(success))
-        Toast.makeText(
+        AppStatusPillBus.showOrToast(
             context,
             if (success) successMessage else "保存失败，请重试",
-            Toast.LENGTH_SHORT
-        ).show()
+        )
     }
 
     fun handleImageShareResult(success: Boolean) {
         haptic(resolveImagePreviewSaveFeedback(success))
         if (!success) {
-            Toast.makeText(context, "分享失败，请重试", Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, "分享失败，请重试")
         }
     }
 
@@ -1392,6 +1400,12 @@ private fun ImagePreviewOverlayContent(
                                 .build()
                         }
 
+                        val rawRotationSteps = pageRotationSteps[page] ?: 0
+                        val targetRotationDegrees = if (isDismissing || isPreparingDismiss) {
+                            ((rawRotationSteps + 2) / 4) * 360f
+                        } else {
+                            rawRotationSteps * 90f
+                        }
                         ZoomableImage(
                             model = previewRequest,
                             initialImage = sourcePlaceholder.image,
@@ -1414,6 +1428,7 @@ private fun ImagePreviewOverlayContent(
                             imageLoader = gifImageLoader,  //  使用 GIF 加载器
                             modifier = Modifier.fillMaxSize(),
                             resetZoomTrigger = if (page == pagerState.currentPage) zoomResetTrigger else 0,
+                            rotationDegrees = targetRotationDegrees,
                             gesturesEnabled = !isDismissing && !isPreparingDismiss,
                             displayRectTrackingEnabled = page == pagerState.currentPage && !isDismissing,
                             onZoomChange = {
@@ -1866,7 +1881,15 @@ private fun ImagePreviewOverlayContent(
                     transformOrigin = TransformOrigin.Center
                 }
 
-                // 顶部按钮栏（关闭 + 页码 + 下载）
+                val rotateCurrentPage: () -> Unit = {
+                    val currentPage = pagerState.currentPage
+                    pageRotationSteps[currentPage] = (pageRotationSteps[currentPage] ?: 0) + 1
+                    if (activeZoomScale > 1.01f) {
+                        zoomResetTrigger += 1
+                    }
+                }
+
+                // 顶部按钮栏（关闭 + 页码 + 旋转 + 下载）
                 if (useCommentPreviewChrome && commentContext != null) {
                     val currentPage = pagerState.currentPage
                     val isOriginalQuality = currentPage in originalQualityPages
@@ -1882,6 +1905,7 @@ private fun ImagePreviewOverlayContent(
                         enabled = !isSharing && !isSaving,
                         onDismiss = { triggerDismiss() },
                         onShare = { requestShareCurrentImage(currentImageUrl) },
+                        onRotate = if (previewRotateButtonVisible) rotateCurrentPage else null,
                         onViewOriginal = {
                             // 原图保留安全的整图底图，高清细节由可见区域解码提供。
                             originalQualityPages = originalQualityPages + currentPage
@@ -2044,6 +2068,14 @@ private fun ImagePreviewOverlayContent(
                         Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
                     }
 
+                    if (previewRotateButtonVisible) {
+                        ImagePreviewRotateButton(
+                            onClick = rotateCurrentPage,
+                            enabled = !isDismissing && !isPreparingDismiss,
+                        )
+                        Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
+                    }
+
                     // 分享按钮
                     AppFilledIconButton(
                         onClick = {
@@ -2096,6 +2128,18 @@ private fun ImagePreviewOverlayContent(
                         }
                     }
                 }
+                } else if (previewRotateButtonVisible) {
+                    ImagePreviewRotateButton(
+                        onClick = rotateCurrentPage,
+                        enabled = !isDismissing && !isPreparingDismiss,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(
+                                top = overlayPadding.top,
+                                end = overlayPadding.end,
+                            )
+                            .then(chromeModifier),
+                    )
                 }
 
                 if (useCommentPreviewChrome && commentContext != null) {
@@ -2431,6 +2475,7 @@ private fun ImagePreviewCommentTopBar(
     enabled: Boolean,
     onDismiss: () -> Unit,
     onShare: () -> Unit,
+    onRotate: (() -> Unit)? = null,
     onViewOriginal: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -2475,6 +2520,19 @@ private fun ImagePreviewCommentTopBar(
                     .padding(horizontal = AppSpacingTokens.Large + AppSpacingTokens.Micro, vertical = AppSpacingTokens.Small - AppSpacingTokens.Micro / 2)
             )
         }
+        if (onRotate != null) {
+            AppIconButton(
+                onClick = onRotate,
+                enabled = enabled,
+            ) {
+                AppIcon(
+                    imageVector = Icons.Rounded.ScreenRotation,
+                    contentDescription = "旋转 90°",
+                    tint = MediaContrastPalette.Foreground,
+                    modifier = Modifier.size(AppSpacingTokens.ExtraLarge - AppSpacingTokens.Micro / 2),
+                )
+            }
+        }
         AppIconButton(
             onClick = onShare,
             enabled = enabled
@@ -2494,6 +2552,28 @@ private fun ImagePreviewCommentTopBar(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ImagePreviewRotateButton(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    AppFilledIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = AppIconButtonDefaults.colors(
+            containerColor = MediaContrastPalette.Scrim.copy(0.5f),
+        ),
+        modifier = modifier,
+    ) {
+        AppIcon(
+            imageVector = Icons.Rounded.ScreenRotation,
+            contentDescription = "旋转 90°",
+            tint = MediaContrastPalette.Foreground,
+        )
     }
 }
 

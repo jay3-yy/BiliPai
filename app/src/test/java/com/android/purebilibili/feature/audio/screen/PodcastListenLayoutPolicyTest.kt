@@ -187,4 +187,32 @@ class PodcastListenLayoutPolicyTest {
         assertTrue(landscape.widthDp > landscape.heightDp)
         assertTrue(landscape.widthDp <= 360)
     }
+
+    @Test
+    fun cardSubtitleOverlayHidesWhenAdjacentLyricsPaneIsShownOrUserDisablesIt() {
+        assertTrue(
+            resolvePodcastCardSubtitleOverlayVisible(
+                overlayEnabledByUser = true,
+                hasAdjacentLyricsPane = false,
+            )
+        )
+        assertFalse(
+            resolvePodcastCardSubtitleOverlayVisible(
+                overlayEnabledByUser = true,
+                hasAdjacentLyricsPane = true,
+            )
+        )
+        assertFalse(
+            resolvePodcastCardSubtitleOverlayVisible(
+                overlayEnabledByUser = false,
+                hasAdjacentLyricsPane = false,
+            )
+        )
+        assertFalse(
+            resolvePodcastCardSubtitleOverlayVisible(
+                overlayEnabledByUser = false,
+                hasAdjacentLyricsPane = true,
+            )
+        )
+    }
 }

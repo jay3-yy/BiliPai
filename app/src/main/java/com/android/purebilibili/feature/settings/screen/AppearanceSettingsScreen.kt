@@ -28,7 +28,6 @@ import com.android.purebilibili.core.ui.components.AppSegmentOption
 
 import android.os.Build
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.android.purebilibili.feature.settings.ui.LocalSettingsTopContentPadding
@@ -111,6 +110,7 @@ import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.ui.animation.EntranceGroup
 import com.android.purebilibili.core.ui.animation.entrance
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  *  外观设置二级页面
@@ -314,7 +314,11 @@ fun AppearanceSettingsContent(
     }
     val settingsIconGlyphOptions = remember(context) {
         SettingsIconGlyphs.entries.map { glyphs ->
-            AppSegmentOption(glyphs, context.getString(glyphs.labelResId))
+            AppSegmentOption(
+                value = glyphs,
+                label = context.getString(glyphs.labelResId),
+                description = context.getString(glyphs.descriptionResId),
+            )
         }
     }
     val listState = rememberLazyListState()
@@ -609,14 +613,13 @@ fun AppearanceSettingsContent(
                 } else {
                     context.getString(R.string.appearance_font_imported_coverage, imported.displayName, coverageNotice)
                 }
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, message)
             }
             .onFailure { error ->
-                Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     error.message ?: context.getString(R.string.appearance_font_import_failed),
-                    Toast.LENGTH_SHORT
-                ).show()
+                )
             }
     }
 
@@ -752,13 +755,7 @@ fun AppearanceSettingsContent(
                                 options = settingsIconGlyphOptions,
                                 selectedValue = themeConfiguration.settingsIconGlyphs,
                                 optionLeading = { glyphs ->
-                                    AppIcon(
-                                        imageVector = rememberSettingsVector(
-                                            resolveSettingsIconResource(SettingsIconRole.NAVIGATION, glyphs),
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                    SettingsIconGlyphPreviewStrip(glyphs = glyphs)
                                 },
                                 onSelectionChange = { glyphs ->
                                     scope.launch {
@@ -1418,7 +1415,7 @@ fun AppearanceSettingsContent(
                                     onClick = {
                                         deleteStoredAppFont(context, state.appFontFileName)
                                         viewModel.clearAppFontFile()
-                                        Toast.makeText(context, context.getString(R.string.appearance_font_reset_toast), Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, context.getString(R.string.appearance_font_reset_toast))
                                     },
                                     iconTint = AppContentColors.secondaryText(),
                                     showChevron = false
@@ -2527,7 +2524,7 @@ fun AppearanceSettingsContent(
                                 onClick = {
                                     scope.launch {
                                         BackToTopSettingsStore.resetCustomOffset(context)
-                                        android.widget.Toast.makeText(context, context.getString(R.string.appearance_back_to_top_reset_toast), android.widget.Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, context.getString(R.string.appearance_back_to_top_reset_toast))
                                     }
                                 },
                                 iconTint = AppContentColors.secondaryText(),

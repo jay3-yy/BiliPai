@@ -34,8 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -698,11 +696,11 @@ internal fun Music3DCoverFlow(
                             onClick = onPlayPause,
                             modifier = Modifier.size(48.dp)
                         ) {
-                            AppIcon(
-                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
+                                isPlaying = isPlaying,
                                 contentDescription = if (isPlaying) "暂停" else "播放",
                                 tint = pillContentColor.copy(alpha = 0.95f),
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(21.dp),
                             )
                         }
 

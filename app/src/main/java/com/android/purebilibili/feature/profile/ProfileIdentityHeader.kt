@@ -4,7 +4,6 @@ package com.android.purebilibili.feature.profile
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,6 +42,7 @@ import com.android.purebilibili.core.ui.components.UserVipBadge
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.feature.home.UserState
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun ProfileIdentityHeader(
@@ -161,7 +161,7 @@ internal fun ProfileIdentityHeader(
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             clipboard?.setPrimaryClip(ClipData.newPlainText("UID", user.mid.toString()))
                             textHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            Toast.makeText(context, "已复制 UID ${user.mid}", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, "已复制 UID ${user.mid}")
                         }
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 ) {

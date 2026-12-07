@@ -26,6 +26,7 @@ import com.android.purebilibili.core.ui.components.AppHorizontalDivider
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
+import com.android.purebilibili.core.store.home.DynamicUpListSortMode
 import com.android.purebilibili.data.model.response.RelationTagItem
 import com.android.purebilibili.feature.dynamic.DynamicFeedFilterState
 
@@ -35,6 +36,8 @@ internal fun DynamicFilterSheet(
     filterState: DynamicFeedFilterState,
     followGroups: List<RelationTagItem>,
     isLoadingGroupMembers: Boolean,
+    upListSortMode: DynamicUpListSortMode = DynamicUpListSortMode.UPDATES_FIRST,
+    onUpListSortModeChange: (DynamicUpListSortMode) -> Unit = {},
     onFilterChange: (DynamicFeedFilterState) -> Unit,
     onSelectFollowGroup: (Long?) -> Unit,
     onDismiss: () -> Unit,
@@ -55,7 +58,7 @@ internal fun DynamicFilterSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
-                    text = "动态筛选",
+                    text = "动态筛选与排序",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = AppContentColors.primaryText(),
@@ -71,6 +74,31 @@ internal fun DynamicFilterSheet(
                     }
                 }
             }
+
+            AppText(
+                text = "UP 主头像排序",
+                style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
+                color = AppContentColors.secondaryText(),
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                DynamicUpListSortMode.entries.forEach { mode ->
+                    AppFilterChip(
+                        selected = upListSortMode == mode,
+                        onClick = { onUpListSortModeChange(mode) },
+                        label = { AppText(mode.label) },
+                    )
+                }
+            }
+            AppText(
+                text = upListSortMode.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = AppContentColors.secondaryText(),
+            )
+            AppHorizontalDivider()
 
             if (followGroups.isNotEmpty()) {
                 AppText(

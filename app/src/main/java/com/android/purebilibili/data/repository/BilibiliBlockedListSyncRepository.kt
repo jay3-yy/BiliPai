@@ -1,9 +1,11 @@
 package com.android.purebilibili.data.repository
 
+import com.android.purebilibili.core.network.AccountCookieSession
 import com.android.purebilibili.core.network.BilibiliApi
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.FollowingUser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -17,24 +19,31 @@ class BilibiliBlockedListSyncRepository(
     private val api: BilibiliApi = NetworkModule.api
 ) {
     suspend fun importFromBilibili(): Result<BlockedUpImportResult> = withContext(Dispatchers.IO) {
-        if (TokenManager.sessDataCache.isNullOrEmpty()) {
-            return@withContext Result.failure(Exception("请先登录后再同步 B站黑名单"))
+        TokenManager.awaitRestore()
+        val (account, session) = synchronized(TokenManager) {
+            TokenManager.accountIdentity.value to AccountCookieSession.main()
+        }
+        if (session.sessData.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("请先登录后再从 B 站导入黑名单"))
         }
 
         try {
-            val remoteUsers = fetchBlockedListUsers()
+            val remoteUsers = fetchBlockedListUsers(session)
+            check(account == TokenManager.accountIdentity.value) { "账号已切换，请重新导入" }
             val importItems = buildBlockedUpImportItemsFromRemoteBlacks(remoteUsers)
             val importResult = localRepository.importBlockedUps(importItems)
             val refreshResult = localRepository.refreshBlockedUpProfiles()
             val message = "${importResult.message}；${refreshResult.message}"
 
             Result.success(importResult.copy(message = message))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    private suspend fun fetchBlockedListUsers(): List<FollowingUser> {
+    private suspend fun fetchBlockedListUsers(session: AccountCookieSession): List<FollowingUser> {
         val result = mutableListOf<FollowingUser>()
         var page = 1
         var total = 0
@@ -42,7 +51,8 @@ class BilibiliBlockedListSyncRepository(
         while (page <= BLOCKED_LIST_MAX_PAGES) {
             val response = api.getRelationBlacks(
                 pageSize = BLOCKED_LIST_PAGE_SIZE,
-                page = page
+                page = page,
+                accountSession = session,
             )
             if (response.code != 0) {
                 throw Exception(response.message.ifBlank { "获取 B站黑名单成员失败: ${response.code}" })

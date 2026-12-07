@@ -72,7 +72,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -104,6 +103,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal data class ListenVideoNowPlaying(
     val bvid: String,
@@ -288,11 +288,11 @@ internal fun ListenVideoRoute(
                         false
                     }
                     if (!applied) {
-                        Toast.makeText(context, "请先开始播放后再设置定时关闭", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "请先开始播放后再设置定时关闭")
                     } else if (sleepAfterCurrent) {
-                        Toast.makeText(context, "定时关闭已取消", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "定时关闭已取消")
                     } else {
-                        Toast.makeText(context, "播完当前内容后暂停", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "播完当前内容后暂停")
                     }
                     showSleepTimerDialog = false
                 }
@@ -305,13 +305,12 @@ internal fun ListenVideoRoute(
                     PlaybackSleepTimer.Countdown(it, SystemClock.elapsedRealtime() + it * 60_000L)
                 }
                 if (!miniPlayerManager.setActiveSleepTimer(timer)) {
-                    Toast.makeText(context, "请先开始播放后再设置定时关闭", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "请先开始播放后再设置定时关闭")
                 } else {
-                    Toast.makeText(
+                    AppStatusPillBus.showOrToast(
                         context,
                         if (minutes == null) "定时关闭已取消" else "将在 ${minutes} 分钟后停止播放",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    )
                 }
                 showSleepTimerDialog = false
             },
@@ -321,9 +320,9 @@ internal fun ListenVideoRoute(
                     SystemClock.elapsedRealtime() + minutes * 60_000L
                 )
                 if (!miniPlayerManager.setActiveSleepTimer(timer)) {
-                    Toast.makeText(context, "请先开始播放后再设置定时关闭", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "请先开始播放后再设置定时关闭")
                 } else {
-                    Toast.makeText(context, "将在 ${minutes} 分钟后停止播放", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "将在 ${minutes} 分钟后停止播放")
                 }
                 showSleepTimerDialog = false
             }

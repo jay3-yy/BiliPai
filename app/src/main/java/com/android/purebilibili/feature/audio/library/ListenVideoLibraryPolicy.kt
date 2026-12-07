@@ -26,38 +26,64 @@ internal fun mapListenVideoPlaylists(folders: List<FavFolder>): List<ListenVideo
 
 internal fun mapListenVideoAlbums(
     collectedFolders: List<FavFolder>,
-    resources: List<FavoriteData>
+    resources: List<FavoriteData>,
+    previewCovers: Map<Long, String> = emptyMap()
 ): List<ListenVideoAlbum> {
-    val folderAlbums = collectedFolders.mapNotNull { folder ->
-        if (folder.type != 21 || folder.id <= 0L || folder.title.isBlank()) {
-            return@mapNotNull null
+    val merged = linkedMapOf<Long, ListenVideoAlbum>()
+    fun upsert(candidate: ListenVideoAlbum) {
+        val existing = merged[candidate.seasonId]
+        merged[candidate.seasonId] = if (existing == null) {
+            candidate
+        } else {
+            existing.copy(
+                ownerMid = existing.ownerMid.takeIf { it > 0L } ?: candidate.ownerMid,
+                coverUrl = existing.coverUrl.ifBlank { candidate.coverUrl },
+                trackCount = maxOf(existing.trackCount, candidate.trackCount),
+                artistName = existing.artistName.ifBlank { candidate.artistName }
+            )
         }
-        ListenVideoAlbum(
-            seasonId = folder.id,
-            ownerMid = folder.upper?.mid?.takeIf { it > 0L } ?: folder.mid.coerceAtLeast(0L),
-            title = folder.title.trim(),
-            coverUrl = folder.cover.trim(),
-            trackCount = folder.media_count.coerceAtLeast(0),
-            artistName = folder.upper?.name.orEmpty().trim()
+    }
+    collectedFolders.forEach { folder ->
+        if (folder.type != 21 || folder.id <= 0L || folder.title.isBlank()) {
+            return@forEach
+        }
+        upsert(
+            ListenVideoAlbum(
+                seasonId = folder.id,
+                ownerMid = folder.upper?.mid?.takeIf { it > 0L } ?: folder.mid.coerceAtLeast(0L),
+                title = folder.title.trim(),
+                coverUrl = folder.cover.trim(),
+                trackCount = folder.media_count.coerceAtLeast(0),
+                artistName = folder.upper?.name.orEmpty().trim()
+            )
         )
     }
-    val resourceAlbums = resources.mapNotNull { resource ->
+    resources.forEach { resource ->
         if (resource.type != 21 || resource.title.isBlank()) {
-            return@mapNotNull null
+            return@forEach
         }
         val seasonId = resource.season_id.takeIf { it > 0L }
             ?: resource.id.takeIf { it > 0L }
-            ?: return@mapNotNull null
-        ListenVideoAlbum(
-            seasonId = seasonId,
-            ownerMid = resource.upper?.mid?.coerceAtLeast(0L) ?: 0L,
-            title = resource.title.trim(),
-            coverUrl = resource.cover.trim(),
-            trackCount = resource.media_count.coerceAtLeast(0),
-            artistName = resource.upper?.name.orEmpty().trim()
+            ?: return@forEach
+        upsert(
+            ListenVideoAlbum(
+                seasonId = seasonId,
+                ownerMid = resource.upper?.mid?.coerceAtLeast(0L) ?: 0L,
+                title = resource.title.trim(),
+                coverUrl = resource.cover.trim(),
+                trackCount = resource.media_count.coerceAtLeast(0),
+                artistName = resource.upper?.name.orEmpty().trim()
+            )
         )
     }
-    return (folderAlbums + resourceAlbums).distinctBy(ListenVideoAlbum::seasonId)
+    return merged.values.map { album ->
+        val fallbackCover = previewCovers[album.seasonId]?.trim().orEmpty()
+        if (album.coverUrl.isBlank() && fallbackCover.isNotBlank()) {
+            album.copy(coverUrl = fallbackCover)
+        } else {
+            album
+        }
+    }
 }
 
 internal fun FavoriteData.toListenVideoTrackOrNull(): ListenVideoTrack? {

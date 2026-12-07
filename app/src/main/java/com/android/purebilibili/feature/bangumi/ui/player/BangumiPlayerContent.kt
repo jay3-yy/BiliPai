@@ -102,6 +102,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** 同一份番剧内容在普通页面、大屏分栏和全屏评论抽屉中的展示范围。 */
 enum class BangumiPlayerContentMode {
@@ -163,7 +164,7 @@ fun BangumiPlayerContent(
     LaunchedEffect(handleCommentFeedback, ownsCommentUi, commentViewModel, context) {
         if (!handleCommentFeedback || !ownsCommentUi) return@LaunchedEffect
         commentViewModel.sendErrorEvents.collect { message ->
-            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+            AppStatusPillBus.showOrToast(context, message, longDuration = true)
         }
     }
     val showIdentityDecorations by com.android.purebilibili.core.store.SettingsManager

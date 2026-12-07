@@ -3,7 +3,6 @@ package com.android.purebilibili.feature.article
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
@@ -18,6 +17,7 @@ import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.data.model.response.OpusLinkCard
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun ArticleUnavailableContentDialog(
@@ -51,7 +51,7 @@ internal fun ArticleUnavailableContentDialog(
                     AppTextButton(onClick = {
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                             .setPrimaryClip(ClipData.newPlainText("内容号", contentId))
-                        Toast.makeText(context, "已复制内容号", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "已复制内容号")
                     }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { AppText("复制内容号", tapToCopyEnabled = false) }
                 }
             }

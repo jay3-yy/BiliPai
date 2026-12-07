@@ -72,10 +72,12 @@ fun LiveSendDanmakuSheet(
             onClickLabel = "关闭输入，保留草稿",
             onClick = dismiss,
         ))
-        AppSurface(
+        com.android.purebilibili.core.ui.AppPopupSurface(
+            type = com.android.purebilibili.core.ui.AppPopupSurfaceType.SHEET,
             modifier = Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
-            color = AppSurfaceTokens.surface(),
+            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+            containerColor = AppSurfaceTokens.surface(),
+            tonalElevation = 8.dp,
         ) {
             Column {
                 Row(

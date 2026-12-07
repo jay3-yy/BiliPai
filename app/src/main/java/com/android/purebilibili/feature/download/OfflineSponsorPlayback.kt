@@ -3,7 +3,6 @@
 package com.android.purebilibili.feature.download
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +17,7 @@ import com.android.purebilibili.feature.plugin.detectSponsorSegmentsFromViewPoin
 import com.android.purebilibili.feature.plugin.resolvePlaybackSponsorSegments
 import com.android.purebilibili.feature.video.viewmodel.resolveSponsorBlockSkipTargetPositionMs
 import com.android.purebilibili.plugin.sdk.SkipAction
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal suspend fun resolveOfflineSponsorSegments(
     context: Context,
@@ -84,7 +84,7 @@ internal class OfflineSponsorPlayback(private val player: Player) {
             is SkipAction.SkipTo -> {
                 manualSegment = null
                 skipTo(action.positionMs)
-                if (action.showToast) Toast.makeText(context, action.reason, Toast.LENGTH_SHORT).show()
+                if (action.showToast) AppStatusPillBus.showOrToast(context, action.reason)
             }
             is SkipAction.ShowButton -> manualSegment = session.getActiveSegment()
             is SkipAction.Mute -> {
@@ -93,7 +93,7 @@ internal class OfflineSponsorPlayback(private val player: Player) {
                 mutedSegmentId = action.segmentId
                 mutedUntilMs = action.untilMs
                 player.volume = 0f
-                if (action.showToast) Toast.makeText(context, action.reason, Toast.LENGTH_SHORT).show()
+                if (action.showToast) AppStatusPillBus.showOrToast(context, action.reason)
             }
             else -> manualSegment = null
         }

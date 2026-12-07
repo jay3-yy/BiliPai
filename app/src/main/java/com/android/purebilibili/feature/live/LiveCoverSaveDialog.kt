@@ -1,6 +1,4 @@
 package com.android.purebilibili.feature.live
-
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -9,6 +7,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.feature.download.DownloadManager
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun LiveCoverSaveDialog(card: LiveRoomCardUiModel, onDismiss: () -> Unit) {
@@ -22,7 +21,7 @@ internal fun LiveCoverSaveDialog(card: LiveRoomCardUiModel, onDismiss: () -> Uni
             AppTextButton(onClick = {
                 scope.launch {
                     val saved = DownloadManager.saveImageToGallery(context, card.coverUrl, card.title)
-                    Toast.makeText(context, if (saved) "封面已保存到相册" else "封面保存失败，请重试", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, if (saved) "封面已保存到相册" else "封面保存失败，请重试")
                     onDismiss()
                 }
             }) { AppText("保存") }

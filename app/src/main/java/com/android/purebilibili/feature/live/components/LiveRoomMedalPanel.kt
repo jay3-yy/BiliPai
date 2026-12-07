@@ -1,8 +1,6 @@
 package com.android.purebilibili.feature.live.components
 
 import com.android.purebilibili.app.StatusBarScrollableContent
-
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +53,7 @@ import com.android.purebilibili.data.repository.LiveRoomMedalEntry
 import com.android.purebilibili.data.repository.LiveRoomMedalStatus
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun rememberLiveRoomMedalControl(
@@ -97,7 +96,7 @@ internal fun rememberLiveRoomMedalControl(
                                 onApplied()
                                 LiveRepository.getLiveRoomMedal(userId, anchorId).onSuccess { status = it }
                             }
-                            .onFailure { Toast.makeText(context, it.toUserFriendlyMessage("佩戴状态更新失败"), Toast.LENGTH_SHORT).show() }
+                            .onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("佩戴状态更新失败")) }
                         updating = false
                     }
                 }
@@ -300,7 +299,7 @@ private fun LiveMedalVisibilitySettings(onBack: () -> Unit) {
         scope.launch {
             LiveRepository.setLiveMedalVisibility(option, enabled)
                 .onSuccess { settings = updated }
-                .onFailure { Toast.makeText(context, it.toUserFriendlyMessage("保存失败，请重试"), Toast.LENGTH_SHORT).show() }
+                .onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("保存失败，请重试")) }
             saving = false
         }
     }

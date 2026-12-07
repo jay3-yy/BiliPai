@@ -2,6 +2,7 @@
 package com.android.purebilibili.feature.search
 
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
+import com.android.purebilibili.core.ui.components.appDismissImeOnScroll
 import com.android.purebilibili.navigation.isTabSelectionInProgress
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
@@ -1719,7 +1720,10 @@ fun SearchScreen(
                             SearchResultStateHost(
                                 source = searchState,
                                 searchType = targetSearchType,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .imePadding()
+                                    .appDismissImeOnScroll(),
                             ) { pageResultState ->
                                 SearchResultPageContent(
                                     pageResultState = pageResultState,
@@ -1767,6 +1771,14 @@ fun SearchScreen(
                                     onArticleClick = onArticleClick,
                                     onUpResultClick = onUpResultClick,
                                     onBangumiResultClick = onBangumiResultClick,
+                                    onSearchKeyword = submitSearch,
+                                    onSearchOriginalQuery = { original ->
+                                        dismissSearchKeyboardAndFocus()
+                                        if (searchInputState.text.toString() != original) {
+                                            searchInputState.setTextAndPlaceCursorAtEnd(original)
+                                        }
+                                        viewModel.searchOriginalQuery(original)
+                                    },
                                 )
                             }
                         }
@@ -1926,13 +1938,42 @@ fun SearchScreen(
                 source = searchState,
                 enabled = searchFieldFocused,
                 onSuggestionClick = submitSearch,
+                onFillQuery = { filled ->
+                    searchInputState.setTextAndPlaceCursorAtEnd(filled)
+                    updateSearchQuery(filled)
+                },
+                onUpDirectClick = { suggestion ->
+                    dismissSearchKeyboardAndFocus()
+                    viewModel.dismissSuggestions()
+                    val roomId = suggestion.roomId
+                    val uid = suggestion.uid
+                    when {
+                        suggestion.isLive && roomId != null && roomId > 0L ->
+                            onLiveClick(roomId, suggestion.keyword, suggestion.keyword)
+                        uid != null && uid > 0L -> onUpClick(uid)
+                        else -> submitSearch(suggestion.keyword)
+                    }
+                },
+                onPgcDirectClick = { suggestion ->
+                    dismissSearchKeyboardAndFocus()
+                    viewModel.dismissSuggestions()
+                    val seasonId = suggestion.seasonId
+                    if (seasonId != null && seasonId > 0L) {
+                        onBangumiClick(seasonId)
+                    } else {
+                        submitSearch(suggestion.keyword)
+                    }
+                },
                 modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = contentTopPadding),
+                glassDropdownModifier = Modifier
                     .fillMaxWidth()
                     .padding(top = contentTopPadding + 6.dp)
                     .padding(horizontal = searchLayoutPolicy.resultHorizontalPaddingDp.dp)
                     .align(Alignment.TopCenter)
                     .responsiveContentWidth(),
-                // 联想框跟随搜索页的 OTHER_COMPONENTS 场景；backdrop 未就绪时自动回退实色。
+                // 联想框开启液态玻璃时跟随搜索页的 OTHER_COMPONENTS 场景；关闭或未就绪时走原生全宽联想页。
                 glassEnabled = effectiveLiquidGlassEnabled,
                 backdrop = searchChromeBackdrop,
                 tuning = com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderConfig.current.tuning,

@@ -43,6 +43,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 // 通用的 UI 状态
 @androidx.compose.runtime.Immutable
@@ -129,12 +130,12 @@ class LikedVideosViewModel(
             try {
                 val mid = accountRequests.identity.mid
                 if (mid == null) {
-                    android.widget.Toast.makeText(getApplication(), "请先登录", android.widget.Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(getApplication(), "请先登录")
                     return@launch
                 }
                 com.android.purebilibili.data.repository.FavoriteRepository.getFavFolders(mid).fold(
                     onSuccess = { _likedFavoriteFolders.value = it },
-                    onFailure = { android.widget.Toast.makeText(getApplication(), it.message ?: "加载收藏夹失败", android.widget.Toast.LENGTH_SHORT).show() },
+                    onFailure = { AppStatusPillBus.showOrToast(getApplication(), it.message ?: "加载收藏夹失败") },
                 )
             } finally {
                 _isLoadingLikedFolders.value = false
@@ -156,7 +157,7 @@ class LikedVideosViewModel(
                     }
                     if (result.isSuccess) succeeded++
                 }
-                android.widget.Toast.makeText(getApplication(), "成功 $succeeded / ${aids.distinct().size}", android.widget.Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), "成功 $succeeded / ${aids.distinct().size}")
                 onFinished()
                 if (removeLike && succeeded > 0) loadData()
             } finally {
@@ -270,6 +271,8 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
     private var startupLoadsActivated = false
     private var browsingSessionStarted = false
     private var browsingSessionKey: Any? = null
+    private var pendingRefreshOnReturn = false
+    private var returnRefreshJob: Job? = null
 
     /** A tab visit survives playback; a standalone history entry uses its ViewModel lifetime. */
     fun enterBrowsingSession(sessionKey: Any? = null) {
@@ -279,9 +282,30 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
         loadData(showLoading = _uiState.value.items.isEmpty())
     }
 
+    /** 记录从历史页打开了内容，返回历史页且转场结束后自动静默刷新排序与新增记录。 */
+    fun markPendingRefreshOnReturn() {
+        pendingRefreshOnReturn = true
+    }
+
     fun setPageActive(active: Boolean) {
         isPageActive = active
-        if (active) updateCachedHistoryProgress()
+        if (active) {
+            updateCachedHistoryProgress()
+            if (pendingRefreshOnReturn && !historyClearInProgress) {
+                pendingRefreshOnReturn = false
+                returnRefreshJob?.cancel()
+                returnRefreshJob = accountRequests.launch {
+                    // 等待共享元素返回转场稳定后再拉取新排序，避免转场中途卡片跳位。
+                    delay(420L)
+                    if (isPageActive && !historyClearInProgress) {
+                        refreshHistory(userInitiated = false)
+                    }
+                }
+            }
+        } else {
+            returnRefreshJob?.cancel()
+            returnRefreshJob = null
+        }
         if (active && !startupLoadsActivated) {
             startupLoadsActivated = true
             loadHistoryPauseState()
@@ -290,6 +314,9 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
     override fun onAccountChanged() {
         startupLoadsActivated = false
         browsingSessionStarted = false
+        pendingRefreshOnReturn = false
+        returnRefreshJob?.cancel()
+        returnRefreshJob = null
         recapSnapshots.clear()
         historySearchQuery = ""
         historyPagingJob?.cancel()
@@ -298,6 +325,7 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
         historyEdits.clear()
         historyCleared = false
         historyClearInProgress = false
+        _isRefreshingState.value = false
         _isLoadingMoreState.value = false
         _hasMoreState.value = true
         _historyItemsMap.clear()
@@ -330,7 +358,10 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
     private var historyClearInProgress = false
     private var historyClearRevision = 0L
 
-    //  暴露加载更多状态
+    //  暴露刷新与加载更多状态
+    private val _isRefreshingState = MutableStateFlow(false)
+    val isRefreshingState = _isRefreshingState.asStateFlow()
+
     private val _isLoadingMoreState = MutableStateFlow(false)
     val isLoadingMoreState = _isLoadingMoreState.asStateFlow()
     
@@ -542,11 +573,25 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
                         _hasMoreState.value = !historyCleared && !states.append.endOfPaginationReached
                         _isLoadingMoreState.value = !historyCleared && states.append is LoadState.Loading
                     }
+                    if (states.refresh !is LoadState.Loading) {
+                        _isRefreshingState.value = false
+                    }
                 }
             },
         )
         historyPagingSession = session
         historyPagingJob = accountRequests.launch { session.run() }
+    }
+
+    fun refreshHistory(userInitiated: Boolean = true) {
+        if (historyClearInProgress) return
+        pendingRefreshOnReturn = false
+        returnRefreshJob?.cancel()
+        returnRefreshJob = null
+        if (userInitiated) {
+            _isRefreshingState.value = true
+        }
+        loadData(showLoading = false)
     }
 
     override suspend fun fetchItems(): List<VideoItem> = _uiState.value.items
@@ -585,7 +630,7 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
                     val message = if (succeeded.size == batch.size) {
                         if (succeeded.size == 1) "已删除历史记录" else "已删除 ${succeeded.size} 条历史记录"
                     } else "批量删除完成：成功 ${succeeded.size} / ${batch.size}"
-                    android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(getApplication(), message)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -594,7 +639,7 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
                     if (!isSessionCurrent()) return@withContext
                     historyEdits.restore(batch)
                     publishHistoryItems()
-                    android.widget.Toast.makeText(getApplication(), "删除历史失败: ${error.message ?: "请稍后重试"}", android.widget.Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(getApplication(), "删除历史失败: ${error.message ?: "请稍后重试"}")
                 }
             }
         }
@@ -613,20 +658,19 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
                 restoreHistoryClearSnapshot(snapshot)
                 historyClearInProgress = false
                 _isHistoryManagementBusyState.value = false
-                android.widget.Toast.makeText(getApplication(), "请先登录", android.widget.Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), "请先登录")
                 return@launch
             }
 
             val result = com.android.purebilibili.data.repository.HistoryRepository.clearHistory(csrf)
             if (result.isSuccess) {
-                android.widget.Toast.makeText(getApplication(), "已清空历史记录", android.widget.Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), "已清空历史记录")
             } else {
                 restoreHistoryClearSnapshot(snapshot)
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     getApplication(),
                     "清空历史失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                )
             }
             historyClearInProgress = false
             _isHistoryManagementBusyState.value = false
@@ -639,11 +683,10 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
             .keys
             .toSet()
         if (viewedKeys.isEmpty()) {
-            android.widget.Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 getApplication(),
                 "无已看记录",
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+            )
             return
         }
         deleteHistoryItems(viewedKeys)
@@ -651,11 +694,10 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
 
     fun addToWatchLater(item: com.android.purebilibili.data.model.response.HistoryItem) {
         if (!canAddHistoryToWatchLater(item)) {
-            android.widget.Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 getApplication(),
                 "该内容无法加入稍后再看",
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+            )
             return
         }
         accountRequests.launch {
@@ -663,14 +705,13 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
                 aid = item.videoItem.id,
                 add = true,
             )
-            android.widget.Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 getApplication(),
                 result.fold(
                     onSuccess = { "已添加到稍后再看" },
                     onFailure = { it.message ?: "添加失败" },
                 ),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+            )
         }
     }
 
@@ -707,7 +748,7 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
         val nextPaused = !currentPaused
         val csrf = com.android.purebilibili.core.store.TokenManager.csrfCache.orEmpty()
         if (csrf.isBlank()) {
-            android.widget.Toast.makeText(getApplication(), "请先登录", android.widget.Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(getApplication(), "请先登录")
             return
         }
 
@@ -719,18 +760,16 @@ class HistoryViewModel(application: Application) : BaseListViewModel(application
                 csrf = csrf
             )
             if (result.isSuccess) {
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     getApplication(),
                     resolveHistoryPauseSuccessMessage(nextPaused),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                )
             } else {
                 _isHistoryPausedState.value = currentPaused
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     getApplication(),
                     "设置历史记录失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                )
             }
             _isHistoryManagementBusyState.value = false
         }
@@ -1221,14 +1260,13 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
                 async {
                     semaphore.withPermit {
                         val cover = try {
-                            com.android.purebilibili.data.repository.FavoriteRepository.getFavoriteList(
-                                mediaId = target.mediaId,
-                                pn = 1,
-                                ps = 1,
-                            ).getOrNull()?.medias
-                                ?.firstOrNull { it.cover.isNotBlank() }
-                                ?.cover
-                                .orEmpty()
+                            resolveFavoriteFolderCoverFromResourceData(
+                                com.android.purebilibili.data.repository.FavoriteRepository.getFavoriteList(
+                                    mediaId = target.mediaId,
+                                    pn = 1,
+                                    ps = 1,
+                                ).getOrNull()
+                            )
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -1589,14 +1627,13 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
 
 
     private suspend fun finishFolderMutation(result: Result<Unit>, successMessage: String) {
-        android.widget.Toast.makeText(
+        AppStatusPillBus.showOrToast(
             getApplication(),
             result.fold(
                 onSuccess = { successMessage },
                 onFailure = { it.message ?: "操作失败" },
             ),
-            android.widget.Toast.LENGTH_SHORT,
-        ).show()
+        )
         try {
             if (result.isSuccess) {
                 _folders.value = emptyList()
@@ -1612,11 +1649,10 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            android.widget.Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 getApplication(),
                 e.message ?: "刷新收藏夹失败",
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+            )
         } finally {
             _isFavoriteManagingState.value = false
         }
@@ -1663,7 +1699,7 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
                         copy = copy,
                     )
                 }
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     getApplication(),
                     result.fold(
                         onSuccess = {
@@ -1675,8 +1711,7 @@ class FavoriteViewModel(application: Application) : BaseListViewModel(applicatio
                         },
                         onFailure = { it.message ?: "操作失败" },
                     ),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                )
                 if (result.isSuccess && (targetMediaId == null || !copy)) {
                     reloadFavoriteFolder(folderIndex)
                 }

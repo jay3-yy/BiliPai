@@ -16,6 +16,8 @@ import com.android.purebilibili.core.ui.AppChromeSizeTokens
 
 import com.android.purebilibili.core.ui.MediaContrastPalette
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -24,21 +26,41 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import com.android.purebilibili.core.ui.components.AppText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.android.purebilibili.core.theme.LocalAppUiStyle
+import com.android.purebilibili.core.ui.AppDialogBackState
+import com.android.purebilibili.core.ui.AppDialogPredictiveBackHandler
+import com.android.purebilibili.core.ui.AppRichHapticPattern
+import com.android.purebilibili.core.ui.LocalComponentMotionEnabled
+import com.android.purebilibili.core.ui.LocalSystemReduceMotion
+import com.android.purebilibili.core.ui.ProvideOuterCornerRadius
+import com.android.purebilibili.core.ui.adaptive.appHighFrameRateHint
+import com.android.purebilibili.core.ui.appDialogBackMotion
+import com.android.purebilibili.core.ui.appDirectionalHairlineBorder
+import com.android.purebilibili.core.ui.motion.AppMotionTokens
+import com.android.purebilibili.core.ui.rememberRichHapticFeedback
 import com.android.purebilibili.core.ui.rememberAppClearIcon
 import com.android.purebilibili.core.ui.rememberAppPhotoIcon
 import com.android.purebilibili.core.ui.rememberAppPlayIcon
@@ -105,6 +127,67 @@ fun VideoPreviewDialog(
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS)
+    val menuRichHaptic = rememberRichHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.MENUS)
+    val uiStyle = LocalAppUiStyle.current
+    val reducedMotion = LocalSystemReduceMotion.current || !LocalComponentMotionEnabled.current
+    val peekSession = LocalVideoPreviewPeekSession.current
+    val liftProgress = remember(video.bvid) { Animatable(if (reducedMotion) 1f else 0f) }
+    val targetCardBoundsRef = remember(video.bvid) { arrayOfNulls<Rect>(1) }
+    val previewBackState = remember(video.bvid) { AppDialogBackState() }
+    val menuAnchors = remember(video.bvid) { LinkedHashMap<String, PreviewMenuAnchor>() }
+    var hoveredMenuId by remember(video.bvid) { mutableStateOf<String?>(null) }
+    val latestMenuRichHaptic by androidx.compose.runtime.rememberUpdatedState(menuRichHaptic)
+    LaunchedEffect(video.bvid, reducedMotion, uiStyle) {
+        if (reducedMotion) {
+            liftProgress.snapTo(1f)
+        } else {
+            liftProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = AppMotionTokens.resolveSpatialEmphasizedSpec(uiStyle, visibilityThreshold = 0.001f),
+            )
+        }
+    }
+    LaunchedEffect(peekSession, video.bvid) {
+        val session = peekSession ?: return@LaunchedEffect
+        snapshotFlow { session.activePointerRootOffset }.collect { pointerOffset ->
+            val liveTargets = menuAnchors.values.mapNotNull { anchor ->
+                val coords = anchor.coordinates?.takeIf { it.isAttached } ?: return@mapNotNull null
+                VideoPreviewMenuHitTarget(
+                    id = anchor.id,
+                    boundsInRoot = coords.boundsInRoot(),
+                    onTrigger = anchor.onTrigger,
+                )
+            }
+            val nextHovered = resolveVideoPreviewHoveredItemId(
+                pointerRootOffset = pointerOffset,
+                targets = liveTargets,
+            )
+            if (nextHovered != hoveredMenuId) {
+                hoveredMenuId = nextHovered
+                if (nextHovered != null) {
+                    latestMenuRichHaptic(AppRichHapticPattern.MENU_TICK)
+                }
+            }
+        }
+    }
+    LaunchedEffect(peekSession, video.bvid) {
+        val session = peekSession ?: return@LaunchedEffect
+        var lastHandledSeq = session.releaseRequestSeq
+        snapshotFlow { session.releaseRequestSeq }.collect { seq ->
+            if (seq == lastHandledSeq) return@collect
+            lastHandledSeq = seq
+            val activeHovered = hoveredMenuId
+            val wasSlideSelect = session.lastReleaseWasSlideSelect
+            hoveredMenuId = null
+            session.clearPointer()
+            when (resolveVideoPreviewReleaseOutcome(activeHovered, isSlideSelectGesture = wasSlideSelect)) {
+                VideoPreviewReleaseOutcome.TRIGGER_HOVERED -> {
+                    menuAnchors[activeHovered]?.onTrigger?.invoke()
+                }
+                VideoPreviewReleaseOutcome.KEEP_OPEN -> Unit
+            }
+        }
+    }
     val context = LocalContext.current
     val clearIcon = rememberAppClearIcon()
     val photoIcon = rememberAppPhotoIcon()
@@ -160,23 +243,38 @@ fun VideoPreviewDialog(
                 if (videoUrl.isNullOrBlank()) {
                     isLoading = false
                     isPlaying = false
-                    android.widget.Toast.makeText(context, "暂时无法预览，可点击立即播放", android.widget.Toast.LENGTH_SHORT).show()
+                    com.android.purebilibili.core.ui.AppStatusPillBus.info("暂时无法预览，可点击立即播放")
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 isLoading = false
                 isPlaying = false
-                android.widget.Toast.makeText(context, "预览加载失败，点击封面可重试", android.widget.Toast.LENGTH_SHORT).show()
+                com.android.purebilibili.core.ui.AppStatusPillBus.error("预览加载失败，点击封面可重试")
             }
         }
     }
 
-    // Handle Back Press manually since we are not in a Dialog anymore
-    com.android.purebilibili.core.ui.LocalNavigationBackHandler(enabled = true) {
-        if (!isNotInterestedDissolving) {
-            if (isPlaying) isPlaying = false else onDismiss()
-        }
+    // 同窗预测返回：绑定当前导航作用域，左右边缘轻滑实时回缩预览卡片；正在播放预览时先停播再退出。
+    AppDialogPredictiveBackHandler(
+        state = previewBackState,
+        enabled = !isNotInterestedDissolving,
+        windowScoped = false,
+        onBackCompleted = {
+            if (!isNotInterestedDissolving) {
+                if (isPlaying) {
+                    isPlaying = false
+                } else {
+                    onDismiss()
+                }
+            }
+        },
+    )
+
+    val cardCornerDp = AppShapes.containerCornerDp(ContainerLevel.Card)
+    val cardShape = AppShapes.container(ContainerLevel.Card)
+    val highFrameRateActive by remember(liftProgress, previewBackState) {
+        derivedStateOf { liftProgress.isRunning || previewBackState.progress > 0f }
     }
 
     Box(
@@ -194,6 +292,10 @@ fun VideoPreviewDialog(
         Box(
             Modifier.matchParentSize()
                 .then(backgroundBlurModifier)
+                .graphicsLayer {
+                    val backFactor = 1f - previewBackState.progress
+                    alpha = (liftProgress.value * backFactor).coerceIn(0f, 1f)
+                }
                 .background(MediaContrastPalette.Scrim.copy(alpha = 0.6f))
         )
         com.android.purebilibili.core.ui.animation.MaybeDissolvableVideoCard(
@@ -210,13 +312,34 @@ fun VideoPreviewDialog(
                     end = AppSpacingTokens.Small,
                     bottom = bottomBarPadding + nowPlayingPadding + AppSpacingTokens.Small,
                 )
-                .width(AppSpacingTokens.TripleExtraLarge * 6 + AppSpacingTokens.Medium),
+                .width(AppSpacingTokens.TripleExtraLarge * 6 + AppSpacingTokens.Medium)
+                .onGloballyPositioned { coords ->
+                    if (coords.isAttached && targetCardBoundsRef[0] == null) {
+                        targetCardBoundsRef[0] = coords.boundsInRoot()
+                    }
+                }
+                .graphicsLayer {
+                    val transform = resolveVideoPreviewLiftTransform(
+                        progress = liftProgress.value,
+                        sourceBoundsInRoot = peekSession?.sourceBoundsInRoot,
+                        targetBoundsInRoot = targetCardBoundsRef[0],
+                    )
+                    translationX = transform.translationX
+                    translationY = transform.translationY
+                    scaleX = transform.scaleX
+                    scaleY = transform.scaleY
+                    alpha = liftProgress.value.coerceIn(0f, 1f)
+                }
+                .appHighFrameRateHint(active = highFrameRateActive, reducedMotion = reducedMotion)
+                .appDialogBackMotion(state = previewBackState) { previewBackState.progress },
         ) {
+            ProvideOuterCornerRadius(cardCornerDp) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     // Remove padding between items by putting them in one Surface
-                    .clip(AppShapes.container(ContainerLevel.Card)) // Clip the whole card
+                    .clip(cardShape)
+                    .appDirectionalHairlineBorder(shape = cardShape)
                     .clickable(enabled = false) {}, // Prevent clicks from passing through to background
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -259,7 +382,7 @@ fun VideoPreviewDialog(
                                                 videoUrl = null
                                                 isLoading = false
                                                 isPlaying = false
-                                                android.widget.Toast.makeText(context, "预览播放失败，点击封面可重试", android.widget.Toast.LENGTH_SHORT).show()
+                                                com.android.purebilibili.core.ui.AppStatusPillBus.error("预览播放失败，点击封面可重试")
                                             },
                                         )
                                     }
@@ -309,11 +432,29 @@ fun VideoPreviewDialog(
 
                             MenuDivider()
 
-                            // 3. Action Menu (Integrated)
-                            // Play Immediately / Fullscreen
+                            // 3. Action Menu (Integrated — 支持直接点按及长按不松手连续滑选)
+                            val registerMenuAnchor = remember(menuAnchors) {
+                                { id: String, coords: LayoutCoordinates?, onTrigger: () -> Unit ->
+                                    if (coords == null) {
+                                        menuAnchors.remove(id)
+                                    } else {
+                                        val existing = menuAnchors[id]
+                                        if (existing != null) {
+                                            existing.coordinates = coords
+                                            existing.onTrigger = onTrigger
+                                        } else {
+                                            menuAnchors[id] = PreviewMenuAnchor(id, coords, onTrigger)
+                                        }
+                                    }
+                                    Unit
+                                }
+                            }
                             PreviewMenuItem(
+                                itemId = "play",
                                 text = if (isPlaying) "全屏播放" else "立即播放",
                                 icon = if (isPlaying) Icons.Rounded.Fullscreen else playIcon,
+                                isHovered = hoveredMenuId == "play",
+                                onRegisterAnchor = registerMenuAnchor,
                                 onClick = {
                                     haptic(HapticType.MEDIUM)
                                     onPlay() // Go to Full Screen
@@ -323,10 +464,12 @@ fun VideoPreviewDialog(
 
                             MenuDivider()
 
-                            // Watch Later
                             PreviewMenuItem(
+                                itemId = "watch_later",
                                 text = "稍后再看",
                                 icon = watchLaterIcon,
+                                isHovered = hoveredMenuId == "watch_later",
+                                onRegisterAnchor = registerMenuAnchor,
                                 onClick = {
                                     haptic(HapticType.MEDIUM)
                                     onWatchLater()
@@ -336,24 +479,41 @@ fun VideoPreviewDialog(
 
                             if (onDownloadVideo != null) {
                                 MenuDivider()
-                                PreviewMenuItem(text = "下载此视频", icon = downloadIcon, onClick = {
-                                    onDismiss()
-                                    onDownloadVideo()
-                                })
+                                PreviewMenuItem(
+                                    itemId = "download",
+                                    text = "下载此视频",
+                                    icon = downloadIcon,
+                                    isHovered = hoveredMenuId == "download",
+                                    onRegisterAnchor = registerMenuAnchor,
+                                    onClick = {
+                                        onDismiss()
+                                        onDownloadVideo()
+                                    },
+                                )
                             }
                             if (onStartBatchDownload != null) {
                                 MenuDivider()
-                                PreviewMenuItem(text = "批量下载", icon = batchDownloadIcon, onClick = {
-                                    onDismiss()
-                                    onStartBatchDownload()
-                                })
+                                PreviewMenuItem(
+                                    itemId = "batch_download",
+                                    text = "批量下载",
+                                    icon = batchDownloadIcon,
+                                    isHovered = hoveredMenuId == "batch_download",
+                                    onRegisterAnchor = registerMenuAnchor,
+                                    onClick = {
+                                        onDismiss()
+                                        onStartBatchDownload()
+                                    },
+                                )
                             }
 
                             if (onSaveCover != null && shouldEnableSaveCoverAction(video.pic)) {
                                 MenuDivider()
                                 PreviewMenuItem(
+                                    itemId = "save_cover",
                                     text = "保存封面",
                                     icon = photoIcon,
+                                    isHovered = hoveredMenuId == "save_cover",
+                                    onRegisterAnchor = registerMenuAnchor,
                                     onClick = {
                                         haptic(HapticType.MEDIUM)
                                         onSaveCover()
@@ -364,26 +524,28 @@ fun VideoPreviewDialog(
 
                             MenuDivider()
 
-                            // Share
                             PreviewMenuItem(
+                                itemId = "share",
                                 text = "分享",
                                 icon = shareIcon,
+                                isHovered = hoveredMenuId == "share",
+                                onRegisterAnchor = registerMenuAnchor,
                                 onClick = {
                                     haptic(HapticType.LIGHT)
-                                    onShare() // Use passed callback if needed, but logic is likely external?
-                                    // Wait, the implementation passed in HomeScreen handles data.
-                                    // But here we are inside VideoPreviewDialog which takes `onShare: () -> Unit`.
-                                    // Let's check HomeScreen's implementation of onShare.
-                                    onDismiss() // Closing dialog
+                                    onShare()
+                                    onDismiss()
                                 }
                             )
 
                             if (onBlockCreator != null && shouldShowBlockCreatorAction(video.owner.mid)) {
                                 MenuDivider()
                                 PreviewMenuItem(
+                                    itemId = "block_creator",
                                     text = "屏蔽 UP 主",
                                     icon = blockCreatorIcon,
                                     isDestructive = true,
+                                    isHovered = hoveredMenuId == "block_creator",
+                                    onRegisterAnchor = registerMenuAnchor,
                                     onClick = {
                                         haptic(HapticType.HEAVY)
                                         onBlockCreator()
@@ -395,9 +557,12 @@ fun VideoPreviewDialog(
                             if (onNotInterested != null) {
                                 MenuDivider()
                                 PreviewMenuItem(
+                                    itemId = "not_interested",
                                     text = "不感兴趣",
                                     icon = clearIcon,
                                     isDestructive = true,
+                                    isHovered = hoveredMenuId == "not_interested",
+                                    onRegisterAnchor = registerMenuAnchor,
                                     onClick = {
                                         haptic(HapticType.HEAVY)
                                         onNotInterested()
@@ -407,6 +572,7 @@ fun VideoPreviewDialog(
                             }
                     }
                 }
+            }
             }
         }
     }
@@ -491,17 +657,47 @@ fun DisposableVideoPlayer(
     )
 }
 
+private class PreviewMenuAnchor(
+    val id: String,
+    var coordinates: LayoutCoordinates?,
+    var onTrigger: () -> Unit,
+)
+
 @Composable
 private fun PreviewMenuItem(
+    itemId: String,
     text: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     isDestructive: Boolean = false,
-    onClick: () -> Unit
+    isHovered: Boolean = false,
+    onRegisterAnchor: (id: String, coordinates: LayoutCoordinates?, onTrigger: () -> Unit) -> Unit = { _, _, _ -> },
+    onClick: () -> Unit,
 ) {
+    val latestOnClick by androidx.compose.runtime.rememberUpdatedState(onClick)
+    val latestRegister by androidx.compose.runtime.rememberUpdatedState(onRegisterAnchor)
+    DisposableEffect(itemId) {
+        onDispose { latestRegister(itemId, null) {} }
+    }
+    val hoverBgColor by animateColorAsState(
+        targetValue = if (isHovered) {
+            if (isDestructive) AppContentColors.error().copy(alpha = 0.12f)
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = AppMotionTokens.effectsSpec(),
+        label = "preview_menu_hover_$itemId",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = AppChromeSizeTokens.MinimumTouchTarget)
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    latestRegister(itemId, coords) { latestOnClick() }
+                }
+            }
+            .background(hoverBgColor)
             .clickable(onClick = onClick)
             .padding(
                 horizontal = AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall,

@@ -5,6 +5,7 @@ import com.android.purebilibili.core.util.toUserFriendlyMessage
 
 import com.android.purebilibili.feature.privacy.authenticatePrivacyAccess
 
+import com.android.purebilibili.core.ui.AppStatusPillHost
 import com.android.purebilibili.core.ui.components.AppSnackbarHost
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
@@ -38,7 +39,6 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.OptIn
@@ -237,6 +237,7 @@ import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private const val TAG = "MainActivity"
 private const val STATE_MAIN_ACTIVITY_INTENT = "main_activity_intent"
@@ -1656,6 +1657,8 @@ class MainActivity : AppCompatActivity() {
                         com.android.purebilibili.core.ui.blur.LocalProgressiveBlurRenderer provides
                             com.android.purebilibili.core.ui.blur.rememberWindowProgressiveBlurRenderer(),
                         com.android.purebilibili.feature.settings.LocalSettingsThemeConfiguration provides appThemeSettings,
+                        com.android.purebilibili.core.ui.LocalAppPhosphorDrawableResolver provides
+                            com.android.purebilibili.core.ui.resolveGlobalPhosphorDrawableResolver(appThemeSettings.settingsIconGlyphs),
                         com.android.purebilibili.core.ui.LocalAdaptiveScaffoldHazeFactory provides
                             { userEnabled -> com.android.purebilibili.core.ui.blur.rememberAppScaffoldHazeHandle(userEnabled) },
                         com.android.purebilibili.feature.video.ui.overlay.LocalPlayerControlsTimeoutSeconds provides playerControlsTimeout,
@@ -2378,6 +2381,11 @@ class MainActivity : AppCompatActivity() {
                         extraBottomClearance = if (showAudioNowPlaying) 64.dp else 0.dp,
                         enabled = systemSplashExited && !customSplashVisible &&
                             !isPipRenderingActive && !isFullscreenPlayerLocked && appScreenshotRegionBitmap == null
+                    )
+
+                    AppStatusPillHost(
+                        enabled = systemSplashExited && !customSplashVisible &&
+                            !isPipRenderingActive && appScreenshotRegionBitmap == null,
                     )
 
                     appScreenshotRegionBitmap?.let { bitmap ->
@@ -3228,9 +3236,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 ensureActive()
                 if (target != null && resolvedTarget == null) {
-                    android.widget.Toast.makeText(
-                        this@MainActivity, R.string.video_link_part_unavailable, android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    AppStatusPillBus.showOrToast(
+                        this@MainActivity,
+                        R.string.video_link_part_unavailable,
+                    )
                     return@launch
                 }
                 val navigation = resolvedTarget?.let(::resolveMainActivityLinkNavigation)
@@ -3243,9 +3252,10 @@ class MainActivity : AppCompatActivity() {
                     pendingNavigationRoute = fallbackRoute
                 } else {
                     Logger.w(TAG, "无法解析入口链接: $rawInput")
-                    android.widget.Toast.makeText(
-                        this@MainActivity, R.string.external_link_unavailable, android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    AppStatusPillBus.showOrToast(
+                        this@MainActivity,
+                        R.string.external_link_unavailable,
+                    )
                 }
             } finally {
                 if (requestId == intentLinkRequestId) resolvingIntentLink = false

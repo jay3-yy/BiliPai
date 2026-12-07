@@ -313,6 +313,8 @@ import com.android.purebilibili.feature.video.ui.feedback.followActionAnchor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import com.android.purebilibili.core.ui.AppStatusPillAction
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 // UP 空间多张头图自动轮播间隔
 private const val SPACE_BANNER_AUTO_ROTATE_INTERVAL_MS = 4_000L
@@ -1246,7 +1248,24 @@ fun SpaceScreen(
                                 showSpaceFeedback(result.message)
                             } else {
                                 val result = blockedUpRepository.blockUpWithBilibiliSync(mid, userName, userFace)
-                                showSpaceFeedback(result.message)
+                                AppStatusPillBus.showOrToast(
+                                    context = context,
+                                    message = result.message,
+                                    action = if (result.localChanged) {
+                                        AppStatusPillAction("撤销") {
+                                            coroutineScope.launch {
+                                                val undoResult = blockedUpRepository.unblockUpWithBilibiliSync(mid)
+                                                viewModel.refreshRelation()
+                                                AppStatusPillBus.showOrToast(
+                                                    context = context,
+                                                    message = undoResult.message,
+                                                    replaceKey = "block_up_$mid",
+                                                )
+                                            }
+                                        }
+                                    } else null,
+                                    replaceKey = "block_up_$mid",
+                                )
                             }
                             viewModel.refreshRelation()
                             showBlockConfirmDialog = false
@@ -6494,11 +6513,10 @@ private fun SpaceHeaderStat(
             .appCombinedClickable(
                 onClick = if (onClick != null) appActionWithFeedback(onClick) else ({}),
                 onLongClick = {
-                    android.widget.Toast.makeText(
+                    AppStatusPillBus.showOrToast(
                         context,
                         "$label: ${value ?: "—"}",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
+                    )
                 }
             ),
         horizontalAlignment = Alignment.CenterHorizontally

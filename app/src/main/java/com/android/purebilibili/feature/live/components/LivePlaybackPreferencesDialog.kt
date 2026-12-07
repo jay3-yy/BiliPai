@@ -1,8 +1,6 @@
 package com.android.purebilibili.feature.live.components
 
 import com.android.purebilibili.core.util.toUserFriendlyMessage
-
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import com.android.purebilibili.core.ui.components.appVerticalScroll as verticalScroll
@@ -20,6 +18,7 @@ import com.android.purebilibili.feature.live.livePreferredQualityOptions
 import com.android.purebilibili.feature.live.normalizeLiveCdnHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun LivePlaybackPreferencesDialog(onDismiss: () -> Unit, onQualityChanged: () -> Unit) {
@@ -44,7 +43,7 @@ internal fun LivePlaybackPreferencesDialog(onDismiss: () -> Unit, onQualityChang
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Toast.makeText(context, error.toUserFriendlyMessage("保存失败，请重试"), Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, error.toUserFriendlyMessage("保存失败，请重试"))
             } finally { saving = false }
         }
     }

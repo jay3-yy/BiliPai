@@ -36,7 +36,6 @@ import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.background
@@ -281,6 +280,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 
 internal fun shouldEnableProfileHeaderLoginClick(isLogin: Boolean): Boolean = !isLogin
@@ -567,11 +567,10 @@ private fun ProfileScreenContent(
         val targetPrivacyModeEnabled = !privacyModeEnabled
         profileActionScope.launch {
             SettingsManager.setPrivacyModeEnabled(context, targetPrivacyModeEnabled)
-            Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 context,
                 if (targetPrivacyModeEnabled) "已开启无痕模式" else "已关闭无痕模式",
-                Toast.LENGTH_SHORT,
-            ).show()
+            )
         }
     }
     val toggleThemeMode: () -> Unit = {
@@ -662,7 +661,7 @@ private fun ProfileScreenContent(
 
     LaunchedEffect(viewModel, context) {
         viewModel.events.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
 
@@ -682,9 +681,9 @@ private fun ProfileScreenContent(
                 viewModel.setPurposeAccount(purpose, mid,
                     onSuccess = {
                         onAccountSwitchSuccess()
-                        Toast.makeText(context, "账号用途已更新，下次请求生效", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "账号用途已更新，下次请求生效")
                     },
-                    onFailure = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },
+                    onFailure = { AppStatusPillBus.showOrToast(context, it) },
                 )
             },
             onDismiss = { showAccountSwitchDialog = false },
@@ -698,10 +697,10 @@ private fun ProfileScreenContent(
                     mid = mid,
                     onSuccess = {
                         onAccountSwitchSuccess()
-                        Toast.makeText(context, "已切换账号", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "已切换账号")
                     },
                     onFailure = { message ->
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, message)
                     }
                 )
             },
@@ -709,19 +708,19 @@ private fun ProfileScreenContent(
                 viewModel.setPlaybackAccount(
                     mid = mid,
                     onSuccess = {
-                        Toast.makeText(context, if (mid == null) "播放授权已跟随当前账号" else "已设置播放授权账号", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, if (mid == null) "播放授权已跟随当前账号" else "已设置播放授权账号")
                     },
-                    onFailure = { message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() }
+                    onFailure = { message -> AppStatusPillBus.showOrToast(context, message) }
                 )
             },
             onRemove = { mid ->
                 viewModel.removeStoredAccount(
                     mid = mid,
                     onSuccess = {
-                        Toast.makeText(context, "已移除账号", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "已移除账号")
                     },
                     onFailure = { message ->
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, message)
                     }
                 )
             }
@@ -1145,7 +1144,7 @@ private fun ProfileScreenContent(
                             onContentRetry = viewModel::retrySelectedProfileContent,
                             onDynamicDeleteClick = { action ->
                                 viewModel.deleteProfileDynamic(action) { _, message ->
-                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, message)
                                 }
                             },
                             onBangumiClick = onBangumiClick,
@@ -1501,7 +1500,7 @@ private fun ProfileSpaceContent(
         accountAvatarPickerMid = null
         if (uri != null && mid == user.mid) {
             if (context.contentResolver.getType(uri)?.equals("image/gif", ignoreCase = true) == true) {
-                Toast.makeText(context, "不能选择 GIF 头像", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "不能选择 GIF 头像")
             } else {
                 accountAvatarCrop = uri.toString()
             }
@@ -4130,7 +4129,7 @@ private fun ProfileDynamicCard(
                             clipboard.setPrimaryClip(
                                 android.content.ClipData.newPlainText("动态链接", dynamicUrl)
                             )
-                            Toast.makeText(context, "已复制链接", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, "已复制链接")
                         }
                     )
                     if (deleteAction != null) {
@@ -4459,7 +4458,7 @@ private fun ProfileEditAccountDialog(
                 ProfileAccountEditRow("UID", mid.toString(), onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("UID", mid.toString()))
-                    Toast.makeText(context, "UID 已复制", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "UID 已复制")
                 })
                 listOf(
                     "头像挂件" to "https://www.bilibili.com/h5/mall/pendant/home",
@@ -4469,7 +4468,7 @@ private fun ProfileEditAccountDialog(
                         try {
                             context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
                         } catch (_: android.content.ActivityNotFoundException) {
-                            Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, "无法打开链接")
                         }
                     })
                 }
@@ -4529,7 +4528,7 @@ private fun ProfileAccountEditRow(
                 Spacer(Modifier.width(4.dp))
             }
             AppIcon(
-                com.android.purebilibili.core.ui.resolveAppChevronForwardIcon(),
+                com.android.purebilibili.core.ui.rememberAppChevronForwardIcon(),
                 contentDescription = null,
                 tint = AppContentColors.secondaryText(),
                 modifier = Modifier.size(20.dp),

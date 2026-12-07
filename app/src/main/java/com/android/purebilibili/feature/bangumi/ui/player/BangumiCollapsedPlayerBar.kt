@@ -113,7 +113,7 @@ fun BangumiCollapsedPlayerBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
+                    AppIcon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = null,
                         tint = AppContentColors.accent(),

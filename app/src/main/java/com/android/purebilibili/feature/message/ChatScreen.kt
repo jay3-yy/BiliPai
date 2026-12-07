@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import com.android.purebilibili.core.ui.components.appCombinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import com.android.purebilibili.core.ui.components.appInteractiveImeScroll
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -324,9 +325,11 @@ fun ChatScreen(
         fallbackHeightDp = fallbackEmoteHeightDp,
         availableHeightDp = maxEmoteHeightDp,
     )
+    val hostReservesImeSpace = !showEmotes
     val bottomSlotHeightDp = imeHandoff.resolveSlotHeightDp(
         showPanel = showEmotes,
         panelHeightDp = resolvedEmoteHeightDp,
+        imeSpaceReservedByHost = hostReservesImeSpace,
     )
     val emotePanelHeight = resolvedEmoteHeightDp.dp
     val bottomSlotHeight = bottomSlotHeightDp.dp
@@ -473,7 +476,12 @@ fun ChatScreen(
                             LazyColumn(
                                 state = listState,
                                 reverseLayout = true,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(if (hostReservesImeSpace) Modifier.imePadding() else Modifier)
+                                    .appInteractiveImeScroll(
+                                        enabled = !showEmotes && !showSettings && !imeHandoff.isHandoffHolding,
+                                    ),
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     top = paddingValues.calculateTopPadding() + 8.dp,
@@ -553,10 +561,13 @@ fun ChatScreen(
                                 followLatest = true
                                 scrollScope.launch { listState.scrollToItem(0) }
                             },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(
-                                end = 16.dp,
-                                bottom = CHAT_MESSAGE_LIST_BOTTOM_PADDING + miniPlayerBottomAvoidance + bottomSlotHeight,
-                            ),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .then(if (hostReservesImeSpace) Modifier.imePadding() else Modifier)
+                                .padding(
+                                    end = 16.dp,
+                                    bottom = CHAT_MESSAGE_LIST_BOTTOM_PADDING + miniPlayerBottomAvoidance + bottomSlotHeight,
+                                ),
                         ) {
                             AppText("回到最新消息")
                         }
@@ -572,6 +583,7 @@ fun ChatScreen(
                         AppSnackbar(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
+                                .then(if (hostReservesImeSpace) Modifier.imePadding() else Modifier)
                                 .padding(
                                     start = 16.dp,
                                     end = 16.dp,
@@ -592,6 +604,7 @@ fun ChatScreen(
                 ChatInputBar(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .then(if (hostReservesImeSpace) Modifier.imePadding() else Modifier)
                         .padding(bottom = miniPlayerBottomAvoidance),
                     text = inputValue,
                     onTextChange = { inputValue = it },

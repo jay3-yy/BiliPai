@@ -96,6 +96,10 @@ class SettingsItemSearchPolicyTest {
     fun renamedTechnicalAndChineseTermsRemainSearchable() {
         assertEquals("playback.super_island_media_share_enabled", resolveSettingsSearchResults("小米超级岛拖拽分享").first().settingId)
         assertEquals("animation.external_drag_share_enabled", resolveSettingsSearchResults("跨应用全局拖拽分享").first().settingId)
+        assertEquals("animation.status_pill_enabled", resolveSettingsSearchResults("顶置状态胶囊").first().settingId)
+        assertEquals("animation.modal_sheet_depth_enabled", resolveSettingsSearchResults("弹窗底层景深退让").first().settingId)
+        assertEquals("animation.interactive_ime_scroll_enabled", resolveSettingsSearchResults("跟手推拉软键盘").first().settingId)
+        assertEquals("animation.seek_preview_pendulum_enabled", resolveSettingsSearchResults("进度条预览惯性倾斜").first().settingId)
         assertEquals("playback.image_preview3d_page_enabled", resolveSettingsSearchResults("图片立体翻页3D").first().settingId)
         assertTrue(resolveSettingsSearchResults("SHA-256").isNotEmpty())
         assertTrue(resolveSettingsSearchResults("sha256").isNotEmpty())

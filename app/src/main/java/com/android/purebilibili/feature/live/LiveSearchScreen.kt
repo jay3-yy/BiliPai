@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +42,7 @@ import coil3.compose.AsyncImage
 import com.android.purebilibili.core.ui.*
 import com.android.purebilibili.core.ui.common.verticalPriorityHorizontalPagerSwipe
 import com.android.purebilibili.core.ui.components.*
+import com.android.purebilibili.core.ui.components.appDismissImeOnScroll
 import com.android.purebilibili.core.ui.components.AppLazyVerticalGrid as LazyVerticalGrid
 import com.android.purebilibili.core.ui.ImmersiveAppScaffold as AppScaffold
 import com.android.purebilibili.core.ui.skeleton.ContentMediaListSkeleton
@@ -63,6 +65,7 @@ fun LiveSearchScreen(
 ) {
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val pager = rememberPagerState(pageCount = { 2 })
     val liveGrid = rememberLazyGridState()
@@ -102,6 +105,7 @@ fun LiveSearchScreen(
         val value = query.trim()
         if (value.isEmpty()) return
         keyboard?.hide()
+        focusManager.clearFocus(force = true)
         value.takeIf { it.all(Char::isDigit) }?.toLongOrNull()?.takeIf { it > 0 }?.let {
             onLiveClick(it, "", "")
             return
@@ -242,7 +246,10 @@ fun LiveSearchScreen(
                         else -> LazyVerticalGrid(
                             columns = if (page == 0) LiveRoomGridCells() else LiveRoomGridCells(480.dp),
                             state = grid,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .imePadding()
+                                .appDismissImeOnScroll(),
                             contentPadding = PaddingValues(
                                 start = spec.homeMetrics.safeSpaceDp.dp,
                                 end = spec.homeMetrics.safeSpaceDp.dp,

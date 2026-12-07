@@ -19,7 +19,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.android.purebilibili.app.rememberStatusBarLazyListState
 import com.android.purebilibili.core.coroutines.AccountScopedRequests
+import com.android.purebilibili.core.ui.AdaptivePullToRefreshBox
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.AppTopBar
@@ -28,6 +30,7 @@ import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import com.android.purebilibili.data.model.response.FollowingUser
 import com.android.purebilibili.data.repository.*
+import com.android.purebilibili.core.store.AccountSessionIdentity
 import com.android.purebilibili.core.store.TokenManager
 import kotlinx.coroutines.launch
 import com.android.purebilibili.core.store.MessageCenterPreferences
@@ -51,6 +54,8 @@ internal data class MessageAuxState(
     val userPage: Int = 0,
     val query: String = "",
     val mutationSuccess: Long = 0L,
+    val refreshing: Boolean = false,
+    val accountIdentity: AccountSessionIdentity? = null,
 )
 
 internal class MessageAuxViewModel : ViewModel() {
@@ -65,7 +70,7 @@ internal class MessageAuxViewModel : ViewModel() {
     fun loadPage(page: String, query: String = "") {
         loadJob?.cancel()
         val currentVersion = ++version
-        state.value = MessageAuxState(page = page, query = query, mutationSuccess = successfulWrites, title = when {
+        state.value = MessageAuxState(page = page, query = query, mutationSuccess = successfulWrites, accountIdentity = requests.identity, title = when {
             page == "keywords" -> "消息屏蔽词"
             page == "blacklist" -> "黑名单"
             page.startsWith("contacts") -> "通讯录"
@@ -86,18 +91,24 @@ internal class MessageAuxViewModel : ViewModel() {
         }
     }
     private fun fail(error: Throwable, requestedVersion: Long) {
-        if (requestedVersion == version) state.update { it.copy(loading = false, busy = false, error = error.message ?: "操作失败") }
+        if (requestedVersion == version) state.update { it.copy(loading = false, busy = false, refreshing = false, error = error.message ?: "操作失败") }
     }
     private suspend fun loadUsers(requestedVersion: Long, page: Int) {
         val current = state.value
         val kind = if (current.page == "blacklist") "blacklist" else current.page.substringAfter(':', "following")
-        MessageManagementRepository.contacts(kind, page, current.query).fold(onSuccess = { users ->
+        MessageManagementRepository.contacts(kind, page, current.query, requests.identity).fold(onSuccess = { users ->
             if (requestedVersion == version) state.update { state ->
                 val merged = (if (page == 1) users else state.users + users).distinctBy { it.mid }
-                state.copy(loading = false, busy = false, users = merged, userPage = page,
+                state.copy(loading = false, busy = false, refreshing = false, users = merged, userPage = page,
                     hasMore = users.size >= 50 && (page == 1 || merged.size > state.users.size))
             }
         }, onFailure = { fail(it, requestedVersion) })
+    }
+    fun refreshBlacklist() {
+        if (state.value.page != "blacklist" || state.value.loading || state.value.busy) return
+        val currentVersion = version
+        state.update { it.copy(busy = true, refreshing = true, error = null) }
+        requests.launch { loadUsers(currentVersion, 1) }
     }
     fun more() {
         if (state.value.busy || !state.value.hasMore) return
@@ -120,7 +131,7 @@ internal class MessageAuxViewModel : ViewModel() {
         }
     }
     fun removeWord(word: String) = mutate { MessageImRepository.removeKeyword(word) }
-    fun unblock(user: FollowingUser) = mutate { MessageManagementRepository.block(user.mid, false) }
+    fun unblock(user: FollowingUser) = mutate { MessageManagementRepository.block(user.mid, false, requests.identity) }
     private fun mutate(action: suspend () -> Result<Unit>) {
         if (state.value.busy) return
         val currentVersion = version
@@ -142,6 +153,20 @@ internal fun MessageAuxiliaryPage(
     onOpenLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (page == "blacklist") {
+        com.android.purebilibili.core.ui.LocalNavigationBackHandler(enabled = true) { onBack() }
+        Box(modifier) {
+            MessageAppScaffold(topBar = {
+                AppTopBar(title = "黑名单", navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), "返回") } })
+            }) { padding ->
+                BilibiliBlacklistContent(
+                    onOpenProfile = { onOpenLink("bilibili://space/$it") },
+                    contentPadding = padding,
+                )
+            }
+        }
+        return
+    }
     val account by TokenManager.accountIdentity.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -162,7 +187,6 @@ internal fun MessageAuxiliaryPage(
     var word by remember(page, account) { mutableStateOf("") }
     LaunchedEffect(state.mutationSuccess) { if (state.mutationSuccess > 0) wordEditor = false }
     var pendingWord by remember(page, account) { mutableStateOf<String?>(null) }
-    var pendingUnblock by remember(page, account) { mutableStateOf<FollowingUser?>(null) }
     var search by remember(page, account) { mutableStateOf("") }
     com.android.purebilibili.core.ui.LocalNavigationBackHandler(enabled = true) { onBack() }
     Box(modifier) {
@@ -241,32 +265,7 @@ internal fun MessageAuxiliaryPage(
                     }
                 }
                 items(state.users, key = { it.mid }, contentType = { "blocked_user" }) { user ->
-                    Row(Modifier.fillMaxWidth().clickable { onOpenLink("bilibili://space/${user.mid}") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AsyncImage(
-                            model = user.face,
-                            contentDescription = "头像",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(44.dp).clip(CircleShape),
-                        )
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            AppText(
-                                user.uname,
-                                style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (user.sign.isNotBlank()) {
-                                AppText(
-                                    user.sign,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AppContentColors.secondaryText(),
-                                )
-                            }
-                        }
-                        if (page == "blacklist") AppTextButton(onClick = { pendingUnblock = user }, enabled = !state.busy) { AppText("移除") }
-                    }
+                    MessageContactRow(user = user, onClick = { onOpenLink("bilibili://space/${user.mid}") })
                 }
                 if (state.hasMore) item {
                     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -333,7 +332,115 @@ internal fun MessageAuxiliaryPage(
     }, confirmButton = { AppTextButton(onClick = { model.addWord(word) }, enabled = word.isNotBlank() && !state.busy) { AppText("添加") } },
         dismissButton = { AppTextButton(onClick = { wordEditor = false }) { AppText("取消") } })
     pendingWord?.let { value -> MessageConfirmDialog("删除屏蔽词", "确定删除“$value”？", onDismiss = { pendingWord = null }) { model.removeWord(value); pendingWord = null } }
-    pendingUnblock?.let { user -> MessageConfirmDialog("移出黑名单", "确定将 ${user.uname} 移出黑名单？", onDismiss = { pendingUnblock = null }) { model.unblock(user); pendingUnblock = null } }
+}
+
+@Composable
+internal fun BilibiliBlacklistContent(
+    onOpenProfile: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    val account by TokenManager.accountIdentity.collectAsStateWithLifecycle()
+    val model: MessageAuxViewModel = viewModel(key = "bilibili_blacklist")
+    val rawState by model.uiState.collectAsStateWithLifecycle()
+    val state = rawState.takeIf { it.page == "blacklist" && it.accountIdentity == account }
+        ?: MessageAuxState(page = "blacklist")
+    LaunchedEffect(model) {
+        if (model.uiState.value.page != "blacklist") model.loadPage("blacklist")
+    }
+    var pendingUnblock by remember(account) { mutableStateOf<FollowingUser?>(null) }
+
+    AdaptivePullToRefreshBox(
+        isRefreshing = state.refreshing,
+        onRefresh = model::refreshBlacklist,
+        modifier = modifier.fillMaxSize(),
+        indicatorTopInset = contentPadding.calculateTopPadding(),
+        enabled = !state.loading && (!state.busy || state.refreshing),
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = rememberStatusBarLazyListState(),
+            contentPadding = contentPadding,
+        ) {
+            if (state.loading) item {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    AppCircularProgressIndicator()
+                }
+            }
+            state.error?.let { error -> item {
+                AppErrorState(
+                    title = "黑名单操作失败",
+                    message = error,
+                    presentation = AppContentStatePresentation.INLINE,
+                    primaryAction = AppContentStateAction("刷新列表", model::refreshBlacklist),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } }
+            items(state.users, key = { it.mid }, contentType = { "blocked_user" }) { user ->
+                MessageContactRow(user = user, onClick = { onOpenProfile(user.mid) }) {
+                    AppTextButton(onClick = { pendingUnblock = user }, enabled = !state.busy) { AppText("移除") }
+                }
+            }
+            if (state.hasMore) item {
+                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    AppTextButton(onClick = model::more, enabled = !state.busy) {
+                        AppText(if (state.busy) "加载中…" else "加载更多")
+                    }
+                }
+            }
+            if (!state.loading && state.error == null && state.users.isEmpty()) item {
+                AppEmptyState(
+                    title = "B 站黑名单为空",
+                    presentation = AppContentStatePresentation.INLINE,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+    pendingUnblock?.let { user ->
+        MessageConfirmDialog(
+            title = "移出 B 站黑名单",
+            content = "确定将 ${user.uname} 移出 B 站黑名单？",
+            onDismiss = { pendingUnblock = null },
+            onConfirm = {
+                pendingUnblock = null
+                model.unblock(user)
+            },
+        )
+    }
+}
+
+@Composable
+private fun MessageContactRow(
+    user: FollowingUser,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingContent: @Composable () -> Unit = {},
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = user.face,
+            contentDescription = "头像",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(44.dp).clip(CircleShape),
+        )
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            AppText(user.uname, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (user.sign.isNotBlank()) {
+                AppText(
+                    user.sign,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppContentColors.secondaryText(),
+                )
+            }
+        }
+        trailingContent()
+    }
 }
 
 @Composable

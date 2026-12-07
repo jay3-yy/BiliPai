@@ -18,7 +18,6 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.content.Context
 import android.webkit.RenderProcessGoneDetail
-import android.widget.Toast
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -54,6 +53,7 @@ import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.util.BilibiliNavigationTarget
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * WebViewScreen - 应用内浏览器
@@ -121,7 +121,7 @@ fun WebViewScreen(
         LaunchedEffect(url) {
             runCatching { uriHandler.openUri(url.trim()) }
                 .onFailure {
-                    Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "没有可打开此链接的应用")
                 }
             // Keep the source article/navigation entry, including when no handler exists.
             currentOnBack()
@@ -163,7 +163,7 @@ fun WebViewScreen(
                 .onSuccess { externalUrl = targetUrl }
                 .onFailure {
                     externalOpenGate.release()
-                    Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "没有可打开此链接的应用")
                 }
         }
     })
@@ -247,7 +247,7 @@ fun WebViewScreen(
                                             } catch (_: Exception) {
                                                 browser.finishReportFileSelection(emptyList())
                                                 pendingFileWebView = null
-                                                Toast.makeText(context, "无法打开图片选择器", Toast.LENGTH_SHORT).show()
+                                                AppStatusPillBus.showOrToast(context, "无法打开图片选择器")
                                             }
                                             return true
                                         }
@@ -343,7 +343,7 @@ fun WebViewScreen(
                                                             android.net.Uri.parse(urlString),
                                                         ).setPackage(context.packageName)
                                                         runCatching { context.startActivity(intent) }.onFailure {
-                                                            Toast.makeText(context, "无法打开评论链接", Toast.LENGTH_SHORT).show()
+                                                            AppStatusPillBus.showOrToast(context, "无法打开评论链接")
                                                         }
                                                     }
                                                     return true

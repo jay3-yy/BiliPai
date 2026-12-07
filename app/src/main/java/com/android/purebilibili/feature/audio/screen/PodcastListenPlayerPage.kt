@@ -113,7 +113,7 @@ import com.android.purebilibili.core.ui.motion.softLandingSpring
 import com.android.purebilibili.core.ui.rememberAppChevronDownIcon
 import com.android.purebilibili.core.ui.rememberAppLikeIcon
 import com.android.purebilibili.core.ui.rememberAppShareIcon
-import com.android.purebilibili.core.ui.resolveAppLikeFilledIcon
+import com.android.purebilibili.core.ui.rememberAppLikeFilledIcon
 import com.android.purebilibili.core.util.AppHingeOrientation
 import com.android.purebilibili.feature.audio.lyrics.LyricDocument
 import com.android.purebilibili.feature.audio.lyrics.resolveActiveLyricIndex
@@ -361,6 +361,7 @@ internal fun PodcastListenVerticalFeed(
     onFollowClick: (() -> Unit)?,
     onAuthorClick: (() -> Unit)? = null,
     onOpenLyrics: (() -> Unit)? = null,
+    showSubtitleOverlay: Boolean = true,
     includeArtwork: Boolean = true,
     isExpandedLayout: Boolean = false,
     isCompactLandscape: Boolean = false,
@@ -518,6 +519,7 @@ internal fun PodcastListenVerticalFeed(
                 onFollowClick = if (isActiveSlot) onFollowClick else null,
                 onAuthorClick = if (isActiveSlot) onAuthorClick else null,
                 onOpenLyrics = if (isActiveSlot) onOpenLyrics else null,
+                showSubtitleOverlay = showSubtitleOverlay,
                 includeArtwork = includeArtwork,
                 isExpandedLayout = isExpandedLayout,
                 isCompactLandscape = isCompactLandscape,
@@ -646,6 +648,10 @@ internal fun PodcastTabletopPlayerLayout(
                             fallbackPositionMs = state.positionMs,
                             onClick = onPlayPause,
                             onOpenLyrics = null,
+                            showSubtitleOverlay = resolvePodcastCardSubtitleOverlayVisible(
+                                overlayEnabledByUser = false,
+                                hasAdjacentLyricsPane = true,
+                            ),
                             isExpandedLayout = true,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -781,6 +787,7 @@ internal fun PodcastListenPlayerPage(
     onFollowClick: (() -> Unit)?,
     onAuthorClick: (() -> Unit)? = null,
     onOpenLyrics: (() -> Unit)? = null,
+    showSubtitleOverlay: Boolean = true,
     includeArtwork: Boolean = true,
     isExpandedLayout: Boolean = false,
     isCompactLandscape: Boolean = false,
@@ -838,6 +845,7 @@ internal fun PodcastListenPlayerPage(
                         fallbackPositionMs = state.positionMs,
                         onClick = onPlayPause,
                         onOpenLyrics = if (isActiveSlot) onOpenLyrics else null,
+                        showSubtitleOverlay = showSubtitleOverlay,
                         isExpandedLayout = isExpandedLayout,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -938,6 +946,7 @@ internal fun PodcastMediaCard(
     fallbackPositionMs: Long,
     onClick: () -> Unit,
     onOpenLyrics: (() -> Unit)?,
+    showSubtitleOverlay: Boolean = true,
     isExpandedLayout: Boolean = false,
     fitInContainer: Boolean = true,
     modifier: Modifier = Modifier,
@@ -1028,7 +1037,7 @@ internal fun PodcastMediaCard(
                         .clickable(onClick = onClick),
                 )
             }
-            if (isCurrentSlot) {
+            if (isCurrentSlot && showSubtitleOverlay) {
                 PodcastCardSubtitleOverlay(
                     lyrics = lyrics,
                     fallbackPositionMs = fallbackPositionMs,
@@ -1320,7 +1329,7 @@ private fun PodcastEngagementSpeedRow(
             horizontalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             PodcastEngagementActionItem(
-                icon = if (isLiked) resolveAppLikeFilledIcon() else rememberAppLikeIcon(),
+                icon = if (isLiked) rememberAppLikeFilledIcon() else rememberAppLikeIcon(),
                 label = formatPodcastActionCount(likeCount, "点赞"),
                 tint = when {
                     !isLikeStatusKnown -> MusicContentColor.copy(alpha = 0.36f)

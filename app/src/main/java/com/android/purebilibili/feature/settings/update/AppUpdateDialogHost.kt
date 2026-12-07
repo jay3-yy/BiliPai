@@ -1,6 +1,4 @@
 package com.android.purebilibili.feature.settings
-
-import android.widget.Toast
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +15,7 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import kotlinx.coroutines.launch
 import java.io.File
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal const val GITHUB_RELEASE_DOWNLOAD_URL = "https://github.com/jay3-yy/BiliPai/releases/latest"
 internal const val GITHUB_TEST_DOWNLOAD_URL = "https://github.com/jay3-yy/BiliPai/releases"
@@ -55,7 +54,7 @@ internal fun AppUpdateDialogHost(
             ?: return false
         val action = installDownloadedAppUpdate(context, completedFile)
         if (action == AppUpdateInstallAction.OPEN_UNKNOWN_SOURCES_SETTINGS) {
-            Toast.makeText(context, "请先允许安装未知来源应用", Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, "请先允许安装未知来源应用")
         }
         return true
     }
@@ -64,7 +63,7 @@ internal fun AppUpdateDialogHost(
         val asset = preferredAsset ?: return
         val mirrorUrl = resolveAppUpdateMirrorUrl(mirrorSource, customPrefix, asset.downloadUrl)
         if (mirrorUrl == null || !isAppUpdateSha256(expectedSha256)) {
-            Toast.makeText(context, "此版本无法校验镜像下载，请使用 GitHub 下载", Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, "此版本无法校验镜像下载，请使用 GitHub 下载")
             return
         }
         AppUpdateDownloadCoordinator.enqueue(

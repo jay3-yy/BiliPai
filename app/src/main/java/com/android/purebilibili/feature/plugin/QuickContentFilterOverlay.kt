@@ -1,6 +1,4 @@
 package com.android.purebilibili.feature.plugin
-
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,6 +63,7 @@ import com.android.purebilibili.data.repository.BlockedUpRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private const val QUICK_HIDE_FEEDBACK_AUTO_DISMISS_MS = 5_000L
 
@@ -437,7 +436,7 @@ fun QuickContentFilterSheet(
                                 summaryParts.add("已开启同类动态自动隐藏")
                             }
                             if (summaryParts.isNotEmpty()) {
-                                Toast.makeText(context, summaryParts.joinToString("，"), Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, summaryParts.joinToString("，"))
                             }
                             isSaving = false
                             onDismiss()

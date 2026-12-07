@@ -1,6 +1,4 @@
 package com.android.purebilibili.feature.settings.screen
-
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +44,7 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.data.repository.BlockedUpRepository
 import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun ContentFilterHistoryScreen(
@@ -92,7 +91,7 @@ internal fun ContentFilterHistoryScreen(
                     } else {
                         context.getString(R.string.filtered_content_action_keyword_already_removed, rule)
                     }
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, msg)
                 }
             }
         },
@@ -101,14 +100,13 @@ internal fun ContentFilterHistoryScreen(
                 scope.launch {
                     BlockedUpRepository.getInstance(context).unblockUp(hit.authorMid)
                     ContentFilterHistory.remove(kind, hit.id)
-                    Toast.makeText(
+                    AppStatusPillBus.showOrToast(
                         context,
                         context.getString(
                             R.string.filtered_content_action_user_unblocked,
                             hit.author.ifBlank { hit.authorMid.toString() },
                         ),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    )
                 }
             }
         },

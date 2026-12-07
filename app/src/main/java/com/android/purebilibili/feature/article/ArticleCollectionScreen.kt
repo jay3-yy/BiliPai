@@ -6,7 +6,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -18,6 +17,7 @@ import com.android.purebilibili.core.ui.rememberAppMoreIcon
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.data.model.response.ArticleCollectionInfo
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun ArticleCollectionScreen(
@@ -55,7 +55,7 @@ internal fun ArticleCollectionScreen(
                                 showMenu = false
                                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                                     .setPrimaryClip(ClipData.newPlainText("文集链接", url))
-                                Toast.makeText(context, "已复制链接", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "已复制链接")
                             })
                             AppDropdownMenuItem(text = { AppText("浏览器打开") }, onClick = {
                                 showMenu = false

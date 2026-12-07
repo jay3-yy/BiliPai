@@ -1,7 +1,6 @@
 package com.android.purebilibili.core.ui.common
 
 import android.os.Build
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -18,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.hypot
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** 列表场景长按复制默认超时：高于系统 ~400ms，降低滑动停留误触。 */
 internal const val LIST_LONG_PRESS_COPY_TIMEOUT_MS = 700L
@@ -67,9 +67,9 @@ fun rememberClipboardCopyHandler(): (String, String?) -> Unit {
                 copyPlainTextToClipboard(context, text, label ?: "BiliPai")
                 val toastMsg = if (label != null) "已复制 $label" else "已复制到剪贴板"
                 if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
-                    Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, toastMsg)
                 } else if (label != null) {
-                    Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, toastMsg)
                 }
             }
         }

@@ -252,6 +252,10 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     private val _selectedTab = MutableStateFlow(0)
     val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
+    private var sortAnchorUpdateMids: Set<Long> = emptySet()
+    private var upListSortMode: com.android.purebilibili.core.store.home.DynamicUpListSortMode =
+        com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST
+
     init {
         loadUserPreferences()
         _uiState.value = createDynamicStartupUiState(_selectedTab.value)
@@ -259,6 +263,16 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
             SettingsManager.getIncrementalTimelineRefresh(appContext).collect { enabled ->
                 incrementalTimelineRefreshEnabled = enabled
             }
+        }
+        viewModelScope.launch {
+            com.android.purebilibili.core.store.home.DynamicSettingsStore
+                .observeUpListSortMode(appContext)
+                .collect { mode ->
+                    if (upListSortMode != mode) {
+                        upListSortMode = mode
+                        rebuildFollowedUsers()
+                    }
+                }
         }
         observeAccountChanges()
     }
@@ -295,6 +309,7 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                 )
                 cachedLiveRooms = emptyList()
                 cachedFollowings = emptyList()
+                sortAnchorUpdateMids = emptySet()
                 lastFollowingsLoadMs = 0L
                 isFollowingsLoading = false
                 _authorSearchLoading.value = false
@@ -787,23 +802,14 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun applyUserPreferences(users: List<SidebarUser>): List<SidebarUser> {
-        val pinned = _pinnedUserIds.value
-        val hidden = _hiddenUserIds.value
-        val showHidden = _showHiddenUsers.value
-        return users
-            .map { user ->
-                user.copy(
-                    isPinned = pinned.contains(user.uid),
-                    isHidden = hidden.contains(user.uid)
-                )
-            }
-            .filter { showHidden || !it.isHidden }
-            .sortedWith(
-                compareByDescending<SidebarUser> { it.isPinned }
-                    .thenByDescending { it.isLive }
-                    .thenByDescending { it.lastActiveTs }
-                    .thenBy { it.name }
-            )
+        return sortDynamicFollowedUsers(
+            users = users,
+            pinnedUserIds = _pinnedUserIds.value,
+            hiddenUserIds = _hiddenUserIds.value,
+            showHidden = _showHiddenUsers.value,
+            sortUpdateMids = sortAnchorUpdateMids,
+            sortMode = upListSortMode,
+        )
     }
     
     /**
@@ -1192,7 +1198,9 @@ class DynamicViewModel(application: Application) : AndroidViewModel(application)
                     ?.filter { it > 0L }
                     .orEmpty()
                     .toImmutableSet()
+                sortAnchorUpdateMids = mids
                 _uiState.update { it.copy(uplistUpdateMids = mids) }
+                rebuildFollowedUsers()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

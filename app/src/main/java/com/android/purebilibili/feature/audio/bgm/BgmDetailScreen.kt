@@ -12,7 +12,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.provider.MediaStore
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,6 +45,7 @@ import com.android.purebilibili.feature.dynamic.components.ImagePreviewDialog
 import com.android.purebilibili.feature.video.ui.components.*
 import com.android.purebilibili.feature.video.viewmodel.*
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun BgmDetailScreen(
@@ -79,10 +79,10 @@ internal fun BgmDetailScreen(
             commentViewModel.init(aid = info.oid, commentType = resolveBgmCommentType(info), expectedReplyCount = info.nums)
         }
     }
-    LaunchedEffect(viewModel) { viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+    LaunchedEffect(viewModel) { viewModel.messages.collect { AppStatusPillBus.showOrToast(context, it) } }
     LaunchedEffect(commentViewModel, context) {
         commentViewModel.sendErrorEvents.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            AppStatusPillBus.showOrToast(context, message, longDuration = true)
         }
     }
     LaunchedEffect(comments.composerDrafts.sessionId, comments.composerDrafts.completedSessionId) {
@@ -92,7 +92,7 @@ internal fun BgmDetailScreen(
     }
     fun compose(reply: ReplyItem? = null) {
         if (TokenManager.sessDataCache.isNullOrBlank()) { onLogin(); return }
-        if (!comments.canInputComment) { Toast.makeText(context, "当前评论区暂不可发言", Toast.LENGTH_SHORT).show(); return }
+        if (!comments.canInputComment) { AppStatusPillBus.showOrToast(context, "当前评论区暂不可发言"); return }
         if (reply == null) commentViewModel.cancelReply() else commentViewModel.replyTo(reply)
         commentViewModel.beginCommentDraft()
         composer = true
@@ -333,7 +333,7 @@ private fun BgmInfoCard(
     var cover by rememberSaveable { mutableStateOf(false) }
     fun copy(text: String) {
         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("音乐", text))
-        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(context, "已复制")
     }
     AppSurface(modifier = modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

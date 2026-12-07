@@ -10,7 +10,6 @@ import com.android.purebilibili.core.ui.AppContentColors
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
@@ -54,6 +53,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,15 +110,15 @@ fun CommentFraudHistoryScreen(
                     if (!content.isNullOrBlank()) {
                         val result = CommentFraudRepository.importFromJson(content)
                         result.onSuccess { count ->
-                            Toast.makeText(context, "已导入 $count 条记录", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, "已导入 $count 条记录")
                         }.onFailure {
-                            Toast.makeText(context, "导入失败：${it.toUserFriendlyMessage("文件格式无效")}", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, "导入失败：${it.toUserFriendlyMessage("文件格式无效")}")
                         }
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Toast.makeText(context, "无法读取文件", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "无法读取文件")
                 }
             }
         }
@@ -136,11 +136,11 @@ fun CommentFraudHistoryScreen(
                         requireNotNull(context.contentResolver.openOutputStream(uri)) { "无法写入文件" }
                             .bufferedWriter().use { it.write(json) }
                     }
-                    Toast.makeText(context, "已导出备份文件", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "已导出备份文件")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Toast.makeText(context, "导出失败：${e.toUserFriendlyMessage("无法写入文件")}", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "导出失败：${e.toUserFriendlyMessage("无法写入文件")}")
                 }
             }
         }
@@ -245,20 +245,20 @@ fun CommentFraudHistoryScreen(
                                             val res = CommentFraudRepository.recheckRecord(record)
                                             recheckingRpid = null
                                             res.onSuccess { status ->
-                                                Toast.makeText(context, "检查完成：$status", Toast.LENGTH_SHORT).show()
+                                                AppStatusPillBus.showOrToast(context, "检查完成：$status")
                                             }.onFailure {
-                                                Toast.makeText(context, "检查失败：${it.toUserFriendlyMessage("请稍后重试")}", Toast.LENGTH_SHORT).show()
+                                                AppStatusPillBus.showOrToast(context, "检查失败：${it.toUserFriendlyMessage("请稍后重试")}")
                                             }
                                         }
                                     },
                                     onCopyMessage = {
                                         copyText(context, record.message)
-                                        Toast.makeText(context, "已复制评论内容", Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, "已复制评论内容")
                                     },
                                     onCopyScheme = {
                                         val scheme = generateBiliUrlScheme(record)
                                         copyText(context, scheme)
-                                        Toast.makeText(context, "已复制评论链接", Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, "已复制评论链接")
                                     },
                                     onDeleteLocal = {
                                         scope.launch { CommentFraudRepository.deleteLocalRecord(record.rpid) }
@@ -332,14 +332,14 @@ fun CommentFraudHistoryScreen(
                     onClick = {
                         scope.launch {
                             if (TokenManager.accountIdentity.value.mid != record.uid) {
-                                Toast.makeText(context, "账号已切换，请重新打开评论记录", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "账号已切换，请重新打开评论记录")
                                 return@launch
                             }
                             val res = CommentFraudRepository.deleteBiliComment(record)
                             res.onSuccess {
-                                Toast.makeText(context, "评论已删除", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "评论已删除")
                             }.onFailure {
-                                Toast.makeText(context, "删除失败：${it.toUserFriendlyMessage("请稍后重试")}", Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, "删除失败：${it.toUserFriendlyMessage("请稍后重试")}")
                             }
                         }
                         recordToDeleteOnBili = null

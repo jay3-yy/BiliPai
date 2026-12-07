@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import com.android.purebilibili.core.ui.AppContentColors
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -62,6 +61,7 @@ import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Report
 import top.yukonga.miuix.kmp.icon.extended.Tasks
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,11 +113,10 @@ fun SettingsShareScreen(
             }
             context.startActivity(Intent.createChooser(shareIntent, shareChooserTitle))
         }.onFailure {
-            Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 context,
                 it.message ?: shareOpenFailed,
-                Toast.LENGTH_SHORT
-            ).show()
+            )
         }
         viewModel.consumeShareUri(shareUri)
     }

@@ -19,7 +19,7 @@ class AppLauncherIconUpgradeReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         AppScope.ioScope.launch {
             try {
-                syncAppLauncherIcon(appContext)
+                syncAppLauncherIcon(appContext, applyImmediately = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {

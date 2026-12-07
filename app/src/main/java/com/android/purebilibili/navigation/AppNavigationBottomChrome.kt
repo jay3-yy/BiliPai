@@ -1,7 +1,6 @@
 package com.android.purebilibili.navigation
 
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -93,6 +92,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.blur.Backdrop
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 拆出侧栏账号切换弹层与底部导航/独立听视频横条宿主，降低 AppNavigation 巨型 Composable 的 DEX 指令规模。
@@ -122,9 +122,9 @@ internal fun AppNavigationSidebarAccountSwitchDialogHost(
                         onAccountActivated()
                         com.android.purebilibili.data.repository.VideoRepository.clearVideoDetailCaches()
                         homeViewModel.refresh()
-                        Toast.makeText(context, "账号用途已更新，下次请求生效", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "账号用途已更新，下次请求生效")
                     } else {
-                        Toast.makeText(context, "账号不可用，请重新登录后再试", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "账号不可用，请重新登录后再试")
                     }
                 }
             }
@@ -136,13 +136,13 @@ internal fun AppNavigationSidebarAccountSwitchDialogHost(
                 val switched = AccountSessionStore.activateAccount(context, mid)
                 withContext(Dispatchers.Main.immediate) {
                     if (!switched) {
-                        Toast.makeText(context, "切换账号失败", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "切换账号失败")
                         return@withContext
                     }
                     onAccountActivated()
                     homeViewModel.refresh()
                     onDismiss()
-                    Toast.makeText(context, "已切换账号", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "已切换账号")
                 }
             }
         },
@@ -153,18 +153,17 @@ internal fun AppNavigationSidebarAccountSwitchDialogHost(
                     if (updated) {
                         onSidebarSessionUpdated()
                     } else {
-                        Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             context,
                             "播放账号不可用，请重新登录后再试",
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                     }
                 }
             }
         },
         onRemove = { mid ->
             if (mid == activeAccountMid) {
-                Toast.makeText(context, "请先切换到其他账号后再移除当前账号", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "请先切换到其他账号后再移除当前账号")
             } else {
                 coroutineScope.launch(Dispatchers.IO) {
                     val removed = AccountSessionStore.removeAccount(context, mid)
@@ -172,7 +171,7 @@ internal fun AppNavigationSidebarAccountSwitchDialogHost(
                         if (removed) {
                             onSidebarSessionUpdated()
                         } else {
-                            Toast.makeText(context, "移除账号失败", Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, "移除账号失败")
                         }
                     }
                 }

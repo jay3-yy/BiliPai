@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.core.ui.components.appDismissImeOnScroll
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -396,6 +398,8 @@ fun SearchLandingContent(
             modifier = modifier
                 .responsiveContentWidth(maxWidth = resolveSearchMaxContentWidth())
                 .fillMaxSize()
+                .imePadding()
+                .appDismissImeOnScroll()
         ) {
             if (showHotSection || showDiscoverSection) LazyColumn(
                 modifier = Modifier
@@ -432,7 +436,9 @@ fun SearchLandingContent(
             state = historyListState,
             modifier = modifier
                 .fillMaxSize()
-                .responsiveContentWidth(),
+                .responsiveContentWidth()
+                .imePadding()
+                .appDismissImeOnScroll(),
             contentPadding = PaddingValues(
                 top = contentTopPadding,
                 bottom = bottomPadding,
@@ -517,6 +523,9 @@ fun SearchSuggestionDropdown(
     onDismiss: () -> Unit = {},
     /** 需要区分 UP 条目与关键词时由底栏传入；搜索页保持原有字符串回调。 */
     onSuggestionModelClick: ((SearchSuggestionUiModel) -> Unit)? = null,
+    onFillQuery: ((String) -> Unit)? = null,
+    onUpDirectClick: ((SearchSuggestionUiModel) -> Unit)? = null,
+    onPgcDirectClick: ((SearchSuggestionUiModel) -> Unit)? = null,
 ) {
     if (suggestions.isEmpty()) return
     val handleSuggestionClick: (SearchSuggestionUiModel) -> Unit = { suggestion ->
@@ -581,6 +590,9 @@ fun SearchSuggestionDropdown(
                     SearchSuggestionList(
                         suggestions = suggestions,
                         onSuggestionClick = handleSuggestionClick,
+                        onFillQuery = onFillQuery,
+                        onUpDirectClick = onUpDirectClick,
+                        onPgcDirectClick = onPgcDirectClick,
                         modifier = Modifier.padding(vertical = 8.dp),
                         dividerColor = outline,
                     )
@@ -615,6 +627,9 @@ fun SearchSuggestionDropdown(
             SearchSuggestionList(
                 suggestions = suggestions,
                 onSuggestionClick = handleSuggestionClick,
+                onFillQuery = onFillQuery,
+                onUpDirectClick = onUpDirectClick,
+                onPgcDirectClick = onPgcDirectClick,
                 modifier = Modifier.padding(vertical = 8.dp),
                 dividerColor = outline,
             )
@@ -627,76 +642,84 @@ fun SearchSuggestionDropdown(
     }
 }
 
-/** 联想条目列表由搜索页下拉框与底栏搜索面板共用，保证富文本高亮与分割线一致。 */
+/** 联想条目列表由搜索页下拉框与底栏搜索面板共用，保证富文本高亮、直达卡与分割线一致。 */
 @Composable
 internal fun SearchSuggestionList(
     suggestions: List<SearchSuggestionUiModel>,
     onSuggestionClick: (SearchSuggestionUiModel) -> Unit,
     modifier: Modifier = Modifier,
     dividerColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+    onFillQuery: ((String) -> Unit)? = null,
+    onUpDirectClick: ((SearchSuggestionUiModel) -> Unit)? = null,
+    onPgcDirectClick: ((SearchSuggestionUiModel) -> Unit)? = null,
 ) {
     if (suggestions.isEmpty()) return
     // 同窗宿主会把正文先按 intrinsic 宽度测量；fillMaxWidth 让分隔线与条目通到弹窗右边缘。
     Column(modifier = modifier.fillMaxWidth()) {
         suggestions.forEachIndexed { index, suggestion ->
-            // 同窗玻璃菜单内由宿主负责命中项按压、滑选和点击分发；
-            // 普通内联列表（含底栏搜索面板的 Dialog）仍使用原有点击修饰。
-            val clickModifier = if (LocalAppGlassMenuScope.current != null) {
-                Modifier.glassMenuItem(
-                    enabled = true,
-                    dismissOnClick = true,
-                    onClick = { onSuggestionClick(suggestion) },
+            when (suggestion.kind) {
+                SearchSuggestionKind.UP_DIRECT -> UpDirectSuggestionRow(
+                    item = suggestion,
+                    onClick = {
+                        onUpDirectClick?.invoke(suggestion) ?: onSuggestionClick(suggestion)
+                    },
                 )
-            } else {
-                Modifier.appActionClickable { onSuggestionClick(suggestion) }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(clickModifier)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (suggestion.kind == SearchSuggestionKind.FOLLOWED_UP) {
-                    // 关注 UP 用圆形头像，点击后由导航层直接页内筛选，不需要再输入一次。
-                    if (suggestion.avatarUrl.isNullOrBlank()) {
-                        AppIcon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = AppContentColors.secondaryText().copy(alpha = 0.7f),
-                            modifier = Modifier.size(28.dp)
+                SearchSuggestionKind.PGC_DIRECT -> PgcDirectSuggestionRow(
+                    item = suggestion,
+                    onClick = {
+                        onPgcDirectClick?.invoke(suggestion) ?: onSuggestionClick(suggestion)
+                    },
+                )
+                SearchSuggestionKind.KEYWORD -> KeywordSuggestionRow(
+                    item = suggestion,
+                    onClick = { onSuggestionClick(suggestion) },
+                    onFillClick = onFillQuery?.let { fill -> { fill(suggestion.keyword) } },
+                )
+                SearchSuggestionKind.FOLLOWED_UP -> {
+                    // 同窗玻璃菜单内由宿主负责命中项按压、滑选和点击分发；
+                    // 普通内联列表（含底栏搜索面板的 Dialog）仍使用原有点击修饰。
+                    val clickModifier = if (LocalAppGlassMenuScope.current != null) {
+                        Modifier.glassMenuItem(
+                            enabled = true,
+                            dismissOnClick = true,
+                            onClick = { onSuggestionClick(suggestion) },
                         )
                     } else {
-                        PageAwareAsyncImage(
-                            model = suggestion.avatarUrl,
-                            contentDescription = null,
-                            modifier = Modifier.size(28.dp).clip(CircleShape),
+                        Modifier.appActionClickable { onSuggestionClick(suggestion) }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(clickModifier)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 关注 UP 用圆形头像，点击后由导航层直接页内筛选，不需要再输入一次。
+                        if (suggestion.avatarUrl.isNullOrBlank()) {
+                            AppIcon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = AppContentColors.secondaryText().copy(alpha = 0.7f),
+                                modifier = Modifier.size(28.dp)
+                            )
+                        } else {
+                            PageAwareAsyncImage(
+                                model = suggestion.avatarUrl,
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp).clip(CircleShape),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(AppSpacingTokens.Medium))
+                        AppText(
+                            text = androidx.compose.ui.text.AnnotatedString(suggestion.keyword),
+                            color = AppContentColors.primaryText(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                } else {
-                    AppIcon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = AppContentColors.secondaryText().copy(alpha = 0.7f),
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
-                Spacer(modifier = Modifier.width(AppSpacingTokens.Medium))
-                AppText(
-                    text = if (suggestion.kind == SearchSuggestionKind.FOLLOWED_UP) {
-                        androidx.compose.ui.text.AnnotatedString(suggestion.keyword)
-                    } else {
-                        rememberSuggestionAnnotatedText(
-                            richText = suggestion.richText,
-                            fallback = suggestion.keyword
-                        )
-                    },
-                    color = AppContentColors.primaryText(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
             }
             if (index != suggestions.lastIndex) {
                 AppHorizontalDivider(

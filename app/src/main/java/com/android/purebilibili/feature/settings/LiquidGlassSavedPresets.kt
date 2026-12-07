@@ -3,7 +3,6 @@ package com.android.purebilibili.feature.settings
 import com.android.purebilibili.core.ui.AppContentColors
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +29,7 @@ import com.android.purebilibili.feature.settings.share.SavedSettingsProfile
 import com.android.purebilibili.feature.settings.share.SettingsShareService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
@@ -43,7 +43,7 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
     var deleteTarget by remember { mutableStateOf<SavedSettingsProfile?>(null) }
 
     fun notify(message: String) {
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(context, message)
     }
 
     // Serialize button operations and always release the busy state on cancellation.

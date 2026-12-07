@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import com.android.purebilibili.R
+import com.android.purebilibili.core.ui.LocalAppPhosphorDrawableResolver
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Community
 import top.yukonga.miuix.kmp.icon.extended.Contacts
@@ -90,7 +91,64 @@ internal fun resolveMiuixPreferredHomeNavigationIcon(
     selected: Boolean = false,
 ): ImageVector {
     val role = resolveHomeNavigationIconRole(tabId)
+    if (LocalAppPhosphorDrawableResolver.current != null) {
+        return ImageVector.vectorResource(resolvePhosphorHomeNavigationResource(role, selected))
+    }
     return resolveMiuixHomeNavigationIcon(role, selected)
+}
+
+internal fun resolvePhosphorBottomNavigationResource(
+    item: BottomNavItem,
+    selected: Boolean,
+): Int = resolvePhosphorHomeNavigationResource(
+    role = when (item) {
+        BottomNavItem.HOME -> HomeNavigationIconRole.HOME
+        BottomNavItem.DYNAMIC -> HomeNavigationIconRole.DYNAMIC
+        BottomNavItem.STORY -> HomeNavigationIconRole.STORY
+        BottomNavItem.HISTORY -> HomeNavigationIconRole.HISTORY
+        BottomNavItem.LISTEN_VIDEO -> HomeNavigationIconRole.LISTEN_VIDEO
+        BottomNavItem.PROFILE -> HomeNavigationIconRole.PROFILE
+        BottomNavItem.FAVORITE -> HomeNavigationIconRole.FAVORITE
+        BottomNavItem.FAVORITE_SUBSCRIBED -> HomeNavigationIconRole.FAVORITE_SUBSCRIBED
+        BottomNavItem.SUBSCRIPTIONS -> HomeNavigationIconRole.SUBSCRIPTIONS
+        BottomNavItem.LIVE -> HomeNavigationIconRole.LIVE
+        BottomNavItem.WATCHLATER -> HomeNavigationIconRole.WATCH_LATER
+        BottomNavItem.SETTINGS -> HomeNavigationIconRole.SETTINGS
+        BottomNavItem.PLUGINS -> HomeNavigationIconRole.PLUGINS
+    },
+    selected = selected,
+)
+
+private fun resolvePhosphorHomeNavigationResource(
+    role: HomeNavigationIconRole,
+    selected: Boolean,
+): Int = when (role) {
+    HomeNavigationIconRole.HOME -> if (selected) R.drawable.ph_house_fill_24 else R.drawable.ph_house_24
+    HomeNavigationIconRole.DYNAMIC -> if (selected) R.drawable.ph_chat_circle_fill_24 else R.drawable.ph_chat_circle_24
+    HomeNavigationIconRole.STORY, HomeNavigationIconRole.ANIME ->
+        if (selected) R.drawable.ph_play_circle_fill_24 else R.drawable.ph_play_circle_24
+    HomeNavigationIconRole.HISTORY ->
+        if (selected) R.drawable.ph_clock_counter_clockwise_fill_24 else R.drawable.ph_clock_counter_clockwise_24
+    HomeNavigationIconRole.LISTEN_VIDEO ->
+        if (selected) R.drawable.ph_music_notes_fill_24 else R.drawable.ph_music_notes_24
+    HomeNavigationIconRole.PROFILE ->
+        if (selected) R.drawable.ph_user_circle_fill_24 else R.drawable.ph_user_circle_24
+    HomeNavigationIconRole.FAVORITE -> if (selected) R.drawable.ph_star_fill_24 else R.drawable.ph_star_24
+    HomeNavigationIconRole.FAVORITE_SUBSCRIBED ->
+        if (selected) R.drawable.ph_bookmarks_fill_24 else R.drawable.ph_bookmarks_24
+    HomeNavigationIconRole.LIVE -> if (selected) R.drawable.ph_broadcast_fill_24 else R.drawable.ph_broadcast_24
+    HomeNavigationIconRole.WATCH_LATER -> if (selected) R.drawable.ph_clock_fill_24 else R.drawable.ph_clock_24
+    HomeNavigationIconRole.SETTINGS -> if (selected) R.drawable.ph_gear_fill_24 else R.drawable.ph_gear_24
+    HomeNavigationIconRole.PLUGINS ->
+        if (selected) R.drawable.ph_puzzle_piece_fill_24 else R.drawable.ph_puzzle_piece_24
+    HomeNavigationIconRole.FOLLOW -> if (selected) R.drawable.ph_user_fill_24 else R.drawable.ph_user_24
+    HomeNavigationIconRole.POPULAR -> if (selected) R.drawable.ph_fire_fill_24 else R.drawable.ph_fire_24
+    HomeNavigationIconRole.GAME ->
+        if (selected) R.drawable.ph_game_controller_fill_24 else R.drawable.ph_game_controller_24
+    HomeNavigationIconRole.PARTITION -> if (selected) R.drawable.ph_grid_four_fill_24 else R.drawable.ph_grid_four_24
+    HomeNavigationIconRole.KNOWLEDGE -> if (selected) R.drawable.ph_book_open_fill_24 else R.drawable.ph_book_open_24
+    HomeNavigationIconRole.TECH -> if (selected) R.drawable.ph_cpu_fill_24 else R.drawable.ph_cpu_24
+    HomeNavigationIconRole.SUBSCRIPTIONS -> if (selected) R.drawable.ph_rss_bold_24 else R.drawable.ph_rss_24
 }
 
 /** Top tabs share the same selected glyph for the same role. */
@@ -125,7 +183,11 @@ private fun resolveMiuixNavigationFilledResource(role: HomeNavigationIconRole): 
 internal fun resolveMiuixBottomNavigationIcon(
     item: BottomNavItem,
     selected: Boolean,
-): ImageVector = when (item) {
+): ImageVector {
+    if (LocalAppPhosphorDrawableResolver.current != null) {
+        return ImageVector.vectorResource(resolvePhosphorBottomNavigationResource(item, selected))
+    }
+    return when (item) {
     BottomNavItem.HOME -> MiuixIcons.Regular.Home
     BottomNavItem.DYNAMIC -> MiuixIcons.Regular.Community
     BottomNavItem.STORY -> MiuixIcons.Regular.Play
@@ -139,6 +201,7 @@ internal fun resolveMiuixBottomNavigationIcon(
     BottomNavItem.WATCHLATER -> MiuixIcons.Regular.Stopwatch
     BottomNavItem.SETTINGS -> MiuixIcons.Regular.Settings
     BottomNavItem.PLUGINS -> MiuixIcons.Regular.Folder
+    }
 }
 
 @Composable

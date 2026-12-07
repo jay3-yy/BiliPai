@@ -72,6 +72,9 @@ import com.android.purebilibili.core.ui.components.AppModalNavigationDrawer
 import com.android.purebilibili.core.ui.components.AppButton
 import androidx.compose.material3.rememberDrawerState
 import com.android.purebilibili.feature.home.components.MineSideDrawer
+import com.android.purebilibili.feature.home.components.LocalVideoPreviewPeekSession
+import com.android.purebilibili.feature.home.components.VideoPreviewPeekSession
+import com.android.purebilibili.feature.home.components.videoPreviewPeekPointerBridge
 import com.android.purebilibili.feature.home.components.resolveHomeTopLinkedBottomBarAppearance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -1942,9 +1945,26 @@ internal fun HomeScreen(
             recordingEnabled = homeChromeRecordingAllowed && pageOnScreen && homeFeedUnobscured,
         )
     } else null
+    val videoPreviewPeekSession = remember { VideoPreviewPeekSession() }
+    LaunchedEffect(targetVideoItemState.value) {
+        if (targetVideoItemState.value == null) {
+            videoPreviewPeekSession.reset()
+        }
+    }
     val scaffoldLayout: @Composable () -> Unit = {
+        CompositionLocalProvider(
+            LocalVideoPreviewPeekSession provides videoPreviewPeekSession,
+        ) {
         // Composite header and feed before applying depth; separate blur layers form a seam.
-        Box(modifier = Modifier.fillMaxSize().then(homeFeedSnapshotModifier)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(homeFeedSnapshotModifier)
+                .videoPreviewPeekPointerBridge(
+                    active = targetVideoItemState.value != null,
+                    session = videoPreviewPeekSession,
+                )
+        ) {
         AppScaffold(
                 // 顶栏在 Scaffold 外，其采样由首页提供。
                 contentBackdropEnabled = false,
@@ -3105,6 +3125,7 @@ internal fun HomeScreen(
             backgroundBlurEnabled = homeChromeBlurEnabled,
         )
         } // Unified header/feed depth snapshot
+        } // VideoPreviewPeekSession scope
     }
 
     val scaffoldContent: @Composable () -> Unit = {

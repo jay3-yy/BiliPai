@@ -3,8 +3,6 @@
 package com.android.purebilibili.core.ui.common
 
 import com.android.purebilibili.core.ui.components.AppSurface
-
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
@@ -54,6 +52,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 文本选择请求数据
@@ -176,11 +175,10 @@ internal fun AppFloatingSelectionToolbar(
                             val copiedLength = selectedText.length
                             onCopy.invoke()
                             onDismiss()
-                            Toast.makeText(
+                            AppStatusPillBus.showOrToast(
                                 context,
                                 TextSelectionPolicy.formatInPlaceCopyFeedback(copiedLength),
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            )
                         }
                     ) {
                         AppIcon(

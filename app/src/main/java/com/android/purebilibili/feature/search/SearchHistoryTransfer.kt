@@ -2,7 +2,6 @@ package com.android.purebilibili.feature.search
 
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -41,6 +40,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal fun encodeSearchHistory(keywords: List<String>): String =
     Json.encodeToString(keywords)
@@ -64,7 +64,7 @@ internal fun rememberSearchHistoryTransfer(viewModel: SearchViewModel): () -> Un
     var pendingImport by remember { mutableStateOf<List<String>?>(null) }
     var busy by remember { mutableStateOf(false) }
 
-    fun notify(message: Int) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    fun notify(message: Int) = AppStatusPillBus.showOrToast(context, message)
 
     fun runTransfer(failureMessage: Int, action: suspend () -> Unit) {
         if (busy) return

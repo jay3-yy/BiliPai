@@ -239,6 +239,8 @@ import com.android.purebilibili.feature.dynamic.components.prepareImagePreviewSo
 import com.android.purebilibili.feature.home.homeFeedPinchZoom
 import java.time.Instant
 import java.time.ZoneId
+import com.android.purebilibili.core.ui.AppStatusPillAction
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** revision 触发的非手动刷新最小联网间隔；间隔内只重读本地缓存。 */
 private const val MIN_NETWORK_REFRESH_INTERVAL_MS = 8_000L
@@ -608,7 +610,7 @@ fun SubscriptionFeedPage(
             openedKey = openedKey,
         )
     }
-    val toggleFavorite: (ParsedFeedItem) -> Unit = { target ->
+    fun toggleFavoriteAction(target: ParsedFeedItem) {
         val key = feedItemKey(target)
         val wasFavorite = key in favoriteKeys
         scope.launch {
@@ -619,17 +621,21 @@ fun SubscriptionFeedPage(
                     fullBodyHtml = cachedBodies[key] ?: bookmarkedBodies[key],
                 )
             }.onSuccess {
-                android.widget.Toast.makeText(
-                    context,
-                    if (wasFavorite) "已取消收藏" else "已收藏文章",
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                AppStatusPillBus.showOrToast(
+                    context = context,
+                    message = if (wasFavorite) "已取消收藏" else "已收藏文章",
+                    action = if (wasFavorite) {
+                        AppStatusPillAction("撤销") { toggleFavoriteAction(target) }
+                    } else null,
+                    replaceKey = "sub_favorite_$key",
+                )
             }.onFailure {
                 Logger.w("SubscriptionFeed", "收藏操作失败: ${it.message}")
             }
         }
     }
-    val toggleReadLater: (ParsedFeedItem) -> Unit = { target ->
+    val toggleFavorite: (ParsedFeedItem) -> Unit = ::toggleFavoriteAction
+    fun toggleReadLaterAction(target: ParsedFeedItem) {
         val key = feedItemKey(target)
         val wasReadLater = key in readLaterKeys
         scope.launch {
@@ -640,16 +646,20 @@ fun SubscriptionFeedPage(
                     fullBodyHtml = cachedBodies[key] ?: bookmarkedBodies[key],
                 )
             }.onSuccess {
-                android.widget.Toast.makeText(
-                    context,
-                    if (wasReadLater) "已移出稍后读" else "已加入稍后读",
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                AppStatusPillBus.showOrToast(
+                    context = context,
+                    message = if (wasReadLater) "已移出稍后读" else "已加入稍后读",
+                    action = if (wasReadLater) {
+                        AppStatusPillAction("撤销") { toggleReadLaterAction(target) }
+                    } else null,
+                    replaceKey = "sub_read_later_$key",
+                )
             }.onFailure {
                 Logger.w("SubscriptionFeed", "稍后读操作失败: ${it.message}")
             }
         }
     }
+    val toggleReadLater: (ParsedFeedItem) -> Unit = ::toggleReadLaterAction
     val markVisibleRead: () -> Unit = {
         val unreadTargets = visibleItems.filter { feedItemKey(it) !in readKeys }
         if (unreadTargets.isNotEmpty()) {
@@ -658,11 +668,10 @@ fun SubscriptionFeedPage(
                 runCatching { FeedReadingStore.markAllRead(context, unreadTargets) }
                     .onFailure { Logger.w("SubscriptionFeed", "批量标已读失败: ${it.message}") }
             }
-            android.widget.Toast.makeText(
+            AppStatusPillBus.showOrToast(
                 context,
                 "已将 ${unreadTargets.size} 篇文章标为已读",
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+            )
         }
     }
     val visibleUnreadCount = remember(visibleItems, readKeys) {
@@ -2158,11 +2167,10 @@ private fun SubscriptionArticleScreen(
                 articleListState.scrollToItem(
                     index = (readingBlocks.size * savedPercent / 100 + 1).coerceIn(1, readingBlocks.size),
                 )
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     "已恢复到上次阅读位置 · ${savedPercent}%",
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         }
     }
@@ -2224,11 +2232,10 @@ private fun SubscriptionArticleScreen(
                             2 -> "大"
                             else -> "标准"
                         }
-                        android.widget.Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             context,
                             "正文大小：$label",
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                         articleScope.launch {
                             SettingsManager.setSubscriptionArticleFontScale(context, fontScale)
                         }
@@ -2262,11 +2269,10 @@ private fun SubscriptionArticleScreen(
                                     pureReading = !pureReading
                                     readerControlsVisible = !pureReading
                                     if (pureReading) {
-                                        android.widget.Toast.makeText(
+                                        AppStatusPillBus.showOrToast(
                                             context,
                                             "已进入纯净模式，轻点正文空白处显示工具栏",
-                                            android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
+                                        )
                                     }
                                     actionsExpanded = false
                                 },
@@ -2755,14 +2761,14 @@ private fun SubscriptionArticleScreen(
                         savingNote = false
                         noteEditorVisible = false
                         notePrefillDocument = null
-                        android.widget.Toast.makeText(context, "笔记已保存", android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "笔记已保存")
                     }
                 },
                 onDelete = {
                     articleScope.launch {
                         ArticleNoteStore.removeAsync(context, item.link)
                         noteEditorVisible = false
-                        android.widget.Toast.makeText(context, "笔记已删除", android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "笔记已删除")
                     }
                 }
             )
@@ -2835,7 +2841,7 @@ internal fun FeedReadingBlock(
                 onClick = {
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("代码", block.text))
-                    android.widget.Toast.makeText(context, "已复制代码", android.widget.Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "已复制代码")
                 },
                 modifier = Modifier.align(Alignment.TopEnd),
             ) {
@@ -3143,7 +3149,7 @@ private fun QuickAddSubscriptionDialog(
                             } else {
                                 "已订阅「${candidate.title}」"
                             }
-                            android.widget.Toast.makeText(context, toastText, android.widget.Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, toastText)
                             onAdded()
                         }.onFailure { error ->
                             errorMessage = error.message ?: "添加失败，请检查地址"
@@ -3297,7 +3303,7 @@ private fun inlinePlainText(inlines: List<FeedInline>): String {
 private fun copyFeedText(context: android.content.Context, text: String) {
     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("订阅正文", text))
-    android.widget.Toast.makeText(context, "已复制正文", android.widget.Toast.LENGTH_SHORT).show()
+    AppStatusPillBus.showOrToast(context, "已复制正文")
 }
 
 internal fun formatFeedAge(epochSec: Long?, nowSec: Long = System.currentTimeMillis() / 1000): String {

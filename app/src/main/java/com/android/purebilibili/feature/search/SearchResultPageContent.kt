@@ -128,6 +128,8 @@ internal fun SearchResultPageContent(
     onArticleClick: (Long, String) -> Unit,
     onUpResultClick: ((Long, String) -> Unit)?,
     onBangumiResultClick: ((Long, String) -> Unit)?,
+    onSearchKeyword: (String) -> Unit = {},
+    onSearchOriginalQuery: (String) -> Unit = {},
 ) {
     val windowSizeClass = LocalWindowSizeClass.current
     val density = LocalDensity.current
@@ -564,6 +566,22 @@ internal fun SearchResultPageContent(
                 modifier = videoGridModifier
     ) {
             if (targetSearchType == SearchType.ALL) {
+                pageResultState.correctionTip?.let { tip ->
+                    item(key = "all_correction_tip", contentType = "search_correction", span = StaggeredGridItemSpan.FullLine) {
+                        SearchCorrectionTipBanner(
+                            tip = tip,
+                            onSearchOriginalQuery = onSearchOriginalQuery,
+                        )
+                    }
+                }
+                if (pageResultState.extraWords.isNotEmpty()) {
+                    item(key = "all_extra_words", contentType = "search_extra_words", span = StaggeredGridItemSpan.FullLine) {
+                        SearchExtraWordsRow(
+                            words = pageResultState.extraWords,
+                            onWordClick = onSearchKeyword,
+                        )
+                    }
+                }
                 pageResultState.matchResults.firstOrNull()?.let { featuredMatch ->
                     item(key = "all_match_${featuredMatch.id}", contentType = "search_match", span = StaggeredGridItemSpan.FullLine) {
                         MatchSearchResultCard(
@@ -789,6 +807,15 @@ internal fun SearchResultPageContent(
                     }
                 }
             }
+
+                if (targetSearchType == SearchType.ALL && pageResultState.relatedQueries.isNotEmpty()) {
+                    item(key = "all_related_queries", contentType = "search_related", span = StaggeredGridItemSpan.FullLine) {
+                        SearchRelatedQueriesSection(
+                            queries = pageResultState.relatedQueries,
+                            onQueryClick = onSearchKeyword,
+                        )
+                    }
+                }
 
                 // [新增] 空状态提示 (提示可能被屏蔽)
                 if (!pageResultState.isSearching && pageResultState.totalCount == 0 && pageResultState.error == null && pageEmptyStateCopy != null) {
@@ -1298,4 +1325,143 @@ internal fun SearchResultPageContent(
         }
     }
 }
+}
+
+@Composable
+private fun SearchCorrectionTipBanner(
+    tip: com.android.purebilibili.data.model.response.SearchCorrectionTip,
+    onSearchOriginalQuery: (String) -> Unit,
+) {
+    val summary = buildString {
+        append(tip.prefix)
+        append(tip.content)
+        append(tip.suffix)
+    }.trim()
+    if (summary.isEmpty()) return
+    com.android.purebilibili.core.ui.components.AppSurface(
+        shape = AppShapes.container(ContainerLevel.Card),
+        color = AppSurfaceTokens.cardContainer(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppText(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = AppContentColors.secondaryText(),
+                modifier = Modifier.weight(1f),
+            )
+            if (tip.originalQuery.isNotBlank()) {
+                AppText(
+                    text = stringResource(R.string.search_correction_original, tip.originalQuery),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(AppShapes.container(ContainerLevel.Tag))
+                        .clickable { onSearchOriginalQuery(tip.originalQuery) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchExtraWordsRow(
+    words: List<String>,
+    onWordClick: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        words.take(10).forEach { word ->
+            val shape = AppShapes.container(ContainerLevel.Tag)
+            com.android.purebilibili.core.ui.components.AppSurface(
+                shape = shape,
+                color = AppSurfaceTokens.cardContainer(),
+                modifier = Modifier
+                    .clip(shape)
+                    .clickable { onWordClick(word) },
+            ) {
+                AppText(
+                    text = word,
+                    style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
+                    color = AppContentColors.primaryText(),
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchRelatedQueriesSection(
+    queries: List<com.android.purebilibili.data.model.response.SearchRelatedQuery>,
+    onQueryClick: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AppText(
+            text = stringResource(R.string.search_related_queries),
+            style = MaterialTheme.typography.titleSmall,
+            color = AppContentColors.secondaryText(),
+        )
+        queries.take(10).chunked(2).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowItems.forEach { item ->
+                    val shape = AppShapes.container(ContainerLevel.Tag)
+                    com.android.purebilibili.core.ui.components.AppSurface(
+                        shape = shape,
+                        color = AppSurfaceTokens.cardContainer(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(shape)
+                            .clickable { onQueryClick(item.query) },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            AppText(
+                                text = item.query,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = AppContentColors.primaryText(),
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            if (item.recommendReason.isNotBlank()) {
+                                AppText(
+                                    text = item.recommendReason,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AppContentColors.secondaryText(),
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (rowItems.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
 }

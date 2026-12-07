@@ -3,13 +3,13 @@ package com.android.purebilibili.feature.article
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import com.android.purebilibili.core.ui.rememberAppMoreIcon
 import com.android.purebilibili.core.ui.components.*
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun ArticleMoreMenu(
@@ -46,16 +46,16 @@ internal fun ArticleMoreMenu(
                 expanded = false
                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .setPrimaryClip(ClipData.newPlainText("专栏链接", url))
-                Toast.makeText(context, "已复制链接", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "已复制链接")
             })
             AppDropdownMenuItem(text = { AppText("浏览器打开") }, onClick = {
                 expanded = false
                 try {
                     if (onOpenWeb != null) onOpenWeb(url) else uriHandler.openUri(url)
                 } catch (_: IllegalArgumentException) {
-                    Toast.makeText(context, "没有可打开链接的浏览器", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "没有可打开链接的浏览器")
                 } catch (_: android.content.ActivityNotFoundException) {
-                    Toast.makeText(context, "没有可打开链接的浏览器", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "没有可打开链接的浏览器")
                 }
             })
         }

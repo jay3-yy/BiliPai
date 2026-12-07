@@ -10,7 +10,6 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.SystemClock
-import android.widget.Toast
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -345,6 +344,7 @@ import com.android.purebilibili.feature.privacy.isPrivacyProtectedNavigationTarg
 import com.android.purebilibili.feature.privacy.shouldRequirePrivacyAuthentication
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 // 定义路由参数结构
 object VideoRoute {
@@ -801,6 +801,8 @@ fun AppNavigation(
     }
     val linkPreviewEnabled by remember(context) { SettingsManager.getLinkPreviewEnabled(context) }
         .collectAsStateWithLifecycle(initialValue = false)
+    val searchAutocompleteEnabled by remember(context) { SettingsManager.getSearchAutocompleteEnabled(context) }
+        .collectAsStateWithLifecycle(initialValue = true)
     CompositionLocalProvider(
             LocalVideoSharedTransitionSpeedSettings provides videoSharedTransitionSpeedSettings,
             com.android.purebilibili.feature.web.LocalLinkPreviewEnabled provides linkPreviewEnabled,
@@ -1772,7 +1774,7 @@ fun AppNavigation(
                             pushNavigation3KeyDirect(key, sharedSource, reportTransitionMethod)
                         }
                         is PrivacyAuthenticationResult.Failure -> {
-                            android.widget.Toast.makeText(context, result.message, android.widget.Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, result.message)
                         }
                     }
                 }
@@ -1986,7 +1988,7 @@ fun AppNavigation(
                             performPagerNavigation()
                         }
                         is PrivacyAuthenticationResult.Failure -> {
-                            android.widget.Toast.makeText(context, result.message, android.widget.Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, result.message)
                         }
                     }
                 }
@@ -2450,7 +2452,7 @@ fun AppNavigation(
                 return
             }
             if (!isNetworkAvailable) {
-                Toast.makeText(context, "当前无网络，仅支持播放已缓存视频", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "当前无网络，仅支持播放已缓存视频")
                 return
             }
             val videoRoute = resolveStandardVideoRoute(
@@ -3083,11 +3085,10 @@ fun AppNavigation(
                         if (navigation3BackStack.toList() != sourceStack || companionVideoDetailKey != sourcePane) return@launch
                         when {
                             target is BilibiliNavigationTarget.Video && resolved == null -> {
-                                android.widget.Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     com.android.purebilibili.R.string.video_link_part_unavailable,
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
+                                )
                             }
                             resolved != null && openBilibiliNativeTargetInNavigation3(resolved) -> Unit
                             shortUrl != null && canNavigate(false) -> pushNavigation3Key(BiliPaiNavKey.Web(shortUrl))
@@ -7196,9 +7197,10 @@ fun AppNavigation(
                     bottomBarSearchEnabled = effectiveHomeSettings.isBottomBarSearchEnabled,
                     listScopedSearchEnabled = effectiveHomeSettings.listScopedSearchEnabled,
                 )
+            val bottomBarSearchAutocompleteEnabled = bottomBarSearchPanelEnabled && searchAutocompleteEnabled
             val bottomBarSuggestionSource = resolveBottomBarSuggestionSource(
                 currentNavItem = currentBottomNavItem,
-                bottomBarSearchSuggestionEnabled = bottomBarSearchPanelEnabled,
+                bottomBarSearchSuggestionEnabled = bottomBarSearchAutocompleteEnabled,
                 listScopedSearchActive = bottomBarListScopedSearchActive,
             )
             val dynamicSuggestionLoader: suspend (String) -> List<SearchSuggestionUiModel> = { keyword ->
@@ -7226,6 +7228,31 @@ fun AppNavigation(
                         when (suggestion.kind) {
                             SearchSuggestionKind.FOLLOWED_UP -> {
                                 suggestion.uid?.let { uid -> dynamicUserSelectionChannel.trySend(uid) }
+                            }
+                            SearchSuggestionKind.UP_DIRECT -> {
+                                val roomId = suggestion.roomId
+                                val uid = suggestion.uid
+                                when {
+                                    suggestion.isLive && roomId != null && roomId > 0L ->
+                                        navigateToSystemCardWindowOrPush(
+                                            BiliPaiNavKey.Live(
+                                                roomId = roomId.toString(),
+                                                title = suggestion.keyword,
+                                                uname = suggestion.keyword,
+                                            )
+                                        )
+                                    uid != null && uid > 0L ->
+                                        pushNavigation3Target(BiliPaiNavKey.Space(uid))
+                                    else -> latestBottomBarKeywordSubmit.value(suggestion.keyword)
+                                }
+                            }
+                            SearchSuggestionKind.PGC_DIRECT -> {
+                                val seasonId = suggestion.seasonId
+                                if (seasonId != null && seasonId > 0L) {
+                                    navigateToSystemCardWindowOrPush(BiliPaiNavKey.BangumiDetail(seasonId = seasonId))
+                                } else {
+                                    latestBottomBarKeywordSubmit.value(suggestion.keyword)
+                                }
                             }
                             SearchSuggestionKind.KEYWORD ->
                                 latestBottomBarKeywordSubmit.value(suggestion.keyword)
@@ -7284,7 +7311,7 @@ fun AppNavigation(
                     dynamicScrollChannel = dynamicScrollChannel,
                     onSearchClick = { requestSearchFromBottomBar() },
                     onSearchKeywordSubmit = submitBottomBarSearchKeyword,
-                    bottomBarSearchSuggestionEnabled = bottomBarSearchPanelEnabled,
+                    bottomBarSearchSuggestionEnabled = bottomBarSearchAutocompleteEnabled,
                     bottomBarSearchLaunchKey = bottomBarSearchLaunchKey,
                     bottomBarLabelMode = bottomBarLabelMode,
                     visibleBottomBarItems = visibleBottomBarItems,
@@ -7367,13 +7394,13 @@ fun AppNavigation(
                 onReturnToRootTab = performSystemBackAction,
             )
 
-            val bulletinBottomInset = if (
-                !dockHostsAudioBar &&
-                audioNowPlayingItem != null &&
+            val hasVisibleAudioNowPlayingBar = audioNowPlayingItem != null &&
                 audioNowPlayingCover != null &&
-                showAudioNowPlayingIndependent
-            ) {
-                bottomBarContentPadding + 64.dp
+                ((dockHostsAudioBar && showAudioNowPlayingInDock) ||
+                    (!dockHostsAudioBar && showAudioNowPlayingIndependent))
+            val bulletinBottomInset = if (hasVisibleAudioNowPlayingBar) {
+                bottomBarContentPadding +
+                    com.android.purebilibili.core.ui.NowPlayingBarOverlayAvoidancePadding
             } else {
                 bottomBarContentPadding
             }

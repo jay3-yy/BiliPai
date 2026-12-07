@@ -49,6 +49,7 @@ import com.android.purebilibili.feature.video.ui.components.SubReplyDetailConten
 import com.android.purebilibili.feature.video.ui.components.rememberVideoCommentAppearance
 import com.android.purebilibili.feature.video.ui.components.replyMenuCallbacks
 import com.android.purebilibili.feature.video.viewmodel.commentComposerDraftKey
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -220,7 +221,7 @@ fun CommentDetailScreen(
                         onDeleteComment = viewModel::deleteComment,
                         onCheckCommentFraud = viewModel::checkCommentFraud,
                         menuCallbacks = viewModel.replyMenuCallbacks { message ->
-                            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, message)
                         },
                         onCommentLike = viewModel::likeComment,
                         onCommentHate = viewModel::hateComment,

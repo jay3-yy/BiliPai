@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
 import com.android.purebilibili.data.model.response.SearchType
 import com.android.purebilibili.feature.home.components.LiquidGlassTuning
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
@@ -45,6 +46,10 @@ internal fun SearchSuggestionsHost(
     source: State<SearchUiState>,
     onSuggestionClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    glassDropdownModifier: Modifier = modifier,
+    onFillQuery: (String) -> Unit = {},
+    onUpDirectClick: (SearchSuggestionUiModel) -> Unit = { onSuggestionClick(it.keyword) },
+    onPgcDirectClick: (SearchSuggestionUiModel) -> Unit = { onSuggestionClick(it.keyword) },
     glassEnabled: Boolean = false,
     backdrop: MiuixBackdrop? = null,
     tuning: LiquidGlassTuning? = null,
@@ -65,16 +70,36 @@ internal fun SearchSuggestionsHost(
         }
     }
     if (state.visible && state.suggestions.isNotEmpty()) {
-        SearchSuggestionDropdown(
-            suggestions = state.suggestions,
-            onSuggestionClick = onSuggestionClick,
-            modifier = modifier,
+        val surfaceMode = resolveSearchSuggestionSurfaceMode(
             glassEnabled = glassEnabled,
-            backdrop = backdrop,
-            tuning = tuning,
-            darkTheme = darkTheme,
-            anchorBounds = anchorBounds,
-            onDismiss = onDismiss,
+            hasBackdrop = backdrop != null,
+            sdkInt = android.os.Build.VERSION.SDK_INT,
+            lowBlurBudgetForced = isLowBlurBudgetForced(),
         )
+        if (surfaceMode == SearchSuggestionSurfaceMode.LIQUID_GLASS) {
+            SearchSuggestionDropdown(
+                suggestions = state.suggestions,
+                onSuggestionClick = onSuggestionClick,
+                modifier = glassDropdownModifier,
+                glassEnabled = true,
+                backdrop = backdrop,
+                tuning = tuning,
+                darkTheme = darkTheme,
+                anchorBounds = anchorBounds,
+                onDismiss = onDismiss,
+                onFillQuery = onFillQuery,
+                onUpDirectClick = onUpDirectClick,
+                onPgcDirectClick = onPgcDirectClick,
+            )
+        } else {
+            SearchSuggestPage(
+                suggestions = state.suggestions,
+                onKeywordClick = onSuggestionClick,
+                onFillQuery = onFillQuery,
+                onUpDirectClick = onUpDirectClick,
+                onPgcDirectClick = onPgcDirectClick,
+                modifier = modifier,
+            )
+        }
     }
 }

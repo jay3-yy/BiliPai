@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.android.purebilibili.core.ui.AppStatusPillBus
 import androidx.lifecycle.viewModelScope
 import com.android.purebilibili.feature.settings.backup.AppBackupScope
 import com.android.purebilibili.feature.settings.backup.formatBackupSize
@@ -340,10 +341,23 @@ class WebDavBackupViewModel(application: Application) : AndroidViewModel(applica
                     restoreRequiresRestart = false,
                 )
             }
+            AppStatusPillBus.loading(loadingMessage, replaceKey = "webdav_backup_action")
+            var completed = false
             try {
                 action()
+                completed = true
             } finally {
                 _uiState.update { it.copy(isBusy = false) }
+                val finalMessage = _uiState.value.statusMessage
+                if (completed && !finalMessage.isNullOrBlank() && finalMessage != loadingMessage) {
+                    AppStatusPillBus.showOrToast(
+                        context = appContext,
+                        message = finalMessage,
+                        replaceKey = "webdav_backup_action",
+                    )
+                } else {
+                    AppStatusPillBus.dismiss()
+                }
             }
         }
     }

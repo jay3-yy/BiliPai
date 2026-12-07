@@ -170,7 +170,8 @@ data class SearchTypeData(
     val pagesize: Int = 20,
     val numResults: Int = 0,
     val numPages: Int = 0,
-    val result: List<SearchVideoItem>? = null  // 直接返回视频列表
+    val result: List<SearchVideoItem>? = null,  // 直接返回视频列表
+    val v_voucher: String? = null
 )
 
 @Serializable
@@ -400,7 +401,8 @@ data class SearchArticleData(
     val pagesize: Int = 20,
     val numResults: Int = 0,
     val numPages: Int = 0,
-    val result: List<SearchArticleItem>? = null
+    val result: List<SearchArticleItem>? = null,
+    val v_voucher: String? = null
 )
 
 @Serializable
@@ -514,7 +516,8 @@ data class SearchTopicData(
     val pagesize: Int = 20,
     val numResults: Int = 0,
     val numPages: Int = 0,
-    val result: List<SearchTopicItem>? = null
+    val result: List<SearchTopicItem>? = null,
+    val v_voucher: String? = null
 )
 
 @Serializable
@@ -555,7 +558,8 @@ data class SearchPhotoData(
     val pagesize: Int = 20,
     val numResults: Int = 0,
     val numPages: Int = 0,
-    val result: List<SearchPhotoItem>? = null
+    val result: List<SearchPhotoItem>? = null,
+    val v_voucher: String? = null
 )
 
 @Serializable
@@ -596,7 +600,8 @@ data class SearchLiveUserData(
     val pagesize: Int = 20,
     val numResults: Int = 0,
     val numPages: Int = 0,
-    val result: List<SearchLiveUserItem>? = null
+    val result: List<SearchLiveUserItem>? = null,
+    val v_voucher: String? = null
 )
 
 @Serializable
@@ -675,6 +680,74 @@ data class SearchSuggestTag(
     val spid: Int = 0
 )
 
+@Serializable
+data class SearchSuggestBadge(
+    val text: String = "",
+    val textColor: String = "",
+    val textColorNight: String = "",
+    val bgColor: String = "",
+    val bgColorNight: String = "",
+    val borderColor: String = "",
+    val borderColorNight: String = "",
+    val bgStyle: Int = 0,
+)
+
+enum class SearchSuggestItemType {
+    KEYWORD,
+    UP,
+    PGC,
+}
+
+enum class SearchSuggestPreIcon {
+    DEFAULT,
+    CLOCK,
+    SEARCH,
+}
+
+data class SearchSuggestItem(
+    val keyword: String,
+    val richTitle: String = keyword,
+    val type: SearchSuggestItemType = SearchSuggestItemType.KEYWORD,
+    val cover: String = "",
+    val mid: Long = 0L,
+    val seasonId: Long = 0L,
+    val roomId: Long = 0L,
+    val fans: Int = 0,
+    val archives: Int = 0,
+    val level: Int = 0,
+    val isSeniorMember: Boolean = false,
+    val officialVerifyType: Int = -1,
+    val officialVerifyDesc: String = "",
+    val showLiveIcon: Boolean = false,
+    val liveLink: String = "",
+    val seasonTypeName: String = "",
+    val area: String = "",
+    val styles: String = "",
+    val label: String = "",
+    val rating: Double = 0.0,
+    val vote: Int = 0,
+    val badges: List<SearchSuggestBadge> = emptyList(),
+    val preIcon: SearchSuggestPreIcon = SearchSuggestPreIcon.DEFAULT,
+    val showFillBackArrow: Boolean = false,
+    val rcmdReason: String = "",
+    val uri: String = "",
+    val gotoType: String = "",
+    val param: String = "",
+)
+
+data class SearchRelatedQuery(
+    val query: String,
+    val recommendReason: String = "",
+)
+
+data class SearchCorrectionTip(
+    val prefix: String = "",
+    val content: String = "",
+    val suffix: String = "",
+    val originalQuery: String = "",
+    val isQueryCorrect: Boolean = true,
+)
+
 // --- 6. [新增] 直播搜索结果模型 ---
 @Serializable
 data class LiveRoomSearchResponse(
@@ -689,7 +762,8 @@ data class LiveRoomSearchData(
     val pagesize: Int = 20,
     val numResults: Int = 0,
     val numPages: Int = 0,
-    val result: List<LiveRoomSearchItem>? = null
+    val result: List<LiveRoomSearchItem>? = null,
+    val v_voucher: String? = null
 )
 
 @Serializable

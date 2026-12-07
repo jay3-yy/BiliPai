@@ -139,6 +139,7 @@ import com.android.purebilibili.feature.dynamic.DynamicDeleteAction
 import com.android.purebilibili.feature.dynamic.resolveDynamicDeleteAction
 import com.android.purebilibili.feature.web.PublicWebLinkText
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal fun shareDynamicLink(context: android.content.Context, item: DynamicItem) {
     val dynamicUrl = "https://t.bilibili.com/${item.id_str}"
@@ -434,11 +435,10 @@ fun DynamicCardV2(
             if (completed.failures.isNotEmpty()) {
                 pendingDownloadReport = completed
             } else {
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     summarizeBatchDownloadQueueResult(completed.result),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                )
             }
         },
     )
@@ -592,6 +592,12 @@ fun DynamicCardV2(
                 AppShapes.container(ContainerLevel.Card),
             )
     } else Modifier
+    val hasOuterWallpaperCard = wallpaperSurface != Modifier
+    val outerCardCornerDp = AppShapes.containerCornerDp(ContainerLevel.Card)
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.android.purebilibili.core.ui.LocalContainerOuterCornerDp provides
+            if (hasOuterWallpaperCard) outerCardCornerDp else com.android.purebilibili.core.ui.LocalContainerOuterCornerDp.current,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -777,11 +783,10 @@ fun DynamicCardV2(
                                         clipboard.setPrimaryClip(
                                             android.content.ClipData.newPlainText("动态链接", dynamicUrl)
                                         )
-                                        android.widget.Toast.makeText(
+                                        AppStatusPillBus.showOrToast(
                                             context,
                                             "已复制链接",
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
+                                        )
                                     },
                                 )
                             )
@@ -801,11 +806,10 @@ fun DynamicCardV2(
                                         icon = Icons.Outlined.Translate,
                                         onClick = {
                                             if (!launchSystemTextTranslation(context, fullText)) {
-                                                android.widget.Toast.makeText(
+                                                AppStatusPillBus.showOrToast(
                                                     context,
                                                     "未找到系统翻译应用",
-                                                    android.widget.Toast.LENGTH_SHORT,
-                                                ).show()
+                                                )
                                             }
                                         },
                                     )
@@ -932,22 +936,20 @@ fun DynamicCardV2(
                                         onClick = {
                                             val oid = resolveDynamicReplySubjectOid(item)
                                             if (oid == null || onLoadReplyInteractionStatus == null) {
-                                                android.widget.Toast.makeText(
+                                                AppStatusPillBus.showOrToast(
                                                     context,
                                                     "该动态暂不支持互动设置",
-                                                    android.widget.Toast.LENGTH_SHORT
-                                                ).show()
+                                                )
                                             } else {
                                                 onLoadReplyInteractionStatus(
                                                     oid,
                                                     resolveDynamicReplySubjectType(item)
                                                 ) { data ->
                                                     if (data == null) {
-                                                        android.widget.Toast.makeText(
+                                                        AppStatusPillBus.showOrToast(
                                                             context,
                                                             "获取互动设置失败",
-                                                            android.widget.Toast.LENGTH_SHORT
-                                                        ).show()
+                                                        )
                                                     } else {
                                                         replyInteractionOid = oid
                                                         replyInteractionType = resolveDynamicReplySubjectType(item)
@@ -1285,9 +1287,10 @@ fun DynamicCardV2(
                                     ).setPackage(context.packageName)
                                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                                     if (runCatching { context.startActivity(intent) }.isFailure) {
-                                        android.widget.Toast.makeText(
-                                            context, "无法打开评论区", android.widget.Toast.LENGTH_SHORT,
-                                        ).show()
+                                        AppStatusPillBus.showOrToast(
+                                            context,
+                                            "无法打开评论区",
+                                        )
                                     }
                                 }
                             }
@@ -1439,7 +1442,17 @@ fun DynamicCardV2(
             val opusExpandedSourceRects = remember(renderableOpusPics) {
                 mutableMapOf<Int, androidx.compose.ui.geometry.Rect>()
             }
-            val opusExpandedImageCornerRadiusDp = AppShapes.containerCornerDp(ContainerLevel.Card).value
+            val opusImageInsetDp = resolveDynamicCardContentPadding()
+            val opusExpandedImageCornerRadiusDp = AppShapes.concentricInnerCornerDp(
+                inset = opusImageInsetDp,
+                fallbackLevel = ContainerLevel.Card,
+                minCorner = 8.dp,
+            ).value
+            val opusExpandedImageShape = AppShapes.concentricInnerShape(
+                inset = opusImageInsetDp,
+                fallbackLevel = ContainerLevel.Card,
+                minCorner = 8.dp,
+            )
             val visibleOpusSummaryDesc = remember(opus.summary, renderableOpusPics) {
                 opus.summary?.let { summary ->
                     resolveDynamicOpusSummaryDescForImages(
@@ -1703,7 +1716,7 @@ fun DynamicCardV2(
                                                 Modifier
                                             }
                                         )
-                                        .clip(AppShapes.container(ContainerLevel.Card))
+                                        .clip(opusExpandedImageShape)
                                         .imagePreviewSourceBounds(expandedImageSourceRect)
                                         .imagePreviewGallerySourceBounds(
                                             target = opusExpandedSourceRects,
@@ -1815,7 +1828,7 @@ fun DynamicCardV2(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(aspectRatio)
-                                .clip(AppShapes.container(ContainerLevel.Card))
+                                .clip(opusExpandedImageShape)
                                 .imagePreviewSourceBounds(expandedImageSourceRect)
                                 .imagePreviewGallerySourceBounds(
                                     target = opusExpandedSourceRects,
@@ -1887,7 +1900,7 @@ fun DynamicCardV2(
                         sourceRects = sourceAnchor?.galleryRects.orEmpty(),
                         sourceKey = sourceAnchor?.sourceKey,
                         sourceCornerRadiusDp = sourceAnchor?.cornerRadiusDp ?: if (expandOpusFallbackImages) {
-                            AppShapes.containerCornerDp(ContainerLevel.Card).value
+                            opusExpandedImageCornerRadiusDp
                         } else {
                             resolveDrawGridCornerRadiusDp().toFloat()
                         },
@@ -2273,6 +2286,7 @@ fun DynamicCardV2(
             )
         }
     }
+    }
 }
 
 private fun resolveOpusTextAlign(alignment: Int): TextAlign = when (alignment) {
@@ -2328,7 +2342,7 @@ internal fun DynamicLinkCardSlot(
                     if (com.android.purebilibili.core.store.TokenManager.accountIdentity.value == account && session.complete(result)) {
                         if (feedbackActive.get() && visualWorkAllowed) {
                             result.onFailure { error ->
-                                android.widget.Toast.makeText(context, error.toUserFriendlyMessage("预约操作失败"), android.widget.Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, error.toUserFriendlyMessage("预约操作失败"))
                             }
                         }
                     }

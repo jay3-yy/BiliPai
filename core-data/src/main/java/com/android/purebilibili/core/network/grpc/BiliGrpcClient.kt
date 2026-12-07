@@ -2,6 +2,8 @@ package com.android.purebilibili.core.network.grpc
 
 import com.android.purebilibili.core.network.CoreDataLog
 import com.android.purebilibili.core.network.NetworkModule
+import com.android.purebilibili.core.network.purposeAccount
+import com.android.purebilibili.core.store.AccountPurpose
 import com.android.purebilibili.core.store.TokenManager
 import okhttp3.CookieJar
 import okhttp3.Call
@@ -17,13 +19,29 @@ import kotlin.coroutines.resumeWithException
 import java.util.Base64
 import java.util.UUID
 
+private const val GRPC_HD_USER_AGENT =
+    "Mozilla/5.0 BiliDroid/2.0.1 (bbcallen@gmail.com) os/android model/android_hd mobi_app/android_hd build/2001100 channel/master innerVer/2001100 osVer/15 network/2"
+private const val GRPC_SEARCH_USER_AGENT =
+    "Mozilla/5.0 BiliDroid/8.43.0 (bbcallen@gmail.com) os/android model/android mobi_app/android build/8430300 channel/master innerVer/8430300 osVer/15 network/2"
+
 enum class BiliGrpcProfile(
     internal val deviceMobiApp: String,
     internal val includeAccount: Boolean,
+    internal val build: Int = 2001100,
+    internal val version: String = "2.0.1",
+    internal val userAgent: String = GRPC_HD_USER_AGENT,
 ) {
     ANDROID_HD("android_hd", true),
     // 公开动态摘要由 Device.mobi_app 选择主端结构，不携带或切换用户登录凭据。
     DYNAMIC_PREVIEW_GUEST("android", false),
+    // 搜索主链对齐官方 Android 客户端版本，避免被服务端按 HD 旧版本降级。
+    ANDROID_SEARCH(
+        deviceMobiApp = "android",
+        includeAccount = true,
+        build = 8430300,
+        version = "8.43.0",
+        userAgent = GRPC_SEARCH_USER_AGENT,
+    ),
 }
 
 /** Keep transport status and numeric Bilibili business errors separate from display text. */
@@ -38,8 +56,6 @@ class BiliGrpcException(
 
 // gRPC 直连客户端为共享网络能力，手机与 TV 的评论、私信分享均通过它调用。
 object BiliGrpcClient {
-    private const val USER_AGENT =
-        "Mozilla/5.0 BiliDroid/2.0.1 (bbcallen@gmail.com) os/android model/android_hd mobi_app/android_hd build/2001100 channel/master innerVer/2001100 osVer/15 network/2"
     private const val TRACE_ID = "11111111111111111111111111111111:1111111111111111:0:0"
     private val grpcMediaType = "application/grpc".toMediaType()
     private val dynamicPreviewClient by lazy {
@@ -61,9 +77,22 @@ object BiliGrpcClient {
     internal fun snapshotAccountCredentials(
         includeAccount: Boolean,
         expectedAccountMid: Long? = null,
+        accountPurpose: AccountPurpose? = null,
     ): GrpcAccountSnapshot {
         if (includeAccount) {
             TokenManager.awaitRestore()
+            if (accountPurpose != null && expectedAccountMid == null) {
+                purposeAccount(accountPurpose)?.let { dedicated ->
+                    val buvid = dedicated.buvid3.takeIf { it.isNotBlank() } ?: resolveBuvid()
+                    return GrpcAccountSnapshot(
+                        buvid = buvid,
+                        sessData = dedicated.sessData.takeIf { it.isNotBlank() },
+                        csrf = dedicated.csrf.takeIf { it.isNotBlank() },
+                        mid = dedicated.mid.takeIf { it > 0L },
+                        accessToken = dedicated.accessToken.takeIf { it.isNotBlank() },
+                    )
+                }
+            }
         }
         return synchronized(TokenManager) {
             val buvid = resolveBuvid()
@@ -98,6 +127,7 @@ object BiliGrpcClient {
         profile: BiliGrpcProfile = BiliGrpcProfile.ANDROID_HD,
         baseUrl: String = "https://app.bilibili.com",
         expectedAccountMid: Long? = null,
+        accountPurpose: AccountPurpose? = null,
     ): ByteArray {
         val request = buildRequest(
             path = path,
@@ -105,6 +135,7 @@ object BiliGrpcClient {
             profile = profile,
             baseUrl = baseUrl,
             expectedAccountMid = expectedAccountMid,
+            accountPurpose = accountPurpose,
         )
         val client = if (profile.includeAccount) NetworkModule.okHttpClient else dynamicPreviewClient
         return client.newCall(request).awaitGrpcPayload(path)
@@ -116,11 +147,13 @@ object BiliGrpcClient {
         profile: BiliGrpcProfile = BiliGrpcProfile.ANDROID_HD,
         baseUrl: String = "https://app.bilibili.com",
         expectedAccountMid: Long? = null,
+        accountPurpose: AccountPurpose? = null,
     ): Request {
         val url = "$baseUrl$path"
         val snapshot = snapshotAccountCredentials(
             includeAccount = profile.includeAccount,
             expectedAccountMid = expectedAccountMid,
+            accountPurpose = accountPurpose,
         )
         val buvid = snapshot.buvid
         return Request.Builder()
@@ -129,14 +162,14 @@ object BiliGrpcClient {
             .header("content-type", "application/grpc")
             .header("grpc-encoding", "gzip")
             .header("gzip-accept-encoding", "gzip,identity")
-            .header("user-agent", USER_AGENT)
+            .header("user-agent", profile.userAgent)
             .header("bili-http-engine", "cronet")
             .header("x-bili-trace-id", TRACE_ID)
             .header("buvid", buvid)
             .header("cookie", if (profile.includeAccount) buildCookieHeader(snapshot) else "buvid3=$buvid")
             .header("x-bili-metadata-bin", buildMetadataHeader(buvid, profile, snapshot.accessToken))
             .header("x-bili-device-bin", buildDeviceHeader(buvid, profile))
-            .header("x-bili-fawkes-req-bin", buildFawkesHeader())
+            .header("x-bili-fawkes-req-bin", buildFawkesHeader(profile))
             .header("x-bili-network-bin", buildNetworkHeader())
             .header("x-bili-locale-bin", buildLocaleHeader())
             .apply {
@@ -157,9 +190,10 @@ object BiliGrpcClient {
         if (!accessKey.isNullOrBlank()) {
             fields += ProtoWire.string(1, accessKey)
         }
-        fields += ProtoWire.string(2, "android_hd")
+        val mobiApp = if (profile == BiliGrpcProfile.DYNAMIC_PREVIEW_GUEST) "android_hd" else profile.deviceMobiApp
+        fields += ProtoWire.string(2, mobiApp)
         fields += ProtoWire.string(3, "android")
-        fields += ProtoWire.int32(4, 2001100)
+        fields += ProtoWire.int32(4, profile.build)
         fields += ProtoWire.string(5, "master")
         fields += ProtoWire.string(6, buvid)
         fields += ProtoWire.string(7, "android")
@@ -172,7 +206,7 @@ object BiliGrpcClient {
     ): String {
         val fields = arrayOf(
             ProtoWire.int32(1, 5),
-            ProtoWire.int32(2, 2001100),
+            ProtoWire.int32(2, profile.build),
             ProtoWire.string(3, buvid),
             ProtoWire.string(4, profile.deviceMobiApp),
             ProtoWire.string(5, "android"),
@@ -181,15 +215,16 @@ object BiliGrpcClient {
             ProtoWire.string(8, "android"),
             ProtoWire.string(9, "android"),
             ProtoWire.string(10, "15"),
-            ProtoWire.string(13, "2.0.1")
+            ProtoWire.string(13, profile.version)
         )
         return encodeBase64(ProtoWire.message(*fields))
     }
 
-    internal fun buildFawkesHeader(): String {
+    internal fun buildFawkesHeader(profile: BiliGrpcProfile = BiliGrpcProfile.ANDROID_HD): String {
         val sessionId = UUID.randomUUID().toString().replace("-", "").take(8)
+        val appKey = if (profile == BiliGrpcProfile.DYNAMIC_PREVIEW_GUEST) "android_hd" else profile.deviceMobiApp
         val fields = arrayOf(
-            ProtoWire.string(1, "android_hd"),
+            ProtoWire.string(1, appKey),
             ProtoWire.string(2, "prod"),
             ProtoWire.string(3, sessionId)
         )

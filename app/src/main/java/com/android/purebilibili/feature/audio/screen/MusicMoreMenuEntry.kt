@@ -20,7 +20,8 @@ internal fun isMusicMoreMenuEntrySupportedForStyle(
 ): Boolean = when (entry) {
     MusicMoreMenuEntry.COVER_STYLE,
     MusicMoreMenuEntry.TITLE_COLLAPSE -> uiStyle == SettingsManager.MusicPlayerUiStyle.ALBUM
-    MusicMoreMenuEntry.PODCAST_VIDEO_PREVIEW -> uiStyle == SettingsManager.MusicPlayerUiStyle.PODCAST
+    MusicMoreMenuEntry.PODCAST_VIDEO_PREVIEW,
+    MusicMoreMenuEntry.PODCAST_CARD_SUBTITLE_OVERLAY -> uiStyle == SettingsManager.MusicPlayerUiStyle.PODCAST
     else -> true
 }
 
@@ -55,6 +56,7 @@ internal enum class MusicMoreMenuEntry(
     // 外观样式
     PLAYER_UI_STYLE("player_ui_style", "听视频界面", MusicMoreMenuGroup.APPEARANCE),
     PODCAST_VIDEO_PREVIEW("podcast_video_preview", "播客卡片画面", MusicMoreMenuGroup.APPEARANCE),
+    PODCAST_CARD_SUBTITLE_OVERLAY("podcast_card_subtitle_overlay", "画面字幕浮层", MusicMoreMenuGroup.APPEARANCE),
     COVER_STYLE("cover_style", "切换封面", MusicMoreMenuGroup.APPEARANCE),
     COVER_MOTION("cover_motion", "封面律动", MusicMoreMenuGroup.APPEARANCE),
     LYRICS_STYLE("lyrics_style", "歌词界面", MusicMoreMenuGroup.APPEARANCE),

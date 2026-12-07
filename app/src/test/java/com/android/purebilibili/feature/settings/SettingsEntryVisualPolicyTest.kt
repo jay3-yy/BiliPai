@@ -14,15 +14,15 @@ import org.junit.Test
 
 class SettingsEntryVisualPolicyTest {
     @Test
-    fun originalGlyphsRestoreSearchResultIconsWithoutChangingPresentation() {
-        val phosphor = resolveSettingsEntryVisual(SettingsSearchTarget.HOME_FEED)
-        val original = resolveSettingsEntryVisual(
+    fun originalGlyphsAreDefaultAndPhosphorSwitchesWithoutChangingPresentation() {
+        val original = resolveSettingsEntryVisual(SettingsSearchTarget.HOME_FEED)
+        val phosphor = resolveSettingsEntryVisual(
             SettingsSearchTarget.HOME_FEED,
-            glyphs = SettingsIconGlyphs.ORIGINAL,
+            glyphs = SettingsIconGlyphs.PHOSPHOR,
         )
 
-        assertEquals(R.drawable.ph_house_24, phosphor.iconResId)
-        assertEquals(phosphor.copy(iconResId = R.drawable.ms_home_24), original)
+        assertEquals(R.drawable.ms_home_24, original.iconResId)
+        assertEquals(original.copy(iconResId = R.drawable.ph_house_24), phosphor)
     }
 
     private val materialPolicy = AppSemanticVisualPolicy.material(
@@ -48,7 +48,7 @@ class SettingsEntryVisualPolicyTest {
             SettingsSearchTarget.DONATE to R.drawable.ph_gift_24,
         )
         expected.forEach { (target, resource) ->
-            val visual = resolveSettingsEntryVisual(target, materialPolicy)
+            val visual = resolveSettingsEntryVisual(target, materialPolicy, glyphs = SettingsIconGlyphs.PHOSPHOR)
             assertEquals(resource, visual.iconResId)
             assertNull(visual.icon)
         }

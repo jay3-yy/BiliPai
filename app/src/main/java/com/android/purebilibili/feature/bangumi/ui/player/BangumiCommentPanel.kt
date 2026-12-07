@@ -277,24 +277,29 @@ internal fun BangumiCommentPanel(
                     )
                     .then(if (floatingHeader) Modifier else Modifier.background(MaterialTheme.colorScheme.surface)),
             ) {
-                VideoCommentFloatingHeader(
-                    count = state.replyCount,
-                    sortMode = state.sortMode,
-                    onSortModeChange = changeSort,
-                    onSearchClick = { showSearch = true },
-                    backdrop = backdrop,
-                    liquidGlassEnabled = liquidGlassEnabled,
-                    compactTitleTypography = true,
-                    titleCollapseProgress = titleCollapseProgress,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight(unbounded = true)
-                        .onSizeChanged { size ->
-                            if (size.height > 0 && commentHeaderHeightPx.floatValue != size.height.toFloat()) {
-                                commentHeaderHeightPx.floatValue = size.height.toFloat()
-                            }
-                        },
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.android.purebilibili.core.ui.LocalProgressiveTopChromeActive provides
+                        (progressiveHeaderEnabled || solidHeaderEnabled),
+                ) {
+                    VideoCommentFloatingHeader(
+                        count = state.replyCount,
+                        sortMode = state.sortMode,
+                        onSortModeChange = changeSort,
+                        onSearchClick = { showSearch = true },
+                        backdrop = backdrop,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        compactTitleTypography = true,
+                        titleCollapseProgress = titleCollapseProgress,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentHeight(unbounded = true)
+                            .onSizeChanged { size ->
+                                if (size.height > 0 && commentHeaderHeightPx.floatValue != size.height.toFloat()) {
+                                    commentHeaderHeightPx.floatValue = size.height.toFloat()
+                                }
+                            },
+                    )
+                }
             }
             BottomInputBar(
                 modifier = Modifier.align(Alignment.BottomCenter),

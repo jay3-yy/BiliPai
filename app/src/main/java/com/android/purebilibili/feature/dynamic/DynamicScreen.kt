@@ -571,6 +571,11 @@ fun DynamicScreen(
     val upListVisible by remember(context) {
         com.android.purebilibili.core.store.home.DynamicSettingsStore.observeUpListVisible(context)
     }.collectAsStateWithLifecycle(initialValue = true)
+    val upListSortMode by remember(context) {
+        com.android.purebilibili.core.store.home.DynamicSettingsStore.observeUpListSortMode(context)
+    }.collectAsStateWithLifecycle(
+        initialValue = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST
+    )
     val shouldShowHorizontalUserList = upListVisible && displayMode.isHorizontalUserList()
 
     val appThemeConfig = com.android.purebilibili.core.ui.LocalAppThemeConfig.current
@@ -1699,6 +1704,12 @@ fun DynamicScreen(
             filterState = feedFilterState,
             followGroups = followGroups,
             isLoadingGroupMembers = isLoadingSelectedGroupMembers,
+            upListSortMode = upListSortMode,
+            onUpListSortModeChange = { mode ->
+                scope.launch {
+                    com.android.purebilibili.core.store.home.DynamicSettingsStore.setUpListSortMode(context, mode)
+                }
+            },
             onFilterChange = updateFeedTypeFilter,
             onSelectFollowGroup = selectFollowGroup,
             onDismiss = { showFilterSheet = false },
@@ -2375,8 +2386,8 @@ private fun HorizontalUserList(
                                                 AppContentColors.accent(),
                                                 CircleShape
                                             )
-                                            // 直播和未读状态共用主题色圆环。
-                                            hasUpdate || user.isLive -> Modifier.border(
+                                            // 直播态保留主题色圆环，未读更新统一由左下角小红点提示。
+                                            user.isLive -> Modifier.border(
                                                 2.dp,
                                                 AppContentColors.accent(),
                                                 CircleShape
@@ -2405,14 +2416,10 @@ private fun HorizontalUserList(
                                     )
                                 }
                             }
-                            // UP 未读提示点：有新动态时显示主题色小圆点
+                            // UP 未读更新提示：有新动态时在头像左下角显示带描边小红点
                             if (hasUpdate) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(AppSpacingTokens.Small)
-                                        .clip(CircleShape)
-                                        .background(AppContentColors.accent())
+                                com.android.purebilibili.feature.dynamic.components.DynamicUpUpdateRedDot(
+                                    modifier = Modifier.align(Alignment.BottomStart)
                                 )
                             }
                         }

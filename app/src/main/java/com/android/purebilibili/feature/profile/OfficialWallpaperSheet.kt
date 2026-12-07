@@ -35,7 +35,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.draw.scale
-import android.widget.Toast
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.rememberAppClearIcon
 import com.android.purebilibili.core.ui.rememberAppCheckCircleIcon
@@ -48,6 +47,7 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppSwitch
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 修复壁纸图片 URL (不添加缩放后缀，保持原图质量)
@@ -327,7 +327,7 @@ fun OfficialWallpaperSheet(
                                             tabletTransform = tabletTransform
                                         ) {
                                             onDismiss()
-                                            Toast.makeText(context, "背景设置成功", Toast.LENGTH_SHORT).show()
+                                            AppStatusPillBus.showOrToast(context, "背景设置成功")
                                         }
                                      }
                                  }
@@ -354,7 +354,7 @@ fun OfficialWallpaperSheet(
                                             tabletScale = tScale
                                         ) {
                                             onDismiss()
-                                            Toast.makeText(context, "开屏壁纸设置成功", Toast.LENGTH_SHORT).show()
+                                            AppStatusPillBus.showOrToast(context, "开屏壁纸设置成功")
                                         }
                                     }
                                 }

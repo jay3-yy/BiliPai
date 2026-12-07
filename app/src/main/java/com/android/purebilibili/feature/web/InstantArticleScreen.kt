@@ -1,7 +1,6 @@
 package com.android.purebilibili.feature.web
 
 import com.android.purebilibili.app.StatusBarScrollableContent
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +43,7 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import com.android.purebilibili.feature.dynamic.components.ImagePreviewDialog
 import com.android.purebilibili.feature.home.subscription.FeedReadingBlock
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun InstantArticleScreen(
@@ -72,7 +72,7 @@ internal fun InstantArticleScreen(
         onOpenOriginal = {
             val original = (state as? InstantArticleUiState.Content)?.url ?: url
             runCatching { uriHandler.openUri(original) }.onFailure {
-                Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "没有可打开此链接的应用")
             }
         },
     )

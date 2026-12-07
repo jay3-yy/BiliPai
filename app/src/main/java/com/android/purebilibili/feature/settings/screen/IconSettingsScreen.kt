@@ -11,8 +11,6 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppSegmentOption
 
 import android.content.res.Configuration
-import android.widget.Toast
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
@@ -60,6 +58,7 @@ import com.android.purebilibili.feature.settings.ui.SettingsPageScaffold
 import com.android.purebilibili.feature.settings.ui.settingsScrollContentPadding
 import com.android.purebilibili.core.ui.resolveBottomSafeAreaPadding
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  *  应用图标设置二级页面
@@ -360,7 +359,7 @@ fun IconSettingsContent(
                             .clip(AppShapes.container(ContainerLevel.Dialog))
                             .clickable {
                                 if (!isSelected) {
-                                    Toast.makeText(context, context.getString(R.string.icon_settings_switching), Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.icon_settings_switching))
                                     if (activeEditingDark) {
                                         viewModel.setAppIconDark(option.key)
                                     } else {

@@ -228,13 +228,21 @@ private fun ThemePreviewBottomBar(
                         .background(if (selected && !nativeMiuix) selectedContainer else Color.Transparent),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AppIcon(
-                        imageVector = if (nativeMiuix) com.android.purebilibili.feature.home.components.resolveHomeNavigationBarIcon(item, selected)
-                            else resolveMaterialBottomBarIcon(item, selected),
-                        contentDescription = null,
-                        tint = if (selected) selectedContent else idleContent,
-                        modifier = Modifier.size(if (expanded) 24.dp else 18.dp),
-                    )
+                    if (nativeMiuix) {
+                        AppIcon(
+                            imageVector = com.android.purebilibili.feature.home.components.resolveHomeNavigationBarIcon(item, selected),
+                            contentDescription = null,
+                            tint = if (selected) selectedContent else idleContent,
+                            modifier = Modifier.size(if (expanded) 24.dp else 18.dp),
+                        )
+                    } else {
+                        androidx.compose.material3.Icon(
+                            imageVector = resolveMaterialBottomBarIcon(item, selected),
+                            contentDescription = null,
+                            tint = if (selected) selectedContent else idleContent,
+                            modifier = Modifier.size(if (expanded) 24.dp else 18.dp),
+                        )
+                    }
                 }
                 AppText(
                     text = resolveBottomNavItemLabel(item),

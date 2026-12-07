@@ -223,6 +223,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.feature.video.ui.section.rebindPlayerSurfaceIfNeeded
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 // Persists playback progress independently of the composable lifecycle.
 private val playbackPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -2542,11 +2543,10 @@ fun OfflineVideoPlayerScreen(
                 if (targetTask.id != task.id) {
                     feedbackScope.launch {
                         DownloadManager.removeTask(targetTask.id)
-                        android.widget.Toast.makeText(
+                        AppStatusPillBus.showOrToast(
                             context,
                             "已删除「${targetTask.episodeLabel ?: targetTask.title}」",
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        )
                     }
                 }
             },

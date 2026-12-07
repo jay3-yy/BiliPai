@@ -262,6 +262,20 @@ internal fun AppleMusicLyricLine(
         line.text.isRtlText() || (line.text.isBlank() && line.backgroundText.orEmpty().isRtlText())
     }
 
+    val targetLineBlurDp = if (
+        nonCurrentLineBlurEnabled && nonCurrentLineBlurPercent > 0 &&
+        !userScrolling && !active && abs(distance) >= 2
+    ) {
+        ((2 + abs(distance)) * nonCurrentLineBlurPercent.coerceIn(0, 100) / 100f).dp
+    } else {
+        0.dp
+    }
+    val animatedLineBlurDp by androidx.compose.animation.core.animateDpAsState(
+        targetValue = targetLineBlurDp,
+        animationSpec = tween(durationMillis = if (userScrolling) 160 else 260),
+        label = "lyric_line_rack_focus_blur",
+    )
+
     CompositionLocalProvider(LocalLayoutDirection provides (if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)) {
         Column(
             modifier = modifier
@@ -285,16 +299,9 @@ internal fun AppleMusicLyricLine(
                     )
                 }
             .then(
-                if (
-                    nonCurrentLineBlurEnabled && nonCurrentLineBlurPercent > 0 &&
-                    // Preserve the feathered focus gradient for every non-current row. The
-                    // distance-dependent blur is part of the lyric visual hierarchy, not merely
-                    // a decoration for the nearest pair.
-                    !userScrolling && !active && abs(distance) >= 2
-                ) {
-                    Modifier.blur(
-                        ((2 + abs(distance)) * nonCurrentLineBlurPercent.coerceIn(0, 100) / 100f).dp
-                    )
+                if (animatedLineBlurDp > 0.1.dp) {
+                    // 平滑变焦景深：手动滑动浏览歌词时渐进退去模糊变清晰，回落播放态时柔焦回归。
+                    Modifier.blur(animatedLineBlurDp)
                 } else {
                     Modifier
                 }

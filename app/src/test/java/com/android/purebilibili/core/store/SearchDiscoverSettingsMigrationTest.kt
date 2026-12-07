@@ -2,6 +2,7 @@ package com.android.purebilibili.core.store
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import com.android.purebilibili.feature.search.shouldLoadSearchAutocompleteSuggestions
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -54,5 +55,19 @@ class SearchDiscoverSettingsMigrationTest {
         saved[personalized] = true
         assertFalse(SettingsManager.resolveSearchDiscoverSectionEnabled(saved))
         assertTrue(SettingsManager.resolveSearchSuggestionsEnabled(saved))
+    }
+
+    @Test
+    fun searchAutocompleteDefaultsEnabledAndGatesQueriesIndependently() {
+        val empty = mutablePreferencesOf()
+        assertTrue(SettingsManager.resolveSearchAutocompleteEnabled(empty))
+
+        val disabled = mutablePreferencesOf(booleanPreferencesKey("search_autocomplete_enabled") to false)
+        assertFalse(SettingsManager.resolveSearchAutocompleteEnabled(disabled))
+        assertTrue(SettingsManager.resolveSearchSuggestionsEnabled(disabled))
+
+        assertTrue(shouldLoadSearchAutocompleteSuggestions("12345", autocompleteEnabled = true))
+        assertFalse(shouldLoadSearchAutocompleteSuggestions("   ", autocompleteEnabled = true))
+        assertFalse(shouldLoadSearchAutocompleteSuggestions("12345", autocompleteEnabled = false))
     }
 }

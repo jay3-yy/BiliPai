@@ -27,7 +27,6 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +65,7 @@ import com.android.purebilibili.feature.live.rememberLiveChromePalette
 import com.android.purebilibili.feature.live.resolveLiveSuperChatColor
 import com.android.purebilibili.feature.live.remainingLiveSuperChatSeconds
 import kotlinx.coroutines.delay
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal val LocalLiveSuperChatSelectionActions =
     staticCompositionLocalOf<(String) -> List<AppSelectedTextAction>> { { emptyList() } }
@@ -291,7 +291,7 @@ internal fun LiveSuperChatCard(
                           item.superChatRawInfo.ifBlank { encodeLiveDanmakuInfo(item) },
                       ),
                   )
-                  Toast.makeText(context, "已复制 SC 信息", Toast.LENGTH_SHORT).show()
+                  AppStatusPillBus.showOrToast(context, "已复制 SC 信息")
               },
           )
           AppDropdownMenuItem(
@@ -307,11 +307,11 @@ internal fun LiveSuperChatCard(
                           val saved = com.android.purebilibili.feature.screenshot.saveAppScreenshotBitmapToGallery(
                               context, bitmap, "SC_${item.superChatId}_${System.currentTimeMillis()}.png",
                           )
-                          Toast.makeText(context, if (saved) "已保存到相册" else "保存失败", Toast.LENGTH_SHORT).show()
+                          AppStatusPillBus.showOrToast(context, if (saved) "已保存到相册" else "保存失败")
                       } catch (cancelled: kotlinx.coroutines.CancellationException) {
                           throw cancelled
                       } catch (_: Exception) {
-                          Toast.makeText(context, "保存失败", Toast.LENGTH_SHORT).show()
+                          AppStatusPillBus.showOrToast(context, "保存失败")
                       } finally { saving = false }
                   }
               },
@@ -327,7 +327,7 @@ internal fun LiveSuperChatCard(
                           val bitmap = activeLayer.toImageBitmap().asAndroidBitmap()
                           previewFiles = listOf(com.android.purebilibili.feature.share.cacheCapturedShareImage(context, bitmap))
                           menuExpanded = false
-                      } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { Toast.makeText(context, "生成图片失败，请重试", Toast.LENGTH_SHORT).show() } finally { saving = false }
+                      } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { AppStatusPillBus.showOrToast(context, "生成图片失败，请重试") } finally { saving = false }
                   }
               },
           )

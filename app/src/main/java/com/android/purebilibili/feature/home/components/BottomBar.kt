@@ -3689,11 +3689,12 @@ private fun MiuixBottomBar(
             }
 
             if (dockedInlineSearch) {
-                val searchIcon = if (sharedBarIconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                    MiuixIcons.Search
-                } else {
-                    Icons.Outlined.Search
-                }
+                val searchIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
+                    ?: if (sharedBarIconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+                        MiuixIcons.Search
+                    } else {
+                        Icons.Outlined.Search
+                    }
                 val onSearchTap = {
                     performMaterialBottomBarTap(
                         haptic = haptic,
@@ -4720,11 +4721,12 @@ private fun BiliPaiFloatingBottomBarChrome(
                             }
 
                             if (hasInlineSearch && onInlineSearchClick != null) {
-                                val inlineSearchIcon = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                                    MiuixIcons.Search
-                                } else {
-                                    Icons.Outlined.Search
-                                }
+                                val inlineSearchIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
+                                    ?: if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+                                        MiuixIcons.Search
+                                    } else {
+                                        Icons.Outlined.Search
+                                    }
                                 FloatingBottomBarItem(
                                     onClick = onInlineSearchClick,
                                     selected = isSearchSelected,
@@ -5915,8 +5917,9 @@ internal fun BiliPaiBottomBarSearchVisualContent(
                 ),
             contentAlignment = Alignment.Center
         ) {
+            val phosphorSearch = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
             AppIcon(
-                imageVector = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+                imageVector = phosphorSearch ?: if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
                     MiuixIcons.Search
                 } else {
                     Icons.Outlined.Search
@@ -5927,13 +5930,17 @@ internal fun BiliPaiBottomBarSearchVisualContent(
                     .size(AppSpacingTokens.ExtraLarge)
                     .graphicsLayer {
                         // Miuix 的 Search 字形占满视口，与 Material 字形同框偏大，统一光学补偿。
-                        val glyphScale = resolveAppSearchGlyphOpticalScale(
-                            if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                                AppSemanticIconFamily.MIUIX
-                            } else {
-                                AppSemanticIconFamily.MATERIAL
-                            }
-                        )
+                        val glyphScale = if (phosphorSearch != null) {
+                            1f
+                        } else {
+                            resolveAppSearchGlyphOpticalScale(
+                                if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+                                    AppSemanticIconFamily.MIUIX
+                                } else {
+                                    AppSemanticIconFamily.MATERIAL
+                                }
+                            )
+                        }
                         val scale = iconScale() * glyphScale
                         scaleX = scale
                         scaleY = scale
@@ -6264,9 +6271,14 @@ private fun resolveSharedBottomBarIcon(
     item: BottomNavItem,
     selected: Boolean,
     iconStyle: SharedFloatingBottomBarIconStyle
-): ImageVector = when (iconStyle) {
-    SharedFloatingBottomBarIconStyle.MATERIAL -> resolveMaterialBottomBarIcon(item, selected)
-    SharedFloatingBottomBarIconStyle.MIUIX -> resolveHomeNavigationBarIcon(item, selected)
+): ImageVector {
+    if (com.android.purebilibili.core.ui.LocalAppPhosphorDrawableResolver.current != null) {
+        return ImageVector.vectorResource(resolvePhosphorBottomNavigationResource(item, selected))
+    }
+    return when (iconStyle) {
+        SharedFloatingBottomBarIconStyle.MATERIAL -> resolveMaterialBottomBarIcon(item, selected)
+        SharedFloatingBottomBarIconStyle.MIUIX -> resolveHomeNavigationBarIcon(item, selected)
+    }
 }
 
 @Composable

@@ -4,22 +4,33 @@ import com.android.purebilibili.core.network.AppSignUtils
 import com.android.purebilibili.core.network.NetworkModule
 import com.android.purebilibili.core.network.WbiKeyManager
 import com.android.purebilibili.core.network.WbiUtils
+import com.android.purebilibili.core.network.grpc.SearchGrpcApi
 import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.data.model.response.HotItem
 import com.android.purebilibili.data.model.response.SearchDefaultData
 import com.android.purebilibili.data.model.response.SearchArticleItem
+import com.android.purebilibili.data.model.response.SearchCorrectionTip
 import com.android.purebilibili.data.model.response.SearchLiveUserItem
 import com.android.purebilibili.data.model.response.SearchPhotoItem
+import com.android.purebilibili.data.model.response.SearchRelatedQuery
+import com.android.purebilibili.data.model.response.SearchSuggestItem
+import com.android.purebilibili.data.model.response.SearchSuggestItemType
+import com.android.purebilibili.data.model.response.SearchSuggestPreIcon
 import com.android.purebilibili.data.model.response.SearchSuggestTag
 import com.android.purebilibili.data.model.response.SearchTopicItem
+import com.android.purebilibili.data.model.response.SearchType
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.model.response.SearchUpItem
 import com.android.purebilibili.data.model.response.LiveRoomSearchItem
 import com.android.purebilibili.data.model.response.SearchVideoItem
+import com.android.purebilibili.data.model.response.cleanSearchText
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 data class SearchTrendingBundle(
@@ -35,7 +46,11 @@ data class SearchAllResults(
     val ups: List<SearchUpItem> = emptyList(),
     val bangumi: List<com.android.purebilibili.data.model.response.BangumiSearchItem> = emptyList(),
     val matches: List<com.android.purebilibili.data.model.response.MatchContestInfo> = emptyList(),
-    val pageInfo: SearchRepository.SearchPageInfo
+    val pageInfo: SearchRepository.SearchPageInfo,
+    val navCounts: Map<SearchType, Int> = emptyMap(),
+    val relatedQueries: List<SearchRelatedQuery> = emptyList(),
+    val correctionTip: SearchCorrectionTip? = null,
+    val extraWords: List<String> = emptyList(),
 )
 
 internal fun buildSearchRecommendParams(
@@ -75,7 +90,9 @@ object SearchRepository {
         val currentPage: Int,
         val totalPages: Int,
         val totalResults: Int,
-        val hasMore: Boolean
+        val hasMore: Boolean,
+        val nextCursor: String? = null,
+        val fromGrpc: Boolean = false,
     )
 
     private fun createPageInfo(
@@ -161,7 +178,24 @@ object SearchRepository {
                 fallbackResultCount = videos.size + ups.size + bangumi.size + matches.size,
                 pageSize = response.data?.pagesize ?: 20
             )
-            Result.success(SearchAllResults(videos, ups, bangumi, matches, pageInfo))
+            val navCounts = buildMap<SearchType, Int> {
+                val infoMap = response.data?.pageinfo.orEmpty()
+                infoMap["media_bangumi"]?.numResults?.takeIf { it >= 0 }?.let { put(SearchType.BANGUMI, it) }
+                infoMap["media_ft"]?.numResults?.takeIf { it >= 0 }?.let { put(SearchType.MEDIA_FT, it) }
+                infoMap["live_room"]?.numResults?.takeIf { it >= 0 }?.let { put(SearchType.LIVE, it) }
+                infoMap["bili_user"]?.numResults?.takeIf { it >= 0 }?.let { put(SearchType.UP, it) }
+                infoMap["article"]?.numResults?.takeIf { it >= 0 }?.let { put(SearchType.ARTICLE, it) }
+            }
+            Result.success(
+                SearchAllResults(
+                    videos = videos,
+                    ups = ups,
+                    bangumi = bangumi,
+                    matches = matches,
+                    pageInfo = pageInfo,
+                    navCounts = navCounts,
+                )
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -209,6 +243,7 @@ object SearchRepository {
             if (response.code != 0) {
                 return@withContext Result.failure(createSearchError(response.code, response.message))
             }
+            requireSearchPayload(response.data != null, response.data?.v_voucher)
 
             val videoList = response.data?.result
                 ?.map { it.toVideoItem() }
@@ -259,33 +294,40 @@ object SearchRepository {
             )
         }
 
-        val pages = mutableListOf<Pair<List<VideoItem>, SearchPageInfo>>()
+        val pages = coroutineScope {
+            requests.map { duration ->
+                async {
+                    search(
+                        keyword = keyword,
+                        order = order,
+                        duration = duration,
+                        tids = tids,
+                        page = page,
+                        pubBegin = pubBegin,
+                        pubEnd = pubEnd
+                    )
+                }
+            }.awaitAll()
+        }
+        val successfulPages = mutableListOf<Pair<List<VideoItem>, SearchPageInfo>>()
         var firstFailure: Throwable? = null
-        for (duration in requests) {
-            search(
-                keyword = keyword,
-                order = order,
-                duration = duration,
-                tids = tids,
-                page = page,
-                pubBegin = pubBegin,
-                pubEnd = pubEnd
-            ).fold(
-                onSuccess = { pages += it },
+        for (result in pages) {
+            result.fold(
+                onSuccess = { successfulPages += it },
                 onFailure = { error ->
                     if (firstFailure == null) firstFailure = error
                 }
             )
         }
 
-        return if (pages.isNotEmpty()) {
-            Result.success(mergeSearchDurationResultPages(pages))
+        return if (successfulPages.isNotEmpty()) {
+            Result.success(mergeSearchDurationResultPages(successfulPages))
         } else {
             Result.failure(firstFailure ?: IllegalStateException("搜索失败"))
         }
     }
 
-    /** 综合页无筛选的首屏使用 all/v2，后续翻页或启用筛选时使用视频分类接口。 */
+    /** 综合页优先走官方 App gRPC SearchAll（支持官方排序与游标分页），失败或 Web 独有排序自动回退 Web WBI。 */
     suspend fun searchAllPage(
         keyword: String,
         page: Int = 1,
@@ -294,7 +336,63 @@ object SearchRepository {
         tids: Int = 0,
         pubBegin: Long? = null,
         pubEnd: Long? = null,
+        cursor: String? = null,
+        isOrgQuery: Boolean = false,
     ): Result<SearchAllResults> {
+        val grpcSupportedOrder = order == SearchOrder.TOTALRANK ||
+            order == SearchOrder.CLICK ||
+            order == SearchOrder.PUBDATE ||
+            order == SearchOrder.DM
+        if (grpcSupportedOrder && (page == 1 || !cursor.isNullOrBlank())) {
+            try {
+                val grpc = SearchGrpcApi.searchAll(
+                    keyword = keyword,
+                    order = order,
+                    durations = durations,
+                    tids = tids,
+                    pubBegin = pubBegin,
+                    pubEnd = pubEnd,
+                    cursor = cursor.orEmpty(),
+                    isOrgQuery = isOrgQuery,
+                )
+                val hasContent = grpc.videos.isNotEmpty() ||
+                    grpc.ups.isNotEmpty() ||
+                    grpc.bangumi.isNotEmpty() ||
+                    grpc.correctionTip != null ||
+                    grpc.relatedQueries.isNotEmpty() ||
+                    grpc.hasMore
+                if (hasContent || page > 1) {
+                    val count = grpc.videos.size + grpc.ups.size + grpc.bangumi.size
+                    return Result.success(
+                        SearchAllResults(
+                            videos = grpc.videos,
+                            ups = grpc.ups,
+                            bangumi = grpc.bangumi,
+                            matches = emptyList(),
+                            pageInfo = SearchPageInfo(
+                                currentPage = page,
+                                totalPages = if (grpc.hasMore) page + 1 else page,
+                                totalResults = count,
+                                hasMore = grpc.hasMore,
+                                nextCursor = grpc.nextCursor.ifBlank { null },
+                                fromGrpc = true,
+                            ),
+                            navCounts = grpc.navCounts,
+                            relatedQueries = grpc.relatedQueries,
+                            correctionTip = grpc.correctionTip,
+                            extraWords = grpc.extraWords,
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.android.purebilibili.core.network.CoreDataLog.w(
+                    "SearchRepo",
+                    "gRPC searchAll failed, falling back to Web WBI: ${e.message}"
+                )
+            }
+        }
         val hasVideoFilters = order != SearchOrder.TOTALRANK || durations.isNotEmpty() ||
             tids != 0 || pubBegin != null || pubEnd != null
         if (!hasVideoFilters && page == 1) return searchAll(keyword, page)
@@ -316,8 +414,40 @@ object SearchRepository {
         page: Int = 1,
         order: SearchUpOrder = SearchUpOrder.DEFAULT,
         orderSort: SearchOrderSort = SearchOrderSort.DESC,
-        userType: SearchUserType = SearchUserType.ALL
+        userType: SearchUserType = SearchUserType.ALL,
+        cursor: String? = null,
     ): Result<Pair<List<SearchUpItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
+        if (page == 1 || !cursor.isNullOrBlank()) {
+            try {
+                val grpc = SearchGrpcApi.searchByType(
+                    searchType = SearchType.UP,
+                    keyword = keyword,
+                    cursor = cursor.orEmpty(),
+                    upOrder = order,
+                    upOrderSort = orderSort,
+                    upUserType = userType,
+                )
+                if (grpc.ups.isNotEmpty() || grpc.hasMore || page > 1) {
+                    return@withContext Result.success(
+                        grpc.ups to SearchPageInfo(
+                            currentPage = page,
+                            totalPages = maxOf(grpc.totalPages, if (grpc.hasMore) page + 1 else page),
+                            totalResults = grpc.ups.size,
+                            hasMore = grpc.hasMore,
+                            nextCursor = grpc.nextCursor.ifBlank { null },
+                            fromGrpc = true,
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.android.purebilibili.core.network.CoreDataLog.w(
+                    "SearchRepo",
+                    "gRPC searchUp failed, falling back to Web WBI: ${e.message}"
+                )
+            }
+        }
         try {
             val params = searchTypeParams(
                 keyword = keyword,
@@ -330,9 +460,7 @@ object SearchRepository {
                 )
             )
 
-            val signedParams = signWithWbi(params)
-
-            val response = api.searchUp(signedParams)
+            val response = withWbiRetry(params, { api.searchUp(it) }, { it.code })
             if (response.code != 0) {
                 return@withContext Result.failure(createSearchError(response.code, response.message))
             }
@@ -437,21 +565,49 @@ object SearchRepository {
     //  [新增] 番剧搜索
     suspend fun searchBangumi(
         keyword: String,
-        page: Int = 1
+        page: Int = 1,
+        cursor: String? = null,
     ): Result<Pair<List<com.android.purebilibili.data.model.response.BangumiSearchItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
+        if (page == 1 || !cursor.isNullOrBlank()) {
+            try {
+                val grpc = SearchGrpcApi.searchByType(
+                    searchType = SearchType.BANGUMI,
+                    keyword = keyword,
+                    cursor = cursor.orEmpty(),
+                )
+                if (grpc.bangumi.isNotEmpty() || grpc.hasMore || page > 1) {
+                    return@withContext Result.success(
+                        grpc.bangumi to SearchPageInfo(
+                            currentPage = page,
+                            totalPages = maxOf(grpc.totalPages, if (grpc.hasMore) page + 1 else page),
+                            totalResults = grpc.bangumi.size,
+                            hasMore = grpc.hasMore,
+                            nextCursor = grpc.nextCursor.ifBlank { null },
+                            fromGrpc = true,
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.android.purebilibili.core.network.CoreDataLog.w(
+                    "SearchRepo",
+                    "gRPC searchBangumi failed, falling back to Web WBI: ${e.message}"
+                )
+            }
+        }
         try {
             val params = searchTypeParams(
                 keyword = keyword,
                 searchType = "media_bangumi",
                 page = page
             )
-            
-            val signedParams = signWithWbi(params)
 
-            val response = api.searchBangumi(signedParams)
+            val response = withWbiRetry(params, { api.searchBangumi(it) }, { it.code })
             if (response.code != 0) {
                 return@withContext Result.failure(createSearchError(response.code, response.message))
             }
+            requireSearchPayload(response.data != null, response.data?.v_voucher)
             
             val bangumiList = response.data?.result?.map { item ->
                 // 清理 HTML 标签
@@ -483,8 +639,37 @@ object SearchRepository {
     //  [新增] 影视搜索
     suspend fun searchMediaFt(
         keyword: String,
-        page: Int = 1
+        page: Int = 1,
+        cursor: String? = null,
     ): Result<Pair<List<com.android.purebilibili.data.model.response.BangumiSearchItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
+        if (page == 1 || !cursor.isNullOrBlank()) {
+            try {
+                val grpc = SearchGrpcApi.searchByType(
+                    searchType = SearchType.MEDIA_FT,
+                    keyword = keyword,
+                    cursor = cursor.orEmpty(),
+                )
+                if (grpc.bangumi.isNotEmpty() || grpc.hasMore || page > 1) {
+                    return@withContext Result.success(
+                        grpc.bangumi to SearchPageInfo(
+                            currentPage = page,
+                            totalPages = maxOf(grpc.totalPages, if (grpc.hasMore) page + 1 else page),
+                            totalResults = grpc.bangumi.size,
+                            hasMore = grpc.hasMore,
+                            nextCursor = grpc.nextCursor.ifBlank { null },
+                            fromGrpc = true,
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.android.purebilibili.core.network.CoreDataLog.w(
+                    "SearchRepo",
+                    "gRPC searchMediaFt failed, falling back to Web WBI: ${e.message}"
+                )
+            }
+        }
         try {
             val params = searchTypeParams(
                 keyword = keyword,
@@ -492,11 +677,11 @@ object SearchRepository {
                 page = page
             )
 
-            val signedParams = signWithWbi(params)
-            val response = api.searchMediaFt(signedParams)
+            val response = withWbiRetry(params, { api.searchMediaFt(it) }, { it.code })
             if (response.code != 0) {
                 return@withContext Result.failure(createSearchError(response.code, response.message))
             }
+            requireSearchPayload(response.data != null, response.data?.v_voucher)
 
             val resultList = response.data?.result?.map { item ->
                 item.copy(
@@ -531,8 +716,37 @@ object SearchRepository {
     suspend fun searchLive(
         keyword: String,
         page: Int = 1,
-        order: SearchLiveOrder = SearchLiveOrder.ONLINE
+        order: SearchLiveOrder = SearchLiveOrder.ONLINE,
+        cursor: String? = null,
     ): Result<Pair<List<LiveRoomSearchItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
+        if (order == SearchLiveOrder.ONLINE && (page == 1 || !cursor.isNullOrBlank())) {
+            try {
+                val grpc = SearchGrpcApi.searchByType(
+                    searchType = SearchType.LIVE,
+                    keyword = keyword,
+                    cursor = cursor.orEmpty(),
+                )
+                if (grpc.liveRooms.isNotEmpty() || grpc.hasMore || page > 1) {
+                    return@withContext Result.success(
+                        grpc.liveRooms to SearchPageInfo(
+                            currentPage = page,
+                            totalPages = maxOf(grpc.totalPages, if (grpc.hasMore) page + 1 else page),
+                            totalResults = grpc.liveRooms.size,
+                            hasMore = grpc.hasMore,
+                            nextCursor = grpc.nextCursor.ifBlank { null },
+                            fromGrpc = true,
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.android.purebilibili.core.network.CoreDataLog.w(
+                    "SearchRepo",
+                    "gRPC searchLive failed, falling back to Web WBI: ${e.message}"
+                )
+            }
+        }
         try {
             val params = searchTypeParams(
                 keyword = keyword,
@@ -540,13 +754,12 @@ object SearchRepository {
                 page = page,
                 extra = mapOf("order" to order.value)
             )
-            
-            val signedParams = signWithWbi(params)
 
-            val response = api.searchLive(signedParams)
+            val response = withWbiRetry(params, { api.searchLive(it) }, { it.code })
             if (response.code != 0) {
                 return@withContext Result.failure(createSearchError(response.code, response.message))
             }
+            requireSearchPayload(response.data != null, response.data?.v_voucher)
             
             val liveList = response.data?.result?.map { it.cleanupFields() } ?: emptyList()
             
@@ -573,8 +786,39 @@ object SearchRepository {
         keyword: String,
         page: Int = 1,
         order: SearchOrder = SearchOrder.TOTALRANK,
-        categoryId: Int = 0
+        categoryId: Int = 0,
+        cursor: String? = null,
     ): Result<Pair<List<SearchArticleItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
+        if (page == 1 || !cursor.isNullOrBlank()) {
+            try {
+                val grpc = SearchGrpcApi.searchByType(
+                    searchType = SearchType.ARTICLE,
+                    keyword = keyword,
+                    cursor = cursor.orEmpty(),
+                    categorySort = order,
+                    categoryId = categoryId,
+                )
+                if (grpc.articles.isNotEmpty() || grpc.hasMore || page > 1) {
+                    return@withContext Result.success(
+                        grpc.articles to SearchPageInfo(
+                            currentPage = page,
+                            totalPages = maxOf(grpc.totalPages, if (grpc.hasMore) page + 1 else page),
+                            totalResults = grpc.articles.size,
+                            hasMore = grpc.hasMore,
+                            nextCursor = grpc.nextCursor.ifBlank { null },
+                            fromGrpc = true,
+                        )
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.android.purebilibili.core.network.CoreDataLog.w(
+                    "SearchRepo",
+                    "gRPC searchArticle failed, falling back to Web WBI: ${e.message}"
+                )
+            }
+        }
         try {
             val params = searchTypeParams(
                 keyword = keyword,
@@ -586,11 +830,11 @@ object SearchRepository {
                 )
             )
 
-            val signedParams = signWithWbi(params)
-            val response = api.searchArticle(signedParams)
+            val response = withWbiRetry(params, { api.searchArticle(it) }, { it.code })
             if (response.code != 0) {
                 return@withContext Result.failure(createSearchError(response.code, response.message))
             }
+            requireSearchPayload(response.data != null, response.data?.v_voucher)
 
             val articleList = response.data?.result
                 ?.map { it.cleanupFields() }
@@ -618,11 +862,12 @@ object SearchRepository {
         page: Int = 1
     ): Result<Pair<List<SearchLiveUserItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
         try {
-            val signedParams = signWithWbi(searchTypeParams(keyword, "live_user", page))
-            val response = api.searchLiveUser(signedParams)
+            val params = searchTypeParams(keyword, "live_user", page)
+            val response = withWbiRetry(params, { api.searchLiveUser(it) }, { it.code })
             if (response.code != 0) {
                 return@withContext Result.failure(createSearchError(response.code, response.message))
             }
+            requireSearchPayload(response.data != null, response.data?.v_voucher)
             val items = response.data?.result?.map { it.cleanupFields() } ?: emptyList()
             val pageInfo = createPageInfo(
                 requestedPage = page,
@@ -645,11 +890,12 @@ object SearchRepository {
         page: Int = 1
     ): Result<Pair<List<SearchTopicItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
         try {
-            val signedParams = signWithWbi(searchTypeParams(keyword, "topic", page))
-            val response = api.searchTopic(signedParams)
+            val params = searchTypeParams(keyword, "topic", page)
+            val response = withWbiRetry(params, { api.searchTopic(it) }, { it.code })
             if (response.code != 0) {
                 return@withContext Result.failure(createSearchError(response.code, response.message))
             }
+            requireSearchPayload(response.data != null, response.data?.v_voucher)
             val items = response.data?.result?.map { it.cleanupFields() } ?: emptyList()
             val pageInfo = createPageInfo(
                 requestedPage = page,
@@ -674,21 +920,20 @@ object SearchRepository {
         categoryId: Int = 0
     ): Result<Pair<List<SearchPhotoItem>, SearchPageInfo>> = withContext(Dispatchers.IO) {
         try {
-            val signedParams = signWithWbi(
-                searchTypeParams(
-                    keyword = keyword,
-                    searchType = "photo",
-                    page = page,
-                    extra = mapOf(
-                        "order" to order.value,
-                        "category_id" to categoryId.toString()
-                    )
+            val params = searchTypeParams(
+                keyword = keyword,
+                searchType = "photo",
+                page = page,
+                extra = mapOf(
+                    "order" to order.value,
+                    "category_id" to categoryId.toString()
                 )
             )
-            val response = api.searchPhoto(signedParams)
+            val response = withWbiRetry(params, { api.searchPhoto(it) }, { it.code })
             if (response.code != 0) {
                 return@withContext Result.failure(createSearchError(response.code, response.message))
             }
+            requireSearchPayload(response.data != null, response.data?.v_voucher)
             val items = response.data?.result?.map { it.cleanupFields() } ?: emptyList()
             val pageInfo = createPageInfo(
                 requestedPage = page,
@@ -706,6 +951,36 @@ object SearchRepository {
         }
     }
     
+    //  搜索建议/联想（官方 App gRPC Suggest3 优先，失败或空结果回退 Web Suggest）
+    suspend fun getSuggestRich(keyword: String): Result<List<SearchSuggestItem>> = withContext(Dispatchers.IO) {
+        if (keyword.isBlank()) return@withContext Result.success(emptyList())
+        try {
+            val grpcItems = SearchGrpcApi.suggest3(keyword)
+            if (grpcItems.isNotEmpty()) {
+                return@withContext Result.success(grpcItems)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            com.android.purebilibili.core.network.CoreDataLog.w(
+                "SearchRepo",
+                "gRPC suggest3 failed, falling back to Web suggest: ${e.message}"
+            )
+        }
+        getSuggest(keyword).map { tags ->
+            tags.map { tag ->
+                val resolved = tag.term.ifBlank { tag.value.ifBlank { cleanSearchText(tag.name) } }
+                SearchSuggestItem(
+                    keyword = resolved,
+                    richTitle = tag.name.ifBlank { resolved },
+                    type = SearchSuggestItemType.KEYWORD,
+                    preIcon = SearchSuggestPreIcon.SEARCH,
+                    showFillBackArrow = true,
+                )
+            }
+        }
+    }
+
     //  搜索建议/联想
     suspend fun getSuggest(keyword: String): Result<List<SearchSuggestTag>> = withContext(Dispatchers.IO) {
         try {

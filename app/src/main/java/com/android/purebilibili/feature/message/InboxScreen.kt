@@ -86,6 +86,7 @@ import com.android.purebilibili.core.ui.skeleton.rememberStaticSkeletonBlockColo
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.resolveSingleColumnFeedMaxWidth
 import com.android.purebilibili.core.util.responsiveContentWidth
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 会话行的 lazy item 身份。骨架行与真实会话行共用同一个 contentType，加载完成时
@@ -162,7 +163,7 @@ fun InboxScreen(
                 val id = Regex("""/(\d{3,})""").find(item.url)?.groupValues?.get(1)?.toLongOrNull()
                 if (id != null) onSessionClick(id, 1, item.title) else if (item.url.isNotBlank()) onOpenLink(item.url)
             }
-            else -> if (item.url.isNotBlank()) onOpenLink(item.url) else android.widget.Toast.makeText(context, "当前入口暂不可用", android.widget.Toast.LENGTH_SHORT).show()
+            else -> if (item.url.isNotBlank()) onOpenLink(item.url) else AppStatusPillBus.showOrToast(context, "当前入口暂不可用")
         }
     }
     if (pendingBatch != null) MessageConfirmDialog(
@@ -256,7 +257,7 @@ fun InboxScreen(
                             MessageCenterTopShortcutRow(
                                 items = shortcutItems,
                                 onItemClick = { destination ->
-                                    if (disabledLikes && destination == MessageCenterDestination.LikeMe) android.widget.Toast.makeText(context, "已禁用", android.widget.Toast.LENGTH_SHORT).show()
+                                    if (disabledLikes && destination == MessageCenterDestination.LikeMe) AppStatusPillBus.showOrToast(context, "已禁用")
                                     else onTopItemClick(destination)
                                 }
                             )

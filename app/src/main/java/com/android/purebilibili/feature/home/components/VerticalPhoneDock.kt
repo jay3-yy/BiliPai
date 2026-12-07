@@ -1004,11 +1004,12 @@ private fun VerticalDockAnchorButton(
                         size = resolveBottomBarCompactSkinHomeIconSize(),
                     )
                     isSearchSelected -> AppIcon(
-                        imageVector = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                            MiuixIcons.Search
-                        } else {
-                            Icons.Outlined.Search
-                        },
+                        imageVector = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
+                            ?: if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+                                MiuixIcons.Search
+                            } else {
+                                Icons.Outlined.Search
+                            },
                         contentDescription = null,
                         tint = anchorTint,
                         modifier = Modifier.size(22.dp),
@@ -1447,11 +1448,12 @@ private fun VerticalDockEntries(
             if (showSearch) {
                 val routeSelected = selectedIndex == searchIndex
                 val searchLabel = stringResource(R.string.common_search)
-                val searchIcon = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
-                    MiuixIcons.Search
-                } else {
-                    Icons.Outlined.Search
-                }
+                val searchIcon = com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull("Search")
+                    ?: if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
+                        MiuixIcons.Search
+                    } else {
+                        Icons.Outlined.Search
+                    }
                 val slotAlpha: () -> Float = {
                     if (isCaptureLayer || !isLiquidGlassMode) {
                         1f

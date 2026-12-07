@@ -92,6 +92,8 @@ object AudioLyricsSettingsStore {
         androidx.datastore.preferences.core.stringPreferencesKey("music_cover_style")
     private val KEY_PODCAST_VIDEO_PREVIEW_ENABLED =
         booleanPreferencesKey("podcast_video_preview_enabled")
+    private val KEY_PODCAST_CARD_SUBTITLE_OVERLAY_ENABLED =
+        booleanPreferencesKey("podcast_card_subtitle_overlay_enabled")
 
     private fun translationKey(videoAudioMode: Boolean) = booleanPreferencesKey(
         if (videoAudioMode) "audio_mode_subtitle_show_translations" else "music_lyrics_show_translations"
@@ -163,6 +165,14 @@ object AudioLyricsSettingsStore {
 
     suspend fun setPodcastVideoPreviewEnabled(context: Context, enabled: Boolean) {
         context.settingsDataStore.edit { it[KEY_PODCAST_VIDEO_PREVIEW_ENABLED] = enabled }
+    }
+
+    fun observePodcastCardSubtitleOverlayEnabled(context: Context) = context.settingsDataStore.data
+        .map { it[KEY_PODCAST_CARD_SUBTITLE_OVERLAY_ENABLED] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setPodcastCardSubtitleOverlayEnabled(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { it[KEY_PODCAST_CARD_SUBTITLE_OVERLAY_ENABLED] = enabled }
     }
 
     fun normalizeHexColor(raw: String?): String? {

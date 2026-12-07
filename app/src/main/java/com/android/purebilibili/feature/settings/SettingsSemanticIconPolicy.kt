@@ -46,6 +46,7 @@ internal enum class SettingsIconRole(
     LIST_IMAGE_QUALITY(R.drawable.ic_settings_list_image_quality_24),
     PREVIEW_IMAGE_QUALITY(R.drawable.ic_settings_preview_image_quality_24),
     DARK_IMAGE_DIM(R.drawable.ic_settings_dark_image_dim_24),
+    PREVIEW_IMAGE_ROTATE(R.drawable.ic_settings_rotation_sensitivity_24),
     SCROLL_FEEDBACK(R.drawable.ic_settings_scroll_feedback_24),
     PLAYER_CONTROLS_TIMEOUT(R.drawable.ic_settings_player_controls_timeout_24),
     REFRESH_LOCATOR_BUTTON(R.drawable.ph_crosshair_simple_24),
@@ -92,6 +93,7 @@ internal enum class SettingsIconRole(
     DYNAMIC_PREVIEW_TEXT(R.drawable.ms_text_snippet_24, R.drawable.ph_article_24),
     DYNAMIC_TAB_VISIBILITY(R.drawable.ms_visibility_24, R.drawable.ph_eye_24),
     DYNAMIC_UP_LIST(R.drawable.ic_settings_dynamic_up_list_24),
+    DYNAMIC_UP_LIST_SORT(R.drawable.ms_swap_vert_24),
     EASTER_EGG(R.drawable.ms_auto_awesome_24, R.drawable.ph_sparkle_24),
     AUTO_CHECK_UPDATE(R.drawable.ms_update_24, R.drawable.ph_clock_countdown_24),
     BUILD_SOURCE(R.drawable.ms_tag_24, R.drawable.ph_tag_24),
@@ -258,6 +260,7 @@ internal enum class SettingsIconRole(
     FOLLOW_BUTTON(R.drawable.ms_person_add_24, R.drawable.ph_user_plus_24),
     PRIVACY_HISTORY(R.drawable.ms_history_toggle_off_24),
     PRIVACY_SEARCH_RECOMMENDATION(R.drawable.ms_search_24, R.drawable.ph_magnifying_glass_24),
+    SEARCH_AUTOCOMPLETE(R.drawable.ms_manage_search_24, R.drawable.ph_list_magnifying_glass_24),
     SEARCH_HOT_SECTION(R.drawable.ms_trending_up_24, R.drawable.ph_trend_up_24),
     SEARCH_HISTORY_SECTION(R.drawable.ms_history_24, R.drawable.ph_clock_afternoon_24),
     SEARCH_DISCOVER_SECTION(R.drawable.ms_manage_search_24, R.drawable.ph_binoculars_24),
@@ -396,6 +399,10 @@ internal enum class SettingsIconRole(
     TELEMETRY_PRIVACY(R.drawable.ms_shield_24, R.drawable.ph_shield_24),
     COMMENT_CHECK_HISTORY(R.drawable.ic_settings_comment_check_history_24),
     SETTINGS_ICON_GLYPHS(R.drawable.ph_shapes_24),
+    STATUS_PILL(R.drawable.ms_notifications_24, R.drawable.ph_bell_simple_ringing_24),
+    MODAL_SHEET_DEPTH(R.drawable.ms_dialogs_24, R.drawable.ph_app_window_24),
+    INTERACTIVE_IME_SCROLL(R.drawable.ms_keyboard_24, R.drawable.ph_keyboard_24),
+    SEEK_PREVIEW_PENDULUM(R.drawable.ic_settings_progress_relative_drag_24),
 }
 
 internal fun resolveHapticSceneIconRole(scene: AppHapticScene): SettingsIconRole = when (scene) {
@@ -418,13 +425,13 @@ internal fun rememberSettingsSemanticIcon(role: SettingsIconRole): ImageVector =
 
 internal fun resolveSettingsIconResource(
     role: SettingsIconRole,
-    glyphs: SettingsIconGlyphs = SettingsIconGlyphs.PHOSPHOR,
+    glyphs: SettingsIconGlyphs = SettingsIconGlyphs.ORIGINAL,
 ): Int = glyphs.selectResource(phosphor = role.phosphor, original = role.original)
 
 @Composable
 @ReadOnlyComposable
 internal fun currentSettingsIconGlyphs(): SettingsIconGlyphs =
-    LocalSettingsThemeConfiguration.current?.settingsIconGlyphs ?: SettingsIconGlyphs.PHOSPHOR
+    LocalSettingsThemeConfiguration.current?.settingsIconGlyphs ?: SettingsIconGlyphs.ORIGINAL
 
 internal fun SettingsIconGlyphs.selectResource(
     @DrawableRes phosphor: Int,

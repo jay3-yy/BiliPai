@@ -36,6 +36,7 @@ import com.android.purebilibili.data.model.response.RecommendationFeedbackLocalA
 import com.android.purebilibili.data.model.response.RecommendationFeedbackReason
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.repository.ActionRepository
+import com.android.purebilibili.data.repository.ContentRequestException
 import com.android.purebilibili.data.repository.HomeFeedSourceCursors
 import com.android.purebilibili.data.repository.HomeStartupFeedKey
 import com.android.purebilibili.data.repository.MessageImRepository
@@ -77,6 +78,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import com.android.purebilibili.core.ui.AppStatusPillAction
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 // 状态类已移至 HomeUiState.kt
 
@@ -1150,11 +1153,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val appContext = getApplication<Application>()
         if (blockCreator && creatorMid > 0L) {
             val creatorLabel = video.owner.name.ifBlank { "该 UP 主" }
-            android.widget.Toast.makeText(
-                appContext,
-                "已减少「$creatorLabel」的今日推荐",
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
+            AppStatusPillBus.showOrToast(
+                context = appContext,
+                message = "已减少「$creatorLabel」的今日推荐",
+                action = AppStatusPillAction("撤销") {
+                    undoTodayWatchDislikedCreator(creatorMid)
+                },
+                replaceKey = "today_watch_dislike_creator_$creatorMid",
+            )
         }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -1181,6 +1187,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (creatorMid <= 0L) return
         todayDislikedCreatorMids.remove(creatorMid)
         val appContext = getApplication<Application>()
+        AppStatusPillBus.showOrToast(
+            context = appContext,
+            message = "已恢复推荐",
+            replaceKey = "today_watch_dislike_creator_$creatorMid",
+        )
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 val updated = TodayWatchFeedbackStore.getSnapshot(appContext)
@@ -1262,7 +1273,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             result.onSuccess {
                 _watchLaterAddedEvents.tryEmit(Unit)
             }.onFailure { e ->
-                android.widget.Toast.makeText(getApplication(), e.message ?: "添加失败", android.widget.Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(getApplication(), e.message ?: "添加失败")
             }
         }
     }
@@ -1320,13 +1331,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     val result = ActionRepository.submitRecommendationFeedback(metadata, reason)
                     ensureAccountCurrent(identity)
                     result.onSuccess {
-                            _feedbackEvents.send(
-                                reason.toast.ifBlank { "已提交推荐反馈" }
-                            )
-                        }
-                        .onFailure {
-                            _feedbackEvents.send("已在本地生效，服务器同步失败")
-                        }
+                        _feedbackEvents.send(reason.toast.ifBlank { "已提交推荐反馈" })
+                    }.onFailure { error ->
+                        val failureDetail = (error as? ContentRequestException)?.message
+                        val message = "已在本地生效，服务器同步失败"
+                        _feedbackEvents.send(if (failureDetail.isNullOrBlank()) message else "$message：$failureDetail")
+                    }
                 }
             } else {
                 _feedbackEvents.send("已在本地屏蔽所选内容，未同步推荐偏好")
@@ -1344,7 +1354,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
         if (!action.shouldBlockCreator) {
-            android.widget.Toast.makeText(getApplication(), "无法获取 UP 主信息", android.widget.Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(getApplication(), "无法获取 UP 主信息")
             return
         }
         accountRequests.launch {
@@ -1357,7 +1367,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             ensureAccountCurrent(identity)
             blockedMids = blockedMids + action.creatorMid
             reFilterAllContent()
-            android.widget.Toast.makeText(getApplication(), writeResult.message, android.widget.Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(getApplication(), writeResult.message)
         }
     }
 

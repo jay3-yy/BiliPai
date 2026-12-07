@@ -1,7 +1,6 @@
 package com.android.purebilibili.feature.settings
 
 import android.os.Build
-import android.widget.Toast
 import com.android.purebilibili.core.ui.components.appHorizontalScroll as horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,6 +60,7 @@ import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.feature.audio.player.SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private fun AppearanceSceneRecipe.semanticIcon(): ImageVector = when (this) {
     AppearanceSceneRecipe.NATIVE_MD3 -> Icons.Outlined.Palette
@@ -121,7 +121,7 @@ internal fun AppearanceSceneRecipesSection(
             onHide = {
                 scope.launch {
                     SettingsManager.setSettingsRecipeGuidesEnabled(context, false)
-                    Toast.makeText(context, "已隐藏配方引导，可在使用技巧中重新开启", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "已隐藏配方引导，可在使用技巧中重新开启")
                 }
             },
         )
@@ -163,7 +163,7 @@ internal fun AppearanceSceneRecipesSection(
                                 category = "appearance",
                                 recipeId = recipe.name.lowercase(),
                             )
-                            Toast.makeText(context, recipe.summaryToast, Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, recipe.summaryToast)
                         }
                     },
                 )
@@ -183,7 +183,7 @@ internal fun AppearanceSceneRecipesSection(
                             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
                         )
                         SettingsManager.setDynamicColor(context, true)
-                        Toast.makeText(context, "已恢复默认外观风格", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "已恢复默认外观风格")
                     }
                 },
             )
@@ -257,7 +257,7 @@ internal fun PlaybackSceneRecipesSection(
             onHide = {
                 scope.launch {
                     SettingsManager.setSettingsRecipeGuidesEnabled(context, false)
-                    Toast.makeText(context, "已隐藏配方引导，可在使用技巧中重新开启", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "已隐藏配方引导，可在使用技巧中重新开启")
                 }
             },
         )
@@ -298,7 +298,7 @@ internal fun PlaybackSceneRecipesSection(
                                 category = "playback",
                                 recipeId = recipe.name.lowercase(),
                             )
-                            Toast.makeText(context, recipe.summaryToast, Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, recipe.summaryToast)
                         }
                     },
                 )
@@ -316,7 +316,7 @@ internal fun PlaybackSceneRecipesSection(
                         SettingsManager.setTwoFingerVerticalSpeedEnabled(context, false)
                         SettingsManager.setSleepTimerFadeOutEnabled(context, true)
                         SettingsManager.setSleepTimerFadeDurationSec(context, SLEEP_TIMER_FADE_DURATION_DEFAULT_SEC)
-                        Toast.makeText(context, "已恢复默认播放配方项", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "已恢复默认播放配方项")
                     }
                 },
             )

@@ -9,7 +9,6 @@ import android.graphics.Canvas as AndroidCanvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Icon
-import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,6 +76,7 @@ import com.android.purebilibili.core.ui.components.appVerticalScroll as vertical
 import com.android.purebilibili.core.util.HapticType
 import com.android.purebilibili.core.util.rememberHapticFeedback
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private const val EXACT_SHORTCUT_BITMAP_SIZE_PX = 432
 
@@ -154,7 +154,7 @@ internal fun BiliPaiIconLiveColorEditor(
             onDismiss = { editing = false },
             onApply = { selected ->
                 onApply(selected, primary)
-                Toast.makeText(context, context.getString(R.string.icon_live_color_applied_toast), Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, context.getString(R.string.icon_live_color_applied_toast))
                 editing = false
             },
         )
@@ -594,14 +594,13 @@ private fun BiliPaiIconColorSheet(
                                     foregroundArgb = requested,
                                     backgroundArgb = effectiveRequestedBg,
                                 )
-                                Toast.makeText(
+                                AppStatusPillBus.showOrToast(
                                     context,
                                     context.getString(
                                         if (ok) R.string.icon_live_color_pin_shortcut_sent
                                         else R.string.icon_live_color_pin_shortcut_failed
                                     ),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                )
                             }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center,

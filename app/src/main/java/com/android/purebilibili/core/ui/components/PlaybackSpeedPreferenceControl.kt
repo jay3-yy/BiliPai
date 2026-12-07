@@ -36,9 +36,15 @@ import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.store.normalizeLongPressSpeed
 import com.android.purebilibili.core.store.parseNewPlaybackSpeedOption
 import com.android.purebilibili.core.store.parseLongPressSpeedInput
+import com.android.purebilibili.core.ui.AppSemanticIconFamily
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
+import com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowUpDown
+import top.yukonga.miuix.kmp.icon.basic.Check as NativeCheck
 import kotlin.math.roundToInt
 
 fun formatPlaybackSpeed(speed: Float): String {
@@ -134,11 +140,14 @@ fun LongPressSpeedPreferenceControl(
                             maxLines = 1,
                         )
                         Spacer(Modifier.width(6.dp))
+                        val phosphorUnfold = rememberAppPhosphorIconOrNull("UnfoldMore")
+                        val useMiuixIcons = phosphorUnfold == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                         Icon(
-                            imageVector = Icons.Default.UnfoldMore,
+                            imageVector = phosphorUnfold
+                                ?: if (useMiuixIcons) MiuixIcons.Basic.ArrowUpDown else Icons.Default.UnfoldMore,
                             contentDescription = null,
                             tint = valueTint,
-                            modifier = Modifier.size(16.dp),
+                            modifier = if (useMiuixIcons) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(16.dp),
                         )
                     }
                     AppGlassMenu(
@@ -155,8 +164,11 @@ fun LongPressSpeedPreferenceControl(
                                     text = { AppText(formatPlaybackSpeed(preset)) },
                                     trailingIcon = if (selected) {
                                         {
+                                            val phosphorCheck = rememberAppPhosphorIconOrNull("Check")
+                                            val useMiuixIcons = phosphorCheck == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                                             Icon(
-                                                imageVector = Icons.Default.Check,
+                                                imageVector = phosphorCheck
+                                                    ?: if (useMiuixIcons) MiuixIcons.Basic.NativeCheck else Icons.Default.Check,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp),
                                             )
@@ -177,8 +189,11 @@ fun LongPressSpeedPreferenceControl(
                                 },
                                 trailingIcon = if (isCustom) {
                                     {
+                                        val phosphorCheck = rememberAppPhosphorIconOrNull("Check")
+                                        val useMiuixIcons = phosphorCheck == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = phosphorCheck
+                                                ?: if (useMiuixIcons) MiuixIcons.Basic.NativeCheck else Icons.Default.Check,
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp),
                                         )

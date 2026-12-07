@@ -1189,6 +1189,8 @@ fun FeedApiSection(
         SettingsAdaptiveDivider()
         com.android.purebilibili.feature.settings.DynamicUpListVisibilityPreference()
         SettingsAdaptiveDivider()
+        com.android.purebilibili.feature.settings.DynamicUpListSortModePreference()
+        SettingsAdaptiveDivider()
         SettingsItemAnchor("home.dynamic_comment_preview_visible") {
             SettingSwitchItem(
                 icon = commentPreviewIcon,
@@ -1651,6 +1653,9 @@ fun PrivacySection(
     val linkPreviewEnabled by remember(context) {
         SettingsManager.getLinkPreviewEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = true)
+    val searchAutocompleteEnabled by remember(context) {
+        SettingsManager.getSearchAutocompleteEnabled(context)
+    }.collectAsStateWithLifecycle(initialValue = true)
     val personalRecapEnabled by remember(context) {
         SettingsManager.getSubscriptionRecapEnabled(context)
     }.collectAsStateWithLifecycle(initialValue = false)
@@ -1713,6 +1718,19 @@ fun PrivacySection(
                         scope.launch { SettingsManager.setLinkPreviewEnabled(context, enabled) }
                     },
                     iconTint = siblingTints[0],
+                )
+            }
+            SettingsAdaptiveDivider()
+            SettingsItemAnchor("privacy.search_autocomplete_enabled") {
+                SettingSwitchItem(
+                    icon = rememberSettingsSemanticIcon(SettingsIconRole.SEARCH_AUTOCOMPLETE),
+                    title = settingItemTitle("privacy.search_autocomplete_enabled"),
+                    subtitle = settingSearchDescription("privacy.search_autocomplete_enabled"),
+                    checked = searchAutocompleteEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch { SettingsManager.setSearchAutocompleteEnabled(context, enabled) }
+                    },
+                    iconTint = siblingTints[1],
                 )
             }
         }

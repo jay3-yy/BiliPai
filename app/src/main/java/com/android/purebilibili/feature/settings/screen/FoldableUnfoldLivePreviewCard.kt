@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
-import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -61,6 +60,7 @@ import com.android.purebilibili.core.ui.foldable.rememberDetectedFoldableFormFac
 import com.android.purebilibili.core.util.LocalAppWindowAdaptiveInfo
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 折叠屏铰链磨砂动效实时预览卡：
@@ -341,7 +341,7 @@ private fun FoldableUnfoldDiagnosticsSummary(
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     if (clipboard != null) {
                         clipboard.setPrimaryClip(ClipData.newPlainText("FoldableHingeDiagnostics", report))
-                        Toast.makeText(context, copiedToastText, Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, copiedToastText)
                     }
                 }
                 .padding(horizontal = 10.dp, vertical = 4.dp),

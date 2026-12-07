@@ -36,18 +36,12 @@ internal fun HomeVideoPreviewHost(
         onDismiss = { pendingVideoShare.value = null },
     )
 
-    // [Feature] Video Preview Overlay with Animation
+    // [Feature] Video Preview Overlay with Same-Window Spatial Lift (cards spring from source bounds inside VideoPreviewDialog)
     androidx.compose.animation.AnimatedVisibility(
         visible = targetVideoItemState.value != null,
-        enter = fadeIn(tween(overlayMotionSpec.previewOverlayFadeDurationMillis)) + scaleIn(
-            initialScale = 0.9f,
-            animationSpec = tween(
-                overlayMotionSpec.previewOverlayScaleDurationMillis,
-                easing = AppMotionEasing.M1Standard
-            )
-        ),
+        enter = fadeIn(tween(overlayMotionSpec.previewOverlayFadeDurationMillis)),
         exit = fadeOut(tween(overlayMotionSpec.previewOverlayFadeDurationMillis)) + scaleOut(
-            targetScale = 0.9f,
+            targetScale = 0.94f,
             animationSpec = tween(
                 overlayMotionSpec.previewOverlayScaleDurationMillis,
                 easing = AppMotionEasing.M1Standard
@@ -87,14 +81,18 @@ internal fun HomeVideoPreviewHost(
                 onSaveCover = {
                     val coverUrl = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(item.pic)
                     if (coverUrl.isBlank()) {
-                        android.widget.Toast.makeText(context, "无法获取封面地址", android.widget.Toast.LENGTH_SHORT).show()
+                        com.android.purebilibili.core.ui.AppStatusPillBus.warning("无法获取封面地址")
                         targetVideoItemState.value = null
                     } else {
+                        com.android.purebilibili.core.ui.AppStatusPillBus.loading("正在保存封面…", replaceKey = "save_cover")
                         coroutineScope.launch {
                             val success = com.android.purebilibili.feature.download.DownloadManager
                                 .saveImageToGallery(context, coverUrl, item.title)
-                            val message = if (success) "封面已保存到相册" else "保存失败"
-                            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                            if (success) {
+                                com.android.purebilibili.core.ui.AppStatusPillBus.success("封面已保存到相册", replaceKey = "save_cover")
+                            } else {
+                                com.android.purebilibili.core.ui.AppStatusPillBus.error("保存失败", replaceKey = "save_cover")
+                            }
                         }
                         targetVideoItemState.value = null
                     }

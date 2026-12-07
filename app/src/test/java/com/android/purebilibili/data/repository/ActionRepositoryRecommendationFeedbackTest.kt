@@ -23,10 +23,19 @@ class ActionRepositoryRecommendationFeedbackTest {
             TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD to AppSignUtils.ANDROID_HD_APP_KEY,
         )) {
             val params = buildRecommendationFeedbackParams(request, "token", 100L, platform)
-            assertEquals(key, params["appkey"])
-            assertEquals("token", params["access_key"])
-            assertEquals("4", params["reason_id"])
-            assertEquals(if (platform == TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD) "android_hd" else "android", params["mobi_app"])
+            assertEquals(
+                mapOf(
+                    "goto" to "av",
+                    "id" to "123",
+                    "reason_id" to "4",
+                    "build" to "1",
+                    "mobi_app" to "android",
+                    "appkey" to key,
+                    "access_key" to "token",
+                    "ts" to "100",
+                ),
+                params,
+            )
         }
         assertFailsWith<IllegalArgumentException> {
             buildRecommendationFeedbackParams(request, "token", 100L, "unknown")

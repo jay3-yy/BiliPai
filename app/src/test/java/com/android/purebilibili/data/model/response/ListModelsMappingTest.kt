@@ -154,6 +154,35 @@ class ListModelsMappingTest {
     }
 
     @Test
+    fun `mobile feed recommendation feedback prefers card_goto over raw goto`() {
+        val payload = """
+            {
+              "idx": 1002,
+              "param": "789",
+              "goto": "vertical_av",
+              "card_goto": "av",
+              "uri": "bilibili://story/789",
+              "title": "vertical video",
+              "three_point_v2": [
+                {
+                  "type": "dislike",
+                  "reasons": [
+                    {"id": 1, "name": "不感兴趣", "toast": "将减少相似内容推荐"}
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val video = json.decodeFromString<MobileFeedItem>(payload).toVideoItem()
+        val metadata = requireNotNull(video.recommendationFeedback)
+
+        assertEquals("av", metadata.goto)
+        assertEquals("789", metadata.param)
+        assertTrue(metadata.supportsServerSync)
+    }
+
+    @Test
     fun `unknown dislike reason id still infers localAction from name`() {
         assertEquals(
             RecommendationFeedbackLocalAction.CREATOR,

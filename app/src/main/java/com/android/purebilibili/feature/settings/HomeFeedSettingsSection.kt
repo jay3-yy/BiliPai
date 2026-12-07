@@ -10,6 +10,7 @@ import com.android.purebilibili.core.store.home.DynamicSettingsStore
 import com.android.purebilibili.feature.dynamic.defaultDynamicTabVisibleIds
 import com.android.purebilibili.feature.dynamic.resolveDynamicVisibleTabIdsAfterToggle
 import kotlinx.coroutines.launch
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
 internal fun HomeFeedSettingsSection() {
@@ -50,14 +51,13 @@ internal fun HomeFeedSettingsSection() {
         onFeedSourcesChange = { sources ->
             scope.launch {
                 SettingsManager.setFeedSources(context, sources)
-                android.widget.Toast.makeText(
+                AppStatusPillBus.showOrToast(
                     context,
                     context.getString(
                         com.android.purebilibili.R.string.settings_feed_api_changed,
                         localizedFeedSourcesSummary(context, sources),
                     ),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                )
             }
         },
         onIncrementalTimelineRefreshChange = { value -> scope.launch { SettingsManager.setIncrementalTimelineRefresh(context, value) } },
@@ -85,6 +85,29 @@ internal fun DynamicUpListVisibilityPreference() {
             icon = rememberSettingsSemanticIcon(SettingsIconRole.DYNAMIC_UP_LIST),
             checked = visible,
             onCheckedChange = { value -> scope.launch { DynamicSettingsStore.setUpListVisible(context, value) } },
+        )
+    }
+}
+
+@Composable
+internal fun DynamicUpListSortModePreference() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sortMode by DynamicSettingsStore.observeUpListSortMode(context)
+        .collectAsStateWithLifecycle(initialValue = com.android.purebilibili.core.store.home.DynamicUpListSortMode.UPDATES_FIRST)
+    SettingsItemAnchor("home.dynamic_up_list_sort_mode") {
+        SettingsSingleChoicePreference(
+            title = settingItemTitle("home.dynamic_up_list_sort_mode"),
+            subtitle = sortMode.summary,
+            icon = rememberSettingsSemanticIcon(SettingsIconRole.DYNAMIC_UP_LIST_SORT),
+            selectedValue = sortMode.value,
+            options = com.android.purebilibili.core.store.home.DynamicUpListSortMode.entries.map {
+                com.android.purebilibili.core.ui.components.AppSegmentOption(it.value, it.label)
+            },
+            onSelectionChange = { value ->
+                val mode = com.android.purebilibili.core.store.home.DynamicUpListSortMode.fromValue(value)
+                scope.launch { DynamicSettingsStore.setUpListSortMode(context, mode) }
+            },
         )
     }
 }

@@ -114,6 +114,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.android.purebilibili.core.ui.wallpaper.sharedGlobalWallpaperBackground
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal fun resolveDynamicDetailBottomBarColor(
     uiStyle: AppUiStyle,
@@ -562,7 +563,7 @@ fun DynamicDetailScreen(
                                             onNotInterested = {
                                                 interactionViewModel.handleManageAction(it) { success, msg ->
                                                     if (success) {
-                                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                                        AppStatusPillBus.showOrToast(context, msg)
                                                         onBack()
                                                     } else {
                                                         showFeedback(msg)
@@ -582,7 +583,7 @@ fun DynamicDetailScreen(
                                     onDeleteClick = { action ->
                                         interactionViewModel.deleteDynamic(action) { success, msg ->
                                             if (success) {
-                                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                                                AppStatusPillBus.showOrToast(context, msg)
                                                 onBack()
                                             } else {
                                                 showFeedback(msg)

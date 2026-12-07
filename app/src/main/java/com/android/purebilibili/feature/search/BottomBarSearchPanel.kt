@@ -65,9 +65,11 @@ internal fun List<SearchSuggestTag>.toBottomBarSuggestions(): List<SearchSuggest
 
 /** 全局关键词联想的默认 loader，供注入配置与 ViewModel 默认值共用。 */
 internal suspend fun loadGlobalBottomBarSuggestions(keyword: String): List<SearchSuggestionUiModel> =
-    SearchRepository.getSuggest(keyword)
+    SearchRepository.getSuggestRich(keyword)
         .getOrDefault(emptyList())
-        .toBottomBarSuggestions()
+        .map { it.toSearchSuggestionUiModel() }
+        .filter { it.keyword.isNotBlank() }
+        .take(BOTTOM_BAR_SUGGEST_LIMIT)
 
 /**
  * 底栏搜索面板的输入状态：只负责联想词防抖加载，提交与跳转由宿主导航层处理。

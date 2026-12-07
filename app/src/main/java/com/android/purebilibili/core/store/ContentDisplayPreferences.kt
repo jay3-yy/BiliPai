@@ -26,6 +26,7 @@ internal object ContentDisplayPreferences {
     val listQualityKey = intPreferencesKey("content_list_image_quality")
     val previewQualityKey = intPreferencesKey("content_preview_image_quality")
     val darkDimKey = intPreferencesKey("content_dark_image_dim_percent")
+    val previewRotateButtonVisibleKey = booleanPreferencesKey("content_preview_rotate_button_visible")
     val springKey = intPreferencesKey("scroll_feedback_preset")
     val rememberPlayerAdjustmentsKey = booleanPreferencesKey("remember_player_adjustments")
     val rotationSensitivityKey = intPreferencesKey("player_rotation_sensitivity")
@@ -58,6 +59,14 @@ internal object ContentDisplayPreferences {
     }.distinctUntilChanged()
 
     fun publishImageSnapshot(settings: ContentImageSettings) { imageSnapshot = settings }
+
+    fun previewRotateButtonVisible(context: Context) = context.settingsDataStore.data
+        .map { prefs -> prefs[previewRotateButtonVisibleKey] ?: true }
+        .distinctUntilChanged()
+
+    suspend fun setPreviewRotateButtonVisible(context: Context, visible: Boolean) {
+        context.settingsDataStore.edit { it[previewRotateButtonVisibleKey] = visible }
+    }
 
     fun spring(context: Context) = context.settingsDataStore.data
         .map { ScrollFeedbackPreset.fromValue(it[springKey] ?: 0) }.distinctUntilChanged()

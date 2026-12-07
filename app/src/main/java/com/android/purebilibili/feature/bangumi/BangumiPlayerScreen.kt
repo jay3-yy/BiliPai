@@ -51,7 +51,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import android.widget.Toast
 import android.annotation.SuppressLint
 import com.android.purebilibili.core.player.HiResCompatibleRenderersFactory
 import com.android.purebilibili.core.util.LocalWindowSizeClass
@@ -142,6 +141,7 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 番剧播放页面
@@ -449,7 +449,7 @@ fun BangumiPlayerScreen(
     }
     LaunchedEffect(viewModel, context) {
         viewModel.toastEvent.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            AppStatusPillBus.showOrToast(context, message)
         }
     }
 
@@ -545,7 +545,7 @@ fun BangumiPlayerScreen(
         PlayerBackgroundPlaybackSessions.pauseForSleepTimer(exoPlayer)
         sleepDeadlineMs = null
         sleepTimerMinutes = null
-        Toast.makeText(context, "定时停止播放", Toast.LENGTH_SHORT).show()
+        AppStatusPillBus.showOrToast(context, "定时停止播放")
     }
     val subtitleState = rememberBangumiSubtitles(
         successState?.currentEpisode?.bvid.orEmpty(), successState?.currentEpisode?.cid ?: 0L, exoPlayer
@@ -568,7 +568,7 @@ fun BangumiPlayerScreen(
             landscapeCommentVisible = !landscapeCommentVisible
         }) else null,
         onDanmakuInputClick = {
-            if (!danmakuAllowed) Toast.makeText(context, "该剧集不支持弹幕", Toast.LENGTH_SHORT).show()
+            if (!danmakuAllowed) AppStatusPillBus.showOrToast(context, "该剧集不支持弹幕")
             else if (successState?.isLoggedIn != true) onNavigateToLogin()
             else showDanmakuSend = true
         },
@@ -584,14 +584,14 @@ fun BangumiPlayerScreen(
                             exoPlayer.videoSize.width, exoPlayer.videoSize.height
                         )).build()
                     if (!hostActivity.enterPictureInPictureMode(params)) {
-                        Toast.makeText(context, "无法进入画中画，请检查系统权限", Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(context, "无法进入画中画，请检查系统权限")
                     }
                 } catch (error: IllegalStateException) {
-                    Toast.makeText(context, "暂时无法进入画中画", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "暂时无法进入画中画")
                 } catch (error: IllegalArgumentException) {
-                    Toast.makeText(context, "设备不支持当前画中画参数", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "设备不支持当前画中画参数")
                 }
-            } else Toast.makeText(context, "设备不支持画中画", Toast.LENGTH_SHORT).show()
+            } else AppStatusPillBus.showOrToast(context, "设备不支持画中画")
         },
         isAudioOnly = isAudioOnly,
         onAudioOnlyToggle = { isAudioOnly = !isAudioOnly },
@@ -1047,7 +1047,7 @@ fun BangumiPlayerScreen(
                             danmakuEnabled = danmakuEnabled,
                             onDanmakuToggle = {
                                 if (!danmakuAllowed) {
-                                    Toast.makeText(context, "该剧集不支持弹幕", Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, "该剧集不支持弹幕")
                                 } else {
                                     scope.launch {
                                         com.android.purebilibili.core.store.SettingsManager.setDanmakuEnabled(
@@ -1160,7 +1160,7 @@ fun BangumiPlayerScreen(
                             onCoin = { viewModel.openCoinDialog() },
                             onReloadVideo = { viewModel.retry() },
                             onShowMessage = { message ->
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                AppStatusPillBus.showOrToast(context, message)
                             }
                         )
                     }
@@ -1435,7 +1435,7 @@ fun BangumiPlayerScreen(
                                             )
                                         )
                                     }.onFailure {
-                                        Toast.makeText(context, "暂时无法打开分享面板", Toast.LENGTH_SHORT).show()
+                                        AppStatusPillBus.showOrToast(context, "暂时无法打开分享面板")
                                     }
                                 } else if (episode.id > 0L) {
                                     pendingEpisodeShare = com.android.purebilibili.feature.share.buildBangumiContentSharePayload(
@@ -1447,7 +1447,7 @@ fun BangumiPlayerScreen(
                                         aid = episode.aid,
                                     )
                                 } else {
-                                    Toast.makeText(context, "当前剧集暂时无法分享", Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, "当前剧集暂时无法分享")
                                 }
                             }
                         )
@@ -1699,7 +1699,7 @@ fun BangumiPlayerScreen(
         onSend = { message, color, mode, fontSize, attentionCommand ->
             if (!sendingDanmaku) {
                 if (attentionCommand) {
-                    Toast.makeText(context, "番剧不支持关注指令弹幕", Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(context, "番剧不支持关注指令弹幕")
                 } else {
                     sendingDanmaku = true
                     danmakuSendJob = scope.launch {
@@ -1710,9 +1710,9 @@ fun BangumiPlayerScreen(
                                     showDanmakuSend = false
                                     val gradual = color == com.android.purebilibili.feature.video.ui.components.DANMAKU_SEND_VIP_GRADUAL_COLOR
                                     danmakuManager.addLocalDanmaku(message, if (gradual) 16777215 else color, mode, fontSize, gradual)
-                                    Toast.makeText(context, "弹幕发送成功", Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, "弹幕发送成功")
                                 }.onFailure {
-                                    Toast.makeText(context, it.toUserFriendlyMessage("弹幕发送失败"), Toast.LENGTH_SHORT).show()
+                                    AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("弹幕发送失败"))
                                 }
                         } finally { sendingDanmaku = false }
                     }

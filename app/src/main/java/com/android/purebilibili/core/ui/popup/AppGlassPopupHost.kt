@@ -31,6 +31,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.android.purebilibili.core.ui.AppSemanticIconFamily
+import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
+import com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.Check as NativeCheck
 import com.android.purebilibili.core.store.home.GlassMotionStyle
 import com.android.purebilibili.core.store.home.LiquidGlassSettingsStore
 import androidx.compose.ui.platform.LocalContext
@@ -1402,6 +1407,7 @@ private fun AppGlassChoicePopupCard(
         !com.android.purebilibili.core.ui.LocalComponentMotionEnabled.current
 
     Box(
+        propagateMinConstraints = true,
         modifier = modifier
             .layout { measurable, constraints ->
                 // 仅在布局阶段读取行边界；视口与滚动范围一起收紧，不靠绘制裁掉半行。
@@ -1621,8 +1627,10 @@ private fun AppGlassChoicePopupCard(
                 },
             ) { if (!sourceLayer.isReleased && sourceSnapshotAvailable()) drawLayer(sourceLayer) }
         }
-        // 文字始终等比缩放，玻璃高度和圆角由独立轮廓驱动。
+        // 文字始终等比缩放，玻璃高度和圆角由独立轮廓驱动；
+        // 向下透传外层 minWidth，确保短文案菜单正文与右侧滚动提示线/滚动条贴齐玻璃卡片真实右缘。
         Box(
+            propagateMinConstraints = true,
             modifier = Modifier
                 .graphicsLayer { applyPopupContentFrame(morph, cornerRadiusPx, densityScale) }
                 .graphicsLayer {
@@ -1635,6 +1643,7 @@ private fun AppGlassChoicePopupCard(
                 },
         ) {
             Box(
+                propagateMinConstraints = true,
                 modifier = Modifier
                     .onGloballyPositioned {
                         if (fitWholeItems) wholeItemViewport.updateViewport(it, scrollState.value)
@@ -1666,7 +1675,10 @@ private fun AppGlassChoicePopupCard(
                         .then(if (!interactivePanel && request.menu?.showScrollbar == true) Modifier.padding(end = 12.dp) else Modifier),
                 ) {
                     request.menu?.let { menu ->
-                        Box(menu.modifier) { menu.content(contentMenuScope) }
+                        Box(
+                            modifier = menu.modifier.fillMaxWidth(),
+                            propagateMinConstraints = true,
+                        ) { menu.content(contentMenuScope) }
                     }
                     request.options.forEachIndexed { index, option ->
                         val selected = option.value == request.selectedValue
@@ -1723,8 +1735,11 @@ private fun AppGlassChoicePopupCard(
                             }
                             if (selected) {
                                 Spacer(modifier = Modifier.width(8.dp))
+                                val phosphorCheck = rememberAppPhosphorIconOrNull("Check")
+                                val useMiuixIcons = phosphorCheck == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                                 Icon(
-                                    imageVector = Icons.Default.Check,
+                                    imageVector = phosphorCheck
+                                        ?: if (useMiuixIcons) MiuixIcons.Basic.NativeCheck else Icons.Default.Check,
                                     contentDescription = null,
                                     tint = AppContentColors.primaryText(),
                                     modifier = Modifier.size(20.dp),

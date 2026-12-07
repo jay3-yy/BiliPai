@@ -765,12 +765,8 @@ fun SidebarUserItem(
                     }
                 }
                 if (showUnreadBadge) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(AppSpacingTokens.Small)
-                            .clip(CircleShape)
-                            .background(AppContentColors.accent())
+                    DynamicUpUpdateRedDot(
+                        modifier = Modifier.align(Alignment.BottomStart)
                     )
                 }
             }
@@ -799,4 +795,19 @@ fun SidebarUserItem(
             )
         }
     }
+}
+
+private val DynamicUpUpdateDotColor = Color(0xFFFF3B30)
+
+@Composable
+internal fun DynamicUpUpdateRedDot(
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(10.dp)
+            .clip(CircleShape)
+            .background(DynamicUpUpdateDotColor)
+            .border(1.5.dp, AppSurfaceTokens.surface(), CircleShape)
+    )
 }

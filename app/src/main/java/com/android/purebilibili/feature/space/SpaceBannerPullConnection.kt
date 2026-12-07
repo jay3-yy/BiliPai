@@ -10,6 +10,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
+import com.android.purebilibili.core.ui.motion.resolveElasticPullStep
+import com.android.purebilibili.core.ui.motion.rubberBandSlopeAtOffset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -30,9 +32,9 @@ internal class SpaceBannerPullConnection(
             return Offset.Zero
         }
         settleJob?.cancel()
-        val previous = offsetPx
-        offsetPx = (previous + available.y).coerceAtLeast(0f)
-        return Offset(0f, offsetPx - previous)
+        val step = resolveElasticPullStep(offsetPx, available.y, maxPullPx)
+        offsetPx = step.offsetPx
+        return Offset(0f, step.consumedDragPx)
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -40,9 +42,9 @@ internal class SpaceBannerPullConnection(
             return Offset.Zero
         }
         settleJob?.cancel()
-        val resistance = (1f - offsetPx / maxPullPx).coerceAtLeast(0.18f)
-        offsetPx = (offsetPx + available.y * 0.55f * resistance).coerceAtMost(maxPullPx)
-        return Offset(0f, available.y)
+        val step = resolveElasticPullStep(offsetPx, available.y, maxPullPx)
+        offsetPx = step.offsetPx
+        return Offset(0f, step.consumedDragPx)
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
@@ -63,13 +65,14 @@ internal class SpaceBannerPullConnection(
     private fun settle(velocityY: Float) {
         settleJob?.cancel()
         val initialOffset = offsetPx
-        // 到顶惯性只带动短促拉伸，避免快速甩动拉满整个封面行程。
+        // 到顶惯性按当前拉伸张力切线斜率折算初速度，避免快速甩动拉满整个封面行程。
         val maxVelocity = (maxPullPx - initialOffset) * sqrt(Spring.StiffnessMediumLow) * 0.55f
+        val tangentSlope = rubberBandSlopeAtOffset(initialOffset, maxPullPx)
         settleJob = scope.launch {
             animate(
                 initialValue = initialOffset,
                 targetValue = 0f,
-                initialVelocity = (velocityY * 0.55f).coerceAtMost(maxVelocity),
+                initialVelocity = (velocityY * tangentSlope).coerceAtMost(maxVelocity),
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMediumLow,

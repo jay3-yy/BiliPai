@@ -207,3 +207,12 @@ internal fun resolvePodcastMediaCardSizeDp(
         aspectRatio = aspectRatio,
     )
 }
+
+/**
+ * 播客随听封面/视频卡片底部的单行字幕浮层显隐策略：
+ * 并排已展示右侧滚动字幕/歌词面板时自动隐藏，避免与右侧重复；单栏模式下服从用户开关。
+ */
+internal fun resolvePodcastCardSubtitleOverlayVisible(
+    overlayEnabledByUser: Boolean,
+    hasAdjacentLyricsPane: Boolean,
+): Boolean = overlayEnabledByUser && !hasAdjacentLyricsPane

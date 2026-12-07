@@ -6,7 +6,9 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -40,11 +42,77 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.asPainter
 import kotlin.math.abs
+import kotlin.math.sin
 import com.android.purebilibili.core.ui.LocalSystemReduceMotion
+import com.android.purebilibili.core.ui.motion.resolveElasticPullStep
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal const val ZOOMABLE_IMAGE_TAG = "zoomable_image"
+
+/** 双指缩放越界渐近橡皮筋解算：低于 1x 与高于 maxScale 均平滑增阻、永不硬撞死墙。 */
+internal fun resolveZoomableRubberBandScale(
+    oldScale: Float,
+    rawScale: Float,
+    maxScale: Float,
+    allowRubberBand: Boolean,
+): Float {
+    val safeMax = maxScale.coerceAtLeast(1f)
+    if (!allowRubberBand) return rawScale.coerceIn(1f, safeMax)
+    return when {
+        rawScale < 1f -> {
+            val maxUnderStretch = 0.18f
+            val currentStretch = (1f - oldScale).coerceAtLeast(0f)
+            val rawDelta = if (oldScale < 1f) oldScale - rawScale else 1f - rawScale
+            1f - resolveElasticPullStep(currentStretch, rawDelta, maxUnderStretch).offsetPx
+        }
+        rawScale > safeMax -> {
+            val maxOverStretch = safeMax * 0.18f
+            val currentStretch = (oldScale - safeMax).coerceAtLeast(0f)
+            val rawDelta = if (oldScale > safeMax) rawScale - oldScale else rawScale - safeMax
+            safeMax + resolveElasticPullStep(currentStretch, rawDelta, maxOverStretch).offsetPx
+        }
+        else -> rawScale
+    }
+}
+
+/** 放大看图拖到边缘时的渐近橡皮筋越界位移，反推回边界时无缝交还剩余行程。 */
+internal fun resolveZoomableRubberBandPan(
+    current: Float,
+    delta: Float,
+    limit: Float,
+    maxOverPanPx: Float,
+): Float {
+    val safeLimit = limit.coerceAtLeast(0f)
+    if (maxOverPanPx <= 0f) return (current + delta).coerceIn(-safeLimit, safeLimit)
+    return when {
+        current > safeLimit -> {
+            val step = resolveElasticPullStep(current - safeLimit, delta, maxOverPanPx)
+            if (step.offsetPx > 0f) safeLimit + step.offsetPx
+            else {
+                val remainder = delta - step.consumedDragPx
+                resolveZoomableRubberBandPan(safeLimit, remainder, safeLimit, maxOverPanPx)
+            }
+        }
+        current < -safeLimit -> {
+            val step = resolveElasticPullStep(-safeLimit - current, -delta, maxOverPanPx)
+            if (step.offsetPx > 0f) -safeLimit - step.offsetPx
+            else {
+                val remainder = delta + step.consumedDragPx
+                resolveZoomableRubberBandPan(-safeLimit, remainder, safeLimit, maxOverPanPx)
+            }
+        }
+        current + delta > safeLimit -> {
+            val overflow = current + delta - safeLimit
+            safeLimit + resolveElasticPullStep(0f, overflow, maxOverPanPx).offsetPx
+        }
+        current + delta < -safeLimit -> {
+            val overflow = -(current + delta + safeLimit)
+            -safeLimit - resolveElasticPullStep(0f, overflow, maxOverPanPx).offsetPx
+        }
+        else -> current + delta
+    }
+}
 
 /**
  * 可缩放的图片组件
@@ -70,6 +138,7 @@ fun ZoomableImage(
     onLongPress: () -> Unit = {},
     onClick: () -> Unit = {},
     resetZoomTrigger: Int = 0,
+    rotationDegrees: Float = 0f,
     gesturesEnabled: Boolean = true,
     displayRectTrackingEnabled: Boolean = true,
     originalImageUrl: String? = null,
@@ -91,6 +160,15 @@ fun ZoomableImage(
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
+    val reduceRotationMotion = LocalSystemReduceMotion.current
+    val animatedRotationState = animateFloatAsState(
+        targetValue = rotationDegrees,
+        animationSpec = if (reduceRotationMotion) snap() else spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "zoomableImageRotation",
+    )
     
     // 图片原始尺寸
     var imageSize by remember { mutableStateOf(initialImage?.let { IntSize(it.width, it.height) } ?: IntSize.Zero) }
@@ -380,21 +458,12 @@ fun ZoomableImage(
                                                 containerHeight = containerSize.height
                                             ).maxScale
                                             val rawScale = oldScale * zoomChange
-                                            scale = if (isMultiTouch) {
-                                                when {
-                                                    rawScale < 1f -> (
-                                                        if (oldScale < 1f) oldScale + (rawScale - oldScale) * 0.35f
-                                                        else 1f - (1f - rawScale) * 0.35f
-                                                    ).coerceIn(0.85f, 1f)
-                                                    rawScale > maxScale -> (
-                                                        if (oldScale > maxScale) oldScale + (rawScale - oldScale) * 0.35f
-                                                        else maxScale + (rawScale - maxScale) * 0.35f
-                                                    ).coerceAtMost(maxScale * 1.15f)
-                                                    else -> rawScale
-                                                }
-                                            } else {
-                                                rawScale.coerceIn(1f, maxScale)
-                                            }
+                                            scale = resolveZoomableRubberBandScale(
+                                                oldScale = oldScale,
+                                                rawScale = rawScale,
+                                                maxScale = maxScale,
+                                                allowRubberBand = isMultiTouch,
+                                            )
 
                                             var deltaX = panChange.x
                                             var deltaY = panChange.y
@@ -411,13 +480,8 @@ fun ZoomableImage(
                                             )
                                             if (isMultiTouch || scale > 1.01f) {
                                                 val maxOverPanPx = 72f * density
-                                                fun applyRubberBandPan(current: Float, delta: Float, limit: Float): Float {
-                                                    val pullingOutward = (current > limit && delta > 0f) || (current < -limit && delta < 0f)
-                                                    val next = current + if (pullingOutward) delta * 0.35f else delta
-                                                    return next.coerceIn(-limit - maxOverPanPx, limit + maxOverPanPx)
-                                                }
-                                                offsetX = applyRubberBandPan(offsetX, deltaX, bounds.x)
-                                                offsetY = applyRubberBandPan(offsetY, deltaY, bounds.y)
+                                                offsetX = resolveZoomableRubberBandPan(offsetX, deltaX, bounds.x, maxOverPanPx)
+                                                offsetY = resolveZoomableRubberBandPan(offsetY, deltaY, bounds.y, maxOverPanPx)
                                             } else {
                                                 val clamped = clampZoomableImageOffset(
                                                     Offset(offsetX + deltaX, offsetY + deltaY),
@@ -509,8 +573,15 @@ fun ZoomableImage(
                     if (drawableReady && imageSize.width > 0 && imageSize.height > 0) latestOnImageDrawn()
                 }
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    val rot = animatedRotationState.value
+                    val fitScale = resolveZoomableImageRotationFitScale(
+                        imageSize = imageSize,
+                        containerSize = containerSize,
+                        rotationDegrees = rot,
+                    )
+                    scaleX = scale * fitScale
+                    scaleY = scale * fitScale
+                    rotationZ = rot
                     translationX = offsetX
                     translationY = offsetY
             },
@@ -530,7 +601,8 @@ fun ZoomableImage(
             // 使用 Fit 模式确保初始完整显示
             contentScale = ContentScale.Fit
         )
-        if (originalImageUrl != null && originalQuality) {
+        val isRotated = ((rotationDegrees % 360f) + 360f) % 360f > 0.5f
+        if (originalImageUrl != null && originalQuality && !isRotated) {
             OriginalImageRegion(
                 imageUrl = originalImageUrl,
                 publicContent = publicContent,
@@ -542,4 +614,29 @@ fun ZoomableImage(
             )
         }
     }
+}
+
+internal fun resolveZoomableImageRotationFitScale(
+    imageSize: IntSize,
+    containerSize: IntSize,
+    rotationDegrees: Float,
+): Float {
+    val rad = Math.toRadians(rotationDegrees.toDouble())
+    val quarterFactor = abs(sin(rad)).toFloat()
+    if (quarterFactor < 1e-4f ||
+        imageSize.width <= 0 || imageSize.height <= 0 ||
+        containerSize.width <= 0 || containerSize.height <= 0
+    ) {
+        return 1f
+    }
+    val cw = containerSize.width.toFloat()
+    val ch = containerSize.height.toFloat()
+    val iw = imageSize.width.toFloat()
+    val ih = imageSize.height.toFloat()
+    val baseFit = minOf(cw / iw, ch / ih)
+    val fitW = iw * baseFit
+    val fitH = ih * baseFit
+    if (fitW <= 0f || fitH <= 0f) return 1f
+    val quarterTurnScale = minOf(cw / fitH, ch / fitW)
+    return 1f + (quarterTurnScale - 1f) * quarterFactor
 }

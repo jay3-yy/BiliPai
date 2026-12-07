@@ -27,6 +27,7 @@ import com.android.purebilibili.feature.video.ui.components.rememberCommentThrea
 import androidx.compose.foundation.background
 import com.android.purebilibili.core.ui.components.appActionClickable
 import androidx.compose.foundation.layout.*
+import com.android.purebilibili.core.ui.appScrollDrivenBottomHairline
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -90,6 +91,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.android.purebilibili.core.ui.CommentWindowNavigation
+import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal fun shouldShowDynamicCommentOverlayWindow(
     selectedDynamicId: String?,
@@ -137,7 +139,7 @@ fun DynamicCommentOverlayHost(
     LaunchedEffect(commentsRefreshError, inspectionMode) {
         commentsRefreshError?.let { message ->
             if (!inspectionMode) {
-                android.widget.Toast.makeText(toastContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(toastContext, message)
             }
         }
     }
@@ -157,7 +159,7 @@ fun DynamicCommentOverlayHost(
         val notifyToast: (String) -> Unit = remember(toastContext, inspectionMode) {
             { message ->
                 if (!inspectionMode) {
-                    android.widget.Toast.makeText(toastContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(toastContext, message)
                 }
             }
         }
@@ -195,24 +197,24 @@ fun DynamicCommentOverlayHost(
             onLike = { reply -> viewModel.likeComment(reply.rpid) },
             onHate = { reply ->
                 viewModel.hateComment(reply.rpid) { _, message ->
-                    if (!inspectionMode) android.widget.Toast.makeText(toastContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                    if (!inspectionMode) AppStatusPillBus.showOrToast(toastContext, message)
                 }
             },
             dynamicAuthorMid = dynamicItem?.modules?.module_author?.mid ?: 0L,
             currentUserMid = TokenManager.midCache,
             onDelete = { reply ->
                 viewModel.deleteDynamicComment(reply.rpid) { _, message ->
-                    if (!inspectionMode) android.widget.Toast.makeText(toastContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                    if (!inspectionMode) AppStatusPillBus.showOrToast(toastContext, message)
                 }
             },
             onToggleTop = { reply ->
                 viewModel.toggleDynamicCommentTop(reply) { _, message ->
-                    if (!inspectionMode) android.widget.Toast.makeText(toastContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                    if (!inspectionMode) AppStatusPillBus.showOrToast(toastContext, message)
                 }
             },
             onReport = { reply, reason ->
                 viewModel.reportDynamicComment(reply.rpid, reason) { _, message ->
-                    if (!inspectionMode) android.widget.Toast.makeText(toastContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                    if (!inspectionMode) AppStatusPillBus.showOrToast(toastContext, message)
                 }
             },
             onLoadMore = { viewModel.loadMoreComments() },
@@ -229,20 +231,20 @@ fun DynamicCommentOverlayHost(
             onThreadCommentLike = { rpid -> viewModel.likeComment(rpid) },
             onThreadCommentHate = { rpid ->
                 viewModel.hateComment(rpid) { _, message ->
-                    if (!inspectionMode) android.widget.Toast.makeText(toastContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                    if (!inspectionMode) AppStatusPillBus.showOrToast(toastContext, message)
                 }
             },
             onThreadCommentDelete = { rpid ->
                 viewModel.deleteDynamicComment(rpid) { _, message ->
                     if (!inspectionMode) {
-                        android.widget.Toast.makeText(toastContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(toastContext, message)
                     }
                 }
             },
             onThreadCommentReport = { rpid, reason ->
                 viewModel.reportDynamicComment(rpid, reason) { _, message ->
                     if (!inspectionMode) {
-                        android.widget.Toast.makeText(toastContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                        AppStatusPillBus.showOrToast(toastContext, message)
                     }
                 }
             },
@@ -254,7 +256,7 @@ fun DynamicCommentOverlayHost(
         ) { message, images, onResult ->
             viewModel.postComment(dynamicId, message, images) { success, msg ->
                 if (!inspectionMode) {
-                    android.widget.Toast.makeText(toastContext, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    AppStatusPillBus.showOrToast(toastContext, msg)
                 }
                 onResult(success)
             }
@@ -460,10 +462,16 @@ fun DynamicCommentSheet(
                             } else 0f
                         },
                 ) {
-                // 标题、数量和排序保持在同一视觉层级，关闭按钮保留 48dp 触控区。
+                // 标题、数量和排序保持在同一视觉层级，关闭按钮保留 48dp 触控区；滚动离开顶部后浮现 1px 发丝分界线。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .appScrollDrivenBottomHairline(
+                            scrollOffsetPxProvider = {
+                                if (listState.firstVisibleItemIndex > 0) 100f
+                                else listState.firstVisibleItemScrollOffset.toFloat()
+                            },
+                        )
                         .padding(
                             start = AppSpacingTokens.Large,
                             top = AppSpacingTokens.Small,
