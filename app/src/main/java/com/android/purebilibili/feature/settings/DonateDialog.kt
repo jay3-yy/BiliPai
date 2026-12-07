@@ -227,11 +227,11 @@ private fun DonateDialogContent(
     }
     val openPaymentApp: () -> Unit = {
         val packageName = when (channel) {
-            DonationPaymentChannel.WECHAT -> "com.tencent.mm"
+            DonationPaymentChannel.WECHAT, DonationPaymentChannel.WECHAT_ALT -> "com.tencent.mm"
             DonationPaymentChannel.ALIPAY -> "com.eg.android.AlipayGphone"
         }
         val unavailableMessage = when (channel) {
-            DonationPaymentChannel.WECHAT -> R.string.settings_donate_wechat_unavailable
+            DonationPaymentChannel.WECHAT, DonationPaymentChannel.WECHAT_ALT -> R.string.settings_donate_wechat_unavailable
             DonationPaymentChannel.ALIPAY -> R.string.settings_donate_alipay_unavailable
         }
         val intent = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -390,6 +390,7 @@ internal fun DonationCardContent(
     onChannelChange: (DonationPaymentChannel) -> Unit = {},
 ) {
     val wechatLabel = stringResource(R.string.settings_donate_channel_wechat)
+    val alternateWechatLabel = stringResource(R.string.settings_donate_channel_wechat_alt)
     val alipayLabel = stringResource(R.string.settings_donate_channel_alipay)
     Column(modifier = modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -411,6 +412,7 @@ internal fun DonationCardContent(
         AppThemeAdaptiveTabRow(
             options = listOf(
                 AppSegmentOption(DonationPaymentChannel.WECHAT, wechatLabel),
+                AppSegmentOption(DonationPaymentChannel.WECHAT_ALT, alternateWechatLabel),
                 AppSegmentOption(DonationPaymentChannel.ALIPAY, alipayLabel),
             ),
             selectedValue = channel,
@@ -534,7 +536,7 @@ private fun DonationActions(
             AppText(
                 text = stringResource(
                     when (currentChannel) {
-                        DonationPaymentChannel.WECHAT -> R.string.settings_donate_steps
+                        DonationPaymentChannel.WECHAT, DonationPaymentChannel.WECHAT_ALT -> R.string.settings_donate_steps
                         DonationPaymentChannel.ALIPAY -> R.string.settings_donate_steps_alipay
                     }
                 ),
@@ -546,7 +548,7 @@ private fun DonationActions(
             AppText(
                 stringResource(
                     when (channel) {
-                        DonationPaymentChannel.WECHAT -> R.string.settings_donate_saved
+                        DonationPaymentChannel.WECHAT, DonationPaymentChannel.WECHAT_ALT -> R.string.settings_donate_saved
                         DonationPaymentChannel.ALIPAY -> R.string.settings_donate_saved_alipay
                     }
                 ),
@@ -558,7 +560,7 @@ private fun DonationActions(
                 AppText(
                     stringResource(
                         when (channel) {
-                            DonationPaymentChannel.WECHAT -> R.string.settings_donate_open_wechat
+                            DonationPaymentChannel.WECHAT, DonationPaymentChannel.WECHAT_ALT -> R.string.settings_donate_open_wechat
                             DonationPaymentChannel.ALIPAY -> R.string.settings_donate_open_alipay
                         }
                     )

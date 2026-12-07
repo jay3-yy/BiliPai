@@ -1142,6 +1142,7 @@
     <string name="settings_donate_intro">If BiliPai makes watching videos more enjoyable, you can support its ongoing development and maintenance.</string>
     <string name="settings_donate_voluntary">Support is optional. Choose any amount.</string>
     <string name="settings_donate_channel_wechat">WeChat</string>
+    <string name="settings_donate_channel_wechat_alt">WeChat 2</string>
     <string name="settings_donate_channel_alipay">Alipay</string>
     <string name="settings_donate_steps">1. Save the appreciation code to your gallery\n2. Open WeChat → Scan → Album\n3. Select the image and complete your contribution in WeChat</string>
     <string name="settings_donate_steps_alipay">1. Save the payment code to your gallery\n2. Open Alipay → Scan → Album\n3. Select the image and complete your contribution in Alipay</string>

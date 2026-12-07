@@ -5,6 +5,7 @@ import com.android.purebilibili.R
 
 internal enum class DonationPaymentChannel {
     WECHAT,
+    WECHAT_ALT,
     ALIPAY,
 }
 
@@ -13,5 +14,6 @@ internal enum class DonationPaymentChannel {
 internal fun donationQrResource(channel: DonationPaymentChannel = DonationPaymentChannel.WECHAT): Int =
     when (channel) {
         DonationPaymentChannel.WECHAT -> R.drawable.author_qr_wechat
+        DonationPaymentChannel.WECHAT_ALT -> R.drawable.sponsor_qr_wechat_alt
         DonationPaymentChannel.ALIPAY -> R.drawable.author_qr_alipay
     }
