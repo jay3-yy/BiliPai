@@ -42,6 +42,7 @@ internal object ContentDisplaySetting {
         LIST_QUALITY -> localizedString(R.string.w16a_cd_list_img_q, "列表图片质量")
         PREVIEW_QUALITY -> localizedString(R.string.w16a_cd_preview_img_q, "大图预览质量")
         DARK_DIM -> localizedString(R.string.w16a_cd_dark_dim, "深色模式图片减亮")
+        PREVIEW_ROTATE_BUTTON -> localizedString(R.string.w16a_cd_preview_rotate_button, "大图预览旋转按钮")
         SCROLL_FEEDBACK -> localizedString(R.string.w16a_cd_spring_feedback, "滑动回弹手感")
         KEEP_RECOMMEND -> localizedString(R.string.w16a_cd_keep_rec, "刷新保留旧推荐")
         HOME_BACKGROUND_AUTO_REFRESH -> localizedString(R.string.w16a_cd_bg_refresh, "后台返回自动刷新")

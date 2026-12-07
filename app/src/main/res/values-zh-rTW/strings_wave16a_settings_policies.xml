@@ -107,6 +107,7 @@
     <string name="w16a_cd_list_img_q">清單圖片畫質</string>
     <string name="w16a_cd_preview_img_q">大圖預覽畫質</string>
     <string name="w16a_cd_dark_dim">深色模式圖片調暗</string>
+    <string name="w16a_cd_preview_rotate_button">大圖預覽旋轉按鈕</string>
     <string name="w16a_cd_spring_feedback">滑動回彈手感</string>
     <string name="w16a_cd_keep_rec">重新整理保留舊推薦</string>
     <string name="w16a_cd_bg_refresh">背景返回自動重新整理</string>

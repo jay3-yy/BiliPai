@@ -107,6 +107,7 @@
     <string name="w16a_cd_list_img_q">Feed Image Quality</string>
     <string name="w16a_cd_preview_img_q">Preview Image Quality</string>
     <string name="w16a_cd_dark_dim">Dim Images in Dark Mode</string>
+    <string name="w16a_cd_preview_rotate_button">Image Preview Rotate Button</string>
     <string name="w16a_cd_spring_feedback">Scroll Bounce Feel</string>
     <string name="w16a_cd_keep_rec">Keep Previous Feed on Refresh</string>
     <string name="w16a_cd_bg_refresh">Auto-Refresh After Background</string>

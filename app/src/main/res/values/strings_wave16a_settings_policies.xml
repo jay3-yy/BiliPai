@@ -107,6 +107,7 @@
     <string name="w16a_cd_list_img_q">列表图片质量</string>
     <string name="w16a_cd_preview_img_q">大图预览质量</string>
     <string name="w16a_cd_dark_dim">深色模式图片减亮</string>
+    <string name="w16a_cd_preview_rotate_button">大图预览旋转按钮</string>
     <string name="w16a_cd_spring_feedback">滑动回弹手感</string>
     <string name="w16a_cd_keep_rec">刷新保留旧推荐</string>
     <string name="w16a_cd_bg_refresh">后台返回自动刷新</string>
