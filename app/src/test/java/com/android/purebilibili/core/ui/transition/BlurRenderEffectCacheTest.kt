@@ -23,7 +23,7 @@ class BlurRenderEffectCacheTest {
     }
 
     @Test
-    fun radiusChangesReplaceTheSingleRetainedEffect() {
+    fun returningToAnEarlierRadiusReusesItsCachedEffect() {
         val cache = BlurRenderEffectCache()
         val first = cache.resolve(8f)
         val second = cache.resolve(16f)
@@ -34,7 +34,7 @@ class BlurRenderEffectCacheTest {
 
         val returned = cache.resolve(8f)
         assertNotNull(returned)
-        assertNotSame(first, returned)
+        assertSame(first, returned)
         assertNotSame(second, returned)
         assertSame(returned, cache.resolve(8f))
     }
