@@ -15,6 +15,8 @@ import javax.xml.transform.OutputKeys
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
 import javax.xml.transform.stream.StreamResult
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private val rfc822Formatters = listOf(
     DateTimeFormatter.RFC_1123_DATE_TIME,
@@ -48,7 +50,7 @@ fun parseFeedDocument(
     } else if (rootName == "rss" || rootName == "rdf") {
         parseRss(root, sourceId, sourceTitle, sourceUrl)
     } else {
-        error("不支持的订阅格式")
+        error(localizedString(R.string.w17_feed_unsupported, "不支持的订阅格式"))
     }
 }
 

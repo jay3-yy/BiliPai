@@ -38,6 +38,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val MAX_PRIVATE_IMAGE_BYTES = 15 * 1024 * 1024
 
@@ -222,8 +224,8 @@ class ChatViewModel(
                 _uiState.update { current ->
                     current.copy(
                         isLoading = false,
-                        error = (e.message ?: "加载消息失败").takeUnless { current.messagesLoaded },
-                        refreshError = (e.message ?: "刷新消息失败").takeIf { current.messagesLoaded },
+                        error = (e.message ?: localizedString(R.string.w14_msg_load_failed, "加载消息失败")).takeUnless { current.messagesLoaded },
+                        refreshError = (e.message ?: localizedString(R.string.w14_msg_refresh_failed, "刷新消息失败")).takeIf { current.messagesLoaded },
                     )
                 }
             }
@@ -355,7 +357,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(loadMoreError = e.message ?: "加载历史消息失败") }
+                _uiState.update { it.copy(loadMoreError = e.message ?: localizedString(R.string.w14_msg_load_history_failed, "加载历史消息失败")) }
             } finally {
                 _uiState.update { it.copy(isLoadingMore = false) }
             }
@@ -381,7 +383,7 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val event = nextEvent(e.message ?: "发送失败")
+                val event = nextEvent(e.message ?: localizedString(R.string.w14_msg_send_failed, "发送失败"))
                 _uiState.update { it.copy(sendNotice = event) }
             } finally {
                 _uiState.update { it.copy(isSending = false) }
@@ -404,7 +406,7 @@ class ChatViewModel(
                         val bytes = readPrivateImageBytes(context, imageUri)
 
                         if (bytes.isEmpty()) {
-                            error("图片内容为空")
+                            error(localizedString(R.string.w14_msg_img_empty, "图片内容为空"))
                         }
 
                         val mimeType = context.contentResolver.getType(imageUri) ?: "image/jpeg"
@@ -433,7 +435,7 @@ class ChatViewModel(
                     },
                     onFailure = { error ->
                         if (error is CancellationException) throw error
-                        val event = nextEvent(error.message ?: "图片发送失败")
+                        val event = nextEvent(error.message ?: localizedString(R.string.w14_msg_img_send_failed, "图片发送失败"))
                         _uiState.update {
                             it.copy(sendNotice = event)
                         }
@@ -475,7 +477,7 @@ class ChatViewModel(
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
-                    _uiState.update { it.copy(isEmoteLoading = false, emoteError = error.message ?: "加载表情失败") }
+                    _uiState.update { it.copy(isEmoteLoading = false, emoteError = error.message ?: localizedString(R.string.w14_msg_emote_load_failed, "加载表情失败")) }
                 },
             )
         }
@@ -508,7 +510,7 @@ class ChatViewModel(
         accountRequests.launch {
             MessageManagementRepository.report(accusedUid, messageKey, reason, description).fold(
                 onSuccess = {
-                    val event = nextEvent("举报已提交")
+                    val event = nextEvent(localizedString(R.string.w14_msg_report_submitted, "举报已提交"))
                     _uiState.update {
                         it.copy(
                             isReporting = false,
@@ -519,7 +521,7 @@ class ChatViewModel(
                 },
                 onFailure = { error ->
                     if (error is CancellationException) throw error
-                    _uiState.update { it.copy(isReporting = false, reportError = error.message ?: "举报失败") }
+                    _uiState.update { it.copy(isReporting = false, reportError = error.message ?: localizedString(R.string.w14_msg_report_failed, "举报失败")) }
                 },
             )
         }
@@ -559,7 +561,7 @@ class ChatViewModel(
                     },
                     onFailure = { error ->
                         if (error is CancellationException) throw error
-                        val event = nextEvent(error.message ?: "更新会话设置失败")
+                        val event = nextEvent(error.message ?: localizedString(R.string.w14_msg_update_settings_failed, "更新会话设置失败"))
                         _uiState.update {
                             it.copy(sessionControlError = event)
                         }
@@ -599,7 +601,7 @@ class ChatViewModel(
                     },
                     onFailure = { e ->
                         if (e is CancellationException) throw e
-                        val event = nextEvent(e.message ?: "撤回失败")
+                        val event = nextEvent(e.message ?: localizedString(R.string.w14_msg_recall_failed, "撤回失败"))
                         _uiState.update {
                             it.copy(sendNotice = event)
                         }
@@ -631,7 +633,7 @@ class ChatViewModel(
                     lastReadSeqno = maxOf(lastReadSeqno, targetSeqno)
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
-                    _uiState.update { it.copy(refreshError = "标记已读失败：${error.message ?: "请稍后重试"}") }
+                    _uiState.update { it.copy(refreshError = localizedString(R.string.w14_msg_mark_read_failed_fmt, "标记已读失败：${error.message ?: "请稍后重试"}", error.message ?: localizedString(R.string.w14_retry_later, "请稍后重试"))) }
                 }
             }
         }
@@ -681,7 +683,7 @@ class ChatViewModel(
                 }
         }.getOrNull()
         if (declaredSize != null && declaredSize > MAX_PRIVATE_IMAGE_BYTES) {
-            error("图片过大（单张最大 15MB）")
+            error(localizedString(R.string.w14_msg_img_too_large, "图片过大（单张最大 15MB）"))
         }
 
         return resolver.openInputStream(uri)?.use { stream ->
@@ -691,12 +693,12 @@ class ChatViewModel(
                 val count = stream.read(buffer)
                 if (count < 0) break
                 if (output.size() + count > MAX_PRIVATE_IMAGE_BYTES) {
-                    error("图片过大（单张最大 15MB）")
+                    error(localizedString(R.string.w14_msg_img_too_large, "图片过大（单张最大 15MB）"))
                 }
                 output.write(buffer, 0, count)
             }
             output.toByteArray()
-        } ?: error("无法读取图片文件")
+        } ?: error(localizedString(R.string.w14_msg_img_unreadable, "无法读取图片文件"))
     }
     
     /**

@@ -5,6 +5,8 @@ import com.android.purebilibili.data.model.response.HistoryData
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 enum class HistoryMemoryKind {
     ON_THIS_DAY,
@@ -66,8 +68,8 @@ internal fun pickHistoryMemoryFromData(
         val (yearsAgo, item) = onThisDay
         return item.toHistoryMemoryPick(
             kind = HistoryMemoryKind.ON_THIS_DAY,
-            badgeText = "${yearsAgo} 年前的今天",
-            subtitle = if (item.progress == -1) "那年今天完整看完了这部视频" else "那年今天曾点开过这部视频",
+            badgeText = localizedString(R.string.w13_recap_years_ago_today_fmt, "${yearsAgo} 年前的今天", yearsAgo),
+            subtitle = if (item.progress == -1) localizedString(R.string.w13_recap_finished_that_day, "那年今天完整看完了这部视频") else localizedString(R.string.w13_recap_opened_that_day, "那年今天曾点开过这部视频"),
         )
     }
 
@@ -87,15 +89,15 @@ internal fun pickHistoryMemoryFromData(
     val stableIndex = ((today.toEpochDay() % rewatchPool.size) + rewatchPool.size).toInt() % rewatchPool.size
     val (daysAgo, picked) = rewatchPool[stableIndex]
     val timeHint = if (daysAgo >= 365L) {
-        "${daysAgo / 365L} 年多前完整看过"
+        localizedString(R.string.w13_recap_finished_years_fmt, "${daysAgo / 365L} 年多前完整看过", daysAgo / 365L)
     } else if (daysAgo >= 30L) {
-        "${daysAgo / 30L} 个月前完整看过"
+        localizedString(R.string.w13_recap_finished_months_fmt, "${daysAgo / 30L} 个月前完整看过", daysAgo / 30L)
     } else {
-        "$daysAgo 天前完整看过"
+        localizedString(R.string.w13_recap_finished_days_fmt, "$daysAgo 天前完整看过", daysAgo)
     }
     return picked.toHistoryMemoryPick(
         kind = HistoryMemoryKind.REWATCH_GEM,
-        badgeText = "往日重温",
+        badgeText = localizedString(R.string.w13_recap_throwback, "往日重温"),
         subtitle = timeHint,
     )
 }
@@ -117,7 +119,7 @@ private fun HistoryData.toHistoryMemoryPick(
         subtitle = subtitle,
         bvid = history?.bvid.orEmpty(),
         cid = history?.cid ?: 0L,
-        title = title.ifBlank { "未命名视频" },
+        title = title.ifBlank { localizedString(R.string.w13_untitled_video, "未命名视频") },
         coverUrl = normalizedCover,
         upName = author_name,
         durationSec = duration.coerceAtLeast(0),

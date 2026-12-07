@@ -133,6 +133,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.tanh
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 private const val NOW_PLAYING_CAPTURE_TIMEOUT_MILLIS = 500L
 
@@ -197,7 +200,7 @@ internal fun AudioNowPlayingBar(
     onSkipPrevious: () -> Unit,
     onCancelPlayback: () -> Unit,
     onDismiss: () -> Unit,
-    expandDestinationLabel: String = "听视频",
+    expandDestinationLabel: String = stringResource(R.string.w13_listen_video),
     sourceRoute: String,
     handoff: NowPlayingBarHandoffState = NowPlayingBarHandoffState.Idle,
     glassEnabled: Boolean = LocalSettingsLiquidGlassEnabled.current,
@@ -212,7 +215,7 @@ internal fun AudioNowPlayingBar(
     dockMergeProgress: () -> Float = { 0f },
     iconOnlyProgress: () -> Float = { 0f },
     modifier: Modifier = Modifier,
-    compactClickActionLabel: String = "收起搜索并展开视频小横条",
+    compactClickActionLabel: String = stringResource(R.string.w13_aud_compact_click_label),
     compactDiameterPx: (() -> Int)? = null,
 ) {
     com.android.purebilibili.core.ui.components.ProvideAppElasticFeedback {
@@ -574,14 +577,15 @@ internal fun AudioNowPlayingBar(
                     },
                 )
                 .semantics {
-                    customActions = listOf(CustomAccessibilityAction("删除听视频条") {
+                    val dismissCd = localizedString(R.string.w13_aud_remove_bar_cd, "删除听视频条")
+                    customActions = listOf(CustomAccessibilityAction(dismissCd) {
                         handleCancelClick()
                         true
                     })
                     contentDescription = if (onCompactClick != null) {
-                        "当前视频：${state.title}，$compactClickActionLabel"
+                        localizedString(R.string.w13_aud_bar_compact_cd_fmt, "当前视频：${state.title}，$compactClickActionLabel", state.title, compactClickActionLabel)
                     } else {
-                        "当前视频：${state.title}，打开$expandDestinationLabel"
+                        localizedString(R.string.w13_aud_bar_expand_cd_fmt, "当前视频：${state.title}，打开$expandDestinationLabel", state.title, expandDestinationLabel)
                     }
                 }
                 .clickable(
@@ -714,7 +718,7 @@ internal fun AudioNowPlayingBar(
                                     com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
                                         isPlaying = state.isPlaying,
                                         modifier = Modifier.size(20.dp),
-                                        contentDescription = if (state.isPlaying) "暂停" else "播放",
+                                        contentDescription = stringResource(if (state.isPlaying) R.string.w13_pause else R.string.w13_play),
                                         tint = immersiveContentColor ?: AppContentColors.primaryText(),
                                     )
                                 }
@@ -747,7 +751,7 @@ internal fun AudioNowPlayingBar(
                                     AppIcon(
                                         MusicPlayerIcons.Next,
                                         modifier = Modifier.size(22.dp),
-                                        contentDescription = "下一首",
+                                        contentDescription = stringResource(R.string.w13_next_track),
                                         tint = immersiveContentColor ?: AppContentColors.primaryText(),
                                     )
                                 }
@@ -773,7 +777,7 @@ internal fun AudioNowPlayingBar(
                     ) {
                         AppIcon(
                             MusicPlayerIcons.Close,
-                            contentDescription = "删除听视频条",
+                            contentDescription = stringResource(R.string.w13_aud_remove_bar_cd),
                             modifier = Modifier.size(13.dp),
                             tint = immersiveContentColor ?: AppContentColors.secondaryText(),
                         )

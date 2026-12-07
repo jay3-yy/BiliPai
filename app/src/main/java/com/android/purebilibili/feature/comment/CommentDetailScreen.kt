@@ -49,6 +49,8 @@ import com.android.purebilibili.feature.video.ui.components.SubReplyDetailConten
 import com.android.purebilibili.feature.video.ui.components.rememberVideoCommentAppearance
 import com.android.purebilibili.feature.video.ui.components.replyMenuCallbacks
 import com.android.purebilibili.feature.video.viewmodel.commentComposerDraftKey
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,10 +140,10 @@ fun CommentDetailScreen(
     AppScaffold(
         topBar = {
             AppTopBar(
-                title = "评论详情",
+                title = stringResource(R.string.w10v_comment_detail),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w10v_back))
                     }
                 },
                 actions = {
@@ -151,7 +153,7 @@ fun CommentDetailScreen(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Outlined.OpenInBrowser,
-                                contentDescription = "前往"
+                                contentDescription = stringResource(R.string.w10v_go_to)
                             )
                         }
                     }
@@ -180,7 +182,7 @@ fun CommentDetailScreen(
                 }
                 subReplyState.error != null && rootReply == null && subReplyState.items.isEmpty() -> {
                     MessageFeedError(
-                        text = subReplyState.error ?: "加载失败",
+                        text = subReplyState.error ?: stringResource(R.string.w10v_load_failed),
                         onRetry = {
                             viewModel.loadInitial(
                                 oid = oid,

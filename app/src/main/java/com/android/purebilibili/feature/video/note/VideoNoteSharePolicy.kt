@@ -12,12 +12,12 @@ fun buildVideoNoteShareText(
     return buildString {
         appendLine(title)
         if (isDraft) {
-            appendLine("AI 整理草稿，分享前还可以继续改。")
+            appendLine(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_note_share_draft_header) ?: "AI 整理草稿，分享前还可以继续改。")
         }
         appendLine()
         appendLine(body)
         appendLine()
-        appendLine("来自视频：$videoTitle")
+        appendLine(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_note_share_from_video_fmt, videoTitle) ?: "来自视频：$videoTitle")
         append(videoUrl)
     }.trim()
 }

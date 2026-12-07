@@ -31,6 +31,8 @@ import androidx.media3.common.Tracks
 import com.android.purebilibili.core.store.SettingsManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal const val WEAK_NETWORK_MIN_EFFECTIVE_STALL_MS = 1_200L
@@ -87,6 +89,7 @@ internal class WeakNetworkStallTracker(
     private val stallCoalesceGapMs: Long = WEAK_NETWORK_STALL_COALESCE_GAP_MS,
     private val seekGraceMs: Long = WEAK_NETWORK_SEEK_GRACE_MS,
     private val underrunBufferAheadMs: Long = WEAK_NETWORK_UNDERRUN_BUFFER_AHEAD_MS,
+    private val context: android.content.Context? = null,
 ) {
     private val effectiveStalls = ArrayDeque<EffectiveStallRecord>()
     private var activeStallStartMs: Long? = null
@@ -228,7 +231,7 @@ internal class WeakNetworkStallTracker(
     }
 
     fun buildLongStallMessage(): String =
-        "当前网络较慢，缓冲时间较长，建议降低画质以减少卡顿。"
+        context?.getString(R.string.w9v_weak_net_slow_buffer) ?: "当前网络较慢，缓冲时间较长，建议降低画质以减少卡顿。"
 
     fun reset() {
         effectiveStalls.clear()
@@ -281,7 +284,8 @@ internal class WeakNetworkStallTracker(
         return if (effectiveStalls.size >= rebufferCountThreshold &&
             totalDurationMs >= rebufferMinTotalDurationMs
         ) {
-            "近期频繁缓冲卡顿（${effectiveStalls.size} 次），建议降低画质提升流畅度。"
+            context?.getString(R.string.w9v_weak_net_frequent_stalls_fmt, effectiveStalls.size)
+                ?: "近期频繁缓冲卡顿（${effectiveStalls.size} 次），建议降低画质提升流畅度。"
         } else {
             null
         }
@@ -405,13 +409,14 @@ internal fun WeakNetworkDegradeOverlayHost(
     val latestAdaptiveLearningState by rememberUpdatedState(adaptiveLearningState)
     val latestPromptProfile by rememberUpdatedState(promptProfile)
 
-    val tracker = remember(mediaKey, currentQuality) {
+    val tracker = remember(mediaKey, currentQuality, context) {
         WeakNetworkStallTracker(
             minEffectiveStallMs = promptProfile.minEffectiveStallMs,
             singleStallThresholdMs = promptProfile.singleStallThresholdMs,
             rebufferWindowMs = promptProfile.rebufferWindowMs,
             rebufferCountThreshold = promptProfile.rebufferCountThreshold,
             rebufferMinTotalDurationMs = promptProfile.rebufferMinTotalDurationMs,
+            context = context,
         )
     }
     LaunchedEffect(tracker, promptProfile) {
@@ -650,7 +655,7 @@ internal fun WeakNetworkDegradeOverlayHost(
     ) {
         val activeState = bannerState ?: return@AnimatedVisibility
         val lowerQuality = activeState.lowerQualityTarget
-        val primaryLabel = lowerQuality?.let { "降至 ${it.label}" } ?: activeState.secondaryActionLabel
+        val primaryLabel = lowerQuality?.let { stringResource(R.string.w9v_lower_quality_to_fmt, it.label) } ?: activeState.secondaryActionLabel
         val primaryAction: (() -> Unit)? = if (lowerQuality != null) {
             {
                 dismissed = true
@@ -664,7 +669,7 @@ internal fun WeakNetworkDegradeOverlayHost(
                         outcome = WeakNetworkPromptOutcome.ACCEPTED,
                     )
                 }
-                AppStatusPillBus.showOrToast(context, "已切换至 ${lowerQuality.label}")
+                AppStatusPillBus.showOrToast(context, context.getString(R.string.w9v_switched_quality_toast_fmt, lowerQuality.label))
                 onSelectLowerQuality(lowerQuality)
             }
         } else if (onSecondaryAction != null) {
@@ -701,7 +706,7 @@ internal fun WeakNetworkDegradeOverlayHost(
 
         PlayerDegradePromptBanner(
             message = activeState.message,
-            dismissContentDescription = "关闭弱网降级提示",
+            dismissContentDescription = stringResource(R.string.w9v_weak_net_banner_dismiss),
             primaryActionLabel = primaryLabel,
             onPrimaryAction = primaryAction,
             secondaryActionLabel = secondaryLabel,

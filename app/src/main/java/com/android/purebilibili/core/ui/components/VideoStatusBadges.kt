@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.android.purebilibili.core.ui.AppSpacingTokens
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** All media statuses use the global semantic badge; the cover owns placement. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -20,7 +22,7 @@ internal fun VideoStatusBadges(labels: List<String>, modifier: Modifier = Modifi
         labels.forEach { label ->
             AppStatusBadge(
                 label = label,
-                emphasized = label == "充电专属" || label == "付费" || label == "合作" || label == "联合投稿",
+                emphasized = label == localizedString(R.string.w10v_charge_exclusive, "充电专属") || label == localizedString(R.string.w11_badge_paid, "付费") || label == "合作" || label == localizedString(R.string.w10v_joint_submission, "联合投稿"),
             )
         }
     }

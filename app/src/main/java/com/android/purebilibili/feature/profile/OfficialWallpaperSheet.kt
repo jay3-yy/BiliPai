@@ -47,6 +47,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppSwitch
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
@@ -121,11 +123,11 @@ fun OfficialWallpaperSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     AppIconButton(onClick = dismissSheet) {
-                        AppIcon(clearIcon, contentDescription = "关闭")
+                        AppIcon(clearIcon, contentDescription = stringResource(R.string.w14_close))
                     }
 
                     AppText(
-                        text = "开屏壁纸设置",
+                        text = stringResource(R.string.w14_wp_splash_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -136,7 +138,7 @@ fun OfficialWallpaperSheet(
                         enabled = !isLoading,
                         modifier = Modifier.widthIn(min = 48.dp),
                     ) {
-                        AppText(if (isLoading) "加载中" else "刷新")
+                        AppText(stringResource(if (isLoading) R.string.w14_loading else R.string.w14_refresh))
                     }
                 }
             }
@@ -147,13 +149,13 @@ fun OfficialWallpaperSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AppText(
-                    "共 ${officialWallpapers.size} 张 · 历史来源",
+                    stringResource(R.string.w14_wp_total_source_fmt, officialWallpapers.size),
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.weight(1f),
                 )
                 com.android.purebilibili.data.repository.wallpaperArchiveSources.forEach { (name, url) ->
                     AppTextButton(onClick = { archiveUriHandler.openUri(url) }) {
-                        AppText(if (name == "bili_app_splash") "开屏归档" else "插画归档", style = MaterialTheme.typography.labelSmall)
+                        AppText(stringResource(if (name == "bili_app_splash") R.string.w14_wp_splash_archive else R.string.w14_wp_illu_archive), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -180,16 +182,16 @@ fun OfficialWallpaperSheet(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AppText(text = error ?: "加载失败", color = AppContentColors.secondaryText())
+                        AppText(text = error ?: stringResource(R.string.w14_load_failed), color = AppContentColors.secondaryText())
                         Spacer(modifier = Modifier.height(12.dp))
                         AppButton(onClick = { viewModel.loadOfficialWallpapers() }) {
-                            AppText("重试")
+                            AppText(stringResource(R.string.w14_retry))
                         }
                     }
                 }
                 officialWallpapers.isEmpty() -> {
                     Box(Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
-                        AppText(text = "暂无壁纸", color = AppContentColors.secondaryText())
+                        AppText(text = stringResource(R.string.w14_wp_none), color = AppContentColors.secondaryText())
                     }
                 }
                 else -> {
@@ -247,7 +249,7 @@ fun OfficialWallpaperSheet(
                                 Spacer(modifier = Modifier.height(6.dp))
 
                                 AppText(
-                                    text = item.title.ifEmpty { "未命名" },
+                                    text = item.title.ifEmpty { stringResource(R.string.w14_unnamed) },
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1,
                                     color = if (isSelected) AppContentColors.accent() else AppContentColors.primaryText()
@@ -282,7 +284,7 @@ fun OfficialWallpaperSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         AppText(
-                            text = "保存到系统相册",
+                            text = stringResource(R.string.w14_save_to_sys_album),
                             style = MaterialTheme.typography.bodyMedium,
                             color = AppContentColors.primaryText()
                         )
@@ -327,7 +329,7 @@ fun OfficialWallpaperSheet(
                                             tabletTransform = tabletTransform
                                         ) {
                                             onDismiss()
-                                            AppStatusPillBus.showOrToast(context, "背景设置成功")
+                                            AppStatusPillBus.showOrToast(context, context.getString(R.string.w14_wp_bg_set_ok))
                                         }
                                      }
                                  }
@@ -354,7 +356,7 @@ fun OfficialWallpaperSheet(
                                             tabletScale = tScale
                                         ) {
                                             onDismiss()
-                                            AppStatusPillBus.showOrToast(context, "开屏壁纸设置成功")
+                                            AppStatusPillBus.showOrToast(context, context.getString(R.string.w14_wp_splash_set_ok))
                                         }
                                     }
                                 }
@@ -381,7 +383,7 @@ fun OfficialWallpaperSheet(
                                     strokeWidth = 2.dp
                                 )
                             } else {
-                                AppText("设为背景", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                AppText(stringResource(R.string.w14_wp_set_bg), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -408,7 +410,7 @@ fun OfficialWallpaperSheet(
                                     strokeWidth = 2.dp
                                 )
                             } else {
-                                AppText("设为开屏", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                AppText(stringResource(R.string.w14_wp_set_splash), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

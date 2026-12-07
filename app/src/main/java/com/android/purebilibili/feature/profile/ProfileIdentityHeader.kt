@@ -42,6 +42,7 @@ import com.android.purebilibili.core.ui.components.UserVipBadge
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.feature.home.UserState
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
@@ -161,7 +162,7 @@ internal fun ProfileIdentityHeader(
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             clipboard?.setPrimaryClip(ClipData.newPlainText("UID", user.mid.toString()))
                             textHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            AppStatusPillBus.showOrToast(context, "已复制 UID ${user.mid}")
+                            AppStatusPillBus.showOrToast(context, context.getString(R.string.w14_prof_copied_uid_fmt, user.mid))
                         }
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 ) {

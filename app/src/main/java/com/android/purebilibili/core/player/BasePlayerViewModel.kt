@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.io.File
 import java.security.MessageDigest
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 播放器基类 ViewModel
@@ -141,7 +143,7 @@ abstract class BasePlayerViewModel : ViewModel() {
         val player = exoPlayer ?: return
         dismissSponsorSkipButton()
         player.seekTo(segment.endTimeMs)
-        onSponsorPlaybackFeedback("已跳过: ${segment.categoryName}")
+        onSponsorPlaybackFeedback(localizedString(R.string.w17_sb_skipped_cat_fmt, "已跳过: ${segment.categoryName}", segment.categoryName))
     }
 
     fun dismissSponsorSkipButton() {

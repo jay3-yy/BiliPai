@@ -121,7 +121,7 @@ class SharedPlaybackSession(
         }
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .withVideoDecoderPreference(preferHardware = preferHardware),
-    ).withDynamicScheduling().build().let { VideoDecoderDiagnostics.attach(it, preferHardware) }.apply {
+    ).withDynamicScheduling().build().let { VideoDecoderDiagnostics.attach(it, preferHardware, appContext) }.apply {
         setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         setHandleAudioBecomingNoisy(true)
     }
@@ -332,7 +332,7 @@ class SharedPlaybackSession(
             return PreparedSource(source, video.id, audio?.id ?: -1)
         }
         val segments = data.durl.orEmpty().filter { it.url.isNotBlank() }.sortedBy { it.order }
-        check(segments.isNotEmpty()) { "没有兼容的播放流" }
+        check(segments.isNotEmpty()) { appContext.getString(com.android.purebilibili.player.core.R.string.core_player_no_compatible_stream) }
         alternatives = segments.maxOf { it.backupUrl.orEmpty().size }
         val factory = ProgressiveMediaSource.Factory(upstream).setLoadErrorHandlingPolicy(boundedLoadPolicy)
         val sources = segments.map { factory.createMediaSource(MediaItem.fromUri(sourceUrl(listOf(it.url) + it.backupUrl.orEmpty(), cdnIndex))) }
@@ -349,7 +349,7 @@ class SharedPlaybackSession(
     }
     private fun fail(error: Throwable, reason: PlaybackFailureReason, code: Int) {
         mutableState.update { it.copy(status = PlaybackStatus.Failed, playing = false, buffering = false,
-            failure = PlaybackFailure(reason, code, ++failureEpisode), error = error.message ?: "播放失败",
+            failure = PlaybackFailure(reason, code, ++failureEpisode), error = error.message ?: appContext.getString(com.android.purebilibili.player.core.R.string.core_player_playback_failed),
             recoveryStage = null) }
     }
     /** Caller owns this coroutine. Counters survive prepare failures and reset only on an explicit load. */
@@ -364,10 +364,10 @@ class SharedPlaybackSession(
         if (action == PlayerErrorRecoveryAction.GIVE_UP) return
         val position = mutableState.value.positionMs
         val label = when (action) {
-            PlayerErrorRecoveryAction.FALLBACK_PREMIUM_AUDIO -> { audioFallback = true; "正在切换兼容音频…" }
-            PlayerErrorRecoveryAction.SWITCH_CDN -> { cdnIndex++; "正在切换备用线路…" }
-            PlayerErrorRecoveryAction.RETRY_DECODER_FALLBACK -> { retries++; decoderFallback = true; "正在切换兼容解码…" }
-            else -> { retries++; "正在恢复播放（$retries/3）…" }
+            PlayerErrorRecoveryAction.FALLBACK_PREMIUM_AUDIO -> { audioFallback = true; appContext.getString(com.android.purebilibili.player.core.R.string.core_player_switching_audio) }
+            PlayerErrorRecoveryAction.SWITCH_CDN -> { cdnIndex++; appContext.getString(com.android.purebilibili.player.core.R.string.core_player_switching_cdn) }
+            PlayerErrorRecoveryAction.RETRY_DECODER_FALLBACK -> { retries++; decoderFallback = true; appContext.getString(com.android.purebilibili.player.core.R.string.core_player_switching_decoder) }
+            else -> { retries++; appContext.getString(com.android.purebilibili.player.core.R.string.core_player_recovering_format, retries) }
         }
         mutableState.update { it.copy(status = PlaybackStatus.Recovering, recoveryStage = label) }
         if (action == PlayerErrorRecoveryAction.RETRY_NETWORK) kotlinx.coroutines.delay((1000L shl (retries - 1)).coerceAtMost(8000))

@@ -41,6 +41,8 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class PerformanceChartPoint(val timeMs: Long, val label: String, val detail: String, val value: Double?, val formatted: String)
 
@@ -81,7 +83,7 @@ internal fun PerformanceHistoryChart(
     Column(modifier.background(surface, RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         AppText("$title · $unit", color = ink, style = MaterialTheme.typography.titleSmall)
         if (points.isEmpty() || maximum == null) {
-            AppText("暂无可绘制的数值；未采集和 >500ms 的 P95 不绘成零值。", color = ink)
+            AppText(localizedString(R.string.w16b_perf_chart_empty, "暂无可绘制的数值；未采集和 >500ms 的 P95 不绘成零值。"), color = ink)
         } else {
             val selectedPoint = points[selected]
             Canvas(
@@ -164,11 +166,11 @@ internal fun PerformanceHistoryChart(
                     previousLabelEnd = x + text.size.width
                 }
             }
-            if (bars) AppText("空心柱：基准　实心柱：当前", color = ink, style = MaterialTheme.typography.labelSmall)
+            if (bars) AppText(localizedString(R.string.w16b_perf_chart_legend, "空心柱：基准　实心柱：当前"), color = ink, style = MaterialTheme.typography.labelSmall)
             AppText("${selectedPoint.detail}：${selectedPoint.formatted}", color = ink, style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                AppTextButton(onClick = { selected-- }, enabled = selected > 0) { AppText("上一条") }
-                AppTextButton(onClick = { selected++ }, enabled = selected < points.lastIndex) { AppText("下一条") }
+                AppTextButton(onClick = { selected-- }, enabled = selected > 0) { AppText(localizedString(R.string.w16b_prev_item, "上一条")) }
+                AppTextButton(onClick = { selected++ }, enabled = selected < points.lastIndex) { AppText(localizedString(R.string.w16b_next_item, "下一条")) }
             }
         }
     }

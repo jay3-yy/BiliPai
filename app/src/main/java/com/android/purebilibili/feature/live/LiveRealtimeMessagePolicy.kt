@@ -16,6 +16,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.roundToInt
 import com.android.purebilibili.data.repository.LiveVoteInfo
 import com.android.purebilibili.data.repository.LiveVoteOption
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private val liveRealtimeJson = Json {
     ignoreUnknownKeys = true
@@ -62,7 +64,7 @@ internal fun resolveLiveRealtimeAction(
             if (title.isBlank()) LiveRealtimeAction.Ignore else LiveRealtimeAction.UpdateRoomTitle(title)
         }
         cmd == "PLAYURL_RELOAD" || cmd == "LIVE" -> LiveRealtimeAction.RefreshPlayback(parseReloadPlayUrl(json))
-        cmd == "PREPARING" -> LiveRealtimeAction.RoomUnavailable(0, "主播暂未开播")
+        cmd == "PREPARING" -> LiveRealtimeAction.RoomUnavailable(0, localizedString(R.string.w12_live_preparing, "主播暂未开播"))
         cmd == "CUT_OFF" || cmd == "CUT_OFF_V2" || cmd == "WARNING" -> {
             LiveRealtimeAction.RoomBlocked(resolveBlockingMessage(json, cmd))
         }
@@ -74,13 +76,13 @@ internal fun resolveLiveRealtimeAction(
             val id = json.obj("data")?.string("target_id").orEmpty()
             if (id.isBlank()) LiveRealtimeAction.Ignore else LiveRealtimeAction.RecallDanmaku(id)
         }
-        cmd == "ROOM_SILENT_ON" -> systemMessage("系统", "直播间已开启等级禁言")
-        cmd == "ROOM_SILENT_OFF" -> systemMessage("系统", "直播间已关闭等级禁言")
-        cmd == "ROOM_BLOCK_MSG" -> systemMessage("系统", "有用户被禁言")
+        cmd == "ROOM_SILENT_ON" -> systemMessage(localizedString(R.string.w12_system, "系统"), localizedString(R.string.w12_live_silent_on, "直播间已开启等级禁言"))
+        cmd == "ROOM_SILENT_OFF" -> systemMessage(localizedString(R.string.w12_system, "系统"), localizedString(R.string.w12_live_silent_off, "直播间已关闭等级禁言"))
+        cmd == "ROOM_BLOCK_MSG" -> systemMessage(localizedString(R.string.w12_system, "系统"), localizedString(R.string.w12_live_user_muted, "有用户被禁言"))
         cmd.startsWith("POPULARITY_RED_POCKET") -> {
-            LiveRealtimeAction.RefreshRedPocket("直播间红包状态更新")
+            LiveRealtimeAction.RefreshRedPocket(localizedString(R.string.w12_live_red_pocket_updated, "直播间红包状态更新"))
         }
-        cmd.startsWith("ANCHOR_LOT") -> systemMessage("天选", "天选时刻状态更新")
+        cmd.startsWith("ANCHOR_LOT") -> systemMessage(localizedString(R.string.w12_live_anchor_lot_tag, "天选"), localizedString(R.string.w12_live_anchor_lot_updated, "天选时刻状态更新"))
         else -> LiveRealtimeAction.Ignore
     }
 }
@@ -140,7 +142,7 @@ private fun parseLiveSuperChat(json: JsonObject, nowEpochSeconds: Long): LiveRea
     val uid = data.long("uid").takeIf { it > 0L } ?: userInfo?.long("uid") ?: 0L
     val uname = userInfo?.string("uname").orEmpty()
         .ifBlank { userInfo?.string("name").orEmpty() }
-        .ifBlank { "醒目留言" }
+        .ifBlank { localizedString(R.string.w12_live_super_chat, "醒目留言") }
     val message = data.string("message")
     if (message.isBlank()) return LiveRealtimeAction.Ignore
     val id = data.long("id").takeIf { it > 0L } ?: data.long("message_id")
@@ -210,28 +212,28 @@ private fun parseSuperChatDelete(json: JsonObject): LiveRealtimeAction {
 
 private fun parseGiftMessage(json: JsonObject, cmd: String): LiveRealtimeAction {
     val data = json.obj("data") ?: return LiveRealtimeAction.Ignore
-    val uname = data.string("uname").ifBlank { data.string("username") }.ifBlank { "有人" }
+    val uname = data.string("uname").ifBlank { data.string("username") }.ifBlank { localizedString(R.string.w12_live_someone, "有人") }
     val giftName = data.string("giftName")
         .ifBlank { data.string("gift_name") }
-        .ifBlank { if (cmd == "SPECIAL_GIFT") "特殊礼物" else "礼物" }
+        .ifBlank { if (cmd == "SPECIAL_GIFT") localizedString(R.string.w12_live_special_gift, "特殊礼物") else localizedString(R.string.w12_live_gift, "礼物") }
     val count = (data.int("num").takeIf { it > 0 } ?: data.int("total_num").takeIf { it > 0 } ?: 1)
-    return systemMessage("礼物", "$uname 赠送 $giftName x$count")
+    return systemMessage(localizedString(R.string.w12_live_gift, "礼物"), localizedString(R.string.w12_live_gift_sent_fmt, "$uname 赠送 $giftName x$count", uname, giftName, count))
 }
 
 private fun parseGuardMessage(json: JsonObject, cmd: String): LiveRealtimeAction {
     val data = json.obj("data") ?: return LiveRealtimeAction.Ignore
-    val uname = data.string("username").ifBlank { data.string("uname") }.ifBlank { "有人" }
+    val uname = data.string("username").ifBlank { data.string("uname") }.ifBlank { localizedString(R.string.w12_live_someone, "有人") }
     val guardLevel = data.int("guard_level").takeIf { it > 0 } ?: data.int("guardLevel")
     val guardName = when (guardLevel) {
-        1 -> "总督"
-        2 -> "提督"
-        3 -> "舰长"
-        else -> data.string("role_name").ifBlank { "大航海" }
+        1 -> localizedString(R.string.w12_live_guard_1, "总督")
+        2 -> localizedString(R.string.w12_live_guard_2, "提督")
+        3 -> localizedString(R.string.w12_live_guard_3, "舰长")
+        else -> data.string("role_name").ifBlank { localizedString(R.string.w12_live_guard_default, "大航海") }
     }
     val count = data.int("num", 1).coerceAtLeast(1)
     val suffix = if (count > 1) " x$count" else ""
-    val verb = if (cmd == "USER_TOAST_MSG") "续费" else "开通"
-    return systemMessage("舰队", "$uname $verb $guardName$suffix")
+    val verb = if (cmd == "USER_TOAST_MSG") localizedString(R.string.w12_live_guard_renew, "续费") else localizedString(R.string.w12_live_guard_open, "开通")
+    return systemMessage(localizedString(R.string.w12_live_guard_tag, "舰队"), localizedString(R.string.w12_live_guard_event_fmt, "$uname $verb $guardName$suffix", uname, verb, guardName, suffix))
 }
 
 private fun parseInteractMessage(json: JsonObject): LiveRealtimeAction {
@@ -239,11 +241,11 @@ private fun parseInteractMessage(json: JsonObject): LiveRealtimeAction {
     val uname = data.string("uname").ifBlank { data.string("username") }
     if (uname.isBlank()) return LiveRealtimeAction.Ignore
     val message = when (data.int("msg_type")) {
-        2 -> "$uname 关注了主播"
-        3 -> "$uname 分享了直播间"
-        else -> "$uname 进入直播间"
+        2 -> localizedString(R.string.w12_live_interact_follow_fmt, "$uname 关注了主播", uname)
+        3 -> localizedString(R.string.w12_live_interact_share_fmt, "$uname 分享了直播间", uname)
+        else -> localizedString(R.string.w12_live_interact_enter_fmt, "$uname 进入直播间", uname)
     }
-    return systemMessage("互动", message, uid = data.long("uid"))
+    return systemMessage(localizedString(R.string.w12_live_interact_tag, "互动"), message, uid = data.long("uid"))
 }
 
 private fun parseDmInteraction(json: JsonObject): LiveRealtimeAction {
@@ -274,11 +276,11 @@ private fun parseVoteInteraction(data: JsonObject): LiveRealtimeAction {
         .take(2)
     if (voteOptions.isEmpty()) return LiveRealtimeAction.Ignore
     val remainingSeconds = (data.long("left_duration") / 1000L).coerceAtLeast(0L)
-    val suffix = if (remainingSeconds > 0L) "｜剩余 ${remainingSeconds}s" else ""
+    val suffix = if (remainingSeconds > 0L) localizedString(R.string.w12_live_vote_remaining_fmt, "｜剩余 ${remainingSeconds}s", remainingSeconds) else ""
     val optionSummary = voteOptions.joinToString(" / ") {
         "${it.description} ${(it.percent * 100f).roundToInt()}%"
     }
-    val announcement = systemMessage("投票", "投票：$question｜$optionSummary$suffix")
+    val announcement = systemMessage(localizedString(R.string.w12_live_vote_tag, "投票"), localizedString(R.string.w12_live_vote_announce_fmt, "投票：$question｜$optionSummary$suffix", question, optionSummary, suffix))
     val chat = (announcement as? LiveRealtimeAction.EmitChat)?.item ?: return LiveRealtimeAction.Ignore
     return LiveRealtimeAction.UpdateVote(
         vote = LiveVoteInfo(
@@ -297,7 +299,7 @@ private fun parseVoteInteraction(data: JsonObject): LiveRealtimeAction {
 
 private fun parseFollowInteraction(data: JsonObject): LiveRealtimeAction {
     val count = data.long("cnt").takeIf { it > 0L } ?: return LiveRealtimeAction.Ignore
-    return systemMessage("关注", "已有 $count 人关注了主播")
+    return systemMessage(localizedString(R.string.w12_live_follow_tag, "关注"), localizedString(R.string.w12_live_follow_count_fmt, "已有 $count 人关注了主播", count))
 }
 
 private fun resolveDanmakuEmoticonUrl(
@@ -320,8 +322,8 @@ private fun resolveBlockingMessage(json: JsonObject, cmd: String): String {
         .ifBlank { data?.string("msg").orEmpty() }
         .ifBlank {
             when (cmd) {
-                "WARNING" -> "直播间收到警告"
-                else -> "直播间已被切断"
+                "WARNING" -> localizedString(R.string.w12_live_warning, "直播间收到警告")
+                else -> localizedString(R.string.w12_live_cutoff, "直播间已被切断")
             }
         }
 }

@@ -184,7 +184,7 @@ internal fun MessageCenterScreen(
                         ChatScreen(
                             talkerId = conversation.talkerId,
                             sessionType = conversation.sessionType,
-                            userName = conversation.userName.ifBlank { "用户${conversation.talkerId}" },
+                            userName = conversation.userName.ifBlank { stringResource(R.string.w14_msg_user_id_fmt, conversation.talkerId) },
                             onBack = closeConversation,
                             onNavigateToVideo = onNavigateToVideo,
                             onOpenBilibiliLink = onOpenBilibiliLink,

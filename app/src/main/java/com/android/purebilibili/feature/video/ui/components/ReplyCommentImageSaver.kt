@@ -20,10 +20,11 @@ internal data class ReplyCommentImageSpec(
 
 internal fun buildReplyCommentImageSpec(
     item: ReplyItem,
-    generatedAtMillis: Long = System.currentTimeMillis()
+    generatedAtMillis: Long = System.currentTimeMillis(),
+    context: Context? = com.android.purebilibili.core.network.NetworkModule.appContext,
 ): ReplyCommentImageSpec {
     val url = resolveReplyCommentShareUrl(item)
-    val likeText = item.like.takeIf { it > 0 }?.let { "${it}赞" }
+    val likeText = item.like.takeIf { it > 0 }?.let { context?.getString(com.android.purebilibili.R.string.w10v_likes_compact_fmt, it) ?: "${it}赞" }
     // 保存的评论图片始终保留完整发布时间（含秒），不受“详细评论时间显示”偏好影响
     val metadata = listOfNotNull(
 
@@ -36,11 +37,11 @@ internal fun buildReplyCommentImageSpec(
     val generatedAt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
         .format(Date(generatedAtMillis))
     return ReplyCommentImageSpec(
-        authorName = item.member.uname.ifBlank { "未知用户" },
-        message = item.content.message.trim().ifBlank { "（空评论）" },
+        authorName = item.member.uname.ifBlank { context?.getString(com.android.purebilibili.R.string.w10v_unknown_user) ?: "未知用户" },
+        message = item.content.message.trim().ifBlank { context?.getString(com.android.purebilibili.R.string.w10v_empty_comment) ?: "（空评论）" },
         metadataText = metadata,
         qrUrl = url,
-        footerText = "识别二维码，查看评论",
+        footerText = context?.getString(com.android.purebilibili.R.string.w10v_qr_view_comment) ?: "识别二维码，查看评论",
         generatedAtText = generatedAt
     )
 }

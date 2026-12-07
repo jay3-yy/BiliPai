@@ -57,11 +57,9 @@ import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppLazyColumn as LazyColumn
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
-import com.android.purebilibili.core.ui.components.LocalAppGlassMenuScope
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import com.android.purebilibili.core.ui.components.UserLevelBadge
 import com.android.purebilibili.core.ui.components.appActionClickable
-import com.android.purebilibili.core.ui.components.glassMenuItem
 import com.android.purebilibili.core.ui.globalWallpaperAwareBackground
 import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.data.model.response.SearchSuggestBadge
@@ -145,12 +143,11 @@ internal fun SearchSuggestPage(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun KeywordSuggestionRow(
+private fun KeywordSuggestionRow(
     item: SearchSuggestionUiModel,
     onClick: () -> Unit,
-    onFillClick: (() -> Unit)? = null,
+    onFillClick: () -> Unit,
 ) {
-    val inGlassMenu = LocalAppGlassMenuScope.current != null
     val highlightColor = AppContentColors.accent()
     val annotatedTitle = remember(item.richText, item.keyword, highlightColor) {
         buildSuggestionAnnotatedString(
@@ -159,102 +156,11 @@ internal fun KeywordSuggestionRow(
             highlightColor = highlightColor,
         )
     }
-    val showFillAction = item.showFillBackArrow && onFillClick != null
-    if (inGlassMenu) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(end = if (showFillAction) 6.dp else 0.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .glassMenuItem(
-                        enabled = true,
-                        dismissOnClick = true,
-                        onClick = onClick,
-                    )
-                    .padding(
-                        start = 16.dp,
-                        end = if (showFillAction) 6.dp else 16.dp,
-                        top = 10.dp,
-                        bottom = 10.dp,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppIcon(
-                    imageVector = if (item.isHistory) Icons.Outlined.History else Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = AppContentColors.secondaryText().copy(alpha = 0.72f),
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AppText(
-                            text = annotatedTitle,
-                            color = AppContentColors.primaryText(),
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        item.badges.take(2).forEach { badge ->
-                            SuggestBadgePill(badge = badge)
-                        }
-                    }
-                    item.subtitle?.takeIf { it.isNotBlank() }?.let { reason ->
-                        AppText(
-                            text = reason,
-                            color = AppContentColors.secondaryText(),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            if (showFillAction) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .glassMenuItem(
-                            enabled = true,
-                            dismissOnClick = false,
-                            onClick = { onFillClick?.invoke() },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AppIcon(
-                        imageVector = Icons.Outlined.ArrowUpward,
-                        contentDescription = stringResource(R.string.search_suggest_fill_query),
-                        tint = AppContentColors.secondaryText().copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .size(18.dp)
-                            .graphicsLayer { rotationZ = -45f },
-                    )
-                }
-            }
-        }
-        return
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .appActionClickable(role = Role.Button, onClick = onClick)
-            .padding(
-                start = 16.dp,
-                end = if (showFillAction) 6.dp else 16.dp,
-                top = 8.dp,
-                bottom = 8.dp,
-            ),
+            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIcon(
@@ -294,14 +200,14 @@ internal fun KeywordSuggestionRow(
                 )
             }
         }
-        if (showFillAction) {
+        if (item.showFillBackArrow) {
             AppIconButton(
-                onClick = { onFillClick?.invoke() },
+                onClick = onFillClick,
                 modifier = Modifier.size(40.dp),
             ) {
                 AppIcon(
                     imageVector = Icons.Outlined.ArrowUpward,
-                    contentDescription = stringResource(R.string.search_suggest_fill_query),
+                    contentDescription = stringResource(R.string.common_search),
                     tint = AppContentColors.secondaryText().copy(alpha = 0.65f),
                     modifier = Modifier
                         .size(18.dp)
@@ -313,11 +219,10 @@ internal fun KeywordSuggestionRow(
 }
 
 @Composable
-internal fun UpDirectSuggestionRow(
+private fun UpDirectSuggestionRow(
     item: SearchSuggestionUiModel,
     onClick: () -> Unit,
 ) {
-    val inGlassMenu = LocalAppGlassMenuScope.current != null
     val highlightColor = AppContentColors.accent()
     val annotatedTitle = remember(item.richText, item.keyword, highlightColor) {
         buildSuggestionAnnotatedString(
@@ -326,19 +231,10 @@ internal fun UpDirectSuggestionRow(
             highlightColor = highlightColor,
         )
     }
-    val clickModifier = if (inGlassMenu) {
-        Modifier.glassMenuItem(
-            enabled = true,
-            dismissOnClick = true,
-            onClick = onClick,
-        )
-    } else {
-        Modifier.appActionClickable(role = Role.Button, onClick = onClick)
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(clickModifier)
+            .appActionClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -396,7 +292,7 @@ internal fun UpDirectSuggestionRow(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                     ) {
                         AppText(
-                            text = stringResource(R.string.search_live_now),
+                            text = "直播中",
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -419,11 +315,10 @@ internal fun UpDirectSuggestionRow(
 }
 
 @Composable
-internal fun PgcDirectSuggestionRow(
+private fun PgcDirectSuggestionRow(
     item: SearchSuggestionUiModel,
     onClick: () -> Unit,
 ) {
-    val inGlassMenu = LocalAppGlassMenuScope.current != null
     val highlightColor = AppContentColors.accent()
     val annotatedTitle = remember(item.richText, item.keyword, highlightColor) {
         buildSuggestionAnnotatedString(
@@ -432,19 +327,10 @@ internal fun PgcDirectSuggestionRow(
             highlightColor = highlightColor,
         )
     }
-    val clickModifier = if (inGlassMenu) {
-        Modifier.glassMenuItem(
-            enabled = true,
-            dismissOnClick = true,
-            onClick = onClick,
-        )
-    } else {
-        Modifier.appActionClickable(role = Role.Button, onClick = onClick)
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(clickModifier)
+            .appActionClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -501,7 +387,7 @@ internal fun PgcDirectSuggestionRow(
         item.rating?.takeIf { it > 0.0 }?.let { score ->
             Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
             AppText(
-                text = stringResource(R.string.search_suggest_rating, score),
+                text = String.format("%.1f分", score),
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             )

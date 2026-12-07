@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
 
 import coil3.request.crossfade
@@ -71,7 +73,7 @@ internal fun HomeTopAvatarContent(
         ) {
             AsyncImage(
                 model = avatarRequest,
-                contentDescription = "用户头像",
+                contentDescription = stringResource(R.string.home_user_avatar),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -86,7 +88,9 @@ internal fun HomeTopAvatarContent(
         ) {
             AppIcon(
                 imageVector = Icons.Filled.Person,
-                contentDescription = if (user.isLogin) "用户头像" else "未登录，点击登录",
+                contentDescription = stringResource(
+                    if (user.isLogin) R.string.home_user_avatar else R.string.home_not_logged_in_tap
+                ),
                 tint = AppContentColors.accent(),
                 modifier = Modifier.fillMaxSize(0.6f),
             )
@@ -113,7 +117,7 @@ internal fun HomeTopSearchPillContent(
         ) {
             AppIcon(
                 imageVector = searchIcon,
-                contentDescription = "搜索",
+                contentDescription = stringResource(R.string.common_search),
                 tint = contentColor,
                 modifier = Modifier
                     .size(AppSpacingTokens.Large + AppSpacingTokens.Micro)

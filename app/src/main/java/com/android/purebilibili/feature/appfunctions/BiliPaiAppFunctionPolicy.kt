@@ -1,6 +1,8 @@
 package com.android.purebilibili.feature.appfunctions
 
 import com.android.purebilibili.data.model.response.TimelineDay
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val APP_FUNCTION_SEARCH_CONTENT = "com.android.purebilibili.search_content"
 internal const val APP_FUNCTION_OPEN_WATCH_LATER = "com.android.purebilibili.open_watch_later"
@@ -27,7 +29,7 @@ internal fun parseBiliPaiAppFunctionRequest(
     APP_FUNCTION_SEARCH_CONTENT -> {
         val cleanQuery = queryParam?.trim().orEmpty()
         if (cleanQuery.isEmpty()) {
-            AppFunctionParseResult.InvalidArgument("缺少搜索关键词参数 query")
+            AppFunctionParseResult.InvalidArgument(localizedString(R.string.w15_af_missing_query, "缺少搜索关键词参数 query"))
         } else {
             AppFunctionParseResult.Valid(BiliPaiAppFunctionAction.SearchContent(cleanQuery.take(100)))
         }

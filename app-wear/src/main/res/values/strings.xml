@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BiliPai</string>
+    <string name="wear_waiting_phone">等待连接手机 BiliPai</string>
+    <string name="wear_phone_locked">手机已开启隐私锁</string>
+    <string name="wear_nothing_playing">暂无播放内容</string>
+    <string name="wear_action_pause">暂停</string>
+    <string name="wear_action_play">播放</string>
+    <string name="wear_action_previous">上一集</string>
+    <string name="wear_action_next">下一集</string>
+</resources>

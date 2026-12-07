@@ -46,8 +46,8 @@ fun collectAudioStreamCandidates(
         if (kind == AudioStreamKind.DOLBY && !isDolbyAudioSupported) return null
         val softwareDecoded = kind == AudioStreamKind.DOLBY && isDolbyAudioSoftwareDecoded
         val label = when (kind) {
-            AudioStreamKind.HI_RES -> "Hi-Res 无损"
-            AudioStreamKind.DOLBY -> if (softwareDecoded) "杜比音频" else "杜比全景声"
+            AudioStreamKind.HI_RES -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_audio_hires) ?: "Hi-Res 无损"
+            AudioStreamKind.DOLBY -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (softwareDecoded) com.android.purebilibili.R.string.w10b_audio_dolby else com.android.purebilibili.R.string.w10b_audio_atmos) ?: if (softwareDecoded) "杜比音频" else "杜比全景声"
             AudioStreamKind.STANDARD -> when (track.id) {
                 30216 -> "64K"
                 30232 -> "132K"
@@ -101,7 +101,7 @@ fun buildAvailableAudioQualityOptions(
             )
         }
     val automaticOption = if (candidates.any { it.kind == AudioStreamKind.STANDARD }) {
-        listOf(AudioQualityOption(AUDIO_QUALITY_AUTO, kind = null, label = "自动"))
+        listOf(AudioQualityOption(AUDIO_QUALITY_AUTO, kind = null, label = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_auto) ?: "自动"))
     } else {
         emptyList()
     }
@@ -186,8 +186,8 @@ fun resolveAudioQualityControlPresentation(
     val selectedOption = options.firstOrNull { it.preferenceId == selectedAudioQuality }
     val label = when (selectedOption?.kind) {
         AudioStreamKind.HI_RES -> "Hi-Res"
-        AudioStreamKind.DOLBY -> if (selectedOption.isSoftwareDecoded) "杜比音频" else "杜比"
-        else -> selectedOption?.label?.takeIf { it.isNotBlank() } ?: "音质"
+        AudioStreamKind.DOLBY -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (selectedOption.isSoftwareDecoded) com.android.purebilibili.R.string.w10b_audio_dolby else com.android.purebilibili.R.string.w10b_audio_dolby_short) ?: if (selectedOption.isSoftwareDecoded) "杜比音频" else "杜比"
+        else -> selectedOption?.label?.takeIf { it.isNotBlank() } ?: (com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_audio_quality_label) ?: "音质")
     }
     return AudioQualityControlPresentation(
         label = label,

@@ -74,6 +74,8 @@ import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import com.android.purebilibili.core.ui.rememberDecorativeAnimationGate
 import com.android.purebilibili.core.ui.transition.BlurRenderEffectCache
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 // 独立的提示渲染边界，状态与手势处理仍由播放器持有；各材质沿用原有组件与布局。
 @Composable
@@ -155,7 +157,7 @@ internal fun PlayerSeekCancelHint(
             shadowElevation = 4.dp
         ) {
             AppText(
-                text = "松开手指，取消进退",
+                text = stringResource(R.string.w10v_release_cancel_seek),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
             )
@@ -619,7 +621,7 @@ private fun LongPressSlideSpeedRuler(
             )
             AppText(text = "0.5x", style = tinyStyle, color = Color.White.copy(alpha = 0.56f), maxLines = 1)
             AppText(
-                text = if (isContinuous) "无极 ±0.1x" else "档位换挡",
+                text = stringResource(if (isContinuous) R.string.w10v_slide_continuous else R.string.w10v_slide_stepped),
                 style = tinyStyle,
                 color = Color.White.copy(alpha = 0.68f),
                 maxLines = 1,
@@ -685,10 +687,10 @@ internal fun PlayerLongPressSpeedHint(
     val shape = AppShapes.scaledContainer(ContainerLevel.Field, longPressSpeedHintScale)
     val closeVisible = !isManualSwitchFeedback && shouldShowLongPressSpeedHintCloseButton(longPressSpeedHintCloseEnabled)
     val statusText = when {
-        isManualSwitchFeedback -> "倍速"
-        longPressSpeedLocked -> "已锁定"
-        isSlowMotion -> "慢速播放"
-        else -> "倍速播放"
+        isManualSwitchFeedback -> stringResource(R.string.w10v_speed_short)
+        longPressSpeedLocked -> stringResource(R.string.w10v_locked)
+        isSlowMotion -> stringResource(R.string.w10v_slow_playback)
+        else -> stringResource(R.string.w10v_fast_playback)
     }
 
     Box(
@@ -763,7 +765,7 @@ internal fun PlayerLongPressSpeedHint(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = "关闭倍速提示",
+                                contentDescription = stringResource(R.string.w10v_close_speed_hint),
                                 tint = Color.White.copy(alpha = 0.85f),
                                 modifier = Modifier.size(14.dp * longPressSpeedHintScale),
                             )
@@ -1003,7 +1005,7 @@ internal fun PlayerLongPressSpeedLockPrompt(
                 ),
             ) {
                 AppText(
-                    text = "需要长按锁定倍速吗？",
+                    text = stringResource(R.string.w10v_prompt_lock_speed),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = MaterialTheme.typography.bodyMedium.fontSize * hintScale,
                     ),
@@ -1013,13 +1015,13 @@ internal fun PlayerLongPressSpeedLockPrompt(
                         onClick = onEnableLock,
                         colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
                     ) {
-                        AppText("开启锁定")
+                        AppText(stringResource(R.string.w10v_enable_lock))
                     }
                     AppTextButton(
                         onClick = onDismissForever,
                         colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
                     ) {
-                        AppText("不再提示")
+                        AppText(stringResource(R.string.w10v_dont_remind))
                     }
                 }
             }

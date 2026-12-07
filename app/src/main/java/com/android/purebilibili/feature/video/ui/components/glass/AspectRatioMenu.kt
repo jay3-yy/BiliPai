@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 fun AspectRatioMenu(
@@ -53,7 +55,7 @@ fun AspectRatioButton(
         ) {
             AppIcon(
                 Icons.Outlined.Star,
-                contentDescription = "画面比例",
+                contentDescription = stringResource(R.string.w9v_aspect_ratio),
                 tint = Color.White,
                 modifier = Modifier.size(16.dp)
             )

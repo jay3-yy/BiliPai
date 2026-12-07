@@ -66,6 +66,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private fun formatSecondsLabel(sec: Double): String {
@@ -168,7 +170,7 @@ fun BpxDetailCompanionStrip(
             result.onSuccess { finalDoc ->
                 sheetDoc = finalDoc
             }.onFailure { err ->
-                sheetError = err.message ?: "扩展执行失败"
+                sheetError = err.message ?: context.getString(R.string.w15_bpx_exec_err)
             }
         }
     }
@@ -230,7 +232,7 @@ fun BpxDetailCompanionStrip(
                             color = AppContentColors.primaryText(),
                         )
                         AppText(
-                            text = "${record.manifest.name} · Beta 扩展沙盒",
+                            text = stringResource(R.string.w15_bpx_sandbox_fmt, record.manifest.name),
                             style = MaterialTheme.typography.labelSmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -314,7 +316,7 @@ fun BpxDetailCompanionStrip(
                                             if (!btn.copyText.isNullOrBlank()) {
                                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                 cm.setPrimaryClip(ClipData.newPlainText(btn.label, btn.copyText))
-                                                AppStatusPillBus.showOrToast(context, "已复制：${btn.label}")
+                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_bpx_copied_fmt, btn.label))
                                             } else if (!btn.openUri.isNullOrBlank()) {
                                                 runCatching {
                                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(btn.openUri)))
@@ -425,7 +427,7 @@ fun BpxCommentPinnedCard(
                     color = AppContentColors.primaryText(),
                 )
                 AppText(
-                    text = "扩展提炼",
+                    text = stringResource(R.string.w15_bpx_extract_title),
                     style = MaterialTheme.typography.labelSmall,
                     color = AppContentColors.secondaryText(),
                 )

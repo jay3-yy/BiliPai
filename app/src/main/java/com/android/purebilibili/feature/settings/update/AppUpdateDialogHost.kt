@@ -15,6 +15,8 @@ import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import kotlinx.coroutines.launch
 import java.io.File
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal const val GITHUB_RELEASE_DOWNLOAD_URL = "https://github.com/jay3-yy/BiliPai/releases/latest"
@@ -54,7 +56,7 @@ internal fun AppUpdateDialogHost(
             ?: return false
         val action = installDownloadedAppUpdate(context, completedFile)
         if (action == AppUpdateInstallAction.OPEN_UNKNOWN_SOURCES_SETTINGS) {
-            AppStatusPillBus.showOrToast(context, "请先允许安装未知来源应用")
+            AppStatusPillBus.showOrToast(context, localizedString(R.string.w8s_update_install_unknown_sources, "请先允许安装未知来源应用"))
         }
         return true
     }
@@ -63,7 +65,7 @@ internal fun AppUpdateDialogHost(
         val asset = preferredAsset ?: return
         val mirrorUrl = resolveAppUpdateMirrorUrl(mirrorSource, customPrefix, asset.downloadUrl)
         if (mirrorUrl == null || !isAppUpdateSha256(expectedSha256)) {
-            AppStatusPillBus.showOrToast(context, "此版本无法校验镜像下载，请使用 GitHub 下载")
+            AppStatusPillBus.showOrToast(context, localizedString(R.string.w16a_upd_mir_no_verify, "此版本无法校验镜像下载，请使用 GitHub 下载"))
             return
         }
         AppUpdateDownloadCoordinator.enqueue(
@@ -164,22 +166,22 @@ internal data class AppUpdateDialogActions(
 )
 
 internal fun appUpdatePrimaryLabel(state: AppUpdateDownloadState, hasAsset: Boolean): String = when {
-    state.status == AppUpdateDownloadStatus.COMPLETED -> "安装更新"
-    state.status == AppUpdateDownloadStatus.QUEUED -> "等待下载"
-    state.status == AppUpdateDownloadStatus.DOWNLOADING -> "下载中"
-    !hasAsset -> "前往下载"
-    else -> "下载更新"
+    state.status == AppUpdateDownloadStatus.COMPLETED -> localizedString(R.string.w8s_update_install, "安装更新")
+    state.status == AppUpdateDownloadStatus.QUEUED -> localizedString(R.string.w16a_upd_wait_dl, "等待下载")
+    state.status == AppUpdateDownloadStatus.DOWNLOADING -> localizedString(R.string.sm_dl_status_downloading, "下载中")
+    !hasAsset -> localizedString(R.string.w8s_update_go_download, "前往下载")
+    else -> localizedString(R.string.w16a_upd_download, "下载更新")
 }
 
 internal fun appUpdateStatusText(state: AppUpdateDownloadState): String = when (state.status) {
-    AppUpdateDownloadStatus.QUEUED -> "等待网络后开始下载"
+    AppUpdateDownloadStatus.QUEUED -> localizedString(R.string.w8s_update_queued, "等待网络后开始下载")
     AppUpdateDownloadStatus.DOWNLOADING -> {
-        val label = if (state.usedGitHubFallback) "已切换到 GitHub 下载" else "正在下载"
+        val label = if (state.usedGitHubFallback) localizedString(R.string.w16a_upd_sw_gh, "已切换到 GitHub 下载") else localizedString(R.string.w16a_upd_downloading, "正在下载")
         "$label · ${(state.progress * 100).toInt()}%"
     }
     AppUpdateDownloadStatus.COMPLETED ->
-        if (state.usedGitHubFallback) "已从 GitHub 下载，可以安装" else "下载完成，可以安装"
-    AppUpdateDownloadStatus.FAILED -> state.errorMessage ?: "下载失败，请稍后重试"
+        if (state.usedGitHubFallback) localizedString(R.string.w16a_upd_done_gh, "已从 GitHub 下载，可以安装") else localizedString(R.string.w16a_upd_done, "下载完成，可以安装")
+    AppUpdateDownloadStatus.FAILED -> state.errorMessage ?: localizedString(R.string.w16a_upd_fail_retry, "下载失败，请稍后重试")
     AppUpdateDownloadStatus.IDLE -> ""
 }
 

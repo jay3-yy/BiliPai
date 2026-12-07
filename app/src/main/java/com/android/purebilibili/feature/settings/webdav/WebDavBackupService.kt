@@ -19,6 +19,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val XML_CONTENT_TYPE = "application/xml; charset=utf-8"
 private const val ZIP_CONTENT_TYPE = "application/zip"
@@ -60,7 +62,7 @@ class WebDavBackupService(private val context: Context) {
             val bytes = archiveEngine.createArchive(scopes = scopes, nowEpochMs = now)
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(bytes)
-            } ?: throw IOException("无法写入所选备份文件")
+            } ?: throw IOException(localizedString(R.string.w16a_wd_err_write_file, "无法写入所选备份文件"))
             LocalBackupExportResult(
                 fileName = fileName,
                 sizeBytes = bytes.size.toLong(),
@@ -72,10 +74,10 @@ class WebDavBackupService(private val context: Context) {
     suspend fun inspectLocalBackup(uri: Uri): Result<LocalBackupInspectionSession> = withContext(Dispatchers.IO) {
         runCatchingCancelable {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw IOException("无法读取所选备份文件")
+                ?: throw IOException(localizedString(R.string.w16a_wd_err_read_file, "无法读取所选备份文件"))
             val inspection = archiveEngine.inspectArchive(bytes)
             if (inspection.restorableEntryCount <= 0) {
-                throw IOException("该文件不包含可恢复的 BiliPai 备份内容")
+                throw IOException(localizedString(R.string.w16a_wd_err_not_bilipai, "该文件不包含可恢复的 BiliPai 备份内容"))
             }
             LocalBackupInspectionSession(
                 uri = uri,
@@ -92,7 +94,7 @@ class WebDavBackupService(private val context: Context) {
         runCatchingCancelable {
             val report = restoreArchiveAndApplySettings(session.zipBytes, scopes)
             if (report.restoredCount <= 0) {
-                throw IOException("未匹配到所选范围内的可恢复文件")
+                throw IOException(localizedString(R.string.w16a_wd_err_scope_empty, "未匹配到所选范围内的可恢复文件"))
             }
             report
         }
@@ -139,7 +141,7 @@ class WebDavBackupService(private val context: Context) {
 
             httpClient.newCall(putRequest).execute().use { response ->
                 if (response.code !in setOf(200, 201, 204)) {
-                    throw IOException("上传失败: HTTP ${response.code}")
+                    throw IOException(localizedString(R.string.w16a_wd_err_upload_fmt, "上传失败: HTTP ${response.code}", response.code))
                 }
             }
 
@@ -166,7 +168,7 @@ class WebDavBackupService(private val context: Context) {
             val directoryUrl = ensureRemoteDirectory(config, authHeader)
             val entries = listBackupsInternal(directoryUrl, authHeader)
             val latest = selectLatestWebDavBackup(entries)
-                ?: throw IllegalStateException("未找到可恢复的备份文件")
+                ?: throw IllegalStateException(localizedString(R.string.w16a_wd_err_no_bak, "未找到可恢复的备份文件"))
             restoreEntryInternal(config, authHeader, latest, scopes)
             latest
         }
@@ -199,7 +201,7 @@ class WebDavBackupService(private val context: Context) {
                 .build()
             httpClient.newCall(request).execute().use { response ->
                 if (response.code !in setOf(200, 202, 204, 404)) {
-                    throw IOException("删除云端备份失败: HTTP ${response.code}")
+                    throw IOException(localizedString(R.string.w16a_wd_err_del_fmt, "删除云端备份失败: HTTP ${response.code}", response.code))
                 }
             }
             Unit
@@ -247,14 +249,14 @@ class WebDavBackupService(private val context: Context) {
 
         val zipBytes = httpClient.newCall(getRequest).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("下载失败: HTTP ${response.code}")
+                throw IOException(localizedString(R.string.w16a_wd_err_dl_fmt, "下载失败: HTTP ${response.code}", response.code))
             }
             response.body.bytes()
         }
 
         val report = restoreArchiveAndApplySettings(zipBytes, scopes)
         if (report.restoredCount <= 0) {
-            throw IOException("备份文件无可恢复内容")
+            throw IOException(localizedString(R.string.w16a_wd_err_empty_bak, "备份文件无可恢复内容"))
         }
         return report
     }
@@ -283,7 +285,7 @@ class WebDavBackupService(private val context: Context) {
 
         val xml = httpClient.newCall(request).execute().use { response ->
             if (response.code !in setOf(200, 207)) {
-                throw IOException("读取目录失败: HTTP ${response.code} (PROPFIND ${request.url.encodedPath})")
+                throw IOException(localizedString(R.string.w16a_wd_err_list_fmt, "读取目录失败: HTTP ${response.code} (PROPFIND ${request.url.encodedPath})", response.code, request.url.encodedPath))
             }
             response.body.string()
         }
@@ -342,20 +344,20 @@ class WebDavBackupService(private val context: Context) {
 
         httpClient.newCall(request).execute().use { response ->
             if (response.code !in setOf(200, 201, 204, 301, 405)) {
-                throw IOException("创建远端目录失败: HTTP ${response.code} ($url)")
+                throw IOException(localizedString(R.string.w16a_wd_err_mkdir_fmt, "创建远端目录失败: HTTP ${response.code} ($url)", response.code, url))
             }
         }
     }
 
     private fun validateConfig(config: WebDavBackupConfig) {
         if (normalizeWebDavBaseUrl(config.baseUrl).isBlank()) {
-            throw IllegalArgumentException("请先填写 WebDAV 服务器地址")
+            throw IllegalArgumentException(localizedString(R.string.w16a_wd_err_url_empty, "请先填写 WebDAV 服务器地址"))
         }
         if (config.username.trim().isBlank()) {
-            throw IllegalArgumentException("请先填写用户名")
+            throw IllegalArgumentException(localizedString(R.string.w16a_wd_err_user_empty, "请先填写用户名"))
         }
         if (config.password.isBlank()) {
-            throw IllegalArgumentException("请先填写密码")
+            throw IllegalArgumentException(localizedString(R.string.w16a_wd_err_pass_empty, "请先填写密码"))
         }
     }
 

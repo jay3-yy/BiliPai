@@ -4,14 +4,17 @@ import com.android.purebilibili.core.store.ContentFilterScope
 import com.android.purebilibili.data.model.response.DynamicItem
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.dynamic.extractDynamicFilterText
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
-enum class QuickDynamicTypeShortcut(val label: String) {
-    FORWARD("以后自动隐藏所有转发动态"),
-    LOTTERY("以后自动隐藏所有抽奖动态"),
-    GOODS("以后自动隐藏所有带货动态"),
-    RESERVE("以后自动隐藏所有预约动态"),
-    ARTICLE("以后自动隐藏所有专栏动态"),
-    LIVE_RCMD("以后自动隐藏所有直播推荐动态"),
+enum class QuickDynamicTypeShortcut(private val defaultLabel: String, val labelRes: Int) {
+    FORWARD("以后自动隐藏所有转发动态", R.string.w15_qf_dyn_forward),
+    LOTTERY("以后自动隐藏所有抽奖动态", R.string.w15_qf_dyn_lottery),
+    GOODS("以后自动隐藏所有带货动态", R.string.w15_qf_dyn_goods),
+    RESERVE("以后自动隐藏所有预约动态", R.string.w15_qf_dyn_reserve),
+    ARTICLE("以后自动隐藏所有专栏动态", R.string.w15_qf_dyn_article),
+    LIVE_RCMD("以后自动隐藏所有直播推荐动态", R.string.w15_qf_dyn_live);
+    val label: String get() = localizedString(labelRes, defaultLabel)
 }
 
 data class QuickContentFilterTarget(
@@ -28,7 +31,7 @@ data class QuickContentFilterTarget(
         fun fromVideo(video: VideoItem): QuickContentFilterTarget {
             val extras = listOfNotNull(video.tname.takeIf { it.isNotBlank() })
             return QuickContentFilterTarget(
-                sourceLabel = "已隐藏该视频",
+                sourceLabel = localizedString(R.string.w15_qf_hidden_video, "已隐藏该视频"),
                 previewText = video.title,
                 defaultScope = ContentFilterScope.VIDEO,
                 candidateKeywords = extractQuickFilterCandidates(video.title, extras),
@@ -69,9 +72,9 @@ data class QuickContentFilterTarget(
                 }
             }
             return QuickContentFilterTarget(
-                sourceLabel = "已隐藏该动态",
+                sourceLabel = localizedString(R.string.w15_qf_hidden_dyn, "已隐藏该动态"),
                 previewText = text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
-                    .ifBlank { author?.name?.let { "$it 的动态" } ?: "该动态" },
+                    .ifBlank { author?.name?.let { localizedString(R.string.w15_qf_user_dyn_fmt, "$it 的动态", it) } ?: localizedString(R.string.w15_qf_this_dyn, "该动态") },
                 defaultScope = ContentFilterScope.DYNAMIC,
                 candidateKeywords = extractQuickFilterCandidates(text),
                 authorMid = author?.mid ?: 0L,

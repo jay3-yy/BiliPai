@@ -16,7 +16,7 @@ class ListenVideoNavigationStructureTest {
         assertTrue(source.contains("BottomBarLiquidSegmentedControl("))
         assertTrue(source.contains("HorizontalPager("))
         assertTrue(source.contains("indicatorPositionProvider"))
-        assertTrue(source.contains("listOf(\"播放列表\", \"专辑\", \"歌手\")"))
+        assertTrue(source.contains("w13_aud_tab_playlists"))
         assertTrue(source.contains("collectAsStateWithLifecycle()"))
         assertTrue(source.contains("LaunchedEffect(viewModel)"))
     }

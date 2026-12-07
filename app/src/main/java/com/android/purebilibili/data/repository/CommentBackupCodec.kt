@@ -2,6 +2,8 @@ package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.core.database.entity.CommentFraudRecord
 import kotlinx.serialization.json.*
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 评论备份支持本地记录数组及 ReplyInfo Proto3 JSON 数组，64 位 ID 按十进制整数读取。 */
 internal fun decodeCommentBackup(content: String): List<CommentFraudRecord> {
@@ -14,18 +16,18 @@ internal fun decodeCommentBackup(content: String): List<CommentFraudRecord> {
             json.decodeFromJsonElement<CommentFraudRecord>(item)
         } else {
             fun number(key: String, default: Long? = null): Long {
-                val raw = item[key] ?: return default ?: error("缺少评论字段 $key")
-                return (raw as? JsonPrimitive)?.content?.toLongOrNull() ?: error("评论字段 $key 必须为整数")
+                val raw = item[key] ?: return default ?: error(localizedString(R.string.w17_cmt_bak_miss_fld_fmt, "缺少评论字段 $key", key))
+                return (raw as? JsonPrimitive)?.content?.toLongOrNull() ?: error(localizedString(R.string.w17_cmt_bak_int_fld_fmt, "评论字段 $key 必须为整数", key))
             }
             val seconds = number("ctime", 0L)
-            require(seconds in 0..(Long.MAX_VALUE / 1000L)) { "评论时间无效" }
+            require(seconds in 0..(Long.MAX_VALUE / 1000L)) { localizedString(R.string.w17_cmt_bak_bad_time, "评论时间无效") }
             val type = number("type")
-            require(type in 1..Int.MAX_VALUE.toLong()) { "评论区类型无效" }
+            require(type in 1..Int.MAX_VALUE.toLong()) { localizedString(R.string.w17_cmt_bak_bad_type, "评论区类型无效") }
             val message = (item["content"] as? JsonObject)?.get("message")?.jsonPrimitive?.content.orEmpty()
             val directMid = number("mid", 0L)
-            require(directMid >= 0L) { "评论账号 ID 无效" }
+            require(directMid >= 0L) { localizedString(R.string.w17_cmt_bak_bad_uid, "评论账号 ID 无效") }
             val memberMid = (item["member"] as? JsonObject)?.get("mid")?.let {
-                (it as? JsonPrimitive)?.content?.toLongOrNull() ?: error("评论账号 ID 必须为整数")
+                (it as? JsonPrimitive)?.content?.toLongOrNull() ?: error(localizedString(R.string.w17_cmt_bak_uid_int, "评论账号 ID 必须为整数"))
             } ?: 0L
             val mid = directMid.takeIf { it > 0L } ?: memberMid
             CommentFraudRecord(

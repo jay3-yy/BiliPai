@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** All request identity and sender values belong to the menu that submitted them. */
@@ -23,7 +24,7 @@ internal suspend fun submitPiliDanmakuReport(
     settingsScope: DanmakuSettingsScope,
 ) {
     if (cid <= 0L || dmid <= 0L) {
-        AppStatusPillBus.showOrToast(context, "举报失败：视频或弹幕标识无效")
+        AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_report_invalid_ids))
         return
     }
     val report = DanmakuRepository.reportDanmaku(
@@ -34,8 +35,8 @@ internal suspend fun submitPiliDanmakuReport(
     )
     currentCoroutineContext().ensureActive()
     val reportMessage = report.fold(
-        onSuccess = { "举报成功" },
-        onFailure = { "举报失败：${it.message ?: "未知错误"}" },
+        onSuccess = { context.getString(R.string.w10v_report_success) },
+        onFailure = { context.getString(R.string.w10v_report_failed_fmt, it.message ?: context.getString(R.string.w10v_unknown_error)) },
     )
     val blockMessage = if (blockUser) {
         persistPiliDanmakuSenderBlock(context, userHash, settingsScope)
@@ -67,7 +68,7 @@ private suspend fun persistPiliDanmakuSenderBlock(
     settingsScope: DanmakuSettingsScope,
 ): String {
     val sender = userHash.trim()
-    if (sender.isBlank()) return "屏蔽失败：该弹幕缺少发送者标识"
+    if (sender.isBlank()) return context.getString(R.string.w10v_block_missing_sender)
     val localMessage = try {
         // Read the store at submission time; a menu snapshot must not overwrite newer rules.
         val currentRules = SettingsManager.getDanmakuBlockRulesRaw(context, settingsScope).first()
@@ -78,16 +79,17 @@ private suspend fun persistPiliDanmakuSenderBlock(
         resolveDanmakuBlockActionFeedbackMessage(
             target = DanmakuBlockActionTarget.USER,
             changed = currentRules != updatedRules,
+            context = context,
         )
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        "本地屏蔽失败：${error.message ?: "未知错误"}"
+        context.getString(R.string.w10v_local_block_failed_fmt, error.message ?: context.getString(R.string.w10v_unknown_error))
     }
     val cloud = DanmakuRepository.addDanmakuCloudFilterRule(type = 2, filter = sender)
     currentCoroutineContext().ensureActive()
     return cloud.fold(
-        onSuccess = { "$localMessage；云端屏蔽成功" },
-        onFailure = { "$localMessage；云端屏蔽失败：${it.message ?: "未知错误"}" },
+        onSuccess = { context.getString(R.string.w10v_cloud_block_ok_fmt, localMessage) },
+        onFailure = { context.getString(R.string.w10v_cloud_block_fail_fmt, localMessage, it.message ?: context.getString(R.string.w10v_unknown_error)) },
     )
 }

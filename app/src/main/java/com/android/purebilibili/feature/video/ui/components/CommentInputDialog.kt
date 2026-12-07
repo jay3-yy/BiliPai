@@ -90,6 +90,9 @@ import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.data.model.response.MentionSearchUser
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import androidx.compose.ui.platform.LocalContext
 
 /** 展开按钮以浮层覆盖外层顶部和编辑区顶部留白，不额外占宽高。 */
 private const val COMMENT_INPUT_EXPAND_BUTTON_SIZE_DP = 40
@@ -249,7 +252,7 @@ fun CommentInputDialog(
     onSend: (String, List<Uri>, Boolean) -> Unit,
     isSending: Boolean = false,
     replyToName: String? = null,
-    inputHint: String = "进来唠会嗑呗~",
+    inputHint: String = stringResource(R.string.w10v_comment_default_hint),
     canInputComment: Boolean = true,
     modifier: Modifier = Modifier,
     currentVideoPositionMsProvider: () -> Long = { 0L },
@@ -555,8 +558,8 @@ fun CommentInputDialog(
                                             showEmojiPanel,
                                         ),
                                         onBeginEditing = { closeEmojiPanelForKeyboard() },
-                                        hint = inputHint.ifBlank { "进来唠会嗑呗~" }.let { resolvedHint ->
-                                            if (replyToName != null) "回复 @$replyToName: $resolvedHint" else resolvedHint
+                                        hint = inputHint.ifBlank { stringResource(R.string.w10v_comment_default_hint) }.let { resolvedHint ->
+                                            if (replyToName != null) stringResource(R.string.w10v_reply_to_fmt, replyToName, resolvedHint) else resolvedHint
                                         },
                                         hintColor = AppContentColors.secondaryText().copy(alpha = 0.7f),
                                         cursorColor = AppContentColors.accent(),
@@ -610,7 +613,7 @@ fun CommentInputDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     AppText(
-                                        text = "已选 ${selectedImageUris.size}/9 张",
+                                        text = stringResource(R.string.w10v_selected_images_fmt, selectedImageUris.size),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = AppContentColors.secondaryText()
                                     )
@@ -634,7 +637,7 @@ fun CommentInputDialog(
                                         ) {
                                             AsyncImage(
                                                 model = uri,
-                                                contentDescription = "已选图片",
+                                                contentDescription = stringResource(R.string.w10v_selected_image_cd),
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                             AppSurface(
@@ -654,7 +657,7 @@ fun CommentInputDialog(
                                             ) {
                                                 AppIcon(
                                                     imageVector = Icons.Outlined.Close,
-                                                    contentDescription = "移除",
+                                                    contentDescription = stringResource(R.string.w10v_remove),
                                                     modifier = Modifier
                                                         .size(14.dp)
                                                         .padding(1.dp),
@@ -705,7 +708,7 @@ fun CommentInputDialog(
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             AppText(
-                                                text = "转发到动态",
+                                                text = stringResource(R.string.w10v_repost_to_dynamic),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = AppContentColors.secondaryText(),
                                                 maxLines = 1
@@ -731,7 +734,7 @@ fun CommentInputDialog(
                                     ) {
                                         AppIcon(
                                             imageVector = Icons.Filled.Face,
-                                            contentDescription = "表情",
+                                            contentDescription = stringResource(R.string.w10v_emoji),
                                             tint = if (showEmojiPanel) AppContentColors.accent() else AppContentColors.secondaryText(),
                                             modifier = Modifier.size(26.dp)
                                         )
@@ -750,7 +753,7 @@ fun CommentInputDialog(
                                     ) {
                                         AppIcon(
                                             imageVector = Icons.Outlined.AlternateEmail,
-                                            contentDescription = "提及用户",
+                                            contentDescription = stringResource(R.string.w10v_mention_user),
                                             tint = AppContentColors.secondaryText(),
                                             modifier = Modifier.size(26.dp)
                                         )
@@ -768,7 +771,7 @@ fun CommentInputDialog(
                                         ) {
                                             AppIcon(
                                                 imageVector = Icons.Outlined.Schedule,
-                                                contentDescription = "插入当前播放进度",
+                                                contentDescription = stringResource(R.string.w10v_insert_timestamp),
                                                 tint = AppContentColors.secondaryText(),
                                                 modifier = Modifier.size(26.dp)
                                             )
@@ -788,7 +791,7 @@ fun CommentInputDialog(
                                         ) {
                                             AppIcon(
                                                 imageVector = Icons.Outlined.Image,
-                                                contentDescription = "图片",
+                                                contentDescription = stringResource(R.string.w10v_image),
                                                 tint = AppContentColors.secondaryText(),
                                                 modifier = Modifier.size(26.dp)
                                             )
@@ -827,7 +830,7 @@ fun CommentInputDialog(
                                         )
                                     } else {
                                         AppText(
-                                            text = "发布",
+                                            text = stringResource(R.string.w10v_publish),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -837,7 +840,7 @@ fun CommentInputDialog(
 
                             if (!canInputComment) {
                                 AppText(
-                                    text = "当前评论区暂不可评论",
+                                    text = stringResource(R.string.w10v_comments_disabled_notice),
                                     color = AppContentColors.secondaryText(),
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(top = 6.dp)
@@ -860,21 +863,22 @@ fun CommentInputDialog(
                                     ?: if (currentTab == -2L && skinEmojiImages.isNotEmpty()) -2L else -1L
                                 val showingKaomojis = selectedEmoteTab == -1L ||
                                     selectedEmotePackage?.text == "颜文字"
-                                val emoteTabOptions = remember(emotePackages, skinEmojiImages.isNotEmpty()) {
+                                val lfmtEmoteCtx = LocalContext.current
+                                val emoteTabOptions = remember(emotePackages, skinEmojiImages.isNotEmpty(), lfmtEmoteCtx) {
                                     buildList {
                                         emotePackages.forEach { pkg ->
                                             val label = when (pkg.id) {
-                                                2L -> "小电视"
-                                                53L -> "热词系列"
+                                                2L -> lfmtEmoteCtx.getString(R.string.w10v_emote_tv)
+                                                53L -> lfmtEmoteCtx.getString(R.string.w10v_emote_hotwords)
                                                 else -> pkg.text
                                             }
                                             add(AppSegmentOption(pkg.id, label))
                                         }
                                         if (apiKaomojiPackage == null) {
-                                            add(AppSegmentOption(-1L, "颜文字"))
+                                            add(AppSegmentOption(-1L, lfmtEmoteCtx.getString(R.string.w10v_emote_kaomoji)))
                                         }
                                         if (skinEmojiImages.isNotEmpty()) {
-                                            add(AppSegmentOption(-2L, "皮肤"))
+                                            add(AppSegmentOption(-2L, lfmtEmoteCtx.getString(R.string.w10v_emote_skins)))
                                         }
                                     }.sortedBy { commentEmoteTabPriority(it.value) }
                                 }
@@ -951,7 +955,7 @@ fun CommentInputDialog(
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     AppText(
-                                                        text = "暂无表情包",
+                                                        text = stringResource(R.string.w10v_no_emote_packages),
                                                         color = AppContentColors.secondaryText(),
                                                     )
                                                 }
@@ -1042,7 +1046,7 @@ fun CommentInputDialog(
                             ) {
                                 AppIcon(
                                     imageVector = if (inputExpanded) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                                    contentDescription = if (inputExpanded) "收起输入区" else "展开输入区",
+                                    contentDescription = stringResource(if (inputExpanded) R.string.w10v_collapse_input else R.string.w10v_expand_input),
                                     modifier = Modifier
                                         .padding(
                                             top = COMMENT_INPUT_EXPAND_ICON_INSET_DP.dp,
@@ -1113,6 +1117,7 @@ private fun CommentMentionSearchPanel(
     onConfirm: (List<MentionSearchUser>) -> Boolean,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var selected by remember(selectionKey) { mutableStateOf<List<MentionSearchUser>>(emptyList()) }
     var insertionError by remember(selectionKey) { mutableStateOf(false) }
     fun toggle(user: MentionSearchUser) {
@@ -1145,7 +1150,7 @@ private fun CommentMentionSearchPanel(
                         modifier = Modifier.size(18.dp)
                     )
                 },
-                placeholder = { AppText("搜索好友昵称") },
+                placeholder = { AppText(stringResource(R.string.w10v_search_friends_hint)) },
                 textStyle = MaterialTheme.typography.bodySmall,
                 shape = AppShapes.container(ContainerLevel.Card),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -1170,7 +1175,7 @@ private fun CommentMentionSearchPanel(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         AppText(
-                            text = "正在搜索好友",
+                            text = stringResource(R.string.w10v_searching_friends),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText()
                         )
@@ -1188,7 +1193,7 @@ private fun CommentMentionSearchPanel(
 
                 users.isEmpty() -> {
                     AppText(
-                        text = if (query.isBlank()) "输入好友昵称搜索" else "没有找到匹配的用户",
+                        text = stringResource(if (query.isBlank()) R.string.w10v_enter_friend_name_hint else R.string.w10v_no_matching_users),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
@@ -1232,7 +1237,7 @@ private fun CommentMentionSearchPanel(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     AppText(
-                                        text = "${FormatUtils.formatStat(user.fans.toLong())} 粉丝",
+                                        text = stringResource(R.string.w10v_fans_count_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, user.fans.toLong())),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.secondaryText(),
                                         maxLines = 1
@@ -1249,14 +1254,14 @@ private fun CommentMentionSearchPanel(
                     AppTextButton(onClick = { toggle(user) }) { AppText("${user.name} ×") }
                 }
             }
-            if (insertionError) AppText("插入后将超过 1000 字，请减少选择或缩短正文")
+            if (insertionError) AppText(stringResource(R.string.w10v_mention_over_1000_err))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 AppTextButton(onClick = { selected = emptyList(); insertionError = false }, enabled = selected.isNotEmpty()) {
-                    AppText("清空")
+                    AppText(stringResource(R.string.w10v_clear))
                 }
                 Spacer(Modifier.weight(1f))
                 AppTextButton(onClick = { insertionError = !onConfirm(selected) }, enabled = selected.isNotEmpty()) {
-                    AppText("插入 @（${selected.size}）")
+                    AppText(stringResource(R.string.w10v_insert_mentions_fmt, selected.size))
                 }
             }
         }

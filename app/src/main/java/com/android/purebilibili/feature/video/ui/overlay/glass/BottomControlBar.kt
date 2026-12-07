@@ -121,6 +121,9 @@ import com.android.purebilibili.core.plugin.skin.UiSkinAnimatedAsset
 import com.android.purebilibili.core.plugin.skin.UiSkinSurface
 import com.android.purebilibili.core.plugin.skin.assetPath
 import com.android.purebilibili.core.plugin.skin.parseUiSkinColor
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import com.android.purebilibili.feature.video.ui.components.localizedDisplayName
 
 /**
  * Bottom Control Bar Component
@@ -464,7 +467,7 @@ fun BottomControlBar(
     onFsrSharpnessChange: (Float) -> Unit = {},
 
     // Quality
-    currentAudioQualityLabel: String = "音质",
+    currentAudioQualityLabel: String = stringResource(R.string.w9v_audio_quality_short),
     isHiResAudioSelected: Boolean = false,
     isDolbyAudioSelected: Boolean = false,
     onAudioQualityClick: () -> Unit = {},
@@ -725,15 +728,17 @@ fun BottomControlBar(
             showMoreActionsPanel = showMoreActionsPanel
         )
     }
+    val lfmtSubCtx = LocalContext.current
     val subtitleOptions = remember(
         subtitlePrimaryLabel,
         subtitleSecondaryLabel,
         subtitlePrimaryAvailable,
-        subtitleSecondaryAvailable
+        subtitleSecondaryAvailable,
+        lfmtSubCtx,
     ) {
         resolveSubtitleDisplayOptions(
-            primaryLabel = subtitlePrimaryLabel.ifBlank { "中文" },
-            secondaryLabel = subtitleSecondaryLabel.ifBlank { "英文" },
+            primaryLabel = subtitlePrimaryLabel.ifBlank { lfmtSubCtx.getString(R.string.w9v_subtitle_lang_zh) },
+            secondaryLabel = subtitleSecondaryLabel.ifBlank { lfmtSubCtx.getString(R.string.w9v_subtitle_lang_en) },
             hasPrimaryTrack = subtitlePrimaryAvailable,
             hasSecondaryTrack = subtitleSecondaryAvailable
         )
@@ -969,7 +974,7 @@ fun BottomControlBar(
                                     ) {
                                         AppIcon(
                                             imageVector = Icons.Filled.SkipNext,
-                                            contentDescription = "下一集",
+                                            contentDescription = stringResource(R.string.w9v_entry_next_episode),
                                             tint = Color.White,
                                             modifier = Modifier.size(22.dp),
                                         )
@@ -1017,12 +1022,13 @@ fun BottomControlBar(
                                 }
 
                             }
+                            val sendDanmakuCd = stringResource(if (isLoggedIn) R.string.w9v_entry_send_danmaku else R.string.w9v_entry_send_danmaku_login)
                             if (!compactLandscapeGlassControls) AppIconButton(
                                 onClick = onDanmakuInputClick,
                                 modifier = Modifier.width(danmakuActionWidthDp.dp)
                                     .then(if (isFullscreen) Modifier.height(PlayerChromeLayout.CircularButtonSizeDp.dp) else Modifier)
                                     .semantics {
-                                        contentDescription = if (isLoggedIn) "发弹幕" else "登录发弹幕"
+                                        contentDescription = sendDanmakuCd
                                     }
                                     .testTag("player_danmaku_send"),
                             ) {
@@ -1056,7 +1062,7 @@ fun BottomControlBar(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     AppText(
-                                        text = currentRatio.displayName,
+                                        text = currentRatio.localizedDisplayName(),
                                         color = Color.White,
                                         fontSize = layoutPolicy.actionTextFontSp.sp,
                                         lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1078,7 +1084,7 @@ fun BottomControlBar(
                                         isHiResAudioSelected -> HiResBadge()
                                         isDolbyAudioSelected -> DolbyBadge()
                                         else -> AppText(
-                                            text = currentAudioQualityLabel.ifBlank { "音质" },
+                                            text = currentAudioQualityLabel.ifBlank { stringResource(R.string.w9v_audio_quality_short) },
                                             color = Color.White,
                                             fontSize = layoutPolicy.actionTextFontSp.sp,
                                             lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1093,7 +1099,7 @@ fun BottomControlBar(
                             if (liquidGlassEnabled) {
                                 PlayerGlassActionShell(enabled = true, menuSource = subtitleMenuSource) {
                                     AppText(
-                                        text = "字幕",
+                                        text = stringResource(R.string.w9v_entry_subtitles),
                                         color = when {
                                             !subtitleTrackAvailable -> Color.White.copy(alpha = 0.45f)
                                             subtitleEnabled -> AppContentColors.accent()
@@ -1118,7 +1124,7 @@ fun BottomControlBar(
                                 val openRatioMenu = { onSelectionMenuSource(ratioSource); onRatioClick() }
                                 PlayerGlassActionShell(enabled = true, menuSource = ratioSource) {
                                     AppText(
-                                        text = "比例",
+                                        text = stringResource(R.string.w9v_ratio_short),
                                         color = Color.White,
                                         fontSize = layoutPolicy.actionTextFontSp.sp,
                                         lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1140,7 +1146,7 @@ fun BottomControlBar(
                             if (currentQualityLabel.isNotEmpty() || liquidGlassEnabled) {
                                 PlayerGlassActionShell(enabled = liquidGlassEnabled, menuSource = qualityMenuSource) {
                                     AppText(
-                                        text = if (liquidGlassEnabled) currentQualityLabel.ifBlank { "画质" } else currentQualityLabel,
+                                        text = if (liquidGlassEnabled) currentQualityLabel.ifBlank { stringResource(R.string.w9v_quality_short) } else currentQualityLabel,
                                         color = Color.White,
                                         fontSize = layoutPolicy.actionTextFontSp.sp,
                                         lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1162,7 +1168,7 @@ fun BottomControlBar(
 
                             if (showEpisodeButton && !liquidGlassEnabled) {
                                 AppText(
-                                    text = "分集",
+                                    text = stringResource(R.string.w9v_episodes_short),
                                     color = Color.White,
                                     fontSize = layoutPolicy.actionTextFontSp.sp,
                                     lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1179,7 +1185,7 @@ fun BottomControlBar(
                             // Speed
                             PlayerGlassActionShell(enabled = liquidGlassEnabled, menuSource = speedMenuSource) {
                                 AppText(
-                                    text = if (currentSpeed == 1.0f) "倍速" else "${currentSpeed}x",
+                                    text = if (currentSpeed == 1.0f) stringResource(R.string.w9v_speed_short) else "${currentSpeed}x",
                                     color = if (currentSpeed == 1.0f) Color.White else AppContentColors.accent(),
                                     fontSize = layoutPolicy.actionTextFontSp.sp,
                                     lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1214,7 +1220,7 @@ fun BottomControlBar(
 
                             if (showSubtitleButton && !liquidGlassEnabled) {
                                 AppText(
-                                    text = "字幕",
+                                    text = stringResource(R.string.w9v_entry_subtitles),
                                     color = when {
                                         !subtitleTrackAvailable -> Color.White.copy(alpha = 0.45f)
                                         subtitleEnabled -> AppContentColors.accent()
@@ -1246,7 +1252,7 @@ fun BottomControlBar(
 
                             if (isFullscreen && !liquidGlassEnabled && uiLayoutWidthDp >= 840) {
                                 LandscapeDockTextAction(
-                                    text = "画中画",
+                                    text = stringResource(R.string.w9v_entry_pip),
                                     fontSp = layoutPolicy.actionTextFontSp,
                                     onClick = onPipClick,
                                 )
@@ -1256,7 +1262,7 @@ fun BottomControlBar(
                                 val audioSource = com.android.purebilibili.core.ui.components.rememberAppGlassMenuSource()
                                 val openAudioMenu = { onSelectionMenuSource(audioSource); onAudioQualityClick() }
                                 LandscapeDockTextAction(
-                                    text = "音质",
+                                    text = stringResource(R.string.w9v_audio_quality_short),
                                     selected = isSpecialAudioSelected,
                                     fontSp = layoutPolicy.actionTextFontSp,
                                     onClick = openAudioMenu,
@@ -1264,7 +1270,7 @@ fun BottomControlBar(
                                 )
                                 if (anime4kAvailable) {
                                     LandscapeDockTextAction(
-                                        text = "画质增强",
+                                        text = stringResource(R.string.w9v_entry_enhancement),
                                         selected = anime4kEnabled,
                                         fontSp = layoutPolicy.actionTextFontSp,
                                         onClick = {
@@ -1275,7 +1281,7 @@ fun BottomControlBar(
                                     )
                                 }
                                 LandscapeDockTextAction(
-                                    text = "竖屏",
+                                    text = stringResource(R.string.w9v_entry_portrait),
                                     fontSp = layoutPolicy.actionTextFontSp,
                                     onClick = onPortraitFullscreen,
                                 )
@@ -1295,11 +1301,11 @@ fun BottomControlBar(
                                     groups = listOf(
                                         listOfNotNull(
                                             if (compactLandscapeGlassControls) AppWindowAction(
-                                                label = "弹幕设置",
+                                                label = stringResource(R.string.w9v_danmaku_settings_title),
                                                 onClick = onDanmakuSettingsClick,
                                             ) else null,
                                             if (compactLandscapeGlassControls) AppWindowAction(
-                                                label = if (isLoggedIn) "发弹幕" else "登录发弹幕",
+                                                label = stringResource(if (isLoggedIn) R.string.w9v_entry_send_danmaku else R.string.w9v_entry_send_danmaku_login),
                                                 onClick = onDanmakuInputClick,
                                             ) else null,
                                             nearbyHandoff?.takeIf { isFullscreen && com.android.purebilibili.feature.nearby.NEARBY_HANDOFF_ENABLED }?.let { controller ->
@@ -1309,32 +1315,32 @@ fun BottomControlBar(
                                                 )
                                             },
                                             if (liquidGlassEnabled) AppWindowAction(
-                                                label = "弹幕热度曲线",
+                                                label = stringResource(R.string.w9v_heatmap_curve),
                                                 selected = heatmapVisible,
                                                 onClick = { heatmapVisible = !heatmapVisible },
                                             ) else null,
                                             if (liquidGlassEnabled && viewPoints.isNotEmpty()) AppWindowAction(
-                                                label = "显示章节标记",
+                                                label = stringResource(R.string.w9v_show_chapter_markers),
                                                 selected = chaptersVisible,
                                                 onClick = {
                                                     onViewPointsToggle?.invoke() ?: run { localChaptersVisible = !localChaptersVisible }
                                                 },
                                             ) else null,
                                             if (liquidGlassEnabled) AppWindowAction(
-                                                label = "画中画",
+                                                label = stringResource(R.string.w9v_entry_pip),
                                                 onClick = {
                                                     showMoreActionsPanel = false
                                                     onPipClick()
                                                 },
                                             ) else null,
                                             if (liquidGlassEnabled) AppWindowAction(
-                                                label = "隐藏中央播放按钮",
+                                                label = stringResource(R.string.w9v_hide_center_play),
                                                 selected = hideCenterPlayback,
                                                 onClick = toggleCenterPlayback,
                                             ) else null,
                                             if (sponsorContributionAvailable) {
                                                 AppWindowAction(
-                                                    label = "编辑空降片段",
+                                                    label = stringResource(R.string.w9v_sponsor_edit_segments),
                                                     onClick = {
                                                         showMoreActionsPanel = false
                                                         onOpenSponsorContributionEditor()
@@ -1342,34 +1348,34 @@ fun BottomControlBar(
                                                 )
                                             } else null,
                                             if (sponsorContributionAvailable) {
-                                                AppWindowAction(label = "标记整段恰饭", onClick = {
+                                                AppWindowAction(label = stringResource(R.string.w9v_sponsor_mark_full), onClick = {
                                                     showMoreActionsPanel = false
                                                     onSponsorContributionMarkWholeVideo()
                                                 })
                                             } else null,
                                             if (showEpisodeInMoreActions || (liquidGlassEnabled && hasEpisodeEntry)) {
-                                                AppWindowAction(label = "分集", onClick = {
+                                                AppWindowAction(label = stringResource(R.string.w9v_episodes_short), onClick = {
                                                         showMoreActionsPanel = false
                                                         onEpisodeClick()
                                                     })
                                             } else null,
                                             if (showNextEpisodeButton && (liquidGlassEnabled || !(isFullscreen && uiLayoutWidthDp >= 840))) {
-                                                AppWindowAction(label = "下集", onClick = {
+                                                AppWindowAction(label = stringResource(R.string.w9v_entry_next_episode_short), onClick = {
                                                         showMoreActionsPanel = false
                                                         onNextEpisodeClick()
                                                     })
                                             } else null,
                                             if (showPlaybackOrderLabel && (liquidGlassEnabled || !(isFullscreen && uiLayoutWidthDp >= 840))) {
-                                                AppWindowAction(label = playbackOrderLabel, selected = playbackOrderLabel != "自动连播", onClick = {
+                                                AppWindowAction(label = playbackOrderLabel, selected = playbackOrderLabel != "自动连播" && playbackOrderLabel != stringResource(R.string.w9v_auto_play_next), onClick = {
                                                         showMoreActionsPanel = false
                                                         onPlaybackOrderClick()
                                                     })
                                             } else null,
                                             if (!showDirectTools) AppWindowAction(
-                                                label = if (currentAudioQualityLabel.isBlank() || currentAudioQualityLabel == "音质") {
-                                                    "音质"
+                                                label = if (currentAudioQualityLabel.isBlank() || currentAudioQualityLabel == "音质" || currentAudioQualityLabel == stringResource(R.string.w9v_audio_quality_short)) {
+                                                    stringResource(R.string.w9v_audio_quality_short)
                                                 } else {
-                                                    "音质 · $currentAudioQualityLabel"
+                                                    stringResource(R.string.w9v_audio_quality_fmt, currentAudioQualityLabel)
                                                 },
                                                 selected = isHiResAudioSelected || isDolbyAudioSelected,
                                                 onClick = {
@@ -1378,29 +1384,29 @@ fun BottomControlBar(
                                                 }
                                             ) else null,
                                             if (showPortraitSwitchButton && !showDirectTools) {
-                                                AppWindowAction(label = "竖屏", onClick = {
+                                                AppWindowAction(label = stringResource(R.string.w9v_entry_portrait), onClick = {
                                                         showMoreActionsPanel = false
                                                         onPortraitFullscreen()
                                                     })
                                             } else null,
                                             if (anime4kAvailable && !showDirectTools) {
-                                                AppWindowAction(label = "画质增强", selected = anime4kEnabled, onClick = {
+                                                AppWindowAction(label = stringResource(R.string.w9v_entry_enhancement), selected = anime4kEnabled, onClick = {
                                                         showMoreActionsPanel = false
                                                         showVideoEnhancementPanel = true
                                                     })
                                             } else null,
                                             if (cdnDiagnosticsAvailable) {
-                                                AppWindowAction(label = "CDN 测速与线路", onClick = {
+                                                AppWindowAction(label = stringResource(R.string.w9v_cdn_speed_lines), onClick = {
                                                     showMoreActionsPanel = false
                                                     onCdnDiagnosticsClick()
                                                 })
                                             } else null,
-                                            if (onPlayerSettingsClick != null) AppWindowAction(label = "播放器设置", onClick = {
+                                            if (onPlayerSettingsClick != null) AppWindowAction(label = stringResource(R.string.w9v_entry_player_settings), onClick = {
                                                 showMoreActionsPanel = false
                                                 onPlayerSettingsClick()
                                             }) else null,
                                             if (viewPoints.isNotEmpty()) {
-                                                AppWindowAction(label = "章节列表", onClick = {
+                                                AppWindowAction(label = stringResource(R.string.w9v_chapter_list), onClick = {
                                                     showMoreActionsPanel = false
                                                     onChapterClick()
                                                 })
@@ -1411,7 +1417,7 @@ fun BottomControlBar(
                                     content = {
                                         CompositionLocalProvider(LocalDensity provides controlRowDensity) {
                                         AppText(
-                                            text = "更多",
+                                            text = stringResource(R.string.w9v_more),
                                             color = if (showMoreActionsPanel) AppContentColors.accent() else Color.White,
                                             fontSize = layoutPolicy.actionTextFontSp.sp,
                                             lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1434,7 +1440,7 @@ fun BottomControlBar(
                             if (showPortraitSwitchButtonInline) {
                                 PlayerGlassActionShell(enabled = liquidGlassEnabled) {
                                     AppText(
-                                        text = "竖屏",
+                                        text = stringResource(R.string.w9v_entry_portrait),
                                         color = Color.White,
                                         fontSize = layoutPolicy.actionTextFontSp.sp,
                                         lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1539,12 +1545,13 @@ fun BottomControlBar(
                                     iconSize = layoutPolicy.danmakuIconSizeDp.dp,
                                 )
 
+                                val danmakuSettingsCd = stringResource(R.string.w9v_danmaku_settings_title)
                                 AppIconButton(
                                     onClick = onDanmakuSettingsClick,
                                     modifier = Modifier
                                         .then(danmakuSettingsMenuSource?.let { Modifier.appGlassMenuSource(it, onOpen = onDanmakuSettingsClick) } ?: Modifier)
                                         .testTag("player_danmaku_settings")
-                                        .semantics { contentDescription = "弹幕设置" },
+                                        .semantics { contentDescription = danmakuSettingsCd },
                                 ) {
                                     com.android.purebilibili.feature.video.ui.components.PiliPlusDanmakuSettingsIcon(
                                         tint = Color.White.copy(alpha = 0.9f),
@@ -1569,7 +1576,7 @@ fun BottomControlBar(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     AppText(
-                                        text = if (isLoggedIn) "发弹幕" else "登录发弹幕",
+                                        text = stringResource(if (isLoggedIn) R.string.w9v_entry_send_danmaku else R.string.w9v_entry_send_danmaku_login),
                                         color = Color.White.copy(alpha = if (isLoggedIn) 0.62f else 0.44f),
                                         fontSize = layoutPolicy.actionTextFontSp.sp,
                                         fontWeight = FontWeight.Medium,
@@ -1612,7 +1619,7 @@ fun BottomControlBar(
                             if (liquidGlassEnabled && !compactInlineGlassControls) {
                                 PlayerGlassActionShell(enabled = liquidGlassEnabled, menuSource = subtitleMenuSource) {
                                     AppText(
-                                        text = "字幕",
+                                        text = stringResource(R.string.w9v_entry_subtitles),
                                         color = when {
                                             !subtitleTrackAvailable -> Color.White.copy(alpha = 0.45f)
                                             subtitleEnabled -> AppContentColors.accent()
@@ -1659,7 +1666,7 @@ fun BottomControlBar(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         AppText(
-                                            text = currentRatio.displayName,
+                                            text = currentRatio.localizedDisplayName(),
                                             color = Color.White,
                                             fontSize = layoutPolicy.actionTextFontSp.sp,
                                             lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1682,7 +1689,7 @@ fun BottomControlBar(
                                         isHiResAudioSelected -> HiResBadge()
                                         isDolbyAudioSelected -> DolbyBadge()
                                         else -> AppText(
-                                            text = currentAudioQualityLabel.ifBlank { "音质" },
+                                            text = currentAudioQualityLabel.ifBlank { stringResource(R.string.w9v_audio_quality_short) },
                                             color = Color.White,
                                             fontSize = layoutPolicy.actionTextFontSp.sp,
                                             lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1719,7 +1726,7 @@ fun BottomControlBar(
                             if (showEpisodeButton && !compactInlineGlassControls) {
                                 PlayerGlassActionShell(enabled = liquidGlassEnabled) {
                                     AppText(
-                                        text = "分集",
+                                        text = stringResource(R.string.w9v_episodes_short),
                                         color = Color.White,
                                         fontSize = layoutPolicy.actionTextFontSp.sp,
                                         lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1737,7 +1744,7 @@ fun BottomControlBar(
                             if (showInlineSpeedAction) {
                                 PlayerGlassActionShell(enabled = liquidGlassEnabled, menuSource = speedMenuSource) {
                                     AppText(
-                                        text = if (currentSpeed == 1.0f) "倍速" else "${currentSpeed}x",
+                                        text = if (currentSpeed == 1.0f) stringResource(R.string.w9v_speed_short) else "${currentSpeed}x",
                                         color = if (currentSpeed == 1.0f) Color.White else AppContentColors.accent(),
                                         fontSize = layoutPolicy.actionTextFontSp.sp,
                                         lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1755,7 +1762,7 @@ fun BottomControlBar(
 
                             if (showSubtitleButton && !liquidGlassEnabled) {
                                 AppText(
-                                    text = "字幕",
+                                    text = stringResource(R.string.w9v_entry_subtitles),
                                     color = if (subtitleEnabled) AppContentColors.accent() else Color.White,
                                     fontSize = layoutPolicy.actionTextFontSp.sp,
                                     lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1790,30 +1797,30 @@ fun BottomControlBar(
                                         groups = listOf(
                                             listOfNotNull(
                                                 if (compactInlineGlassControls && !showInlineSpeedAction) AppWindowAction(
-                                                    label = if (currentSpeed == 1f) "倍速" else "倍速 · ${currentSpeed}x",
+                                                    label = if (currentSpeed == 1f) stringResource(R.string.w9v_speed_short) else stringResource(R.string.w9v_speed_fmt, currentSpeed),
                                                     onClick = onSpeedClick,
                                                 ) else null,
                                                 if (compactInlineGlassControls) AppWindowAction(
-                                                    label = "字幕",
+                                                    label = stringResource(R.string.w9v_entry_subtitles),
                                                     enabled = subtitleTrackAvailable,
                                                     selected = subtitleEnabled,
                                                     onClick = openSubtitleMenu,
                                                 ) else null,
                                                 if (compactInlineGlassControls) AppWindowAction(
-                                                    label = "画面比例 · ${currentRatio.displayName}",
+                                                    label = stringResource(R.string.w9v_ratio_fmt, currentRatio.localizedDisplayName()),
                                                     onClick = onRatioClick,
                                                 ) else null,
                                                 if (compactInlineGlassControls) AppWindowAction(
-                                                    label = if (danmakuEnabled) "关闭弹幕" else "开启弹幕",
+                                                    label = stringResource(if (danmakuEnabled) R.string.w9v_danmaku_turn_off else R.string.w9v_danmaku_turn_on),
                                                     selected = danmakuEnabled,
                                                     onClick = onDanmakuToggle,
                                                 ) else null,
                                                 if (compactInlineGlassControls) AppWindowAction(
-                                                    label = "弹幕设置",
+                                                    label = stringResource(R.string.w9v_danmaku_settings_title),
                                                     onClick = onDanmakuSettingsClick,
                                                 ) else null,
                                                 if (compactInlineGlassControls) AppWindowAction(
-                                                    label = if (isLoggedIn) "发弹幕" else "登录发弹幕",
+                                                    label = stringResource(if (isLoggedIn) R.string.w9v_entry_send_danmaku else R.string.w9v_entry_send_danmaku_login),
                                                     onClick = onDanmakuInputClick,
                                                 ) else null,
                                                 nearbyHandoff?.takeIf { isFullscreen && com.android.purebilibili.feature.nearby.NEARBY_HANDOFF_ENABLED }?.let { controller ->
@@ -1823,13 +1830,13 @@ fun BottomControlBar(
                                                     )
                                                 },
                                                 if (liquidGlassEnabled) AppWindowAction(
-                                                    label = "隐藏中央播放按钮",
+                                                    label = stringResource(R.string.w9v_hide_center_play),
                                                     selected = hideCenterPlayback,
                                                     onClick = toggleCenterPlayback,
                                                 ) else null,
                                                 if (sponsorContributionAvailable) {
                                                     AppWindowAction(
-                                                        label = "编辑空降片段",
+                                                        label = stringResource(R.string.w9v_sponsor_edit_segments),
                                                         onClick = {
                                                             showMoreActionsPanel = false
                                                             onOpenSponsorContributionEditor()
@@ -1837,34 +1844,34 @@ fun BottomControlBar(
                                                     )
                                                 } else null,
                                                 if (sponsorContributionAvailable) {
-                                                    AppWindowAction(label = "标记整段恰饭", onClick = {
+                                                    AppWindowAction(label = stringResource(R.string.w9v_sponsor_mark_full), onClick = {
                                                         showMoreActionsPanel = false
                                                         onSponsorContributionMarkWholeVideo()
                                                     })
                                                 } else null,
                                                 if (showEpisodeInMoreActions || (compactInlineGlassControls && hasEpisodeEntry)) {
-                                                    AppWindowAction(label = "分集", onClick = {
+                                                    AppWindowAction(label = stringResource(R.string.w9v_episodes_short), onClick = {
                                                             showMoreActionsPanel = false
                                                             onEpisodeClick()
                                                         })
                                                 } else null,
                                                 if (showNextEpisodeButton && !(isFullscreen && uiLayoutWidthDp >= 840)) {
-                                                    AppWindowAction(label = "下集", onClick = {
+                                                    AppWindowAction(label = stringResource(R.string.w9v_entry_next_episode_short), onClick = {
                                                             showMoreActionsPanel = false
                                                             onNextEpisodeClick()
                                                         })
                                                 } else null,
                                                 if (showPlaybackOrderLabel) {
-                                                    AppWindowAction(label = playbackOrderLabel, selected = playbackOrderLabel != "自动连播", onClick = {
+                                                    AppWindowAction(label = playbackOrderLabel, selected = playbackOrderLabel != "自动连播" && playbackOrderLabel != stringResource(R.string.w9v_auto_play_next), onClick = {
                                                             showMoreActionsPanel = false
                                                             onPlaybackOrderClick()
                                                         })
                                                 } else null,
                                                 if (!showDirectTools) AppWindowAction(
-                                                    label = if (currentAudioQualityLabel.isBlank() || currentAudioQualityLabel == "音质") {
-                                                        "音质"
+                                                    label = if (currentAudioQualityLabel.isBlank() || currentAudioQualityLabel == "音质" || currentAudioQualityLabel == stringResource(R.string.w9v_audio_quality_short)) {
+                                                        stringResource(R.string.w9v_audio_quality_short)
                                                     } else {
-                                                        "音质 · $currentAudioQualityLabel"
+                                                        stringResource(R.string.w9v_audio_quality_fmt, currentAudioQualityLabel)
                                                     },
                                                     selected = isHiResAudioSelected || isDolbyAudioSelected,
                                                     onClick = {
@@ -1873,29 +1880,29 @@ fun BottomControlBar(
                                                     }
                                                 ) else null,
                                                 if (showPortraitSwitchButton && !showDirectTools) {
-                                                    AppWindowAction(label = "竖屏", onClick = {
+                                                    AppWindowAction(label = stringResource(R.string.w9v_entry_portrait), onClick = {
                                                             showMoreActionsPanel = false
                                                             onPortraitFullscreen()
                                                         })
                                                 } else null,
                                                 if (anime4kAvailable && !showDirectTools) {
-                                                    AppWindowAction(label = "画质增强", selected = anime4kEnabled, onClick = {
+                                                    AppWindowAction(label = stringResource(R.string.w9v_entry_enhancement), selected = anime4kEnabled, onClick = {
                                                             showMoreActionsPanel = false
                                                             showVideoEnhancementPanel = true
                                                         })
                                                 } else null,
                                                 if (cdnDiagnosticsAvailable) {
-                                                    AppWindowAction(label = "CDN 测速与线路", onClick = {
+                                                    AppWindowAction(label = stringResource(R.string.w9v_cdn_speed_lines), onClick = {
                                                         showMoreActionsPanel = false
                                                         onCdnDiagnosticsClick()
                                                     })
                                                 } else null,
-                                                if (onPlayerSettingsClick != null) AppWindowAction(label = "播放器设置", onClick = {
+                                                if (onPlayerSettingsClick != null) AppWindowAction(label = stringResource(R.string.w9v_entry_player_settings), onClick = {
                                                     showMoreActionsPanel = false
                                                     onPlayerSettingsClick()
                                                 }) else null,
                                                 if (viewPoints.isNotEmpty()) {
-                                                    AppWindowAction(label = "章节列表", onClick = {
+                                                    AppWindowAction(label = stringResource(R.string.w9v_chapter_list), onClick = {
                                                         showMoreActionsPanel = false
                                                         onChapterClick()
                                                     })
@@ -1905,7 +1912,7 @@ fun BottomControlBar(
                                         onExpandedChange = { expanded -> showMoreActionsPanel = expanded },
                                         content = {
                                             AppText(
-                                                text = "更多",
+                                                text = stringResource(R.string.w9v_more),
                                                 color = if (showMoreActionsPanel) AppContentColors.accent() else Color.White,
                                                 fontSize = layoutPolicy.actionTextFontSp.sp,
                                                 lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1926,7 +1933,7 @@ fun BottomControlBar(
                             if (showPortraitSwitchButtonInline) {
                                 PlayerGlassActionShell(enabled = liquidGlassEnabled) {
                                     AppText(
-                                        text = "竖屏",
+                                        text = stringResource(R.string.w9v_entry_portrait),
                                         color = Color.White,
                                         fontSize = layoutPolicy.actionTextFontSp.sp,
                                         lineHeight = (layoutPolicy.actionTextFontSp + 2).sp,
@@ -1963,7 +1970,7 @@ fun BottomControlBar(
                     ) {
                         AppIcon(
                             imageVector = if (theaterController.isActive) Icons.Outlined.ViewSidebar else Icons.Outlined.AspectRatio,
-                            contentDescription = if (theaterController.isActive) "退出影院模式" else "影院模式",
+                            contentDescription = stringResource(if (theaterController.isActive) R.string.w9v_theater_exit else R.string.w9v_theater_enter),
                             tint = Color.White,
                             modifier = Modifier.size((layoutPolicy.fullscreenIconSizeDp - 2).coerceAtLeast(18).dp)
                         )
@@ -1982,7 +1989,7 @@ fun BottomControlBar(
                     ) {
                         AppIcon(
                             imageVector = if (isFullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                            contentDescription = if (isFullscreen) "退出全屏" else "横屏",
+                            contentDescription = stringResource(if (isFullscreen) R.string.w9v_fs_exit else R.string.w9v_entry_landscape_short),
                             tint = Color.White,
                             modifier = Modifier.size(layoutPolicy.fullscreenIconSizeDp.dp)
                         )
@@ -2043,7 +2050,7 @@ fun BottomControlBar(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     AppText(
-                        text = "字幕显示",
+                        text = stringResource(R.string.w9v_subtitle_display),
                         color = Color.White.copy(alpha = 0.88f),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
@@ -2069,7 +2076,7 @@ fun BottomControlBar(
                     if (subtitlePanelTrackOptions.isNotEmpty()) {
                         AppHorizontalDivider(color = Color.White.copy(alpha = 0.10f))
                         AppText(
-                            text = "字幕轨道",
+                            text = stringResource(R.string.w9v_subtitle_tracks),
                             color = Color.White.copy(alpha = 0.72f),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
@@ -2099,7 +2106,7 @@ fun BottomControlBar(
                                 .padding(horizontal = 4.dp)
                         ) {
                             AppText(
-                                text = "大字号",
+                                text = stringResource(R.string.w9v_subtitle_large_text),
                                 color = Color.White.copy(alpha = 0.85f),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium
@@ -2120,7 +2127,7 @@ fun BottomControlBar(
                             .padding(horizontal = 4.dp)
                     ) {
                         AppText(
-                            text = "锁定位置",
+                            text = stringResource(R.string.w9v_subtitle_lock_position),
                             color = Color.White.copy(alpha = 0.85f),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium
@@ -2226,9 +2233,9 @@ private fun PlayerPlayPauseButton(
                 .size(sizeDp.dp)
                 .testTag("player_play_pause"),
         ) {
-            com.android.purebilibili.core.ui.components.AppMorphingPlayPauseIcon(
-                isPlaying = isPlaying,
-                contentDescription = if (isPlaying) "暂停" else "播放",
+            AppIcon(
+                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = stringResource(if (isPlaying) R.string.w9v_pause else R.string.w9v_play),
                 tint = Color.White,
                 modifier = Modifier.size(iconSizeDp.dp),
             )
@@ -2458,13 +2465,13 @@ private fun VideoEnhancementSettingsPanel(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = "画质增强",
+                        text = stringResource(R.string.w9v_entry_enhancement),
                         color = Color.White,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     AppText(
-                        text = if (enabled) "当前视频已开启" else "当前视频已关闭",
+                        text = stringResource(if (enabled) R.string.w9v_enhancement_on else R.string.w9v_enhancement_off),
                         color = Color.White.copy(alpha = 0.68f),
                         style = MaterialTheme.typography.labelSmall
                     )
@@ -2477,7 +2484,7 @@ private fun VideoEnhancementSettingsPanel(
 
             AppHorizontalDivider(color = Color.White.copy(alpha = 0.10f))
             AppText(
-                text = "增强算法",
+                text = stringResource(R.string.w9v_enhancement_algo),
                 color = Color.White.copy(alpha = 0.72f),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
@@ -2491,8 +2498,8 @@ private fun VideoEnhancementSettingsPanel(
                 VideoEnhancementAlgorithm.entries.forEach { option ->
                     VideoEnhancementChoice(
                         label = when (option) {
-                            VideoEnhancementAlgorithm.ANIME4K -> "Anime4K\n动漫"
-                            VideoEnhancementAlgorithm.FSR_1_0 -> "FSR 1.0\n通用"
+                            VideoEnhancementAlgorithm.ANIME4K -> stringResource(R.string.w9v_anime4k_multiline)
+                            VideoEnhancementAlgorithm.FSR_1_0 -> stringResource(R.string.w9v_fsr_multiline)
                         },
                         selected = algorithm == option,
                         modifier = Modifier.weight(1f),
@@ -2504,7 +2511,7 @@ private fun VideoEnhancementSettingsPanel(
             if (algorithm == VideoEnhancementAlgorithm.ANIME4K) {
                 AppHorizontalDivider(color = Color.White.copy(alpha = 0.10f))
                 AppText(
-                    text = "Anime4K 模型",
+                    text = stringResource(R.string.w9v_anime4k_model),
                     color = Color.White.copy(alpha = 0.72f),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
@@ -2533,7 +2540,7 @@ private fun VideoEnhancementSettingsPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AppText(
-                        text = "FSR 锐化",
+                        text = stringResource(R.string.w9v_fsr_sharpening),
                         color = Color.White.copy(alpha = 0.72f),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium
@@ -2555,7 +2562,7 @@ private fun VideoEnhancementSettingsPanel(
             }
 
             AppText(
-                text = "算法与模型会沿用上次选择",
+                text = stringResource(R.string.w9v_enhancement_remember_hint),
                 color = Color.White.copy(alpha = 0.56f),
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -2634,11 +2641,13 @@ fun VideoProgressBar(
     var activeSnapLabel by remember { mutableStateOf<String?>(null) }
     val scrubbingConfig = LocalVideoProgressScrubbingConfig.current
     val currentScrubbingConfig by rememberUpdatedState(scrubbingConfig)
-    val snapPoints = remember(duration, viewPoints, pbpRidgeSamples) {
+    val lfmtGlassProgressCtx = androidx.compose.ui.platform.LocalContext.current
+    val snapPoints = remember(duration, viewPoints, pbpRidgeSamples, lfmtGlassProgressCtx) {
         extractProgressSnapPoints(
             durationMs = duration,
             viewPoints = viewPoints,
             pbpRidgeSamples = pbpRidgeSamples,
+            context = lfmtGlassProgressCtx,
         )
     }
     val currentSnapPoints by rememberUpdatedState(snapPoints)
@@ -2764,6 +2773,7 @@ fun VideoProgressBar(
                         isFineScrubbingActive = isFineScrubbingActive,
                         fineScrubbingAllowed = scrubbingConfig.fineScrubbingEnabled,
                         relativeDragEnabled = scrubbingConfig.relativeDragEnabled,
+                        context = lfmtGlassProgressCtx,
                     ),
                 )
 
@@ -3156,7 +3166,7 @@ private fun PlayerGlassActionMenu(
     ) { content() }
     if (expanded) {
         com.android.purebilibili.feature.video.ui.components.PlayerSelectionPopup(
-            title = "更多", showTitle = false,
+            title = stringResource(R.string.w9v_more), showTitle = false,
             placement = com.android.purebilibili.feature.video.ui.components.PlayerListPopupPlacement.ANCHOR_END,
             anchorBounds = anchor,
             source = menuSource,

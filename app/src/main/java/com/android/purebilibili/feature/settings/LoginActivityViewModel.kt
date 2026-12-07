@@ -11,6 +11,8 @@ import com.android.purebilibili.data.repository.AccountLoginActivityRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class LoginActivitySection<T>(
     val items: List<T>? = null,
@@ -51,7 +53,7 @@ internal class LoginActivityViewModel : ViewModel() {
             if (!requests.isCurrent(identity)) return@launch
             result.fold(
                 onSuccess = { devices -> _state.update { it.copy(devices = LoginActivitySection(items = devices)) } },
-                onFailure = { error -> _state.update { it.copy(devices = it.devices.copy(loading = false, error = error.message ?: "加载登录设备失败")) } },
+                onFailure = { error -> _state.update { it.copy(devices = it.devices.copy(loading = false, error = error.message ?: localizedString(R.string.w16a_login_devices_err, "加载登录设备失败"))) } },
             )
         }
     }
@@ -66,7 +68,7 @@ internal class LoginActivityViewModel : ViewModel() {
             if (!requests.isCurrent(identity)) return@launch
             result.fold(
                 onSuccess = { records -> _state.update { it.copy(records = LoginActivitySection(items = records)) } },
-                onFailure = { error -> _state.update { it.copy(records = it.records.copy(loading = false, error = error.message ?: "加载登录记录失败")) } },
+                onFailure = { error -> _state.update { it.copy(records = it.records.copy(loading = false, error = error.message ?: localizedString(R.string.w16a_login_history_err, "加载登录记录失败"))) } },
             )
         }
     }

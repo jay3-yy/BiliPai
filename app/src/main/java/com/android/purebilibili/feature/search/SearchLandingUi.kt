@@ -108,12 +108,13 @@ import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import com.android.purebilibili.navigation3.rememberSystemWindowControlNeighborModifier
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
+import com.android.purebilibili.core.util.localizedString
 
 private const val SEARCH_HIGHLIGHT_START_TOKEN = "§hl§"
 private const val SEARCH_HIGHLIGHT_END_TOKEN = "§/hl§"
 
 internal fun resolveSearchKeywordSectionToggleLabel(enabled: Boolean): String {
-    return if (enabled) "隐藏" else "显示"
+    return if (enabled) localizedString(R.string.w14_srch_hide, "隐藏") else localizedString(R.string.w14_srch_show, "显示")
 }
 
 internal fun shouldShowSearchKeywordSectionVisibilityToggle(
@@ -126,7 +127,7 @@ internal fun resolveSearchKeywordSectionToggleContentDescription(
 ): String = resolveSearchKeywordSectionToggleLabel(enabled) + title
 
 internal fun resolveSearchKeywordSectionHiddenText(title: String): String {
-    return "已隐藏$title"
+    return localizedString(R.string.w14_srch_hidden_fmt, "已隐藏$title", title)
 }
 
 internal fun shouldUseCompactSearchSectionActions(widthDp: Int, fontScale: Float): Boolean =
@@ -286,7 +287,7 @@ fun SearchLandingContent(
     @Composable
     fun TrendingSection() {
         SearchKeywordSection(
-            title = "大家都在搜",
+            title = stringResource(R.string.w8h_search_hot_title),
             items = hotList,
             columns = layoutPolicy.hotSearchColumns,
             enabled = hotSearchEnabled,
@@ -798,36 +799,36 @@ private fun SearchKeywordSection(
                 }
                 if (error != null) {
                     SearchInlineMessage(
-                        title = "刷新失败",
+                        title = stringResource(R.string.w8h_search_refresh_failed),
                         message = error,
-                        actionLabel = "重试",
+                        actionLabel = stringResource(R.string.w8h_retry),
                         onAction = onRefresh
                     )
                 }
             }
             SearchLandingSectionMode.LOADING -> {
-                SearchInlineMessage(title = "正在加载")
+                SearchInlineMessage(title = stringResource(R.string.w8h_loading))
             }
             SearchLandingSectionMode.ERROR -> {
                 SearchInlineMessage(
-                    title = "加载失败",
+                    title = stringResource(com.android.purebilibili.R.string.w8s_load_failed),
                     message = error,
-                    actionLabel = "重试",
+                    actionLabel = stringResource(R.string.w8h_retry),
                     onAction = onRefresh
                 )
             }
             SearchLandingSectionMode.EMPTY -> {
                 SearchInlineMessage(
-                    title = "暂无内容",
-                    message = "稍后再试或直接输入关键词",
-                    actionLabel = "刷新",
+                    title = stringResource(com.android.purebilibili.R.string.w8s_empty_content),
+                    message = stringResource(R.string.w8h_search_empty_hint),
+                    actionLabel = stringResource(R.string.w8h_refresh),
                     onAction = onRefresh
                 )
             }
             SearchLandingSectionMode.HIDDEN -> {
                 Spacer(modifier = Modifier.height(12.dp))
                 AppText(
-                    text = resolveSearchKeywordSectionHiddenText(title),
+                    text = stringResource(R.string.w8h_search_hidden_section_format, title),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AppContentColors.secondaryText()
                 )
@@ -917,7 +918,7 @@ private fun SearchKeywordSectionHeader(
                 )
                 if (!useCompactActions && trending != null) {
                     SearchKeywordHeaderTextAction(
-                        text = "完整榜单",
+                        text = stringResource(R.string.w8h_search_full_ranking),
                         icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         onClick = trending.onClick,
                         modifier = trending.modifier,
@@ -933,7 +934,7 @@ private fun SearchKeywordSectionHeader(
                     AppIconButton(onClick = trending.onClick, modifier = Modifier.size(iconActionSize).then(trending.modifier)) {
                         AppIcon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "完整榜单",
+                            contentDescription = stringResource(R.string.w8h_search_full_ranking),
                             tint = actionColor,
                             modifier = Modifier.size(20.dp),
                         )
@@ -968,7 +969,7 @@ private fun SearchKeywordSectionHeader(
                     AppIconButton(onClick = onToggleEnabled, modifier = Modifier.size(iconActionSize).then(toggleMotion)) {
                         AppIcon(
                             imageVector = if (enabled) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = resolveSearchKeywordSectionToggleContentDescription(enabled, title),
+                            contentDescription = stringResource(if (enabled) R.string.w8h_search_hide_btn else R.string.w8h_search_show_btn) + title,
                             tint = actionColor,
                             modifier = Modifier.size(20.dp),
                         )
@@ -1056,7 +1057,7 @@ private fun SearchDiscoverOriginalCell(
                     item.showLiveBadge -> {
                         Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
                         SearchKeywordBadge(
-                            text = "直播中",
+                            text = stringResource(R.string.w8h_live_streaming_badge),
                             containerColor = AppContentColors.error(),
                             contentColor = MaterialTheme.colorScheme.onError
                         )
@@ -1107,7 +1108,7 @@ private fun SearchKeywordCell(
                     modifier = Modifier.height(14.dp).widthIn(max = 20.dp)
                 )
                 item.showLiveBadge -> SearchKeywordBadge(
-                    text = "直播中",
+                    text = stringResource(R.string.w8h_live_streaming_badge),
                     containerColor = AppContentColors.error(),
                     contentColor = MaterialTheme.colorScheme.onError
                 )
@@ -1173,7 +1174,7 @@ private fun SearchHistoryHeader(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppText(
-                    text = "搜索历史",
+                    text = stringResource(R.string.w8h_search_history_title),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1197,16 +1198,16 @@ private fun SearchHistoryHeader(
                     val recording = shouldRecordSearchHistory(recordSearchHistory, globalPrivacyMode)
                     AppIcon(
                         imageVector = if (recording) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-                        contentDescription = if (recording) "关闭搜索历史记录" else "开启搜索历史记录",
+                        contentDescription = stringResource(if (recording) R.string.w8h_search_history_off_desc else R.string.w8h_search_history_on_desc),
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     AppText(
-                        text = when {
-                            globalPrivacyMode -> "全局无痕"
-                            recording -> "记录中"
-                            else -> "无痕搜索"
-                        },
+                        text = stringResource(when {
+                            globalPrivacyMode -> R.string.w8h_search_privacy_global
+                            recording -> R.string.w8h_search_privacy_recording
+                            else -> R.string.w8h_search_privacy_paused
+                        }),
                         style = com.android.purebilibili.core.ui.appCompactChipBaseTextStyle(),
                     )
                 }
@@ -1214,16 +1215,16 @@ private fun SearchHistoryHeader(
                     AppTextButton(onClick = onClear) {
                         AppIcon(
                             imageVector = Icons.Outlined.ClearAll,
-                            contentDescription = "清空",
+                            contentDescription = stringResource(R.string.w8h_clear),
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(2.dp))
-                        AppText(text = "清空", style = MaterialTheme.typography.labelLarge)
+                        AppText(text = stringResource(R.string.w8h_clear), style = MaterialTheme.typography.labelLarge)
                     }
                     AppIconButton(onClick = onToggleExpanded) {
                         AppIcon(
                             imageVector = Icons.Rounded.KeyboardArrowUp,
-                            contentDescription = if (expanded) "收起搜索历史" else "展开搜索历史",
+                            contentDescription = stringResource(if (expanded) R.string.w8h_search_history_collapse else R.string.w8h_search_history_expand),
                             modifier = Modifier
                                 .size(20.dp)
                                 .graphicsLayer { rotationZ = expandArrowRotation },
@@ -1235,7 +1236,7 @@ private fun SearchHistoryHeader(
         Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
         if (!hasHistory) {
             AppText(
-                text = if (recordSearchHistory && !globalPrivacyMode) "暂无搜索历史" else "新搜索不会记录到历史，已有记录会保留",
+                text = stringResource(if (recordSearchHistory && !globalPrivacyMode) R.string.w8h_search_history_empty else R.string.w8h_search_history_incognito_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = AppContentColors.secondaryText(),
             )
@@ -1282,7 +1283,7 @@ private fun SearchHistoryRow(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "删除",
+                        contentDescription = stringResource(R.string.w8h_delete),
                         tint = AppContentColors.secondaryText().copy(0.5f),
                         modifier = Modifier.size(14.dp)
                     )

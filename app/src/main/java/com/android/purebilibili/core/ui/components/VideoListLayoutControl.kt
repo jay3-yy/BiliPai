@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 // A damped spring keeps interrupted/reversed reflows continuous, without a page fade.
 private const val VIDEO_LIST_REFLOW_STIFFNESS = 220f
@@ -114,7 +116,7 @@ internal fun VideoListLayoutToggle(
     AppIconButton(onClick = onClick, modifier = modifier, enabled = enabled) {
         AppIcon(
             imageVector = if (singleColumn) Icons.Outlined.GridView else Icons.Outlined.ViewAgenda,
-            contentDescription = if (singleColumn) "切换为双列" else "切换为单列",
+            contentDescription = if (singleColumn) localizedString(R.string.pm_spc_switch_grid, "切换为双列") else localizedString(R.string.pm_spc_switch_list, "切换为单列"),
             modifier = iconModifier,
         )
     }

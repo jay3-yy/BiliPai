@@ -13,6 +13,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 class BiliPaiUnifiedPushReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -44,7 +46,7 @@ class BiliPaiUnifiedPushReceiver : BroadcastReceiver() {
                                     context = appContext,
                                     source = PushIngressSource.UNIFIED_PUSH,
                                     accepted = true,
-                                    summary = "已分配端点",
+                                    summary = localizedString(R.string.w17_up_endpoint_assigned, "已分配端点"),
                                 )
                             }
                         }
@@ -67,7 +69,7 @@ class BiliPaiUnifiedPushReceiver : BroadcastReceiver() {
                                 context = appContext,
                                 source = PushIngressSource.UNIFIED_PUSH,
                                 accepted = false,
-                                summary = "分发器已取消注册",
+                                summary = localizedString(R.string.w17_up_unregistered, "分发器已取消注册"),
                             )
                         }
 
@@ -80,7 +82,7 @@ class BiliPaiUnifiedPushReceiver : BroadcastReceiver() {
                                 context = appContext,
                                 source = PushIngressSource.UNIFIED_PUSH,
                                 accepted = false,
-                                summary = "注册失败: $reason",
+                                summary = localizedString(R.string.w17_reg_failed_fmt, "注册失败: $reason", reason),
                             )
                         }
                     }

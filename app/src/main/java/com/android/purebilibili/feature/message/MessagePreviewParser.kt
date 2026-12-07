@@ -8,6 +8,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class MessageVideoCardPreview(
     val title: String,
@@ -24,7 +26,15 @@ enum class MessageCardKind(val label: String) {
     Live("直播"),
     Dynamic("动态"),
     Image("图片"),
-    Share("分享")
+    Share("分享"); fun localizedLabel(): String = when (this) {
+        Video -> localizedString(R.string.w14_msg_type_video, label)
+        Article -> localizedString(R.string.w14_msg_type_article, label)
+        Bangumi -> localizedString(R.string.w14_msg_type_bangumi, label)
+        Live -> localizedString(R.string.w14_msg_type_live, label)
+        Dynamic -> localizedString(R.string.w14_msg_type_dynamic, label)
+        Image -> localizedString(R.string.w14_msg_type_image, label)
+        Share -> localizedString(R.string.w14_share, label)
+    }
 }
 
 data class MessageCardPreview(
@@ -44,17 +54,17 @@ object MessagePreviewParser {
 
         return when (msgType) {
             1 -> parseTextContent(content)
-            2 -> "[图片]"
-            5 -> "[消息已撤回]"
-            6 -> "[表情]"
+            2 -> localizedString(R.string.w14_msg_preview_img, "[图片]")
+            5 -> localizedString(R.string.w14_msg_preview_recalled, "[消息已撤回]")
+            6 -> localizedString(R.string.w14_msg_preview_emote, "[表情]")
             7,
             12,
             13,
             14 -> parseMessageCard(content, msgType)?.let { "${it.kind.label}：${it.title}" }
                 ?: parseSharePreview(content)
-            10 -> "[通知]"
-            11 -> parseVideoCard(content)?.let { "视频：${it.title}" } ?: "[视频]"
-            else -> "[消息]"
+            10 -> localizedString(R.string.w14_msg_preview_notice, "[通知]")
+            11 -> parseVideoCard(content)?.let { localizedString(R.string.w14_msg_preview_video_fmt, "视频：${it.title}", it.title) } ?: localizedString(R.string.w14_msg_preview_video_tag, "[视频]")
+            else -> localizedString(R.string.w14_msg_preview_generic, "[消息]")
         }
     }
 
@@ -75,13 +85,13 @@ object MessagePreviewParser {
             12 -> parseArticleCard(json)
             13 -> MessageCardPreview(
                 kind = MessageCardKind.Image,
-                title = json.firstString("title", "text").ifBlank { "图片卡片" },
+                title = json.firstString("title", "text").ifBlank { localizedString(R.string.w14_msg_img_card_fallback, "图片卡片") },
                 cover = json.firstString("pic_url", "cover", "image"),
                 targetUrl = json.firstString("jump_url", "jump_uri", "url")
             )
             14 -> MessageCardPreview(
                 kind = resolveShareKind(json.int("source")),
-                title = json.firstString("title", "headline").ifBlank { "分享内容" },
+                title = json.firstString("title", "headline").ifBlank { localizedString(R.string.w14_msg_share_card_fallback, "分享内容") },
                 subtitle = json.firstString("desc", "author"),
                 cover = json.firstString("cover", "thumb"),
                 targetUrl = json.videoTargetUrl(),
@@ -96,7 +106,7 @@ object MessagePreviewParser {
         val bvid = json.videoBvid()
         val cover = json.string("cover")
         val title = json.string("title").ifBlank {
-            if (json.long("times") == 0L) "内容已失效" else "视频"
+            if (json.long("times") == 0L) localizedString(R.string.w14_msg_expired, "内容已失效") else localizedString(R.string.w14_msg_type_video, "视频")
         }
         val duration = json.long("times")
 
@@ -114,8 +124,8 @@ object MessagePreviewParser {
     }
 
     private fun parseSharePreview(content: String): String {
-        val json = parseJsonObject(content) ?: return "[分享]"
-        return parseShareCard(json)?.let { "${it.kind.label}：${it.title}" } ?: "[分享]"
+        val json = parseJsonObject(content) ?: return localizedString(R.string.w14_msg_preview_share_tag, "[分享]")
+        return parseShareCard(json)?.let { "${it.kind.localizedLabel()}：${it.title}" } ?: localizedString(R.string.w14_msg_preview_share_tag, "[分享]")
     }
 
     private fun parseShareCard(json: JsonObject): MessageCardPreview? {
@@ -141,7 +151,7 @@ object MessagePreviewParser {
         }
         return MessageCardPreview(
             kind = MessageCardKind.Article,
-            title = json.string("title").ifBlank { "专栏" },
+            title = json.string("title").ifBlank { localizedString(R.string.w14_msg_type_article, "专栏") },
             subtitle = json.firstString("summary", "author"),
             cover = cover,
             targetUrl = json.firstString("url", "jump_url", "jump_uri")

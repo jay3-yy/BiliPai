@@ -1,4 +1,6 @@
 package com.android.purebilibili.core.plugin
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val PLUGIN_EFFECT_HINT_VISIBLE_MS = 2_400L
 internal const val PLUGIN_EFFECT_HINT_FEED_COOLDOWN_MS = 10 * 60 * 1_000L
@@ -53,8 +55,8 @@ internal fun resolvePluginEnabledEffectHint(
 ): PluginEffectHint {
     return PluginEffectHint(
         pluginId = pluginId,
-        title = "${pluginName}已启用",
-        subtitle = "相关效果会在对应场景自动生效",
+        title = localizedString(R.string.w17_hint_enabled_fmt, "${pluginName}已启用", pluginName),
+        subtitle = localizedString(R.string.w17_hint_enabled_sub, "相关效果会在对应场景自动生效"),
         kind = PluginEffectHintKind.GENERIC
     )
 }
@@ -66,14 +68,14 @@ internal fun resolveFeedFilterEffectHint(
     if (removedCount <= 0 || pluginNames.isEmpty()) return null
     val uniqueNames = pluginNames.distinct()
     val title = if (uniqueNames.size == 1) {
-        "${uniqueNames.first()}已生效"
+        localizedString(R.string.w17_hint_applied_fmt, "${uniqueNames.first()}已生效", uniqueNames.first())
     } else {
-        "插件已过滤内容"
+        localizedString(R.string.w17_hint_filtered_title, "插件已过滤内容")
     }
     return PluginEffectHint(
         pluginId = PLUGIN_EFFECT_HINT_FEED_GROUP_ID,
         title = title,
-        subtitle = "已隐藏 ${removedCount} 条内容",
+        subtitle = localizedString(R.string.w17_hint_filtered_cnt_fmt, "已隐藏 ${removedCount} 条内容", removedCount),
         kind = PluginEffectHintKind.FEED_FILTER
     )
 }
@@ -84,8 +86,8 @@ internal fun resolveDanmakuFilterEffectHint(
 ): PluginEffectHint {
     return PluginEffectHint(
         pluginId = PLUGIN_EFFECT_HINT_DANMAKU_GROUP_ID,
-        title = "${pluginName}已生效",
-        subtitle = "已屏蔽干扰弹幕",
+        title = localizedString(R.string.w17_hint_applied_fmt, "${pluginName}已生效", pluginName),
+        subtitle = localizedString(R.string.w17_hint_dm_filtered_sub, "已屏蔽干扰弹幕"),
         kind = PluginEffectHintKind.DANMAKU
     )
 }
@@ -95,13 +97,13 @@ internal fun resolveEyeProtectionEffectHint(
     endHour: Int
 ): PluginEffectHint {
     val subtitle = if (forceEnabled) {
-        "暖色滤镜已开启，不影响触控"
+        localizedString(R.string.w17_hint_eyecare_now, "暖色滤镜已开启，不影响触控")
     } else {
-        "将持续至 ${formatClockHour(endHour)}，色温会缓慢变暖"
+        localizedString(R.string.w17_hint_eyecare_until_fmt, "将持续至 ${formatClockHour(endHour)}，色温会缓慢变暖", formatClockHour(endHour))
     }
     return PluginEffectHint(
         pluginId = BuiltinPluginIds.EYE_PROTECTION,
-        title = "夜间护眼已开启",
+        title = localizedString(R.string.w17_hint_eyecare_on, "夜间护眼已开启"),
         subtitle = subtitle,
         kind = PluginEffectHintKind.EYE_CARE
     )
@@ -113,7 +115,7 @@ internal fun resolvePluginListActivityLabel(
     effectActive: Boolean
 ): String? {
     if (!enabled || unavailable || !effectActive) return null
-    return "生效中"
+    return localizedString(R.string.w17_hint_active, "生效中")
 }
 
 internal fun formatClockHour(hour: Int): String {

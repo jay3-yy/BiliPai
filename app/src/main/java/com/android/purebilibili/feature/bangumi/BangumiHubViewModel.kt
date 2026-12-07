@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Immutable
 data class BangumiPagedState<T>(
@@ -324,11 +326,11 @@ class BangumiHubViewModel : ViewModel() {
                 onSuccess = {
                     removeFollowItemsAfterMutation(key, selected, decrementTotal = false)
                     refreshFollowStatesAfterMove(key, target)
-                    _messages.emit("已标记为${target.label}")
+                    _messages.emit(localizedString(R.string.w12_pgm_marked_as_fmt, "已标记为${target.label}", target.localizedLabel()))
                 },
                 onFailure = { error ->
                     updateFollowState(key) { it.copy(isMutating = false) }
-                    _messages.emit(error.message ?: "更新失败")
+                    _messages.emit(error.message ?: localizedString(R.string.w12_pgm_update_failed, "更新失败"))
                 },
             )
         }
@@ -351,11 +353,11 @@ class BangumiHubViewModel : ViewModel() {
                 onSuccess = {
                     removeFollowItemsAfterMutation(key, setOf(seasonId), decrementTotal = false)
                     refreshFollowStatesAfterMove(key, target)
-                    _messages.emit("已标记为${target.label}")
+                    _messages.emit(localizedString(R.string.w12_pgm_marked_as_fmt, "已标记为${target.label}", target.localizedLabel()))
                 },
                 onFailure = { error ->
                     updateFollowState(key) { it.copy(isMutating = false) }
-                    _messages.emit(error.message ?: "更新失败")
+                    _messages.emit(error.message ?: localizedString(R.string.w12_pgm_update_failed, "更新失败"))
                 },
             )
         }
@@ -376,11 +378,11 @@ class BangumiHubViewModel : ViewModel() {
                     removeFollowItemsAfterMutation(key, setOf(seasonId), decrementTotal = true)
                     loadFollowManager(key.first, key.second, reset = true)
                     loadHomeFollows(key.first, reset = true)
-                    _messages.emit(if (key.first == BangumiChannel.BANGUMI) "已取消追番" else "已取消追剧")
+                    _messages.emit(if (key.first == BangumiChannel.BANGUMI) localizedString(R.string.w12_pgm_unfollowed_anime, "已取消追番") else localizedString(R.string.w12_pgm_unfollowed_cinema, "已取消追剧"))
                 },
                 onFailure = { error ->
                     updateFollowState(key) { it.copy(isMutating = false) }
-                    _messages.emit(error.message ?: "取消失败")
+                    _messages.emit(error.message ?: localizedString(R.string.w12_pgm_cancel_follow_failed, "取消失败"))
                 },
             )
         }
@@ -465,7 +467,7 @@ class BangumiHubViewModel : ViewModel() {
                     val latest = _uiState.value.search
                     if (latest.query != normalized || latest.category != category) return@fold
                     _uiState.update {
-                        it.copy(search = it.search.copy(results = BangumiPagedState(error = error.message ?: "搜索失败")))
+                        it.copy(search = it.search.copy(results = BangumiPagedState(error = error.message ?: localizedString(R.string.w12_search_failed, "搜索失败"))))
                     }
                 },
             )
@@ -618,7 +620,7 @@ class BangumiHubViewModel : ViewModel() {
                                 isLoading = false,
                                 isRefreshing = false,
                                 isLoadingMore = false,
-                                error = error.message ?: "加载推荐失败",
+                                error = error.message ?: localizedString(R.string.w12_pgm_load_rec_failed, "加载推荐失败"),
                             ),
                         )
                     }
@@ -676,7 +678,7 @@ class BangumiHubViewModel : ViewModel() {
                                 isLoading = false,
                                 isRefreshing = false,
                                 isLoadingMore = false,
-                                error = error.message ?: "加载追番失败",
+                                error = error.message ?: localizedString(R.string.w12_pgm_load_follow_failed, "加载追番失败"),
                             ),
                         )
                     }
@@ -722,7 +724,7 @@ class BangumiHubViewModel : ViewModel() {
             } else {
                 val message = primaryResult.exceptionOrNull()?.message
                     ?: secondaryResult.exceptionOrNull()?.message
-                    ?: "加载时间表失败"
+                    ?: localizedString(R.string.w12_pgm_load_timeline_failed, "加载时间表失败")
                 updateHomeState(channel) { home ->
                     home.copy(timeline = home.timeline.copy(isLoading = false, isRefreshing = false, error = message))
                 }
@@ -762,7 +764,7 @@ class BangumiHubViewModel : ViewModel() {
                 },
                 onFailure = { error ->
                     updateIndexState(category) {
-                        it.copy(isConditionLoading = false, conditionError = error.message ?: "加载筛选失败")
+                        it.copy(isConditionLoading = false, conditionError = error.message ?: localizedString(R.string.w12_pgm_load_filter_failed, "加载筛选失败"))
                     }
                 },
             )
@@ -817,7 +819,7 @@ class BangumiHubViewModel : ViewModel() {
                                 isLoading = false,
                                 isRefreshing = false,
                                 isLoadingMore = false,
-                                error = error.message ?: "加载索引失败",
+                                error = error.message ?: localizedString(R.string.w12_pgm_load_index_failed, "加载索引失败"),
                             ),
                         )
                     }
@@ -887,7 +889,7 @@ class BangumiHubViewModel : ViewModel() {
                                 isLoading = false,
                                 isRefreshing = false,
                                 isLoadingMore = false,
-                                error = error.message ?: "加载追番列表失败",
+                                error = error.message ?: localizedString(R.string.w12_pgm_load_follow_list_failed, "加载追番列表失败"),
                             ),
                         )
                     }

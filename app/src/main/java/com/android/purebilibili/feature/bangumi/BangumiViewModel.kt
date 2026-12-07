@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 番剧列表 UI 状态
@@ -351,7 +353,7 @@ class BangumiViewModel : ViewModel() {
                 },
                 onFailure = { error ->
                     if (generation != listGeneration || session != ensureFollowCacheSession()) return@fold
-                    _uiState.update { it.copy(listState = BangumiListState.Error(error.message ?: "加载失败")) }
+                    _uiState.update { it.copy(listState = BangumiListState.Error(error.message ?: localizedString(R.string.w12_load_failed, "加载失败"))) }
                 }
             )
         }
@@ -412,7 +414,7 @@ class BangumiViewModel : ViewModel() {
                 },
                 onFailure = { error ->
                     if (generation != timelineGeneration || session != ensureFollowCacheSession()) return@fold
-                    _uiState.update { it.copy(timelineState = TimelineState.Error(error.message ?: "加载失败")) }
+                    _uiState.update { it.copy(timelineState = TimelineState.Error(error.message ?: localizedString(R.string.w12_load_failed, "加载失败"))) }
                 }
             )
         }
@@ -462,7 +464,7 @@ class BangumiViewModel : ViewModel() {
                 },
                 onFailure = { error ->
                     if (generation != detailRequestGeneration || session != ensureFollowCacheSession()) return@fold
-                    _uiState.update { it.copy(detailState = BangumiDetailState.Error(error.message ?: "加载失败")) }
+                    _uiState.update { it.copy(detailState = BangumiDetailState.Error(error.message ?: localizedString(R.string.w12_load_failed, "加载失败"))) }
                 }
             )
         }
@@ -507,7 +509,7 @@ class BangumiViewModel : ViewModel() {
                     if (followResult.isSuccess && session == ensureFollowCacheSession()) {
                         BangumiRepository.updateBangumiFollowStatus(seasonId, status)
                     } else {
-                        Result.failure(followResult.exceptionOrNull() ?: Exception("追番失败"))
+                        Result.failure(followResult.exceptionOrNull() ?: Exception(localizedString(R.string.w12_pgm_follow_failed, "追番失败")))
                     }
                 }
             }
@@ -584,7 +586,7 @@ class BangumiViewModel : ViewModel() {
                 },
                 onFailure = { error ->
                     if (generation != searchGeneration) return@fold
-                    _uiState.update { it.copy(searchState = BangumiSearchState.Error(error.message ?: "搜索失败")) }
+                    _uiState.update { it.copy(searchState = BangumiSearchState.Error(error.message ?: localizedString(R.string.w12_search_failed, "搜索失败"))) }
                 }
             )
         }
@@ -671,7 +673,7 @@ class BangumiViewModel : ViewModel() {
                 },
                 onFailure = { error ->
                     if (!isActiveFollowRequest(session, generation)) return@fold
-                    _uiState.update { it.copy(myFollowState = MyFollowState.Error(error.message ?: "加载失败")) }
+                    _uiState.update { it.copy(myFollowState = MyFollowState.Error(error.message ?: localizedString(R.string.w12_load_failed, "加载失败"))) }
                 }
             )
         }

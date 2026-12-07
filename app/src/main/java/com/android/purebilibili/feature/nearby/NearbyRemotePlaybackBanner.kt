@@ -72,6 +72,9 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.motion.continuityTween
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 internal data class NearbyTransferPillState(
     val id: String,
@@ -130,14 +133,14 @@ internal fun NearbyRemotePlaybackBanner(
         val estimatedPosMs = estimateNearbyPlaybackPositionMs(media, System.currentTimeMillis())
         val prefSummary = formatNearbyPreferenceSummary(media, includeSpeed = true)
         val statusSubtitle = buildString {
-            append("来自 ")
+            append(localizedString(R.string.w15_nb_from_prefix, "来自 "))
             append(current.peer.name)
             append(" · ")
             if (media.isLive) {
                 if (media.uname.isNotBlank()) append("${media.uname} · ")
-                append("直播中")
+                append(localizedString(R.string.w15_nb_live_now, "直播中"))
             } else {
-                append(if (media.playing) "播放至 " else "暂停在 ")
+                append(if (media.playing) localizedString(R.string.w15_nb_playing_at, "播放至 ") else localizedString(R.string.w15_nb_paused_at, "暂停在 "))
                 append(formatNearbyDuration(estimatedPosMs))
             }
             if (prefSummary.isNotBlank()) {
@@ -296,7 +299,7 @@ internal fun NearbyRemotePlaybackBanner(
                 }
 
                 AppPrimaryButton(
-                    text = "接力",
+                    text = stringResource(R.string.w15_nb_handoff_short),
                     onClick = { onPull(current.peer) },
                     enabled = !busy,
                     leadingIcon = Icons.Outlined.PlayArrow,
@@ -308,7 +311,7 @@ internal fun NearbyRemotePlaybackBanner(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "暂不接力",
+                        contentDescription = stringResource(R.string.w15_nb_defer_cd),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(18.dp),
                     )
@@ -352,10 +355,10 @@ internal fun NearbyTransferStatusPill(
             label = "nearbyTransferProgress",
         )
         val header = when {
-            current.completed && current.outgoing -> "已接力到 ${current.peerName}"
-            current.completed -> "已接续播放"
-            current.outgoing -> "正在接力到 ${current.peerName} · ${current.stageLabel}"
-            else -> "正在从 ${current.peerName} 接力 · ${current.stageLabel}"
+            current.completed && current.outgoing -> stringResource(R.string.w15_nb_handed_to_fmt, current.peerName)
+            current.completed -> stringResource(R.string.w15_nb_resumed_banner)
+            current.outgoing -> stringResource(R.string.w15_nb_sending_to_fmt, current.peerName, current.stageLabel)
+            else -> stringResource(R.string.w15_nb_receiving_from_fmt, current.peerName, current.stageLabel)
         }
 
         AppPopupSurface(
@@ -432,14 +435,14 @@ internal fun NearbyTransferStatusPill(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Outlined.Check,
-                                contentDescription = "接力完成",
+                                contentDescription = stringResource(R.string.w15_nb_handoff_done),
                                 tint = AppContentColors.accent(),
                                 modifier = Modifier.size(16.dp),
                             )
                         }
                     } else {
                         AppTextButton(onClick = current.onCancel) {
-                            AppText("取消")
+                            AppText(stringResource(R.string.w15_cancel))
                         }
                     }
                 }
@@ -600,7 +603,7 @@ internal fun NearbyPreferenceHintBanner(
                     ) {
                         AppIcon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = "关闭偏好提示",
+                            contentDescription = stringResource(R.string.w15_nb_close_pref_tip_cd),
                             tint = AppContentColors.secondaryText(),
                             modifier = Modifier.size(16.dp),
                         )
@@ -617,26 +620,26 @@ internal fun NearbyPreferenceHintBanner(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         current.targetQualityId?.let { qn ->
-                            val label = current.targetQualityLabel.ifBlank { "对端画质" }
+                            val label = current.targetQualityLabel.ifBlank { stringResource(R.string.w15_nb_peer_quality) }
                             AppTextButton(onClick = { onSwitchQuality(current, qn) }) {
-                                AppText("切至 $label")
+                                AppText(stringResource(R.string.w15_nb_switch_to_fmt, label))
                             }
                         }
                         current.targetAudioQualityId?.let { audioId ->
-                            val label = current.targetAudioQualityLabel.ifBlank { "对端音质" }
+                            val label = current.targetAudioQualityLabel.ifBlank { stringResource(R.string.w15_nb_peer_audio_q) }
                             AppTextButton(onClick = { onSwitchAudioQuality(current, audioId) }) {
-                                AppText("切至 $label")
+                                AppText(stringResource(R.string.w15_nb_switch_to_fmt, label))
                             }
                         }
                         current.targetAudioLang?.let { langCode ->
-                            val label = current.targetAudioLangLabel.ifBlank { "对端音轨" }
+                            val label = current.targetAudioLangLabel.ifBlank { stringResource(R.string.w15_nb_peer_audio_lang) }
                             AppTextButton(onClick = { onSwitchAudioLang(current, langCode) }) {
-                                AppText("切至 $label")
+                                AppText(stringResource(R.string.w15_nb_switch_to_fmt, label))
                             }
                         }
                         current.targetDanmakuEnabled?.let { targetEnabled ->
                             AppTextButton(onClick = { onSyncDanmaku(current, targetEnabled) }) {
-                                AppText(if (targetEnabled) "同步开弹幕" else "同步关弹幕")
+                                AppText(stringResource(if (targetEnabled) R.string.w15_nb_sync_dm_on else R.string.w15_nb_sync_dm_off))
                             }
                         }
                     }

@@ -25,7 +25,7 @@ internal fun applyDanmakuTimeOffsetMs(positionMs: Long, offsetMs: Long): Long =
 internal fun formatDanmakuTimeOffsetLabel(offsetMs: Long): String {
     if (offsetMs == 0L) return "0.0s"
     val seconds = kotlin.math.abs(offsetMs) / 1000.0
-    val direction = if (offsetMs > 0L) "延后" else "提前"
+    val direction = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (offsetMs > 0L) com.android.purebilibili.R.string.w10b_danmaku_offset_delay else com.android.purebilibili.R.string.w10b_danmaku_offset_advance) ?: if (offsetMs > 0L) "延后" else "提前"
     return String.format(java.util.Locale.US, "%s %.1fs", direction, seconds)
 }
 

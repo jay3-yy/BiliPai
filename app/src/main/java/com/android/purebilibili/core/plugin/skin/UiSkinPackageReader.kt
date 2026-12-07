@@ -6,6 +6,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val SKIN_MANIFEST_ENTRY = "skin-manifest.json"
 private const val MAX_ENTRY_COUNT = 256
@@ -23,11 +25,11 @@ object UiSkinPackageReader {
             val packageSha256 = sha256Hex(packageBytes)
             val scan = scanPackage(packageBytes)
             val manifestBytes = scan.manifestBytes
-                ?: throw IllegalArgumentException("皮肤包缺少 $SKIN_MANIFEST_ENTRY")
+                ?: throw IllegalArgumentException(localizedString(R.string.w17_skin_no_manifest_fmt, "皮肤包缺少 $SKIN_MANIFEST_ENTRY", SKIN_MANIFEST_ENTRY))
             val rawManifest = try {
                 json.decodeFromString(RawUiSkinManifest.serializer(), manifestBytes.decodeToString())
             } catch (e: Exception) {
-                throw IllegalArgumentException("skin-manifest.json 解析失败: ${e.message?.take(100)}")
+                throw IllegalArgumentException(localizedString(R.string.w17_skin_manifest_err_fmt, "skin-manifest.json 解析失败: ${e.message?.take(100)}", e.message?.take(100).orEmpty()))
             }
             val manifest = rawManifest.toManifest()
             validateManifest(manifest)
@@ -59,11 +61,11 @@ object UiSkinPackageReader {
                 }
                 entryCount += 1
                 if (entryCount > MAX_ENTRY_COUNT) {
-                    throw IllegalArgumentException("皮肤包文件数量超过 $MAX_ENTRY_COUNT")
+                    throw IllegalArgumentException(localizedString(R.string.w17_skin_too_many_fmt, "皮肤包文件数量超过 $MAX_ENTRY_COUNT", MAX_ENTRY_COUNT))
                 }
                 val normalizedName = normalizeEntryName(entry.name)
                 if (!seenEntries.add(normalizedName)) {
-                    throw IllegalArgumentException("皮肤包包含重复路径: ${entry.name}")
+                    throw IllegalArgumentException(localizedString(R.string.w17_skin_dup_path_fmt, "皮肤包包含重复路径: ${entry.name}", entry.name))
                 }
                 when {
                     normalizedName == SKIN_MANIFEST_ENTRY -> {
@@ -79,7 +81,7 @@ object UiSkinPackageReader {
                         assetBytesByPath[normalizedName] = bytes
                     }
                     else -> throw IllegalArgumentException(
-                        "皮肤包只能包含 skin-manifest.json 和 assets/ 下的资源"
+                        localizedString(R.string.w17_skin_allowed_files_only, "皮肤包只能包含 skin-manifest.json 和 assets/ 下的资源")
                     )
                 }
                 zip.closeEntry()
@@ -94,22 +96,22 @@ object UiSkinPackageReader {
 
     private fun validateManifest(manifest: UiSkinManifest) {
         if (manifest.formatVersion != 1) {
-            throw IllegalArgumentException("皮肤包格式版本不受支持: ${manifest.formatVersion}")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_bad_fmt_ver_fmt, "皮肤包格式版本不受支持: ${manifest.formatVersion}", manifest.formatVersion))
         }
         if (manifest.apiVersion != 1) {
-            throw IllegalArgumentException("皮肤包 API 版本不受支持: ${manifest.apiVersion}")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_bad_api_fmt, "皮肤包 API 版本不受支持: ${manifest.apiVersion}", manifest.apiVersion))
         }
         if (manifest.skinId.isBlank()) {
-            throw IllegalArgumentException("皮肤包缺少 skinId")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_no_id, "皮肤包缺少 skinId"))
         }
         if (manifest.displayName.isBlank()) {
-            throw IllegalArgumentException("皮肤包缺少 displayName")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_no_name, "皮肤包缺少 displayName"))
         }
         if (manifest.surfaces.isEmpty()) {
-            throw IllegalArgumentException("皮肤包没有声明适用界面")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_no_surfaces, "皮肤包没有声明适用界面"))
         }
         if (manifest.communityShareable && manifest.licenseNote.isNullOrBlank()) {
-            throw IllegalArgumentException("社区可分享皮肤包必须声明 licenseNote")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_no_license, "社区可分享皮肤包必须声明 licenseNote"))
         }
     }
 
@@ -121,24 +123,24 @@ object UiSkinPackageReader {
         val distinctPaths = linkedSetOf<String>()
         declaredPaths.forEach { path ->
             if (!distinctPaths.add(path)) {
-                throw IllegalArgumentException("皮肤包重复声明资源: $path")
+                throw IllegalArgumentException(localizedString(R.string.w17_skin_dup_asset_fmt, "皮肤包重复声明资源: $path", path))
             }
             if (!path.startsWith("assets/")) {
-                throw IllegalArgumentException("皮肤资源必须位于 assets/ 下: $path")
+                throw IllegalArgumentException(localizedString(R.string.w17_skin_must_assets_fmt, "皮肤资源必须位于 assets/ 下: $path", path))
             }
             if (path !in assetBytesByPath) {
-                throw IllegalArgumentException("皮肤包缺少资源: $path")
+                throw IllegalArgumentException(localizedString(R.string.w17_skin_missing_asset_fmt, "皮肤包缺少资源: $path", path))
             }
         }
         assetBytesByPath.keys.forEach { path ->
             if (path !in distinctPaths) {
-                throw IllegalArgumentException("皮肤包包含未声明资源: $path")
+                throw IllegalArgumentException(localizedString(R.string.w17_skin_undecl_asset_fmt, "皮肤包包含未声明资源: $path", path))
             }
         }
         return declaredPaths.map { path ->
             val bytes = assetBytesByPath.getValue(path)
             val type = detectAssetType(bytes)
-                ?: throw IllegalArgumentException("皮肤资源 $path 不是受支持的图片或 MP4 格式")
+                ?: throw IllegalArgumentException(localizedString(R.string.w17_skin_bad_media_fmt, "皮肤资源 $path 不是受支持的图片或 MP4 格式", path))
             UiSkinAssetEntry(
                 path = path,
                 type = type,
@@ -157,7 +159,7 @@ object UiSkinPackageReader {
             author = author,
             surfaces = surfaces.mapTo(linkedSetOf()) { surface ->
                 UiSkinSurface.entries.find { it.name == surface }
-                    ?: throw IllegalArgumentException("皮肤包声明了未知界面: $surface")
+                    ?: throw IllegalArgumentException(localizedString(R.string.w17_skin_bad_surf_fmt, "皮肤包声明了未知界面: $surface", surface))
             },
             assets = assets,
             colors = colors,
@@ -206,7 +208,7 @@ object UiSkinPackageReader {
 
     private fun normalizeEntryName(rawName: String): String {
         if (rawName.isBlank() || rawName.startsWith("/") || rawName.startsWith("\\")) {
-            throw IllegalArgumentException("皮肤包包含非法路径: $rawName")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_bad_zip_path_fmt, "皮肤包包含非法路径: $rawName", rawName))
         }
         val normalized = rawName
             .replace('\\', '/')
@@ -214,12 +216,12 @@ object UiSkinPackageReader {
             .filter { it.isNotEmpty() && it != "." }
             .also { parts ->
                 if (parts.any { it == ".." }) {
-                    throw IllegalArgumentException("皮肤包包含非法路径: $rawName")
+                    throw IllegalArgumentException(localizedString(R.string.w17_skin_bad_zip_path_fmt, "皮肤包包含非法路径: $rawName", rawName))
                 }
             }
             .joinToString("/")
         if (normalized.isBlank()) {
-            throw IllegalArgumentException("皮肤包包含非法路径: $rawName")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_bad_zip_path_fmt, "皮肤包包含非法路径: $rawName", rawName))
         }
         return normalized
     }
@@ -281,7 +283,7 @@ private fun ZipInputStream.readRemainingLimited(remainingBytes: Long): ByteArray
         if (read == -1) break
         total += read
         if (total > remainingBytes) {
-            throw IllegalArgumentException("皮肤包解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节")
+            throw IllegalArgumentException(localizedString(R.string.w17_skin_total_big_fmt, "皮肤包解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节", MAX_TOTAL_UNCOMPRESSED_BYTES.toString()))
         }
         output.write(buffer, 0, read)
     }
@@ -291,7 +293,7 @@ private fun ZipInputStream.readRemainingLimited(remainingBytes: Long): ByteArray
 private fun Long.plusChecked(delta: Long): Long {
     val total = this + delta
     if (total > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-        throw IllegalArgumentException("皮肤包解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节")
+        throw IllegalArgumentException(localizedString(R.string.w17_skin_total_big_fmt, "皮肤包解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节", MAX_TOTAL_UNCOMPRESSED_BYTES.toString()))
     }
     return total
 }

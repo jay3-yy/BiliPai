@@ -17,6 +17,8 @@ import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.data.model.VideoLoadError
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun VideoDetailPlaybackErrorNotice(
@@ -45,9 +47,9 @@ internal fun VideoDetailPlaybackErrorNotice(
                 AppButton(onClick = onRetry) {
                     AppText(
                         text = when (state.error) {
-                            is VideoLoadError.RateLimited -> "强制重试"
-                            is VideoLoadError.GlobalCooldown -> "清除冷却并重试"
-                            else -> "重试"
+                            is VideoLoadError.RateLimited -> stringResource(R.string.w10v_force_retry)
+                            is VideoLoadError.GlobalCooldown -> stringResource(R.string.w10v_clear_cooldown_retry)
+                            else -> stringResource(R.string.w10v_retry)
                         }
                     )
                 }

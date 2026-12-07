@@ -78,12 +78,14 @@ import com.android.purebilibili.feature.video.viewmodel.toEngagementSeed
 import com.android.purebilibili.feature.video.viewmodel.toSupplementSeed
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
-internal fun resolveAudioPlayModeLabel(mode: PlayMode): String = when (mode) {
-    PlayMode.SEQUENTIAL -> "顺序播放"
-    PlayMode.SHUFFLE -> "随机播放"
-    PlayMode.REPEAT_ONE -> "单曲循环"
-    PlayMode.REPEAT_ALL -> "列表循环"
+internal fun resolveAudioPlayModeLabel(mode: PlayMode, context: android.content.Context? = null): String = when (mode) {
+    PlayMode.SEQUENTIAL -> context?.getString(com.android.purebilibili.R.string.w10v_play_mode_seq) ?: "顺序播放"
+    PlayMode.SHUFFLE -> context?.getString(com.android.purebilibili.R.string.w10v_play_mode_shuffle) ?: "随机播放"
+    PlayMode.REPEAT_ONE -> context?.getString(com.android.purebilibili.R.string.w10v_play_mode_repeat_one) ?: "单曲循环"
+    PlayMode.REPEAT_ALL -> context?.getString(com.android.purebilibili.R.string.w10v_play_mode_repeat_all) ?: "列表循环"
 }
 
 internal fun shouldUseAudioModeLiquidPlayModeControl(
@@ -122,8 +124,9 @@ internal fun resolveAudioModePageSwitchAutoPlay(): Boolean = true
 
 internal fun resolveAudioModeCollectionSwitchAutoPlay(): Boolean = true
 
-internal fun resolveAudioModeOrientationActionLabel(isLandscape: Boolean): String =
-    if (isLandscape) "竖屏" else "横屏"
+internal fun resolveAudioModeOrientationActionLabel(isLandscape: Boolean, context: android.content.Context? = null): String =
+    if (isLandscape) (context?.getString(com.android.purebilibili.R.string.w10v_portrait) ?: "竖屏")
+    else (context?.getString(com.android.purebilibili.R.string.w10v_landscape) ?: "横屏")
 
 internal fun resolveAudioModeRequestedOrientation(isLandscape: Boolean): Int =
     if (isLandscape) {
@@ -183,17 +186,18 @@ internal fun parseAudioModeSleepTimerInput(raw: String): Int? {
     return (hours * 60 + minutes).takeIf { it > 0 }
 }
 
-internal fun formatAudioModeSleepTimerButtonLabel(minutes: Int?): String {
-    minutes ?: return "定时关闭"
+internal fun formatAudioModeSleepTimerButtonLabel(minutes: Int?, context: android.content.Context? = null): String {
+    minutes ?: return context?.getString(com.android.purebilibili.R.string.w10v_sleep_timer) ?: "定时关闭"
     return when {
-        minutes < 60 -> "${minutes}分钟"
-        minutes % 60 == 0 -> "${minutes / 60}小时"
+        minutes < 60 -> context?.getString(com.android.purebilibili.R.string.w10v_minutes_compact_fmt, minutes) ?: "${minutes}分钟"
+        minutes % 60 == 0 -> context?.getString(com.android.purebilibili.R.string.w10v_hours_compact_fmt, minutes / 60) ?: "${minutes / 60}小时"
         else -> "${minutes / 60}:${(minutes % 60).toString().padStart(2, '0')}"
     }
 }
 
-internal fun formatAudioModeSleepTimerPresetChipLabel(minutes: Int?): String =
-    if (minutes == null) "不定时" else formatAudioModeSleepTimerButtonLabel(minutes)
+internal fun formatAudioModeSleepTimerPresetChipLabel(minutes: Int?, context: android.content.Context? = null): String =
+    if (minutes == null) (context?.getString(com.android.purebilibili.R.string.w10v_sleep_no_timer) ?: "不定时")
+    else formatAudioModeSleepTimerButtonLabel(minutes, context)
 
 internal fun formatAudioModeSleepTimerInput(minutes: Int?): String {
     minutes ?: return ""
@@ -477,7 +481,7 @@ fun AudioModeScreen(
     if (displayState == null) {
         AudioModeInitialState(
             state = uiState,
-            title = titleOverride?.takeIf { it.isNotBlank() } ?: "正在加载音频",
+            title = titleOverride?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w10v_loading_audio),
             onBack = onBack,
             onRetry = { viewModel.retry() }
         )
@@ -536,17 +540,17 @@ private fun AudioModeInitialState(
         ) {
             when (state) {
                 is VideoPlaybackUiState.Error -> {
-                    AppText("音频加载失败", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                    AppText(stringResource(R.string.w10v_audio_load_failed), style = MaterialTheme.typography.headlineSmall, color = Color.White)
                     AppText(state.msg, color = Color.White.copy(alpha = 0.72f))
                     if (state.canRetry) {
-                        AppTextButton(onClick = onRetry, modifier = Modifier.height(48.dp)) { AppText("重试", color = Color.White) }
+                        AppTextButton(onClick = onRetry, modifier = Modifier.height(48.dp)) { AppText(stringResource(R.string.w10v_retry), color = Color.White) }
                     }
                 }
                 else -> {
                     AdaptiveLoadingIndicator()
                     AppText(title, color = Color.White)
-                    if (title != "正在加载音频") {
-                        AppText("正在加载音频", color = Color.White.copy(alpha = 0.72f))
+                    if (title != stringResource(R.string.w10v_loading_audio) && title != "正在加载音频") {
+                        AppText(stringResource(R.string.w10v_loading_audio), color = Color.White.copy(alpha = 0.72f))
                     }
                 }
             }
@@ -591,7 +595,7 @@ internal fun AudioModeSleepTimerDialog(
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("定时关闭") },
+        title = { AppText(stringResource(R.string.w10v_sleep_timer)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -603,13 +607,13 @@ internal fun AudioModeSleepTimerDialog(
                     )
                 }
                 AppText(
-                    text = "选择常用时长，或输入分钟数 / 小时:分钟，例如 90、1:30。",
+                    text = stringResource(R.string.w10v_sleep_dialog_desc),
                     color = AppContentColors.secondaryText(),
                     style = MaterialTheme.typography.bodySmall
                 )
                 if (onSleepAfterCurrent != null) {
                     AppTextButton(onClick = onSleepAfterCurrent) {
-                        AppText(if (sleepAfterCurrent) "取消播完当前首后停止" else "播完当前首后停止")
+                        AppText(stringResource(if (sleepAfterCurrent) R.string.w10v_sleep_cancel_stop_after_track else R.string.w10v_sleep_stop_after_track))
                     }
                 }
                 com.android.purebilibili.feature.video.ui.components.SleepTimerFadePreferenceRow(
@@ -646,7 +650,7 @@ internal fun AudioModeSleepTimerDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 AppText(
-                                    text = formatAudioModeSleepTimerPresetChipLabel(minutes),
+                                    text = formatAudioModeSleepTimerPresetChipLabel(minutes, androidx.compose.ui.platform.LocalContext.current),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (isSelected) {
                                         AppContentColors.onAccent()
@@ -667,14 +671,14 @@ internal fun AudioModeSleepTimerDialog(
                     value = customInput,
                     onValueChange = { customInput = it.take(8) },
                     singleLine = true,
-                    label = { AppText("自定义时间") },
-                    placeholder = { AppText("例如 45 或 1:30") },
+                    label = { AppText(stringResource(R.string.w10v_custom_time)) },
+                    placeholder = { AppText(stringResource(R.string.w10v_custom_time_hint)) },
                     isError = showCustomError,
                     supportingText = {
                         if (showCustomError) {
-                            AppText("请输入正整数分钟，或 小时:分钟，分钟需在 0-59。")
+                            AppText(stringResource(R.string.w10v_custom_time_invalid))
                         } else if (parsedCustomMinutes != null) {
-                            AppText("将于 ${formatAudioModeSleepTimerButtonLabel(parsedCustomMinutes)}后暂停播放")
+                            AppText(stringResource(R.string.w10v_sleep_pause_after_fmt, formatAudioModeSleepTimerButtonLabel(parsedCustomMinutes, androidx.compose.ui.platform.LocalContext.current)))
                         }
                     },
                     keyboardOptions = KeyboardOptions(
@@ -689,9 +693,9 @@ internal fun AudioModeSleepTimerDialog(
             AppTextButton(
                 onClick = { parsedCustomMinutes?.let(onConfirmCustom) },
                 enabled = parsedCustomMinutes != null
-            ) { AppText("应用") }
+            ) { AppText(stringResource(R.string.w10v_apply)) }
         },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText("取消") } }
+        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(stringResource(R.string.w10v_cancel)) } }
     )
 }
 

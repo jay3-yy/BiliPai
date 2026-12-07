@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class OfficialWallpaperCatalog(
     val items: List<SplashItem>,
@@ -23,32 +25,32 @@ object SplashRepository {
             val brand = async {
                 loadWallpaperSource {
                     val response = api.getSplashBrandList(signedWallpaperParams())
-                    check(response.code == 0) { response.message.ifBlank { "品牌壁纸加载失败" } }
-                    val data = checkNotNull(response.data) { "品牌壁纸数据为空" }
+                    check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w17_splash_brand_fail, "品牌壁纸加载失败") } }
+                    val data = checkNotNull(response.data) { localizedString(R.string.w17_splash_brand_empty, "品牌壁纸数据为空") }
                     data.list.map {
-                        SplashItem(id = it.id, thumb = it.thumb, logoUrl = it.logoUrl, title = "官方壁纸 #${it.id}")
+                        SplashItem(id = it.id, thumb = it.thumb, logoUrl = it.logoUrl, title = localizedString(R.string.w17_splash_official_id_fmt, "官方壁纸 #${it.id}", it.id))
                     }
                 }
             }
             val splash = async {
                 loadWallpaperSource {
                     val response = api.getSplashList(signedWallpaperParams(includeDevice = true))
-                    check(response.code == 0) { response.message.ifBlank { "开屏壁纸加载失败" } }
-                    checkNotNull(response.data) { "开屏壁纸数据为空" }.list
+                    check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w17_splash_load_fail, "开屏壁纸加载失败") } }
+                    checkNotNull(response.data) { localizedString(R.string.w17_splash_empty, "开屏壁纸数据为空") }.list
                 }
             }
             val splashArchive = async { loadWallpaperSource { WallpaperArchiveRepository.loadSplashArchive() } }
             val posterArchive = async { loadWallpaperSource { WallpaperArchiveRepository.loadPosterArchive() } }
             val posterIndex = async { loadWallpaperSource { WallpaperArchiveRepository.loadPosterIndex() } }
             val results = listOf(
-                "品牌壁纸" to brand.await(),
-                "开屏壁纸" to splash.await(),
-                "历史开屏与壁纸娘归档" to splashArchive.await(),
-                "历史插画归档" to posterArchive.await(),
-                "历史插画索引" to posterIndex.await(),
+                localizedString(R.string.w17_splash_brand_tab, "品牌壁纸") to brand.await(),
+                localizedString(R.string.appearance_splash_enabled_title, "开屏壁纸") to splash.await(),
+                localizedString(R.string.w17_splash_hist_tab, "历史开屏与壁纸娘归档") to splashArchive.await(),
+                localizedString(R.string.w17_splash_art_tab, "历史插画归档") to posterArchive.await(),
+                localizedString(R.string.w17_splash_idx_tab, "历史插画索引") to posterIndex.await(),
             )
             if (results.all { it.second.isFailure }) {
-                Result.failure(results.first().second.exceptionOrNull() ?: IllegalStateException("壁纸加载失败"))
+                Result.failure(results.first().second.exceptionOrNull() ?: IllegalStateException(localizedString(R.string.w14_wp_load_failed, "壁纸加载失败")))
             } else {
                 Result.success(
                     OfficialWallpaperCatalog(

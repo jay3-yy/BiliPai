@@ -7,6 +7,8 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** RSS, extracted articles and their images never inherit an authenticated client. */
 internal val publicContentHttpClient: OkHttpClient by lazy { createPublicContentHttpClient() }
@@ -81,7 +83,7 @@ private val multiPartPublicSuffixes = setOf("com", "co", "net", "org", "gov", "e
 internal fun downloadPublicContentToFile(url: String, file: java.io.File) {
     try {
         publicContentImageHttpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            if (!response.isSuccessful) throw java.io.IOException("公开图片请求失败")
+            if (!response.isSuccessful) throw java.io.IOException(localizedString(R.string.w17_pub_img_fail, "公开图片请求失败"))
             response.body.byteStream().use { input -> file.outputStream().use { input.copyTo(it) } }
         }
     } catch (error: Exception) {

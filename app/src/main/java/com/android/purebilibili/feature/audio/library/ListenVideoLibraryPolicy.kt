@@ -4,6 +4,8 @@ import com.android.purebilibili.data.model.response.FavFolder
 import com.android.purebilibili.data.model.response.FavFolderSource
 import com.android.purebilibili.data.model.response.FavoriteData
 import com.android.purebilibili.feature.video.player.PlaylistItem
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal fun mapListenVideoPlaylists(folders: List<FavFolder>): List<ListenVideoPlaylist> {
     return folders.mapNotNull { folder ->
@@ -98,7 +100,7 @@ internal fun FavoriteData.toListenVideoTrackOrNull(): ListenVideoTrack? {
         coverUrl = cover.trim(),
         durationMs = duration.coerceAtLeast(0) * 1_000L,
         artistId = artist.mid,
-        artistName = artist.name.trim().ifBlank { "UP主${artist.mid}" },
+        artistName = artist.name.trim().ifBlank { localizedString(R.string.w13_aud_up_mid_fmt, "UP主${artist.mid}", artist.mid) },
         artistAvatarUrl = artist.face.trim()
     )
 }

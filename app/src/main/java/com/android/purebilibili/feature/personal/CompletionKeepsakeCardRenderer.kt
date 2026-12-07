@@ -36,15 +36,20 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val KEEPSAKE_CARD_TAG = "CompletionKeepsakeCard"
 private val KEEPSAKE_CARD_DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.getDefault())
 private val KEEPSAKE_FILE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US)
 private val KEEPSAKE_RELATIVE_PATH = "${Environment.DIRECTORY_PICTURES}/BiliPai"
 
-enum class CompletionKeepsakeCardTheme(val label: String) {
-    WARM_PAPER("暖纸纪念"),
-    NIGHT_FILM("夜幕胶片"),
+enum class CompletionKeepsakeCardTheme(private val defaultLabel: String, val labelRes: Int) {
+    WARM_PAPER("暖纸纪念", R.string.w14_ks_theme_warm),
+    NIGHT_FILM("夜幕胶片", R.string.w14_ks_theme_night);
+
+    val label: String
+        get() = localizedString(labelRes, defaultLabel)
 }
 
 data class CompletionKeepsakeCardPayload(
@@ -65,10 +70,10 @@ internal fun buildCompletionKeepsakeCardPayload(
     )
     return CompletionKeepsakeCardPayload(
         badgeLabel = record.kind.badgeLabel,
-        title = record.title.trim().ifBlank { "完结纪念" },
-        episodeSummary = "共 ${record.episodeCount.coerceAtLeast(1)} 集",
+        title = record.title.trim().ifBlank { localizedString(R.string.w14_ks_title_default, "完结纪念") },
+        episodeSummary = localizedString(R.string.w14_ks_ep_total_fmt, "共 ${record.episodeCount.coerceAtLeast(1)} 集", record.episodeCount.coerceAtLeast(1)),
         completedDate = completedDate,
-        reflectionText = record.reflection.trim().ifBlank { "这一程已经认真看完，留下一枚完结印记。" },
+        reflectionText = record.reflection.trim().ifBlank { localizedString(R.string.w14_ks_reflection_default, "这一程已经认真看完，留下一枚完结印记。") },
         coverUrl = record.coverUrl.trim(),
     )
 }
@@ -204,7 +209,7 @@ internal suspend fun renderCompletionKeepsakeCardBitmap(
         canvas.restore()
 
         // 页脚印记
-        canvas.drawText("BiliPai · 完结纪念", pad, totalH - 44f, footerPaint)
+        canvas.drawText(localizedString(R.string.w14_ks_card_footer, "BiliPai · 完结纪念"), pad, totalH - 44f, footerPaint)
         output
     }
 }

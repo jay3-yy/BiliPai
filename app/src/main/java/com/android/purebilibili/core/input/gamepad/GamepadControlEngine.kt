@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 import kotlin.math.max
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "GamepadControlEngine"
 private const val CURSOR_AUTO_HIDE_MS = 4_500L
@@ -64,7 +66,7 @@ data class GamepadLiveTelemetry(
     val rightY: Float = 0f,
     val leftTrigger: Float = 0f,
     val rightTrigger: Float = 0f,
-    val lastButtonLabel: String = "等待输入",
+    val lastButtonLabel: String = "",
 )
 
 private data class SceneRegistration(
@@ -88,6 +90,7 @@ object GamepadControlEngine {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var appContext: Context? = null
+    private fun str(@androidx.annotation.StringRes id: Int, vararg args: Any): String? = appContext?.getString(id, *args)
     private var inputManager: InputManager? = null
     private var deviceListenerRegistered = false
 
@@ -168,7 +171,7 @@ object GamepadControlEngine {
         val state = _uiState.value
         if (state.pluginEnabled && config.playerShortcutsEnabled && isVideoScene(state.scene)) {
             emitPlayerAction(GamepadPlayerAction.TripleAction)
-            showBanner("一键三连")
+            showBanner(str(com.android.purebilibili.R.string.w8s_gp_banner_triple) ?: localizedString(R.string.w12_triple_title, "一键三连"))
         }
     }
 
@@ -504,7 +507,7 @@ object GamepadControlEngine {
                         val updatedConfig = config.copy(showLegendHud = nextHud)
                         updateConfig(updatedConfig)
                         configPersistCallback?.invoke(updatedConfig)
-                        showBanner(if (nextHud) "已显示底部提示栏" else "已隐藏底部提示栏")
+                        showBanner(str(if (nextHud) com.android.purebilibili.R.string.w8s_gp_banner_hud_shown else com.android.purebilibili.R.string.w8s_gp_banner_hud_hidden) ?: if (nextHud) localizedString(R.string.w8s_gp_banner_hud_shown, "已显示底部提示栏") else localizedString(R.string.w8s_gp_banner_hud_hidden, "已隐藏底部提示栏"))
                     }
                 }
                 true
@@ -603,7 +606,7 @@ object GamepadControlEngine {
             GamepadActionSlot.TOGGLE_MUTE -> {
                 if (isFirstDown) {
                     emitPlayerAction(GamepadPlayerAction.ToggleMute)
-                    showBanner("切换静音")
+                    showBanner(str(com.android.purebilibili.R.string.w8s_gp_banner_mute) ?: localizedString(R.string.w8s_gp_banner_mute, "切换静音"))
                 }
                 true
             }
@@ -611,7 +614,7 @@ object GamepadControlEngine {
             GamepadActionSlot.TOGGLE_LIKE -> {
                 if (isFirstDown) {
                     emitPlayerAction(GamepadPlayerAction.ToggleLike)
-                    showBanner("点赞")
+                    showBanner(str(com.android.purebilibili.R.string.w8s_gp_banner_like) ?: localizedString(R.string.w11_like, "点赞"))
                 }
                 true
             }
@@ -662,7 +665,7 @@ object GamepadControlEngine {
 
         val hatDirection = resolveDominantDirection(rawHatX, rawHatY)
         hatRepeatTracker.update(hatDirection, SystemClock.uptimeMillis())?.let { dir ->
-            recordLastDirection("十字键", dir)
+            recordLastDirection(str(com.android.purebilibili.R.string.w8s_gp_dpad_prefix) ?: localizedString(R.string.w8s_gp_dpad_prefix, "十字键"), dir)
             dispatchDirectionAction(dir, fromDpad = true)
         }
 
@@ -802,7 +805,7 @@ object GamepadControlEngine {
                 _uiState.update { it.copy(rtBoostActive = true) }
                 emitPlayerAction(GamepadPlayerAction.SpeedBoostChanged(active = true, speed = config.rtBoostSpeed))
                 val (_, rtLabel) = formatTriggerPairLabels(state.effectiveProfile)
-                showBanner("${config.rtBoostSpeed}x 倍速中（松开 $rtLabel 恢复）")
+                showBanner(str(com.android.purebilibili.R.string.w8s_gp_banner_boost, config.rtBoostSpeed.toString(), rtLabel) ?: localizedString(R.string.w17_gp_boost_fmt, "${config.rtBoostSpeed}x 倍速中（松开 $rtLabel 恢复）", config.rtBoostSpeed.toString(), rtLabel))
             } else if (!nextRt && rtSpeedBoostActive) {
                 rtSpeedBoostActive = false
                 _uiState.update { it.copy(rtBoostActive = false) }
@@ -970,7 +973,7 @@ object GamepadControlEngine {
             wakeCursor()
         }
         _uiState.update { it.copy(mode = next) }
-        showBanner(if (next == GamepadControlMode.CURSOR) "智能光标模式" else "焦点导航模式")
+        showBanner(str(if (next == GamepadControlMode.CURSOR) com.android.purebilibili.R.string.w8s_gp_mode_cursor else com.android.purebilibili.R.string.w8s_gp_mode_focus) ?: if (next == GamepadControlMode.CURSOR) localizedString(R.string.w8s_gp_mode_cursor, "智能光标模式") else localizedString(R.string.w8s_gp_mode_focus, "焦点导航模式"))
     }
 
     private fun toggleCursorVisibility() {
@@ -978,15 +981,15 @@ object GamepadControlEngine {
         if (state.mode == GamepadControlMode.FOCUS) {
             _uiState.update { it.copy(mode = GamepadControlMode.CURSOR) }
             wakeCursor()
-            showBanner("已唤出虚拟光标")
+            showBanner(str(com.android.purebilibili.R.string.w8s_gp_banner_cursor_shown) ?: localizedString(R.string.w8s_gp_banner_cursor_shown, "已唤出虚拟光标"))
             return
         }
         if (state.cursorVisible) {
             hideCursorInternal()
-            showBanner("已隐藏虚拟光标")
+            showBanner(str(com.android.purebilibili.R.string.w8s_gp_banner_cursor_hidden) ?: localizedString(R.string.w8s_gp_banner_cursor_hidden, "已隐藏虚拟光标"))
         } else {
             wakeCursor()
-            showBanner("已唤出虚拟光标")
+            showBanner(str(com.android.purebilibili.R.string.w8s_gp_banner_cursor_shown) ?: localizedString(R.string.w8s_gp_banner_cursor_shown, "已唤出虚拟光标"))
         }
     }
 
@@ -1143,14 +1146,15 @@ object GamepadControlEngine {
         }
         if (notifyChange && _uiState.value.pluginEnabled && wasConnected != isNowConnected) {
             if (isNowConnected) {
-                val brand = controllerProfileBadgeLabel(effective)
-                val label = name ?: "$brand 手柄"
-                showBanner("已连接 $brand · $label")
+                val ctx = appContext
+                val brand = ctx?.let { localizedControllerProfileBadgeLabel(it, effective) } ?: controllerProfileBadgeLabel(effective)
+                val label = name ?: (str(com.android.purebilibili.R.string.w8s_gp_fallback_name, brand) ?: localizedString(R.string.w17_gp_brand_fmt, "$brand 手柄", brand))
+                showBanner(str(com.android.purebilibili.R.string.w8s_gp_banner_connected, brand, label) ?: localizedString(R.string.w17_gp_connected_fmt, "已连接 $brand · $label", brand, label))
                 Logger.d(TAG, "Gamepad connected: $label (vid=$vendorId pid=$productId profile=$detected)")
             } else {
                 resetLiveInputs()
                 hideCursorInternal()
-                showBanner("手柄已断开")
+                showBanner(str(com.android.purebilibili.R.string.w8s_gp_banner_disconnected) ?: localizedString(R.string.w8s_gp_banner_disconnected, "手柄已断开"))
                 Logger.d(TAG, "Gamepad disconnected")
             }
         }
@@ -1254,22 +1258,28 @@ object GamepadControlEngine {
 
     private fun recordLastButton(keyCode: Int) {
         val profile = _uiState.value.effectiveProfile
-        val label = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> "十字键 上"
-            KeyEvent.KEYCODE_DPAD_DOWN -> "十字键 下"
-            KeyEvent.KEYCODE_DPAD_LEFT -> "十字键 左"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> "十字键 右"
+        val ctx = appContext
+        val label = ctx?.let { localizedGamepadLastButtonLabel(it, keyCode, profile) } ?: when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> localizedString(R.string.w8s_gp_dpad_up, "十字键 上")
+            KeyEvent.KEYCODE_DPAD_DOWN -> localizedString(R.string.w8s_gp_dpad_down, "十字键 下")
+            KeyEvent.KEYCODE_DPAD_LEFT -> localizedString(R.string.w8s_gp_dpad_left, "十字键 左")
+            KeyEvent.KEYCODE_DPAD_RIGHT -> localizedString(R.string.w8s_gp_dpad_right, "十字键 右")
             else -> formatGamepadKeyDisplayName(keyCode, profile)
         }
         _telemetry.update { it.copy(lastButtonLabel = label) }
     }
 
     private fun recordLastDirection(prefix: String, direction: GamepadDirection) {
-        val suffix = when (direction) {
-            GamepadDirection.UP -> "上"
-            GamepadDirection.DOWN -> "下"
-            GamepadDirection.LEFT -> "左"
-            GamepadDirection.RIGHT -> "右"
+        val suffix = str(when (direction) {
+            GamepadDirection.UP -> com.android.purebilibili.R.string.w8s_gp_dir_up
+            GamepadDirection.DOWN -> com.android.purebilibili.R.string.w8s_gp_dir_down
+            GamepadDirection.LEFT -> com.android.purebilibili.R.string.w8s_gp_dir_left
+            GamepadDirection.RIGHT -> com.android.purebilibili.R.string.w8s_gp_dir_right
+        }) ?: when (direction) {
+            GamepadDirection.UP -> localizedString(R.string.w8s_gp_dir_up, "上")
+            GamepadDirection.DOWN -> localizedString(R.string.w8s_gp_dir_down, "下")
+            GamepadDirection.LEFT -> localizedString(R.string.w8s_gp_dir_left, "左")
+            GamepadDirection.RIGHT -> localizedString(R.string.w8s_gp_dir_right, "右")
         }
         _telemetry.update { it.copy(lastButtonLabel = "$prefix $suffix") }
     }

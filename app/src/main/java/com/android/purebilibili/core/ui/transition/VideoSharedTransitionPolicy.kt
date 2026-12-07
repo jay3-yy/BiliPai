@@ -17,6 +17,8 @@ import com.android.purebilibili.navigation.isVideoCardReturnTargetRoute
 import kotlin.math.roundToInt
 import kotlin.math.hypot
 import kotlin.math.abs
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** Internal tokens only: no preference key or user-selectable curve is introduced. */
 internal object VideoHeroMotionTokens {
@@ -283,11 +285,19 @@ private val VIDEO_CARD_HERO_BOUNDS_VISIBILITY_THRESHOLD = Rect(1f, 1f, 1f, 1f)
 // Alpha and automatic spatial motion share the card curve to keep content in phase.
 private val VIDEO_CARD_ALPHA_EASING = VIDEO_CARD_SPATIAL_EASING
 
-enum class VideoSharedTransitionSpeed(val value: Int, val label: String) {
+enum class VideoSharedTransitionSpeed(val value: Int, private val defaultLabel: String) {
     FAST(0, "快速"),
     STANDARD(1, "标准"),
     SLOW(2, "慢速"),
     CUSTOM(3, "自定义");
+    val label: String
+        get() = when (this) {
+            FAST -> R.string.animation_speed_fast
+            STANDARD -> R.string.w15_tw_curve_std
+            SLOW -> R.string.animation_speed_slow
+            CUSTOM -> R.string.w15_custom
+            else -> null
+        }?.let { localizedString(it, defaultLabel) } ?: defaultLabel
 
     companion object {
         fun fromValue(value: Int): VideoSharedTransitionSpeed =

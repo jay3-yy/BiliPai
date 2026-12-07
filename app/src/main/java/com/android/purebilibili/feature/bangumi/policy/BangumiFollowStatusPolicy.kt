@@ -10,6 +10,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val FOLLOW_PRELOAD_PAGE_SIZE = 30
 internal const val FOLLOW_PRELOAD_MAX_PAGES = 30
@@ -45,9 +47,9 @@ internal data class BangumiResolvedFollowStatus(
 )
 
 internal val BANGUMI_FOLLOW_STATUS_OPTIONS = listOf(
-    BangumiFollowStatusOption(BANGUMI_FOLLOW_STATUS_WANT, "想看"),
-    BangumiFollowStatusOption(BANGUMI_FOLLOW_STATUS_WATCHING, "在看"),
-    BangumiFollowStatusOption(BANGUMI_FOLLOW_STATUS_WATCHED, "看过")
+    BangumiFollowStatusOption(BANGUMI_FOLLOW_STATUS_WANT, localizedString(R.string.w12_pgm_status_want, "想看")),
+    BangumiFollowStatusOption(BANGUMI_FOLLOW_STATUS_WATCHING, localizedString(R.string.w12_pgm_status_watching, "在看")),
+    BangumiFollowStatusOption(BANGUMI_FOLLOW_STATUS_WATCHED, localizedString(R.string.w12_pgm_status_watched, "看过"))
 )
 
 internal fun isBangumiFollowed(userStatus: UserStatus?): Boolean {
@@ -61,10 +63,10 @@ internal fun resolveBangumiFollowStatusLabel(
 ): String {
     if (!isBangumiFollowed(userStatus)) return defaultFollowLabel
     return when (userStatus?.followStatus) {
-        BANGUMI_FOLLOW_STATUS_WANT -> "想看"
-        BANGUMI_FOLLOW_STATUS_WATCHING -> "在看"
-        BANGUMI_FOLLOW_STATUS_WATCHED -> "看过"
-        else -> "已追"
+        BANGUMI_FOLLOW_STATUS_WANT -> localizedString(R.string.w12_pgm_status_want, "想看")
+        BANGUMI_FOLLOW_STATUS_WATCHING -> localizedString(R.string.w12_pgm_status_watching, "在看")
+        BANGUMI_FOLLOW_STATUS_WATCHED -> localizedString(R.string.w12_pgm_status_watched, "看过")
+        else -> localizedString(R.string.w12_pgm_status_followed, "已追")
     }
 }
 

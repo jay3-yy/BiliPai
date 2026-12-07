@@ -157,7 +157,7 @@ internal fun PersonalRecapScreen(
                 title = stringResource(R.string.history_activity_stats),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w13_back))
                     }
                 },
                 actions = {
@@ -165,13 +165,13 @@ internal fun PersonalRecapScreen(
                         enabled = !loading && ((videoStats?.videoCount ?: 0) > 0 || rssStats.readCount > 0),
                         onClick = { showShareCardSheet = true },
                     ) {
-                        AppIcon(Icons.Outlined.IosShare, contentDescription = "生成时光纪念卡片")
+                        AppIcon(Icons.Outlined.IosShare, contentDescription = stringResource(R.string.w13_recap_gen_card_cd))
                     }
                     AppIconButton(
                         enabled = !loading,
                         onClick = { refreshNonce++ },
                     ) {
-                        AppIcon(Icons.Rounded.Refresh, contentDescription = "刷新统计")
+                        AppIcon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.w13_recap_refresh_stats_cd))
                     }
                 },
             )
@@ -236,9 +236,9 @@ internal fun PersonalRecapScreen(
                             if (emptyRss && emptyVideo) {
                                 AppText(
                                     text = if (videoUnavailable) {
-                                        "暂时无法读取观看记录，点击右上角可重新刷新。"
+                                        stringResource(R.string.w13_recap_screen_unavail)
                                     } else {
-                                        "这段时间还没有阅读或观看记录。"
+                                        stringResource(R.string.w13_recap_empty_period)
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = AppContentColors.secondaryText(),
@@ -259,7 +259,7 @@ internal fun PersonalRecapScreen(
                                             )
                                             Column(modifier = Modifier.weight(1f)) {
                                                 AppText(
-                                                    text = "已读 ${rssStats.readCount} 篇",
+                                                    text = stringResource(R.string.w13_recap_read_articles_fmt, rssStats.readCount),
                                                     style = MaterialTheme.typography.titleMedium,
                                                     fontWeight = FontWeight.SemiBold,
                                                 )
@@ -267,7 +267,7 @@ internal fun PersonalRecapScreen(
                                                     ?.let { key -> sources.firstOrNull { it.id == key }?.title }
                                                 if (!topSource.isNullOrBlank()) {
                                                     AppText(
-                                                        text = "最常读：$topSource",
+                                                        text = stringResource(R.string.w13_recap_top_source_fmt, topSource),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = AppContentColors.secondaryText(),
                                                         maxLines = 1,
@@ -291,7 +291,7 @@ internal fun PersonalRecapScreen(
                                             )
                                             Column(modifier = Modifier.weight(1f)) {
                                                 AppText(
-                                                    text = "看了 ${currentVideoStats.videoCount} 个视频",
+                                                    text = stringResource(R.string.w13_recap_watched_videos_fmt, currentVideoStats.videoCount),
                                                     style = MaterialTheme.typography.titleMedium,
                                                     fontWeight = FontWeight.SemiBold,
                                                 )
@@ -314,7 +314,7 @@ internal fun PersonalRecapScreen(
 
                                 if (currentVideoStats != null && currentVideoStats.videoCount > 0) {
                                     PersonalRecapProgress(
-                                        label = "视频看完比例",
+                                        label = stringResource(R.string.w13_recap_completion_rate),
                                         detail = "${currentVideoStats.finishedCount} / ${currentVideoStats.videoCount}",
                                         fraction = currentVideoStats.finishedCount.toFloat() / currentVideoStats.videoCount,
                                         modifier = Modifier.fillMaxWidth(),
@@ -323,7 +323,7 @@ internal fun PersonalRecapScreen(
 
                                 if (currentVideoStats?.historyMayBeIncomplete == true) {
                                     AppText(
-                                        text = "较早的观看记录尚未全部载入，视频统计仅包含已载入记录。",
+                                        text = stringResource(R.string.w13_recap_partial_note),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.secondaryText(),
                                     )
@@ -351,13 +351,13 @@ internal fun PersonalRecapScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 AppText(
-                                    text = "最近爱看的 UP 主",
+                                    text = stringResource(R.string.w13_recap_recent_fav_ups),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 if (currentVideoStats.topUps.size > 5) {
                                     AppTextButton(onClick = { onShowAllUps(window, currentVideoStats) }) {
-                                        AppText("查看全部")
+                                        AppText(stringResource(R.string.w13_view_all))
                                     }
                                 }
                             }
@@ -436,9 +436,9 @@ internal fun PersonalRecapScreen(
                         )
                         AppText(
                             text = if (filteredKeepsakes.size == keepsakes.size) {
-                                "完结纪念 (${keepsakes.size})"
+                                stringResource(R.string.w13_recap_keepsakes_count_fmt, keepsakes.size)
                             } else {
-                                "完结纪念 (${filteredKeepsakes.size}/${keepsakes.size})"
+                                stringResource(R.string.w13_recap_keepsakes_filtered_fmt, filteredKeepsakes.size, keepsakes.size)
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
@@ -458,7 +458,7 @@ internal fun PersonalRecapScreen(
                         ) {
                             AppIcon(
                                 imageVector = if (keepsakeSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
-                                contentDescription = if (keepsakeSearchOpen) "关闭纪念搜索" else "搜索完结纪念",
+                                contentDescription = stringResource(if (keepsakeSearchOpen) R.string.w13_recap_close_search_cd else R.string.w13_recap_open_search_cd),
                                 tint = AppContentColors.secondaryText(),
                                 modifier = Modifier.size(18.dp),
                             )
@@ -470,7 +470,7 @@ internal fun PersonalRecapScreen(
                         AppOutlinedTextField(
                             value = keepsakeSearchQuery,
                             onValueChange = { keepsakeSearchQuery = it.take(60) },
-                            placeholder = { AppText("搜索作品名或完结短评…") },
+                            placeholder = { AppText(stringResource(R.string.w13_recap_search_hint)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -486,7 +486,7 @@ internal fun PersonalRecapScreen(
                         AppFilterChip(
                             selected = keepsakeKindFilter == null,
                             onClick = { keepsakeKindFilter = null },
-                            label = { AppText("全部 (${keepsakes.size})") },
+                            label = { AppText(stringResource(R.string.w13_all_count_fmt, keepsakes.size)) },
                         )
                         CompletionKeepsakeKind.entries.forEach { kind ->
                             val count = countByKind[kind] ?: 0
@@ -517,7 +517,7 @@ internal fun PersonalRecapScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 AppText(
-                                    text = "没有匹配的完结纪念",
+                                    text = stringResource(R.string.w13_recap_no_matching_keepsake),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppContentColors.secondaryText(),
                                 )
@@ -527,7 +527,7 @@ internal fun PersonalRecapScreen(
                                         keepsakeSearchQuery = ""
                                     },
                                 ) {
-                                    AppText("重置筛选")
+                                    AppText(stringResource(R.string.w13_reset_filter))
                                 }
                             }
                         }
@@ -538,7 +538,7 @@ internal fun PersonalRecapScreen(
                         if (showMonthHeaders) {
                             item(key = "keepsake_month_${group.monthKey}", contentType = "keepsake_month_header") {
                                 AppText(
-                                    text = "${group.monthLabel} · ${group.records.size} 部",
+                                    text = stringResource(R.string.w13_recap_month_count_fmt, group.monthLabel, group.records.size),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = AppContentColors.secondaryText(),
                                     modifier = Modifier.padding(start = 4.dp, top = 4.dp),
@@ -667,7 +667,7 @@ private fun CompletionKeepsakeArchiveCard(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     AppText(
-                        text = "${record.kind.badgeLabel} · 全 ${record.episodeCount} 集 · $dateLabel",
+                        text = stringResource(R.string.w13_recap_record_meta_fmt, record.kind.badgeLabel, record.episodeCount, dateLabel),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.accent(),
                     )
@@ -686,7 +686,7 @@ private fun CompletionKeepsakeArchiveCard(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.Edit,
-                        contentDescription = "编辑完结短评",
+                        contentDescription = stringResource(R.string.w13_recap_edit_note_cd),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(15.dp),
                     )
@@ -697,7 +697,7 @@ private fun CompletionKeepsakeArchiveCard(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.IosShare,
-                        contentDescription = "导出完结纪念卡片",
+                        contentDescription = stringResource(R.string.w13_recap_export_card_cd),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(15.dp),
                     )
@@ -708,7 +708,7 @@ private fun CompletionKeepsakeArchiveCard(
                 ) {
                     AppIcon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "移除纪念",
+                        contentDescription = stringResource(R.string.w13_recap_remove_cd),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(15.dp),
                     )

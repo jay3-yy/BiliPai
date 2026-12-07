@@ -23,9 +23,12 @@ import com.android.purebilibili.data.model.response.BgmSongHeat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun BgmHeatChart(rawPoints: List<BgmSongHeat>, modifier: Modifier = Modifier) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val points = remember(rawPoints) { resolveBgmHeatPoints(rawPoints) }
     if (points.isEmpty()) return
     val colors = MaterialTheme.colorScheme
@@ -40,12 +43,12 @@ internal fun BgmHeatChart(rawPoints: List<BgmSongHeat>, modifier: Modifier = Mod
     val range = resolveBgmHeatRange(points)
     val lower = range.minimum
     val upper = range.maximum
-    val summary = "近${points.size}日热度趋势，${dates.first()}至${dates.last()}，最低${FormatUtils.formatStat(minimum.toLong())}，最高${FormatUtils.formatStat(maximum.toLong())}"
+    val summary = stringResource(R.string.w13_aud_heat_summary_fmt, points.size, dates.first(), dates.last(), com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, minimum.toLong()), com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, maximum.toLong()))
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppText("近${points.size}日热度趋势", style = MaterialTheme.typography.titleMedium)
+        AppText(stringResource(R.string.w13_aud_heat_chart_title_fmt, points.size), style = MaterialTheme.typography.titleMedium)
         Canvas(Modifier.fillMaxWidth().height(240.dp).semantics { contentDescription = summary }) {
             val labels = (0..3).map { i ->
-                measurer.measure(FormatUtils.formatStat((upper - (upper - lower) * i / 3).toLong()), labelStyle)
+                measurer.measure(com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, (upper - (upper - lower) * i / 3).toLong()), labelStyle)
             }
             val left = labels.maxOf { it.size.width }.toFloat() + 8.dp.toPx()
             val top = labels.maxOf { it.size.height }.toFloat() / 2

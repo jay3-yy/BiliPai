@@ -102,6 +102,8 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** 同一份番剧内容在普通页面、大屏分栏和全屏评论抽屉中的展示范围。 */
@@ -147,6 +149,7 @@ fun BangumiPlayerContent(
     onTimestampClick: ((Long) -> Unit)? = null,
     currentVideoPositionMsProvider: () -> Long = { 0L }
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.CompositionLocalProvider(
         com.android.purebilibili.feature.share.LocalReplyShareContext provides
             com.android.purebilibili.feature.share.bangumiReplyShareContext(
@@ -203,18 +206,19 @@ fun BangumiPlayerContent(
     val detailReplyCount = detail.stat?.reply?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt()
     val displayedReplyCount = commentState.resolveReplyCount(commentSubject, detailReplyCount)
     val commentTabTitle = if (showCommentCount && displayedReplyCount != null) {
-        "评论 ${FormatUtils.formatStat(displayedReplyCount.toLong())}"
+        stringResource(R.string.w12_comments_count_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, displayedReplyCount.toLong()))
     } else {
-        "评论"
+        stringResource(R.string.w12_comments)
     }
     // Seed geometry from detail metadata, not from later comment-state emissions.
     val commentMeasurementTitle = if (showCommentCount && detailReplyCount != null) {
-        "评论 ${FormatUtils.formatStat(detailReplyCount.toLong())}"
+        stringResource(R.string.w12_comments_count_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, detailReplyCount.toLong()))
     } else if (isCourse && showCommentCount) {
         // Reserve space while the count is unknown, independently of later comment updates.
-        "评论 9999.9万"
+        stringResource(R.string.w12_comments_count_fmt, "9999.9")
     } else commentTabTitle
-    val tabs = if (commentsOnly) listOf(commentTabTitle) else listOf("简介", commentTabTitle)
+    val introLabel = stringResource(R.string.w12_intro)
+    val tabs = if (commentsOnly) listOf(commentTabTitle) else listOf(introLabel, commentTabTitle)
     val commentListState = key(currentEpisode.id) { rememberLazyListState() }
 
     var commentInputVisible by rememberSaveable(currentEpisode.id) { mutableStateOf(false) }
@@ -268,7 +272,7 @@ fun BangumiPlayerContent(
     val tabBarContent: @Composable (Modifier) -> Unit = { tabModifier ->
         VideoContentTabBar(
             tabs = tabs,
-            measurementLabels = if (commentsOnly) listOf(commentMeasurementTitle) else listOf("简介", commentMeasurementTitle),
+            measurementLabels = if (commentsOnly) listOf(commentMeasurementTitle) else listOf(introLabel, commentMeasurementTitle),
             liquidGlassAdaptIndicatorToLabel = true,
             // 仅玻璃外壳补偿动态首槽留白，对齐下方 16dp 起始边距的封面；原生保持默认布局。
             liquidGlassAlignShellStart = true,
@@ -293,7 +297,8 @@ fun BangumiPlayerContent(
         )
     }
 
-    val pgcFollowLabel = if (detail.seasonType in listOf(2, 3, 5, 7)) "追剧" else "追番"
+    val isCinemaSeason = detail.seasonType in listOf(2, 3, 5, 7)
+    val pgcFollowLabel = stringResource(if (isCinemaSeason) R.string.w12_pgm_follow_cinema else R.string.w12_pgm_follow_anime)
     val followButton: @Composable () -> Unit = {
         AppButton(
             onClick = {
@@ -331,9 +336,9 @@ fun BangumiPlayerContent(
             )
             Spacer(modifier = Modifier.width(4.dp))
             val followLabel = if (isCourse) {
-                if (isFollowing) "已收藏" else "收藏"
+                if (isFollowing) stringResource(R.string.w12_pgm_followed_prefix_fmt, stringResource(R.string.w12_favorite)) else stringResource(R.string.w12_favorite)
             } else {
-                if (isFollowing) "已$pgcFollowLabel" else pgcFollowLabel
+                if (isFollowing) stringResource(R.string.w12_pgm_followed_prefix_fmt, pgcFollowLabel) else pgcFollowLabel
             }
             AppText(
                 text = followLabel,
@@ -378,7 +383,7 @@ fun BangumiPlayerContent(
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
             AppText(
-                text = "正在播放：$currentPlayingLabel",
+                text = stringResource(R.string.w12_pgm_now_playing_fmt, currentPlayingLabel),
                 style = MaterialTheme.typography.bodyMedium,
                 color = AppContentColors.accent(),
                 maxLines = 2,
@@ -387,11 +392,13 @@ fun BangumiPlayerContent(
 
         }
         if (isCourse) {
-            val accessLabel = when {
-                currentEpisode.playable || currentEpisode.episodeCanView -> "可试看"
-                detail.hasPaid -> "已购买"
-                else -> "购买后观看"
-            }
+            val accessLabel = stringResource(
+                when {
+                    currentEpisode.playable || currentEpisode.episodeCanView -> R.string.w12_pgm_can_preview
+                    detail.hasPaid -> R.string.w12_pgm_purchased
+                    else -> R.string.w12_pgm_buy_to_watch
+                }
+            )
             AppText(
                 text = accessLabel,
                 style = MaterialTheme.typography.bodySmall,
@@ -435,8 +442,8 @@ fun BangumiPlayerContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     AppText(
-                        text = if (usePortraitIntroduction) "合集 · 正在播放：${currentEpisode.longTitle.ifBlank { currentEpisode.title }}"
-                            else "选集 (${allEpisodes.size})",
+                        text = if (usePortraitIntroduction) stringResource(R.string.w12_pgm_collection_playing_fmt, currentEpisode.longTitle.ifBlank { currentEpisode.title })
+                            else stringResource(R.string.w12_pgm_episodes_tab_fmt, allEpisodes.size),
                         modifier = Modifier
                             .weight(1f)
                             .clip(AppShapes.container(ContainerLevel.Pill))
@@ -464,7 +471,7 @@ fun BangumiPlayerContent(
                             shape = AppShapes.container(ContainerLevel.Pill)
                         ) {
                             AppText(
-                                text = "跳转",
+                                text = stringResource(R.string.w12_jump_to),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.secondaryText()
@@ -497,7 +504,7 @@ fun BangumiPlayerContent(
                         shape = AppShapes.container(ContainerLevel.Pill)
                     ) {
                         AppText(
-                            text = "全部${allEpisodes.size}集",
+                            text = stringResource(R.string.w12_pgm_all_episodes_fmt, allEpisodes.size),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelMedium,
                             color = AppContentColors.accent()
@@ -706,7 +713,7 @@ fun BangumiPlayerContent(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 val subText = if (up.follower > 0L) {
-                                    "${FormatUtils.formatStat(up.follower)}粉丝"
+                                    stringResource(R.string.w12_followers_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, up.follower))
                                 } else {
                                     up.brief.orEmpty()
                                 }
@@ -771,11 +778,11 @@ fun BangumiPlayerContent(
                     detail.stat?.let { stat ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val statText = if (isCourse) {
-                                val playText = "${FormatUtils.formatStat(stat.views)}播放"
-                                val favText = if (stat.favorites > 0L) " · ${FormatUtils.formatStat(stat.favorites)}收藏" else ""
+                                val playText = stringResource(R.string.w12_views_stat_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views))
+                                val favText = if (stat.favorites > 0L) stringResource(R.string.w12_favorites_dot_stat_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.favorites)) else ""
                                 playText + favText
                             } else {
-                                "${FormatUtils.formatStat(stat.views)}播放 · ${FormatUtils.formatStat(stat.danmakus)}弹幕"
+                                stringResource(R.string.w12_pgm_views_dm_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.views), com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, stat.danmakus))
                             }
                             AppText(
                                 text = statText,
@@ -801,7 +808,7 @@ fun BangumiPlayerContent(
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         BiliActionButton(
                             icon = if (likeStatusKnown && isLiked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
-                            text = if (tripleInProgress) "处理中" else detail.stat?.likes?.let(FormatUtils::formatStat) ?: "点赞",
+                            text = if (tripleInProgress) stringResource(R.string.w12_processing) else detail.stat?.likes?.let(FormatUtils::formatStat) ?: stringResource(R.string.w12_like),
                             isActive = likeStatusKnown && isLiked,
                             activeColor = actionColor,
                             enabled = episodeActionEnabled && likeStatusKnown,
@@ -815,7 +822,7 @@ fun BangumiPlayerContent(
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         BiliActionButton(
                             icon = AppIcons.BiliCoin,
-                            text = detail.stat?.coins?.let(FormatUtils::formatStat) ?: "投币",
+                            text = detail.stat?.coins?.let(FormatUtils::formatStat) ?: stringResource(R.string.w12_coin),
                             isActive = coinCount > 0,
                             activeColor = actionColor,
                             enabled = episodeActionEnabled,
@@ -826,7 +833,7 @@ fun BangumiPlayerContent(
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         BiliActionButton(
                             icon = if (isFavorited == true) Icons.Rounded.Star else Icons.Outlined.StarBorder,
-                            text = detail.stat?.favorite?.let(FormatUtils::formatStat) ?: "收藏",
+                            text = detail.stat?.favorite?.let(FormatUtils::formatStat) ?: stringResource(R.string.w12_favorite),
                             isActive = isFavorited == true,
                             activeColor = actionColor,
                             enabled = episodeActionEnabled,
@@ -837,7 +844,7 @@ fun BangumiPlayerContent(
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         BiliActionButton(
                             icon = rememberAppWatchLaterIcon(),
-                            text = if (watchLaterBusy) "处理中" else if (inWatchLater == true) "已添加" else "再看",
+                            text = stringResource(if (watchLaterBusy) R.string.w12_processing else if (inWatchLater == true) R.string.w12_added else R.string.w12_watchlater_action),
                             isActive = inWatchLater == true,
                             activeColor = actionColor,
                             enabled = currentEpisode.aid > 0L && !watchLaterBusy,
@@ -849,9 +856,9 @@ fun BangumiPlayerContent(
                     val isEpisodeDownloaded = currentEpisodeDownloadProgress >= 1f
                     val isEpisodeDownloading = currentEpisodeDownloadProgress in 0f..0.99f
                     val downloadLabel = when {
-                        isEpisodeDownloaded -> "已缓存"
+                        isEpisodeDownloaded -> stringResource(R.string.w12_cached)
                         isEpisodeDownloading -> "${(currentEpisodeDownloadProgress * 100).toInt()}%"
-                        else -> "缓存"
+                        else -> stringResource(R.string.w12_cache)
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         BiliActionButton(
@@ -867,7 +874,7 @@ fun BangumiPlayerContent(
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         BiliActionButton(
                             icon = rememberAppShareIcon(),
-                            text = detail.stat?.share?.let(FormatUtils::formatStat) ?: "分享",
+                            text = detail.stat?.share?.let(FormatUtils::formatStat) ?: stringResource(R.string.w12_share),
                             isActive = false,
                             activeColor = actionColor,
                             onClick = onShareClick,
@@ -879,13 +886,13 @@ fun BangumiPlayerContent(
                 if (confirmTriple) {
                     AppAlertDialog(
                         onDismissRequest = { confirmTriple = false },
-                        title = { AppText("一键三连") },
-                        text = { AppText("将尝试点赞、投币和收藏当前剧集。") },
+                        title = { AppText(stringResource(R.string.w12_triple_title)) },
+                        text = { AppText(stringResource(R.string.w12_pgm_triple_desc)) },
                         confirmButton = {
-                            com.android.purebilibili.core.ui.AppDialogAction(onClick = { confirmTriple = false; onTriple() }) { AppText("确定") }
+                            com.android.purebilibili.core.ui.AppDialogAction(onClick = { confirmTriple = false; onTriple() }) { AppText(stringResource(R.string.w12_confirm)) }
                         },
                         dismissButton = {
-                            com.android.purebilibili.core.ui.AppDialogAction(onClick = { confirmTriple = false }) { AppText("取消") }
+                            com.android.purebilibili.core.ui.AppDialogAction(onClick = { confirmTriple = false }) { AppText(stringResource(R.string.w12_cancel)) }
                         },
                     )
                 }
@@ -908,7 +915,7 @@ fun BangumiPlayerContent(
                             contentColor = AppContentColors.secondaryText()
                         )
                     ) {
-                        AppText("缓存课程")
+                        AppText(stringResource(R.string.w12_pgm_cache_course))
                     }
                     AppButton(
                         onClick = onShareClick,
@@ -918,7 +925,7 @@ fun BangumiPlayerContent(
                             contentColor = AppContentColors.secondaryText()
                         )
                     ) {
-                        AppText("分享课程")
+                        AppText(stringResource(R.string.w12_pgm_share_course))
                     }
                 }
             }
@@ -928,7 +935,7 @@ fun BangumiPlayerContent(
             item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     AppText(
-                        "相关季度",
+                        stringResource(R.string.w12_pgm_related_seasons),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -953,14 +960,14 @@ fun BangumiPlayerContent(
                                     vertical = 6.dp,
                                 ),
                             ) {
-                                val title = season.seasonTitle.ifBlank { season.title }.ifBlank { "季度" }
+                                val title = season.seasonTitle.ifBlank { season.title }.ifBlank { stringResource(R.string.w12_pgm_season_fallback) }
                                 // The current season is non-clickable but remains selected,
                                 // so preserve its accent instead of the disabled button tint.
                                 CompositionLocalProvider(
                                     com.android.purebilibili.core.ui.LocalAppButtonSlotColorCorrectionEnabled provides !selected,
                                 ) {
                                     AppText(
-                                        if (selected) "$title · 当前" else title,
+                                        if (selected) stringResource(R.string.w12_live_quality_current_fmt, title) else title,
                                         color = if (selected) selection?.contentColor ?: AppContentColors.accent()
                                             else AppContentColors.primaryText(),
                                         maxLines = 1,
@@ -990,7 +997,7 @@ fun BangumiPlayerContent(
             item {
                 Spacer(modifier = Modifier.height(16.dp))
                 AppText(
-                    text = "简介",
+                    text = stringResource(R.string.w12_intro),
                     modifier = Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
@@ -1013,7 +1020,7 @@ fun BangumiPlayerContent(
                         onClick = { descriptionExpanded = !descriptionExpanded },
                         modifier = Modifier.padding(horizontal = 8.dp),
                     ) {
-                        AppText(if (descriptionExpanded) "收起简介" else "展开简介")
+                        AppText(stringResource(if (descriptionExpanded) R.string.w12_intro_collapse else R.string.w12_intro_expand))
                     }
                 }
             }
@@ -1024,7 +1031,7 @@ fun BangumiPlayerContent(
             item {
                 Spacer(modifier = Modifier.height(16.dp))
                 AppText(
-                    text = "课程概述",
+                    text = stringResource(R.string.w12_pgm_course_overview),
                     modifier = Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
@@ -1100,7 +1107,7 @@ fun BangumiPlayerContent(
                             contentAlignment = Alignment.Center
                         ) {
                             AppText(
-                                text = "当前剧集暂无评论区",
+                                text = stringResource(R.string.w12_pgm_no_comments_area),
                                 color = AppContentColors.secondaryText()
                             )
                         }
@@ -1127,7 +1134,7 @@ fun BangumiPlayerContent(
     if (showFollowStatusDialog) {
         AppAlertDialog(
             onDismissRequest = { showFollowStatusDialog = false },
-            title = { AppText("${pgcFollowLabel}状态") },
+            title = { AppText(stringResource(R.string.w12_pgm_follow_status_title_fmt, pgcFollowLabel)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BANGUMI_FOLLOW_STATUS_OPTIONS.asReversed().forEach { option ->
@@ -1158,12 +1165,12 @@ fun BangumiPlayerContent(
                         onFollowStatusSelect(BANGUMI_FOLLOW_STATUS_UNFOLLOW)
                     }
                 ) {
-                    AppText("取消$pgcFollowLabel")
+                    AppText(stringResource(if (detail.seasonType in listOf(2, 3, 5, 7)) R.string.w12_pgm_unfollow_cinema else R.string.w12_pgm_unfollow_anime))
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { showFollowStatusDialog = false }) {
-                    AppText("关闭")
+                    AppText(stringResource(R.string.w12_close))
                 }
             }
         )
@@ -1316,7 +1323,7 @@ fun EpisodeChipSelectable(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     AppText(
-                        text = episode.title.ifEmpty { "第${episode.id}讲" },
+                        text = episode.title.ifEmpty { stringResource(R.string.w12_pgm_ep_lec_fmt, episode.id) },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSelected) selectedColors.contentColor else AppContentColors.primaryText(),
@@ -1351,7 +1358,7 @@ fun EpisodeChipSelectable(
             color = if (isSelected) selectedColors.backgroundColor else MaterialTheme.colorScheme.surfaceVariant
         ) {
             AppText(
-                text = episode.title.ifEmpty { "第${episode.id}话" },
+                text = episode.title.ifEmpty { stringResource(R.string.w12_pgm_ep_hua_fmt, episode.id) },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 color = if (isSelected) selectedColors.contentColor else AppContentColors.primaryText(),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1372,10 +1379,11 @@ fun EpisodeJumpDialog(
 ) {
     var inputText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    val invalidEpRangeMsg = stringResource(R.string.w12_pgm_jump_range_err_fmt, totalEpisodes)
     val submitJump: () -> Unit = {
         val epNumber = inputText.toIntOrNull()
         if (epNumber == null || epNumber < 1 || epNumber > totalEpisodes) {
-            errorMessage = "请输入 1-$totalEpisodes 之间的数字"
+            errorMessage = invalidEpRangeMsg
         } else {
             onJump(epNumber)
         }
@@ -1383,7 +1391,7 @@ fun EpisodeJumpDialog(
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("跳转到第几集") },
+        title = { AppText(stringResource(R.string.w12_pgm_jump_dialog_title)) },
         text = {
             Column {
                 AppOutlinedTextField(
@@ -1392,7 +1400,7 @@ fun EpisodeJumpDialog(
                         inputText = it.filter { char -> char.isDigit() }
                         errorMessage = null
                     },
-                    label = { AppText("集数 (1-$totalEpisodes)") },
+                    label = { AppText(stringResource(R.string.w12_pgm_jump_input_label_fmt, totalEpisodes)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -1417,12 +1425,12 @@ fun EpisodeJumpDialog(
         },
         confirmButton = {
             AppTextButton(onClick = submitJump) {
-                AppText("跳转")
+                AppText(stringResource(R.string.w12_jump_to))
             }
         },
         dismissButton = {
             AppTextButton(onClick = onDismiss) {
-                AppText("取消")
+                AppText(stringResource(R.string.w12_cancel))
             }
         }
     )
@@ -1467,7 +1475,7 @@ fun BangumiErrorContent(
             if (isVipRequired) {
                 Spacer(modifier = Modifier.height(8.dp))
                 AppText(
-                    text = "开通大会员即可观看",
+                    text = stringResource(R.string.w12_pgm_vip_required_watch),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AppContentColors.accent()
                 )
@@ -1483,15 +1491,15 @@ fun BangumiErrorContent(
                         contentColor = resolveFilledButtonContentColor(MaterialTheme.colorScheme)
                     )
                 ) {
-                    AppText("去登录")
+                    AppText(stringResource(R.string.w12_go_login))
                 }
             }
             if (canRetry) {
                 Spacer(modifier = Modifier.height(if (isLoginRequired) 12.dp else 24.dp))
                 if (isLoginRequired) {
-                    AppTextButton(onClick = onRetry) { AppText("重试") }
+                    AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.w12_retry)) }
                 } else {
-                    AppButton(onClick = onRetry) { AppText("重试") }
+                    AppButton(onClick = onRetry) { AppText(stringResource(R.string.w12_retry)) }
                 }
             }
         }

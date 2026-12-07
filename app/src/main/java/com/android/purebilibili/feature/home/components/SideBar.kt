@@ -315,7 +315,7 @@ private fun MiuixSideBar(
                 selected = false,
                 onClick = { haptic(HapticType.LIGHT); onAccountSwitchClick() },
                 icon = Icons.Outlined.SwapHoriz,
-                label = "切换账号",
+                label = stringResource(R.string.home_switch_account),
             )
         }
         if (onToggleSidebar != null) {
@@ -323,7 +323,7 @@ private fun MiuixSideBar(
                 selected = false,
                 onClick = { haptic(HapticType.LIGHT); onToggleSidebar() },
                 icon = Icons.Outlined.ViewSidebar,
-                label = "切换到底栏",
+                label = stringResource(R.string.home_switch_to_bottom_bar),
             )
         }
     }
@@ -504,7 +504,9 @@ private fun FrostedSideBarContent(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.ViewSidebar,
-                        contentDescription = if (isExpanded) "收起侧边栏" else "展开侧边栏",
+                        contentDescription = stringResource(
+                            if (isExpanded) R.string.home_collapse_sidebar_desc else R.string.home_expand_sidebar_desc
+                        ),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(AppSpacingTokens.ExtraLarge - AppSpacingTokens.Micro),
                     )
@@ -716,7 +718,7 @@ private fun SideBarAccountSwitchButton(
     ) {
         AppIcon(
             Icons.Outlined.SwapHoriz,
-            contentDescription = "切换账号",
+            contentDescription = stringResource(R.string.home_switch_account),
             tint = tint,
             modifier = Modifier.size(AppSpacingTokens.ExtraLarge - AppSpacingTokens.Micro),
         )

@@ -1,6 +1,8 @@
 // 私信收件箱页面
 package com.android.purebilibili.feature.message
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.app.rememberStatusBarLazyListState
 
 import com.android.purebilibili.navigation3.NavigationControlMotionGroup
@@ -163,12 +165,12 @@ fun InboxScreen(
                 val id = Regex("""/(\d{3,})""").find(item.url)?.groupValues?.get(1)?.toLongOrNull()
                 if (id != null) onSessionClick(id, 1, item.title) else if (item.url.isNotBlank()) onOpenLink(item.url)
             }
-            else -> if (item.url.isNotBlank()) onOpenLink(item.url) else AppStatusPillBus.showOrToast(context, "当前入口暂不可用")
+            else -> if (item.url.isNotBlank()) onOpenLink(item.url) else AppStatusPillBus.showOrToast(context, context.getString(R.string.pm_msg_entry_unavailable))
         }
     }
     if (pendingBatch != null) MessageConfirmDialog(
-        title = if (pendingBatch == 1) "一键已读" else "清空列表",
-        content = if (pendingBatch == 1) "是否清除当前列表全部新消息提醒？" else "确定清空当前会话列表？此操作无法撤销。",
+        title = stringResource(if (pendingBatch == 1) R.string.pm_msg_mark_all_read_title else R.string.pm_msg_clear_list_title),
+        content = stringResource(if (pendingBatch == 1) R.string.pm_msg_mark_all_read_confirm else R.string.pm_msg_clear_list_confirm),
         onDismiss = { pendingBatch = null },
     ) { if (pendingBatch == 1) viewModel.markAllRead() else viewModel.clearSessions(); pendingBatch = null }
     var lastAutoLoadEndTs by remember(accountIdentity) { mutableLongStateOf(0L) }
@@ -190,7 +192,7 @@ fun InboxScreen(
                 title = uiState.title,
                 navigationIcon = {
                     AppIconButton(onClick = goBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
@@ -199,7 +201,7 @@ fun InboxScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (uiState.pageType == 1) {
-                            AppIconButton(onClick = { onOpenLink("https://www.bilibili.com/h5/follow/newFans?navhide=1&$webThemeQuery") }) { AppIcon(Icons.Outlined.PersonAdd, "新增粉丝") }
+                            AppIconButton(onClick = { onOpenLink("https://www.bilibili.com/h5/follow/newFans?navhide=1&$webThemeQuery") }) { AppIcon(Icons.Outlined.PersonAdd, stringResource(R.string.pm_msg_new_fans)) }
                         }
                         val visibleOutside = remember(uiState.outside, outsideActionLimit) {
                             uiState.outside.filter { it.type in setOf(1, 2, 4, 8, 9) }.take(outsideActionLimit)
@@ -220,7 +222,7 @@ fun InboxScreen(
                         var expanded by remember { mutableStateOf(false) }
                         if (overflow.isNotEmpty()) {
                             com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(onOpen = { expanded = true }) {
-                                AppIconButton(onClick = { expanded = true }, enabled = !uiState.isBatchOperating) { AppIcon(Icons.Default.MoreVert, "更多") }
+                                AppIconButton(onClick = { expanded = true }, enabled = !uiState.isBatchOperating) { AppIcon(Icons.Default.MoreVert, stringResource(R.string.common_more)) }
                                 AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                     overflow.forEach { item -> AppDropdownMenuItem(text = { AppText(item.title) }, onClick = { expanded = false; openMenuItem(item) }) }
                                 }
@@ -257,7 +259,7 @@ fun InboxScreen(
                             MessageCenterTopShortcutRow(
                                 items = shortcutItems,
                                 onItemClick = { destination ->
-                                    if (disabledLikes && destination == MessageCenterDestination.LikeMe) AppStatusPillBus.showOrToast(context, "已禁用")
+                                    if (disabledLikes && destination == MessageCenterDestination.LikeMe) AppStatusPillBus.showOrToast(context, context.getString(R.string.pm_msg_disabled_toast))
                                     else onTopItemClick(destination)
                                 }
                             )
@@ -287,10 +289,10 @@ fun InboxScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
-                                    AppText(uiState.error ?: "加载失败")
+                                    AppText(uiState.error ?: stringResource(R.string.pm_msg_load_failed))
                                     Spacer(modifier = Modifier.height(8.dp))
                                     AppButton(onClick = { viewModel.loadSessions() }) {
-                                        AppText("重试")
+                                        AppText(stringResource(R.string.common_retry))
                                     }
                                 }
                             }
@@ -305,7 +307,7 @@ fun InboxScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     AppText(
-                                        text = "暂无私信",
+                                        text = stringResource(R.string.pm_msg_no_inbox),
                                         color = AppContentColors.secondaryText()
                                     )
                                 }
@@ -321,7 +323,7 @@ fun InboxScreen(
                                     ) {
                                         AppText(error, modifier = Modifier.weight(1f))
                                         AppTextButton(onClick = { viewModel.refresh() }) {
-                                            AppText("重试")
+                                            AppText(stringResource(R.string.common_retry))
                                         }
                                     }
                                 }
@@ -405,7 +407,7 @@ fun InboxScreen(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         uiState.loadMoreError?.let { error -> AppText(error) }
                                         AppTextButton(onClick = { viewModel.loadMoreSessions() }) {
-                                            AppText(if (uiState.loadMoreError != null) "重试" else "加载更多")
+                                            AppText(stringResource(if (uiState.loadMoreError != null) R.string.common_retry else R.string.pm_msg_load_more))
                                         }
                                     }
                                 }
@@ -426,7 +428,7 @@ fun InboxScreen(
                         .padding(16.dp),
                     action = {
                         AppTextButton(onClick = { viewModel.consumeOperationError(errorEvent.id) }) {
-                            AppText("知道了")
+                            AppText(stringResource(R.string.pm_msg_got_it))
                         }
                     }
                 ) {
@@ -439,8 +441,8 @@ fun InboxScreen(
     pendingRemoveSession?.let { session ->
         AppAlertDialog(
             onDismissRequest = { pendingRemoveSession = null },
-            title = { AppText("删除会话") },
-            text = { AppText("会话会从列表中移除，但不会删除聊天记录。") },
+            title = { AppText(stringResource(R.string.pm_msg_delete_session_title)) },
+            text = { AppText(stringResource(R.string.pm_msg_delete_session_msg)) },
             confirmButton = {
                 AppTextButton(
                     onClick = {
@@ -448,12 +450,12 @@ fun InboxScreen(
                         pendingRemoveSession = null
                     }
                 ) {
-                    AppText("删除")
+                    AppText(stringResource(R.string.common_delete))
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { pendingRemoveSession = null }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -678,6 +680,7 @@ internal fun SessionListItem(
     onAvatarClick: (() -> Unit)? = null,
     conversationTarget: BiliPaiNavKey? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     val useGroupedListCards = rememberAppSemanticVisualPolicy().prefersGroupedListCards
 
@@ -722,7 +725,7 @@ internal fun SessionListItem(
                 val hasPendant = pendantUrl.isNotBlank()
                 AsyncImage(
                     model = displayAvatar,
-                    contentDescription = "头像",
+                    contentDescription = stringResource(R.string.pm_msg_avatar),
                     modifier = Modifier
                         .fillMaxSize(if (hasPendant) 0.72f else 1f)
                         .clip(CircleShape)
@@ -798,7 +801,7 @@ internal fun SessionListItem(
                 if (session.top_ts > 0) {
                     Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
                     AppText(
-                        text = "置顶",
+                        text = stringResource(R.string.pm_msg_pinned_badge),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.accent(),
                         modifier = Modifier
@@ -812,16 +815,16 @@ internal fun SessionListItem(
 
                 if (session.live_status == 1) {
                     Spacer(modifier = Modifier.width(4.dp))
-                    MessageSmallFlag(text = "直播中")
+                    MessageSmallFlag(text = stringResource(R.string.pm_msg_live_badge))
                 }
                 if (session.is_dnd == 1) {
                     Spacer(modifier = Modifier.width(4.dp))
-                    MessageSmallFlag(text = "免打扰")
+                    MessageSmallFlag(text = stringResource(R.string.pm_msg_dnd_badge))
                 }
 
                 if (session.is_intercept == 1) {
                     Spacer(modifier = Modifier.width(4.dp))
-                    MessageSmallFlag(text = "已拦截")
+                    MessageSmallFlag(text = stringResource(R.string.pm_msg_intercepted_badge))
                 }
             }
 
@@ -843,7 +846,7 @@ internal fun SessionListItem(
 
         Column(horizontalAlignment = Alignment.End) {
             AppText(
-                text = FormatUtils.formatPublishTime(session.last_msg?.timestamp ?: 0),
+                text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, session.last_msg?.timestamp ?: 0),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText()
             )
@@ -854,11 +857,11 @@ internal fun SessionListItem(
     }
     if (showMenu) MessageActionDialog(
         actions = buildList {
-            add(MessageAction(if (session.top_ts > 0) "移除置顶" else "置顶", onToggleTop))
+            add(MessageAction(stringResource(if (session.top_ts > 0) R.string.pm_msg_unpin_chat else R.string.pm_msg_pinned_badge), onToggleTop))
             if (isPrivate) {
-                if (session.unread_count > 0 || unreadDot || unreadLabel.isNotBlank()) add(MessageAction("标为已读", onMarkRead))
-                add(MessageAction(if (session.is_dnd == 1) "关闭免打扰" else "开启免打扰", onToggleDnd))
-                add(MessageAction("删除", onRemove))
+                if (session.unread_count > 0 || unreadDot || unreadLabel.isNotBlank()) add(MessageAction(stringResource(R.string.pm_msg_mark_read), onMarkRead))
+                add(MessageAction(stringResource(if (session.is_dnd == 1) R.string.pm_msg_dnd_off else R.string.pm_msg_dnd_on), onToggleDnd))
+                add(MessageAction(stringResource(R.string.common_delete), onRemove))
             }
         },
         onDismiss = { showMenu = false },

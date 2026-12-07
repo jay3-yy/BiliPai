@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class LiveMatchSeasonUiState(
     val detail: LiveMatchSeasonDetail? = null,
@@ -57,14 +59,14 @@ internal class LiveMatchSeasonViewModel : ViewModel() {
             try {
                 val response = NetworkModule.api.getLiveMatchSeason(id)
                 ensureActive()
-                check(response.code == 0) { response.message.ifBlank { "赛季详情加载失败" } }
-                val detail = checkNotNull(response.data) { "赛季详情为空" }
-                check(detail.season?.id == id) { "赛季详情与当前内容不一致" }
+                check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w12_match_season_detail_load_failed, "赛季详情加载失败") } }
+                val detail = checkNotNull(response.data) { localizedString(R.string.w12_match_season_detail_empty, "赛季详情为空") }
+                check(detail.season?.id == id) { localizedString(R.string.w12_match_season_detail_mismatch, "赛季详情与当前内容不一致") }
                 mutableState.update { it.copy(detail = detail, loading = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableState.update { it.copy(loading = false, error = error.message ?: "赛季详情加载失败") }
+                mutableState.update { it.copy(loading = false, error = error.message ?: localizedString(R.string.w12_match_season_detail_load_failed, "赛季详情加载失败")) }
             }
         }
         loadSchedule(reset = true)
@@ -92,8 +94,8 @@ internal class LiveMatchSeasonViewModel : ViewModel() {
             try {
                 val response = NetworkModule.api.getLiveMatchSeasonSchedule(id, nextPage)
                 ensureActive()
-                check(response.code == 0) { response.message.ifBlank { "赛季赛程加载失败" } }
-                val data = checkNotNull(response.data) { "赛季赛程为空" }
+                check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w12_match_season_schedule_load_failed, "赛季赛程加载失败") } }
+                val data = checkNotNull(response.data) { localizedString(R.string.w12_match_season_schedule_empty, "赛季赛程为空") }
                 page = nextPage
                 mutableState.update {
                     it.copy(
@@ -106,7 +108,7 @@ internal class LiveMatchSeasonViewModel : ViewModel() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableState.update { it.copy(scheduleLoading = false, scheduleError = error.message ?: "赛季赛程加载失败") }
+                mutableState.update { it.copy(scheduleLoading = false, scheduleError = error.message ?: localizedString(R.string.w12_match_season_schedule_load_failed, "赛季赛程加载失败")) }
             }
         }
     }

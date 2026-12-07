@@ -27,6 +27,8 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.data.model.response.ReplyVoteCard
 import com.android.purebilibili.feature.dynamic.components.DynamicVoteDialog
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 fun VideoCommentVoteCard(
@@ -59,9 +61,9 @@ fun VideoCommentVoteCard(
             )
             AppText(
                 text = if (displayedCard.myVoteOption != null) {
-                    "${displayedCard.count} 人参与 · 已投票"
+                    stringResource(R.string.w10v_vote_count_voted_fmt, displayedCard.count)
                 } else {
-                    "${displayedCard.count} 人参与 · 选择选项投票"
+                    stringResource(R.string.w10v_vote_count_pick_fmt, displayedCard.count)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,

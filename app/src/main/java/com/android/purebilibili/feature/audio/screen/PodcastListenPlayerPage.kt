@@ -75,6 +75,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -160,7 +161,7 @@ internal fun PodcastModeSwitcherTitle(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             AppText(
-                text = "听视频",
+                text = stringResource(R.string.w9u_podcast_listen_title),
                 color = MusicContentColor,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -168,7 +169,7 @@ internal fun PodcastModeSwitcherTitle(
             )
             AppIcon(
                 imageVector = rememberAppChevronDownIcon(),
-                contentDescription = "切换听视频界面",
+                contentDescription = stringResource(R.string.w9u_podcast_switch_style_cd),
                 tint = MusicContentColor.copy(alpha = 0.84f),
                 modifier = Modifier.size(18.dp),
             )
@@ -178,9 +179,9 @@ internal fun PodcastModeSwitcherTitle(
         PodcastAnchoredOptionMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            title = "听视频界面",
+            title = stringResource(R.string.w9u_music_menu_player_ui_style),
             options = SettingsManager.MusicPlayerUiStyle.entries.map { style ->
-                PodcastMenuOption(value = style, label = style.label)
+                PodcastMenuOption(value = style, label = style.localizedLabel())
             },
             selectedValue = currentStyle,
             onSelect = { style ->
@@ -197,16 +198,15 @@ internal fun PodcastModeSwitcherTitle(
                         text = {
                             Column {
                                 AppText(
-                                    text = "卡片画面",
+                                    text = stringResource(R.string.w9u_podcast_card_media),
                                     color = AppContentColors.primaryText(),
                                     fontWeight = FontWeight.Medium,
                                 )
                                 AppText(
-                                    text = if (podcastVideoPreviewEnabled) {
-                                        "当前：卡片视频预览"
-                                    } else {
-                                        "当前：仅音频封面（省电）"
-                                    },
+                                    text = stringResource(
+                                        if (podcastVideoPreviewEnabled) R.string.w9u_podcast_current_video_preview
+                                        else R.string.w9u_podcast_current_cover_only
+                                    ),
                                     color = AppContentColors.secondaryText(),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -269,7 +269,7 @@ private fun <T> PodcastAnchoredOptionMenu(
                                 {
                                     AppIcon(
                                         imageVector = Icons.Rounded.Check,
-                                        contentDescription = "当前选中",
+                                        contentDescription = stringResource(R.string.w9u_podcast_selected_cd),
                                         tint = AppContentColors.accent(),
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -307,7 +307,7 @@ private fun <T> PodcastAnchoredOptionMenu(
                                 {
                                     AppIcon(
                                         imageVector = Icons.Rounded.Check,
-                                        contentDescription = "当前选中",
+                                        contentDescription = stringResource(R.string.w9u_podcast_selected_cd),
                                         tint = AppContentColors.accent(),
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -1156,8 +1156,9 @@ private fun PodcastCreatorAndTitleSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val authorText = resolvePodcastAuthorDisplay(artist)
             AppText(
-                text = resolvePodcastAuthorDisplay(artist),
+                text = if (artist.isBlank()) stringResource(R.string.w9u_podcast_unknown_author) else authorText,
                 color = MusicContentColor,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -1171,11 +1172,13 @@ private fun PodcastCreatorAndTitleSection(
             )
             if (onFollowClick != null) {
                 val isFollowed = followStatusKnown && isFollowing
-                val label = when {
-                    !followStatusKnown -> "待确认"
-                    isFollowed -> "已关注"
-                    else -> "关注"
-                }
+                val label = stringResource(
+                    when {
+                        !followStatusKnown -> R.string.w9u_podcast_follow_pending
+                        isFollowed -> R.string.w9u_podcast_followed
+                        else -> R.string.w9u_podcast_follow
+                    }
+                )
                 val followShape = AppShapes.container(ContainerLevel.Pill)
                 val useGlass = glassEnabled && miuixBackdrop != null
                 val containerColor = if (isFollowed) {
@@ -1245,7 +1248,7 @@ private fun PodcastCreatorAndTitleSection(
                 if (canExpand) {
                     Spacer(Modifier.width(8.dp))
                     AppText(
-                        text = "展开",
+                        text = stringResource(R.string.w9u_podcast_expand),
                         color = MusicContentColor.copy(alpha = 0.94f),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -1283,7 +1286,7 @@ private fun PodcastCreatorAndTitleSection(
                 horizontalArrangement = Arrangement.End,
             ) {
                 AppText(
-                    text = "收起",
+                    text = stringResource(R.string.w9u_podcast_collapse),
                     color = MusicContentColor.copy(alpha = 0.90f),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
@@ -1319,6 +1322,7 @@ private fun PodcastEngagementSpeedRow(
     isDarkEnvironment: Boolean,
 ) {
     val haptics = LocalHapticFeedback.current
+    val lfmtCtx = androidx.compose.ui.platform.LocalContext.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1329,8 +1333,8 @@ private fun PodcastEngagementSpeedRow(
             horizontalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             PodcastEngagementActionItem(
-                icon = if (isLiked) rememberAppLikeFilledIcon() else rememberAppLikeIcon(),
-                label = formatPodcastActionCount(likeCount, "点赞"),
+                icon = if (isLiked) resolveAppLikeFilledIcon() else rememberAppLikeIcon(),
+                label = formatPodcastActionCount(likeCount, stringResource(R.string.w9u_podcast_like)) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtCtx, it) },
                 tint = when {
                     !isLikeStatusKnown -> MusicContentColor.copy(alpha = 0.36f)
                     isLiked -> MusicAccentColor
@@ -1344,14 +1348,14 @@ private fun PodcastEngagementSpeedRow(
             )
             PodcastEngagementActionItem(
                 icon = MusicPlayerIcons.Comments,
-                label = formatPodcastActionCount(commentCount, "评论"),
+                label = formatPodcastActionCount(commentCount, stringResource(R.string.w9u_podcast_comment)) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtCtx, it) },
                 tint = MusicContentColor.copy(alpha = 0.92f),
                 enabled = onCommentsClick != null,
                 onClick = { onCommentsClick?.invoke() },
             )
             PodcastEngagementActionItem(
                 icon = if (isFavorited) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                label = formatPodcastActionCount(favoriteCount, "收藏"),
+                label = formatPodcastActionCount(favoriteCount, stringResource(R.string.w9u_music_menu_favorite)) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtCtx, it) },
                 tint = if (isFavorited) Color(0xFFFFD54F) else MusicContentColor.copy(alpha = 0.92f),
                 enabled = onFavoriteClick != null,
                 onClick = {
@@ -1361,7 +1365,7 @@ private fun PodcastEngagementSpeedRow(
             )
             PodcastEngagementActionItem(
                 icon = rememberAppShareIcon(),
-                label = formatPodcastActionCount(shareCount, "分享"),
+                label = formatPodcastActionCount(shareCount, stringResource(R.string.w9u_music_menu_share)) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtCtx, it) },
                 tint = MusicContentColor.copy(alpha = 0.92f),
                 enabled = onShareClick != null,
                 onClick = { onShareClick?.invoke() },
@@ -1427,7 +1431,7 @@ private fun PodcastEngagementSpeedRow(
                 PodcastAnchoredOptionMenu(
                     expanded = speedMenuExpanded,
                     onDismissRequest = { speedMenuExpanded = false },
-                    title = "播放倍速",
+                    title = stringResource(R.string.w9u_music_menu_speed),
                     options = speedOptions.map { speed ->
                         PodcastMenuOption(
                             value = speed,
@@ -1557,15 +1561,28 @@ private fun PodcastTransportBar(
 ) {
     val haptics = LocalHapticFeedback.current
     val transport = resolveMusicSecondaryTransport(state.playMode, state.shuffleEnabled)
-    val playModeLabel = resolvePodcastPlayModeShortLabel(state.playMode, state.shuffleEnabled)
+    val playModeLabel = stringResource(
+        when {
+            transport.shuffleEnabled || state.playMode == com.android.purebilibili.feature.video.player.PlayMode.SHUFFLE ->
+                R.string.w9u_podcast_mode_shuffle
+            transport.repeatGlyph == MusicRepeatGlyph.ONE -> R.string.w9u_podcast_mode_repeat_one
+            transport.repeatGlyph == MusicRepeatGlyph.ALL -> R.string.w9u_podcast_mode_repeat_all
+            else -> R.string.w9u_podcast_mode_sequential
+        }
+    )
     val playModeIcon = when {
         transport.shuffleEnabled -> MusicPlayerIcons.Shuffle
         transport.repeatGlyph == MusicRepeatGlyph.ONE -> MusicPlayerIcons.RepeatOne
         transport.repeatGlyph == MusicRepeatGlyph.ALL -> MusicPlayerIcons.Repeat
         else -> MusicPlayerIcons.Queue
     }
-    val sleepTimerLabel = resolvePodcastSleepTimerShortLabel(sleepTimerValue)
-    val sleepTimerActive = sleepTimerLabel != "定时"
+    val rawSleepTimerShort = resolvePodcastSleepTimerShortLabel(sleepTimerValue)
+    val sleepTimerActive = rawSleepTimerShort != "定时"
+    val sleepTimerLabel = when (rawSleepTimerShort) {
+        "定时" -> stringResource(R.string.w9u_podcast_timer)
+        "播完停" -> stringResource(R.string.w9u_podcast_timer_stop_after_current)
+        else -> rawSleepTimerShort
+    }
 
     Row(
         modifier = Modifier
@@ -1600,7 +1617,7 @@ private fun PodcastTransportBar(
         ) {
             AppIcon(
                 imageVector = playModeIcon,
-                contentDescription = "播放模式：$playModeLabel",
+                contentDescription = stringResource(R.string.w9u_podcast_play_mode_cd, playModeLabel),
                 tint = MusicContentColor.copy(alpha = 0.90f),
                 modifier = Modifier.size(22.dp),
             )
@@ -1633,7 +1650,7 @@ private fun PodcastTransportBar(
         ) {
             AppIcon(
                 imageVector = MusicPlayerIcons.SeekBackward15,
-                contentDescription = "快退 15 秒",
+                contentDescription = stringResource(R.string.w9u_podcast_seek_back_15),
                 tint = MusicContentColor.copy(alpha = 0.94f),
                 modifier = Modifier.size(28.dp),
             )
@@ -1678,7 +1695,7 @@ private fun PodcastTransportBar(
                     ) { playing ->
                         AppIcon(
                             imageVector = if (playing) MusicPlayerIcons.Pause else MusicPlayerIcons.Play,
-                            contentDescription = if (playing) "暂停" else "播放",
+                            contentDescription = stringResource(if (playing) R.string.w9u_podcast_pause else R.string.w9u_podcast_play),
                             tint = MusicContentColor,
                             modifier = Modifier.size(40.dp),
                         )
@@ -1707,7 +1724,7 @@ private fun PodcastTransportBar(
         ) {
             AppIcon(
                 imageVector = MusicPlayerIcons.SeekForward15,
-                contentDescription = "快进 15 秒",
+                contentDescription = stringResource(R.string.w9u_podcast_seek_forward_15),
                 tint = MusicContentColor.copy(alpha = 0.94f),
                 modifier = Modifier.size(28.dp),
             )
@@ -1729,7 +1746,7 @@ private fun PodcastTransportBar(
         ) {
             AppIcon(
                 imageVector = MusicPlayerIcons.Timer,
-                contentDescription = "定时关闭：$sleepTimerLabel",
+                contentDescription = stringResource(R.string.w9u_podcast_timer_cd, sleepTimerLabel),
                 tint = if (sleepTimerActive) MusicAccentColor else MusicContentColor.copy(alpha = 0.90f),
                 modifier = Modifier.size(22.dp),
             )

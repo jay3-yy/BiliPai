@@ -19,7 +19,7 @@ class PersonalListSelectorStructureTest {
         assertTrue(source.contains("FavoriteFolderCardList("))
         assertTrue(listSource.contains("fun FavoriteFolderCardList("))
         assertTrue(listSource.contains("aspectRatio(16f / 10f)"))
-        assertTrue(listSource.contains("个内容"))
+        assertTrue(listSource.contains("w13_items_dot_prefix"))
     }
 
     @Test
@@ -45,9 +45,9 @@ class PersonalListSelectorStructureTest {
         )
 
         assertTrue(source.contains("AppWindowActionMenu("))
-        assertTrue(source.contains("label = \"新建收藏夹\""))
-        assertTrue(source.contains("label = \"清空观看记录\""))
-        assertTrue(source.contains("\"复制到收藏夹\" else \"移动到收藏夹\""))
+        assertTrue(source.contains("R.string.pm_lst_new_folder_title"))
+        assertTrue(source.contains("R.string.pm_lst_clear_history"))
+        assertTrue(source.contains("R.string.pm_lst_copy_to_folder else R.string.pm_lst_move_to_folder"))
         assertFalse(source.contains("showFavoriteManagementMenu"))
         assertFalse(source.contains("showHistoryManagementMenu"))
         assertFalse(source.contains("showFavoriteBatchMenu"))

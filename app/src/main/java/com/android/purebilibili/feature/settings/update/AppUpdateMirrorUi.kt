@@ -50,6 +50,9 @@ import com.android.purebilibili.core.ui.components.AppOutlinedTextField
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun rememberAppUpdateMirrorPreference(): AppUpdateMirrorPreference {
@@ -75,11 +78,11 @@ internal fun AppUpdateCustomMirrorDialog(
                 value = prefix,
                 onValueChange = { prefix = it },
                 modifier = Modifier.fillMaxWidth(),
-                labelText = "HTTPS 镜像前缀",
+                labelText = stringResource(R.string.w16a_upd_https_prefix),
                 supportingText = {
                     AppText(
-                        "GHFast 前缀示例 ${AppUpdateMirror.GHFAST.prefix.orEmpty()}\n" +
-                            "请求时会在此前缀后拼接原始 GitHub 资源链接",
+                        stringResource(R.string.w16a_upd_ghfast_ex_fmt, AppUpdateMirror.GHFAST.prefix.orEmpty()) +
+                            stringResource(R.string.w16a_upd_prefix_hint),
                     )
                 },
                 isError = prefix.isNotBlank() && normalizedPrefix == null,
@@ -91,22 +94,24 @@ internal fun AppUpdateCustomMirrorDialog(
             AppTextButton(
                 enabled = normalizedPrefix != null,
                 onClick = { normalizedPrefix?.let(onConfirm) },
-            ) { AppText("保存") }
+            ) { AppText(stringResource(R.string.w11_save)) }
         },
-        dismissButton = { AppTextButton(onClick = onDismiss) { AppText("取消") } },
+        dismissButton = { AppTextButton(onClick = onDismiss) { AppText(localizedString(R.string.w11_cancel, "取消")) } },
     )
 }
 
-private enum class AppUpdateReleaseLink(val versionLabel: String) {
-    STABLE("正式版"),
-    TEST("测试版"),
+private enum class AppUpdateReleaseLink(private val defaultVersionLabel: String, val versionLabelRes: Int) {
+    STABLE("正式版", R.string.w16a_rel_stable),
+    TEST("测试版", R.string.w16a_rel_beta);
+
+    val versionLabel: String get() = localizedString(versionLabelRes, defaultVersionLabel)
 }
 
 @Composable
 internal fun AppUpdateDownloadChannels(state: AppUpdateDialogState, actions: AppUpdateDialogActions) {
     var releaseLink by rememberSaveable { mutableStateOf(AppUpdateReleaseLink.STABLE) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppText("其他下载渠道", color = AppContentColors.secondaryText())
+        AppText(stringResource(R.string.w16a_upd_other_channels), color = AppContentColors.secondaryText())
         Row(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
@@ -118,10 +123,10 @@ internal fun AppUpdateDownloadChannels(state: AppUpdateDialogState, actions: App
                 modifier = Modifier.weight(1f),
                 choices = AppUpdateReleaseLink.entries,
                 selected = releaseLink,
-                label = { "${it.versionLabel}下载" },
+                label = { localizedString(R.string.w16a_upd_ver_dl_fmt, "${it.versionLabel}下载", it.versionLabel) },
                 actionTitle = releaseLink.versionLabel,
-                actionSubtitle = "下载",
-                menuLabel = "选择发布版本",
+                actionSubtitle = stringResource(R.string.w8h_download),
+                menuLabel = localizedString(R.string.w16a_upd_pick_rel, "选择发布版本"),
                 onSelect = { releaseLink = it },
                 onClick = when (releaseLink) {
                     AppUpdateReleaseLink.STABLE -> actions.onOpenRelease
@@ -134,9 +139,9 @@ internal fun AppUpdateDownloadChannels(state: AppUpdateDialogState, actions: App
                     choices = AppUpdateMirror.entries,
                     selected = state.mirrorSource,
                     label = AppUpdateMirror::label,
-                    actionTitle = "镜像下载",
+                    actionTitle = localizedString(R.string.w16a_upd_mir_dl, "镜像下载"),
                     actionSubtitle = state.mirrorSource.label,
-                    menuLabel = "选择下载镜像",
+                    menuLabel = localizedString(R.string.w16a_upd_pick_mir, "选择下载镜像"),
                     enabled = state.hasAsset && !state.downloadState.isActiveDownload(),
                     onSelect = actions.onMirrorSelect,
                     onClick = actions.onMirrorAction,

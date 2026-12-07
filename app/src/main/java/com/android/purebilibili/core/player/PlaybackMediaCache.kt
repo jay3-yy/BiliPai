@@ -42,6 +42,8 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val TAG = "PlaybackMediaCache"
 private const val PLAYBACK_MEDIA_CACHE_DIR = "playback_media_cache"
@@ -365,7 +367,7 @@ internal object PlaybackMediaCache {
             simpleCache?.release()
             simpleCache = null
             val directory = cacheDir(context)
-            check(!directory.exists() || directory.deleteRecursively()) { "部分媒体分片缓存无法清理" }
+            check(!directory.exists() || directory.deleteRecursively()) { localizedString(R.string.w17_cache_media_partial, "部分媒体分片缓存无法清理") }
             Logger.d(TAG, "播放器媒体缓存已清理")
         }.onFailure { error ->
             Logger.w(TAG, "播放器媒体缓存清理失败: ${error.message}")

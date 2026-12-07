@@ -6,6 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.android.purebilibili.core.ui.blur.BlurIntensity
 import com.android.purebilibili.core.ui.components.AppSegmentOption
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 @Composable
 fun BlurIntensitySelector(
@@ -14,16 +17,16 @@ fun BlurIntensitySelector(
     modifier: Modifier = Modifier,
 ) {
     SettingsSingleChoicePreference(
-        title = "模糊强度",
+        title = stringResource(R.string.w16a_dir_blur_intensity),
         subtitle = when (selectedIntensity) {
-            BlurIntensity.THIN -> "轻微淡化背景，效果自然且更省性能（推荐）"
-            BlurIntensity.APPLE_DOCK -> "大幅淡化背景，前景内容最突出"
-            BlurIntensity.THICK -> "适度淡化背景，兼顾层次与可读性"
+            BlurIntensity.THIN -> localizedString(R.string.w16b_blur_light_desc, "轻微淡化背景，效果自然且更省性能（推荐）")
+            BlurIntensity.APPLE_DOCK -> localizedString(R.string.w16b_blur_heavy_desc, "大幅淡化背景，前景内容最突出")
+            BlurIntensity.THICK -> localizedString(R.string.w16b_blur_med_desc, "适度淡化背景，兼顾层次与可读性")
         },
         options = listOf(
-            AppSegmentOption(BlurIntensity.THIN, "轻度"),
-            AppSegmentOption(BlurIntensity.THICK, "中度"),
-            AppSegmentOption(BlurIntensity.APPLE_DOCK, "重度"),
+            AppSegmentOption(BlurIntensity.THIN, localizedString(R.string.w16b_blur_light, "轻度")),
+            AppSegmentOption(BlurIntensity.THICK, localizedString(R.string.w16b_blur_medium, "中度")),
+            AppSegmentOption(BlurIntensity.APPLE_DOCK, localizedString(R.string.w16b_blur_heavy, "重度")),
         ),
         selectedValue = selectedIntensity,
         modifier = modifier,

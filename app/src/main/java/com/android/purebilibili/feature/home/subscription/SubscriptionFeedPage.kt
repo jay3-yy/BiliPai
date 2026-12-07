@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home.subscription
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.app.rememberStatusBarLazyListState
 
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
@@ -623,7 +625,7 @@ fun SubscriptionFeedPage(
             }.onSuccess {
                 AppStatusPillBus.showOrToast(
                     context = context,
-                    message = if (wasFavorite) "已取消收藏" else "已收藏文章",
+                    message = context.getString(if (wasFavorite) R.string.w8h_sub_fav_removed else R.string.w8h_sub_fav_added),
                     action = if (wasFavorite) {
                         AppStatusPillAction("撤销") { toggleFavoriteAction(target) }
                     } else null,
@@ -648,7 +650,7 @@ fun SubscriptionFeedPage(
             }.onSuccess {
                 AppStatusPillBus.showOrToast(
                     context = context,
-                    message = if (wasReadLater) "已移出稍后读" else "已加入稍后读",
+                    message = context.getString(if (wasReadLater) R.string.w8h_sub_rl_removed else R.string.w8h_sub_rl_added),
                     action = if (wasReadLater) {
                         AppStatusPillAction("撤销") { toggleReadLaterAction(target) }
                     } else null,
@@ -670,8 +672,9 @@ fun SubscriptionFeedPage(
             }
             AppStatusPillBus.showOrToast(
                 context,
-                "已将 ${unreadTargets.size} 篇文章标为已读",
-            )
+                context.getString(R.string.w8h_sub_marked_read_count, unreadTargets.size),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
         }
     }
     val visibleUnreadCount = remember(visibleItems, readKeys) {
@@ -883,7 +886,7 @@ fun SubscriptionFeedPage(
         com.android.purebilibili.feature.web.WebViewScreen(
             url = webUrl.orEmpty(),
             statusBarOverlay = true,
-            title = "原文",
+            title = stringResource(R.string.w8h_sub_source_web),
             onBack = { webUrl = null },
         )
     }
@@ -1014,11 +1017,11 @@ private fun SubscriptionFeedGrid(
                         val progress = refreshProgress
                         AppText(
                             text = if (loading && progress != null && progress.second > 0) {
-                                "刷新中 ${progress.first.coerceAtMost(progress.second)}/${progress.second}"
+                                stringResource(R.string.w8h_sub_refreshing_progress, progress.first.coerceAtMost(progress.second), progress.second)
                             } else if (visibleItems.isNotEmpty()) {
-                                "共 ${visibleItems.size} 篇"
+                                stringResource(R.string.w8h_sub_count_format, visibleItems.size)
                             } else {
-                                "RSS 订阅"
+                                stringResource(R.string.w8h_sub_rss_title)
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = AppContentColors.secondaryText(),
@@ -1027,22 +1030,22 @@ private fun SubscriptionFeedGrid(
                         AppIconButton(onClick = { onSearchExpandedChange(!searchExpanded) }) {
                             AppIcon(
                                 if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
-                                contentDescription = if (searchExpanded) "关闭搜索" else "搜索订阅文章",
+                                contentDescription = stringResource(if (searchExpanded) R.string.w8h_sub_close_search else R.string.w8h_sub_search_articles),
                             )
                         }
                         AppIconButton(onClick = onOpenQuickAdd) {
-                            AppIcon(Icons.Outlined.Add, contentDescription = "添加订阅")
+                            AppIcon(Icons.Outlined.Add, contentDescription = stringResource(R.string.w8h_sub_add))
                         }
                         AppGlassMenuAnchor(onOpen = { moreMenuExpanded = true }) {
                             AppIconButton(onClick = { moreMenuExpanded = true }) {
-                                AppIcon(Icons.Default.MoreVert, contentDescription = "订阅菜单")
+                                AppIcon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.w8h_sub_menu))
                             }
                             AppDropdownMenu(
                                 expanded = moreMenuExpanded,
                                 onDismissRequest = { moreMenuExpanded = false },
                             ) {
                                 AppDropdownMenuItem(
-                                    text = { AppText(if (loading) "正在刷新…" else "刷新订阅") },
+                                    text = { AppText(stringResource(if (loading) R.string.w8h_loading_ellipsis else R.string.w8h_sub_refresh_action)) },
                                     leadingIcon = { AppIcon(Icons.Outlined.Refresh, contentDescription = null) },
                                     enabled = !loading,
                                     onClick = {
@@ -1051,7 +1054,7 @@ private fun SubscriptionFeedGrid(
                                     },
                                 )
                                 AppDropdownMenuItem(
-                                    text = { AppText("全部标为已读（$visibleUnreadCount）") },
+                                    text = { AppText(stringResource(R.string.w8h_sub_mark_all_read_count, visibleUnreadCount)) },
                                     leadingIcon = { AppIcon(Icons.Outlined.DoneAll, contentDescription = null) },
                                     enabled = visibleUnreadCount > 0,
                                     onClick = {
@@ -1062,7 +1065,7 @@ private fun SubscriptionFeedGrid(
                                 AppDropdownMenuItem(
                                     text = {
                                         AppText(
-                                            if (savedNotesCount > 0) "文章笔记（$savedNotesCount）" else "文章笔记"
+                                            if (savedNotesCount > 0) stringResource(R.string.w8h_sub_notes_count, savedNotesCount) else stringResource(R.string.w8h_sub_notes)
                                         )
                                     },
                                     leadingIcon = { AppIcon(Icons.Outlined.EditNote, contentDescription = null) },
@@ -1072,7 +1075,7 @@ private fun SubscriptionFeedGrid(
                                     },
                                 )
                                 AppDropdownMenuItem(
-                                    text = { AppText("快速添加订阅") },
+                                    text = { AppText(stringResource(R.string.w8h_sub_quick_add)) },
                                     leadingIcon = { AppIcon(Icons.Outlined.Add, contentDescription = null) },
                                     onClick = {
                                         moreMenuExpanded = false
@@ -1080,7 +1083,7 @@ private fun SubscriptionFeedGrid(
                                     },
                                 )
                                 AppDropdownMenuItem(
-                                    text = { AppText("管理全部订阅源") },
+                                    text = { AppText(stringResource(R.string.w8h_sub_manage_all)) },
                                     leadingIcon = { AppIcon(Icons.Outlined.Extension, contentDescription = null) },
                                     onClick = {
                                         moreMenuExpanded = false
@@ -1106,7 +1109,7 @@ private fun SubscriptionFeedGrid(
                             }
                             onCollectionFilterChange(SubscriptionFeedCollectionFilter.ALL)
                         },
-                        label = { AppText("全部") },
+                        label = { AppText(stringResource(R.string.w8h_all)) },
                     )
                     val unreadSelected = collectionFilter == SubscriptionFeedCollectionFilter.UNREAD
                     AppFilterChip(
@@ -1120,8 +1123,8 @@ private fun SubscriptionFeedGrid(
                         },
                         label = {
                             AppText(
-                                if (filterCounts.totalUnread > 0) "未读 ${filterCounts.totalUnread}"
-                                else "未读",
+                                if (filterCounts.totalUnread > 0) stringResource(R.string.w8h_sub_unread_count, filterCounts.totalUnread)
+                                else stringResource(R.string.w8h_sub_unread),
                             )
                         },
                     )
@@ -1137,8 +1140,8 @@ private fun SubscriptionFeedGrid(
                         },
                         label = {
                             AppText(
-                                if (filterCounts.readLaterCount > 0) "稍后读 ${filterCounts.readLaterCount}"
-                                else "稍后读",
+                                if (filterCounts.readLaterCount > 0) stringResource(R.string.w8h_sub_rl_count, filterCounts.readLaterCount)
+                                else stringResource(R.string.w8h_sub_rl),
                             )
                         },
                     )
@@ -1154,8 +1157,8 @@ private fun SubscriptionFeedGrid(
                         },
                         label = {
                             AppText(
-                                if (filterCounts.favoritesCount > 0) "收藏 ${filterCounts.favoritesCount}"
-                                else "收藏",
+                                if (filterCounts.favoritesCount > 0) stringResource(R.string.w8h_sub_fav_count, filterCounts.favoritesCount)
+                                else stringResource(R.string.w8h_sub_fav),
                             )
                         },
                     )
@@ -1180,7 +1183,7 @@ private fun SubscriptionFeedGrid(
                                         onClick = { groupMenuExpanded = true },
                                         label = {
                                             AppText(
-                                                text = selectedGroup?.ifEmpty { "未分组" } ?: "全部分组",
+                                                text = selectedGroup?.ifEmpty { stringResource(R.string.w8h_sub_ungrouped) } ?: stringResource(R.string.w8h_sub_all_groups),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.widthIn(max = 136.dp),
@@ -1199,7 +1202,7 @@ private fun SubscriptionFeedGrid(
                                         onDismissRequest = { groupMenuExpanded = false },
                                     ) {
                                         AppDropdownMenuItem(
-                                            text = { AppText("全部分组") },
+                                            text = { AppText(stringResource(R.string.w8h_sub_all_groups)) },
                                             selected = selectedGroup == null,
                                             onClick = {
                                                 groupMenuExpanded = false
@@ -1223,7 +1226,7 @@ private fun SubscriptionFeedGrid(
                                             val ungroupedUnread = filterCounts.unreadByGroup[""] ?: 0
                                             AppDropdownMenuItem(
                                                 text = {
-                                                    AppText(if (ungroupedUnread > 0) "未分组（$ungroupedUnread）" else "未分组")
+                                                    AppText(if (ungroupedUnread > 0) stringResource(R.string.w8h_sub_ungrouped_count, ungroupedUnread) else stringResource(R.string.w8h_sub_ungrouped))
                                                 },
                                                 selected = selectedGroup == "",
                                                 onClick = {
@@ -1242,7 +1245,7 @@ private fun SubscriptionFeedGrid(
                                         onClick = { sourceMenuExpanded = true },
                                         label = {
                                             AppText(
-                                                text = selectedSourceTitle ?: "全部订阅",
+                                                text = selectedSourceTitle ?: stringResource(R.string.w8h_sub_all_feeds),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.widthIn(max = 160.dp),
@@ -1261,7 +1264,7 @@ private fun SubscriptionFeedGrid(
                                         onDismissRequest = { sourceMenuExpanded = false },
                                     ) {
                                         AppDropdownMenuItem(
-                                            text = { AppText("全部订阅") },
+                                            text = { AppText(stringResource(R.string.w8h_sub_all_feeds)) },
                                             selected = selectedSourceId == null,
                                             onClick = {
                                                 sourceMenuExpanded = false
@@ -1310,7 +1313,7 @@ private fun SubscriptionFeedGrid(
                         value = searchQuery,
                         onValueChange = onSearchQueryChange,
                         modifier = Modifier.fillMaxWidth(),
-                        placeholderText = "搜索标题、摘要、作者或订阅源",
+                        placeholderText = stringResource(R.string.w8h_sub_search_hint),
                         singleLine = true,
                         focusRequester = searchFocusRequester,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -1321,7 +1324,7 @@ private fun SubscriptionFeedGrid(
                         trailingIcon = if (searchQuery.isNotEmpty()) {
                             {
                                 AppIconButton(onClick = { onSearchQueryChange("") }) {
-                                    AppIcon(Icons.Outlined.Close, contentDescription = "清空搜索")
+                                    AppIcon(Icons.Outlined.Close, contentDescription = stringResource(R.string.w8h_sub_clear_search))
                                 }
                             }
                         } else null,
@@ -1347,7 +1350,7 @@ private fun SubscriptionFeedGrid(
                             text = if (refreshErrors.size == 1) {
                                 refreshErrors.first()
                             } else {
-                                "${refreshErrors.size} 个订阅源刷新失败：${refreshErrors.first()}"
+                                stringResource(R.string.w8h_sub_refresh_errors_format, refreshErrors.size, refreshErrors.first())
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
@@ -1355,11 +1358,11 @@ private fun SubscriptionFeedGrid(
                         )
                         if (canRetryFailedSources) {
                             AppTextButton(onClick = onRetryFailedSources, enabled = !loading) {
-                                AppText("重试")
+                                AppText(stringResource(R.string.w8h_retry))
                             }
                         }
                         AppTextButton(onClick = onDismissRefreshErrors) {
-                            AppText("知道了")
+                            AppText(stringResource(R.string.w8h_got_it))
                         }
                     }
                 }
@@ -1368,19 +1371,19 @@ private fun SubscriptionFeedGrid(
         if (sources.isEmpty() && visibleItems.isEmpty() && !loading) {
             item(span = StaggeredGridItemSpan.FullLine, key = "subscription_no_sources", contentType = "subscription_no_sources") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AppText("还没有可用的订阅源。可直接粘贴网站首页或 RSS/Atom 地址快速添加，或到插件中心批量导入 OPML。")
+                    AppText(stringResource(R.string.w8h_sub_no_sources_hint))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppButton(
                             onClick = onOpenQuickAdd,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
-                            AppText("快速添加订阅")
+                            AppText(stringResource(R.string.w8h_sub_quick_add))
                         }
                         AppTextButton(
                             onClick = onOpenPluginSettings,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) {
-                            AppText("导入 / 管理")
+                            AppText(stringResource(R.string.w8h_sub_import_manage))
                         }
                     }
                 }
@@ -1395,11 +1398,11 @@ private fun SubscriptionFeedGrid(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppText(
                         when {
-                            searchQuery.isNotBlank() -> "没有匹配“${searchQuery.trim()}”的文章"
-                            collectionFilter == SubscriptionFeedCollectionFilter.READ_LATER -> "稍后读列表为空，长按文章或阅读时可加入稍后读"
-                            collectionFilter == SubscriptionFeedCollectionFilter.FAVORITES -> "还没有收藏的文章，点击右上角书签即可收藏"
-                            collectionFilter == SubscriptionFeedCollectionFilter.UNREAD -> "没有未读文章"
-                            else -> "暂无文章，下拉后可刷新订阅。"
+                            searchQuery.isNotBlank() -> stringResource(R.string.w8h_sub_empty_search, searchQuery.trim())
+                            collectionFilter == SubscriptionFeedCollectionFilter.READ_LATER -> stringResource(R.string.w8h_sub_empty_rl)
+                            collectionFilter == SubscriptionFeedCollectionFilter.FAVORITES -> stringResource(R.string.w8h_sub_empty_fav)
+                            collectionFilter == SubscriptionFeedCollectionFilter.UNREAD -> stringResource(R.string.w8h_sub_empty_unread)
+                            else -> stringResource(R.string.w8h_sub_empty_default)
                         }
                     )
                     if (collectionFilter != SubscriptionFeedCollectionFilter.ALL || selectedSourceId != null || selectedGroup != null || searchQuery.isNotBlank()) {
@@ -1409,7 +1412,7 @@ private fun SubscriptionFeedGrid(
                             onSelectSource(null)
                             onSearchQueryChange("")
                         }) {
-                            AppText("显示全部文章")
+                            AppText(stringResource(R.string.w8h_sub_show_all))
                         }
                     }
                 }
@@ -1629,7 +1632,7 @@ private fun SubscriptionFeedCard(
             onDismissRequest = { menuExpanded = false },
         ) {
             AppDropdownMenuItem(
-                text = { AppText(if (isReadLater) "移出稍后读" else "加入稍后读") },
+                text = { AppText(stringResource(if (isReadLater) R.string.w8h_sub_remove_rl else R.string.w8h_sub_add_rl)) },
                 leadingIcon = {
                     AppIcon(
                         if (isReadLater) Icons.Filled.WatchLater else Icons.Outlined.WatchLater,
@@ -1642,7 +1645,7 @@ private fun SubscriptionFeedCard(
                 },
             )
             AppDropdownMenuItem(
-                text = { AppText(if (isFavorite) "取消收藏" else "收藏文章") },
+                text = { AppText(stringResource(if (isFavorite) R.string.w8h_unfavorite else R.string.w8h_sub_fav_article)) },
                 leadingIcon = {
                     AppIcon(
                         if (isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
@@ -1655,14 +1658,14 @@ private fun SubscriptionFeedCard(
                 },
             )
             AppDropdownMenuItem(
-                text = { AppText(if (isRead) "标为未读" else "标为已读") },
+                text = { AppText(stringResource(if (isRead) R.string.w8h_sub_mark_unread else R.string.w8h_sub_mark_read)) },
                 onClick = {
                     menuExpanded = false
                     onToggleRead()
                 },
             )
             AppDropdownMenuItem(
-                text = { AppText("只看「${item.sourceTitle}」") },
+                text = { AppText(stringResource(R.string.w8h_sub_only_source, item.sourceTitle)) },
                 onClick = {
                     menuExpanded = false
                     onFilterSource()
@@ -1670,7 +1673,7 @@ private fun SubscriptionFeedCard(
             )
             if (isHttpFeedUrl(item.link)) {
                 AppDropdownMenuItem(
-                    text = { AppText("打开原文") },
+                    text = { AppText(stringResource(R.string.w8h_sub_open_source)) },
                     leadingIcon = { AppIcon(Icons.Outlined.OpenInBrowser, contentDescription = null) },
                     onClick = {
                         menuExpanded = false
@@ -1679,7 +1682,7 @@ private fun SubscriptionFeedCard(
                 )
             }
             AppDropdownMenuItem(
-                text = { AppText("分享文章") },
+                text = { AppText(stringResource(R.string.w8h_sub_share_article)) },
                 leadingIcon = { AppIcon(Icons.Default.Share, contentDescription = null) },
                 onClick = {
                     menuExpanded = false
@@ -1895,21 +1898,26 @@ private fun SubscriptionFeedCardMetadata(
     isReadLater: Boolean,
     hasNote: Boolean,
 ) {
+    val ageContext = androidx.compose.ui.platform.LocalContext.current
+    val favTag = if (isFavorite) stringResource(R.string.w8h_sub_fav) else null
+    val rlTag = if (isReadLater) stringResource(R.string.w8h_sub_rl) else null
+    val noteTag = if (hasNote) stringResource(R.string.w8h_sub_tag_note) else null
     val metadataText = remember(
+        ageContext,
         item.sourceTitle,
         item.author,
         item.publishedEpochSec,
-        isFavorite,
-        isReadLater,
-        hasNote,
+        favTag,
+        rlTag,
+        noteTag,
     ) {
         listOfNotNull(
             item.sourceTitle.takeIf { it.isNotBlank() },
             item.author.takeIf { it.isNotBlank() },
-            formatFeedAge(item.publishedEpochSec).takeIf { it.isNotBlank() },
-            if (isFavorite) "收藏" else null,
-            if (isReadLater) "稍后读" else null,
-            if (hasNote) "笔记" else null,
+            formatFeedAge(item.publishedEpochSec, context = ageContext).takeIf { it.isNotBlank() },
+            favTag,
+            rlTag,
+            noteTag,
         ).joinToString(" · ")
     }
     AppText(
@@ -2169,8 +2177,9 @@ private fun SubscriptionArticleScreen(
                 )
                 AppStatusPillBus.showOrToast(
                     context,
-                    "已恢复到上次阅读位置 · ${savedPercent}%",
-                )
+                    context.getString(R.string.w8h_sub_resumed_percent, savedPercent),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
@@ -2199,10 +2208,10 @@ private fun SubscriptionArticleScreen(
     val layoutDirection = LocalLayoutDirection.current
     val articleTopBar: @Composable () -> Unit = {
         AppTopBar(
-            title = "文章",
+            title = stringResource(R.string.w8h_sub_article_title),
             navigationIcon = {
                 AppIconButton(onClick = onBack) {
-                    AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                    AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w8h_back))
                 }
             },
             actions = {
@@ -2210,7 +2219,7 @@ private fun SubscriptionArticleScreen(
                     AppIconButton(onClick = openArticleWallpaperPicker) {
                         AppIcon(
                             Icons.Outlined.Wallpaper,
-                            contentDescription = "选择正文壁纸",
+                            contentDescription = stringResource(R.string.w8h_sub_pick_wallpaper),
                         )
                     }
                 }
@@ -2221,21 +2230,22 @@ private fun SubscriptionArticleScreen(
                     }) {
                         AppIcon(
                             Icons.Outlined.EditNote,
-                            contentDescription = if (savedArticleNote != null) "编辑笔记" else "写笔记"
+                            contentDescription = stringResource(if (savedArticleNote != null) R.string.w8h_sub_edit_note else R.string.w8h_sub_write_note)
                         )
                     }
                     val cycleFontScale = {
                         fontScale = (fontScale + 1) % 3
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         val label = when (fontScale) {
-                            0 -> "小"
-                            2 -> "大"
-                            else -> "标准"
+                            0 -> context.getString(R.string.w8h_sub_size_small)
+                            2 -> context.getString(R.string.w8h_sub_size_large)
+                            else -> context.getString(R.string.w8h_sub_size_standard)
                         }
                         AppStatusPillBus.showOrToast(
                             context,
-                            "正文大小：$label",
-                        )
+                            context.getString(R.string.w8h_sub_text_size_format, label),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                         articleScope.launch {
                             SettingsManager.setSubscriptionArticleFontScale(context, fontScale)
                         }
@@ -2253,26 +2263,27 @@ private fun SubscriptionArticleScreen(
                     AppIconButton(onClick = {
                         shareFeedArticle(context, item)
                     }) {
-                        AppIcon(Icons.Default.Share, contentDescription = "分享文章")
+                        AppIcon(Icons.Default.Share, contentDescription = stringResource(R.string.w8h_sub_share_article))
                     }
                     com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(onOpen = { actionsExpanded = true }) {
                         AppIconButton(onClick = { actionsExpanded = true }) {
-                            AppIcon(Icons.Default.MoreVert, contentDescription = "阅读选项")
+                            AppIcon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.w8h_sub_reading_options))
                         }
                         AppDropdownMenu(
                             expanded = actionsExpanded,
                             onDismissRequest = { actionsExpanded = false },
                         ) {
                             AppDropdownMenuItem(
-                                text = { AppText(if (pureReading) "退出纯净模式" else "纯净模式（隐藏界面组件）") },
+                                text = { AppText(stringResource(if (pureReading) R.string.w8h_sub_pure_exit else R.string.w8h_sub_pure_enter)) },
                                 onClick = {
                                     pureReading = !pureReading
                                     readerControlsVisible = !pureReading
                                     if (pureReading) {
                                         AppStatusPillBus.showOrToast(
                                             context,
-                                            "已进入纯净模式，轻点正文空白处显示工具栏",
-                                        )
+                                            context.getString(R.string.w8h_sub_pure_toast),
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
                                     }
                                     actionsExpanded = false
                                 },
@@ -2280,8 +2291,10 @@ private fun SubscriptionArticleScreen(
                             AppDropdownMenuItem(
                                 text = {
                                     AppText(
-                                        if (wallpaperUri.isBlank()) "正文壁纸（请先设置首页壁纸）"
-                                        else if (wallpaperEnabled) "正文壁纸：开" else "正文壁纸：关"
+                                        stringResource(
+                                            if (wallpaperUri.isBlank()) R.string.w8h_sub_wp_need_home
+                                            else if (wallpaperEnabled) R.string.w8h_sub_wp_on else R.string.w8h_sub_wp_off
+                                        )
                                     )
                                 },
                                 enabled = wallpaperUri.isNotBlank(),
@@ -2295,8 +2308,10 @@ private fun SubscriptionArticleScreen(
                             AppDropdownMenuItem(
                                 text = {
                                     AppText(
-                                        if (customArticleWallpaperUri.isBlank()) "选择阅读壁纸（当前跟随首页）"
-                                        else "更换阅读壁纸"
+                                        stringResource(
+                                            if (customArticleWallpaperUri.isBlank()) R.string.w8h_sub_pick_custom_wp
+                                            else R.string.w8h_sub_change_custom_wp
+                                        )
                                     )
                                 },
                                 onClick = {
@@ -2306,7 +2321,7 @@ private fun SubscriptionArticleScreen(
                             )
                             if (customArticleWallpaperUri.isNotBlank()) {
                                 AppDropdownMenuItem(
-                                    text = { AppText("恢复跟随首页壁纸") },
+                                    text = { AppText(stringResource(R.string.w8h_sub_reset_wp)) },
                                     onClick = {
                                         articleScope.launch {
                                             SettingsManager.setSubscriptionArticleWallpaperUri(context, "")
@@ -2316,7 +2331,7 @@ private fun SubscriptionArticleScreen(
                                 )
                             }
                             AppDropdownMenuItem(
-                                text = { AppText(if (excerptMode) "退出摘录模式" else "摘录模式（点选段落进笔记）") },
+                                text = { AppText(stringResource(if (excerptMode) R.string.w8h_sub_excerpt_exit else R.string.w8h_sub_excerpt_enter)) },
                                 onClick = {
                                     excerptMode = !excerptMode
                                     if (!excerptMode) pendingExcerpts.clear()
@@ -2324,28 +2339,28 @@ private fun SubscriptionArticleScreen(
                                 },
                             )
                             AppDropdownMenuItem(
-                                text = { AppText(if (isReadLater) "移出稍后读" else "加入稍后读") },
+                                text = { AppText(stringResource(if (isReadLater) R.string.w8h_sub_remove_rl else R.string.w8h_sub_add_rl)) },
                                 onClick = {
                                     onToggleReadLater()
                                     actionsExpanded = false
                                 },
                             )
                             AppDropdownMenuItem(
-                                text = { AppText(if (isFavorite) "取消收藏" else "收藏文章") },
+                                text = { AppText(stringResource(if (isFavorite) R.string.w8h_unfavorite else R.string.w8h_sub_fav_article)) },
                                 onClick = {
                                     onToggleFavorite()
                                     actionsExpanded = false
                                 },
                             )
                             AppDropdownMenuItem(
-                                text = { AppText(if (isRead) "标未读" else "标已读") },
+                                text = { AppText(stringResource(if (isRead) R.string.w8h_sub_mark_unread_short else R.string.w8h_sub_mark_read_short)) },
                                 onClick = {
                                     onReadChange(!isRead)
                                     actionsExpanded = false
                                 },
                             )
                             AppDropdownMenuItem(
-                                text = { AppText("复制正文") },
+                                text = { AppText(stringResource(R.string.w8h_sub_copy_body)) },
                                 onClick = {
                                     copyFeedText(context, feedBlocksPlainText(readingBlocks).ifBlank { item.title })
                                     actionsExpanded = false
@@ -2353,7 +2368,7 @@ private fun SubscriptionArticleScreen(
                             )
                             if (isHttpFeedUrl(item.link)) {
                                 AppDropdownMenuItem(
-                                    text = { AppText("重新读取正文") },
+                                    text = { AppText(stringResource(R.string.w8h_sub_reload_body)) },
                                     enabled = !loadingBody,
                                     onClick = {
                                         retryToken += 1
@@ -2361,7 +2376,7 @@ private fun SubscriptionArticleScreen(
                                     },
                                 )
                                 AppDropdownMenuItem(
-                                    text = { AppText("打开原文") },
+                                    text = { AppText(stringResource(R.string.w8h_sub_open_source)) },
                                     onClick = {
                                         onOpenUrl(item.link)
                                         actionsExpanded = false
@@ -2463,12 +2478,13 @@ private fun SubscriptionArticleScreen(
                                         fontWeight = FontWeight.Bold,
                                     )
                                     if (!pureReading) {
-                                        val articleMeta = remember(item.sourceTitle, item.author, item.publishedEpochSec, estimatedMinutes) {
+                                        val readMinutesText = stringResource(R.string.w8h_sub_read_minutes, estimatedMinutes)
+                                        val articleMeta = remember(context, item.sourceTitle, item.author, item.publishedEpochSec, readMinutesText) {
                                             listOfNotNull(
                                                 item.sourceTitle.takeIf { it.isNotBlank() },
                                                 item.author.takeIf { it.isNotBlank() },
-                                                formatFeedAge(item.publishedEpochSec).takeIf { it.isNotBlank() },
-                                                "约 $estimatedMinutes 分钟",
+                                                formatFeedAge(item.publishedEpochSec, context = context).takeIf { it.isNotBlank() },
+                                                readMinutesText,
                                             ).joinToString(" · ")
                                         }
                                         AppText(
@@ -2495,7 +2511,7 @@ private fun SubscriptionArticleScreen(
                                                         modifier = Modifier.size(16.dp),
                                                     )
                                                 },
-                                                label = { AppText(if (isFavorite) "已收藏" else "收藏") },
+                                                label = { AppText(stringResource(if (isFavorite) R.string.w8h_sub_saved_short else R.string.w8h_sub_fav)) },
                                             )
                                             AppFilterChip(
                                                 selected = isReadLater,
@@ -2510,7 +2526,7 @@ private fun SubscriptionArticleScreen(
                                                         modifier = Modifier.size(16.dp),
                                                     )
                                                 },
-                                                label = { AppText(if (isReadLater) "已加稍后读" else "稍后读") },
+                                                label = { AppText(stringResource(if (isReadLater) R.string.w8h_sub_added_rl_short else R.string.w8h_sub_rl)) },
                                             )
                                             if (savedArticleNote != null) {
                                                 AppAssistChip(
@@ -2525,7 +2541,7 @@ private fun SubscriptionArticleScreen(
                                                             modifier = Modifier.size(16.dp),
                                                         )
                                                     },
-                                                    label = { AppText("已有笔记") },
+                                                    label = { AppText(stringResource(R.string.w8h_sub_has_note)) },
                                                 )
                                             }
                                         }
@@ -2534,7 +2550,7 @@ private fun SubscriptionArticleScreen(
                                         }
                                         if (bodyLoadFailed) {
                                             AppText(
-                                                "暂时无法补全正文，已保留现有内容。可在右上角菜单重新读取或打开原文。",
+                                                stringResource(R.string.w8h_sub_partial_fallback),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = AppContentColors.secondaryText(),
                                             )
@@ -2616,7 +2632,7 @@ private fun SubscriptionArticleScreen(
                                                                 modifier = Modifier.size(14.dp),
                                                             )
                                                             AppText(
-                                                                "上一篇",
+                                                                stringResource(R.string.w8h_sub_prev_article),
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 color = AppContentColors.secondaryText(),
                                                             )
@@ -2649,7 +2665,7 @@ private fun SubscriptionArticleScreen(
                                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                         ) {
                                                             AppText(
-                                                                "下一篇",
+                                                                stringResource(R.string.w8h_sub_next_article),
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 color = AppContentColors.secondaryText(),
                                                             )
@@ -2713,8 +2729,8 @@ private fun SubscriptionArticleScreen(
                             enabled = pendingExcerpts.isNotEmpty(),
                         ) {
                             AppText(
-                                if (pendingExcerpts.isEmpty()) "摘录模式：点选段落加入笔记"
-                                else "已选 ${pendingExcerpts.size} 段 · 加入笔记"
+                                if (pendingExcerpts.isEmpty()) stringResource(R.string.w8h_sub_excerpt_idle)
+                                else stringResource(R.string.w8h_sub_excerpt_count, pendingExcerpts.size)
                             )
                         }
                         AppAssistChip(
@@ -2725,7 +2741,7 @@ private fun SubscriptionArticleScreen(
                                     excerptMode = false
                                 }
                             },
-                            label = { AppText(if (pendingExcerpts.isNotEmpty()) "清空" else "退出") },
+                            label = { AppText(stringResource(if (pendingExcerpts.isNotEmpty()) R.string.w8h_clear else R.string.w8h_exit)) },
                         )
                     }
                 }
@@ -2761,14 +2777,14 @@ private fun SubscriptionArticleScreen(
                         savingNote = false
                         noteEditorVisible = false
                         notePrefillDocument = null
-                        AppStatusPillBus.showOrToast(context, "笔记已保存")
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w8h_sub_note_saved))
                     }
                 },
                 onDelete = {
                     articleScope.launch {
                         ArticleNoteStore.removeAsync(context, item.link)
                         noteEditorVisible = false
-                        AppStatusPillBus.showOrToast(context, "笔记已删除")
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w8h_sub_note_deleted))
                     }
                 }
             )
@@ -2840,14 +2856,14 @@ internal fun FeedReadingBlock(
             AppIconButton(
                 onClick = {
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("代码", block.text))
-                    AppStatusPillBus.showOrToast(context, "已复制代码")
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(context.getString(R.string.w8h_sub_code_label), block.text))
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w8h_sub_code_copied))
                 },
                 modifier = Modifier.align(Alignment.TopEnd),
             ) {
                 AppIcon(
                     Icons.Outlined.ContentCopy,
-                    contentDescription = "复制代码",
+                    contentDescription = stringResource(R.string.w8h_sub_copy_code_desc),
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -3039,14 +3055,14 @@ private fun FeedArticleImage(
                 .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium),
             contentAlignment = Alignment.Center,
         ) {
-            AppText(alt.ifBlank { "图片无法显示" })
+            AppText(alt.ifBlank { stringResource(R.string.w8h_sub_img_unavailable) })
         }
     } else {
         PageAwareAsyncImage(
             dimInDarkTheme = true,
             imageLoader = com.android.purebilibili.core.plugin.feed.PublicContentImageLoader.get(LocalContext.current),
             model = url,
-            contentDescription = alt.ifBlank { "查看图片" },
+            contentDescription = alt.ifBlank { stringResource(R.string.w8h_sub_view_img) },
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(max = 420.dp)
@@ -3085,18 +3101,18 @@ private fun QuickAddSubscriptionDialog(
 
     AppAlertDialog(
         onDismissRequest = { if (!submitting) onDismiss() },
-        title = { AppText("快速添加订阅") },
+        title = { AppText(stringResource(R.string.w8h_sub_quick_add)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppText(
-                    text = "可直接填写 RSS/Atom 地址，或粘贴博客/网站首页自动嗅探订阅地址。",
+                    text = stringResource(R.string.w8h_sub_add_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
                 AppOutlinedTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
-                    labelText = "网址或订阅地址",
+                    labelText = stringResource(R.string.w8h_sub_url_label),
                     placeholderText = "https://example.com",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -3104,15 +3120,15 @@ private fun QuickAddSubscriptionDialog(
                 AppOutlinedTextField(
                     value = titleInput,
                     onValueChange = { titleInput = it },
-                    labelText = "名称（可选，留空自动识别）",
+                    labelText = stringResource(R.string.w8h_sub_title_label),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 AppOutlinedTextField(
                     value = groupInput,
                     onValueChange = { groupInput = it },
-                    labelText = "分组（可选）",
-                    placeholderText = "技术博客",
+                    labelText = stringResource(R.string.w8h_sub_group_label),
+                    placeholderText = stringResource(R.string.w8h_sub_group_placeholder),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -3145,30 +3161,30 @@ private fun QuickAddSubscriptionDialog(
                         }
                         resolved.onSuccess { candidate ->
                             val toastText = if (candidate.discoveredFromPage) {
-                                "已自动发现并订阅「${candidate.title}」"
+                                context.getString(R.string.w8h_sub_auto_subscribed, candidate.title)
                             } else {
-                                "已订阅「${candidate.title}」"
+                                context.getString(R.string.w8h_sub_subscribed, candidate.title)
                             }
                             AppStatusPillBus.showOrToast(context, toastText)
                             onAdded()
                         }.onFailure { error ->
-                            errorMessage = error.message ?: "添加失败，请检查地址"
+                            errorMessage = error.message ?: context.getString(R.string.w8h_sub_add_failed_check)
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        errorMessage = "添加失败，请稍后重试"
+                        errorMessage = context.getString(R.string.w8h_sub_add_failed_retry)
                     } finally {
                         submitting = false
                     }
                 }
             }) {
-                AppText(if (submitting) "识别中" else "添加")
+                AppText(stringResource(if (submitting) R.string.w8h_sub_detecting else R.string.w8h_sub_add_btn))
             }
         },
         dismissButton = {
             AppDialogAction(onClick = { if (!submitting) onDismiss() }) {
-                AppText("取消")
+                AppText(stringResource(R.string.w8h_cancel))
             }
         },
     )
@@ -3195,13 +3211,13 @@ private fun SavedArticleNotesSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AppText(
-                text = "文章笔记（${notes.size}）",
+                text = stringResource(R.string.w8h_sub_notes_count, notes.size),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
             )
             if (notes.isEmpty()) {
                 AppText(
-                    text = "还没有保存过文章笔记。在阅读器右上角点击笔记图标，或使用摘录模式即可创建。",
+                    text = stringResource(R.string.w8h_sub_notes_empty),
                     color = AppContentColors.secondaryText(),
                     modifier = Modifier.padding(vertical = 20.dp),
                 )
@@ -3244,7 +3260,7 @@ private fun SavedArticleNotesSheet(
                                     AppText(
                                         text = listOfNotNull(
                                             note.sourceTitle.takeIf { it.isNotBlank() },
-                                            formatFeedAge(note.updatedAtEpochMs / 1000L).takeIf { it.isNotBlank() },
+                                            formatFeedAge(note.updatedAtEpochMs / 1000L, context = androidx.compose.ui.platform.LocalContext.current).takeIf { it.isNotBlank() },
                                         ).joinToString(" · "),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.secondaryText(),
@@ -3255,7 +3271,7 @@ private fun SavedArticleNotesSheet(
                                 AppIconButton(onClick = { onDeleteNote(note) }) {
                                     AppIcon(
                                         Icons.Outlined.Delete,
-                                        contentDescription = "删除笔记",
+                                        contentDescription = stringResource(R.string.w8h_sub_delete_note_desc),
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -3302,18 +3318,29 @@ private fun inlinePlainText(inlines: List<FeedInline>): String {
 
 private fun copyFeedText(context: android.content.Context, text: String) {
     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("订阅正文", text))
-    AppStatusPillBus.showOrToast(context, "已复制正文")
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(context.getString(R.string.w8h_sub_body_label), text))
+    AppStatusPillBus.showOrToast(context, context.getString(R.string.w8h_sub_body_copied))
 }
 
-internal fun formatFeedAge(epochSec: Long?, nowSec: Long = System.currentTimeMillis() / 1000): String {
+internal fun formatFeedAge(
+    epochSec: Long?,
+    nowSec: Long = System.currentTimeMillis() / 1000,
+    context: android.content.Context? = null,
+): String {
     if (epochSec == null || epochSec <= 0L) return ""
+    if (context != null) {
+        return com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(
+            context = context,
+            timestampSeconds = epochSec,
+            nowMs = nowSec * 1000L,
+        )
+    }
     val delta = (nowSec - epochSec).coerceAtLeast(0L)
     return when {
-        delta < 60 -> "刚刚"
-        delta < 3600 -> "${delta / 60}分钟前"
-        delta < 86_400 -> "${delta / 3600}小时前"
-        delta < 86_400 * 30 -> "${delta / 86_400}天前"
+        delta < 60 -> com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_just_now, "刚刚")
+        delta < 3600 -> com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_minutes_ago_fmt, "${delta / 60}分钟前", delta / 60)
+        delta < 86_400 -> com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_hours_ago_fmt, "${delta / 3600}小时前", delta / 3600)
+        delta < 86_400 * 30 -> com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_days_ago_fmt, "${delta / 86_400}天前", delta / 86_400)
         else -> Instant.ofEpochSecond(epochSec).atZone(ZoneId.systemDefault()).toLocalDate().toString()
     }
 }
@@ -3325,5 +3352,5 @@ private fun shareFeedArticle(context: android.content.Context, item: ParsedFeedI
         putExtra(android.content.Intent.EXTRA_SUBJECT, item.title)
         putExtra(android.content.Intent.EXTRA_TEXT, shareText)
     }
-    context.startActivity(android.content.Intent.createChooser(intent, "分享文章"))
+    context.startActivity(android.content.Intent.createChooser(intent, context.getString(R.string.w8h_sub_share_article)))
 }

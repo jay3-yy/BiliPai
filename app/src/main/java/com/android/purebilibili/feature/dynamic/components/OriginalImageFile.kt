@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
 
 /** 原始字节先落盘，预览、分区解码和保存都不需要整图驻留内存。操作结束或取消时删除临时文件。 */
 internal suspend fun <T> withOriginalImageFile(
@@ -34,7 +35,7 @@ internal suspend fun <T> withOriginalImageFile(
         when {
             url.startsWith("file://") || url.startsWith("content://") -> {
                 val input = context.contentResolver.openInputStream(Uri.parse(url))
-                    ?: error("无法打开图片")
+                    ?: error(context.getString(R.string.w11_cannot_open_img))
                 input.use { source -> file.outputStream().use { source.copyTo(it) } }
             }
             publicContent -> downloadPublicContentToFile(url, file)
@@ -44,7 +45,7 @@ internal suspend fun <T> withOriginalImageFile(
                     connection.connectTimeout = 15_000
                     connection.readTimeout = 30_000
                     connection.setRequestProperty("Referer", "https://www.bilibili.com/")
-                    check(connection.responseCode in 200..299) { "图片请求失败：${connection.responseCode}" }
+                    check(connection.responseCode in 200..299) { context.getString(R.string.w11_img_req_failed_fmt, connection.responseCode) }
                     connection.inputStream.use { input ->
                         file.outputStream().use { output ->
                             val buffer = ByteArray(64 * 1024)
@@ -62,7 +63,7 @@ internal suspend fun <T> withOriginalImageFile(
             }
         }
         currentCoroutineContext().ensureActive()
-        check(file.length() > 0L) { "图片文件为空" }
+        check(file.length() > 0L) { context.getString(R.string.w11_img_file_empty) }
         block(file)
     } finally {
         file.delete()
@@ -73,7 +74,7 @@ internal fun originalImageMimeType(file: File): String {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, options)
     return options.outMimeType?.takeIf { it.startsWith("image/") }
-        ?: error("无法识别图片格式")
+        ?: error(com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_unknown_img_format, "无法识别图片格式"))
 }
 
 internal fun originalImageExtension(mimeType: String): String = when (mimeType) {
@@ -84,5 +85,5 @@ internal fun originalImageExtension(mimeType: String): String = when (mimeType) 
     "image/avif" -> "avif"
     "image/heif", "image/heic" -> "heic"
     "image/bmp", "image/x-ms-bmp" -> "bmp"
-    else -> error("不支持的图片格式：$mimeType")
+    else -> error(com.android.purebilibili.feature.dynamic.w11DynStr(R.string.w11_unsupported_img_format_fmt, "不支持的图片格式：$mimeType", mimeType))
 }

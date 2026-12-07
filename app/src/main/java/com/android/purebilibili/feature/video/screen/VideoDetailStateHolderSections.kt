@@ -69,6 +69,8 @@ import com.android.purebilibili.feature.video.viewmodel.CommentUiState
 import com.android.purebilibili.feature.video.viewmodel.SubReplyUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoEngagementUiState
 import com.android.purebilibili.feature.video.viewmodel.VideoPlaybackUiState
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
@@ -514,7 +516,7 @@ internal fun VideoDetailErrorContent(
                 is VideoLoadError.PlayUrlEmpty -> {
                     Spacer(Modifier.height(8.dp))
                     AppText(
-                        text = " 建议：切换 WiFi/移动数据 或 清除缓存后重试",
+                        text = stringResource(R.string.w10v_error_advice_network),
                         color = AppContentColors.secondaryText(),
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
@@ -523,7 +525,7 @@ internal fun VideoDetailErrorContent(
                 is VideoLoadError.RateLimited -> {
                     Spacer(Modifier.height(8.dp))
                     AppText(
-                        text = " 该视频可能暂时不可用，请尝试其他视频",
+                        text = stringResource(R.string.w10v_error_video_unavailable),
                         color = AppContentColors.secondaryText(),
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
@@ -546,9 +548,9 @@ internal fun VideoDetailErrorContent(
                 ) {
                     AppText(
                         text = when (errorState.error) {
-                            is VideoLoadError.RateLimited -> "强制重试"
-                            is VideoLoadError.GlobalCooldown -> "清除冷却并重试"
-                            else -> "重试"
+                            is VideoLoadError.RateLimited -> stringResource(R.string.w10v_force_retry)
+                            is VideoLoadError.GlobalCooldown -> stringResource(R.string.w10v_clear_cooldown_retry)
+                            else -> stringResource(R.string.w10v_retry)
                         },
                     )
                 }
@@ -579,19 +581,20 @@ internal fun VideoDetailErrorContent(
                             AccountSessionStore.setPlaybackAccountMid(context, vipCandidate.mid)
                             AppStatusPillBus.showOrToast(
                                 context,
-                                "已使用「${vipCandidate.name.ifBlank { "UID ${vipCandidate.mid}" }}」的大会员播放",
-                            )
+                                context.getString(R.string.w10v_vip_account_used_fmt, vipCandidate.name.ifBlank { context.getString(R.string.w10v_vip_candidate_uid_fmt, vipCandidate.mid) }),
+                                Toast.LENGTH_SHORT,
+                            ).show()
                             onRetry()
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.tertiary,
                         ),
                     ) {
-                        AppText("使用「${vipCandidate.name.ifBlank { "UID ${vipCandidate.mid}" }}」的大会员播放")
+                        AppText(stringResource(R.string.w10v_vip_account_using_fmt, vipCandidate.name.ifBlank { stringResource(R.string.w10v_vip_candidate_uid_fmt, vipCandidate.mid) }))
                     }
                     Spacer(Modifier.height(8.dp))
                     AppText(
-                        text = "可在「我的 - 账号与播放」中更换播放账号",
+                        text = stringResource(R.string.w10v_vip_switch_hint),
                         color = AppContentColors.secondaryText(),
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,

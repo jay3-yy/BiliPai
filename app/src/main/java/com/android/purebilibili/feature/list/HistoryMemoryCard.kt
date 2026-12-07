@@ -31,6 +31,8 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * 历史页顶部轻量入口条：将完整的「观看与阅读统计」独立至专属页面，保持历史列表清爽。
@@ -62,13 +64,13 @@ internal fun HistoryRecapEntryBanner(
             )
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
-                    text = "观看与阅读统计",
+                    text = stringResource(R.string.w13_recap_entry_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = AppContentColors.primaryText(),
                 )
                 AppText(
-                    text = "查看观看时长、常看 UP 主、趋势图与完结纪念",
+                    text = stringResource(R.string.w13_recap_entry_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                     maxLines = 1,
@@ -170,7 +172,7 @@ internal fun HistoryMemoryCard(
                 ) {
                     AppIcon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "今日不再显示",
+                        contentDescription = stringResource(R.string.w13_recap_hide_today_cd),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(16.dp),
                     )

@@ -15,3 +15,9 @@ internal fun resolveAppLanguageLocaleList(appLanguage: AppLanguage): LocaleListC
 internal fun applyAppLanguage(appLanguage: AppLanguage) {
     AppCompatDelegate.setApplicationLocales(resolveAppLanguageLocaleList(appLanguage))
 }
+
+internal fun applyStoredAppLanguageOnStartup(appLanguage: AppLanguage) {
+    if (shouldApplyStoredAppLanguageOnStartup(appLanguage)) {
+        applyAppLanguage(appLanguage)
+    }
+}

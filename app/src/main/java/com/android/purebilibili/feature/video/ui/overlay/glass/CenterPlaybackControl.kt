@@ -22,6 +22,8 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.motion.continuityTween
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** The central play/pause target follows the visibility of the rest of the player controls. */
 @Composable
@@ -58,7 +60,7 @@ internal fun CenterPlaybackControl(
                 ) {
                     AppIcon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "暂停播放" else "开始播放",
+                        contentDescription = stringResource(if (isPlaying) R.string.w9v_play_pause else R.string.w9v_play_start),
                         tint = Color.White,
                         modifier = Modifier.size(diameter * 0.48f),
                     )

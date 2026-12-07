@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.clickable
@@ -153,10 +155,11 @@ internal fun ScrollCompactNavigation(
             contentAlignment = Alignment.Center,
         ) {
             val compactSkinIconPath = uiSkinDecoration?.iconPathFor(currentItem, selected = true)
+            val expandBarDesc = stringResource(R.string.home_expand_bottom_bar_desc, currentLabel)
             if (compactSkinIconPath != null) {
                 BottomBarSkinIcon(
                     iconPath = compactSkinIconPath,
-                    contentDescription = "$currentLabel，展开底栏",
+                    contentDescription = expandBarDesc,
                     selected = true,
                     size = resolveBottomBarCompactSkinHomeIconSize(),
                     modifier = Modifier.graphicsLayer {
@@ -168,7 +171,7 @@ internal fun ScrollCompactNavigation(
                     imageVector = if (iconStyle == SharedFloatingBottomBarIconStyle.MIUIX) {
                         resolveHomeNavigationBarIcon(currentItem, true)
                     } else resolveMaterialBottomBarIcon(currentItem, true),
-                    contentDescription = "$currentLabel，展开底栏",
+                    contentDescription = expandBarDesc,
                     tint = accent,
                     modifier = Modifier.graphicsLayer {
                         alpha = ((progress.value - 0.2f) / 0.8f).coerceIn(0f, 1f)

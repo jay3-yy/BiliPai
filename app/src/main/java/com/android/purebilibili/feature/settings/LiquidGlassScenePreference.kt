@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.localizedDescription
+import com.android.purebilibili.core.ui.localizedTitle
 import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
@@ -50,9 +52,12 @@ import com.android.purebilibili.core.ui.components.AppPreferenceDivider
 import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 internal const val LIQUID_GLASS_SCENES_SETTING_ID = "animation.liquid_glass_scenes"
-internal const val LIQUID_GLASS_SCENES_TITLE = "液态玻璃场景"
+internal val LIQUID_GLASS_SCENES_TITLE: String get() = localizedString(R.string.w16b_lg_scenes, "液态玻璃场景")
 
 /** 场景偏好独立保存，关闭总开关不会清空选择。 */
 @Composable
@@ -74,7 +79,7 @@ internal fun LiquidGlassScenePreference(enabled: Boolean) {
         AppPreference(
             icon = rememberSettingsSemanticIcon(SettingsIconRole.LIQUID_GLASS_SCENES),
             title = LIQUID_GLASS_SCENES_TITLE,
-            subtitle = if (enabled) "按使用场景选择玻璃效果，横竖屏共用选择" else "总开关已关闭，可预先选择需要开启的场景",
+            subtitle = if (enabled) stringResource(R.string.w16b_lg_scenes_sub_on) else stringResource(R.string.w16b_lg_scenes_sub_off),
             value = countLabel.takeUnless { glassAvailable },
             showChevron = !glassAvailable,
             onClick = { expanded = true },
@@ -146,7 +151,7 @@ internal fun LiquidGlassScenePreference(enabled: Boolean) {
                 onSceneChanged = onSceneChanged,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            AppTextButton(onClick = dismiss, modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 8.dp)) { AppText("完成") }
+            AppTextButton(onClick = dismiss, modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 8.dp)) { AppText(localizedString(R.string.w11_done, "完成")) }
         }
     }
     if (expanded && !glassHandled) {
@@ -160,7 +165,7 @@ internal fun LiquidGlassScenePreference(enabled: Boolean) {
                     modifier = Modifier.heightIn(max = maxHeight).verticalScroll(scrollState),
                 )
             },
-            confirmButton = { AppDialogAction(onClick = dismiss) { AppText("完成") } },
+            confirmButton = { AppDialogAction(onClick = dismiss) { AppText(localizedString(R.string.w11_done, "完成")) } },
         )
     }
 }
@@ -177,8 +182,8 @@ private fun LiquidGlassSceneList(
             SettingsItemAnchor(scene.settingId) {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(scene.iconRole),
-                    title = scene.title,
-                    subtitle = scene.description,
+                    title = scene.localizedTitle(),
+                    subtitle = scene.localizedDescription(),
                     checked = settings.isEnabled(scene),
                     onCheckedChange = { onSceneChanged(scene, it) },
                 )

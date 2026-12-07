@@ -53,6 +53,8 @@ import com.android.purebilibili.data.repository.LiveRoomMedalEntry
 import com.android.purebilibili.data.repository.LiveRoomMedalStatus
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
@@ -96,7 +98,7 @@ internal fun rememberLiveRoomMedalControl(
                                 onApplied()
                                 LiveRepository.getLiveRoomMedal(userId, anchorId).onSuccess { status = it }
                             }
-                            .onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("佩戴状态更新失败")) }
+                            .onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage(context.getString(R.string.w12_live_medal_wear_update_failed))) }
                         updating = false
                     }
                 }
@@ -110,14 +112,14 @@ internal fun rememberLiveRoomMedalControl(
             modifier = Modifier
                 .widthIn(max = 82.dp)
                 .height(34.dp)
-                .clickable(onClickLabel = "我的粉丝勋章") { panelVisible = true },
+                .clickable(onClickLabel = stringResource(R.string.w12_live_my_medals)) { panelVisible = true },
             contentAlignment = Alignment.Center,
         ) {
             val medal = current.displayed
             if (medal != null) {
                 LiveMedalBadge(medal)
             } else {
-                AppText("未佩戴", style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText())
+                AppText(stringResource(R.string.w12_live_medal_not_worn), style = MaterialTheme.typography.labelSmall, color = AppContentColors.secondaryText())
             }
         }
     }
@@ -131,6 +133,7 @@ private fun LiveRoomMedalPanel(
     onUserClick: (Long) -> Unit,
     onSelect: (Long?, () -> Unit) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var entries by remember { mutableStateOf<List<LiveRoomMedalEntry>>(emptyList()) }
@@ -154,7 +157,7 @@ private fun LiveRoomMedalPanel(
                     total = page.total
                     nextPage++
                 }
-                .onFailure { error = it.message ?: "读取粉丝勋章失败" }
+                .onFailure { error = it.message ?: context.getString(R.string.w12_live_medal_load_failed) }
             loading = false
         }
     }
@@ -187,9 +190,9 @@ private fun LiveRoomMedalPanel(
                 LiveMedalVisibilitySettings(onBack = { showSettings = false })
             } else {
                 val title = if (managing) {
-                    total?.let { "粉丝勋章 ($it)" } ?: "粉丝勋章"
+                    total?.let { stringResource(R.string.w12_live_medals_count_fmt, it) } ?: stringResource(R.string.w12_live_medals_title)
                 } else {
-                    "我的粉丝勋章"
+                    stringResource(R.string.w12_live_my_medals)
                 }
                 AppText(
                     title,
@@ -224,7 +227,7 @@ private fun LiveRoomMedalPanel(
                                 if (managing) MedalProgress(entry)
                             }
                             if (managing) AppTextButton(onClick = { select(entry) }, enabled = !updating && !loading) {
-                                AppText(if (entry.wearing) "摘下" else "佩戴")
+                                AppText(stringResource(if (entry.wearing) R.string.w12_live_medal_unwear else R.string.w12_live_medal_wear))
                             }
                         }
                     }
@@ -232,15 +235,15 @@ private fun LiveRoomMedalPanel(
                         Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                             when {
                                 error != null -> AppErrorState(
-                                    title = "加载失败",
+                                    title = stringResource(R.string.w12_load_failed),
                                     message = error,
                                     presentation = AppContentStatePresentation.INLINE,
-                                    primaryAction = AppContentStateAction("重试", ::load),
+                                    primaryAction = AppContentStateAction(stringResource(R.string.w12_retry), ::load),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 loading || hasMore -> AppCircularProgressIndicator()
                                 entries.isEmpty() -> AppEmptyState(
-                                    title = "暂无粉丝勋章",
+                                    title = stringResource(R.string.w12_live_no_medals),
                                     presentation = AppContentStatePresentation.INLINE,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -252,9 +255,9 @@ private fun LiveRoomMedalPanel(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    AppTextButton(onClick = { showSettings = true }) { AppText("展示设置") }
+                    AppTextButton(onClick = { showSettings = true }) { AppText(stringResource(R.string.w12_live_medal_display_settings)) }
                     AppTextButton(onClick = { managing = !managing }) {
-                        AppText(if (managing) "返回勋章列表" else "勋章管理")
+                        AppText(stringResource(if (managing) R.string.w12_live_medal_back_list else R.string.w12_live_medal_manage))
                     }
                 }
             }
@@ -266,8 +269,8 @@ private fun LiveRoomMedalPanel(
 @Composable
 private fun MedalProgress(entry: LiveRoomMedalEntry) {
     val lines = listOfNotNull(
-        entry.intimacy?.let { "累计 $it/${entry.nextIntimacy ?: "—"}" },
-        entry.todayFeed?.let { "今日 $it/${entry.dailyLimit ?: "—"}" },
+        entry.intimacy?.let { stringResource(R.string.w12_live_medal_intimacy_fmt, it, (entry.nextIntimacy ?: "—").toString()) },
+        entry.todayFeed?.let { stringResource(R.string.w12_live_medal_today_fmt, it, (entry.dailyLimit ?: "—").toString()) },
     )
     if (lines.isNotEmpty()) {
         AppText(
@@ -290,7 +293,7 @@ private fun LiveMedalVisibilitySettings(onBack: () -> Unit) {
         error = null
         LiveRepository.getLiveMedalVisibility()
             .onSuccess { settings = it }
-            .onFailure { error = it.toUserFriendlyMessage("读取勋章展示设置失败") }
+            .onFailure { error = it.toUserFriendlyMessage(context.getString(R.string.w12_live_medal_settings_load_failed)) }
     }
 
     fun save(option: LiveMedalVisibilityOption, enabled: Boolean, updated: LiveMedalVisibility) {
@@ -299,7 +302,7 @@ private fun LiveMedalVisibilitySettings(onBack: () -> Unit) {
         scope.launch {
             LiveRepository.setLiveMedalVisibility(option, enabled)
                 .onSuccess { settings = updated }
-                .onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("保存失败，请重试")) }
+                .onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage(context.getString(R.string.w12_save_failed_retry))) }
             saving = false
         }
     }
@@ -310,16 +313,16 @@ private fun LiveMedalVisibilitySettings(onBack: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppText("勋章展示设置", style = MaterialTheme.typography.titleMedium)
-            AppTextButton(onClick = onBack, enabled = !saving) { AppText("返回") }
+            AppText(stringResource(R.string.w12_live_medal_settings_title), style = MaterialTheme.typography.titleMedium)
+            AppTextButton(onClick = onBack, enabled = !saving) { AppText(stringResource(R.string.w12_back)) }
         }
         val current = settings
         when {
             error != null -> AppErrorState(
-                title = "加载失败",
+                title = stringResource(R.string.w12_load_failed),
                 message = error,
                 presentation = AppContentStatePresentation.INLINE,
-                primaryAction = AppContentStateAction("重试") { loadAttempt++ },
+                primaryAction = AppContentStateAction(stringResource(R.string.w12_retry)) { loadAttempt++ },
                 modifier = Modifier.fillMaxWidth(),
             )
             current == null -> Box(
@@ -330,7 +333,7 @@ private fun LiveMedalVisibilitySettings(onBack: () -> Unit) {
             }
             else -> {
                 AppSwitchPreference(
-                    title = "个人空间公开显示佩戴的粉丝勋章",
+                    title = stringResource(R.string.w12_live_medal_show_worn_in_space),
                     checked = !current.hideSpaceMedal,
                     enabled = !saving,
                     onCheckedChange = { enabled ->
@@ -341,8 +344,8 @@ private fun LiveMedalVisibilitySettings(onBack: () -> Unit) {
                     },
                 )
                 AppSwitchPreference(
-                    title = "勋章墙公开显示所有粉丝勋章",
-                    subtitle = "关闭后仅显示佩戴中的勋章",
+                    title = stringResource(R.string.w12_live_medal_show_wall_public),
+                    subtitle = stringResource(R.string.w12_live_medal_show_wall_subtitle),
                     checked = !current.hideSpaceMedal && !current.showWearingOnly,
                     enabled = !saving && !current.hideSpaceMedal,
                     onCheckedChange = { enabled ->

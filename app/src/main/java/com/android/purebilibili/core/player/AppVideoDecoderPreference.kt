@@ -12,4 +12,4 @@ internal fun DefaultRenderersFactory.withAppVideoDecoderPreference(context: Cont
 
 /** 在播放器创建时记住偏好；以后设置变更不改写当前实例的诊断。 */
 internal fun androidx.media3.exoplayer.ExoPlayer.withAppVideoDecoderDiagnostics(context: Context): androidx.media3.exoplayer.ExoPlayer =
-    VideoDecoderDiagnostics.attach(this, PlayerSettingsCache.isHwDecodeEnabled(context))
+    VideoDecoderDiagnostics.attach(this, PlayerSettingsCache.isHwDecodeEnabled(context), context)

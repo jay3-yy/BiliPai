@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.ui.components.AppText
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal const val PORTRAIT_MAX_CACHED_PAGE_METADATA = 160
 
@@ -101,7 +103,7 @@ internal fun PortraitZoomResetPill(
         val currentScale by rememberUpdatedState(scale)
         val percent by remember { derivedStateOf { (currentScale() * 100f).toInt().coerceAtLeast(100) } }
         AppText(
-            text = "${percent}% · 还原画面",
+            text = stringResource(R.string.w10v_zoom_reset_pct_fmt, percent),
             color = Color.White,
             fontSize = 12.sp,
             modifier = Modifier

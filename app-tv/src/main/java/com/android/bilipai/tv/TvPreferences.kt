@@ -45,6 +45,9 @@ class TvPreferences(context: Context) {
     var privacyMode: Boolean
         get() = prefs.getBoolean("privacy_mode", false)
         set(value) { prefs.edit().putBoolean("privacy_mode", value).apply() }
+    var appLanguage: String
+        get() = prefs.getString("app_language", "").orEmpty()
+        set(value) { prefs.edit().putString("app_language", value).apply() }
     var searchHistory: List<String>
         get() = runCatching { Json.decodeFromString<List<String>>(prefs.getString("search_history", "[]") ?: "[]") }.getOrDefault(emptyList())
         private set(value) { prefs.edit().putString("search_history", Json.encodeToString(value)).apply() }

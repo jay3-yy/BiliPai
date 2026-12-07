@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 sealed class LoginState {
     object Loading : LoginState()
@@ -95,11 +97,11 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 val resp = NetworkModule.passportApi.generateQrCode()
 
                 //  核心修复：处理可空类型
-                val data = resp.data ?: throw Exception("服务器返回数据为空")
-                val url = data.url ?: throw Exception("二维码 URL 为空")
+                val data = resp.data ?: throw Exception(localizedString(R.string.w14_login_empty_resp, "服务器返回数据为空"))
+                val url = data.url ?: throw Exception(localizedString(R.string.w14_login_empty_qr_url, "二维码 URL 为空"))
 
                 //  这里使用 ?: 抛出异常，解决了 Type mismatch 问题
-                qrcodeKey = data.qrcode_key ?: throw Exception("二维码 Key 为空")
+                qrcodeKey = data.qrcode_key ?: throw Exception(localizedString(R.string.w14_login_empty_qr_key, "二维码 Key 为空"))
 
                 Logger.d("LoginDebug", "Web 二维码获取成功")
                 val bitmap = generateQrBitmap(url)
@@ -111,7 +113,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 throw cancelled
             } catch (e: Exception) {
                 com.android.purebilibili.core.util.Logger.e("LoginDebug", "获取二维码失败", e)
-                _state.value = LoginState.Error(e.message ?: "网络错误")
+                _state.value = LoginState.Error(e.message ?: localizedString(R.string.w14_network_error, "网络错误"))
             }
         }
     }
@@ -181,7 +183,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                                     source = "qrcode_web", cookies = cookieValues,
                                 )
                             } else {
-                                _state.value = LoginState.Error("Cookie 解析失败")
+                                _state.value = LoginState.Error(localizedString(R.string.w14_login_cookie_parse_failed, "Cookie 解析失败"))
                             }
                         }
                         86090 -> {
@@ -195,7 +197,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         86038 -> {
                             // 二维码已过期
-                            _state.value = LoginState.Error("二维码已过期，请刷新")
+                            _state.value = LoginState.Error(localizedString(R.string.w14_login_qr_expired, "二维码已过期，请刷新"))
                             isPolling = false
                         }
                         86101 -> {
@@ -206,7 +208,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    if (!isPolling) _state.value = LoginState.Error(e.message ?: "登录态校验失败")
+                    if (!isPolling) _state.value = LoginState.Error(e.message ?: localizedString(R.string.w14_login_session_check_failed, "登录态校验失败"))
                     com.android.purebilibili.core.util.Logger.e("LoginDebug", "轮询异常", e)
                 }
             }
@@ -233,12 +235,12 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     /** Keep risk session and return to the bound-phone SMS step. */
     fun restoreRiskVerificationUi(errorMessage: String? = null) {
         if (riskTmpCode.isBlank()) {
-            _state.value = LoginState.Error(errorMessage ?: "风控会话已失效，请重新密码登录")
+            _state.value = LoginState.Error(errorMessage ?: localizedString(R.string.w14_login_risk_expired, "风控会话已失效，请重新密码登录"))
             return
         }
         _state.value = LoginState.RiskVerificationRequired(
-            hideTel = riskHideTel.ifBlank { "已绑定手机号" },
-            message = "本次登录环境存在风险，需使用手机号进行验证",
+            hideTel = riskHideTel.ifBlank { localizedString(R.string.w14_login_bound_phone, "已绑定手机号") },
+            message = localizedString(R.string.w14_login_risk_phone_msg, "本次登录环境存在风险，需使用手机号进行验证"),
             errorMessage = errorMessage,
         )
     }
@@ -326,11 +328,11 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     Logger.d("LoginDebug", "极验参数获取成功")
                     _state.value = LoginState.CaptchaReady(checkedResponseData)
                 } else {
-                    _state.value = LoginState.Error("获取验证参数失败: ${response.message}")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_captcha_fetch_err_fmt, "获取验证参数失败: ${response.message}", response.message))
                 }
             } catch (e: Exception) {
                 com.android.purebilibili.core.util.Logger.e("LoginDebug", "获取验证参数异常", e)
-                _state.value = LoginState.Error("网络错误: ${e.message}")
+                _state.value = LoginState.Error(localizedString(R.string.w14_login_net_err_fmt, "网络错误: ${e.message}", e.message.orEmpty()))
             }
         }
     }
@@ -402,14 +404,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                             "hasRecaptchaUrl=${recaptchaUrl.isNotBlank()}, hasCaptchaKey=${captchaKey.isNotBlank()}"
                     )
                     _state.value = LoginState.Error(
-                        "短信发送失败(${response.code}): ${response.message} " +
+                        localizedString(R.string.w14_login_sms_send_err_fmt, "短信发送失败(${response.code}): ${response.message} ", response.code, response.message) +
                             "[${com.android.purebilibili.BuildConfig.BUILD_TYPE}/" +
                             "${com.android.purebilibili.core.network.AppSignUtils.ANDROID_HD_APP_KEY.take(8)}]"
                     )
                 }
             } catch (e: Exception) {
                 com.android.purebilibili.core.util.Logger.e("LoginDebug", "发送短信异常", e)
-                _state.value = LoginState.Error("网络错误: ${e.message}")
+                _state.value = LoginState.Error(localizedString(R.string.w14_login_net_err_fmt, "网络错误: ${e.message}", e.message.orEmpty()))
             }
         }
     }
@@ -424,21 +426,21 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 Logger.d("LoginDebug", "短信验证码登录请求")
 
                 if (currentCaptchaKey.isBlank()) {
-                    _state.value = LoginState.Error("短信登录会话已失效，请重新获取验证码")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_sms_expired, "短信登录会话已失效，请重新获取验证码"))
                     return@launch
                 }
 
                 val keyResponse = NetworkModule.passportApi.getWebKey()
                 val publicKey = keyResponse.data?.key
                 if (keyResponse.code != 0 || publicKey.isNullOrBlank()) {
-                    _state.value = LoginState.Error("获取登录密钥失败: ${keyResponse.message}")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_key_err_fmt, "获取登录密钥失败: ${keyResponse.message}", keyResponse.message))
                     return@launch
                 }
                 val encryptedDeviceToken = RsaEncryption.encrypt(
                     value = createPiliPlusRandomString(16),
                     publicKey = publicKey
                 ) ?: run {
-                    _state.value = LoginState.Error("生成登录设备凭据失败")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_device_cred_err, "生成登录设备凭据失败"))
                     return@launch
                 }
                 
@@ -467,13 +469,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 } else {
                     _state.value = LoginState.Error(
-                        "登录失败(${body?.code}): ${body?.message ?: "未知错误"} " +
+                        localizedString(R.string.w14_login_failed_fmt, "登录失败(${body?.code}): ${body?.message ?: "未知错误"} ", (body?.code ?: "").toString(), body?.message ?: localizedString(R.string.w14_unknown_error, "未知错误")) +
                             "[${com.android.purebilibili.BuildConfig.BUILD_TYPE}]"
                     )
                 }
             } catch (e: Exception) {
                 com.android.purebilibili.core.util.Logger.e("LoginDebug", "短信登录异常", e)
-                _state.value = LoginState.Error("网络错误: ${e.message}")
+                _state.value = LoginState.Error(localizedString(R.string.w14_login_net_err_fmt, "网络错误: ${e.message}", e.message.orEmpty()))
             }
         }
     }
@@ -496,7 +498,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 val keyResponse = NetworkModule.passportApi.getWebKey()
                 val keyData = keyResponse.data
                 if (keyResponse.code != 0 || keyData == null) {
-                    _state.value = LoginState.Error("获取密钥失败: ${keyResponse.message}")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_pwd_key_err_fmt, "获取密钥失败: ${keyResponse.message}", keyResponse.message))
                     return@launch
                 }
                 
@@ -506,14 +508,14 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 // 2. RSA 加密密码
                 val encryptedPassword = RsaEncryption.encryptPassword(password, key, hash)
                 if (encryptedPassword == null) {
-                    _state.value = LoginState.Error("密码加密失败")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_pwd_encrypt_err, "密码加密失败"))
                     return@launch
                 }
                 val encryptedDeviceToken = RsaEncryption.encrypt(
                     value = createPiliPlusRandomString(16),
                     publicKey = key
                 ) ?: run {
-                    _state.value = LoginState.Error("生成登录设备凭据失败")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_device_cred_err, "生成登录设备凭据失败"))
                     return@launch
                 }
                 
@@ -551,13 +553,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     Logger.d("LoginDebug", "密码登录要求重新完成安全验证")
                 } else {
                     _state.value = LoginState.Error(
-                        "登录失败(${body?.code}): ${body?.message ?: "未知错误"} " +
+                        localizedString(R.string.w14_login_failed_fmt, "登录失败(${body?.code}): ${body?.message ?: "未知错误"} ", (body?.code ?: "").toString(), body?.message ?: localizedString(R.string.w14_unknown_error, "未知错误")) +
                             "[${com.android.purebilibili.BuildConfig.BUILD_TYPE}]"
                     )
                 }
             } catch (e: Exception) {
                 com.android.purebilibili.core.util.Logger.e("LoginDebug", "密码登录异常", e)
-                _state.value = LoginState.Error("网络错误: ${e.message}")
+                _state.value = LoginState.Error(localizedString(R.string.w14_login_net_err_fmt, "网络错误: ${e.message}", e.message.orEmpty()))
             }
         }
     }
@@ -570,7 +572,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val riskParams = parseRiskVerifyUrl(data.url) ?: run {
             _state.value = LoginState.Error(
-                "登录环境存在风险，但验证参数缺失。请改用扫码或 Cookie 导入。"
+                localizedString(R.string.w14_login_risk_no_params, "登录环境存在风险，但验证参数缺失。请改用扫码或 Cookie 导入。")
             )
             return
         }
@@ -586,19 +588,19 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             val account = info.data?.accountInfo
             if (info.code != 0 || account == null) {
                 _state.value = LoginState.Error(
-                    "获取安全验证信息失败(${info.code}): ${info.message.ifBlank { "请改用扫码登录" }}"
+                    localizedString(R.string.w14_login_sec_info_err_fmt, "获取安全验证信息失败(${info.code}): ${info.message.ifBlank { "请改用扫码登录" }}", info.code, info.message.ifBlank { localizedString(R.string.w14_login_use_qr_fallback, "请改用扫码登录") })
                 )
                 return
             }
             if (!account.telVerify) {
                 _state.value = LoginState.Error(
-                    "当前账号不支持手机号风控验证，请改用扫码或 Cookie 导入。"
+                    localizedString(R.string.w14_login_risk_phone_unsupported, "当前账号不支持手机号风控验证，请改用扫码或 Cookie 导入。")
                 )
                 return
             }
-            riskHideTel = account.hideTel.ifBlank { "已绑定手机号" }
+            riskHideTel = account.hideTel.ifBlank { localizedString(R.string.w14_login_bound_phone, "已绑定手机号") }
             val message = data.message.ifBlank {
-                "本次登录环境存在风险，需使用手机号进行验证"
+                localizedString(R.string.w14_login_risk_phone_msg, "本次登录环境存在风险，需使用手机号进行验证")
             }
             Logger.d("LoginDebug", "密码登录触发风控，hideTel=$riskHideTel")
             _state.value = LoginState.RiskVerificationRequired(
@@ -607,7 +609,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             )
         } catch (e: Exception) {
             Logger.e("LoginDebug", "安全中心信息获取失败", e)
-            _state.value = LoginState.Error("安全验证准备失败: ${e.message}")
+            _state.value = LoginState.Error(localizedString(R.string.w14_login_sec_prep_err_fmt, "安全验证准备失败: ${e.message}", e.message.orEmpty()))
         }
     }
 
@@ -618,7 +620,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 if (riskTmpCode.isBlank()) {
-                    _state.value = LoginState.Error("风控会话已失效，请重新密码登录")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_risk_expired, "风控会话已失效，请重新密码登录"))
                     return@launch
                 }
                 _state.value = LoginState.Loading
@@ -628,7 +630,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     data.geeGt.isBlank() || data.geeChallenge.isBlank() || data.recaptchaToken.isBlank()
                 ) {
                     _state.value = LoginState.Error(
-                        "获取风控验证码失败(${pre.code}): ${pre.message.ifBlank { "请改用扫码登录" }}"
+                        localizedString(R.string.w14_login_risk_sms_err_fmt, "获取风控验证码失败(${pre.code}): ${pre.message.ifBlank { "请改用扫码登录" }}", pre.code, pre.message.ifBlank { localizedString(R.string.w14_login_use_qr_fallback, "请改用扫码登录") })
                     )
                     return@launch
                 }
@@ -641,7 +643,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 )
             } catch (e: Exception) {
                 Logger.e("LoginDebug", "风控极验准备失败", e)
-                _state.value = LoginState.Error("网络错误: ${e.message}")
+                _state.value = LoginState.Error(localizedString(R.string.w14_login_net_err_fmt, "网络错误: ${e.message}", e.message.orEmpty()))
             }
         }
     }
@@ -653,7 +655,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 if (riskTmpCode.isBlank() || riskRecaptchaToken.isBlank()) {
-                    _state.value = LoginState.Error("风控会话已失效，请重新密码登录")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_risk_expired, "风控会话已失效，请重新密码登录"))
                     return@launch
                 }
                 _state.value = LoginState.Loading
@@ -679,13 +681,12 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 } else {
                     restoreRiskVerificationUi(
-                        errorMessage = "风控短信发送失败(${response.code}): " +
-                            response.message.ifBlank { "请改用扫码登录" }
+                        errorMessage = localizedString(R.string.w14_login_risk_sms_send_err_fmt, "风控短信发送失败(${response.code}): ", response.code) + response.message.ifBlank { localizedString(R.string.w14_login_use_qr_fallback, "请改用扫码登录") }
                     )
                 }
             } catch (e: Exception) {
                 Logger.e("LoginDebug", "风控短信发送异常", e)
-                restoreRiskVerificationUi(errorMessage = "网络错误: ${e.message}")
+                restoreRiskVerificationUi(errorMessage = localizedString(R.string.w14_login_net_err_fmt, "网络错误: ${e.message}", e.message.orEmpty()))
             }
         }
     }
@@ -698,11 +699,11 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val trimmed = code.trim()
                 if (trimmed.isEmpty()) {
-                    _state.value = LoginState.Error("请输入短信验证码")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_enter_sms_code, "请输入短信验证码"))
                     return@launch
                 }
                 if (riskTmpCode.isBlank() || riskCaptchaKey.isBlank()) {
-                    _state.value = LoginState.Error("请先获取风控验证码")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_get_risk_code_first, "请先获取风控验证码"))
                     return@launch
                 }
                 _state.value = LoginState.Loading
@@ -725,8 +726,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     _state.value = LoginState.RiskSmsSent(
                         hideTel = riskHideTel,
                         captchaKey = riskCaptchaKey,
-                        errorMessage = "风控验证失败(${verifyResponse.code}): " +
-                            verifyResponse.message.ifBlank { "验证码错误" },
+                        errorMessage = localizedString(R.string.w14_login_risk_verify_err_fmt, "风控验证失败(${verifyResponse.code}): ", verifyResponse.code) + verifyResponse.message.ifBlank { localizedString(R.string.w14_login_wrong_code, "验证码错误") },
                     )
                     return@launch
                 }
@@ -749,12 +749,12 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 } else {
                     _state.value = LoginState.Error(
-                        "换取登录态失败(${body?.code}): ${body?.message ?: "请改用扫码登录"}"
+                        localizedString(R.string.w14_login_exchange_err_fmt, "换取登录态失败(${body?.code}): ${body?.message ?: "请改用扫码登录"}", (body?.code ?: "").toString(), body?.message ?: localizedString(R.string.w14_login_use_qr_fallback, "请改用扫码登录"))
                     )
                 }
             } catch (e: Exception) {
                 Logger.e("LoginDebug", "风控短信验证异常", e)
-                _state.value = LoginState.Error("网络错误: ${e.message}")
+                _state.value = LoginState.Error(localizedString(R.string.w14_login_net_err_fmt, "网络错误: ${e.message}", e.message.orEmpty()))
             }
         }
     }
@@ -825,7 +825,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         accessTokenPlatform: String = TokenManager.ACCESS_TOKEN_PLATFORM_TV
     ) {
         val body = response.body() ?: run {
-            _state.value = LoginState.Error("登录响应为空")
+            _state.value = LoginState.Error(localizedString(R.string.w14_login_empty_login_resp, "登录响应为空"))
             return
         }
         if (isPasswordLoginRiskChallenge(body.data)) {
@@ -862,8 +862,8 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             val riskHint = body.data?.message?.takeIf { it.isNotBlank() }
             _state.value = LoginState.Error(
-                riskHint?.let { "登录未返回 Cookie：$it。可改用扫码或 Cookie 导入。" }
-                    ?: "Cookie 解析失败，可改用扫码或 Cookie 导入。"
+                riskHint?.let { localizedString(R.string.w14_login_no_cookie_risk_fmt, "登录未返回 Cookie：$it。可改用扫码或 Cookie 导入。", it) }
+                    ?: localizedString(R.string.w14_login_cookie_fail_hint, "Cookie 解析失败，可改用扫码或 Cookie 导入。")
             )
         }
     }
@@ -891,7 +891,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _state.value = LoginState.Error(error.message ?: "账号已导入，完成登录失败，请重试")
+                _state.value = LoginState.Error(error.message ?: localizedString(R.string.w14_login_import_finish_err, "账号已导入，完成登录失败，请重试"))
             }
         }
     }
@@ -922,7 +922,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     fun loginByCookie(rawCookieHeader: String) {
         val importedCookies = parseLoginCookieHeader(rawCookieHeader)
         if (importedCookies == null) {
-            _state.value = LoginState.Error("Cookie 中缺少 SESSDATA")
+            _state.value = LoginState.Error(localizedString(R.string.w14_login_cookie_no_sessdata, "Cookie 中缺少 SESSDATA"))
             return
         }
 
@@ -933,7 +933,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     .validateCookieSession(importedCookies.toCookieHeader())
                 val navData = response.data
                 if (response.code != 0 || navData == null || !navData.isLogin || navData.mid <= 0L) {
-                    _state.value = LoginState.Error("Cookie 无效或已过期")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_cookie_expired, "Cookie 无效或已过期"))
                     return@launch
                 }
 
@@ -947,7 +947,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 )
             } catch (e: Exception) {
                 com.android.purebilibili.core.util.Logger.e("LoginDebug", "Cookie 验证失败", e)
-                _state.value = LoginState.Error("Cookie 验证失败，请检查内容后重试")
+                _state.value = LoginState.Error(localizedString(R.string.w14_login_cookie_verify_err, "Cookie 验证失败，请检查内容后重试"))
             }
         }
     }
@@ -959,17 +959,17 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         val response = NetworkModule.api.getNavInfo()
         val navData = response.data
         check(response.code == 0 && navData != null && navData.isLogin && navData.mid > 0L) {
-            "登录态校验失败，请重新登录"
+            localizedString(R.string.w14_login_relogin_required, "登录态校验失败，请重新登录")
         }
         val identity = checkNotNull(TokenManager.saveMid(getApplication(), navData.mid, expectedIdentity)) {
-            "登录期间账号已切换"
+            localizedString(R.string.w14_login_account_switched, "登录期间账号已切换")
         }
         com.android.purebilibili.core.network.AccountCookieStore.update(
             getApplication(), cookieSession,
             mapOf("DedeUserID" to navData.mid.toString()),
         )
         checkNotNull(AccountSessionStore.upsertCurrentAccount(getApplication(), navData, identity)) {
-            "登录期间账号已切换"
+            localizedString(R.string.w14_login_account_switched, "登录期间账号已切换")
         }
     }
     
@@ -1010,8 +1010,8 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 if (response.code == 0 && response.data != null) {
                     val checkedResponseData = requireNotNull(response.data)
                     val data = checkedResponseData
-                    tvAuthCode = data.authCode ?: throw Exception("TV auth_code 为空")
-                    val qrUrl = data.url ?: throw Exception("TV 二维码 URL 为空")
+                    tvAuthCode = data.authCode ?: throw Exception(localizedString(R.string.w14_login_tv_empty_auth, "TV auth_code 为空"))
+                    val qrUrl = data.url ?: throw Exception(localizedString(R.string.w14_login_empty_qr_url, "TV 二维码 URL 为空"))
                     
                     Logger.d("TvLogin", "TV 二维码获取成功")
                     
@@ -1022,13 +1022,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                     startTvPolling()
                 } else {
                     Logger.d("TvLogin", "获取 TV 二维码失败: code=${response.code}, msg=${response.message}")
-                    _state.value = LoginState.Error("获取二维码失败: ${response.message}")
+                    _state.value = LoginState.Error(localizedString(R.string.w14_login_tv_qr_err_fmt, "获取二维码失败: ${response.message}", response.message))
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 com.android.purebilibili.core.util.Logger.e("TvLogin", "获取 TV 二维码异常", e)
-                _state.value = LoginState.Error(e.message ?: "网络错误")
+                _state.value = LoginState.Error(e.message ?: localizedString(R.string.w14_network_error, "网络错误"))
             }
         }
     }
@@ -1058,7 +1058,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                                     .associate { it.name to it.value }
                                 val sessData = cookies["SESSDATA"].orEmpty()
                                 if (sessData.isBlank()) {
-                                    _state.value = LoginState.Error("登录数据缺少 SESSDATA")
+                                    _state.value = LoginState.Error(localizedString(R.string.w14_login_data_no_sessdata, "登录数据缺少 SESSDATA"))
                                     isTvPolling = false
                                     return@launch
                                 }
@@ -1075,7 +1075,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                                     cookies = cookies,
                                 )
                             } else {
-                                _state.value = LoginState.Error("登录数据解析失败")
+                                _state.value = LoginState.Error(localizedString(R.string.w14_login_data_parse_err, "登录数据解析失败"))
                             }
                         }
                         86039 -> {
@@ -1093,7 +1093,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         86038 -> {
                             // 二维码过期
-                            _state.value = LoginState.Error("二维码已过期，请刷新")
+                            _state.value = LoginState.Error(localizedString(R.string.w14_login_qr_expired, "二维码已过期，请刷新"))
                             isTvPolling = false
                         }
                         else -> {
@@ -1103,7 +1103,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    if (!isTvPolling) _state.value = LoginState.Error(e.message ?: "登录态校验失败")
+                    if (!isTvPolling) _state.value = LoginState.Error(e.message ?: localizedString(R.string.w14_login_session_check_failed, "登录态校验失败"))
                     com.android.purebilibili.core.util.Logger.e("TvLogin", "TV 轮询异常", e)
                 }
             }

@@ -4,6 +4,7 @@ import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.data.model.response.RecommendationFeedbackLocalAction
 import com.android.purebilibili.data.model.response.RecommendationFeedbackReason
 import com.android.purebilibili.data.model.response.RecommendationFeedbackType
+import com.android.purebilibili.R
 
 internal data class HomeNotInterestedAction(
     val bvid: String,
@@ -44,7 +45,7 @@ internal fun resolveHomeNotInterestedAction(
         shouldSyncCreatorToBilibiliBlockedList = shouldBlockCreator,
         creatorMid = creatorMid,
         creatorName = video.owner.name.ifBlank {
-            if (creatorMid > 0L) "UP主$creatorMid" else ""
+            if (creatorMid > 0L) w11HomeStr(R.string.w11_up_with_mid_fmt, "UP主$creatorMid", creatorMid) else ""
         },
         creatorFace = video.owner.face,
         keywords = resolveHomeNotInterestedKeywords(video, effectiveReason)
@@ -69,7 +70,7 @@ private fun RecommendationFeedbackReason.withInferredLocalActionIfNeeded(): Reco
 
 internal fun resolveDefaultHomeNotInterestedReason(): RecommendationFeedbackReason {
     return RecommendationFeedbackReason(
-        name = "这个内容",
+        name = w11HomeStr(R.string.w11_this_content, "这个内容"),
         localAction = RecommendationFeedbackLocalAction.VIDEO_ONLY,
     )
 }
@@ -83,14 +84,14 @@ internal fun resolveHomeNotInterestedReasons(video: VideoItem): List<Recommendat
     return buildList {
         add(
             RecommendationFeedbackReason(
-                name = "这个内容",
+                name = w11HomeStr(R.string.w11_this_content, "这个内容"),
                 localAction = RecommendationFeedbackLocalAction.VIDEO_ONLY
             )
         )
         if (video.owner.mid > 0L) {
             add(
                 RecommendationFeedbackReason(
-                    name = "UP主：${video.owner.name.ifBlank { video.owner.mid.toString() }}",
+                    name = w11HomeStr(R.string.w11_feedback_up_fmt, "UP主：${video.owner.name.ifBlank { video.owner.mid.toString() }}", video.owner.name.ifBlank { video.owner.mid.toString() }),
                     localAction = RecommendationFeedbackLocalAction.CREATOR
                 )
             )
@@ -98,20 +99,20 @@ internal fun resolveHomeNotInterestedReasons(video: VideoItem): List<Recommendat
         if (video.tname.isNotBlank()) {
             add(
                 RecommendationFeedbackReason(
-                    name = "分区：${video.tname}",
+                    name = w11HomeStr(R.string.w11_feedback_partition_fmt, "分区：${video.tname}", video.tname),
                     localAction = RecommendationFeedbackLocalAction.CATEGORY
                 )
             )
         }
         add(
             RecommendationFeedbackReason(
-                name = "此类内容过多",
+                name = w11HomeStr(R.string.w11_feedback_too_much_like_this, "此类内容过多"),
                 localAction = RecommendationFeedbackLocalAction.SIMILAR_CONTENT
             )
         )
         add(
             RecommendationFeedbackReason(
-                name = "推荐过",
+                name = w11HomeStr(R.string.w11_feedback_already_recommended, "推荐过"),
                 localAction = RecommendationFeedbackLocalAction.VIDEO_ONLY
             )
         )

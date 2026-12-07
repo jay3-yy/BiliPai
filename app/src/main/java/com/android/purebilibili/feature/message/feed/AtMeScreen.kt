@@ -62,6 +62,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import com.android.purebilibili.core.coroutines.AccountScopedRequests
 import com.android.purebilibili.core.store.TokenManager
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 @Immutable
 data class AtMeUiState(
@@ -119,7 +122,7 @@ class AtMeViewModel : ViewModel() {
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (version != requestVersion) return@fold
-                    _uiState.update { it.copy(isLoading = false, error = error.message ?: "加载失败") }
+                    _uiState.update { it.copy(isLoading = false, error = error.message ?: localizedString(R.string.w14_load_failed, "加载失败")) }
                 }
             )
         }
@@ -148,7 +151,7 @@ class AtMeViewModel : ViewModel() {
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (version != requestVersion) return@fold
-                    _uiState.update { it.copy(isRefreshing = false, error = error.message ?: "刷新失败") }
+                    _uiState.update { it.copy(isRefreshing = false, error = error.message ?: localizedString(R.string.w14_refresh_failed, "刷新失败")) }
                 }
             )
         }
@@ -178,7 +181,7 @@ class AtMeViewModel : ViewModel() {
                 onFailure = { error ->
                     if (error is CancellationException) throw error
                     if (version != requestVersion) return@fold
-                    _uiState.update { it.copy(isLoadingMore = false, loadMoreError = error.message ?: "加载更多失败") }
+                    _uiState.update { it.copy(isLoadingMore = false, loadMoreError = error.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败")) }
                 }
             )
         }
@@ -202,7 +205,7 @@ class AtMeViewModel : ViewModel() {
                     }
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
-                    _events.trySend(error.message ?: "操作失败")
+                    _events.trySend(error.message ?: localizedString(R.string.w14_operation_failed, "操作失败"))
                 }
             } finally {
                 _uiState.update { it.copy(operationBusy = false) }
@@ -236,10 +239,10 @@ fun AtMeScreen(
         blurContentReady = !uiState.isLoading,
         topBar = {
             AppTopBar(
-                title = "@我",
+                title = stringResource(R.string.w14_msg_at_me),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w14_back))
                     }
                 }
             )
@@ -280,7 +283,7 @@ fun AtMeScreen(
                         uiState.error != null -> {
                             item(key = "at_me_error") {
                                 MessageFeedError(
-                                    text = uiState.error ?: "加载失败",
+                                    text = uiState.error ?: stringResource(R.string.w14_load_failed),
                                     onRetry = viewModel::loadInitial,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -292,7 +295,7 @@ fun AtMeScreen(
                         uiState.items.isEmpty() -> {
                             item(key = "at_me_empty") {
                                 MessageFeedEmpty(
-                                    text = "暂无@我消息",
+                                    text = stringResource(R.string.w14_msg_no_at_me),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .fillParentMaxHeight(0.6f)
@@ -360,7 +363,7 @@ private fun AtMeCard(
     modifier: Modifier = Modifier
 ) {
     var confirmDelete by remember(item.id) { mutableStateOf(false) }
-    if (confirmDelete) MessageConfirmDialog("删除通知", "确定删除该通知？", onDismiss = { confirmDelete = false }) { confirmDelete = false; onRemove() }
+    if (confirmDelete) MessageConfirmDialog(stringResource(R.string.w14_msg_delete_notice_title), stringResource(R.string.w14_msg_delete_notice_confirm), onDismiss = { confirmDelete = false }) { confirmDelete = false; onRemove() }
     MessageFeedCard(
         modifier = modifier
             .fillMaxWidth()
@@ -376,7 +379,7 @@ private fun AtMeCard(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
-                    text = "${item.user?.nickname.orEmpty().ifBlank { "用户" }} 在${item.item?.business.orEmpty().ifBlank { "内容" }}中@了我",
+                    text = stringResource(R.string.w14_msg_at_desc_fmt, item.user?.nickname.orEmpty().ifBlank { stringResource(R.string.w14_user) }, item.item?.business.orEmpty().ifBlank { stringResource(R.string.w14_content) }),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium
                 )
@@ -392,7 +395,7 @@ private fun AtMeCard(
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppText(
-                        text = formatMessageFeedTime(item.atTime.toInt()),
+                        text = formatMessageFeedTime(item.atTime.toInt(), androidx.compose.ui.platform.LocalContext.current),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText()
                     )

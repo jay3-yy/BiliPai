@@ -13,7 +13,7 @@ data class InteractiveChoiceUiModel(
 
 data class InteractiveChoicePanelUiState(
     val visible: Boolean = false,
-    val title: String = "剧情分支",
+    val title: String = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_story_branch_title) ?: "剧情分支",
     val edgeId: Long = 0L,
     val questionId: Long = 0L,
     val questionType: Int = 1,

@@ -47,6 +47,8 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.components.AppTextField
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 持久设置在宿主收集；预览和编辑器只接收值与保存回调。 */
 @Composable
@@ -111,9 +113,9 @@ private fun AboutBackgroundEditor(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AppText("关于页背景", style = MaterialTheme.typography.titleLarge)
+            AppText(localizedString(R.string.w16b_abt_bg_title, "关于页背景"), style = MaterialTheme.typography.titleLarge)
             AppText(
-                "预览后保存，取消不会更改当前背景。",
+                localizedString(R.string.w16b_abt_bg_hint, "预览后保存，取消不会更改当前背景。"),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
             )
@@ -135,19 +137,19 @@ private fun AboutBackgroundEditor(
                     MiuixAboutWordmark(compact = true)
                 }
                 SettingsSingleChoicePreference(
-                    title = "背景模式",
+                    title = localizedString(R.string.w16b_abt_bg_mode, "背景模式"),
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.APPEARANCE),
                     options = AboutBackgroundMode.entries.map { AppSegmentOption(it.name, it.label) },
                     selectedValue = modeName,
                     onSelectionChange = { modeName = it },
                 )
                 if (draft.mode == AboutBackgroundMode.CUSTOM) {
-                    AppText("编辑色点", style = MaterialTheme.typography.titleSmall)
+                    AppText(localizedString(R.string.w16b_abt_edit_stop, "编辑色点"), style = MaterialTheme.typography.titleSmall)
                     AppNativeSegmentedControl(
                         options = listOf(
-                            AppSegmentOption(0, "顶部"),
-                            AppSegmentOption(1, "底部"),
-                            AppSegmentOption(2, "柔光"),
+                            AppSegmentOption(0, localizedString(R.string.sm_live_dm_top, "顶部")),
+                            AppSegmentOption(1, localizedString(R.string.sm_live_dm_bottom, "底部")),
+                            AppSegmentOption(2, localizedString(R.string.w16b_abt_soft_glow, "柔光")),
                         ),
                         selectedValue = selectedPoint,
                         modifier = Modifier.fillMaxWidth(),
@@ -170,20 +172,20 @@ private fun AboutBackgroundEditor(
                             hexInput = it
                             if (isValidMd3CustomColorHex(it)) setColor(parseMd3CustomColorHex(it))
                         },
-                        label = "颜色 HEX（#RRGGBB）",
+                        label = localizedString(R.string.w16b_abt_hex_lbl, "颜色 HEX（#RRGGBB）"),
                         isError = !validHex,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (!validHex) {
                         AppText(
-                            "请输入 6 位十六进制颜色，例如 #AABBCC。",
+                            localizedString(R.string.w16b_abt_hex_err, "请输入 6 位十六进制颜色，例如 #AABBCC。"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
                     AppText(
-                        "颜色会融入当前页面底色，浅色和深色模式分别适配。",
+                        localizedString(R.string.w16b_abt_bg_note, "颜色会融入当前页面底色，浅色和深色模式分别适配。"),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -196,7 +198,7 @@ private fun AboutBackgroundEditor(
                     glowColor = defaults.glowColor
                     hexInput = formatMd3CustomColorHex(Color(listOf(topColor, bottomColor, glowColor)[selectedPoint]))
                 }) {
-                    AppText("恢复默认", tapToCopyEnabled = false)
+                    AppText(localizedString(R.string.w9v_reset_default, "恢复默认"), tapToCopyEnabled = false)
                 }
             }
             Row(
@@ -205,13 +207,13 @@ private fun AboutBackgroundEditor(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppTextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    AppText("取消", tapToCopyEnabled = false)
+                    AppText(localizedString(R.string.w11_cancel, "取消"), tapToCopyEnabled = false)
                 }
                 AppButton(
                     onClick = { onSave(draft) },
                     enabled = draft.mode != AboutBackgroundMode.CUSTOM || validHex,
                     modifier = Modifier.weight(1f),
-                ) { AppText("保存", tapToCopyEnabled = false) }
+                ) { AppText(localizedString(R.string.w11_save, "保存"), tapToCopyEnabled = false) }
             }
         }
     }

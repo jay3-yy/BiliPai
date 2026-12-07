@@ -1,4 +1,6 @@
 package com.android.purebilibili.core.network.grpc
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 internal const val BROADCAST_CONTROL = "/bilibili.broadcast.v1.Broadcast/"
 internal const val IM_NOTIFY_PATH = "/bilibili.broadcast.message.im.Notify/WatchNotify"
@@ -19,7 +21,7 @@ internal object BroadcastFrames {
         if (source.exhausted()) return null
         val flag = source.readByte()
         val length = source.readInt()
-        require(length >= 0 && (flag.toInt() == 0 || flag.toInt() == 1)) { "消息广播帧头无效" }
+        require(length >= 0 && (flag.toInt() == 0 || flag.toInt() == 1)) { coreDataLocalizedString(R.string.cd_bcast_bad_frame, "消息广播帧头无效") }
         val framed = okio.Buffer().writeByte(flag.toInt()).writeInt(length)
             .write(source.readByteArray(length.toLong())).readByteArray()
         return decode(ProtoWire.unframe(framed))

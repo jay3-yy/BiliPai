@@ -27,6 +27,8 @@ import com.android.purebilibili.core.plugin.skin.UiSkinAnimatedAsset
 import com.android.purebilibili.core.plugin.skin.UiSkinSurface
 import com.android.purebilibili.core.plugin.skin.assetPath
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 fun LikeBurstAnimation(
@@ -92,7 +94,7 @@ fun TripleSuccessAnimation(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         AppText(
-            text = "三连完成！",
+            text = stringResource(R.string.w10v_triple_complete_excl),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold,

@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val SPACE_WEB_PAGE_SIZE = 30
 
@@ -22,7 +24,7 @@ internal data class SpaceWebVideosState(
     val count: Int? = null,
     val page: Int = 1,
     val tags: List<SpaceVideoTag> = emptyList(),
-    val tag: SpaceVideoTag = SpaceVideoTag(name = "全部类型"),
+    val tag: SpaceVideoTag = SpaceVideoTag(name = localizedString(R.string.w14_all_types, "全部类型")),
     val order: String = "pubdate",
     val isLoading: Boolean = false,
     val error: String? = null,
@@ -99,7 +101,7 @@ internal class SpaceWebVideosViewModel : ViewModel() {
                         val response = NetworkModule.spaceApi.getSeasonArchives(mid, id, page, SPACE_WEB_PAGE_SIZE, query.order == "asc",
                             webLocation = "333.1387", referer = "https://space.bilibili.com/$mid", origin = "https://space.bilibili.com")
                         check(response.code == 0) { response.message }
-                        val data = checkNotNull(response.data) { "合集内容响应为空" }
+                        val data = checkNotNull(response.data) { localizedString(R.string.w14_spc_col_empty, "合集内容响应为空") }
                         videos = data.archives.map { mapSeasonArchiveToVideoItem(it, mid, ownerName) }
                         count = data.page.total
                     }
@@ -107,7 +109,7 @@ internal class SpaceWebVideosViewModel : ViewModel() {
                         val response = NetworkModule.spaceApi.getSeriesArchives(mid, id, page, SPACE_WEB_PAGE_SIZE, query.order,
                             webLocation = "333.1387", referer = "https://space.bilibili.com/$mid", origin = "https://space.bilibili.com")
                         check(response.code == 0) { response.message }
-                        val data = checkNotNull(response.data) { "系列内容响应为空" }
+                        val data = checkNotNull(response.data) { localizedString(R.string.w14_spc_series_empty, "系列内容响应为空") }
                         videos = data.archives.map { mapSeriesArchiveToVideoItem(it, mid, ownerName) }
                         count = data.page.total
                     }
@@ -116,7 +118,7 @@ internal class SpaceWebVideosViewModel : ViewModel() {
                         videos = data.list.vlist.map { it.asVideoItem(mid) }
                         count = data.page.count
                         if (query.tag.tid == 0 && query.tag.specialType == null) allCount = count
-                        if (data.list.tags.isNotEmpty()) tags = listOf(SpaceVideoTag(name = "全部类型", count = allCount)) + data.list.tags
+                        if (data.list.tags.isNotEmpty()) tags = listOf(SpaceVideoTag(name = localizedString(R.string.w14_all_types, "全部类型"), count = allCount)) + data.list.tags
                     }
                 }
                 ensureActive()
@@ -129,7 +131,7 @@ internal class SpaceWebVideosViewModel : ViewModel() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(isLoading = false, error = error.message ?: "加载投稿失败") }
+                _state.update { it.copy(isLoading = false, error = error.message ?: localizedString(R.string.w14_spc_uploads_err, "加载投稿失败")) }
             }
         }
     }

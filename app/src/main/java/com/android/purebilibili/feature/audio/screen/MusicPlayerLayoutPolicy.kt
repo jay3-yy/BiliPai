@@ -2,11 +2,13 @@ package com.android.purebilibili.feature.audio.screen
 
 import com.android.purebilibili.core.util.AppFoldPosture
 import com.android.purebilibili.core.util.AppHingeOrientation
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val MUSIC_PLAYER_EXPANDED_WIDTH_DP = 600
 internal const val MUSIC_PLAYER_COMPACT_DOCK_BOTTOM_PADDING_DP = 70
 
-internal fun resolveMusicPlayerPageTabs(): List<String> = listOf("封面", "歌词")
+internal fun resolveMusicPlayerPageTabs(): List<String> = listOf(localizedString(R.string.w13_aud_tab_cover, "封面"), localizedString(R.string.w13_aud_tab_lyrics, "歌词"))
 
 internal enum class MusicCoverStyle {
     APPLE_MUSIC_CARD,
@@ -21,15 +23,15 @@ internal fun resolveNextCoverStyle(current: MusicCoverStyle): MusicCoverStyle = 
 }
 
 internal fun resolveCoverStyleLabel(style: MusicCoverStyle): String = when (style) {
-    MusicCoverStyle.APPLE_MUSIC_CARD -> "Apple Music 宽屏卡片"
-    MusicCoverStyle.APPLE_MUSIC_SQUARE -> "Apple Music 方形专辑"
-    MusicCoverStyle.TURNTABLE -> "经典黑胶唱盘"
+    MusicCoverStyle.APPLE_MUSIC_CARD -> localizedString(R.string.w13_aud_cover_am_card, "Apple Music 宽屏卡片")
+    MusicCoverStyle.APPLE_MUSIC_SQUARE -> localizedString(R.string.w13_aud_cover_am_square, "Apple Music 方形专辑")
+    MusicCoverStyle.TURNTABLE -> localizedString(R.string.w13_aud_cover_turntable, "经典黑胶唱盘")
 }
 
 internal fun resolveCoverStyleShortLabel(style: MusicCoverStyle): String = when (style) {
-    MusicCoverStyle.APPLE_MUSIC_CARD -> "宽屏"
-    MusicCoverStyle.APPLE_MUSIC_SQUARE -> "方图"
-    MusicCoverStyle.TURNTABLE -> "转盘"
+    MusicCoverStyle.APPLE_MUSIC_CARD -> localizedString(R.string.w13_aud_cover_short_card, "宽屏")
+    MusicCoverStyle.APPLE_MUSIC_SQUARE -> localizedString(R.string.w13_aud_cover_short_square, "方图")
+    MusicCoverStyle.TURNTABLE -> localizedString(R.string.w13_aud_cover_short_turntable, "转盘")
 }
 
 internal enum class MusicPlayerLayout {
@@ -57,9 +59,9 @@ internal fun nextMusicPlayerLayoutPreference(
 internal fun resolveMusicPlayerLayoutPreferenceLabel(
     preference: MusicPlayerLayoutPreference,
 ): String = when (preference) {
-    MusicPlayerLayoutPreference.AUTO -> "自动布局"
-    MusicPlayerLayoutPreference.SPLIT -> "左右布局"
-    MusicPlayerLayoutPreference.TABLETOP -> "上下陈列"
+    MusicPlayerLayoutPreference.AUTO -> localizedString(R.string.w13_aud_layout_auto, "自动布局")
+    MusicPlayerLayoutPreference.SPLIT -> localizedString(R.string.w13_aud_layout_split, "左右布局")
+    MusicPlayerLayoutPreference.TABLETOP -> localizedString(R.string.w13_aud_layout_tabletop, "上下陈列")
 }
 
 internal enum class ExpandedRightPaneTab {

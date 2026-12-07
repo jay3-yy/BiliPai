@@ -91,6 +91,8 @@ import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.android.purebilibili.core.ui.CommentWindowNavigation
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal fun shouldShowDynamicCommentOverlayWindow(
@@ -482,7 +484,7 @@ fun DynamicCommentSheet(
                 ) {
                     Column {
                         AppText(
-                            text = "评论",
+                            text = stringResource(R.string.w11_comments),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -507,7 +509,7 @@ fun DynamicCommentSheet(
                     ) {
                         AppIcon(
                             rememberAppClearIcon(),
-                            contentDescription = "关闭",
+                            contentDescription = stringResource(R.string.w11_close),
                             modifier = Modifier.size(AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall)
                         )
                     }
@@ -573,7 +575,7 @@ fun DynamicCommentSheet(
                                             )
                                             Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                                             AppText(
-                                                text = "来聊聊你对这条动态的看法",
+                                                text = stringResource(R.string.w11_dynamic_comment_empty_prompt),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = AppSurfaceTokens.onSurfaceVariantActions(),
                                             )
@@ -828,7 +830,7 @@ fun DynamicInlineCommentHeader(
             )
             if (onShowReactions != null) {
                 AppText(
-                    text = "赞和转发 ›",
+                    text = stringResource(R.string.w11_likes_and_reposts_chevron),
                     style = MaterialTheme.typography.labelMedium,
                     color = AppContentColors.accent(),
                     modifier = Modifier

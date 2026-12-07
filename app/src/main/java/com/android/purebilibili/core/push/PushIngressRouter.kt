@@ -1,6 +1,8 @@
 package com.android.purebilibili.core.push
 
 import android.content.Context
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class PushIngressOutcome(
     val accepted: Boolean,
@@ -47,9 +49,9 @@ object PushIngressRouter {
         }
 
         val flags = buildList {
-            add(if (parsed.wasEncrypted) "AES-GCM" else "明文")
-            if (parsed.strippedUnsafeUrl) add("已过滤非白名单链接")
-            if (parsed.strippedUnsafeImage) add("已过滤非白名单图片")
+            add(if (parsed.wasEncrypted) "AES-GCM" else localizedString(R.string.w17_push_plaintext, "明文"))
+            if (parsed.strippedUnsafeUrl) add(localizedString(R.string.w17_push_filtered_url, "已过滤非白名单链接"))
+            if (parsed.strippedUnsafeImage) add(localizedString(R.string.w17_push_filtered_img, "已过滤非白名单图片"))
         }.joinToString(" · ")
         val summary = "${parsed.payload.title} ($flags)"
         PushConfigStore.appendLog(appContext, source, accepted = true, summary = summary)
@@ -67,11 +69,11 @@ object PushIngressRouter {
         val samplePayload = PushPayload(
             id = "test_${if (encryptedLoopback) "enc" else "plain"}_$nowSeconds",
             type = PushNotificationType.TEST,
-            title = if (encryptedLoopback) "自建推送 · 加密回环测试通过" else "自建推送 · 本地测试通知",
+            title = if (encryptedLoopback) localizedString(R.string.w17_push_loopback_ok_t, "自建推送 · 加密回环测试通过") else localizedString(R.string.w17_push_local_ok_t, "自建推送 · 本地测试通知"),
             body = if (encryptedLoopback) {
-                "已通过本地 AES-256-GCM 加密与解密验签，点按将打开动态页"
+                localizedString(R.string.w17_push_loopback_ok_b, "已通过本地 AES-256-GCM 加密与解密验签，点按将打开动态页")
             } else {
-                "通知权限、渠道与深度链接跳转正常，点按将打开动态页"
+                localizedString(R.string.w17_push_local_ok_b, "通知权限、渠道与深度链接跳转正常，点按将打开动态页")
             },
             url = "bilipai://dynamic",
             timestampSeconds = nowSeconds,

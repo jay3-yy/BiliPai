@@ -69,6 +69,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 private data class AudioPlaybackSnapshot(
     val isPlaying: Boolean = false,
@@ -299,11 +301,12 @@ internal fun AudioModeMusicPlayer(
     titleOverride: String?,
     liquidGlassEffectsEnabled: Boolean,
     onToggleOrientation: (() -> Unit)? = null,
-    orientationActionLabel: String = "横屏",
+    orientationActionLabel: String = stringResource(R.string.w10v_landscape),
     engagementViewModel: VideoEngagementViewModel = viewModel(),
     onUserClick: (Long) -> Unit = {},
     onOpenBilibiliLink: ((String) -> Unit)? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     if (successState == null) {
         Box(
             modifier = Modifier
@@ -808,7 +811,7 @@ internal fun AudioModeMusicPlayer(
             audioSecondaryTrackKey = trackKey
             audioSecondaryRequestId += 1
         },
-        secondarySubtitleError = selectedSecondaryCues.value?.exceptionOrNull()?.let { "附加字幕加载失败，请重新选择语言重试" },
+        secondarySubtitleError = selectedSecondaryCues.value?.exceptionOrNull()?.let { context.getString(R.string.w10v_secondary_subtitle_failed) },
         videoSubtitlesEnabled = videoSubtitlesEnabled,
         onVideoSubtitlesEnabledChange = { videoSubtitlesEnabled = it },
         selectedSubtitleTrackKey = successState.subtitlePrimaryTrackKey,
@@ -836,7 +839,7 @@ internal fun AudioModeMusicPlayer(
             else -> null
         },
         onSleepTimerClick = { showSleepTimerDialog = true },
-        sleepTimerValue = if (sleepAfterCurrent) "播完当前首后停止" else formatPlayerMenuTimerValue(sleepTimerMinutes),
+        sleepTimerValue = if (sleepAfterCurrent) stringResource(R.string.w10v_sleep_stop_after_track) else formatPlayerMenuTimerValue(sleepTimerMinutes),
         audioQualityValue = audioQualityPresentation.currentLabel,
         audioQualityOptions = successState.availableAudioQualities,
         requestedAudioQuality = successState.requestedAudioQuality,
@@ -1012,7 +1015,7 @@ internal fun AudioModeMusicPlayer(
                 authorId = info.owner.mid,
                 coverUrl = coverUrl,
                 upName = info.owner.name,
-                playCountText = com.android.purebilibili.core.util.FormatUtils.formatStat(
+                playCountText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, 
                     info.stat.view.toLong()
                 ),
             ),
@@ -1050,7 +1053,7 @@ internal fun AudioModeMusicPlayer(
             onDismiss = {
                 sleepTimerFinishedEvent?.let { sleepTimerMiniManager.consumeSleepTimerFinishedEvent(it.id) }
             },
-            extendLabel = "再听 15 分钟",
+            extendLabel = stringResource(R.string.w10v_extend_15m),
             modifier = Modifier
                 .navigationBarsPadding()
                 .padding(bottom = 20.dp),

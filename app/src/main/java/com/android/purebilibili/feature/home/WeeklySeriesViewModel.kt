@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
 
 internal data class WeeklySeriesUiState(
     val number: Int? = null,
@@ -57,13 +58,13 @@ internal class WeeklySeriesViewModel(private val savedState: SavedStateHandle) :
                         mutableState.update { it.copy(periods = loaded, periodsError = null) }
                     },
                     onFailure = { failure ->
-                        mutableState.update { it.copy(periodsError = failure.message ?: "期数加载失败") }
+                        mutableState.update { it.copy(periodsError = failure.message ?: w11HomeStr(R.string.w11_weekly_periods_load_failed, "期数加载失败")) }
                     }
                 )
             }
             val number = resolveWeeklyInitialNumber(requested, periods)
             if (number == null) {
-                mutableState.update { it.copy(loading = false, error = it.periodsError ?: "暂无每周必看") }
+                mutableState.update { it.copy(loading = false, error = it.periodsError ?: w11HomeStr(R.string.w11_weekly_empty, "暂无每周必看")) }
                 return@launch
             }
             savedState["weeklyNumber"] = number
@@ -77,7 +78,7 @@ internal class WeeklySeriesViewModel(private val savedState: SavedStateHandle) :
                     }
                 },
                 onFailure = { failure ->
-                    mutableState.update { it.copy(loading = false, error = failure.message ?: "本期加载失败") }
+                    mutableState.update { it.copy(loading = false, error = failure.message ?: w11HomeStr(R.string.w11_weekly_issue_load_failed, "本期加载失败")) }
                 }
             )
         }

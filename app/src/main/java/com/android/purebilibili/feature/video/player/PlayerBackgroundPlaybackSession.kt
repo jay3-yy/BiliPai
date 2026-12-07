@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal class PlayerBackgroundPlaybackSession {
@@ -45,7 +46,7 @@ internal class PlayerBackgroundPlaybackSession {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            AppStatusPillBus.showOrToast(context, "后台播放已临时调整，默认值保存失败，请稍后重试")
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10b_bg_playback_save_err))
         }
     }
 }

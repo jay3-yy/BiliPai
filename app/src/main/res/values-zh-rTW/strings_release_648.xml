@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release648_recommendation_login">推薦帳號缺少行動端登入憑證，請重新登入</string>
+    <string name="release648_blacklist_import_login">請先登入後再從 B 站匯入黑名單</string>
+    <string name="release648_blacklist_import_account_changed">帳號已切換，請重新匯入</string>
+    <string name="release648_blacklist_reload_account_changed">帳號已切換，請重新載入</string>
+    <string name="release648_blacklist_refresh">重新整理清單</string>
+    <string name="release648_blacklist_empty">B 站黑名單是空的</string>
+    <string name="release648_blacklist_unblock_title">移出 B 站黑名單</string>
+    <string name="release648_blacklist_unblock_confirm">確定將 %1$s 移出 B 站黑名單？</string>
+    <string name="release648_blacklist_local">本機</string>
+    <string name="release648_blacklist_online">B 站黑名單</string>
+    <string name="release648_blacklist_local_unblocked">已解除本機封鎖</string>
+    <string name="release648_cover_processing">處理中…</string>
+    <string name="release648_cover_adjust">調整裁切</string>
+    <string name="release648_cover_title">裁切封面</string>
+    <string name="release648_cover_preview">封面裁切預覽</string>
+    <string name="release648_cover_hint">拖曳或雙指縮放以調整 16:9 封面區域</string>
+    <string name="release648_cover_reset">重設</string>
+    <string name="release648_cover_read_error">無法讀取所選圖片</string>
+    <string name="release648_cover_error">裁切封面失敗</string>
+    <string name="release648_cover_save_error">儲存裁切封面失敗</string>
+    <string name="release648_hl_language_t">補齊三語介面</string>
+    <string name="release648_hl_language_d">補齊手機、電視和手錶端的簡體中文、繁體中文（台灣）和英文文案，並支援電視端切換語言。</string>
+    <string name="release648_hl_fullscreen_video_output_t">修正橫直向切換黑畫面</string>
+    <string name="release648_hl_fullscreen_video_output_d">切換橫直向和全螢幕時沿用目前畫面，退出直向全螢幕後恢復影片輸出。</string>
+    <string name="release648_hl_danmaku_opacity_t">修正彈幕不透明度</string>
+    <string name="release648_hl_danmaku_opacity_d">獨立彈幕層依目前不透明度繪製，避免彈幕過亮或切換播放模式後與設定不符。</string>
+    <string name="release648_hl_recommendation_feedback_sync_t">修正不感興趣同步</string>
+    <string name="release648_hl_recommendation_feedback_sync_d">首頁推薦回饋使用目前的推薦帳號提交，伺服器提供明確原因時會顯示在失敗提示裡。</string>
+    <string name="release648_hl_local_and_bilibili_blacklists_t">分開管理本機與 B 站黑名單</string>
+    <string name="release648_hl_local_and_bilibili_blacklists_d">可直接檢視、重新整理和移除 B 站黑名單中的使用者，也可單獨將名單匯入本機。</string>
+    <string name="release648_hl_favorite_cover_crop_t">收藏夾封面支援裁切</string>
+    <string name="release648_hl_favorite_cover_crop_d">編輯收藏夾封面時，拖曳或雙指縮放圖片調整 16:9 區域，再儲存封面。</string>
+    <string name="release648_hl_listen_video_album_covers_t">完善播客隨聽合集封面</string>
+    <string name="release648_hl_listen_video_album_covers_d">合併重複的收藏合集資訊，並為缺少封面的合集補上預覽圖。</string>
+    <string name="release648_hl_developer_honeycomb_clip_t">修正開發者蜂巢越界</string>
+    <string name="release648_hl_developer_honeycomb_clip_d">在 MD3 主題中拖動蜂巢時，頭像會在蜂巢框內裁切。</string>
+    <string name="release648_hl_restore_selected_launcher_icon_t">完善桌面圖示入口恢復</string>
+    <string name="release648_hl_restore_selected_launcher_icon_d">恢復桌面入口時會檢查目前選定的應用程式圖示入口。</string>
+    <string name="release648_hl_listen_action">開啟播客隨聽</string>
+    <string name="release648_hl_icon_action">圖示設定</string>
+</resources>

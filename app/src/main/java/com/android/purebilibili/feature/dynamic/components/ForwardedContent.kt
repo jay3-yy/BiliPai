@@ -30,6 +30,8 @@ import coil3.ImageLoader
 import com.android.purebilibili.data.model.response.DynamicItem
 import com.android.purebilibili.data.model.response.DrawMajor
 import com.android.purebilibili.data.model.response.OpusMajor
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal data class ForwardedImagePreviewState(
     val images: List<String>,
@@ -140,11 +142,12 @@ fun ForwardedContent(
     ) {
         // 原作者
         if (author != null) {
-            val authorTimeText = remember(author.pub_time, author.pub_ts) {
+            val lfmtFwdCtx = androidx.compose.ui.platform.LocalContext.current
+            val authorTimeText = remember(lfmtFwdCtx, author.pub_time, author.pub_ts) {
                 resolveDynamicAuthorTimeText(
                     pubTime = author.pub_time,
                     pubTs = author.pub_ts
-                )
+                ) { ts, now -> com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtFwdCtx, ts, now) }
             }
             val origAuthorClickMid = remember(orig) { resolveDynamicAuthorClickMid(orig) }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -212,7 +215,7 @@ fun ForwardedContent(
         // 原动态失效/删除占位提示（对齐 PiliPlus）
         val isOrigNoneMajor = content?.major?.type == "MAJOR_TYPE_NONE" || orig.type == "DYNAMIC_TYPE_NONE"
         if (isOrigNoneMajor) {
-            val tips = content?.major?.none?.tips?.trim()?.takeIf { it.isNotEmpty() } ?: "源动态已被作者删除或已失效"
+            val tips = content?.major?.none?.tips?.trim()?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.w11_origin_dynamic_deleted)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -275,7 +278,7 @@ fun ForwardedContent(
                 )
                 if (!isDetail && bodyTextOverflow && onDynamicDetailClick != null && origDynamicId.isNotEmpty()) {
                     AppText(
-                        text = "展开更多",
+                        text = stringResource(R.string.w11_expand_more),
                         fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.appActionClickable(onClick = openOrigDynamic),
@@ -303,7 +306,7 @@ fun ForwardedContent(
                 archive = pgc,
                 sourceIdentity = bangumiTarget?.let { "bangumi_${it.seasonId}" } ?: pgc.bvid,
                 publishTs = author?.pub_ts ?: 0L,
-                cornerBadgeText = "番剧",
+                cornerBadgeText = stringResource(R.string.w11_bangumi),
                 onClick = { bangumiTarget?.let { onBangumiClick(it.seasonId, it.epId) } }
             )
             Spacer(modifier = Modifier.height(AppSpacingTokens.Small))

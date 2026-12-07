@@ -29,7 +29,7 @@ internal class DynamicReserveCardSession(private val seed: OpusLinkCard) {
         submitting = false
         outcome.fold(
             onSuccess = { result = it; errorMessage = null },
-            onFailure = { errorMessage = it.message?.takeIf(String::isNotBlank) ?: "预约操作失败" },
+            onFailure = { errorMessage = it.message?.takeIf(String::isNotBlank) ?: com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_reserve_failed, "预约操作失败") },
         )
         return true
     }

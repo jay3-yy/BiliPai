@@ -31,12 +31,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.random.Random
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 object DynamicCreateRepository {
     suspend fun publish(context: Context, draft: DynamicPublishDraft): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val csrf = TokenManager.csrfCache.orEmpty()
-            if (csrf.isBlank()) error("请先登录")
+            if (csrf.isBlank()) error(localizedString(R.string.w11_please_login, "请先登录"))
             val mid = TokenManager.midCache ?: 0L
             val publishOption = draft.toCreateOption()
             val pics = draft.imageUris.map { uriString ->
@@ -51,7 +53,7 @@ object DynamicCreateRepository {
                 richTokens = draft.richTokens,
             )
             if (contents.isEmpty() && pics.isEmpty() && draft.reserveId <= 0L) {
-                error("内容不能为空")
+                error(localizedString(R.string.w11_content_empty, "内容不能为空"))
             }
             val request = DynamicCreateFeedRequest(
                 dyn_req = DynamicCreateFeedReq(
@@ -73,7 +75,7 @@ object DynamicCreateRepository {
             )
             val response = NetworkModule.dynamicApi.createFeedDynamic(csrf = csrf, body = request)
             if (response.code != 0) {
-                error(response.message.ifBlank { "发布失败" })
+                error(response.message.ifBlank { localizedString(R.string.w11_publish_failed, "发布失败") })
             }
             resolveCreatedDynamicId(response.data)
         }
@@ -86,8 +88,8 @@ object DynamicCreateRepository {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val csrf = TokenManager.csrfCache.orEmpty()
-            if (csrf.isBlank()) error("请先登录")
-            if (dynamicId.isBlank()) error("无法识别该动态")
+            if (csrf.isBlank()) error(localizedString(R.string.w11_please_login, "请先登录"))
+            if (dynamicId.isBlank()) error(localizedString(R.string.w11_cannot_identify_dynamic, "无法识别该动态"))
             val publishOption = draft.toCreateOption()
             val pics = draft.imageUris.map { uriString ->
                 draft.existingImages.firstOrNull { it.img_src == uriString }
@@ -101,7 +103,7 @@ object DynamicCreateRepository {
                 emotes = draft.emotes,
                 richTokens = draft.richTokens,
             )
-            if (contents.isEmpty() && pics.isEmpty() && draft.reserveId <= 0L) error("内容不能为空")
+            if (contents.isEmpty() && pics.isEmpty() && draft.reserveId <= 0L) error(localizedString(R.string.w11_content_empty, "内容不能为空"))
             val mid = TokenManager.midCache ?: 0L
             val uploadId = "${mid}_${System.currentTimeMillis() / 1000}_${Random.nextInt(1000, 10000)}"
             val request = DynamicEditFeedRequest(
@@ -138,7 +140,7 @@ object DynamicCreateRepository {
                 subKey = wbiKeys.second,
             )
             val response = NetworkModule.dynamicApi.editFeedDynamic(query = query, body = request)
-            if (response.code != 0) error(response.message.ifBlank { "编辑失败" })
+            if (response.code != 0) error(response.message.ifBlank { localizedString(R.string.w11_edit_failed, "编辑失败") })
         }
     }
 
@@ -153,12 +155,12 @@ object DynamicCreateRepository {
     ): Result<DynamicCreatedVote> = withContext(Dispatchers.IO) {
         runCatching {
             val csrf = TokenManager.csrfCache.orEmpty()
-            if (csrf.isBlank()) error("请先登录")
+            if (csrf.isBlank()) error(localizedString(R.string.w11_please_login, "请先登录"))
             val cleanedOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
             if (title.isBlank() || cleanedOptions.size < 2) {
-                error("至少填写标题和两个选项")
+                error(localizedString(R.string.w17_vote_min_opts, "至少填写标题和两个选项"))
             }
-            if (imageUrls.isNotEmpty() && (imageUrls.size != cleanedOptions.size || imageUrls.any { it.isBlank() })) error("请为每个选项添加图片")
+            if (imageUrls.isNotEmpty() && (imageUrls.size != cleanedOptions.size || imageUrls.any { it.isBlank() })) error(localizedString(R.string.w11_vote_add_all_images_err, "请为每个选项添加图片"))
             val request = DynamicCreateVoteRequest(
                     vote_info = DynamicCreateVoteInfo(
                         title = title.trim(),
@@ -174,10 +176,10 @@ object DynamicCreateRepository {
             val response = if (voteId == null) NetworkModule.dynamicApi.createVote(csrf, request)
                 else NetworkModule.dynamicApi.updateVote(csrf, request)
             if (response.code != 0) {
-                error(response.message.ifBlank { "创建投票失败" })
+                error(response.message.ifBlank { localizedString(R.string.w17_vote_create_fail, "创建投票失败") })
             }
             val resultId = response.data?.vote_id?.takeIf { it > 0 } ?: voteId ?: 0L
-            if (resultId <= 0L) error("投票创建失败")
+            if (resultId <= 0L) error(localizedString(R.string.w17_vote_create_fail_2, "投票创建失败"))
             DynamicCreatedVote(voteId = resultId, title = title.trim())
         }
     }
@@ -191,7 +193,7 @@ object DynamicCreateRepository {
                     pageNum = if (page == 1) 1 else null,
                     offset = if (page > 1) (page - 1) * 20 else null,
                 )
-                if (response.code != 0) error(response.message.ifBlank { "搜索话题失败" })
+                if (response.code != 0) error(response.message.ifBlank { localizedString(R.string.w15_shr_search_topic_err, "搜索话题失败") })
                 val data = response.data ?: com.android.purebilibili.data.model.response.DynamicTopicSearchData()
                 data.copy(topic_items = data.topic_items.filter { it.id > 0L && it.name.isNotBlank() }.distinctBy { it.id })
             }
@@ -205,18 +207,18 @@ object DynamicCreateRepository {
     ): Result<DynamicCreatedReserve> = withContext(Dispatchers.IO) {
         runCatching {
             val csrf = TokenManager.csrfCache.orEmpty()
-            if (csrf.isBlank()) error("请先登录")
-            if (title.isBlank()) error("请填写预约标题")
+            if (csrf.isBlank()) error(localizedString(R.string.w11_please_login, "请先登录"))
+            if (title.isBlank()) error(localizedString(R.string.w11_reserve_title_required, "请填写预约标题"))
             val response = if (reserveId == null) NetworkModule.dynamicApi.createReserve(
                 subType = subType, title = title.trim(), livePlanStartTime = livePlanStartTimeSeconds, csrf = csrf
             ) else NetworkModule.dynamicApi.updateReserve(
                 id = reserveId, subType = subType, title = title.trim(), livePlanStartTime = livePlanStartTimeSeconds, csrf = csrf
             )
             if (response.code != 0) {
-                error(response.message.ifBlank { "创建预约失败" })
+                error(response.message.ifBlank { localizedString(R.string.w17_res_create_fail, "创建预约失败") })
             }
             val resultId = response.data?.sid?.takeIf { it > 0 } ?: reserveId ?: 0L
-            if (resultId <= 0L) error("预约创建失败")
+            if (resultId <= 0L) error(localizedString(R.string.w17_res_create_fail_2, "预约创建失败"))
             DynamicCreatedReserve(reserveId = resultId, title = title.trim())
         }
     }
@@ -235,16 +237,16 @@ object DynamicCreateRepository {
     suspend fun getReserveInfo(id: Long): Result<com.android.purebilibili.data.model.response.DynamicReserveInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val response = NetworkModule.dynamicApi.getReserveInfo(id)
-            if (response.code != 0) error(response.message.ifBlank { "加载预约失败" })
-            response.data ?: error("预约信息为空")
+            if (response.code != 0) error(response.message.ifBlank { localizedString(R.string.w11_load_reserve_failed, "加载预约失败") })
+            response.data ?: error(localizedString(R.string.w17_res_empty, "预约信息为空"))
         }
     }
 
     private fun DynamicPublishDraft.toCreateOption(): DynamicCreateOption? {
-        if (private && publishAtSeconds != null) error("定时发布不支持仅自己可见")
+        if (private && publishAtSeconds != null) error(localizedString(R.string.w17_sched_no_private, "定时发布不支持仅自己可见"))
         publishAtSeconds?.let {
             val now = System.currentTimeMillis() / 1000L
-            if (it < now + 360 || it > now + 7 * 24 * 60 * 60) error("定时发布时间需在 6 分钟后至 7 天内")
+            if (it < now + 360 || it > now + 7 * 24 * 60 * 60) error(localizedString(R.string.w17_sched_window, "定时发布时间需在 6 分钟后至 7 天内"))
         }
         if (!private && publishAtSeconds == null && replyOption == null) return null
         return DynamicCreateOption(

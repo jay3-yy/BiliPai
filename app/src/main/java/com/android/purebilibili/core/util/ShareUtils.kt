@@ -3,6 +3,8 @@ package com.android.purebilibili.core.util
 
 import android.content.Context
 import android.content.Intent
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 🔗 分享工具类
@@ -92,7 +94,7 @@ object ShareUtils {
         }
         
         try {
-            context.startActivity(Intent.createChooser(intent, "分享视频"))
+            context.startActivity(Intent.createChooser(intent, localizedString(R.string.w17_share_video, "分享视频")))
             //  记录分享事件
             AnalyticsHelper.logShare(bvid, "system_share")
         } catch (e: Exception) {
@@ -117,7 +119,7 @@ object ShareUtils {
         }
 
         try {
-            context.startActivity(Intent.createChooser(intent, "分享合集"))
+            context.startActivity(Intent.createChooser(intent, localizedString(R.string.w10v_share_collection, "分享合集")))
         } catch (e: Exception) {
             Logger.e("ShareUtils", "分享合集失败: ${e.message}")
         }
@@ -127,7 +129,7 @@ object ShareUtils {
         context: Context,
         subject: String,
         text: String,
-        chooserTitle: String = "分享"
+        chooserTitle: String = localizedString(R.string.w11_share, "分享")
     ) {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -165,7 +167,7 @@ object ShareUtils {
         }
         
         try {
-            context.startActivity(Intent.createChooser(intent, "分享"))
+            context.startActivity(Intent.createChooser(intent, localizedString(R.string.w11_share, "分享")))
         } catch (e: Exception) {
             Logger.e("ShareUtils", "分享失败: ${e.message}")
         }

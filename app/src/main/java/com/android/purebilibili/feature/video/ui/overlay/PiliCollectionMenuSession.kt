@@ -17,6 +17,7 @@ import com.android.purebilibili.feature.video.ui.components.resolveCollectionSub
 import com.android.purebilibili.feature.video.ui.components.resolveCurrentUgcEpisodeAid
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 data class PiliCollectionMenuSession(
@@ -81,10 +82,10 @@ fun rememberPiliCollectionMenuSession(
                             if (it != (remoteSubscribed ?: cachedSubscribed)) subscriptionHaptic(HapticType.LIGHT)
                             remoteSubscribed = it
                             SettingsManager.setCollectionSubscription(context, seasonId, it)
-                            AppStatusPillBus.showOrToast(context, if (it) "已订阅合集" else "已取消订阅合集")
+                            AppStatusPillBus.showOrToast(context, context.getString(if (it) R.string.w9v_collection_subscribed else R.string.w9v_collection_unsubscribed))
                         }.onFailure {
                             if (identity != TokenManager.accountIdentity.value) return@onFailure
-                            AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("合集订阅操作失败"), longDuration = true)
+                            AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage(context.getString(R.string.w9v_collection_sub_failed)))
                         }
                 } finally {
                     if (identity == TokenManager.accountIdentity.value) {

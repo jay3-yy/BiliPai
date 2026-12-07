@@ -132,6 +132,8 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
@@ -573,18 +575,19 @@ private fun ImagePreviewOverlayContent(
     val verticalDismissSnapAnim = remember { androidx.compose.animation.core.Animatable(0f) }
     val verticalDismissSnapAnimX = remember { androidx.compose.animation.core.Animatable(0f) }
 
-    fun handleImageSaveResult(success: Boolean, successMessage: String = "图片已保存到相册") {
+    fun handleImageSaveResult(success: Boolean, successMessage: String = context.getString(R.string.w11_image_saved)) {
         haptic(resolveImagePreviewSaveFeedback(success))
         AppStatusPillBus.showOrToast(
             context,
-            if (success) successMessage else "保存失败，请重试",
-        )
+            if (success) successMessage else context.getString(R.string.w11_save_failed_retry),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     fun handleImageShareResult(success: Boolean) {
         haptic(resolveImagePreviewSaveFeedback(success))
         if (!success) {
-            AppStatusPillBus.showOrToast(context, "分享失败，请重试")
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w11_share_failed_retry))
         }
     }
 
@@ -729,7 +732,7 @@ private fun ImagePreviewOverlayContent(
                 val success = saveMotionPhotoToGallery(context, imageUrl, videoUrl)
                 isSaving = false
                 withContext(Dispatchers.Main.immediate) {
-                    handleImageSaveResult(success, successMessage = "实况照片已保存到相册")
+                    handleImageSaveResult(success, successMessage = context.getString(R.string.w11_motion_photo_saved))
                 }
             }
         } else {
@@ -746,7 +749,7 @@ private fun ImagePreviewOverlayContent(
                 val success = saveLivePhotoVideoToGallery(context, videoUrl)
                 isSaving = false
                 withContext(Dispatchers.Main.immediate) {
-                    handleImageSaveResult(success, successMessage = "实况视频已保存到相册")
+                    handleImageSaveResult(success, successMessage = context.getString(R.string.w11_live_video_saved))
                 }
             }
         } else {
@@ -1138,14 +1141,14 @@ private fun ImagePreviewOverlayContent(
             if (!openingStarted && initialPlaceholder.image == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     com.android.purebilibili.core.ui.components.AppText(
-                        "图片加载中…",
+                        stringResource(R.string.w11_image_loading_dots),
                         color = MediaContrastPalette.Foreground,
                     )
                 }
             } else if (previewLoadFailed) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     com.android.purebilibili.core.ui.components.AppText(
-                        "图片加载失败，点击关闭",
+                        stringResource(R.string.w11_image_load_failed_tap_close),
                         color = MediaContrastPalette.Foreground,
                     )
                 }
@@ -1671,7 +1674,7 @@ private fun ImagePreviewOverlayContent(
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
                         AppText(
-                            text = if (ultraHdrBoostEnabled) "Ultra HDR" else "HDR 关",
+                            text = if (ultraHdrBoostEnabled) "Ultra HDR" else stringResource(R.string.w11_hdr_off),
                             color = MediaContrastPalette.Foreground.copy(
                                 alpha = if (ultraHdrBoostEnabled) 0.96f else 0.7f
                             ),
@@ -1895,7 +1898,7 @@ private fun ImagePreviewOverlayContent(
                     val isOriginalQuality = currentPage in originalQualityPages
                     ImagePreviewCommentTopBar(
                         label = if (isOriginalQuality) {
-                            "原图模式"
+                            stringResource(R.string.w11_original_image_mode)
                         } else {
                             commentContext.originalSizeLabels.getOrNull(currentPage)
                                 ?: resolveCommentImageOriginalSizeLabel(null)
@@ -1941,7 +1944,7 @@ private fun ImagePreviewOverlayContent(
                     ) {
                         AppIcon(
                             imageVector = rememberAppClearIcon(),
-                            contentDescription = "关闭",
+                            contentDescription = stringResource(R.string.w11_close),
                             tint = MediaContrastPalette.Foreground
                         )
                     }
@@ -2061,7 +2064,7 @@ private fun ImagePreviewOverlayContent(
                                 } else {
                                     rememberAppVisibilityOnIcon()
                                 },
-                                contentDescription = if (imagePreviewTextVisible) "隐藏图片文字" else "显示图片文字",
+                                contentDescription = stringResource(if (imagePreviewTextVisible) R.string.w11_hide_image_text else R.string.w11_show_image_text),
                                 tint = MediaContrastPalette.Foreground
                             )
                         }
@@ -2095,7 +2098,7 @@ private fun ImagePreviewOverlayContent(
                         } else {
                             AppIcon(
                                 imageVector = shareIcon,
-                                contentDescription = "分享图片",
+                                contentDescription = stringResource(R.string.w11_share_image),
                                 tint = MediaContrastPalette.Foreground
                             )
                         }
@@ -2122,7 +2125,7 @@ private fun ImagePreviewOverlayContent(
                         } else {
                             AppIcon(
                                 imageVector = rememberAppDownloadIcon(),
-                                contentDescription = "保存图片",
+                                contentDescription = stringResource(R.string.w11_save_image),
                                 tint = MediaContrastPalette.Foreground
                             )
                         }
@@ -2262,7 +2265,7 @@ private fun ImagePreviewOverlayContent(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 AppText(
-                                    text = if (isLivePhotoEnabled) "实况" else "实况已关",
+                                    text = stringResource(if (isLivePhotoEnabled) R.string.w11_live_photo else R.string.w11_live_photo_off),
                                     color = Color.White,
                                     fontSize = MaterialTheme.typography.labelMedium.fontSize,
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
@@ -2270,7 +2273,7 @@ private fun ImagePreviewOverlayContent(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 AppIcon(
                                     imageVector = if (showLivePhotoMenu) rememberAppChevronUpIcon() else rememberAppChevronDownIcon(),
-                                    contentDescription = "实况菜单",
+                                    contentDescription = stringResource(R.string.w11_live_photo_menu),
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -2302,7 +2305,7 @@ private fun ImagePreviewOverlayContent(
                                             LivePhotoIcon(enabled = !isLivePhotoEnabled)
                                             Spacer(modifier = Modifier.width(10.dp))
                                             AppText(
-                                                text = if (isLivePhotoEnabled) "关闭实况" else "开启实况",
+                                                text = stringResource(if (isLivePhotoEnabled) R.string.w11_turn_off_live_photo else R.string.w11_turn_on_live_photo),
                                                 color = Color.White,
                                                 fontSize = MaterialTheme.typography.bodyMedium.fontSize
                                             )
@@ -2336,7 +2339,7 @@ private fun ImagePreviewOverlayContent(
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
                                             AppText(
-                                                text = "重新播放",
+                                                text = stringResource(R.string.w11_replay),
                                                 color = Color.White,
                                                 fontSize = MaterialTheme.typography.bodyMedium.fontSize
                                             )
@@ -2368,7 +2371,7 @@ private fun ImagePreviewOverlayContent(
                             } else {
                                 Icons.AutoMirrored.Filled.VolumeUp
                             },
-                            contentDescription = if (isLivePhotoMuted) "开启声音" else "静音",
+                            contentDescription = stringResource(if (isLivePhotoMuted) R.string.w11_unmute else R.string.w11_mute),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
@@ -2384,29 +2387,29 @@ private fun ImagePreviewOverlayContent(
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ImagePreviewActionButton(
-                        label = "查看原图",
+                        label = stringResource(R.string.w11_view_original),
                         onClick = {
                             showOrdinaryImageActions = false
                             originalQualityPages = originalQualityPages + pagerState.currentPage
                         }
                     )
                     ImagePreviewActionButton(
-                        label = "分享",
+                        label = stringResource(R.string.w11_share),
                         onClick = {
                             showOrdinaryImageActions = false
                             requestShareCurrentImage(currentImageUrl)
                         }
                     )
                     ImagePreviewActionButton(
-                        label = "复制链接",
+                        label = stringResource(R.string.w11_copy_link),
                         onClick = {
                             showOrdinaryImageActions = false
                             val clipboard = context.getSystemService(ClipboardManager::class.java)
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("图片链接", currentImageUrl))
+                            clipboard?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.w11_image_link), currentImageUrl))
                         }
                     )
                     ImagePreviewActionButton(
-                        label = "保存图片",
+                        label = stringResource(R.string.w11_save_image),
                         onClick = {
                             showOrdinaryImageActions = false
                             requestSaveCurrentImage(currentImageUrl)
@@ -2414,14 +2417,14 @@ private fun ImagePreviewOverlayContent(
                     )
                     if (!currentLiveVideoUrl.isNullOrBlank()) {
                         ImagePreviewActionButton(
-                            label = "保存实况照片 (Motion Photo)",
+                            label = stringResource(R.string.w11_save_motion_photo),
                             onClick = {
                                 showOrdinaryImageActions = false
                                 requestSaveMotionPhoto(currentImageUrl, currentLiveVideoUrl)
                             }
                         )
                         ImagePreviewActionButton(
-                            label = "保存实况视频 (MP4)",
+                            label = stringResource(R.string.w11_save_live_video_mp4),
                             onClick = {
                                 showOrdinaryImageActions = false
                                 requestSaveLivePhotoVideo(currentLiveVideoUrl)
@@ -2430,7 +2433,7 @@ private fun ImagePreviewOverlayContent(
                     }
                     if (images.size > 1) {
                         ImagePreviewActionButton(
-                            label = "保存全部图片",
+                            label = stringResource(R.string.w11_save_all_images),
                             onClick = {
                                 showOrdinaryImageActions = false
                                 requestSaveAllImages()
@@ -2488,7 +2491,7 @@ private fun ImagePreviewCommentTopBar(
         ) {
             AppIcon(
                 imageVector = rememberAppClearIcon(),
-                contentDescription = "关闭",
+                contentDescription = stringResource(R.string.w11_close),
                 tint = MediaContrastPalette.Foreground,
                 modifier = Modifier.size(AppSpacingTokens.ExtraLarge)
             )
@@ -2546,7 +2549,7 @@ private fun ImagePreviewCommentTopBar(
             } else {
                 AppIcon(
                     imageVector = shareIcon,
-                    contentDescription = "分享图片",
+                    contentDescription = stringResource(R.string.w11_share_image),
                     tint = MediaContrastPalette.Foreground,
                     modifier = Modifier.size(AppSpacingTokens.ExtraLarge - AppSpacingTokens.Micro / 2)
                 )
@@ -2589,10 +2592,11 @@ private fun ImagePreviewCommentPanel(
     onReply: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var localLiked by remember(context.replyId, context.liked) { mutableStateOf(context.liked) }
     var localLikeCount by remember(context.replyId, context.likeCount) { mutableIntStateOf(context.likeCount) }
     val displayLikeCount = remember(localLikeCount) {
-        FormatUtils.formatStat(localLikeCount.coerceAtLeast(0).toLong())
+        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, localLikeCount.coerceAtLeast(0).toLong())
     }
 
     Column(
@@ -2658,7 +2662,7 @@ private fun ImagePreviewCommentPanel(
                 contentAlignment = Alignment.CenterStart
             ) {
                 AppText(
-                    text = "回复 ${context.authorName}",
+                    text = stringResource(R.string.w11_reply_author_fmt, context.authorName),
                     color = MediaContrastPalette.Foreground.copy(alpha = 0.56f),
                     fontSize = MaterialTheme.typography.labelMedium.fontSize,
                     maxLines = 1,
@@ -2685,7 +2689,7 @@ private fun ImagePreviewCommentPanel(
             Spacer(modifier = Modifier.width(AppSpacingTokens.Medium + AppSpacingTokens.Micro))
             ImagePreviewCommentActionButton(
                 icon = shareIcon,
-                label = "转发",
+                label = stringResource(R.string.w11_forward),
                 selected = false,
                 enabled = enabled,
                 onClick = onShare,
@@ -2808,8 +2812,9 @@ suspend fun shareImageFromPreview(context: Context, imageUrl: String, publicCont
                 clipData = ClipData.newUri(context.contentResolver, "BiliPai image", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val chooser = Intent.createChooser(sendIntent, "分享图片").apply {
-                putExtra(Intent.EXTRA_TITLE, "分享图片")
+            val shareImgTitle = context.getString(R.string.w11_share_image)
+            val chooser = Intent.createChooser(sendIntent, shareImgTitle).apply {
+                putExtra(Intent.EXTRA_TITLE, shareImgTitle)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 if (context !is Activity) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

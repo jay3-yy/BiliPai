@@ -10,6 +10,8 @@ import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 举报原因选择对话框。
@@ -25,19 +27,19 @@ fun ReportReasonDialog(
     if (!visible) return
 
     val reasons = listOf(
-        1 to "垃圾广告",
-        2 to "色情",
-        3 to "刷屏",
-        4 to "引战",
-        5 to "剧透",
-        7 to "人身攻击",
-        8 to "内容不相关",
-        0 to "其他"
+        1 to stringResource(R.string.w10v_report_spam),
+        2 to stringResource(R.string.w10v_report_porn),
+        3 to stringResource(R.string.w10v_report_flood),
+        4 to stringResource(R.string.w10v_report_bait),
+        5 to stringResource(R.string.w10v_report_spoiler),
+        7 to stringResource(R.string.w10v_report_attack),
+        8 to stringResource(R.string.w10v_report_offtopic),
+        0 to stringResource(R.string.w10v_report_other)
     )
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("举报原因", fontWeight = FontWeight.Bold) },
+        title = { AppText(stringResource(R.string.w10v_report_reason_title), fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 reasons.forEach { (code, label) ->
@@ -57,7 +59,7 @@ fun ReportReasonDialog(
         confirmButton = {},
         dismissButton = {
             AppTextButton(onClick = onDismiss) {
-                AppText("取消")
+                AppText(stringResource(R.string.w10v_cancel))
             }
         }
     )

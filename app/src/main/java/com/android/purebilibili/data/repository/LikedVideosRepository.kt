@@ -7,6 +7,8 @@ import com.android.purebilibili.core.util.IdUtils
 import com.android.purebilibili.data.model.response.VideoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 object LikedVideosRepository {
     data class Page(
@@ -57,7 +59,7 @@ object LikedVideosRepository {
 
             check(response.code == 0) {
                 response.message.ifBlank {
-                    "获取${if (isCoinArchive) "投币" else "点赞"}视频失败：${response.code}"
+                    if (isCoinArchive) localizedString(R.string.w17_coin_vid_fail_fmt, "获取投币视频失败：${response.code}", response.code) else localizedString(R.string.w17_like_vid_fail_fmt, "获取点赞视频失败：${response.code}", response.code)
                 }
             }
             val data = response.data

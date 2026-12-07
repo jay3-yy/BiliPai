@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @androidx.compose.runtime.Immutable
 internal data class LiveMatchGradeState(
@@ -74,8 +76,8 @@ internal class LiveMatchGradeViewModel : ViewModel() {
                 val response = NetworkModule.api.getLiveMatchGrades(id, game, cookie(session))
                 ensureActive()
                 if (!isCurrent(context)) return@launch
-                check(response.code == 0) { response.message.ifBlank { "选手评分加载失败" } }
-                val data = checkNotNull(response.data) { "选手评分数据为空" }
+                check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w12_match_grade_load_failed, "选手评分加载失败") } }
+                val data = checkNotNull(response.data) { localizedString(R.string.w12_match_grade_data_empty, "选手评分数据为空") }
                 val resolvedGames = maxOf(knownGames, data.currentGame ?: 1).coerceIn(1, 99)
                 mutableState.update { current ->
                     if (current.contestId == context.contestId && current.game == context.game &&
@@ -86,7 +88,7 @@ internal class LiveMatchGradeViewModel : ViewModel() {
                 }
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (error: Exception) {
-                val errorMsg = error.message ?: "选手评分加载失败"
+                val errorMsg = error.message ?: localizedString(R.string.w12_match_grade_load_failed, "选手评分加载失败")
                 mutableState.update { current ->
                     if (current.contestId == context.contestId && current.game == context.game &&
                         current.account == context.account && TokenManager.accountIdentity.value == context.account
@@ -125,8 +127,8 @@ internal class LiveMatchGradeViewModel : ViewModel() {
                 val response = NetworkModule.api.getReplyList(WbiUtils.sign(params, img, sub), cookie(session))
                 ensureActive()
                 if (!isCurrent(context)) return@launch
-                check(response.code == 0) { response.message.ifBlank { "评分评论加载失败（${response.code}）" } }
-                val data = checkNotNull(response.data) { "评分评论数据为空" }
+                check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w12_match_grade_comments_load_failed_code_fmt, "评分评论加载失败（${response.code}）", response.code) } }
+                val data = checkNotNull(response.data) { localizedString(R.string.w12_match_grade_comments_empty, "评分评论数据为空") }
                 val incoming = data.replies.orEmpty()
                 val next = data.cursor.paginationReply?.nextOffset.orEmpty()
                 val reachedEnd = data.cursor.isEnd || next.isBlank() || next == requestOffset
@@ -142,7 +144,7 @@ internal class LiveMatchGradeViewModel : ViewModel() {
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (error: Exception) {
                 if (isCurrent(context)) {
-                    val errorMsg = error.message ?: "评分评论加载失败"
+                    val errorMsg = error.message ?: localizedString(R.string.w12_match_grade_comments_load_failed, "评分评论加载失败")
                     mutableComments.update { current ->
                         if (current.gradeId != player.gradeId || current.mode != requestMode) current
                         else current.copy(loading = false, error = errorMsg)
@@ -167,7 +169,7 @@ internal class LiveMatchGradeViewModel : ViewModel() {
         if (session.sessData.isBlank() || csrf.isBlank() || context.account.mid == null) {
             mutableState.update { current ->
                 if (current.contestId == context.contestId && current.game == context.game && current.account == context.account) {
-                    current.copy(feedback = "请先登录后参与评分和评论", requiresLogin = true, feedbackPlayerId = player.playerId)
+                    current.copy(feedback = localizedString(R.string.w12_match_login_to_rate_comment, "请先登录后参与评分和评论"), requiresLogin = true, feedbackPlayerId = player.playerId)
                 } else current
             }
             return
@@ -187,9 +189,9 @@ internal class LiveMatchGradeViewModel : ViewModel() {
                     }
                     check(code == 0) {
                         when (code) {
-                            -101 -> "登录已过期，请重新登录"
-                            84088 -> "比赛尚未开始，暂不能评分"
-                            else -> message.ifBlank { "提交失败（$code）" }
+                            -101 -> localizedString(R.string.w12_match_login_expired, "登录已过期，请重新登录")
+                            84088 -> localizedString(R.string.w12_match_not_started_cannot_rate, "比赛尚未开始，暂不能评分")
+                            else -> message.ifBlank { localizedString(R.string.w12_match_submit_failed_code_fmt, "提交失败（$code）", code) }
                         }
                     }
                 }
@@ -212,7 +214,7 @@ internal class LiveMatchGradeViewModel : ViewModel() {
                     val baseData = current.data ?: fallbackOld
                     current.copy(
                         data = baseData.withConfirmedRating(player.playerId, player.gradeId, score),
-                        feedback = if (message.isBlank()) "评分已提交" else "评分评论已发布",
+                        feedback = if (message.isBlank()) localizedString(R.string.w12_match_rating_submitted, "评分已提交") else localizedString(R.string.w12_match_rating_comment_published, "评分评论已发布"),
                         feedbackPlayerId = player.playerId,
                         submissionVersion = current.submissionVersion + if (message.isNotBlank()) 1 else 0
                     )
@@ -226,14 +228,14 @@ internal class LiveMatchGradeViewModel : ViewModel() {
                         val confirmed = refreshedData.withConfirmedRating(player.playerId, player.gradeId, score)
                         mutableState.update { it.copy(data = confirmed) }
                     } else {
-                        mutableState.update { it.copy(feedback = "提交成功，最新统计暂未刷新", feedbackPlayerId = player.playerId) }
+                        mutableState.update { it.copy(feedback = localizedString(R.string.w12_match_submitted_stats_pending, "提交成功，最新统计暂未刷新"), feedbackPlayerId = player.playerId) }
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (error: Exception) {
                 if (isCurrent(context)) {
-                    val feedbackText = if (accepted) "提交成功，最新统计暂未刷新"
-                        else error.message ?: "提交结果未确认，请刷新评分后再决定是否重试"
+                    val feedbackText = if (accepted) localizedString(R.string.w12_match_submitted_stats_pending, "提交成功，最新统计暂未刷新")
+                        else error.message ?: localizedString(R.string.w12_match_submit_unconfirmed, "提交结果未确认，请刷新评分后再决定是否重试")
                     mutableState.update { it.copy(feedbackPlayerId = player.playerId, feedback = feedbackText) }
                 }
             } finally {

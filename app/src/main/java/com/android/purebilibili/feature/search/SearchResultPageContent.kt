@@ -327,10 +327,10 @@ internal fun SearchResultPageContent(
                     if (onSwitchSearchType != null) {
                         val alternativeTypes = remember(targetSearchType) {
                             listOf(
-                                SearchType.ALL to "综合",
-                                SearchType.UP to "UP主",
-                                SearchType.BANGUMI to "番剧",
-                                SearchType.LIVE to "直播",
+                                SearchType.ALL to R.string.w8h_search_type_all,
+                                SearchType.UP to R.string.w8h_search_type_up,
+                                SearchType.BANGUMI to R.string.w8h_search_type_bangumi,
+                                SearchType.LIVE to R.string.w8h_search_type_live,
                             ).filterNot { (type, _) ->
                                 type == targetSearchType ||
                                     (targetSearchType == SearchType.VIDEO && type == SearchType.ALL)
@@ -341,7 +341,7 @@ internal fun SearchResultPageContent(
                                 com.android.purebilibili.core.ui.ContainerLevel.Tag
                             )
                             AppText(
-                                text = "换个分区试试",
+                                text = stringResource(R.string.w8h_search_try_section),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.secondaryText(),
                             )
@@ -349,7 +349,8 @@ internal fun SearchResultPageContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                alternativeTypes.forEach { (type, label) ->
+                                alternativeTypes.forEach { (type, labelRes) ->
+                                    val label = stringResource(labelRes)
                                     com.android.purebilibili.core.ui.components.AppSurface(
                                         shape = chipShape,
                                         color = com.android.purebilibili.core.ui.AppSurfaceTokens.cardContainer(),
@@ -688,7 +689,7 @@ internal fun SearchResultPageContent(
                             item = item,
                             appearance = genericResultCardAppearance,
                             onClick = { onBangumiClick(item.seasonId) },
-                            categoryLabel = item.seasonTypeName.ifBlank { "番剧 / 影视" },
+                            categoryLabel = item.seasonTypeName.ifBlank { stringResource(R.string.w8h_search_type_bangumi_ft) },
                             onTransitionClick = onBangumiResultClick?.let { openResult ->
                                 { key ->
                                     if (item.seasonId > 0L) openResult(item.seasonId, key)
@@ -1358,7 +1359,7 @@ private fun SearchCorrectionTipBanner(
             )
             if (tip.originalQuery.isNotBlank()) {
                 AppText(
-                    text = stringResource(R.string.search_correction_original, tip.originalQuery),
+                    text = "仍要搜索「${tip.originalQuery}」",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
@@ -1416,7 +1417,7 @@ private fun SearchRelatedQueriesSection(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppText(
-            text = stringResource(R.string.search_related_queries),
+            text = "相关搜索",
             style = MaterialTheme.typography.titleSmall,
             color = AppContentColors.secondaryText(),
         )
@@ -1444,7 +1445,6 @@ private fun SearchRelatedQueriesSection(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = AppContentColors.primaryText(),
                                 maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                             if (item.recommendReason.isNotBlank()) {
                                 AppText(
@@ -1452,7 +1452,6 @@ private fun SearchRelatedQueriesSection(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AppContentColors.secondaryText(),
                                     maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 )
                             }
                         }

@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.download
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class OfflinePlaybackSessionMetadata(
     val title: String,
@@ -25,8 +27,8 @@ internal fun resolveOfflinePlaybackSessionMetadata(
     task: DownloadTask
 ): OfflinePlaybackSessionMetadata {
     return OfflinePlaybackSessionMetadata(
-        title = task.title.ifBlank { "离线视频" },
-        artist = task.ownerName.ifBlank { if (task.isAudioOnly) "离线音频" else "离线视频" },
+        title = task.title.ifBlank { localizedString(R.string.w13_offline_video, "离线视频") },
+        artist = task.ownerName.ifBlank { if (task.isAudioOnly) localizedString(R.string.w13_offline_audio, "离线音频") else localizedString(R.string.w13_offline_video, "离线视频") },
         coverUrl = task.cover
     )
 }

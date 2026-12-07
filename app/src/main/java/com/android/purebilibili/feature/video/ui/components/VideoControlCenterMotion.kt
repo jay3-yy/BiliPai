@@ -36,6 +36,8 @@ import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** One gesture clock for all groups; native sheet dismissal/scrolling stays with its host. */
 internal class VideoControlCenterMotion {
@@ -123,9 +125,9 @@ internal fun VideoControlCenterHandle(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppText("播放设置", modifier = Modifier.weight(1f))
+            AppText(stringResource(R.string.w10v_playback_settings), modifier = Modifier.weight(1f))
             AppTextButton(onClick = { if (!motion.closing) settle(close = true) }) {
-                AppText("关闭")
+                AppText(stringResource(R.string.w10v_close))
             }
         }
     }

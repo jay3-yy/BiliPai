@@ -102,6 +102,9 @@ import com.android.purebilibili.core.util.CacheUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 /** current/total 表示已完成类别数，释放容量仅在重新统计后提供。 */
 data class CacheClearProgress(
@@ -109,7 +112,7 @@ data class CacheClearProgress(
     val total: Long,
     val isComplete: Boolean = false,
     val clearedSize: String = "",
-    val message: String = "正在准备清理"
+    val message: String = localizedString(R.string.w16b_cache_prep_anim, "正在准备清理")
 )
 
 @Composable
@@ -373,7 +376,7 @@ private fun CacheClearSelectContent(
                     leadingIcon = if (activePreset == CacheClearPreset.RECOMMENDED) {
                         { AppIcon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     } else null,
-                    label = { AppText("推荐清理", style = MaterialTheme.typography.labelMedium) }
+                    label = { AppText(stringResource(R.string.w16b_cache_preset_rec), style = MaterialTheme.typography.labelMedium) }
                 )
                 AppFilterChip(
                     selected = activePreset == CacheClearPreset.SPACE_SAVING,
@@ -381,7 +384,7 @@ private fun CacheClearSelectContent(
                     leadingIcon = if (activePreset == CacheClearPreset.SPACE_SAVING) {
                         { AppIcon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     } else null,
-                    label = { AppText("释放空间", style = MaterialTheme.typography.labelMedium) }
+                    label = { AppText(stringResource(R.string.w16b_cache_preset_space), style = MaterialTheme.typography.labelMedium) }
                 )
                 AppFilterChip(
                     selected = activePreset == CacheClearPreset.ALL,
@@ -389,7 +392,7 @@ private fun CacheClearSelectContent(
                     leadingIcon = if (activePreset == CacheClearPreset.ALL) {
                         { AppIcon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     } else null,
-                    label = { AppText("全部", style = MaterialTheme.typography.labelMedium) }
+                    label = { AppText(stringResource(R.string.w12_all), style = MaterialTheme.typography.labelMedium) }
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -403,7 +406,7 @@ private fun CacheClearSelectContent(
                     ) {
                         AppIcon(
                             imageVector = Icons.Outlined.Refresh,
-                            contentDescription = "恢复默认配色",
+                            contentDescription = localizedString(R.string.w16b_reset_def_palette, "恢复默认配色"),
                             tint = AppContentColors.secondaryText(),
                             modifier = Modifier.size(18.dp)
                         )
@@ -418,13 +421,13 @@ private fun CacheClearSelectContent(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.Palette,
-                        contentDescription = "随机配色",
+                        contentDescription = localizedString(R.string.w16b_random_palette, "随机配色"),
                         tint = AppContentColors.secondaryText(),
                         modifier = Modifier.size(18.dp)
                     )
                 }
                 AppText(
-                    text = "已选 ${selectedTargets.size}/${options.size}",
+                    text = stringResource(R.string.w16b_selected_ratio_fmt, selectedTargets.size, options.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = AppContentColors.secondaryText()
                 )
@@ -517,7 +520,7 @@ private fun CacheClearSelectContent(
         }
         Spacer(Modifier.height(6.dp))
         AppText(
-            text = "可重建缓存会按需重新获取，不会删除离线缓存、下载内容和播放记录。",
+            text = localizedString(R.string.w16b_cache_rebuild_note, "可重建缓存会按需重新获取，不会删除离线缓存、下载内容和播放记录。"),
             style = MaterialTheme.typography.labelSmall,
             color = AppContentColors.secondaryText(),
             textAlign = TextAlign.Center
@@ -527,7 +530,7 @@ private fun CacheClearSelectContent(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(vertical = 6.dp)
         ) {
-            AppText("取消")
+            AppText(stringResource(R.string.w11_cancel))
         }
     }
 }
@@ -542,7 +545,7 @@ private fun CacheClearHeroSummary(
     val textAlign = if (centered) TextAlign.Center else TextAlign.Start
     Column(horizontalAlignment = alignment) {
         AppText(
-            text = "存储使用情况",
+            text = localizedString(R.string.w16b_storage_usage, "存储使用情况"),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             textAlign = textAlign
@@ -550,9 +553,9 @@ private fun CacheClearHeroSummary(
         Spacer(Modifier.height(4.dp))
         AppText(
             text = if (breakdown == null) {
-                "正在统计缓存占用…"
+                stringResource(R.string.w16b_cache_measuring)
             } else {
-                "可回收磁盘 ${breakdown.format()} · 内存约 ${formatCacheClearBytes(breakdown.memoryCache)}"
+                stringResource(R.string.w16b_cache_disk_mem_fmt, breakdown.format(), formatCacheClearBytes(breakdown.memoryCache))
             },
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
@@ -594,16 +597,21 @@ private fun CacheDeviceStorageBar(
     val color = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.onSurface
     Spacer(Modifier.height(8.dp))
+    val storageSemanticsDescription = if (storage == null || breakdown == null) {
+        stringResource(R.string.w16b_dev_storage_measuring)
+    } else {
+        stringResource(
+            R.string.w16b_dev_and_cache_fmt,
+            resolveDeviceStorageSummary(storage.first, storage.second),
+            formatCacheClearBytes(breakdown.reclaimableDiskSize),
+        )
+    }
     Canvas(
         Modifier
             .fillMaxWidth(if (centered) 0.8f else 1f)
             .height(5.dp)
             .semantics {
-                contentDescription = if (storage == null || breakdown == null) {
-                    "设备存储统计中"
-                } else {
-                    "${resolveDeviceStorageSummary(storage.first, storage.second)}；应用缓存 ${formatCacheClearBytes(breakdown.reclaimableDiskSize)}"
-                }
+                contentDescription = storageSemanticsDescription
             }
     ) {
         val corner = CornerRadius(size.height / 2f)
@@ -707,7 +715,7 @@ private fun CacheClearCategoryRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val badgeText = if (segment.target == CacheClearTarget.APP_METADATA) "可重建" else segment.percentLabel
+                val badgeText = if (segment.target == CacheClearTarget.APP_METADATA) stringResource(R.string.w16b_rebuildable) else segment.percentLabel
                 AppText(
                     text = " · $badgeText",
                     style = MaterialTheme.typography.labelSmall,
@@ -726,8 +734,8 @@ private fun CacheClearCategoryRow(
         Spacer(Modifier.width(8.dp))
         AppText(
             text = when {
-                segment.target == CacheClearTarget.APP_METADATA -> "按需重置"
-                unknown -> "统计中"
+                segment.target == CacheClearTarget.APP_METADATA -> localizedString(R.string.w16b_reset_on_demand, "按需重置")
+                unknown -> localizedString(R.string.w16b_measuring, "统计中")
                 else -> formatCacheClearBytes(segment.bytes)
             },
             color = if (segment.selected) AppContentColors.link() else AppContentColors.secondaryText(),
@@ -775,7 +783,7 @@ private fun CacheClearProgressContent(
             )
         }
         AppText(
-            text = if (value == null) "准备中…" else "${ceil(value * 100).toInt()}%",
+            text = if (value == null) stringResource(R.string.w16b_preparing_short) else "${ceil(value * 100).toInt()}%",
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold
         )
@@ -791,7 +799,7 @@ private fun CacheClearProgressContent(
             Spacer(Modifier.height(5.dp))
         }
         AppText(
-            text = "正在清理缓存",
+            text = localizedString(R.string.w16b_cache_clearing_t, "正在清理缓存"),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
         )
@@ -806,7 +814,7 @@ private fun CacheClearProgressContent(
             textAlign = TextAlign.Center
         )
         AppText(
-            text = "请稍候，清理完成后会自动更新缓存详情",
+            text = localizedString(R.string.w16b_cache_clearing_sub, "请稍候，清理完成后会自动更新缓存详情"),
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
             textAlign = TextAlign.Center
@@ -842,7 +850,7 @@ private fun CacheClearCompleteContent(
             badgeSize = if (dialogMaxHeight < 480.dp) 72.dp else 88.dp
         )
         AppText(
-            text = "清理完成",
+            text = localizedString(R.string.w16b_cache_done_t, "清理完成"),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
@@ -855,7 +863,7 @@ private fun CacheClearCompleteContent(
         )
         if (deltaSummary != null) {
             AppText(
-                text = "磁盘缓存变化：$deltaSummary",
+                text = stringResource(R.string.w16b_cache_delta_fmt, deltaSummary),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
                 textAlign = TextAlign.Center
@@ -863,9 +871,9 @@ private fun CacheClearCompleteContent(
         } else if (breakdown != null) {
             AppText(
                 text = if (breakdown.reclaimableDiskSize > 0L) {
-                    "当前剩余可回收缓存 ${breakdown.format()}"
+                    stringResource(R.string.w16b_cache_remain_fmt, breakdown.format())
                 } else {
-                    "磁盘缓存已全部清空"
+                    stringResource(R.string.w16b_cache_all_cleared)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
@@ -910,7 +918,7 @@ private fun CacheClearCompleteContent(
                 .fillMaxWidth()
                 .heightIn(min = 46.dp)
         ) {
-            AppText("完成")
+            AppText(stringResource(R.string.w11_done))
         }
         if (breakdown != null && breakdown.reclaimableDiskSize > 0L) {
             AppTextButton(
@@ -918,7 +926,7 @@ private fun CacheClearCompleteContent(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 6.dp)
             ) {
-                AppText("继续清理其他项")
+                AppText(stringResource(R.string.w16b_cache_clear_more))
             }
         }
     }
@@ -945,12 +953,12 @@ private fun CacheClearErrorContent(
             modifier = Modifier.size(48.dp)
         )
         AppText(
-            text = "清理未完成",
+            text = localizedString(R.string.w16b_cache_incomplete_t, "清理未完成"),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold
         )
         AppText(
-            text = errorMessage ?: "清理缓存失败，请稍后重试",
+            text = errorMessage ?: localizedString(R.string.settings_cache_clear_failed, "清理缓存失败，请稍后重试"),
             style = MaterialTheme.typography.bodyMedium,
             color = AppContentColors.secondaryText(),
             textAlign = TextAlign.Center
@@ -962,14 +970,14 @@ private fun CacheClearErrorContent(
                 .fillMaxWidth()
                 .heightIn(min = 46.dp)
         ) {
-            AppText("重试")
+            AppText(stringResource(R.string.w11_retry))
         }
         AppTextButton(
             onClick = onBackToSelect,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(vertical = 6.dp)
         ) {
-            AppText("返回选择")
+            AppText(stringResource(R.string.w16b_back_to_select))
         }
     }
 }

@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 fun AppScreenshotRegionOverlay(
@@ -51,7 +53,7 @@ fun AppScreenshotRegionOverlay(
     onCancel: () -> Unit,
     onSaveRegion: (AppScreenshotCropRect) -> Unit,
     modifier: Modifier = Modifier,
-    instruction: String = "拖拽选择截图区域",
+    instruction: String = stringResource(R.string.w15_scr_region_hint),
     showControls: Boolean = true,
     adjustableSelection: Boolean = false,
     onSelectionChanged: ((AppScreenshotCropRect?) -> Unit)? = null,
@@ -206,7 +208,7 @@ fun AppScreenshotRegionOverlay(
                         contentColor = Color.White
                     )
                 ) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w15_cancel))
                 }
                 Spacer(modifier = Modifier.weight(0.08f))
                 AppButton(
@@ -216,7 +218,7 @@ fun AppScreenshotRegionOverlay(
                     enabled = cropRect != null && !saving,
                     modifier = Modifier.weight(1f)
                 ) {
-                    AppText(if (saving) "保存中" else "保存")
+                    AppText(stringResource(if (saving) R.string.w15_saving_no_dots else R.string.w15_save))
                 }
             }
         }

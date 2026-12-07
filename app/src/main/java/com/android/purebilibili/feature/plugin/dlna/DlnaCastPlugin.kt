@@ -35,13 +35,15 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 
 class DlnaCastPlugin : BuiltinPlugin, CastPluginApi {
 
     override val id = BuiltinPluginIds.DLNA_CAST
     override val name = "DLNA"
-    override val description = "通过 DLNA 协议将视频投屏到智能电视等设备"
+    override val description: String get() = localizedString(R.string.w15_dlna_desc, "通过 DLNA 协议将视频投屏到智能电视等设备")
     override val version = "0.1.1"
     override val author = "BiliPai项目组, Leko (lekoOwO)"
     override val discoveryRequirement = CastDiscoveryRequirement.RAW_LOCAL_NETWORK
@@ -193,7 +195,7 @@ class DlnaCastPlugin : BuiltinPlugin, CastPluginApi {
     ): Result<Unit> {
         if (!hasRawLocalNetworkAccess(context)) {
             onDiscoveryAccessRevoked()
-            return Result.failure(SecurityException("DLNA 需要本地网络权限"))
+            return Result.failure(SecurityException(localizedString(R.string.w15_dlna_perm_err, "DLNA 需要本地网络权限")))
         }
         val selection = resolveDlnaRouteSelection(route.routeId, ssdpCache)
         return when (selection) {
@@ -208,7 +210,7 @@ class DlnaCastPlugin : BuiltinPlugin, CastPluginApi {
                     contentType = media.contentType,
                 )
             }
-            null -> Result.failure(IllegalArgumentException("未知的 DLNA 设备: ${route.routeId}"))
+            null -> Result.failure(IllegalArgumentException(localizedString(R.string.w15_dlna_unknown_dev_fmt, "未知的 DLNA 设备: ${route.routeId}", route.routeId)))
         }
     }
 

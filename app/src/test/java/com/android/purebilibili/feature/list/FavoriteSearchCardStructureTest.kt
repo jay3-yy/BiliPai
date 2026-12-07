@@ -40,7 +40,7 @@ class FavoriteSearchCardStructureTest {
         )
         assertTrue(
             "removing favorite action must stay available as a functional menu item",
-            searchCardBranch.contains("deleteActionLabel = \"移出收藏夹\""),
+            searchCardBranch.contains("w13_remove_from_fav_folder"),
         )
         assertTrue(
             "unknown favorite progress must not masquerade as completed playback",

@@ -35,6 +35,8 @@ import com.android.purebilibili.core.store.HomeWallpaperEffectMode
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 首页骨架扫光的唯一读口。返回 [State] 而非裸 Float:
@@ -149,8 +151,9 @@ internal fun HomeFeedSkeletonCard(
                 bottom = if (storyStyle) 0.dp else bottomPadding,
             ),
         ) {
+            val skTitle = stringResource(R.string.w11_skeleton_title)
             com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
-                text = List(titleMinLines.coerceAtLeast(1)) { "推荐视频标题占位" }.joinToString("\n"),
+                text = List(titleMinLines.coerceAtLeast(1)) { skTitle }.joinToString("\n"),
                 style = typography.title,
                 colorProvider = blockColor,
                 modifier = Modifier.fillMaxWidth(),
@@ -174,7 +177,7 @@ internal fun HomeFeedSkeletonCard(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
-                            "▷ 00.0万", typography.statistic, blockColor,
+                            stringResource(R.string.w11_skeleton_views), typography.statistic, blockColor,
                         )
                         com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
                             "▤ 0000", typography.statistic, blockColor,
@@ -193,7 +196,7 @@ internal fun HomeFeedSkeletonCard(
                         )
                     }
                     com.android.purebilibili.core.ui.skeleton.ContentSkeletonText(
-                        "UP 主名称", typography.author, blockColor,
+                        stringResource(R.string.w11_skeleton_up), typography.author, blockColor,
                         modifier = Modifier.weight(1f),
                     )
                 }

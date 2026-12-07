@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.search
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal sealed interface SearchResultNavigationTarget {
     data class Video(val bvid: String) : SearchResultNavigationTarget
@@ -71,7 +73,7 @@ internal fun resolveVideoSearchNavigationTarget(
         if (isSupportedWebUrl) {
             return SearchResultNavigationTarget.Web(
                 url = normalizedUrl,
-                title = title.trim().ifBlank { "课堂" }
+                title = title.trim().ifBlank { localizedString(R.string.w14_tab_classroom, "课堂") }
             )
         }
     }

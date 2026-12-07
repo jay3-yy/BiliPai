@@ -17,6 +17,7 @@ import com.android.purebilibili.app.MESSAGE_NOTIFICATION_SERVICE_CHANNEL_ID
 import com.android.purebilibili.app.resolveAppNotificationChannels
 import com.android.purebilibili.core.notification.resolveAppNotificationSmallIconRes
 import com.android.purebilibili.navigation.ScreenRoutes
+import com.android.purebilibili.core.util.localizedString
 
 internal object MessageNotificationNotifier {
     fun ensureChannels(context: Context) {
@@ -101,10 +102,10 @@ internal object MessageNotificationNotifier {
             }
             val count = maxOf(pendingCount, survivors.size + incoming.size)
             val (id, route, title) = when (group) {
-                "dm" -> Triple(5106, ScreenRoutes.Inbox.route, "新私信")
-                "dynamic" -> Triple(5105, ScreenRoutes.Dynamic.route, "关注更新")
-                "live" -> Triple(5107, ScreenRoutes.LiveFollowing.route, "开播提醒")
-                else -> Triple(5108, ScreenRoutes.Inbox.route, "消息中心")
+                "dm" -> Triple(5106, ScreenRoutes.Inbox.route, localizedString(R.string.w14_msg_new_dm_title, "新私信"))
+                "dynamic" -> Triple(5105, ScreenRoutes.Dynamic.route, localizedString(R.string.w14_msg_follow_updates_title, "关注更新"))
+                "live" -> Triple(5107, ScreenRoutes.LiveFollowing.route, localizedString(R.string.w14_msg_live_alert_title, "开播提醒"))
+                else -> Triple(5108, ScreenRoutes.Inbox.route, localizedString(R.string.w14_msg_center_title, "消息中心"))
             }
             if (count == 0) {
                 manager.cancel("${prefix}$group:summary", id)
@@ -119,8 +120,8 @@ internal object MessageNotificationNotifier {
                 }
             }.joinToString("\n")
             val text = when (group) {
-                "dynamic" -> "有 $count 条关注更新"
-                "dm" -> "有 $count 个会话有未读消息"
+                "dynamic" -> localizedString(R.string.w14_msg_follow_updates_summary_fmt, "有 $count 条关注更新", count)
+                "dm" -> localizedString(R.string.w14_msg_unread_dms_fmt, "有 $count 个会话有未读消息", count)
                 else -> previews
             }
             post(context, mid, PendingMessageNotification(

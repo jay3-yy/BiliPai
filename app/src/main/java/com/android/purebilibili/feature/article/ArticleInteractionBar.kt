@@ -32,6 +32,8 @@ import com.android.purebilibili.core.ui.blur.BlurSurfaceType
 import com.android.purebilibili.core.ui.blur.currentUnifiedBlurIntensity
 import dev.chrisbanes.haze.HazeState
 import top.yukonga.miuix.kmp.blur.Backdrop
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
@@ -124,7 +126,7 @@ private fun ArticleInteractionSession(
         infoLoading = true
         ArticleRepository.getArticleInfo(article.articleId).fold(
             onSuccess = { info = it.copy(stats = mergeArticleInteractionStats(it.stats, article.stats)) },
-            onFailure = { notify(it.message ?: "互动信息加载失败，点击点赞或收藏可重试") },
+            onFailure = { notify(it.message ?: context.getString(R.string.w15_art_interact_err)) },
         )
         infoLoading = false
     }
@@ -144,12 +146,12 @@ private fun ArticleInteractionSession(
         onDispose { comments.closeCommentSheet() }
     }
     fun onRepostClick() {
-        if (TokenManager.csrfCache.isNullOrBlank()) notify("请先登录") else showRepost = true
+        if (TokenManager.csrfCache.isNullOrBlank()) notify(context.getString(R.string.w15_please_login)) else showRepost = true
     }
 
     fun onFavoriteClick() {
         if (favoriteBusy || infoLoading) return
-        if (TokenManager.csrfCache.isNullOrBlank()) { notify("请先登录"); return }
+        if (TokenManager.csrfCache.isNullOrBlank()) { notify(context.getString(R.string.w15_please_login)); return }
         val current = info
         if (current == null) { retry++; return }
         favoriteBusy = true
@@ -160,9 +162,9 @@ private fun ArticleInteractionSession(
                     onSuccess = {
                         val latest = info ?: current
                         info = latest.copy(favorite = next)
-                        notify(if (next) "收藏成功" else "已取消收藏")
+                        notify(context.getString(if (next) R.string.w15_fav_ok else R.string.w15_fav_removed))
                     },
-                    onFailure = { notify(it.message ?: "收藏失败") },
+                    onFailure = { notify(it.message ?: context.getString(R.string.w15_fav_fail)) },
                 )
             } finally { favoriteBusy = false }
         }
@@ -174,7 +176,7 @@ private fun ArticleInteractionSession(
 
     fun onLikeClick() {
         if (likeBusy || infoLoading) return
-        if (TokenManager.csrfCache.isNullOrBlank()) { notify("请先登录"); return }
+        if (TokenManager.csrfCache.isNullOrBlank()) { notify(context.getString(R.string.w15_please_login)); return }
         val current = info
         if (current == null) { retry++; return }
         likeBusy = true
@@ -185,9 +187,9 @@ private fun ArticleInteractionSession(
                     onSuccess = {
                         val latest = info ?: current
                         info = latest.copy(like = next)
-                        notify(if (next) "点赞成功" else "已取消点赞")
+                        notify(context.getString(if (next) R.string.w15_like_ok else R.string.w15_like_removed))
                     },
-                    onFailure = { notify(it.message ?: "点赞失败") },
+                    onFailure = { notify(it.message ?: context.getString(R.string.w15_like_fail)) },
                 )
             } finally { likeBusy = false }
         }
@@ -229,8 +231,8 @@ private fun ArticleInteractionSession(
                             com.android.purebilibili.data.repository.CommentRepository.addCommentForSubject(
                                 oid = article.articleId, type = 12, message = text,
                             ).fold(
-                                onSuccess = { notify("转发成功，已同步评论") },
-                                onFailure = { notify("转发成功，评论同步失败") },
+                                onSuccess = { notify(context.getString(R.string.w15_repost_comment_ok)) },
+                                onFailure = { notify(context.getString(R.string.w15_repost_comment_fail)) },
                             )
                         }
                     } else notify(message)
@@ -273,19 +275,19 @@ private fun ArticleInteractionBarContent(
         val secondaryAction = Modifier.commentDockActionSemantics(actionsEnabled)
         val commentAction: @Composable (Modifier) -> Unit = { actionModifier ->
             ArticleAction(
-                label = "评论", icon = rememberAppCommentIcon(),
+                label = stringResource(R.string.w15_comments), icon = rememberAppCommentIcon(),
                 modifier = actionModifier,
                 interactionAllowed = interactionsEnabled, onClick = onComment,
             )
         }
         val actions: @Composable RowScope.() -> Unit = {
             ArticleAction(
-                label = "转发", icon = rememberAppShareIcon(),
+                label = stringResource(R.string.w15_repost), icon = rememberAppShareIcon(),
                 modifier = secondaryAction.weight(1f).commentDockActionFade(mergeProgress, index = 2),
                 enabled = state.canRepost, interactionAllowed = actionsEnabled, onClick = onRepost,
             )
             ArticleAction(
-                label = "收藏", icon = rememberAppCollectionIcon(),
+                label = stringResource(R.string.w15_favorite), icon = rememberAppCollectionIcon(),
                 modifier = secondaryAction.weight(1f).commentDockActionFade(mergeProgress, index = 1),
                 selected = state.info?.favorite == true, toggleable = true,
                 enabled = state.favoriteEnabled, interactionAllowed = actionsEnabled, onClick = onFavorite,
@@ -296,7 +298,7 @@ private fun ArticleInteractionBarContent(
                 commentAction(Modifier.weight(1f))
             }
             ArticleAction(
-                label = "点赞",
+                label = stringResource(R.string.w15_like),
                 icon = if (state.info?.like == true) rememberAppLikeFilledIcon() else rememberAppLikeIcon(),
                 modifier = secondaryAction.weight(1f).commentDockActionFade(mergeProgress, index = 0),
                 selected = state.info?.like == true, toggleable = true,

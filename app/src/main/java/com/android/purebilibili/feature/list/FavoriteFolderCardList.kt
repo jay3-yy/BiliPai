@@ -69,6 +69,8 @@ import com.android.purebilibili.core.ui.rememberAppFolderIcon
 import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.core.util.responsiveContentWidth
 import com.android.purebilibili.data.model.response.FavFolder
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * PiliPlus 式收藏夹卡片列表：视频 Tab 下收藏夹以横卡形式罗列，
@@ -115,7 +117,7 @@ internal fun FavoriteFolderCardList(
     }
 
     if (folders.isEmpty() && subscribedFoldersCount == 0) {
-        val message = if (searchQuery.isNotBlank()) "没有找到相关收藏夹" else "暂无收藏夹"
+        val message = stringResource(if (searchQuery.isNotBlank()) R.string.w13_no_matching_folders else R.string.w13_no_folders_yet)
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -177,10 +179,10 @@ private fun FavoriteFolderCard(
     val coverUrl = remember(folder.cover) {
         resolveFavoriteFolderPreviewCover(folder, emptyList())
     }
-    val privacyLabel = if (isFavoriteFolderPrivate(folder.attr)) "私密" else "公开"
+    val privacyLabel = stringResource(if (isFavoriteFolderPrivate(folder.attr)) R.string.w13_folder_private else R.string.w13_folder_public)
     val metaLine = buildString {
         append(folder.media_count)
-        append("个内容 · ")
+        append(stringResource(R.string.w13_items_dot_prefix))
         append(privacyLabel)
     }
     val motionEnabled = LocalComponentMotionEnabled.current && !LocalSystemReduceMotion.current
@@ -220,7 +222,7 @@ private fun FavoriteFolderCard(
             ) {
                 AppIcon(
                     imageVector = Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (selected) "已选择" else "未选择",
+                    contentDescription = stringResource(if (selected) R.string.w13_selected else R.string.w13_unselected),
                     tint = selectionColor,
                 )
                 AppIcon(
@@ -314,7 +316,7 @@ private fun FavoriteSubscribedEntryRow(
             tint = AppContentColors.accent(),
         )
         AppText(
-            text = "订阅收藏夹（追更）",
+            text = stringResource(R.string.w13_subscribe_folder),
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
         )

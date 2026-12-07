@@ -12,6 +12,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.min
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 0 到 1 之间保留 9 个离散点，使锐化滑条每档变化 0.1。 */
 const val FSR_SHARPNESS_SLIDER_STEPS: Int = 9
@@ -106,8 +108,8 @@ internal fun decodeVideoEnhancementConfig(raw: String): Anime4KConfig {
 /** 与 Kazumi 一致，只提供效率和质量两档。 */
 fun resolveAnime4KPresetLabel(preset: Anime4KPreset): String {
     return when (preset) {
-        Anime4KPreset.FAST -> "效率档"
-        Anime4KPreset.QUALITY -> "质量档"
+        Anime4KPreset.FAST -> localizedString(R.string.w15_a4k_fast_tier, "效率档")
+        Anime4KPreset.QUALITY -> localizedString(R.string.w15_a4k_quality_tier, "质量档")
     }
 }
 

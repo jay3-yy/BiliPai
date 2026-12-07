@@ -20,19 +20,19 @@ import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.ui.components.*
 
-private val SETTINGS_SEARCH_QUICK_TOPICS = listOf(
-    "液态玻璃",
-    "动态环境光",
-    "响度均衡",
-    "长按锁倍速",
-    "应用图标",
-    "小窗",
-    "后台播放",
-    "空降助手",
-    "画质",
-    "弹幕",
-    "底栏",
-    "主题色",
+private val SETTINGS_SEARCH_QUICK_TOPIC_RES_IDS = listOf(
+    R.string.settings_search_topic_liquid_glass,
+    R.string.settings_search_topic_ambient_light,
+    R.string.settings_search_topic_loudness,
+    R.string.settings_search_topic_speed_lock,
+    R.string.settings_search_topic_app_icon,
+    R.string.settings_search_topic_mini_player,
+    R.string.settings_search_topic_background_play,
+    R.string.settings_search_topic_sponsor_block,
+    R.string.settings_search_topic_quality,
+    R.string.settings_search_topic_danmaku,
+    R.string.settings_search_topic_bottom_bar,
+    R.string.settings_search_topic_theme_color,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -42,9 +42,10 @@ internal fun SettingsSearchQuickTopicsSection(
     modifier: Modifier = Modifier,
 ) {
     val chipShape = AppShapes.container(ContainerLevel.Tag)
+    val topics = SETTINGS_SEARCH_QUICK_TOPIC_RES_IDS.map { resId -> stringResource(resId) }
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         AppText(
-            text = "大家常找",
+            text = stringResource(R.string.settings_search_quick_topics_title),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(bottom = 12.dp),
         )
@@ -53,7 +54,7 @@ internal fun SettingsSearchQuickTopicsSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SETTINGS_SEARCH_QUICK_TOPICS.forEach { topic ->
+            topics.forEach { topic ->
                 AppSurface(
                     shape = chipShape,
                     color = AppSurfaceTokens.cardContainer(),

@@ -11,6 +11,7 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.feature.bangumi.bangumiFreeColor
+import androidx.compose.ui.res.stringResource
 
 /** 文字选集的权限标识不随选中态染色，封面角标使用独立的填充样式。 */
 @Composable
@@ -18,7 +19,7 @@ internal fun BangumiEpisodeBadge(label: String, modifier: Modifier = Modifier) {
     if (label == "会员") {
         Image(
             painter = painterResource(R.drawable.ic_bangumi_vip),
-            contentDescription = "大会员",
+            contentDescription = stringResource(R.string.w12_vip),
             modifier = modifier.size(16.dp),
         )
     } else {

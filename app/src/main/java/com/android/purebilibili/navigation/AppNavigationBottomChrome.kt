@@ -92,6 +92,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.blur.Backdrop
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
@@ -122,9 +124,9 @@ internal fun AppNavigationSidebarAccountSwitchDialogHost(
                         onAccountActivated()
                         com.android.purebilibili.data.repository.VideoRepository.clearVideoDetailCaches()
                         homeViewModel.refresh()
-                        AppStatusPillBus.showOrToast(context, "账号用途已更新，下次请求生效")
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_nav_acc_purpose_ok))
                     } else {
-                        AppStatusPillBus.showOrToast(context, "账号不可用，请重新登录后再试")
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_nav_acc_unavail))
                     }
                 }
             }
@@ -136,13 +138,13 @@ internal fun AppNavigationSidebarAccountSwitchDialogHost(
                 val switched = AccountSessionStore.activateAccount(context, mid)
                 withContext(Dispatchers.Main.immediate) {
                     if (!switched) {
-                        AppStatusPillBus.showOrToast(context, "切换账号失败")
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_nav_switch_err))
                         return@withContext
                     }
                     onAccountActivated()
                     homeViewModel.refresh()
                     onDismiss()
-                    AppStatusPillBus.showOrToast(context, "已切换账号")
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_nav_switched_ok))
                 }
             }
         },
@@ -155,15 +157,16 @@ internal fun AppNavigationSidebarAccountSwitchDialogHost(
                     } else {
                         AppStatusPillBus.showOrToast(
                             context,
-                            "播放账号不可用，请重新登录后再试",
-                        )
+                            context.getString(R.string.w15_nav_play_acc_unavail),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     }
                 }
             }
         },
         onRemove = { mid ->
             if (mid == activeAccountMid) {
-                AppStatusPillBus.showOrToast(context, "请先切换到其他账号后再移除当前账号")
+                AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_nav_switch_before_del))
             } else {
                 coroutineScope.launch(Dispatchers.IO) {
                     val removed = AccountSessionStore.removeAccount(context, mid)
@@ -171,7 +174,7 @@ internal fun AppNavigationSidebarAccountSwitchDialogHost(
                         if (removed) {
                             onSidebarSessionUpdated()
                         } else {
-                            AppStatusPillBus.showOrToast(context, "移除账号失败")
+                            AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_nav_remove_acc_err))
                         }
                     }
                 }
@@ -370,9 +373,9 @@ internal fun AppNavigationBottomBarDock(
                                         AudioNowPlayingSession.dismiss()
                                     },
                                     expandDestinationLabel = if (audioNowPlayingBarOpensAudioMode) {
-                                        "听视频"
+                                        stringResource(R.string.w15_listen_video)
                                     } else {
-                                        "视频详情页"
+                                        stringResource(R.string.w15_video_detail_page)
                                     },
                                     glassEnabled = nowPlayingGlassEnabled,
                                     blurEnabled = isBottomBarBlurEnabled,
@@ -719,9 +722,9 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                     AudioNowPlayingSession.dismiss()
                 },
                 expandDestinationLabel = if (audioNowPlayingBarOpensAudioMode) {
-                    "听视频"
+                    stringResource(R.string.w15_listen_video)
                 } else {
-                    "视频详情页"
+                    stringResource(R.string.w15_video_detail_page)
                 },
                 glassEnabled = nowPlayingGlassEnabled,
                 blurEnabled = isBottomBarBlurEnabled,
@@ -733,7 +736,7 @@ internal fun AppNavigationIndependentAudioNowPlayingHost(
                 bottomSpacing = if (centerBelowSideDock) SideDockPlaybackBottomSpacing else 16.dp,
                 compactDiameterPx = compactDiameterPx.takeIf { centerBelowSideDock },
                 onCompactClick = onExpandSideDockPlayback.takeIf { compactSideDockPlayback },
-                compactClickActionLabel = "展开视频小横条",
+                compactClickActionLabel = stringResource(R.string.w15_nav_expand_bar),
                 dockMergeProgress = compactProgressProvider,
                 iconOnlyProgress = compactProgressProvider,
                 modifier = if (centerBelowSideDock) {

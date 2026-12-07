@@ -98,6 +98,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
 import com.android.purebilibili.feature.video.ui.overlay.playerControlGlassSurface
 import com.android.purebilibili.feature.home.components.resolveBottomBarDarkTheme
+import androidx.compose.ui.res.stringResource
 
 /**
  * Theme-native volume / brightness feedback:
@@ -206,6 +207,7 @@ fun BoxScope.GestureLevelOverlayHost(
             )
     ) {
         if (glass) {
+            val glassGestureLabel = localizedGestureLevelLabel(kind)
             Row(
                 modifier = Modifier
                     .width(if (compact) 240.dp else 360.dp)
@@ -220,7 +222,7 @@ fun BoxScope.GestureLevelOverlayHost(
                     .pointerInput(Unit) { detectTapGestures(onTap = {}) }
                     .padding(horizontal = 14.dp, vertical = 6.dp)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = resolveGestureLevelLabel(kind)
+                        contentDescription = glassGestureLabel
                         stateDescription = "$percentInt%"
                     },
                 verticalAlignment = Alignment.CenterVertically,
@@ -245,7 +247,7 @@ fun BoxScope.GestureLevelOverlayHost(
                         .weight(1f)
                         .height(if (compact) 16.dp else 24.dp)
                         .semantics {
-                            contentDescription = resolveGestureLevelLabel(kind)
+                            contentDescription = glassGestureLabel
                             stateDescription = "$percentInt%"
                         },
                 )
@@ -334,6 +336,7 @@ private fun Md3GestureLevelIndicator(
         )
     ) {
         val panelWidth = (maxWidth.value - 24f).coerceIn(0f, if (compact) 168f else 200f).dp
+        val md3GestureLabel = localizedGestureLevelLabel(spec.kind)
         val panelModifier = Modifier
             .align(Alignment.TopCenter)
             .padding(top = (maxHeight.value * 0.08f).coerceIn(16f, 48f).dp)
@@ -341,7 +344,7 @@ private fun Md3GestureLevelIndicator(
             .clip(RoundedCornerShape(20.dp))
             .background(spec.containerColor)
             .semantics(mergeDescendants = true) {
-                contentDescription = resolveGestureLevelLabel(spec.kind)
+                contentDescription = md3GestureLabel
                 stateDescription = "$percent%"
             }
         Row(
@@ -463,7 +466,7 @@ private fun IosGestureLevelCapsule(
             )
             if (spec.showLabel) {
                 AppText(
-                    text = resolveGestureLevelLabel(spec.kind),
+                    text = localizedGestureLevelLabel(spec.kind),
                     color = Color.White.copy(alpha = 0.88f),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
                 )
@@ -538,13 +541,14 @@ private fun MiuixGestureLevelSlider(
                 tint = Color.White,
                 modifier = Modifier.size(20.dp)
             )
+            val miuixGestureLabel = localizedGestureLevelLabel(spec.kind)
             Slider(
                 value = progress,
                 onValueChange = {},
                 modifier = Modifier
                     .weight(1f)
                     .semantics {
-                        contentDescription = resolveGestureLevelLabel(spec.kind)
+                        contentDescription = miuixGestureLabel
                         stateDescription = "${(progress * 100).roundToInt()}%"
                     },
                 enabled = false,
@@ -746,7 +750,7 @@ fun BoxScope.SwipeToFullscreenHint(
                 modifier = Modifier.size(16.dp),
             )
             AppText(
-                text = if (isFullscreen) "松手退出全屏" else "松手进入全屏",
+                text = stringResource(if (isFullscreen) R.string.w9v_gesture_release_exit_fs else R.string.w9v_gesture_release_enter_fs),
                 color = Color.White,
                 fontSize = 12.sp,
                 maxLines = 1,

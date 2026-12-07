@@ -70,6 +70,8 @@ import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -263,8 +265,8 @@ internal fun BoxScope.VideoDetailFeedbackOverlayAdapter(
         playbackViewModel.coverSavedShareEvents.collect { (title, coverUrl) ->
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(
-                message = "封面已保存到相册",
-                actionLabel = "分享",
+                message = feedbackContext.getString(R.string.w10v_cover_saved),
+                actionLabel = feedbackContext.getString(R.string.w10v_share),
                 duration = androidx.compose.material3.SnackbarDuration.Short,
             )
             if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
@@ -274,7 +276,7 @@ internal fun BoxScope.VideoDetailFeedbackOverlayAdapter(
                     putExtra(android.content.Intent.EXTRA_TEXT, "$title\n$coverUrl")
                 }
                 feedbackContext.startActivity(
-                    android.content.Intent.createChooser(shareIntent, "分享视频封面")
+                    android.content.Intent.createChooser(shareIntent, feedbackContext.getString(R.string.w10v_share_video_cover))
                 )
             }
         }
@@ -301,7 +303,7 @@ internal fun BoxScope.VideoDetailFeedbackOverlayAdapter(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AppText(
-                    text = "上次播放至 ${FormatUtils.formatDuration(suggestion.positionMs)}",
+                    text = stringResource(R.string.w10v_last_played_at_fmt, FormatUtils.formatDuration(suggestion.positionMs)),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 AppText(
@@ -317,10 +319,10 @@ internal fun BoxScope.VideoDetailFeedbackOverlayAdapter(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppTextButton(onClick = playbackViewModel::dismissResumePlaybackSuggestion) {
-                        AppText("稍后")
+                        AppText(stringResource(R.string.w10v_later))
                     }
                     AppPrimaryButton(
-                        text = "继续播放",
+                        text = stringResource(R.string.w10v_continue_playing),
                         onClick = playbackViewModel::continueResumePlaybackSuggestion,
                     )
                 }

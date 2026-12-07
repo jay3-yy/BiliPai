@@ -2,6 +2,8 @@ package com.android.purebilibili.feature.watchlater
 
 import com.android.purebilibili.data.model.response.VideoItem
 import com.android.purebilibili.feature.video.player.PlaylistItem
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal enum class WatchLaterManagementAction {
     CLEAR_INVALID,
@@ -9,19 +11,21 @@ internal enum class WatchLaterManagementAction {
     CLEAR_ALL
 }
 
-enum class WatchLaterFilter(val viewed: Int, val label: String) {
-    ALL(0, "全部"),
-    UNFINISHED(2, "未看完"),
+enum class WatchLaterFilter(val viewed: Int, val label: String, val labelRes: Int) {
+    ALL(0, "全部", R.string.w13_all),
+    UNFINISHED(2, "未看完", R.string.w13_wl_unfinished);
+    fun localizedLabel(): String = localizedString(labelRes, label)
 }
 
 /** The server-provided order is the default order for the Watch Later list. */
-enum class WatchLaterSortOrder(val label: String) {
-    FORWARD("最近添加"),
-    REVERSE("最早添加"),
-    DURATION_ASC("时长最短"),
-    DURATION_DESC("时长最长"),
-    PUBDATE_DESC("投稿最新"),
-    VIEW_DESC("播放最多");
+enum class WatchLaterSortOrder(val label: String, val labelRes: Int) {
+    FORWARD("最近添加", R.string.w13_wl_sort_forward),
+    REVERSE("最早添加", R.string.w13_wl_sort_reverse),
+    DURATION_ASC("时长最短", R.string.w13_wl_sort_dur_asc),
+    DURATION_DESC("时长最长", R.string.w13_wl_sort_dur_desc),
+    PUBDATE_DESC("投稿最新", R.string.w13_wl_sort_pub_desc),
+    VIEW_DESC("播放最多", R.string.w13_wl_sort_view_desc);
+    fun localizedLabel(): String = localizedString(labelRes, label)
 
     val requiresServerAscending: Boolean
         get() = this == REVERSE
@@ -141,11 +145,11 @@ internal fun resolveWatchLaterManagementConfirmText(
 ): String {
     return when (action) {
         WatchLaterManagementAction.CLEAR_INVALID ->
-            "确认清理已失效的视频吗？列表会按服务端结果刷新。"
+            localizedString(R.string.w13_wl_confirm_clear_invalid, "确认清理已失效的视频吗？列表会按服务端结果刷新。")
         WatchLaterManagementAction.CLEAR_VIEWED ->
-            "确认清空已看完的视频吗？本地预计影响 $affectedCount 个，实际以服务端记录为准。"
+            localizedString(R.string.w13_wl_confirm_clear_viewed_fmt, "确认清空已看完的视频吗？本地预计影响 $affectedCount 个，实际以服务端记录为准。", affectedCount)
         WatchLaterManagementAction.CLEAR_ALL ->
-            "确认清空全部稍后再看吗？本操作会移除当前账号的全部稍后再看视频。"
+            localizedString(R.string.w13_wl_confirm_clear_all, "确认清空全部稍后再看吗？本操作会移除当前账号的全部稍后再看视频。")
     }
 }
 
@@ -154,9 +158,9 @@ internal fun resolveWatchLaterManagementSuccessMessage(
     affectedCount: Int
 ): String {
     return when (action) {
-        WatchLaterManagementAction.CLEAR_INVALID -> "已清理失效视频"
+        WatchLaterManagementAction.CLEAR_INVALID -> localizedString(R.string.w13_wl_cleared_invalid, "已清理失效视频")
         WatchLaterManagementAction.CLEAR_VIEWED ->
-            if (affectedCount > 0) "已清理 $affectedCount 个已看视频" else "已请求清理已看视频"
-        WatchLaterManagementAction.CLEAR_ALL -> "已清空稍后再看"
+            if (affectedCount > 0) localizedString(R.string.w13_wl_cleared_viewed_fmt, "已清理 $affectedCount 个已看视频", affectedCount) else localizedString(R.string.w13_wl_cleared_viewed_requested, "已请求清理已看视频")
+        WatchLaterManagementAction.CLEAR_ALL -> localizedString(R.string.w13_wl_cleared_all, "已清空稍后再看")
     }
 }

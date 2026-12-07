@@ -5,6 +5,8 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.pow
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
 enum class GamepadControlMode {
@@ -128,138 +130,182 @@ enum class GamepadActionSlot(
     val id: String,
     val scope: GamepadActionScope,
     val defaultKeyCode: Int,
-    val title: String,
-    val description: String,
+    private val defaultTitle: String,
+    private val defaultDescription: String,
     val allowUnbind: Boolean = true,
 ) {
     CONFIRM(
         id = "confirm",
         scope = GamepadActionScope.GLOBAL,
         defaultKeyCode = GamepadKeyCodes.BUTTON_A,
-        title = "确认 / 点击 / 拖拽",
-        description = "光标模式点击或按住拖拽，焦点模式确认",
+        defaultTitle = "确认 / 点击 / 拖拽",
+        defaultDescription = "光标模式点击或按住拖拽，焦点模式确认",
         allowUnbind = false,
     ),
     BACK(
         id = "back",
         scope = GamepadActionScope.GLOBAL,
         defaultKeyCode = GamepadKeyCodes.BUTTON_B,
-        title = "返回 / 退出",
-        description = "优先关闭弹窗或退出全屏，再返回上一页",
+        defaultTitle = "返回 / 退出",
+        defaultDescription = "优先关闭弹窗或退出全屏，再返回上一页",
         allowUnbind = false,
     ),
     TOGGLE_MODE(
         id = "toggle_mode",
         scope = GamepadActionScope.GLOBAL,
         defaultKeyCode = GamepadKeyCodes.BUTTON_SELECT,
-        title = "切换光标 / 焦点模式",
-        description = "在智能光标模式与焦点导航模式间一键切换",
+        defaultTitle = "切换光标 / 焦点模式",
+        defaultDescription = "在智能光标模式与焦点导航模式间一键切换",
     ),
     TOGGLE_CURSOR(
         id = "toggle_cursor",
         scope = GamepadActionScope.GLOBAL,
         defaultKeyCode = GamepadKeyCodes.BUTTON_THUMBL,
-        title = "显示 / 隐藏虚拟光标",
-        description = "快速唤出或隐藏屏幕上的虚拟光标",
+        defaultTitle = "显示 / 隐藏虚拟光标",
+        defaultDescription = "快速唤出或隐藏屏幕上的虚拟光标",
     ),
     TOGGLE_HUD(
         id = "toggle_hud",
         scope = GamepadActionScope.GLOBAL,
         defaultKeyCode = GamepadKeyCodes.BUTTON_THUMBR,
-        title = "显示 / 隐藏底部提示栏",
-        description = "随时开关屏幕底部的手柄键位提示条",
+        defaultTitle = "显示 / 隐藏底部提示栏",
+        defaultDescription = "随时开关屏幕底部的手柄键位提示条",
     ),
     OPEN_SEARCH(
         id = "open_search",
         scope = GamepadActionScope.BROWSING,
         defaultKeyCode = GamepadKeyCodes.BUTTON_X,
-        title = "打开搜索",
-        description = "在浏览页面快速呼出搜索页",
+        defaultTitle = "打开搜索",
+        defaultDescription = "在浏览页面快速呼出搜索页",
     ),
     REFRESH_OR_TOP(
         id = "refresh_or_top",
         scope = GamepadActionScope.BROWSING,
         defaultKeyCode = GamepadKeyCodes.BUTTON_Y,
-        title = "回顶 / 刷新当前页",
-        description = "再次触发当前底栏标签以回到顶部或刷新",
+        defaultTitle = "回顶 / 刷新当前页",
+        defaultDescription = "再次触发当前底栏标签以回到顶部或刷新",
     ),
     PREV_TAB(
         id = "prev_tab",
         scope = GamepadActionScope.BROWSING,
         defaultKeyCode = GamepadKeyCodes.BUTTON_L1,
-        title = "上一个底栏标签",
-        description = "向左切换首页、动态、我的等主标签页",
+        defaultTitle = "上一个底栏标签",
+        defaultDescription = "向左切换首页、动态、我的等主标签页",
     ),
     NEXT_TAB(
         id = "next_tab",
         scope = GamepadActionScope.BROWSING,
         defaultKeyCode = GamepadKeyCodes.BUTTON_R1,
-        title = "下一个底栏标签",
-        description = "向右切换首页、动态、我的等主标签页",
+        defaultTitle = "下一个底栏标签",
+        defaultDescription = "向右切换首页、动态、我的等主标签页",
     ),
     OPEN_SETTINGS(
         id = "open_settings",
         scope = GamepadActionScope.BROWSING,
         defaultKeyCode = GamepadKeyCodes.BUTTON_START,
-        title = "打开设置",
-        description = "在非播放页面快捷进入软件设置",
+        defaultTitle = "打开设置",
+        defaultDescription = "在非播放页面快捷进入软件设置",
     ),
     PLAY_PAUSE(
         id = "play_pause",
         scope = GamepadActionScope.PLAYER,
         defaultKeyCode = GamepadKeyCodes.BUTTON_START,
-        title = "播放 / 暂停",
-        description = "视频详情页与全屏播放页快捷播停",
+        defaultTitle = "播放 / 暂停",
+        defaultDescription = "视频详情页与全屏播放页快捷播停",
     ),
     TOGGLE_DANMAKU(
         id = "toggle_danmaku",
         scope = GamepadActionScope.PLAYER,
         defaultKeyCode = GamepadKeyCodes.BUTTON_X,
-        title = "开关弹幕",
-        description = "播放视频时一键开启或关闭弹幕",
+        defaultTitle = "开关弹幕",
+        defaultDescription = "播放视频时一键开启或关闭弹幕",
     ),
     TOGGLE_FULLSCREEN(
         id = "toggle_fullscreen",
         scope = GamepadActionScope.PLAYER,
         defaultKeyCode = GamepadKeyCodes.BUTTON_Y,
-        title = "全屏切换（长按三连）",
-        description = "短按进出全屏，长按触发一键三连",
+        defaultTitle = "全屏切换（长按三连）",
+        defaultDescription = "短按进出全屏，长按触发一键三连",
     ),
     SEEK_BACKWARD(
         id = "seek_backward",
         scope = GamepadActionScope.PLAYER,
         defaultKeyCode = GamepadKeyCodes.BUTTON_L1,
-        title = "快退（按住左扳机上一 P）",
-        description = "按设定步长快退；按住左扳机时切至上一分 P",
+        defaultTitle = "快退（按住左扳机上一 P）",
+        defaultDescription = "按设定步长快退；按住左扳机时切至上一分 P",
     ),
     SEEK_FORWARD(
         id = "seek_forward",
         scope = GamepadActionScope.PLAYER,
         defaultKeyCode = GamepadKeyCodes.BUTTON_R1,
-        title = "快进（按住左扳机下一 P）",
-        description = "按设定步长快进；按住左扳机时切至下一分 P",
+        defaultTitle = "快进（按住左扳机下一 P）",
+        defaultDescription = "按设定步长快进；按住左扳机时切至下一分 P",
     ),
     TOGGLE_MUTE(
         id = "toggle_mute",
         scope = GamepadActionScope.PLAYER,
         defaultKeyCode = GamepadKeyCodes.UNBOUND,
-        title = "静音开关（可选）",
-        description = "默认未绑定，可绑定到空闲按键快速静音",
+        defaultTitle = "静音开关（可选）",
+        defaultDescription = "默认未绑定，可绑定到空闲按键快速静音",
     ),
     TOGGLE_LIKE(
         id = "toggle_like",
         scope = GamepadActionScope.PLAYER,
         defaultKeyCode = GamepadKeyCodes.UNBOUND,
-        title = "点赞视频（可选）",
-        description = "默认未绑定，可绑定到空闲按键快速点赞",
+        defaultTitle = "点赞视频（可选）",
+        defaultDescription = "默认未绑定，可绑定到空闲按键快速点赞",
     ),
     TOGGLE_SCREEN_LOCK(
         id = "toggle_screen_lock",
         scope = GamepadActionScope.PLAYER,
         defaultKeyCode = GamepadKeyCodes.UNBOUND,
-        title = "全屏锁屏（可选）",
-        description = "默认未绑定（全屏按住左扳机+R3亦可触发）",
-    ),
+        defaultTitle = "全屏锁屏（可选）",
+        defaultDescription = "默认未绑定（全屏按住左扳机+R3亦可触发）",
+    ),;
+    val title: String
+        get() = when (this) {
+            CONFIRM -> R.string.w8s_gp_slot_confirm_title
+            BACK -> R.string.w8s_gp_slot_back_title
+            TOGGLE_MODE -> R.string.w8s_gp_slot_toggle_mode_title
+            TOGGLE_CURSOR -> R.string.w8s_gp_slot_toggle_cursor_title
+            TOGGLE_HUD -> R.string.w8s_gp_slot_toggle_hud_title
+            OPEN_SEARCH -> R.string.keyboard_shortcut_open_search
+            REFRESH_OR_TOP -> R.string.w8s_gp_slot_refresh_title
+            PREV_TAB -> R.string.w8s_gp_slot_prev_tab_title
+            NEXT_TAB -> R.string.w8s_gp_slot_next_tab_title
+            OPEN_SETTINGS -> R.string.keyboard_shortcut_open_settings
+            PLAY_PAUSE -> R.string.w8s_gp_slot_play_pause_title
+            TOGGLE_DANMAKU -> R.string.w8s_gp_slot_toggle_danmaku_title
+            TOGGLE_FULLSCREEN -> R.string.w8s_gp_slot_toggle_fullscreen_title
+            SEEK_BACKWARD -> R.string.w8s_gp_slot_seek_backward_title
+            SEEK_FORWARD -> R.string.w8s_gp_slot_seek_forward_title
+            TOGGLE_MUTE -> R.string.w8s_gp_slot_toggle_mute_title
+            TOGGLE_LIKE -> R.string.w8s_gp_slot_toggle_like_title
+            TOGGLE_SCREEN_LOCK -> R.string.w8s_gp_slot_toggle_lock_title
+            else -> null
+        }?.let { localizedString(it, defaultTitle) } ?: defaultTitle
+    val description: String
+        get() = when (this) {
+            CONFIRM -> R.string.w8s_gp_slot_confirm_desc
+            BACK -> R.string.w8s_gp_slot_back_desc
+            TOGGLE_MODE -> R.string.w8s_gp_slot_toggle_mode_desc
+            TOGGLE_CURSOR -> R.string.w8s_gp_slot_toggle_cursor_desc
+            TOGGLE_HUD -> R.string.w8s_gp_slot_toggle_hud_desc
+            OPEN_SEARCH -> R.string.w8s_gp_slot_open_search_desc
+            REFRESH_OR_TOP -> R.string.w8s_gp_slot_refresh_desc
+            PREV_TAB -> R.string.w8s_gp_slot_prev_tab_desc
+            NEXT_TAB -> R.string.w8s_gp_slot_next_tab_desc
+            OPEN_SETTINGS -> R.string.w8s_gp_slot_open_settings_desc
+            PLAY_PAUSE -> R.string.w8s_gp_slot_play_pause_desc
+            TOGGLE_DANMAKU -> R.string.w8s_gp_slot_toggle_danmaku_desc
+            TOGGLE_FULLSCREEN -> R.string.w8s_gp_slot_toggle_fullscreen_desc
+            SEEK_BACKWARD -> R.string.w8s_gp_slot_seek_backward_desc
+            SEEK_FORWARD -> R.string.w8s_gp_slot_seek_forward_desc
+            TOGGLE_MUTE -> R.string.w8s_gp_slot_toggle_mute_desc
+            TOGGLE_LIKE -> R.string.w8s_gp_slot_toggle_like_desc
+            TOGGLE_SCREEN_LOCK -> R.string.w8s_gp_slot_toggle_lock_desc
+            else -> null
+        }?.let { localizedString(it, defaultDescription) } ?: defaultDescription
 }
 
 @Serializable
@@ -375,11 +421,11 @@ fun resolveEffectiveProfile(
 }
 
 fun controllerProfileDisplayName(profile: GamepadControllerProfile): String = when (profile) {
-    GamepadControllerProfile.AUTO -> "自动识别"
+    GamepadControllerProfile.AUTO -> localizedString(R.string.w8s_gp_profile_auto, "自动识别")
     GamepadControllerProfile.XBOX -> "Xbox"
     GamepadControllerProfile.PLAYSTATION -> "PlayStation (PS4/PS5)"
     GamepadControllerProfile.SWITCH -> "Nintendo Switch"
-    GamepadControllerProfile.GENERIC -> "通用手柄"
+    GamepadControllerProfile.GENERIC -> localizedString(R.string.w8s_gp_profile_generic, "通用手柄")
 }
 
 fun controllerProfileBadgeLabel(profile: GamepadControllerProfile): String = when (profile) {
@@ -387,20 +433,20 @@ fun controllerProfileBadgeLabel(profile: GamepadControllerProfile): String = whe
     GamepadControllerProfile.PLAYSTATION -> "PlayStation"
     GamepadControllerProfile.SWITCH -> "Switch"
     GamepadControllerProfile.GENERIC,
-    GamepadControllerProfile.AUTO -> "通用手柄"
+    GamepadControllerProfile.AUTO -> localizedString(R.string.w8s_gp_profile_generic, "通用手柄")
 }
 
 fun cursorSizeDisplayName(size: GamepadCursorSize): String = when (size) {
-    GamepadCursorSize.SMALL -> "小"
-    GamepadCursorSize.MEDIUM -> "中（默认）"
-    GamepadCursorSize.LARGE -> "大"
+    GamepadCursorSize.SMALL -> localizedString(R.string.pm_aud_trans_small, "小")
+    GamepadCursorSize.MEDIUM -> localizedString(R.string.w8s_gp_cursor_medium, "中（默认）")
+    GamepadCursorSize.LARGE -> localizedString(R.string.pm_aud_trans_large, "大")
 }
 
 fun cursorColorDisplayName(style: GamepadCursorColorStyle): String = when (style) {
-    GamepadCursorColorStyle.CLASSIC_WHITE -> "经典白"
-    GamepadCursorColorStyle.BILI_PINK -> "哔哩粉"
-    GamepadCursorColorStyle.CYAN -> "冰晶青"
-    GamepadCursorColorStyle.GOLD -> "琥珀金"
+    GamepadCursorColorStyle.CLASSIC_WHITE -> localizedString(R.string.w8s_gp_color_white, "经典白")
+    GamepadCursorColorStyle.BILI_PINK -> localizedString(R.string.w8s_gp_color_pink, "哔哩粉")
+    GamepadCursorColorStyle.CYAN -> localizedString(R.string.w8s_gp_color_cyan, "冰晶青")
+    GamepadCursorColorStyle.GOLD -> localizedString(R.string.w8s_gp_color_gold, "琥珀金")
 }
 
 fun resolveEffectiveSwapConfirmBack(
@@ -539,7 +585,7 @@ fun formatGamepadKeyBadge(
     keyCode: Int,
     profile: GamepadControllerProfile,
 ): String {
-    if (keyCode == GamepadKeyCodes.UNBOUND) return "未绑定"
+    if (keyCode == GamepadKeyCodes.UNBOUND) return localizedString(R.string.w8s_gp_key_unbound, "未绑定")
     return when (profile) {
         GamepadControllerProfile.PLAYSTATION -> when (keyCode) {
             GamepadKeyCodes.BUTTON_A -> "✕"
@@ -554,7 +600,7 @@ fun formatGamepadKeyBadge(
             GamepadKeyCodes.BUTTON_START -> "Options"
             GamepadKeyCodes.BUTTON_THUMBL -> "L3"
             GamepadKeyCodes.BUTTON_THUMBR -> "R3"
-            GamepadKeyCodes.BUTTON_14 -> "触控板"
+            GamepadKeyCodes.BUTTON_14 -> localizedString(R.string.w17_gp_touchpad, "触控板")
             else -> formatGenericExtraButton(keyCode)
         }
         GamepadControllerProfile.SWITCH -> when (keyCode) {
@@ -597,54 +643,54 @@ fun formatGamepadKeyDisplayName(
     keyCode: Int,
     profile: GamepadControllerProfile,
 ): String {
-    if (keyCode == GamepadKeyCodes.UNBOUND) return "未绑定"
+    if (keyCode == GamepadKeyCodes.UNBOUND) return localizedString(R.string.w8s_gp_key_unbound, "未绑定")
     return when (profile) {
         GamepadControllerProfile.PLAYSTATION -> when (keyCode) {
-            GamepadKeyCodes.BUTTON_A -> "✕ 键"
-            GamepadKeyCodes.BUTTON_B -> "○ 键"
-            GamepadKeyCodes.BUTTON_X -> "□ 键"
-            GamepadKeyCodes.BUTTON_Y -> "△ 键"
-            GamepadKeyCodes.BUTTON_L1 -> "L1 肩键"
-            GamepadKeyCodes.BUTTON_R1 -> "R1 肩键"
-            GamepadKeyCodes.BUTTON_L2 -> "L2 扳机"
-            GamepadKeyCodes.BUTTON_R2 -> "R2 扳机"
+            GamepadKeyCodes.BUTTON_A -> localizedString(R.string.w8s_gp_key_cross, "✕ 键")
+            GamepadKeyCodes.BUTTON_B -> localizedString(R.string.w8s_gp_key_circle, "○ 键")
+            GamepadKeyCodes.BUTTON_X -> localizedString(R.string.w8s_gp_key_square, "□ 键")
+            GamepadKeyCodes.BUTTON_Y -> localizedString(R.string.w8s_gp_key_triangle, "△ 键")
+            GamepadKeyCodes.BUTTON_L1 -> localizedString(R.string.w8s_gp_key_l1, "L1 肩键")
+            GamepadKeyCodes.BUTTON_R1 -> localizedString(R.string.w8s_gp_key_r1, "R1 肩键")
+            GamepadKeyCodes.BUTTON_L2 -> localizedString(R.string.w8s_gp_key_l2, "L2 扳机")
+            GamepadKeyCodes.BUTTON_R2 -> localizedString(R.string.w8s_gp_key_r2, "R2 扳机")
             GamepadKeyCodes.BUTTON_SELECT -> "Create / Share"
             GamepadKeyCodes.BUTTON_START -> "Options"
-            GamepadKeyCodes.BUTTON_THUMBL -> "L3（左摇杆按压）"
-            GamepadKeyCodes.BUTTON_THUMBR -> "R3（右摇杆按压）"
-            GamepadKeyCodes.BUTTON_14 -> "触控板按键"
+            GamepadKeyCodes.BUTTON_THUMBL -> localizedString(R.string.w8s_gp_key_l3, "L3（左摇杆按压）")
+            GamepadKeyCodes.BUTTON_THUMBR -> localizedString(R.string.w8s_gp_key_r3, "R3（右摇杆按压）")
+            GamepadKeyCodes.BUTTON_14 -> localizedString(R.string.w8s_gp_key_touchpad, "触控板按键")
             else -> formatGenericExtraButton(keyCode)
         }
         GamepadControllerProfile.SWITCH -> when (keyCode) {
-            GamepadKeyCodes.BUTTON_A -> "B 键（下）"
-            GamepadKeyCodes.BUTTON_B -> "A 键（右）"
-            GamepadKeyCodes.BUTTON_X -> "Y 键（左）"
-            GamepadKeyCodes.BUTTON_Y -> "X 键（上）"
-            GamepadKeyCodes.BUTTON_L1 -> "L 肩键"
-            GamepadKeyCodes.BUTTON_R1 -> "R 肩键"
-            GamepadKeyCodes.BUTTON_L2 -> "ZL 扳机"
-            GamepadKeyCodes.BUTTON_R2 -> "ZR 扳机"
-            GamepadKeyCodes.BUTTON_SELECT -> "-（减号键）"
-            GamepadKeyCodes.BUTTON_START -> "+（加号键）"
-            GamepadKeyCodes.BUTTON_THUMBL -> "L3（左摇杆按压）"
-            GamepadKeyCodes.BUTTON_THUMBR -> "R3（右摇杆按压）"
+            GamepadKeyCodes.BUTTON_A -> localizedString(R.string.w8s_gp_key_switch_b, "B 键（下）")
+            GamepadKeyCodes.BUTTON_B -> localizedString(R.string.w8s_gp_key_switch_a, "A 键（右）")
+            GamepadKeyCodes.BUTTON_X -> localizedString(R.string.w8s_gp_key_switch_y, "Y 键（左）")
+            GamepadKeyCodes.BUTTON_Y -> localizedString(R.string.w8s_gp_key_switch_x, "X 键（上）")
+            GamepadKeyCodes.BUTTON_L1 -> localizedString(R.string.w8s_gp_key_switch_l, "L 肩键")
+            GamepadKeyCodes.BUTTON_R1 -> localizedString(R.string.w8s_gp_key_switch_r, "R 肩键")
+            GamepadKeyCodes.BUTTON_L2 -> localizedString(R.string.w8s_gp_key_zl, "ZL 扳机")
+            GamepadKeyCodes.BUTTON_R2 -> localizedString(R.string.w8s_gp_key_zr, "ZR 扳机")
+            GamepadKeyCodes.BUTTON_SELECT -> localizedString(R.string.w8s_gp_key_minus, "-（减号键）")
+            GamepadKeyCodes.BUTTON_START -> localizedString(R.string.w8s_gp_key_plus, "+（加号键）")
+            GamepadKeyCodes.BUTTON_THUMBL -> localizedString(R.string.w8s_gp_key_l3, "L3（左摇杆按压）")
+            GamepadKeyCodes.BUTTON_THUMBR -> localizedString(R.string.w8s_gp_key_r3, "R3（右摇杆按压）")
             else -> formatGenericExtraButton(keyCode)
         }
         GamepadControllerProfile.XBOX,
         GamepadControllerProfile.GENERIC,
         GamepadControllerProfile.AUTO -> when (keyCode) {
-            GamepadKeyCodes.BUTTON_A -> "A 键"
-            GamepadKeyCodes.BUTTON_B -> "B 键"
-            GamepadKeyCodes.BUTTON_X -> "X 键"
-            GamepadKeyCodes.BUTTON_Y -> "Y 键"
-            GamepadKeyCodes.BUTTON_L1 -> "LB 肩键"
-            GamepadKeyCodes.BUTTON_R1 -> "RB 肩键"
-            GamepadKeyCodes.BUTTON_L2 -> "LT 扳机"
-            GamepadKeyCodes.BUTTON_R2 -> "RT 扳机"
+            GamepadKeyCodes.BUTTON_A -> localizedString(R.string.w8s_gp_key_a, "A 键")
+            GamepadKeyCodes.BUTTON_B -> localizedString(R.string.w8s_gp_key_b, "B 键")
+            GamepadKeyCodes.BUTTON_X -> localizedString(R.string.w8s_gp_key_x, "X 键")
+            GamepadKeyCodes.BUTTON_Y -> localizedString(R.string.w8s_gp_key_y, "Y 键")
+            GamepadKeyCodes.BUTTON_L1 -> localizedString(R.string.w8s_gp_key_lb, "LB 肩键")
+            GamepadKeyCodes.BUTTON_R1 -> localizedString(R.string.w8s_gp_key_rb, "RB 肩键")
+            GamepadKeyCodes.BUTTON_L2 -> localizedString(R.string.w8s_gp_key_lt, "LT 扳机")
+            GamepadKeyCodes.BUTTON_R2 -> localizedString(R.string.w8s_gp_key_rt, "RT 扳机")
             GamepadKeyCodes.BUTTON_SELECT -> "View / Back"
             GamepadKeyCodes.BUTTON_START -> "Menu / Start"
-            GamepadKeyCodes.BUTTON_THUMBL -> "L3（左摇杆按压）"
-            GamepadKeyCodes.BUTTON_THUMBR -> "R3（右摇杆按压）"
+            GamepadKeyCodes.BUTTON_THUMBL -> localizedString(R.string.w8s_gp_key_l3, "L3（左摇杆按压）")
+            GamepadKeyCodes.BUTTON_THUMBR -> localizedString(R.string.w8s_gp_key_r3, "R3（右摇杆按压）")
             else -> formatGenericExtraButton(keyCode)
         }
     }
@@ -659,12 +705,12 @@ fun formatTriggerPairLabels(profile: GamepadControllerProfile): Pair<String, Str
 }
 
 private fun formatGenericExtraButton(keyCode: Int): String = when (keyCode) {
-    GamepadKeyCodes.BUTTON_C -> "C 键"
-    GamepadKeyCodes.BUTTON_Z -> "Z 键"
+    GamepadKeyCodes.BUTTON_C -> localizedString(R.string.w8s_gp_key_c, "C 键")
+    GamepadKeyCodes.BUTTON_Z -> localizedString(R.string.w8s_gp_key_z, "Z 键")
     GamepadKeyCodes.BUTTON_MODE -> "Home / Mode"
     in GamepadKeyCodes.BUTTON_1..GamepadKeyCodes.BUTTON_16 ->
-        "扩展键 ${keyCode - GamepadKeyCodes.BUTTON_1 + 1}"
-    else -> "按键 #$keyCode"
+        localizedString(R.string.w17_gp_ext_key_fmt, "扩展键 ${keyCode - GamepadKeyCodes.BUTTON_1 + 1}", keyCode - GamepadKeyCodes.BUTTON_1 + 1)
+    else -> localizedString(R.string.w17_gp_key_hash_fmt, "按键 #$keyCode", keyCode)
 }
 
 /**

@@ -42,6 +42,7 @@ import com.android.purebilibili.core.plugin.feed.loadEnabledFeedSources
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.core.util.localizedString
 
 internal data class HistoryRecapSnapshot(
     val sources: List<FeedSource>,
@@ -147,9 +148,9 @@ private fun HistoryRecapCardContent(
                         onClick = { onExpandedChange(!expanded) },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
-                            .semantics { stateDescription = if (expanded) "统计详情已展开" else "统计详情已收起" },
+                            .semantics { stateDescription = localizedString(if (expanded) R.string.w13_stats_expanded else R.string.w13_stats_collapsed, if (expanded) "统计详情已展开" else "统计详情已收起") },
                     ) {
-                        AppText(if (expanded) "收起" else "展开")
+                        AppText(stringResource(if (expanded) R.string.w13_collapse else R.string.w13_expand))
                         Spacer(Modifier.width(4.dp))
                         AppIcon(
                             if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
@@ -168,11 +169,10 @@ private fun HistoryRecapCardContent(
             val emptyRss = rssStats.readCount <= 0
             val emptyVideo = videoUnavailable || currentVideoStats == null || currentVideoStats.videoCount <= 0
             if (loading) {
-                AppText("正在整理阅读与观看记录…", style = MaterialTheme.typography.bodySmall)
+                AppText(stringResource(R.string.w13_recap_organizing), style = MaterialTheme.typography.bodySmall)
             } else if (emptyRss && emptyVideo) {
                 AppText(
-                    text = if (videoUnavailable) "暂时无法读取观看记录，可稍后刷新历史记录重试。"
-                    else "这段时间还没有阅读或观看记录。",
+                    text = stringResource(if (videoUnavailable) R.string.w13_recap_video_unavail_card else R.string.w13_recap_empty_period),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppContentColors.secondaryText(),
                 )
@@ -192,7 +192,7 @@ private fun HistoryRecapCardContent(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 AppText(
-                                    text = "已读 ${rssStats.readCount} 篇",
+                                    text = stringResource(R.string.w13_recap_read_articles_fmt, rssStats.readCount),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -200,7 +200,7 @@ private fun HistoryRecapCardContent(
                                     ?.let { key -> sources.firstOrNull { it.id == key }?.title }
                                 if (expanded && !sourceTitle.isNullOrBlank()) {
                                     AppText(
-                                        text = "最常读：$sourceTitle",
+                                        text = stringResource(R.string.w13_recap_top_source_fmt, sourceTitle),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.secondaryText(),
                                         maxLines = 1,
@@ -224,7 +224,7 @@ private fun HistoryRecapCardContent(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 AppText(
-                                    text = "看了 ${currentVideoStats.videoCount} 个视频",
+                                    text = stringResource(R.string.w13_recap_watched_videos_fmt, currentVideoStats.videoCount),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -239,7 +239,7 @@ private fun HistoryRecapCardContent(
                 }
                 if (currentVideoStats?.historyMayBeIncomplete == true) {
                     AppText(
-                        "较早的观看记录尚未全部载入，视频统计仅包含已载入记录。",
+                        stringResource(R.string.w13_recap_partial_note),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -255,7 +255,7 @@ private fun HistoryRecapCardContent(
                     )
                     if (currentVideoStats != null && currentVideoStats.videoCount > 0) {
                         PersonalRecapProgress(
-                            label = "视频看完比例",
+                            label = stringResource(R.string.w13_recap_completion_rate),
                             detail = "${currentVideoStats.finishedCount} / ${currentVideoStats.videoCount}",
                             fraction = currentVideoStats.finishedCount.toFloat() / currentVideoStats.videoCount,
                             modifier = Modifier.fillMaxWidth(),
@@ -269,13 +269,13 @@ private fun HistoryRecapCardContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 AppText(
-                                    text = "最近爱看",
+                                    text = stringResource(R.string.w13_recap_recent_favorites),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = AppContentColors.secondaryText(),
                                 )
                                 if (currentVideoStats.topUps.size > 5 && onShowAllUps != null) {
                                     AppTextButton(onClick = { onShowAllUps(window, currentVideoStats) }) {
-                                        AppText("查看更多")
+                                        AppText(stringResource(R.string.w13_view_more))
                                     }
                                 }
                             }
@@ -341,9 +341,9 @@ internal fun formatRecapDuration(totalSec: Long): String {
     val hours = totalSec / 3600
     val minutes = (totalSec % 3600) / 60
     return when {
-        hours > 0 -> "约 $hours 小时"
-        minutes > 0 -> "约 $minutes 分钟"
-        totalSec > 0 -> "不足 1 分钟"
+        hours > 0 -> localizedString(R.string.w13_approx_hours_fmt, "约 $hours 小时", hours)
+        minutes > 0 -> localizedString(R.string.w13_approx_minutes_fmt, "约 $minutes 分钟", minutes)
+        totalSec > 0 -> localizedString(R.string.w13_under_1_min, "不足 1 分钟")
         else -> ""
     }
 }

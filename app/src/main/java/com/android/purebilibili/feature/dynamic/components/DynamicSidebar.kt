@@ -100,6 +100,8 @@ import com.android.purebilibili.feature.dynamic.prefetchDynamicSidebarNeighborAv
 import com.android.purebilibili.feature.dynamic.resolveDynamicSidebarFlingDampingFactor
 import com.android.purebilibili.feature.dynamic.resolveDynamicSidebarUserAvatarUrl
 import com.android.purebilibili.feature.dynamic.shouldAnimateSidebarItemCascade
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal fun performDynamicSidebarUserAvatarClick(
     haptic: (HapticType) -> Unit,
@@ -379,7 +381,7 @@ fun DynamicSidebar(
                             ) {
                                 AppIcon(
                                     imageVector = if (showHiddenUsers) rememberAppVisibilityOnIcon() else rememberAppVisibilityOffIcon(),
-                                    contentDescription = if (showHiddenUsers) "隐藏已隐藏用户" else "显示隐藏用户",
+                                    contentDescription = stringResource(if (showHiddenUsers) R.string.w11_hide_hidden_users else R.string.w11_show_hidden_users),
                                     tint = if (showHiddenUsers) AppContentColors.accent() else AppContentColors.secondaryText(),
                                     modifier = Modifier.size(AppSpacingTokens.Large + AppSpacingTokens.ExtraSmall)
                                 )
@@ -418,7 +420,7 @@ fun DynamicSidebar(
                                 )
                                 AppIcon(
                                     imageVector = if (showLiveUsers) rememberAppChevronUpIcon() else rememberAppChevronDownIcon(),
-                                    contentDescription = if (showLiveUsers) "收起直播" else "展开直播",
+                                    contentDescription = stringResource(if (showLiveUsers) R.string.w11_collapse_live else R.string.w11_expand_live),
                                     modifier = Modifier.size(AppSpacingTokens.Medium)
                                 )
                             }
@@ -497,7 +499,7 @@ fun DynamicSidebar(
                         AppIconButton(onClick = onBackClick) {
                             AppIcon(
                                 imageVector = rememberAppBackIcon(),
-                                contentDescription = "返回",
+                                contentDescription = stringResource(R.string.w11_back),
                                 tint = AppContentColors.primaryText(),
                                 modifier = Modifier.size(AppSpacingTokens.ExtraLarge)
                             )
@@ -625,8 +627,9 @@ internal fun DynamicSelfAvatar(face: String, isSelected: Boolean) {
     val faceUrl = remember(face) { resolveDynamicSidebarUserAvatarUrl(face) }
     var avatarLoaded by remember(faceUrl) { mutableStateOf(false) }
     val request = rememberDynamicUserAvatarRequest(face)
+    val meCd = stringResource(R.string.w11_me)
     Box(
-        modifier = Modifier.fillMaxSize().semantics { contentDescription = "我" },
+        modifier = Modifier.fillMaxSize().semantics { contentDescription = meCd },
         contentAlignment = Alignment.Center
     ) {
         // 本地图标仅作加载/失败占位，资料刷新后以真实头像替换。
@@ -670,7 +673,7 @@ fun SidebarUserItem(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val glassMenuAvailable = com.android.purebilibili.core.ui.components.appGlassMenuAvailable()
-    val displayName = if (user.isHidden) "${user.name}(隐)" else user.name
+    val displayName = if (user.isHidden) stringResource(R.string.w11_user_hidden_suffix_fmt, user.name) else user.name
     val isAllShortcut = isDynamicUpPanelAllShortcut(user.uid)
     val navigationColors = com.android.purebilibili.core.ui.AppInteractionColors.nativeNavigation()
     val accentColor = navigationColors?.selectedContent
@@ -780,14 +783,14 @@ fun SidebarUserItem(
                 else Modifier.background(MaterialTheme.colorScheme.surfaceContainer) // 自适应菜单背景
         ) {
             AppDropdownMenuItem(
-                text = { AppText(if (user.isPinned) "取消置顶" else "置顶", color = AppContentColors.primaryText()) },
+                text = { AppText(stringResource(if (user.isPinned) R.string.w11_unpin else R.string.w11_pin), color = AppContentColors.primaryText()) },
                 onClick = {
                     showMenu = false
                     onTogglePin()
                 }
             )
             AppDropdownMenuItem(
-                text = { AppText(if (user.isHidden) "取消隐藏" else "隐藏", color = AppContentColors.primaryText()) },
+                text = { AppText(stringResource(if (user.isHidden) R.string.w11_unhide else R.string.w11_hide), color = AppContentColors.primaryText()) },
                 onClick = {
                     showMenu = false
                     onToggleHidden()

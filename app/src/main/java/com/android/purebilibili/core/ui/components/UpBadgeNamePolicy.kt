@@ -2,6 +2,8 @@ package com.android.purebilibili.core.ui.components
 
 import androidx.compose.ui.graphics.Color
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * UP 主名字颜色规则（空间页与视频详情页统一）：
@@ -16,17 +18,18 @@ internal fun resolveUpNameColor(
 
 internal fun resolveUpStatsText(
     followerCount: Int?,
-    videoCount: Int?
+    videoCount: Int?,
+    statFormatter: (Long) -> String = FormatUtils::formatStat,
 ): String? {
     val parts = mutableListOf<String>()
     val safeFollowerCount = followerCount?.takeIf { it > 0 }
     val safeVideoCount = videoCount?.takeIf { it > 0 }
 
     if (safeFollowerCount != null) {
-        parts += "粉丝 ${FormatUtils.formatStat(safeFollowerCount.toLong())}"
+        parts += localizedString(R.string.w17_fans_stat_fmt, "粉丝 ${statFormatter(safeFollowerCount.toLong())}", statFormatter(safeFollowerCount.toLong()))
     }
     if (safeVideoCount != null) {
-        parts += "视频 ${FormatUtils.formatStat(safeVideoCount.toLong())}"
+        parts += localizedString(R.string.w17_videos_stat_fmt, "视频 ${statFormatter(safeVideoCount.toLong())}", statFormatter(safeVideoCount.toLong()))
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }

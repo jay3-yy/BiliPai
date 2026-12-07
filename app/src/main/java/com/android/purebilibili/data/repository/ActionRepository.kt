@@ -20,6 +20,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val FAVORITE_SEASON_PATH = "x/v3/fav/season/fav"
 private const val UNFAVORITE_SEASON_PATH = "x/v3/fav/season/unfav"
@@ -66,7 +68,7 @@ internal fun buildRecommendationFeedbackParams(
     tokenPlatform: String = TokenManager.ACCESS_TOKEN_PLATFORM_TV,
 ): Map<String, String> {
     require((request.reasonId != null) xor (request.feedbackId != null)) {
-        "reason_id 与 feedback_id 必须且只能提供一个"
+        localizedString(R.string.w17_feedback_arg_xor, "reason_id 与 feedback_id 必须且只能提供一个")
     }
     return buildMap {
         put("goto", request.goto)
@@ -80,7 +82,7 @@ internal fun buildRecommendationFeedbackParams(
             TokenManager.ACCESS_TOKEN_PLATFORM_TV -> AppSignUtils.TV_APP_KEY
             TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID -> AppSignUtils.ANDROID_APP_KEY
             TokenManager.ACCESS_TOKEN_PLATFORM_ANDROID_HD -> AppSignUtils.ANDROID_HD_APP_KEY
-            else -> throw IllegalArgumentException("当前授权不支持推荐反馈")
+            else -> throw IllegalArgumentException(localizedString(R.string.w17_rec_feedback_unauth, "当前授权不支持推荐反馈"))
         })
         put("ts", timestamp.toString())
     }
@@ -336,23 +338,23 @@ object ActionRepository {
                         bvid = key.normalizedBvid,
                     )
                     if (session != interactionSession()) {
-                        failure = IllegalStateException("交互账号已变更")
+                        failure = IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更"))
                         null
                     } else if (response.code == 0 && response.data != null) {
                         response.data
                     } else {
                         failure = IllegalStateException(
-                            response.message.ifBlank { "无法获取视频互动状态" }
+                            response.message.ifBlank { localizedString(R.string.w17_act_state_unavail, "无法获取视频互动状态") }
                         )
                         null
                     }
                 }
                 if (session != interactionSession()) {
-                    Result.failure(IllegalStateException("交互账号已变更"))
+                    Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                 } else if (data != null) {
                     Result.success(data)
                 } else {
-                    Result.failure(failure ?: IllegalStateException("无法获取视频互动状态"))
+                    Result.failure(failure ?: IllegalStateException(localizedString(R.string.w17_act_state_unavail, "无法获取视频互动状态")))
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -389,10 +391,10 @@ object ActionRepository {
         val version = interactionCache.queryVersion(session, "like:$aid")
             ?: return interactionCache.confirmedOperationValue(session, "like:$aid")
                 ?.let { Result.success(it) }
-                ?: Result.failure(IllegalStateException("点赞操作尚未完成"))
+                ?: Result.failure(IllegalStateException(localizedString(R.string.w17_like_pending, "点赞操作尚未完成")))
         return UserActionRepository.liked(aid).rethrowCancellation().mapCatching {
             if (session != interactionSession() || !interactionCache.publish(session, "like:$aid", it, version, query = true)) {
-                throw IllegalStateException("点赞查询已过期")
+                throw IllegalStateException(localizedString(R.string.w17_like_query_expired, "点赞查询已过期"))
             }
             it
         }
@@ -403,15 +405,15 @@ object ActionRepository {
         val version = interactionCache.queryVersion(session, "follow:$mid")
             ?: return@withContext interactionCache.confirmedOperationValue(session, "follow:$mid")
                 ?.let { Result.success(it) }
-                ?: Result.failure(IllegalStateException("关注操作尚未完成"))
+                ?: Result.failure(IllegalStateException(localizedString(R.string.w17_follow_pending, "关注操作尚未完成")))
         UserActionRepository.relation(mid).rethrowCancellation().fold(
             onSuccess = { data ->
                 if (data == null) {
-                    Result.failure(Exception("关注状态获取失败"))
+                    Result.failure(Exception(localizedString(R.string.w17_follow_state_fail, "关注状态获取失败")))
                 } else {
                     val following = data.isFollowing
                     if (session != interactionSession() || !interactionCache.publish(session, "follow:$mid", following, version, query = true)) {
-                        Result.failure(IllegalStateException("关注查询已过期"))
+                        Result.failure(IllegalStateException(localizedString(R.string.w17_follow_query_expired, "关注查询已过期")))
                     } else Result.success(following)
                 }
             },
@@ -438,7 +440,7 @@ object ActionRepository {
         reason: RecommendationFeedbackReason
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val request = buildRecommendationFeedbackRequest(metadata, reason)
-            ?: return@withContext Result.failure(IllegalArgumentException("当前推荐不支持服务器同步"))
+            ?: return@withContext Result.failure(IllegalArgumentException(localizedString(R.string.w17_rec_feedback_no_sync, "当前推荐不支持服务器同步")))
         TokenManager.awaitRestore()
         try {
             val account = purposeAccount(AccountPurpose.RECOMMENDATION)
@@ -448,7 +450,7 @@ object ActionRepository {
                 Triple(TokenManager.accessTokenCache, TokenManager.accessTokenPlatformCache, AccountCookieSession.main())
             }
             if (accessToken.isNullOrBlank()) {
-                return@withContext Result.failure(ContentRequestException(-400, "推荐账号缺少移动端登录凭证，请重新登录"))
+                return@withContext Result.failure(ContentRequestException(-400, localizedString(R.string.release648_recommendation_login, "推荐账号缺少移动端登录凭证，请重新登录")))
             }
             val params = buildRecommendationFeedbackParams(
                 request = request,
@@ -488,9 +490,9 @@ object ActionRepository {
         if (merged.none { it.tagid == SPECIAL_FOLLOW_TAG_ID }) {
             merged += com.android.purebilibili.data.model.response.RelationTagItem(
                 tagid = SPECIAL_FOLLOW_TAG_ID,
-                name = "特别关注",
+                name = localizedString(R.string.w14_special_follow, "特别关注"),
                 count = 0,
-                tip = "第一时间收到该分组下用户更新稿件的通知"
+                tip = localizedString(R.string.w17_special_grp_desc, "第一时间收到该分组下用户更新稿件的通知")
             )
         }
         return merged.sortedBy { it.tagid != SPECIAL_FOLLOW_TAG_ID }
@@ -516,7 +518,7 @@ object ActionRepository {
         return message.contains("频繁") ||
             message.contains("过快") ||
             message.contains("风控") ||
-            message.contains("稍后") ||
+            message.contains(localizedString(R.string.w10v_later, "稍后")) ||
             message.contains("too many", ignoreCase = true) ||
             message.contains("rate", ignoreCase = true)
     }
@@ -544,7 +546,7 @@ object ActionRepository {
             val retryable = isFollowGroupRetryableError(response.code, response.message)
             if (!retryable || attempt >= FOLLOW_GROUP_MAX_RETRIES - 1) {
                 return Result.failure(
-                    Exception(response.message.ifEmpty { "分组设置失败: ${response.code}" })
+                    Exception(response.message.ifEmpty { localizedString(R.string.w17_grp_set_fail_fmt, "分组设置失败: ${response.code}", response.code) })
                 )
             }
 
@@ -553,7 +555,7 @@ object ActionRepository {
         }
 
         return Result.failure(
-            Exception(if (lastMessage.isNotEmpty()) lastMessage else "分组设置失败: $lastCode")
+            Exception(if (lastMessage.isNotEmpty()) lastMessage else localizedString(R.string.w17_grp_set_fail_fmt, "分组设置失败: $lastCode", lastCode))
         )
     }
 
@@ -571,7 +573,7 @@ object ActionRepository {
             try {
                 UserActionRepository.follow(mid, follow).rethrowCancellation().mapCatching {
                     if (session != interactionSession() || !interactionCache.publish(session, "follow:$mid", follow, version)) {
-                        throw IllegalStateException("关注操作结果已过期")
+                        throw IllegalStateException(localizedString(R.string.w17_follow_res_expired, "关注操作结果已过期"))
                     }
                     _followStateChanges.tryEmit(
                         FollowStateChange(
@@ -607,20 +609,20 @@ object ActionRepository {
         return withContext(Dispatchers.IO) {
             try {
                 if (session != interactionSession()) {
-                    return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                    return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                 }
                 val csrf = TokenManager.csrfCache ?: ""
                 if (csrf.isEmpty()) {
-                    return@withContext Result.failure(Exception("请先登录"))
+                    return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
                 }
                 
                 // 如果没有指定收藏夹，需要先获取默认收藏夹
                 val targetFolderId = folderId ?: getDefaultFolderId()
                 if (session != interactionSession()) {
-                    return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                    return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                 }
                 if (targetFolderId == null) {
-                    return@withContext Result.failure(Exception("无法获取收藏夹"))
+                    return@withContext Result.failure(Exception(localizedString(R.string.w17_fav_folders_unavail, "无法获取收藏夹")))
                 }
 
                 val response = if (favorite) {
@@ -633,14 +635,14 @@ object ActionRepository {
                     invalidateVideoRelation(aid = aid)
                     UserActionRepository.invalidateFolders(aid)
                     if (session != interactionSession()) {
-                        return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                        return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                     }
                     if (favorite && showSuccessFeedback) {
                         com.android.purebilibili.core.events.BrandSuccessEvents.favoriteSaved()
                     }
                     Result.success(favorite)
                 } else {
-                    Result.failure(Exception(response.message.ifEmpty { "操作失败: ${response.code}" }))
+                    Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_op_fail_fmt, "操作失败: ${response.code}", response.code) }))
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -666,14 +668,14 @@ object ActionRepository {
         return withContext(Dispatchers.IO) {
             try {
                 if (seasonId <= 0L) {
-                    return@withContext Result.failure(Exception("合集 ID 无效"))
+                    return@withContext Result.failure(Exception(localizedString(R.string.w17_col_bad_id, "合集 ID 无效")))
                 }
                 if (session != interactionSession()) {
-                    return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                    return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                 }
                 val csrf = TokenManager.csrfCache ?: ""
                 if (csrf.isEmpty()) {
-                    return@withContext Result.failure(Exception("请先登录"))
+                    return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
                 }
                 val request = buildCollectionSubscriptionRequest(
                     seasonId = seasonId,
@@ -697,11 +699,11 @@ object ActionRepository {
                 if (response.code == 0) {
                     clearVideoRelationCache()
                     if (session != interactionSession()) {
-                        return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                        return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                     }
                     Result.success(subscribe)
                 } else {
-                    Result.failure(Exception(response.message.ifEmpty { "操作失败: ${response.code}" }))
+                    Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_op_fail_fmt, "操作失败: ${response.code}", response.code) }))
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -771,7 +773,7 @@ object ActionRepository {
                 if (response.code == 0) {
                     Result.success(normalizeRelationTags(response.data))
                 } else {
-                    Result.failure(Exception(response.message.ifEmpty { "获取关注分组失败: ${response.code}" }))
+                    Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_get_follow_grps_fail_fmt, "获取关注分组失败: ${response.code}", response.code) }))
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -799,7 +801,7 @@ object ActionRepository {
                     val retryable = isFollowGroupRetryableError(response.code, response.message)
                     if (!retryable || attempt >= FOLLOW_GROUP_QUERY_MAX_RETRIES - 1) {
                         return@withContext Result.failure(
-                            Exception(response.message.ifEmpty { "获取分组信息失败: ${response.code}" })
+                            Exception(response.message.ifEmpty { localizedString(R.string.w17_get_grp_info_fail_fmt, "获取分组信息失败: ${response.code}", response.code) })
                         )
                     }
                 } catch (e: Exception) {
@@ -817,7 +819,7 @@ object ActionRepository {
             val fallbackMessage = if (lastMessage.isNotBlank()) {
                 lastMessage
             } else {
-                "获取分组信息失败: $lastCode"
+                localizedString(R.string.w17_get_grp_info_fail_fmt, "获取分组信息失败: $lastCode", lastCode)
             }
             Result.failure(lastError ?: Exception(fallbackMessage))
         }
@@ -841,7 +843,7 @@ object ActionRepository {
                     )
                     if (response.code != 0) {
                         return@withContext Result.failure(
-                            Exception(response.message.ifEmpty { "获取分组成员失败: ${response.code}" })
+                            Exception(response.message.ifEmpty { localizedString(R.string.w17_get_grp_mem_fail_fmt, "获取分组成员失败: ${response.code}", response.code) })
                         )
                     }
 
@@ -888,16 +890,16 @@ object ActionRepository {
         return followGroupUsersRequests.getOrLoad(FollowGroupUsersKey(session, tagId, page)) {
             try {
                 val account = AccountCookieSession.main()
-                check(session == interactionSession()) { "交互账号已变更" }
+                check(session == interactionSession()) { localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更") }
                 val response = api.getRelationTagFollowingUsers(
                     tagId = tagId,
                     pageSize = FOLLOW_GROUP_USERS_PAGE_SIZE,
                     page = page,
                     accountSession = account,
                 )
-                check(session == interactionSession()) { "交互账号已变更" }
+                check(session == interactionSession()) { localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更") }
                 check(response.code == 0) {
-                    response.message.ifEmpty { "获取分组成员失败: ${response.code}" }
+                    response.message.ifEmpty { localizedString(R.string.w17_get_grp_mem_fail_fmt, "获取分组成员失败: ${response.code}", response.code) }
                 }
                 Result.success(response.data)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -913,7 +915,7 @@ object ActionRepository {
         val users = linkedMapOf<Long, FollowingUser>()
         for (page in 1..FOLLOW_GROUP_TAG_MEMBERS_MAX_PAGES) {
             if (session != interactionSession()) {
-                return Result.failure(IllegalStateException("交互账号已变更"))
+                return Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
             }
             val pageResult = getFollowGroupUsersPage(tagId, page)
             val incoming = pageResult.getOrElse { return Result.failure(it) }
@@ -936,11 +938,11 @@ object ActionRepository {
             try {
                 if (targetMids.isEmpty()) return@withContext Result.success(true)
                 if (session != interactionSession()) {
-                    return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                    return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                 }
                 val csrf = TokenManager.csrfCache ?: ""
                 if (csrf.isEmpty()) {
-                    return@withContext Result.failure(Exception("请先登录"))
+                    return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
                 }
                 val normalizedSelection = normalizeRelationTagIds(selectedTagIds)
                 val midChunks = chunkFollowGroupTargetMids(targetMids)
@@ -949,7 +951,7 @@ object ActionRepository {
 
                 midChunks.forEachIndexed { index, mids ->
                     if (session != interactionSession()) {
-                        return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                        return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                     }
                     val fids = mids.joinToString(",")
 
@@ -961,13 +963,13 @@ object ActionRepository {
                     )
                     if (resetResult.isFailure) {
                         return@withContext Result.failure(
-                            resetResult.exceptionOrNull() ?: Exception("分组设置失败")
+                            resetResult.exceptionOrNull() ?: Exception(localizedString(R.string.w17_grp_set_fail, "分组设置失败"))
                         )
                     }
 
                     if (normalizedSelection.isNotEmpty()) {
                         if (session != interactionSession()) {
-                            return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                            return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                         }
                         val applyResult = addUsersToRelationTagsWithRetry(
                             fids = fids,
@@ -976,7 +978,7 @@ object ActionRepository {
                         )
                         if (applyResult.isFailure) {
                             return@withContext Result.failure(
-                                applyResult.exceptionOrNull() ?: Exception("分组设置失败")
+                                applyResult.exceptionOrNull() ?: Exception(localizedString(R.string.w17_grp_set_fail, "分组设置失败"))
                             )
                         }
                     }
@@ -987,7 +989,7 @@ object ActionRepository {
                 }
 
                 if (session != interactionSession()) {
-                    return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                    return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                 }
                 Result.success(true)
             } catch (e: Exception) {
@@ -1031,10 +1033,10 @@ object ActionRepository {
         val session = interactionSession()
         return withContext(Dispatchers.IO) {
             try {
-                if (title.isBlank()) return@withContext Result.failure(Exception("标题不能为空"))
+                if (title.isBlank()) return@withContext Result.failure(Exception(localizedString(R.string.w17_title_empty, "标题不能为空")))
                 TokenManager.awaitRestore()
                 if (session != interactionSession()) {
-                    return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                    return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                 }
                 val privacy = if (isPrivate) 1 else 0
                 // 固定本次请求的 Cookie 会话，并直接从该会话的 Cookie 集合取 bili_jct，保证表单 csrf 与请求头 Cookie 一致。
@@ -1045,7 +1047,7 @@ object ActionRepository {
                 )
                 val csrf = cookies["bili_jct"]?.takeIf { it.isNotBlank() }
                     ?: cookieSession.seed["bili_jct"]?.takeIf { it.isNotBlank() }
-                    ?: return@withContext Result.failure(Exception("未登录或登录态缺少 CSRF，请重新登录"))
+                    ?: return@withContext Result.failure(Exception(localizedString(R.string.w17_missing_csrf, "未登录或登录态缺少 CSRF，请重新登录")))
 
                 val response = api.createFavFolder(
                     title = title,
@@ -1080,7 +1082,7 @@ object ActionRepository {
             UserActionRepository.like(aid, like).rethrowCancellation().mapCatching {
                 invalidateVideoRelation(aid = aid)
                 if (session != interactionSession() || !interactionCache.publish(session, "like:$aid", like, version)) {
-                    throw IllegalStateException("点赞操作结果已过期")
+                    throw IllegalStateException(localizedString(R.string.w17_like_poll_expired, "点赞操作结果已过期"))
                 }
                 like
             }
@@ -1102,7 +1104,7 @@ object ActionRepository {
         return withContext(Dispatchers.IO) {
             try {
                 if (session != interactionSession()) {
-                    return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                    return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                 }
                 val (sessData, csrf, accessKey) = synchronized(TokenManager) {
                     Triple(
@@ -1112,7 +1114,7 @@ object ActionRepository {
                     )
                 }
                 if (sessData.isNullOrEmpty() || csrf.isEmpty()) {
-                    return@withContext Result.failure(Exception("请先登录"))
+                    return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
                 }
                 val dislikeAction = if (dislike) 0 else 1
                 val response = api.dislikeVideo(
@@ -1127,14 +1129,14 @@ object ActionRepository {
                     response.code == 0 || response.code == 65007 || response.code == 65005 -> {
                         invalidateVideoRelation(aid = aid)
                         if (session != interactionSession()) {
-                            return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                            return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                         }
                         Result.success(dislike)
                     }
                     response.code == -101 -> Result.failure(
-                        Exception("视频点踩需要 APP 鉴权，请先在登录页完成高画质（TV）鉴权登录")
+                        Exception(localizedString(R.string.w17_dislike_need_app_auth, "视频点踩需要 APP 鉴权，请先在登录页完成高画质（TV）鉴权登录"))
                     )
-                    else -> Result.failure(Exception(response.message.ifEmpty { "点踩失败: ${response.code}" }))
+                    else -> Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_dislike_fail_fmt, "点踩失败: ${response.code}", response.code) }))
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -1161,7 +1163,7 @@ object ActionRepository {
             withContext(Dispatchers.IO) {
             try {
                 if (session != interactionSession()) {
-                    return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+                    return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
                 }
                 val selectLike = if (alsoLike) 1 else 0
                 val (accessToken, csrf) = synchronized(TokenManager) {
@@ -1190,7 +1192,7 @@ object ActionRepository {
                     )
                 } else {
                     if (csrf.isEmpty()) {
-                        return@withContext Result.failure(Exception("请先登录"))
+                        return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
                     }
                     api.coinVideo(aid = aid, multiply = count, selectLike = selectLike, csrf = csrf)
                 }
@@ -1201,17 +1203,17 @@ object ActionRepository {
                         invalidateVideoRelation(aid = aid)
                         if (session != interactionSession() ||
                             (version != null && !interactionCache.publish(session, "like:$aid", true, version))) {
-                            return@withContext Result.failure(IllegalStateException("投币操作结果已过期"))
+                            return@withContext Result.failure(IllegalStateException(localizedString(R.string.w17_coin_poll_expired, "投币操作结果已过期")))
                         }
                         Result.success(true)
                     }
-                    34004 -> Result.failure(Exception("操作太频繁，请稍后重试"))
+                    34004 -> Result.failure(Exception(localizedString(R.string.w13_rate_limited, "操作太频繁，请稍后重试")))
                     34005 -> {
                         invalidateVideoRelation(aid = aid)
-                        Result.failure(Exception("已投满2个硬币"))
+                        Result.failure(Exception(localizedString(R.string.w10b_coin_max_2, "已投满2个硬币")))
                     }
                     -104 -> Result.failure(Exception("硬币余额不足"))
-                    else -> Result.failure(Exception(response.message.ifEmpty { "投币失败: ${response.code}" }))
+                    else -> Result.failure(Exception(response.message.ifEmpty { localizedString(R.string.w17_coin_fail_fmt, "投币失败: ${response.code}", response.code) }))
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -1261,23 +1263,23 @@ object ActionRepository {
             val session = interactionSession()
             val csrf = TokenManager.csrfCache ?: ""
             if (csrf.isEmpty()) {
-                return@withContext Result.failure(Exception("请先登录"))
+                return@withContext Result.failure(Exception(localizedString(R.string.w11_please_login, "请先登录")))
             }
             
             // 1. 点赞
             val likeResult = likeVideo(aid, true)
             val likeSuccess = likeResult.isSuccess
             
-            if (session != interactionSession()) return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+            if (session != interactionSession()) return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
             // 2. 投币 (按上限，同时点赞)
             val coinResult = coinVideo(aid, coinCount, true)
             val coinSuccess = coinResult.isSuccess
             val coinMessage = coinResult.exceptionOrNull()?.message
             
-            if (session != interactionSession()) return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+            if (session != interactionSession()) return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
             // 3. 收藏
             val favoriteResult = favoriteVideo(aid, true, showSuccessFeedback = false).rethrowCancellation()
-            if (session != interactionSession()) return@withContext Result.failure(IllegalStateException("交互账号已变更"))
+            if (session != interactionSession()) return@withContext Result.failure(IllegalStateException(localizedString(R.string.w14_interaction_acc_changed, "交互账号已变更")))
             val favoriteSuccess = favoriteResult.isSuccess
             
             com.android.purebilibili.core.util.Logger.d("ActionRepository", " tripleAction: like=$likeSuccess, coin=$coinSuccess, fav=$favoriteSuccess")

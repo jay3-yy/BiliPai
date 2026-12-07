@@ -12,6 +12,8 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val AD_FILTER_HISTORY_STORE_NAME = "filter_history"
 private const val AD_FILTER_UP_PROFILE_STORE_NAME = "up_profiles"
@@ -192,12 +194,12 @@ internal fun resolveAdFilterRecordUpFaceUrl(
 
 internal fun resolveAdFilterReasonLabel(reasonType: AdFilterReasonType): String {
     return when (reasonType) {
-        AdFilterReasonType.BLOCKED_UP -> "UP 拉黑"
-        AdFilterReasonType.SPONSORED -> "广告推广"
-        AdFilterReasonType.CLICKBAIT -> "标题党"
-        AdFilterReasonType.CUSTOM_KEYWORD -> "关键词"
-        AdFilterReasonType.TAG_KEYWORD -> "视频标签"
-        AdFilterReasonType.LOW_VIEW -> "低播放量"
+        AdFilterReasonType.BLOCKED_UP -> localizedString(R.string.w15_ad_reason_blocked_up, "UP 拉黑")
+        AdFilterReasonType.SPONSORED -> localizedString(R.string.w15_ad_reason_sponsored, "广告推广")
+        AdFilterReasonType.CLICKBAIT -> localizedString(R.string.w15_ad_reason_clickbait, "标题党")
+        AdFilterReasonType.CUSTOM_KEYWORD -> localizedString(R.string.w15_ad_reason_keyword, "关键词")
+        AdFilterReasonType.TAG_KEYWORD -> localizedString(R.string.w15_ad_reason_tag, "视频标签")
+        AdFilterReasonType.LOW_VIEW -> localizedString(R.string.w15_ad_reason_low_view, "低播放量")
     }
 }
 

@@ -116,7 +116,13 @@ class QualityManager {
      * Get quality label
      */
     fun getQualityLabel(qualityId: Int): String {
-        return QUALITY_LABELS[qualityId] ?: "其他画质"
+        val ctx = com.android.purebilibili.core.network.NetworkModule.appContext
+        return when (qualityId) {
+            126 -> ctx?.getString(com.android.purebilibili.R.string.w10b_quality_dolby_vision) ?: "杜比视界"
+            125 -> ctx?.getString(com.android.purebilibili.R.string.w10b_quality_hdr_truecolor) ?: "HDR 真彩"
+            100 -> ctx?.getString(com.android.purebilibili.R.string.w10b_quality_ai_repair) ?: "智能修复"
+            else -> QUALITY_LABELS[qualityId] ?: (ctx?.getString(com.android.purebilibili.R.string.w10b_quality_other) ?: "其他画质")
+        }
     }
     
     /**

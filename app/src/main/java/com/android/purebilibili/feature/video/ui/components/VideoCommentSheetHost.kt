@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.video.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.app.StatusBarScrollToTopHandler
 
 import com.android.purebilibili.core.util.animateScrollToTop
@@ -680,11 +682,11 @@ fun VideoCommentSheetHost(
     }
     fun openBuiltInComposer(reply: ReplyItem? = null) {
         if (TokenManager.sessDataCache.isNullOrBlank()) {
-            AppStatusPillBus.showOrToast(context, "请先登录")
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.vp_cmt_login_required))
             return
         }
         if (!commentState.canInputComment) {
-            AppStatusPillBus.showOrToast(context, commentState.rootInputHint.ifBlank { "当前评论区暂不可发言" })
+            AppStatusPillBus.showOrToast(context, commentState.rootInputHint.ifBlank { context.getString(R.string.vp_cmt_disabled_hint) })
             return
         }
         if (reply == null) commentViewModel.cancelReply() else commentViewModel.replyTo(reply)
@@ -1180,7 +1182,7 @@ internal fun VideoCommentMainList(
                             onClick = onRootCommentClick
                         ) {
                             AppText(
-                                text = "说点什么，直接评论 UP 主和大家",
+                                text = stringResource(R.string.vp_cmt_input_placeholder),
                                 color = appearance.secondaryTextColor,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
@@ -1354,7 +1356,7 @@ private fun NoMoreFooter() {
         contentAlignment = Alignment.Center
     ) {
         AppText(
-            text = "没有更多了",
+            text = stringResource(R.string.vp_cmt_no_more),
             color = appearance.secondaryTextColor,
             fontWeight = FontWeight.Normal
         )

@@ -40,6 +40,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 class PiliSubtitleTools internal constructor(
@@ -206,7 +208,7 @@ fun rememberPiliSubtitleTools(
             session.acquiredInitialized = true
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            if (identity == currentIdentity) message(error.toUserFriendlyMessage("字幕加载失败"))
+            if (identity == currentIdentity) message(error.toUserFriendlyMessage(context.getString(R.string.w10b_subtitle_load_failed)))
         }
     }
     LaunchedEffect(acquireNativeSubtitles, hasPreloadedOfflineTracks, nativeControls.trackAvailable) {
@@ -225,9 +227,9 @@ fun rememberPiliSubtitleTools(
                     val track = withContext(Dispatchers.IO) {
                         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                             if (cursor.moveToFirst()) cursor.getString(0) else null
-                        } ?: uri.lastPathSegment ?: "导入字幕"
+                        } ?: uri.lastPathSegment ?: context.getString(R.string.w10b_import_subtitle)
                         val raw = context.contentResolver.openInputStream(uri)?.use { decodeSubtitleDocument(it.readBytes()) }
-                            ?: error("无法读取字幕文件")
+                            ?: error(context.getString(R.string.w10b_subtitle_file_read_err))
                         name to parseSubtitleDocument(name, raw)
                     }
                     if (subtitleDocumentResultBelongsTo(request, currentIdentity)) {
@@ -236,7 +238,7 @@ fun rememberPiliSubtitleTools(
                     }
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
-                    if (request == currentIdentity) message(error.message ?: "字幕导入失败")
+                    if (request == currentIdentity) message(error.message ?: context.getString(R.string.w10b_subtitle_import_failed))
                 } finally { if (request == currentIdentity) busy = false }
             }
         }
@@ -260,17 +262,17 @@ fun rememberPiliSubtitleTools(
                         val track = withContext(Dispatchers.IO) {
                             val raw = context.contentResolver.openInputStream(dropped.uri)
                                 ?.use { decodeSubtitleDocument(it.readBytes()) }
-                                ?: error("无法读取拖入的字幕文件")
+                                ?: error(context.getString(R.string.w10b_drop_subtitle_read_err))
                             dropped.displayName to parseSubtitleDocument(dropped.displayName, raw)
                         }
                         if (subtitleDocumentResultBelongsTo(request, currentIdentity)) {
                             session.append(track.first, track.second)
                             currentNativeCallbacks.onEnabledChange(false)
-                            message("已加载拖入字幕：${track.first}")
+                            message(context.getString(R.string.w10b_drop_subtitle_loaded_fmt, track.first))
                         }
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        if (request == currentIdentity) message(error.message ?: "拖入字幕导入失败")
+                        if (request == currentIdentity) message(error.message ?: context.getString(R.string.w10b_drop_subtitle_import_failed))
                     } finally {
                         dropped.releasePermissions()
                         if (request == currentIdentity) busy = false
@@ -287,13 +289,13 @@ fun rememberPiliSubtitleTools(
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        val stream = context.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入所选文件")
+                        val stream = context.contentResolver.openOutputStream(uri, "wt") ?: error(context.getString(R.string.w10b_file_write_stream_err))
                         stream.bufferedWriter(Charsets.UTF_8).use { it.write(request.text) }
                     }
-                    if (request.identity == currentIdentity) message("字幕已保存")
+                    if (request.identity == currentIdentity) message(context.getString(R.string.w10b_subtitle_saved))
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
-                    if (request.identity == currentIdentity) message(error.message ?: "字幕保存失败")
+                    if (request.identity == currentIdentity) message(error.message ?: context.getString(R.string.w10b_subtitle_save_failed))
                 }
             }
         }
@@ -322,8 +324,8 @@ fun rememberPiliSubtitleTools(
             secondaryAvailable = session.acquiredSecondaryTrackKey != null,
             enabled = session.acquiredDisplayMode != SubtitleDisplayMode.OFF,
             displayMode = session.acquiredDisplayMode,
-            primaryLabel = acquired?.let(::resolveSubtitleTrackDisplayLabel) ?: "字幕",
-            secondaryLabel = session.acquiredTracks.firstOrNull { it.trackKey == session.acquiredSecondaryTrackKey }?.let(::resolveSubtitleTrackDisplayLabel) ?: "第二字幕",
+            primaryLabel = acquired?.let(::resolveSubtitleTrackDisplayLabel) ?: stringResource(R.string.w10b_subtitle_label),
+            secondaryLabel = session.acquiredTracks.firstOrNull { it.trackKey == session.acquiredSecondaryTrackKey }?.let(::resolveSubtitleTrackDisplayLabel) ?: stringResource(R.string.w10b_secondary_subtitle_label),
             trackOptions = options, largeTextEnabled = session.largeTextEnabled, positionLocked = positionLocked,
         )
         else -> nativeControls.copy(
@@ -356,7 +358,7 @@ fun rememberPiliSubtitleTools(
                         }
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        if (identity == currentIdentity && selection == nativeSelectionSerial) message(error.message ?: "字幕加载失败")
+                        if (identity == currentIdentity && selection == nativeSelectionSerial) message(error.message ?: context.getString(R.string.w10b_subtitle_load_failed))
                     }
                 }
             } else {
@@ -398,21 +400,21 @@ fun rememberPiliSubtitleTools(
         isFullscreen = isFullscreen,
     )
     if (showTiming) AlertDialog(
-        onDismissRequest = { showTiming = false }, title = { Text("字幕时间偏移") },
+        onDismissRequest = { showTiming = false }, title = { Text(stringResource(R.string.w10b_subtitle_offset_title)) },
         text = { Column {
-            Text("${session.timeOffsetMs} ms（正值延迟字幕，与屏幕位置无关）")
+            Text(stringResource(R.string.w10b_subtitle_offset_desc_fmt, session.timeOffsetMs))
             Slider(session.timeOffsetMs.toFloat(), { session.timeOffsetMs = it.roundToInt().toLong() }, valueRange = -60_000f..60_000f)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton({ session.timeOffsetMs = (session.timeOffsetMs - 100L).coerceAtLeast(-60_000L) }) { Text("-100 ms") }
-                TextButton({ session.timeOffsetMs = 0L }) { Text("重置") }
+                TextButton({ session.timeOffsetMs = 0L }) { Text(stringResource(R.string.w10b_reset)) }
                 TextButton({ session.timeOffsetMs = (session.timeOffsetMs + 100L).coerceAtMost(60_000L) }) { Text("+100 ms") }
             }
-        } }, confirmButton = { TextButton({ showTiming = false }) { Text("完成") } }
+        } }, confirmButton = { TextButton({ showTiming = false }) { Text(stringResource(R.string.w10b_done)) } }
     )
     if (showExport) AlertDialog(
-        onDismissRequest = { showExport = false }, title = { Text("保存字幕") },
+        onDismissRequest = { showExport = false }, title = { Text(stringResource(R.string.w10b_save_subtitle_title)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (availableNativeTracks.isEmpty() && session.importedTracks.isEmpty()) Text("当前视频没有可导出的字幕，请先加载字幕。")
+            if (availableNativeTracks.isEmpty() && session.importedTracks.isEmpty()) Text(stringResource(R.string.w10b_no_exportable_subtitles))
             val choices = availableNativeTracks.map { it.trackKey to resolveSubtitleTrackDisplayLabel(it) } + session.importedTracks.map { it.key to it.name }
             choices.forEach { (key, name) ->
                 Text(name)
@@ -430,7 +432,7 @@ fun rememberPiliSubtitleTools(
                                             val track = availableNativeTracks.first { it.trackKey == key }
                                             SubtitleContentRepository.cues(track.subtitleUrl, bvid, cid, track.id, track.idStr, track.lan).getOrThrow()
                                         }
-                                    require(data.isNotEmpty()) { "字幕内容为空" }
+                                    require(data.isNotEmpty()) { context.getString(R.string.w10b_subtitle_content_empty) }
                                     val text = withContext(Dispatchers.Default) { encodeSubtitleDocument(data, format) }
                                     if (subtitleDocumentResultBelongsTo(requestIdentity, currentIdentity)) {
                                         exportRequest = SubtitleExportRequest(requestIdentity, text)
@@ -444,14 +446,14 @@ fun rememberPiliSubtitleTools(
                                     }
                                 } catch (error: Exception) {
                                     if (error is CancellationException) throw error
-                                    if (requestIdentity == currentIdentity) message(error.message ?: "读取字幕失败")
+                                    if (requestIdentity == currentIdentity) message(error.message ?: context.getString(R.string.w10b_subtitle_read_failed))
                                 } finally { if (requestIdentity == currentIdentity) busy = false }
                             }
                         }) { Text(format.name) }
                     }
                 }
             }
-        } }, confirmButton = { TextButton({ showExport = false }) { Text("关闭") } }
+        } }, confirmButton = { TextButton({ showExport = false }) { Text(stringResource(R.string.w10b_close)) } }
     )
     return PiliSubtitleTools(controls, callbacks,
         onLoadSubtitle = { if (identity.bvid.isNotBlank() && identity.cid > 0 && !busy) { nativeSelectionSerial++; importIdentity = identity; importLauncher.launch(arrayOf("*/*")) } },

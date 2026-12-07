@@ -6,6 +6,8 @@ import com.android.purebilibili.core.paging.ForwardPagingSource
 import com.android.purebilibili.data.model.response.FavoriteInfo
 import com.android.purebilibili.data.model.response.VideoItem
 import kotlin.random.Random
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal const val FAVORITE_RANDOM_BATCH_PAGE_COUNT = 2
 
@@ -36,12 +38,12 @@ internal fun collectionDetailPagingSource(
         if (ordinaryFavorite && randomBrowse) {
             val initial = key.serverPage == null
             val firstPage = if (initial) loadPage(1) else cachedFirstPage
-            val header = if (initial) requireNotNull(firstPage?.info) { "无法获取收藏夹信息" } else null
+            val header = if (initial) requireNotNull(firstPage?.info) { localizedString(R.string.w14_spc_no_folder_info, "无法获取收藏夹信息") } else null
             val order = if (initial) {
                 val totalPages = favoriteLastServerPage(requireNotNull(header).media_count)
                 (1..totalPages).toList().shuffled(random)
             } else {
-                checkNotNull(randomPageOrder) { "随机漫游页序未初始化" }
+                checkNotNull(randomPageOrder) { localizedString(R.string.w14_spc_rand_not_init, "随机漫游页序未初始化") }
             }
             var cursor = key.serverPage ?: 0
             val batchSeen = mutableSetOf<String>()
@@ -87,7 +89,7 @@ internal fun collectionDetailPagingSource(
         val initial = key.serverPage == null
         var number = key.serverPage ?: 1
         val first = loadPage(number)
-        val header = if (initial && ordinaryFavorite) requireNotNull(first.info) { "无法获取收藏夹信息" } else null
+        val header = if (initial && ordinaryFavorite) requireNotNull(first.info) { localizedString(R.string.w14_spc_no_folder_info, "无法获取收藏夹信息") } else null
         if (initial && oldestFirst) number = favoriteLastServerPage(requireNotNull(header).media_count)
         val response = if (number == (key.serverPage ?: 1)) first else loadPage(number)
         val items = (if (oldestFirst) response.items.asReversed() else response.items)
@@ -118,7 +120,7 @@ internal fun favoriteRandomAllPagingSource(
                 (1..favoriteLastServerPage(count)).map { pn -> FavoriteRandomPageSlot(mediaId, pn) }
             }.shuffled(random)
         } else {
-            checkNotNull(randomSlots) { "跨收藏夹随机队列未初始化" }
+            checkNotNull(randomSlots) { localizedString(R.string.w14_spc_cross_rand_not_init, "跨收藏夹随机队列未初始化") }
         }
         var cursor = key.serverPage ?: 0
         val batchSeen = mutableSetOf<String>()

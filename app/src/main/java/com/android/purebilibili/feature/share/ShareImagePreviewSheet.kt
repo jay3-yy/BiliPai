@@ -36,6 +36,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,14 +61,14 @@ internal fun ShareImagePreviewSheet(document: ShareImageDocument, onDismiss: () 
             files.forEach { file ->
                 if (file.absolutePath in savedFiles) return@forEach
                 val saved = withContext(Dispatchers.IO) {
-                    val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: kotlin.error("读取图片失败")
+                    val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: kotlin.error(context.getString(R.string.w15_shr_read_img_err))
                     try { saveAppScreenshotBitmapToGallery(context, bitmap, "BiliPai_${file.name}") } finally { bitmap.recycle() }
                 }
-                check(saved) { "已保存 ${savedFiles.size}/${files.size} 张，其余保存失败，请重试" }
+                check(saved) { context.getString(R.string.w15_shr_saved_partial_fmt, savedFiles.size, files.size) }
                 savedFiles += file.absolutePath
             }
-            status = "已保存 ${files.size} 张图片到相册"
-        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message ?: "保存失败" } finally { busy = false }
+            status = context.getString(R.string.w15_shr_saved_all_fmt, files.size)
+        } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message ?: context.getString(R.string.w15_save_failed) } finally { busy = false }
     }
     val permission = rememberStoragePermissionState { granted -> if (granted) scope.launch { save() } }
     LaunchedEffect(document, footer, retry, isDarkTheme) {
@@ -75,7 +77,7 @@ internal fun ShareImagePreviewSheet(document: ShareImageDocument, onDismiss: () 
         error = null
         status = null
         savedFiles.clear()
-        try { files = capturedFiles.ifEmpty { renderShareImages(context, loadDocument?.invoke() ?: document, footer, isDarkTheme) } } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message ?: "生成图片失败，请重试" } finally { loading = false }
+        try { files = capturedFiles.ifEmpty { renderShareImages(context, loadDocument?.invoke() ?: document, footer, isDarkTheme) } } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { error = failure.message ?: context.getString(R.string.w15_shr_gen_img_retry) } finally { loading = false }
     }
     // 生成结果变更后重建预览会话，旧图片及其几何锚点不跨内容复用。
     val motion = key(document.key, files) { rememberExpandablePreviewMotion() }
@@ -115,10 +117,10 @@ internal fun ShareImagePreviewSheet(document: ShareImageDocument, onDismiss: () 
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    AppText("${document.title}图片预览")
-                    if (loading) AppText("正在加载完整内容并生成图片…")
-                    if (files.size > 1) AppText("内容较长，已分为 ${files.size} 张图片，保存和分享均包含全部内容")
-                    if (files.isNotEmpty()) AppText("点击图片展开查看")
+                    AppText(stringResource(R.string.w15_shr_img_preview_fmt, document.title))
+                    if (loading) AppText(stringResource(R.string.w15_shr_loading_render))
+                    if (files.size > 1) AppText(stringResource(R.string.w15_shr_multi_page_note_fmt, files.size))
+                    if (files.isNotEmpty()) AppText(stringResource(R.string.w15_shr_tap_img_expand))
                     AppLazyColumn(
                         Modifier.fillMaxWidth().weight(1f, fill = false).then(viewportModifier),
                         userScrollEnabled = !previewActive,
@@ -137,7 +139,7 @@ internal fun ShareImagePreviewSheet(document: ShareImageDocument, onDismiss: () 
                                 .externalImageDragSource(
                                     uri = shareUri,
                                     label = document.title.ifBlank { "BiliPai" },
-                                    previewTitle = document.title.ifBlank { "分享图片" },
+                                    previewTitle = document.title.ifBlank { stringResource(R.string.w15_shr_share_image) },
                                     mimeType = if (file.extension.equals("jpg", ignoreCase = true) ||
                                         file.extension.equals("jpeg", ignoreCase = true)
                                     ) "image/jpeg" else "image/png",
@@ -146,7 +148,7 @@ internal fun ShareImagePreviewSheet(document: ShareImageDocument, onDismiss: () 
                                 .clickable(
                                     enabled = !busy && !previewActive,
                                     role = Role.Button,
-                                    onClickLabel = "展开图片",
+                                    onClickLabel = stringResource(R.string.w15_shr_expand_img_cd),
                                 ) {
                                     selectedPainter = thumbnailPainter
                                     selectedPath = file.absolutePath
@@ -155,32 +157,32 @@ internal fun ShareImagePreviewSheet(document: ShareImageDocument, onDismiss: () 
                                 }
                                 .then(if (file == selected) imageModifier else Modifier)
                             if (file == selected && painter != null) {
-                                Image(painter, "分享图片 ${files.indexOf(file) + 1}", modifier = image)
+                                Image(painter, stringResource(R.string.w15_shr_share_img_n_cd_fmt, files.indexOf(file) + 1), modifier = image)
                             } else {
-                                Image(thumbnailPainter, "分享图片 ${files.indexOf(file) + 1}", modifier = image)
+                                Image(thumbnailPainter, stringResource(R.string.w15_shr_share_img_n_cd_fmt, files.indexOf(file) + 1), modifier = image)
                             }
                         }
                     }
                     if (capturedFiles.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                         AppCheckbox(checked = footer, onCheckedChange = { if (!busy && !loading) footer = it })
-                        AppText("显示二维码和署名页脚")
+                        AppText(stringResource(R.string.w15_shr_show_qr_footer))
                     }
-                    error?.let { AppText(it); AppTextButton(onClick = { retry++ }, enabled = !loading && !busy) { AppText("重新生成") } }
+                    error?.let { AppText(it); AppTextButton(onClick = { retry++ }, enabled = !loading && !busy) { AppText(stringResource(R.string.w15_shr_regen)) } }
                     status?.let { AppText(it) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppTextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f)) { AppText("关闭") }
+                        AppTextButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f)) { AppText(stringResource(R.string.w15_close)) }
                         AppButton(onClick = {
-                            try { shareImageFiles(context, files) } catch (_: Exception) { error = "无法打开图片分享，请重试" }
-                        }, enabled = !loading && !busy && files.isNotEmpty(), modifier = Modifier.weight(1f)) { AppText("分享") }
-                        AppButton(onClick = { if (permission.isGranted) scope.launch { save() } else permission.request() }, enabled = !loading && !busy && files.isNotEmpty(), modifier = Modifier.weight(1f)) { AppText(if (busy) "保存中…" else "保存") }
+                            try { shareImageFiles(context, files) } catch (_: Exception) { error = context.getString(R.string.w15_shr_open_img_share_err) }
+                        }, enabled = !loading && !busy && files.isNotEmpty(), modifier = Modifier.weight(1f)) { AppText(stringResource(R.string.w15_share)) }
+                        AppButton(onClick = { if (permission.isGranted) scope.launch { save() } else permission.request() }, enabled = !loading && !busy && files.isNotEmpty(), modifier = Modifier.weight(1f)) { AppText(stringResource(if (busy) R.string.w15_saving else R.string.w15_save)) }
                     }
                 }
             },
             preview = { imageModifier, viewportModifier ->
                 Column(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        AppText("图片 ${files.indexOf(selected) + 1} / ${files.size}", modifier = Modifier.weight(1f))
-                        AppTextButton(onClick = motion.close, enabled = previewActive) { AppText("收起") }
+                        AppText(stringResource(R.string.w15_shr_img_page_fmt, files.indexOf(selected) + 1, files.size), modifier = Modifier.weight(1f))
+                        AppTextButton(onClick = motion.close, enabled = previewActive) { AppText(stringResource(R.string.w15_collapse)) }
                     }
                     Box(
                         Modifier.fillMaxWidth().weight(1f).clipToBounds().then(viewportModifier)
@@ -190,7 +192,7 @@ internal fun ShareImagePreviewSheet(document: ShareImageDocument, onDismiss: () 
                             val ratio = remember(selected) { shareImageAspectRatio(selected) }
                             Image(
                                 painter,
-                                "分享图片 ${files.indexOf(selected) + 1}，可上下滚动查看",
+                                stringResource(R.string.w15_shr_img_scroll_cd_fmt, files.indexOf(selected) + 1),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxWidth().aspectRatio(ratio).then(imageModifier),
                             )

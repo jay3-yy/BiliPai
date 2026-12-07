@@ -65,6 +65,8 @@ import com.android.purebilibili.feature.live.rememberLiveChromePalette
 import com.android.purebilibili.feature.live.resolveLiveSuperChatColor
 import com.android.purebilibili.feature.live.remainingLiveSuperChatSeconds
 import kotlinx.coroutines.delay
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal val LocalLiveSuperChatSelectionActions =
@@ -105,7 +107,7 @@ fun LiveSuperChatSection(
         if (items.isEmpty()) {
             item(key = "empty", contentType = "super_chat_empty") {
                 AppText(
-                    text = "暂无醒目留言",
+                    text = stringResource(R.string.w12_live_sc_empty),
                     color = Color.White.copy(alpha = 0.6f),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = AppSpacingTokens.Large),
@@ -159,7 +161,7 @@ internal fun LiveSuperChatCard(
     if (previewFiles.isNotEmpty()) {
         com.android.purebilibili.feature.share.ShareImagePreviewSheet(
             document = com.android.purebilibili.feature.share.ShareImageDocument(
-                key = "sc:${item.superChatId}", title = "醒目留言", url = "", blocks = emptyList(),
+                key = "sc:${item.superChatId}", title = stringResource(R.string.w12_live_super_chat), url = "", blocks = emptyList(),
             ),
             capturedFiles = previewFiles,
             onDismiss = { previewFiles = emptyList() },
@@ -222,7 +224,7 @@ internal fun LiveSuperChatCard(
                   modifier = Modifier.fillMaxWidth()
                       .then(if (interactive) {
                           Modifier.onSecondaryClick { menuExpanded = true }
-                              .clickable(onClickLabel = "醒目留言操作") { menuExpanded = true }
+                              .clickable(onClickLabel = stringResource(R.string.w12_live_sc_actions_cd)) { menuExpanded = true }
                       } else Modifier)
                       .padding(8.dp),
                   verticalAlignment = Alignment.CenterVertically,
@@ -276,26 +278,26 @@ internal fun LiveSuperChatCard(
       }
       AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
           AppDropdownMenuItem(
-              text = { AppText("访问：${item.uname.ifBlank { "醒目留言用户" }}") },
+              text = { AppText(stringResource(R.string.w12_live_sc_visit_fmt, item.uname.ifBlank { stringResource(R.string.w12_live_sc_user_fallback) })) },
               enabled = item.uid > 0L,
               onClick = { menuExpanded = false; onUserClick() },
           )
           AppDropdownMenuItem(
-              text = { AppText("复制 SC 信息") },
+              text = { AppText(stringResource(R.string.w12_live_sc_copy_info)) },
               onClick = {
                   menuExpanded = false
                   val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
                   clipboard.setPrimaryClip(
                       ClipData.newPlainText(
-                          "SC 信息",
+                          context.getString(R.string.w12_live_sc_clip_label),
                           item.superChatRawInfo.ifBlank { encodeLiveDanmakuInfo(item) },
                       ),
                   )
-                  AppStatusPillBus.showOrToast(context, "已复制 SC 信息")
+                  AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_live_sc_copied))
               },
           )
           AppDropdownMenuItem(
-              text = { AppText(if (saving) "保存中…" else "保存为图片") },
+              text = { AppText(stringResource(if (saving) R.string.w12_saving else R.string.w12_save_as_image)) },
               enabled = !saving,
               onClick = {
                   menuExpanded = false
@@ -307,17 +309,17 @@ internal fun LiveSuperChatCard(
                           val saved = com.android.purebilibili.feature.screenshot.saveAppScreenshotBitmapToGallery(
                               context, bitmap, "SC_${item.superChatId}_${System.currentTimeMillis()}.png",
                           )
-                          AppStatusPillBus.showOrToast(context, if (saved) "已保存到相册" else "保存失败")
+                          AppStatusPillBus.showOrToast(context, context.getString(if (saved) R.string.w12_saved_to_gallery else R.string.w12_save_failed))
                       } catch (cancelled: kotlinx.coroutines.CancellationException) {
                           throw cancelled
                       } catch (_: Exception) {
-                          AppStatusPillBus.showOrToast(context, "保存失败")
+                          AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_save_failed))
                       } finally { saving = false }
                   }
               },
           )
           AppDropdownMenuItem(
-              text = { AppText(if (saving) "生成中…" else "预览 / 分享图片") },
+              text = { AppText(stringResource(if (saving) R.string.w12_generating else R.string.w12_preview_share_image)) },
               enabled = !saving,
               onClick = {
                   saving = true
@@ -327,12 +329,12 @@ internal fun LiveSuperChatCard(
                           val bitmap = activeLayer.toImageBitmap().asAndroidBitmap()
                           previewFiles = listOf(com.android.purebilibili.feature.share.cacheCapturedShareImage(context, bitmap))
                           menuExpanded = false
-                      } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { AppStatusPillBus.showOrToast(context, "生成图片失败，请重试") } finally { saving = false }
+                      } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_generate_image_failed_retry)) } finally { saving = false }
                   }
               },
           )
           AppDropdownMenuItem(
-              text = { AppText("举报") },
+              text = { AppText(stringResource(R.string.w12_report)) },
               onClick = { menuExpanded = false; onReport() },
           )
       }

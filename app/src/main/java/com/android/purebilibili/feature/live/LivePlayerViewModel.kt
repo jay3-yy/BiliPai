@@ -45,6 +45,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 直播弹幕 UI 模型
@@ -367,7 +369,7 @@ class LivePlayerViewModel : ViewModel() {
             )
             currentCoroutineContext().ensureActive()
             val playData = playUrlResult.getOrElse { error ->
-                handleLoadFailure(error.message ?: "加载失败")
+                handleLoadFailure(error.message ?: localizedString(R.string.w12_load_failed, "加载失败"))
                 CrashReporter.markLivePlaybackStage("load_stream_failed")
                 CrashReporter.reportLiveError(roomId, "load_stream_failed", error.message ?: "load failed", error)
                 return@launch
@@ -394,7 +396,7 @@ class LivePlayerViewModel : ViewModel() {
                     audioOnly = audioOnly,
                 )
             ) {
-                handleLoadFailure("无法获取直播流地址")
+                handleLoadFailure(localizedString(R.string.w12_live_stream_url_unavailable, "无法获取直播流地址"))
                 CrashReporter.markLivePlaybackStage("stream_url_empty")
                 return@launch
             }
@@ -548,7 +550,7 @@ class LivePlayerViewModel : ViewModel() {
 
                          anchorInfo = AnchorInfo(
                             uid = currentUid,
-                            uname = data.anchorInfo?.baseInfo?.uname ?: "主播",
+                            uname = data.anchorInfo?.baseInfo?.uname ?: localizedString(R.string.w12_live_host_fallback, "主播"),
                             face = data.anchorInfo?.baseInfo?.face ?: "",
                             followers = data.anchorInfo?.relationInfo?.attention ?: 0,
                             officialTitle = data.anchorInfo?.baseInfo?.officialInfo?.title ?: ""
@@ -804,7 +806,7 @@ class LivePlayerViewModel : ViewModel() {
                         )
                     } else {
                         android.util.Log.e("LivePlayer", " No more live reload attempts remaining")
-                        _uiState.value = LivePlayerState.Error("直播流恢复失败，请稍后重试")
+                        _uiState.value = LivePlayerState.Error(localizedString(R.string.w12_live_stream_recover_failed, "直播流恢复失败，请稍后重试"))
                         CrashReporter.reportLiveError(
                             roomId = currentRoomId,
                             errorType = "live_reload_exhausted",
@@ -830,7 +832,7 @@ class LivePlayerViewModel : ViewModel() {
             }
         } else {
             android.util.Log.e("LivePlayer", " No more CDN URLs to try (tried all ${currentState.allPlayUrls.size})")
-            _uiState.value = LivePlayerState.Error("所有 CDN 均无法连接，请稍后重试")
+            _uiState.value = LivePlayerState.Error(localizedString(R.string.w12_live_all_cdn_failed, "所有 CDN 均无法连接，请稍后重试"))
             CrashReporter.reportLiveError(
                 roomId = currentRoomId,
                 errorType = "cdn_exhausted",
@@ -1177,7 +1179,7 @@ class LivePlayerViewModel : ViewModel() {
                 emitLiveChatItem(
                     LiveDanmakuItem(
                         text = currentPermission.statusText,
-                        uname = "系统"
+                        uname = localizedString(R.string.w12_system, "系统")
                     )
                 )
                 return
@@ -1185,8 +1187,8 @@ class LivePlayerViewModel : ViewModel() {
             if (currentPermission.maxLength > 0 && text.length > currentPermission.maxLength) {
                 emitLiveChatItem(
                     LiveDanmakuItem(
-                        text = "弹幕不能超过 ${currentPermission.maxLength} 个字",
-                        uname = "系统"
+                        text = localizedString(R.string.w12_live_dm_max_len_err_fmt, "弹幕不能超过 ${currentPermission.maxLength} 个字", currentPermission.maxLength),
+                        uname = localizedString(R.string.w12_system, "系统")
                     )
                 )
                 return
@@ -1225,7 +1227,7 @@ class LivePlayerViewModel : ViewModel() {
                         color = color,
                         mode = mode,
                         uid = mid,
-                        uname = "我",
+                        uname = localizedString(R.string.w12_me, "我"),
                         isSelf = true,
                         replyToName = reply?.uname.orEmpty(),
                         replyToUid = reply?.uid ?: 0L
@@ -1235,7 +1237,7 @@ class LivePlayerViewModel : ViewModel() {
                     if (e is CancellationException) throw e
                     if (currentRoomId != roomId) return@onFailure
                     android.util.Log.e("LivePlayer", "Send danmaku failed: ${e.message}")
-                    _events.tryEmit(LivePlayerEvent.Toast(e.message ?: "弹幕发送失败"))
+                    _events.tryEmit(LivePlayerEvent.Toast(e.message ?: localizedString(R.string.w12_live_dm_send_failed, "弹幕发送失败")))
                 }
             } finally {
                 if (currentRoomId == roomId) _isSending.value = false
@@ -1250,7 +1252,7 @@ class LivePlayerViewModel : ViewModel() {
         val request = buildLiveEmoticonSendRequest(
             roomId, item, reply?.uid ?: 0L, reply?.idStr.orEmpty()
         ).getOrElse {
-            _events.tryEmit(LivePlayerEvent.Toast(it.message ?: "表情无法发送"))
+            _events.tryEmit(LivePlayerEvent.Toast(it.message ?: localizedString(R.string.w12_live_emote_cannot_send, "表情无法发送")))
             return
         }
         _isSending.value = true
@@ -1268,7 +1270,7 @@ class LivePlayerViewModel : ViewModel() {
                         LiveDanmakuItem(
                             text = item.displayText,
                             uid = mid,
-                            uname = "我",
+                            uname = localizedString(R.string.w12_me, "我"),
                             isSelf = true,
                             replyToName = if (item.dmType == 0) reply?.uname.orEmpty() else "",
                             replyToUid = if (item.dmType == 0) reply?.uid ?: 0L else 0L,
@@ -1283,7 +1285,7 @@ class LivePlayerViewModel : ViewModel() {
                 }.onFailure { e ->
                     if (e is CancellationException) throw e
                     if (currentRoomId != roomId) return@onFailure
-                    _events.tryEmit(LivePlayerEvent.Toast(e.message ?: "表情发送失败"))
+                    _events.tryEmit(LivePlayerEvent.Toast(e.message ?: localizedString(R.string.w12_live_emote_send_failed, "表情发送失败")))
                 }
             } finally {
                 if (currentRoomId == roomId) _isSending.value = false
@@ -1294,7 +1296,8 @@ class LivePlayerViewModel : ViewModel() {
     fun setReplyTarget(item: LiveDanmakuItem) {
         if (item.uid <= 0L || item.isSelf) return
         _replyTarget.value = item
-        _events.tryEmit(LivePlayerEvent.Toast("正在回复 @${item.uname.ifBlank { item.uid.toString() }}"))
+        val replyTarget = item.uname.ifBlank { item.uid.toString() }
+        _events.tryEmit(LivePlayerEvent.Toast(localizedString(R.string.w12_live_replying_to_fmt, "正在回复 @$replyTarget", replyTarget)))
     }
 
     fun clearReplyTarget() {
@@ -1309,7 +1312,7 @@ class LivePlayerViewModel : ViewModel() {
         val roomId = currentRoomId
         val account = TokenManager.accountIdentity.value
         if ((account.mid ?: 0L) <= 0L) {
-            _events.tryEmit(LivePlayerEvent.Toast("账号未登录"))
+            _events.tryEmit(LivePlayerEvent.Toast(localizedString(R.string.w12_not_logged_in, "账号未登录")))
             return
         }
         if (roomId <= 0L || clickTime <= 0) return
@@ -1317,8 +1320,8 @@ class LivePlayerViewModel : ViewModel() {
             val result = LiveRepository.clickLike(roomId, account, currentState.anchorInfo.uid, clickTime)
             if (currentRoomId == roomId && TokenManager.accountIdentity.value == account) {
                 val message = result.fold(
-                    onSuccess = { "点赞成功" },
-                    onFailure = { it.message ?: "点赞失败" },
+                    onSuccess = { localizedString(R.string.w12_like_success, "点赞成功") },
+                    onFailure = { it.message ?: localizedString(R.string.w12_like_failed, "点赞失败") },
                 )
                 _events.tryEmit(LivePlayerEvent.Toast(message))
             }
@@ -1333,10 +1336,10 @@ class LivePlayerViewModel : ViewModel() {
                 uid = uid,
                 type = 1
             ).onSuccess {
-                _events.tryEmit(LivePlayerEvent.Toast("已屏蔽该用户"))
+                _events.tryEmit(LivePlayerEvent.Toast(localizedString(R.string.w12_live_user_blocked, "已屏蔽该用户")))
                 loadLiveShieldInfo()
             }.onFailure { e ->
-                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: "屏蔽失败"))
+                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: localizedString(R.string.w12_live_block_failed, "屏蔽失败")))
             }
         }
     }
@@ -1349,10 +1352,10 @@ class LivePlayerViewModel : ViewModel() {
                 uid = uid,
                 type = 0
             ).onSuccess {
-                _events.tryEmit(LivePlayerEvent.Toast("已解除屏蔽"))
+                _events.tryEmit(LivePlayerEvent.Toast(localizedString(R.string.w12_live_user_unblocked, "已解除屏蔽")))
                 loadLiveShieldInfo()
             }.onFailure { e ->
-                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: "解除屏蔽失败"))
+                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: localizedString(R.string.w12_live_unblock_failed, "解除屏蔽失败")))
             }
         }
     }
@@ -1381,10 +1384,10 @@ class LivePlayerViewModel : ViewModel() {
     fun addShieldKeyword(keyword: String) {
         viewModelScope.launch {
             LiveRepository.addLiveShieldKeyword(keyword).onSuccess {
-                _events.tryEmit(LivePlayerEvent.Toast("已添加屏蔽词"))
+                _events.tryEmit(LivePlayerEvent.Toast(localizedString(R.string.w12_live_keyword_added, "已添加屏蔽词")))
                 loadLiveShieldInfo()
             }.onFailure { e ->
-                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: "添加屏蔽词失败"))
+                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: localizedString(R.string.w12_live_keyword_add_failed, "添加屏蔽词失败")))
             }
         }
     }
@@ -1392,10 +1395,10 @@ class LivePlayerViewModel : ViewModel() {
     fun deleteShieldKeyword(keyword: String) {
         viewModelScope.launch {
             LiveRepository.deleteLiveShieldKeyword(keyword).onSuccess {
-                _events.tryEmit(LivePlayerEvent.Toast("已删除屏蔽词"))
+                _events.tryEmit(LivePlayerEvent.Toast(localizedString(R.string.w12_live_keyword_deleted, "已删除屏蔽词")))
                 loadLiveShieldInfo()
             }.onFailure { e ->
-                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: "删除屏蔽词失败"))
+                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: localizedString(R.string.w12_live_keyword_delete_failed, "删除屏蔽词失败")))
             }
         }
     }
@@ -1403,10 +1406,10 @@ class LivePlayerViewModel : ViewModel() {
     fun setSilentRule(type: String, level: Int) {
         viewModelScope.launch {
             LiveRepository.setLiveSilentRule(type, level).onSuccess {
-                _events.tryEmit(LivePlayerEvent.Toast("屏蔽规则已更新"))
+                _events.tryEmit(LivePlayerEvent.Toast(localizedString(R.string.w12_live_block_rules_updated, "屏蔽规则已更新")))
                 loadLiveShieldInfo()
             }.onFailure { e ->
-                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: "屏蔽规则设置失败"))
+                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: localizedString(R.string.w12_live_block_rules_failed, "屏蔽规则设置失败")))
             }
         }
     }
@@ -1443,9 +1446,9 @@ class LivePlayerViewModel : ViewModel() {
                 )
             }
             result.onSuccess {
-                _events.tryEmit(LivePlayerEvent.Toast("举报已提交"))
+                _events.tryEmit(LivePlayerEvent.Toast(localizedString(R.string.w12_report_submitted, "举报已提交")))
             }.onFailure { e ->
-                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: "举报失败"))
+                _events.tryEmit(LivePlayerEvent.Toast(e.message ?: localizedString(R.string.w12_report_failed, "举报失败")))
             }
         }
     }
@@ -1539,8 +1542,8 @@ class LivePlayerViewModel : ViewModel() {
             is LiveRealtimeAction.RecallDanmaku -> {
                 emitLiveChatItem(
                     LiveDanmakuItem(
-                        text = "有弹幕被撤回",
-                        uname = "系统",
+                        text = localizedString(R.string.w12_live_dm_recalled, "有弹幕被撤回"),
+                        uname = localizedString(R.string.w12_system, "系统"),
                         idStr = action.id
                     )
                 )
@@ -1566,7 +1569,7 @@ class LivePlayerViewModel : ViewModel() {
         emitLiveChatItem(
             LiveDanmakuItem(
                 text = message,
-                uname = "红包",
+                uname = localizedString(R.string.w12_live_red_pocket, "红包"),
                 color = 0xFFB54A
             )
         )
@@ -1652,7 +1655,10 @@ class LivePlayerViewModel : ViewModel() {
 
     private fun updateRoomOnlineRank(count: Long) {
         if (count < 0L) return
-        _liveRoomStats.update { it.copy(onlineRankText = "高能观众(${formatLiveCompactCount(count)})") }
+        _liveRoomStats.update {
+            val cntText = formatLiveCompactCount(count)
+            it.copy(onlineRankText = localizedString(R.string.w12_live_online_rank_fmt, "高能观众($cntText)", cntText))
+        }
     }
 
     private fun updateRoomTitle(title: String) {
@@ -1664,7 +1670,7 @@ class LivePlayerViewModel : ViewModel() {
     }
 
     private fun formatLiveCompactCount(value: Long): String =
-        FormatUtils.formatStat(value)
+        NetworkModule.appContext?.let { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(it, value) } ?: FormatUtils.formatStat(value)
 
     private fun updateLiveHeartbeatForRoom(roomInfo: RoomInfo) {
         if (roomInfo.liveStatus == 1 && currentRoomId > 0L) {

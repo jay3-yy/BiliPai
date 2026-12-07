@@ -49,6 +49,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun DynamicImageCropDialog(source: String, onDismiss: () -> Unit, onCropped: (String) -> Unit) {
@@ -67,28 +69,28 @@ internal fun DynamicImageCropDialog(source: String, onDismiss: () -> Unit, onCro
                     } }.build()
             )
             bitmap = (result as? SuccessResult)?.image?.toBitmap()
-            if (bitmap == null) error = "图片加载失败，请重试"
+            if (bitmap == null) error = context.getString(R.string.w11_img_load_failed_retry)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
-            error = "图片加载失败，请重试"
+            error = context.getString(R.string.w11_img_load_failed_retry)
         }
     }
     if (error != null) {
         AppAlertDialog(
             onDismissRequest = onDismiss,
-            title = { AppText("裁剪图片") },
+            title = { AppText(stringResource(R.string.w11_crop_image)) },
             text = { AppText(error.orEmpty()) },
-            confirmButton = { AppDialogAction(onClick = onDismiss) { AppText("确定") } },
+            confirmButton = { AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w11_confirm)) } },
         )
     } else {
         Dialog(onDismissRequest = { if (!saving) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
-                AppText("拖拽选择区域，移动边缘或裁剪框调整", color = Color.White, modifier = Modifier.padding(16.dp))
+                AppText(stringResource(R.string.w11_crop_hint), color = Color.White, modifier = Modifier.padding(16.dp))
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     val image = bitmap
                     if (image == null) {
-                        AppText("正在加载图片…", color = Color.White)
+                        AppText(stringResource(R.string.w11_loading_image_dots), color = Color.White)
                     } else {
                         val ratio = image.width.toFloat() / image.height.coerceAtLeast(1)
                         val width = minOf(maxWidth, maxHeight * ratio)
@@ -107,7 +109,7 @@ internal fun DynamicImageCropDialog(source: String, onDismiss: () -> Unit, onCro
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AppOutlinedButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.weight(1f)) { AppText("取消") }
+                    AppOutlinedButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.weight(1f)) { AppText(stringResource(R.string.w11_cancel)) }
                     AppButton(onClick = {
                         val image = bitmap ?: return@AppButton
                         val rect = selected ?: return@AppButton
@@ -115,15 +117,15 @@ internal fun DynamicImageCropDialog(source: String, onDismiss: () -> Unit, onCro
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 runCatching {
-                                    val cropped = cropAppScreenshotBitmap(image, rect) ?: error("无法裁剪图片")
+                                    val cropped = cropAppScreenshotBitmap(image, rect) ?: error(context.getString(R.string.w11_cannot_crop_img))
                                     try {
                                         val directory = File(context.cacheDir, "dynamic_crops")
-                                        check(directory.isDirectory || directory.mkdirs()) { "无法保存裁剪图片" }
+                                        check(directory.isDirectory || directory.mkdirs()) { context.getString(R.string.w11_cannot_save_crop_img) }
                                         directory.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 7L * 24 * 60 * 60 * 1000 }?.forEach { it.delete() }
                                         val file = File(directory, "${UUID.randomUUID()}.png")
                                         try {
-                                            file.outputStream().use { check(cropped.compress(Bitmap.CompressFormat.PNG, 100, it)) { "无法保存裁剪图片" } }
-                                            check(file.length() <= 15L * 1024 * 1024) { "裁剪后的图片超过 15 MB，请选择更小区域" }
+                                            file.outputStream().use { check(cropped.compress(Bitmap.CompressFormat.PNG, 100, it)) { context.getString(R.string.w11_cannot_save_crop_img) } }
+                                            check(file.length() <= 15L * 1024 * 1024) { context.getString(R.string.w11_crop_over_15mb) }
                                         } catch (e: Exception) {
                                             file.delete()
                                             throw e
@@ -135,10 +137,10 @@ internal fun DynamicImageCropDialog(source: String, onDismiss: () -> Unit, onCro
                                 }
                             }
                             saving = false
-                            result.fold(onSuccess = onCropped, onFailure = { error = it.message ?: "裁剪失败" })
+                            result.fold(onSuccess = onCropped, onFailure = { error = it.message ?: context.getString(R.string.w11_crop_failed) })
                         }
                     }, enabled = selected != null && !saving, modifier = Modifier.weight(1f)) {
-                        AppText(if (saving) "保存中…" else "完成")
+                        AppText(stringResource(if (saving) R.string.w11_saving_dots else R.string.w11_done))
                     }
                 }
             }

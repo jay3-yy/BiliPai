@@ -3,16 +3,25 @@ package com.android.purebilibili.data.model.response
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.serialization.Serializable
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
-enum class AicuCategory(val label: String, val endpoint: String) {
+enum class AicuCategory(private val defaultLabel: String, val endpoint: String) {
     COMMENT("评论", "getreply"),
     VIDEO_DANMAKU("视频弹幕", "getvideodm"),
     LIVE_DANMAKU("直播弹幕", "getlivedm");
 
+    val label: String
+        get() = when (this) {
+            COMMENT -> R.string.cd_comment
+            VIDEO_DANMAKU -> R.string.cd_video_danmaku
+            LIVE_DANMAKU -> R.string.cd_live_danmaku
+            else -> null
+        }?.let { coreDataLocalizedString(it, defaultLabel) } ?: defaultLabel
+
     companion object {
         fun fromRoute(value: String?) = entries.firstOrNull { it.name == value } ?: COMMENT
-    }
-}
+    }}
 
 data class AicuFilter(
     val keyword: String = "",
@@ -21,13 +30,13 @@ data class AicuFilter(
     val commentMode: Int = 0,
 ) {
     fun timestamps(zone: ZoneId = ZoneId.systemDefault()): Pair<Long?, Long?> {
-        require(commentMode in 0..2) { "评论类型无效" }
-        require(startDate.isNotBlank() == endDate.isNotBlank()) { "请填写完整的起止日期" }
+        require(commentMode in 0..2) { coreDataLocalizedString(R.string.cd_aicu_bad_type, "评论类型无效") }
+        require(startDate.isNotBlank() == endDate.isNotBlank()) { coreDataLocalizedString(R.string.cd_aicu_incomplete_dates, "请填写完整的起止日期") }
         if (startDate.isBlank()) return null to null
         val start = runCatching { LocalDate.parse(startDate.trim()) }.getOrNull()
         val end = runCatching { LocalDate.parse(endDate.trim()) }.getOrNull()
-        require(start != null && end != null) { "日期格式应为 YYYY-MM-DD" }
-        require(!end.isBefore(start)) { "结束日期不能早于开始日期" }
+        require(start != null && end != null) { coreDataLocalizedString(R.string.cd_aicu_date_format, "日期格式应为 YYYY-MM-DD") }
+        require(!end.isBefore(start)) { coreDataLocalizedString(R.string.cd_aicu_date_order, "结束日期不能早于开始日期") }
         return start.atStartOfDay(zone).toEpochSecond() to
             (end.plusDays(1).atStartOfDay(zone).toEpochSecond() - 1)
     }
@@ -44,7 +53,7 @@ data class AicuQuery(
     val filter: AicuFilter = AicuFilter(),
 ) {
     init {
-        require(uid > 0 && page > 0) { "UID 或页码无效" }
+        require(uid > 0 && page > 0) { coreDataLocalizedString(R.string.cd_aicu_bad_uid_page, "UID 或页码无效") }
     }
 
     companion object { const val PAGE_SIZE = 100 }

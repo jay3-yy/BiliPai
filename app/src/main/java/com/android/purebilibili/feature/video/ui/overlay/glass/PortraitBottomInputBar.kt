@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.remember
 import com.android.purebilibili.feature.video.ui.components.NativeDanmakuToggleButton
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  * 竖屏模式底部的输入栏
@@ -86,7 +88,7 @@ fun PortraitBottomInputBar(
                     )
                     Spacer(Modifier.width(6.dp))
                     AppText(
-                        text = "发弹幕...",
+                        text = stringResource(R.string.w9v_entry_send_danmaku_dots),
                         color = Color.White,
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -116,7 +118,7 @@ fun PortraitBottomInputBar(
             }
             PortraitInputIconButton(
                 icon = Icons.Rounded.ScreenRotation,
-                desc = "切换横屏",
+                desc = stringResource(R.string.w9v_entry_switch_landscape),
                 layoutPolicy = layoutPolicy,
                 onClick = onRotateClick
             )

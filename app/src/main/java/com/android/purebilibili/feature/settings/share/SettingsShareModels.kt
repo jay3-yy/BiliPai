@@ -2,6 +2,8 @@ package com.android.purebilibili.feature.settings.share
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 const val SETTINGS_SHARE_SCHEMA_VERSION = 1
 
@@ -61,12 +63,14 @@ data class SettingsShareSections(
     val navigation: Map<String, JsonElement> = emptyMap()
 )
 
-enum class SettingsShareSection(val wireKey: String, val label: String) {
-    APPEARANCE("appearance", "外观"),
-    PLAYBACK("playback", "播放"),
-    GESTURE("gesture", "手势"),
-    DANMAKU("danmaku", "弹幕"),
-    NAVIGATION("navigation", "导航");
+enum class SettingsShareSection(val wireKey: String, private val defaultLabel: String, val labelRes: Int) {
+    APPEARANCE("appearance", "外观", R.string.w12_dm_section_appearance),
+    PLAYBACK("playback", "播放", R.string.w16a_shr_sec_pb),
+    GESTURE("gesture", "手势", R.string.w16a_shr_sec_gesture),
+    DANMAKU("danmaku", "弹幕", R.string.w13_danmaku),
+    NAVIGATION("navigation", "导航", R.string.settings_group_navigation);
+
+    val label: String get() = localizedString(labelRes, defaultLabel)
 }
 
 data class SettingsShareEntryDefinition(

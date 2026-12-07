@@ -29,6 +29,8 @@ import com.android.purebilibili.feature.home.components.LocalFloatingBottomBarSi
 import com.android.purebilibili.feature.video.viewmodel.CommentSortMode
 import top.yukonga.miuix.kmp.blur.Backdrop as MiuixBackdrop
 import kotlin.math.ceil
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal data class CommentSortSegmentedControlSpec(
     val itemWidthDp: Int,
@@ -78,7 +80,7 @@ internal fun resolveCommentSortDockViewportOverflowDp(
 @Composable
 fun CommentListHeader(
     count: Int,
-    title: String = "评论",
+    title: String = stringResource(R.string.w10v_comments),
     modifier: Modifier = Modifier,
     liquidGlassEffectsEnabled: Boolean = true,
     compactTypography: Boolean = false,
@@ -110,6 +112,7 @@ internal fun CommentListTitle(
     compactTypography: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     // 紧凑字阶用于玻璃评论栏与详情页共享浮动评论栏；关闭玻璃的原生列表栏默认保持
     // MD3/Miuix 原字阶，只有明确传入 compactTypography 的调用点才跟随紧凑字阶。
     val compact = liquidGlassEnabled || compactTypography
@@ -127,7 +130,7 @@ internal fun CommentListTitle(
         )
         Spacer(modifier = Modifier.width(6.dp))
         AppText(
-            text = FormatUtils.formatStat(count.toLong()),
+            text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, count.toLong()),
             style = countStyle,
             fontWeight = FontWeight.Normal,
             color = appearance.secondaryTextColor,
@@ -164,7 +167,7 @@ fun CommentSortHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         CommentListTitle(
-            title = if (uiStyle == AppUiStyle.MIUIX) "评论" else "${sortMode.label}评论",
+            title = if (uiStyle == AppUiStyle.MIUIX) stringResource(R.string.w10v_comments) else stringResource(R.string.w10v_sorted_comments_fmt, sortMode.localizedLabel()),
             count = count,
             liquidGlassEnabled = liquidGlassEnabled,
             compactTypography = compactTypography,
@@ -180,7 +183,7 @@ fun CommentSortHeader(
                 ) {
                     AppIcon(
                         imageVector = Icons.Outlined.Search,
-                        contentDescription = "搜索评论",
+                        contentDescription = stringResource(R.string.w10v_search_comments),
                         modifier = Modifier.size(18.dp),
                         tint = AppContentColors.secondaryText(),
                     )
@@ -222,11 +225,11 @@ fun CommentSortHeader(
                 ) {
                     AppIcon(
                         imageVector = Icons.AutoMirrored.Outlined.Sort,
-                        contentDescription = "切换评论排序",
+                        contentDescription = stringResource(R.string.w10v_switch_comment_sort),
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    AppText(text = sortMode.label, style = MaterialTheme.typography.bodyMedium)
+                    AppText(text = sortMode.localizedLabel(), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -263,13 +266,14 @@ fun CommentSortFilterBar(
             ) {
                 AppIcon(
                     imageVector = Icons.Outlined.Search,
-                    contentDescription = "搜索评论",
+                    contentDescription = stringResource(R.string.w10v_search_comments),
                     modifier = Modifier.size(18.dp),
                     tint = AppContentColors.secondaryText(),
                 )
             }
         }
-        val sortLabels = remember(sortModes) { sortModes.map { it.label } }
+        val sortCtx = androidx.compose.ui.platform.LocalContext.current
+        val sortLabels = remember(sortModes, sortCtx) { sortModes.map { it.localizedLabel(sortCtx) } }
         Box(
             modifier = Modifier.requiredWidth((spec.itemWidthDp * sortModes.size).dp),
             contentAlignment = Alignment.CenterStart,

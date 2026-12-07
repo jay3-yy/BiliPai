@@ -1,6 +1,8 @@
 // 文件路径: feature/home/components/HomeHeader.kt
 package com.android.purebilibili.feature.home.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.appElasticPress
@@ -307,9 +309,9 @@ internal fun resolveHomeTopRightActionContentDescription(
     unreadCount: Int
 ): String {
     if (action != HomeTopRightAction.INBOX || unreadCount == 0) return action.label
-    if (unreadCount == HOME_TOP_RIGHT_BADGE_DOT) return "${action.label}，有未读消息"
+    if (unreadCount == HOME_TOP_RIGHT_BADGE_DOT) return com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_header_unread_dot_fmt, "${action.label}，有未读消息", action.label)
     val badgeText = formatHomeTopRightUnreadBadge(action, unreadCount) ?: return action.label
-    return "${action.label}，$badgeText 条未读"
+    return com.android.purebilibili.feature.home.w11HomeStr(R.string.w11_header_unread_count_fmt, "${action.label}，$badgeText 条未读", action.label, badgeText)
 }
 
 internal fun resolveHomeTopChromeLiquidGlassEnabled(
@@ -1579,9 +1581,10 @@ internal fun HomeTopAvatarButton(
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val profileContentDesc = stringResource(R.string.bottom_nav_profile_desc)
     Box(
         Modifier.size(touchSize).appActionClickable(onClick = onClick)
-            .semantics { contentDescription = "个人中心" },
+            .semantics { contentDescription = profileContentDesc },
         contentAlignment = Alignment.Center,
     ) {
         // 共享元素锚点必须包裹可见头像内容（并留在按压缩放外层），
@@ -1708,14 +1711,23 @@ internal fun HomeHeader(
     } else {
         topActionIcons.settings
     }
-    val topRightActionContentDescription = resolveHomeTopRightActionContentDescription(
-        action = topRightAction,
-        unreadCount = topRightUnreadCount
-    )
+    val topRightActionLabel = if (topRightAction == HomeTopRightAction.INBOX) {
+        stringResource(R.string.home_top_action_inbox)
+    } else {
+        stringResource(R.string.bottom_nav_settings)
+    }
     val topRightUnreadBadge = formatHomeTopRightUnreadBadge(
         action = topRightAction,
         unreadCount = topRightUnreadCount
     )
+    val topRightActionContentDescription = when {
+        topRightAction != HomeTopRightAction.INBOX || topRightUnreadCount == 0 -> topRightActionLabel
+        topRightUnreadCount == HOME_TOP_RIGHT_BADGE_DOT ->
+            stringResource(R.string.home_top_inbox_unread_dot, topRightActionLabel)
+        topRightUnreadBadge != null ->
+            stringResource(R.string.home_top_inbox_unread_count, topRightActionLabel, topRightUnreadBadge)
+        else -> topRightActionLabel
+    }
     val topRightUnreadBadgeLayout = resolveHomeTopRightUnreadBadgeLayout()
     val topRightActionSize = resolveHomeTopSettingsButtonSize(topChromePolicy)
     val endTarget = if (topRightAction == HomeTopRightAction.INBOX) BiliPaiNavKey.Inbox else BiliPaiNavKey.Settings

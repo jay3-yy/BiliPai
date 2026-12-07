@@ -2,7 +2,6 @@
 package com.android.purebilibili.feature.search
 
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
-import com.android.purebilibili.core.ui.components.appDismissImeOnScroll
 import com.android.purebilibili.navigation.isTabSelectionInProgress
 import com.android.purebilibili.navigation.tabSelectedPage
 import com.android.purebilibili.navigation.tabIndicatorPosition
@@ -197,6 +196,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.android.purebilibili.core.ui.AdaptiveLoadingIndicator
+import com.android.purebilibili.core.util.localizedString
 
 private val SearchVideoCardBottomScrimBrush = Brush.verticalGradient(
     colors = listOf(
@@ -469,12 +469,12 @@ internal fun resolveSearchFilterTabs(
 }
 
 internal fun resolveSearchDefaultPlaceholder(): String {
-    return "搜索视频、番剧、影视、直播、UP主、专栏等..."
+    return localizedString(R.string.w14_srch_placeholder, "搜索视频、番剧、影视、直播、UP主、专栏等...")
 }
 
 internal fun resolveSearchUpUserTypeFilterLabel(userType: SearchUserType): String {
     return when (userType) {
-        SearchUserType.ALL -> "用户类型"
+        SearchUserType.ALL -> localizedString(R.string.w14_srch_user_type, "用户类型")
         else -> userType.displayName
     }
 }
@@ -1357,20 +1357,22 @@ fun SearchScreen(
 
     val searchSnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
-    LaunchedEffect(viewModel, bulletinController) {
+    LaunchedEffect(viewModel, bulletinController, context) {
         viewModel.watchLaterAddedEvents.collect {
+            val addedMessage = context.getString(R.string.watch_later_added_toast)
+            val viewAction = context.getString(R.string.watch_later_view_action)
             if (bulletinController != null) {
                 bulletinController.show(
-                    message = "已添加到稍后再看",
+                    message = addedMessage,
                     tone = com.android.purebilibili.core.ui.components.AppBulletinTone.Success,
-                    actionLabel = "去查看".takeIf { onWatchLaterClick != null },
+                    actionLabel = viewAction.takeIf { onWatchLaterClick != null },
                     onAction = onWatchLaterClick,
                 )
             } else {
                 searchSnackbarHostState.currentSnackbarData?.dismiss()
                 val result = searchSnackbarHostState.showSnackbar(
-                    message = "已添加到稍后再看",
-                    actionLabel = "去查看".takeIf { onWatchLaterClick != null },
+                    message = addedMessage,
+                    actionLabel = viewAction.takeIf { onWatchLaterClick != null },
                     duration = androidx.compose.material3.SnackbarDuration.Short,
                 )
                 if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
@@ -1508,7 +1510,9 @@ fun SearchScreen(
                                                 searchInputState,
                                                 SearchTopBarPlacement(
                                                     focusRequester = searchFocusRequester,
-                                                    placeholder = displayedSearchHint.ifBlank { resolveSearchDefaultPlaceholder() },
+                                                    placeholder = displayedSearchHint.ifBlank {
+                                                        stringResource(R.string.search_default_placeholder)
+                                                    },
                                                     suggestedKeyword = suggestedSearchKeyword,
                                                     autoFocusEnabled = false,
                                                     reducedMotionBudget = effectiveSearchMotionBudget == SearchMotionBudget.REDUCED,
@@ -1720,10 +1724,7 @@ fun SearchScreen(
                             SearchResultStateHost(
                                 source = searchState,
                                 searchType = targetSearchType,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .imePadding()
-                                    .appDismissImeOnScroll(),
+                                modifier = Modifier.fillMaxSize(),
                             ) { pageResultState ->
                                 SearchResultPageContent(
                                     pageResultState = pageResultState,
@@ -1858,7 +1859,9 @@ fun SearchScreen(
                 searchInputState,
                 SearchTopBarPlacement(
                     focusRequester = searchFocusRequester,
-                    placeholder = displayedSearchHint.ifBlank { resolveSearchDefaultPlaceholder() },
+                    placeholder = displayedSearchHint.ifBlank {
+                        stringResource(R.string.search_default_placeholder)
+                    },
                     suggestedKeyword = suggestedSearchKeyword,
                     autoFocusEnabled = backEnabled && !openedWithKeyword &&
                         com.android.purebilibili.core.ui.LocalVisualWorkAllowed.current &&
@@ -1967,18 +1970,6 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = contentTopPadding),
-                glassDropdownModifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = contentTopPadding + 6.dp)
-                    .padding(horizontal = searchLayoutPolicy.resultHorizontalPaddingDp.dp)
-                    .align(Alignment.TopCenter)
-                    .responsiveContentWidth(),
-                // 联想框开启液态玻璃时跟随搜索页的 OTHER_COMPONENTS 场景；关闭或未就绪时走原生全宽联想页。
-                glassEnabled = effectiveLiquidGlassEnabled,
-                backdrop = searchChromeBackdrop,
-                tuning = com.android.purebilibili.feature.home.components.LocalLiquidGlassRenderConfig.current.tuning,
-                darkTheme = com.android.purebilibili.core.ui.isAppInDarkTheme(),
-                anchorBounds = searchInputBounds,
                 onDismiss = { viewModel.dismissSuggestions() },
             )
         }
@@ -2646,7 +2637,11 @@ fun SearchFilterBar(
                 if (SearchFilterControl.UP_USER_TYPE in filterControls) {
                 com.android.purebilibili.core.ui.components.AppGlassMenuAnchor(onOpen = { showUpUserTypeMenu = true }) {
                     FilterMenuChip(
-                        text = resolveSearchUpUserTypeFilterLabel(currentUpUserType),
+                        text = if (currentUpUserType == SearchUserType.ALL) {
+                            stringResource(R.string.search_user_type)
+                        } else {
+                            resolveSearchUpUserTypeFilterLabel(currentUpUserType)
+                        },
                         highlighted = currentUpUserType != SearchUserType.ALL,
                         onClick = { showUpUserTypeMenu = true }
                     )
@@ -2950,6 +2945,7 @@ fun SearchResultCard(
     index: Int,
     onClick: (String) -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val coverUrl = remember(video.bvid) {
         FormatUtils.fixImageUrl(if (video.pic.startsWith("//")) "https:${video.pic}" else video.pic)
@@ -3028,9 +3024,9 @@ fun SearchResultCard(
             )
         )
         HorizontalVideoStatRow(
-            playText = FormatUtils.formatStat(video.stat.view.toLong()),
+            playText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
             danmakuText = if (video.stat.danmaku > 0) {
-                FormatUtils.formatStat(video.stat.danmaku.toLong())
+                com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong())
             } else {
                 ""
             },
@@ -3090,7 +3086,7 @@ fun SearchResultCard(
             //  显示发布时间
             if (video.pubdate > 0) {
                 SearchResultText(
-                    text = "· ${FormatUtils.formatPublishTime(video.pubdate)}",
+                    text = "· ${com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, video.pubdate)}",
                     role = SearchResultTextRole.BADGE,
                     color = AppContentColors.secondaryText()
                 )
@@ -3110,6 +3106,7 @@ internal fun UpSearchResultCard(
     onTransitionClick: ((String) -> Unit)? = null,
     onLiveClick: (() -> Unit)? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val cleanedItem = remember(upItem) { upItem.cleanupFields() }
     val container = com.android.purebilibili.core.ui.rememberNativeCardContainerTransition(
@@ -3166,7 +3163,7 @@ internal fun UpSearchResultCard(
                         com.android.purebilibili.core.ui.components.PlaybackBarsIndicator(
                             isPlaying = true,
                             color = MaterialTheme.colorScheme.onPrimary,
-                            contentDescription = "正在直播",
+                            contentDescription = stringResource(R.string.search_live_streaming_desc),
                             modifier = Modifier.size(10.dp),
                         )
                     }
@@ -3219,7 +3216,7 @@ internal fun UpSearchResultCard(
                         AppSurface(
                             modifier = Modifier.appActionClickable(
                                 enabled = (cleanedItem.room_id ?: 0L) > 0L && onLiveClick != null,
-                                onClickLabel = "进入直播间",
+                                onClickLabel = stringResource(R.string.search_enter_live_room),
                                 onClick = { onLiveClick?.invoke() },
                             ),
                             shape = AppShapes.container(ContainerLevel.Tag),
@@ -3227,7 +3224,7 @@ internal fun UpSearchResultCard(
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         ) {
                             SearchResultText(
-                                text = "直播中",
+                                text = stringResource(R.string.search_live_now),
                                 role = SearchResultTextRole.BADGE,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 maxLines = 1,
@@ -3243,8 +3240,11 @@ internal fun UpSearchResultCard(
                     )
                 )
                 SearchResultText(
-                    text = "粉丝：${FormatUtils.formatStat(cleanedItem.fans.toLong())}  " +
-                        "视频：${cleanedItem.videos}",
+                    text = stringResource(
+                        R.string.search_user_stats,
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, cleanedItem.fans.toLong()),
+                        cleanedItem.videos,
+                    ),
                     role = SearchResultTextRole.METADATA,
                     color = AppContentColors.secondaryText(),
                 )
@@ -3390,7 +3390,7 @@ internal fun BangumiSearchResultCard(
                             )
                             Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
                             SearchResultText(
-                                text = "${score.userCount}人评分",
+                                text = stringResource(R.string.search_bangumi_rating_count, score.userCount),
                                 role = SearchResultTextRole.BADGE,
                                 color = AppContentColors.secondaryText()
                             )
@@ -3438,7 +3438,9 @@ internal fun MatchSearchResultCard(
                     text = listOfNotNull(
                         item.season?.title?.takeIf { it.isNotBlank() },
                         item.gameStage.takeIf { it.isNotBlank() }
-                    ).joinToString(" · ").ifBlank { "游戏赛事" },
+                    ).joinToString(" · ").ifBlank {
+                        stringResource(R.string.search_match_title_fallback)
+                    },
                     role = SearchResultTextRole.TITLE,
                     fontWeight = FontWeight.Medium,
                     color = AppContentColors.primaryText(),
@@ -3472,12 +3474,14 @@ internal fun MatchSearchResultCard(
                 shape = AppShapes.container(ContainerLevel.Tag)
             ) {
                 SearchResultText(
-                    text = when (item.contestStatus) {
-                        1 -> "未开始"
-                        2 -> "直播中"
-                        3 -> "已结束"
-                        else -> "待确认"
-                    },
+                    text = stringResource(
+                        when (item.contestStatus) {
+                            1 -> R.string.search_match_status_upcoming
+                            2 -> R.string.search_live_now
+                            3 -> R.string.search_match_status_ended
+                            else -> R.string.search_match_status_tbd
+                        }
+                    ),
                     role = SearchResultTextRole.BADGE,
                     color = if (item.contestStatus == 2) {
                         MaterialTheme.colorScheme.onError
@@ -3511,7 +3515,7 @@ private fun MatchSearchTeamContent(
         )
         Spacer(modifier = Modifier.width(AppSpacingTokens.ExtraSmall))
         SearchResultText(
-            text = team?.title?.ifBlank { null } ?: "待定",
+            text = team?.title?.ifBlank { null } ?: stringResource(R.string.search_match_team_tbd),
             role = SearchResultTextRole.METADATA,
             color = AppContentColors.secondaryText(),
             maxLines = 1,
@@ -3529,6 +3533,7 @@ internal fun LiveSearchResultCard(
     appearance: SearchResultCardAppearance,
     onClick: () -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     SearchResultCardSurface(
         appearance = appearance,
@@ -3595,7 +3600,7 @@ internal fun LiveSearchResultCard(
                         shape = AppShapes.container(ContainerLevel.Tag)
                     ) {
                         SearchResultText(
-                            text = FormatUtils.formatStat(item.online.toLong()),
+                            text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.online.toLong()),
                             role = SearchResultTextRole.BADGE,
                             color = Color.White,
                             modifier = Modifier.padding(
@@ -3722,6 +3727,7 @@ internal fun LiveUserSearchResultCard(
     target: SearchResultNavigationTarget,
     onClick: () -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val cleaned = remember(item.uid, item.uname, item.uface) { item.cleanupFields() }
     val navigationTarget = when (target) {
@@ -3792,7 +3798,10 @@ internal fun LiveUserSearchResultCard(
                 }
                 Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                 SearchResultText(
-                    text = "粉丝 ${FormatUtils.formatStat(cleaned.attentions.toLong())}",
+                    text = stringResource(
+                        R.string.search_live_followers,
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, cleaned.attentions.toLong()),
+                    ),
                     role = SearchResultTextRole.METADATA,
                     color = AppContentColors.secondaryText()
                 )
@@ -3807,6 +3816,7 @@ internal fun TopicSearchResultCard(
     appearance: SearchResultCardAppearance,
     onClick: () -> Unit
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val cleaned = remember(item.topicId, item.title, item.cover) { item.cleanupFields() }
     SearchResultCardSurface(
@@ -3862,7 +3872,10 @@ internal fun TopicSearchResultCard(
                 }
                 Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                 SearchResultText(
-                    text = "浏览 ${FormatUtils.formatStat(cleaned.view.toLong())}",
+                    text = stringResource(
+                        R.string.search_topic_views,
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, cleaned.view.toLong()),
+                    ),
                     role = SearchResultTextRole.METADATA,
                     color = AppContentColors.secondaryText()
                 )
@@ -3876,6 +3889,7 @@ internal fun PhotoSearchResultCard(
     item: SearchPhotoItem,
     appearance: SearchResultCardAppearance
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val useMiuixPresentation = LocalAppUiStyle.current == AppUiStyle.MIUIX
     val cleaned = remember(item.id, item.title, item.cover) { item.cleanupFields() }
     SearchResultCardSurface(
@@ -3930,7 +3944,12 @@ internal fun PhotoSearchResultCard(
                 )
                 Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                 SearchResultText(
-                    text = "图片 ${cleaned.count} · 浏览 ${FormatUtils.formatStat(cleaned.view.toLong())} · 喜欢 ${FormatUtils.formatStat(cleaned.like.toLong())}",
+                    text = stringResource(
+                        R.string.search_photo_stats,
+                        cleaned.count,
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, cleaned.view.toLong()),
+                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, cleaned.like.toLong()),
+                    ),
                     role = SearchResultTextRole.BADGE,
                     color = AppContentColors.secondaryText(),
                     maxLines = 1,
@@ -3953,6 +3972,7 @@ internal fun ArticleSearchResultCard(
     appearance: SearchResultCardAppearance,
     onClick: () -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val nativeTarget = when (val target = resolveArticleNavigationTarget(item.id)) {
         is ArticleNavigationTarget.NativeArticle -> com.android.purebilibili.navigation3.BiliPaiNavKey.ArticleDetail(target.articleId, item.title)
         is ArticleNavigationTarget.NativeDynamic -> com.android.purebilibili.navigation3.BiliPaiNavKey.DynamicDetail(target.dynamicId)
@@ -3969,7 +3989,7 @@ internal fun ArticleSearchResultCard(
         modifier = container?.modifier ?: Modifier,
     ) {
         val metaLine = buildString {
-            val publishTime = FormatUtils.formatPublishTime(item.pubTime)
+            val publishTime = com.android.purebilibili.core.util.LocalizedFormatUtils.formatPublishTime(lfmtContext, item.pubTime)
             if (publishTime.isNotBlank()) append(publishTime)
             if (item.categoryName.isNotBlank()) {
                 if (isNotEmpty()) append(" · ")
@@ -4004,7 +4024,12 @@ internal fun ArticleSearchResultCard(
                 )
             }
             SearchResultText(
-                text = "${FormatUtils.formatStat(item.view.toLong())}浏览 · ${FormatUtils.formatStat(item.reply.toLong())}评论 · ${FormatUtils.formatStat(item.like.toLong())}点赞",
+                text = stringResource(
+                    R.string.search_article_stats,
+                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.view.toLong()),
+                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.reply.toLong()),
+                    com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.like.toLong()),
+                ),
                 role = SearchResultTextRole.METADATA,
                 color = AppContentColors.secondaryText(),
                 maxLines = 1,

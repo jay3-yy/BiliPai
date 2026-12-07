@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -64,7 +66,7 @@ internal fun HomeRefreshFeedbackHost(
         val event = filterFeedbackEvent ?: return@LaunchedEffect
         try {
             if (effectMatchHintsEnabled && event.count > 0) {
-                val message = "已过滤 ${event.count} 个视频"
+                val message = context.getString(R.string.w8h_filtered_videos_msg, event.count)
                 if (bulletinController != null) {
                     bulletinController.show(message = message)
                 } else {
@@ -94,13 +96,13 @@ internal fun HomeRefreshFeedbackHost(
             if (bulletinController != null) {
                 bulletinController.show(
                     message = message,
-                    actionLabel = "关闭彩蛋",
+                    actionLabel = context.getString(R.string.w8h_close_easter_egg),
                     onAction = { showEasterEggDialog = true },
                 )
             } else {
                 val result = snackbarHostState.showSnackbar(
                     message = message,
-                    actionLabel = "关闭彩蛋",
+                    actionLabel = context.getString(R.string.w8h_close_easter_egg),
                     duration = SnackbarDuration.Short
                 )
                 if (result == SnackbarResult.ActionPerformed) {
@@ -136,7 +138,7 @@ internal fun HomeRefreshFeedbackHost(
                 targetGridState.scrollToItem(0)
             }
         }
-        refreshDeltaTipText.value = if (count > 0) "新增 $count 条内容" else "暂无新内容"
+        refreshDeltaTipText.value = if (count > 0) context.getString(R.string.w8h_new_items_tip, count) else context.getString(R.string.w8h_no_new_items_tip)
         // The scroll/result has been handled; leaving during the tip must not replay it on return.
         viewModel.markRefreshNewItemsHandled(refreshKey)
         try {
@@ -152,13 +154,13 @@ internal fun HomeRefreshFeedbackHost(
             onDismissRequest = { showEasterEggDialog = false },
             title = {
                 AppText(
-                    "关闭趣味提示？",
+                    stringResource(R.string.w8h_easter_egg_dialog_title),
                     color = AppContentColors.primaryText()
                 )
             },
             text = {
                 AppText(
-                    "关闭后下拉刷新将不再显示趣味消息。\n\n你可以在「设置」中随时重新开启。",
+                    stringResource(R.string.w8h_easter_egg_dialog_body),
                     color = AppContentColors.secondaryText()
                 )
             },
@@ -170,12 +172,12 @@ internal fun HomeRefreshFeedbackHost(
                         }
                         showEasterEggDialog = false
                     }
-                ) { AppText("关闭彩蛋", color = AppContentColors.error()) }
+                ) { AppText(stringResource(R.string.w8h_close_easter_egg), color = AppContentColors.error()) }
             },
             dismissButton = {
                 AppTextButton(
                     onClick = { showEasterEggDialog = false }
-                ) { AppText("保留彩蛋") }
+                ) { AppText(stringResource(R.string.w8h_keep_easter_egg)) }
             },
             containerColor = AppSurfaceTokens.cardContainer()
         )

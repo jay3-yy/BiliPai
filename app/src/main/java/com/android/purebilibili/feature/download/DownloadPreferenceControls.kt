@@ -23,6 +23,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.AppCheckbox
 import com.android.purebilibili.core.ui.components.AppText
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Stable
 internal class DownloadPreferenceState(preferences: DownloadPreferences, initialQuality: Int) {
@@ -83,23 +85,23 @@ internal fun DownloadPreferenceControls(state: DownloadPreferenceState, modifier
         DownloadCheckboxRow(
             checked = state.includeDanmaku,
             onCheckedChange = { state.includeDanmaku = it },
-            title = "同时缓存弹幕",
+            title = stringResource(R.string.w13_dl_pref_cache_dm),
         )
         DownloadCheckboxRow(
             checked = state.includeSubtitle,
             onCheckedChange = { state.includeSubtitle = it },
-            title = "同时缓存字幕",
+            title = stringResource(R.string.w13_dl_pref_cache_sub),
         )
         DownloadCheckboxRow(
             checked = state.rememberSelection,
             onCheckedChange = { state.rememberSelection = it },
-            title = "记住画质、弹幕和字幕选项",
+            title = stringResource(R.string.w13_dl_pref_remember),
         )
         AppText(
             text = if (state.rememberSelection) {
-                "确认下载时保存，下次自动选中，可随时修改"
+                stringResource(R.string.w13_dl_pref_remember_on_desc)
             } else {
-                "开启后，下次下载会自动选中本次画质、弹幕和字幕选项"
+                stringResource(R.string.w13_dl_pref_remember_off_desc)
             },
             style = MaterialTheme.typography.bodySmall,
         )

@@ -54,6 +54,8 @@ import com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonBlockCol
 import com.android.purebilibili.core.ui.skeleton.rememberContentSkeletonPulseState
 import com.android.purebilibili.feature.home.components.cards.HORIZONTAL_VIDEO_CARD_COVER_WIDTH_DP
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * Shared visual frame for personal-list media rows.
@@ -224,7 +226,7 @@ internal fun PersonalCardSelectMask(
             ) {
                 AppIcon(
                     Icons.Rounded.Check,
-                    contentDescription = "已选择",
+                    contentDescription = stringResource(R.string.w14_selected),
                     tint = AppContentColors.accent(),
                     modifier = Modifier.size(20.dp),
                 )

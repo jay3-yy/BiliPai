@@ -7,6 +7,8 @@ import com.android.purebilibili.data.model.response.RelationData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 object UserActionRepository {
     private data class RelationKey(val accountScope: String, val mid: Long)
@@ -102,7 +104,7 @@ object UserActionRepository {
     }
 
     suspend fun favorite(aid: Long, add: Set<Long>, remove: Set<Long>): Result<Boolean> = dataRequest {
-        check(add.intersect(remove).isEmpty()) { "收藏夹操作冲突" }
+        check(add.intersect(remove).isEmpty()) { coreDataLocalizedString(R.string.cd_fav_conflict, "收藏夹操作冲突") }
         val response = NetworkModule.api.dealFavorite(rid = aid, addIds = add.sorted().joinToString(","),
             delIds = remove.sorted().joinToString(","), csrf = csrf())
         if (response.code != 0) throw ContentRequestException(response.code, response.message)
@@ -117,10 +119,10 @@ object UserActionRepository {
         )
         if (response.code != 0) {
             val message = when (response.code) {
-                34004 -> "操作太频繁，请稍后重试"
-                34005 -> "已投满 2 个硬币"
-                -104 -> "硬币余额不足"
-                else -> response.message.ifBlank { "投币失败" }
+                34004 -> coreDataLocalizedString(R.string.cd_act_too_frequent, "操作太频繁，请稍后重试")
+                34005 -> coreDataLocalizedString(R.string.cd_max_2_coins, "已投满 2 个硬币")
+                -104 -> coreDataLocalizedString(R.string.cd_insufficient_coins, "硬币余额不足")
+                else -> response.message.ifBlank { coreDataLocalizedString(R.string.cd_coin_fail, "投币失败") }
             }
             throw ContentRequestException(response.code, message)
         }

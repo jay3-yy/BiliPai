@@ -72,6 +72,7 @@ import com.android.purebilibili.feature.video.ui.feedback.likeBurstAnchor
 import com.android.purebilibili.feature.video.ui.feedback.resolveVideoDetailActionActiveColors
 import com.android.purebilibili.feature.video.ui.feedback.resolveVideoActionCountTint
 import com.android.purebilibili.feature.video.ui.feedback.resolveVideoActionTint
+import androidx.compose.ui.res.stringResource
 
 internal fun shouldStartTriplePress(longPressConfirmed: Boolean): Boolean {
     return longPressConfirmed
@@ -84,11 +85,15 @@ internal fun shouldCancelTriplePressOnRelease(
     return isTriplePressing && !tripleCompleted
 }
 
-internal fun resolveVideoDetailShareActionText(shareCount: Int): String {
+internal fun resolveVideoDetailShareActionText(
+    shareCount: Int,
+    context: android.content.Context? = com.android.purebilibili.core.network.NetworkModule.appContext,
+    statFormatter: (Long) -> String = FormatUtils::formatStat,
+): String {
     return if (shareCount > 0) {
-        FormatUtils.formatStat(shareCount.toLong())
+        statFormatter(shareCount.toLong())
     } else {
-        "分享"
+        context?.getString(R.string.w10v_share) ?: "分享"
     }
 }
 
@@ -137,6 +142,7 @@ fun ActionButtonsRow(
     showCommentAction: Boolean = true,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
     val uiStyle = LocalAppUiStyle.current
     val activeColors = remember(
@@ -192,7 +198,7 @@ fun ActionButtonsRow(
                 val hideActionNumbers = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.focusViewingHideStatsEnabled
                 TripleProgressActionButton(
                     icon = if (isLiked) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp,
-                    text = if (hideActionNumbers) "点赞" else FormatUtils.formatStat(info.stat.like.toLong()),
+                    text = if (hideActionNumbers) stringResource(R.string.w10v_like) else com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.like.toLong()),
                     isActive = isLiked,
                     activeColor = activeColors.primaryAction,
                     progress = tripleProgress,
@@ -242,7 +248,7 @@ fun ActionButtonsRow(
             ) {
                 TripleProgressActionButton(
                     icon = if (isDisliked) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown,
-                    text = "点踩",
+                    text = stringResource(R.string.w10v_dislike),
                     isActive = isDisliked,
                     activeColor = activeColors.primaryAction,
                     progress = 0f,
@@ -261,7 +267,7 @@ fun ActionButtonsRow(
                 val hideCoinNumber = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.focusViewingHideStatsEnabled
                 TripleProgressActionButton(
                     icon = ImageVector.vectorResource(R.drawable.ic_video_detail_coin_outline_24),
-                    text = if (hideCoinNumber) "投币" else FormatUtils.formatStat(info.stat.coin.toLong()),
+                    text = if (hideCoinNumber) stringResource(R.string.w10v_coin) else com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.coin.toLong()),
                     isActive = coinCount > 0,
                     activeColor = activeColors.primaryAction,
                     progress = tripleProgress,
@@ -287,7 +293,7 @@ fun ActionButtonsRow(
                     val hideCommentNumber = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.focusViewingHideStatsEnabled
                     BiliActionButton(
                         icon = rememberAppCommentIcon(),
-                        text = if (hideCommentNumber) "评论" else "评论 ${FormatUtils.formatStat(info.stat.reply.toLong())}",
+                        text = if (hideCommentNumber) stringResource(R.string.w10v_comments) else stringResource(R.string.w10v_comments_count_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.reply.toLong())),
                         isActive = false,
                         activeColor = activeColors.primaryAction,
                         onClick = onCommentClick,
@@ -306,7 +312,7 @@ fun ActionButtonsRow(
                 val hideFavNumber = com.android.purebilibili.core.ui.LocalAppThemeConfig.current.focusViewingHideStatsEnabled
                 TripleProgressActionButton(
                     icon = if (isFavorited) Icons.Rounded.Star else Icons.Outlined.StarBorder,
-                    text = if (hideFavNumber) "收藏" else FormatUtils.formatStat(info.stat.favorite.toLong()),
+                    text = if (hideFavNumber) stringResource(R.string.w10v_favorite) else com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.favorite.toLong()),
                     isActive = isFavorited,
                     activeColor = activeColors.primaryAction,
                     progress = tripleProgress,
@@ -337,7 +343,7 @@ fun ActionButtonsRow(
                 com.android.purebilibili.feature.video.share.VideoShareActionAnchor(onShareClick) { anchoredShare ->
                     BiliActionButton(
                         icon = shareIcon,
-                        text = resolveVideoDetailShareActionText(info.stat.share),
+                        text = resolveVideoDetailShareActionText(info.stat.share, context = lfmtContext) { com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, it) },
                         isActive = false,
                         activeColor = activeColors.primaryAction,
                         onClick = anchoredShare,
@@ -355,7 +361,7 @@ fun ActionButtonsRow(
             ) {
                 BiliActionButton(
                     icon = watchLaterIcon,
-                    text = if (isInWatchLater) "已添加" else "稍后看",
+                    text = stringResource(if (isInWatchLater) R.string.w10v_added_short else R.string.w10v_watch_later_short),
                     isActive = isInWatchLater,
                     activeColor = activeColors.watchLater,
                     onClick = onWatchLaterClick,
@@ -365,9 +371,9 @@ fun ActionButtonsRow(
 
             //  Download
             val downloadText = when {
-                downloadProgress >= 1f -> "已缓存"
+                downloadProgress >= 1f -> stringResource(R.string.w10v_cached_short)
                 downloadProgress >= 0f -> "${(downloadProgress * 100).toInt()}%"
-                else -> "缓存"
+                else -> stringResource(R.string.w10v_cache_short)
             }
             val isDownloaded = downloadProgress >= 1f
             val isDownloading = downloadProgress in 0f..0.99f

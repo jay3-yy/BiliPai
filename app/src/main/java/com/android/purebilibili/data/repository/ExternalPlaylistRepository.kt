@@ -21,6 +21,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** 外部歌单（网易云 / QQ 音乐）导入与匹配。 */
 object ExternalPlaylistRepository {
@@ -190,7 +192,7 @@ object ExternalPlaylistRepository {
             val root = json.parseToJsonElement(body).jsonObject
             val cd = root["data"]?.jsonObject?.get("cdlist")?.jsonArray
                 ?.firstOrNull()?.jsonObject
-                ?: throw IllegalStateException("未找到该 QQ 音乐歌单")
+                ?: throw IllegalStateException(localizedString(R.string.w17_qq_pl_not_found, "未找到该 QQ 音乐歌单"))
             val songlist = cd["songlist"]?.jsonArray.orEmpty()
             val tracks = songlist.mapNotNull { element ->
                 val song = runCatching { element.jsonObject }.getOrNull() ?: return@mapNotNull null
@@ -223,7 +225,7 @@ object ExternalPlaylistRepository {
 
     private fun fetchNeteasePlaylist(id: String): Result<ExternalPlaylistMeta> = runCatching {
         if (!id.matches(Regex("\\d+"))) {
-            throw IllegalStateException("网易云歌单 id 格式不正确")
+            throw IllegalStateException(localizedString(R.string.w17_ncm_bad_id, "网易云歌单 id 格式不正确"))
         }
         // 正常导入优先使用官方接口，只有失败时才访问备用镜像。
         val official = fetchNeteasePlaylistFromWeb(id)
@@ -232,7 +234,7 @@ object ExternalPlaylistRepository {
         val mirror = fetchNeteasePlaylistFromMirror(id)
         mirror.getOrNull()?.takeIf { it.tracks.isNotEmpty() }?.let { return@runCatching it }
         // 镜像也失败时保留官方错误，避免将故障替换为无关解析异常。
-        throw official.exceptionOrNull() ?: IllegalStateException("网易云歌单导入失败")
+        throw official.exceptionOrNull() ?: IllegalStateException(localizedString(R.string.w17_ncm_import_fail, "网易云歌单导入失败"))
     }.onFailure { Logger.w("ExternalPlaylist", "fetch netease playlist failed: ${it.message}") }
 
     /**
@@ -242,7 +244,7 @@ object ExternalPlaylistRepository {
     private fun fetchNeteasePlaylistFromMirror(id: String): Result<ExternalPlaylistMeta> = runCatching {
         val deadlineNanos = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
         val ip = fetchNeteaseMirrorClientIp(deadlineNanos)
-            ?: throw IllegalStateException("网易云镜像接口获取客户端 IP 失败")
+            ?: throw IllegalStateException(localizedString(R.string.w17_ncm_mir_ip_fail, "网易云镜像接口获取客户端 IP 失败"))
         val payload = """{"id":"$id","ip":"$ip","timestamp":${System.currentTimeMillis()}}"""
         val request = okhttp3.Request.Builder()
             .url("$NETEASE_MIRROR_BASE_URL/api/playlist_trackall")
@@ -255,17 +257,17 @@ object ExternalPlaylistRepository {
         neteaseMirrorCall(request, deadlineNanos).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (body.isBlank()) {
-                throw IllegalStateException("网易云镜像接口返回空响应（HTTP ${response.code}）")
+                throw IllegalStateException(localizedString(R.string.w17_ncm_mir_empty_fmt, "网易云镜像接口返回空响应（HTTP ${response.code}）", response.code))
             }
             val root = json.parseToJsonElement(body).jsonObject
             val code = root["code"]?.jsonPrimitive?.intOrNull
             if (code != 200) {
                 throw IllegalStateException(
-                    root["message"]?.jsonPrimitive?.contentOrNull ?: "网易云镜像接口返回错误码 $code"
+                    root["message"]?.jsonPrimitive?.contentOrNull ?: localizedString(R.string.w17_ncm_mir_code_fmt, "网易云镜像接口返回错误码 $code", code ?: -1)
                 )
             }
             val data = root["data"]?.jsonObject
-                ?: throw IllegalStateException("未找到该网易云歌单")
+                ?: throw IllegalStateException(localizedString(R.string.w17_ncm_pl_not_found, "未找到该网易云歌单"))
             val tracks = data["songs"]?.jsonArray.orEmpty().mapNotNull { element ->
                 val song = runCatching { element.jsonObject }.getOrNull() ?: return@mapNotNull null
                 val title = song["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -296,7 +298,7 @@ object ExternalPlaylistRepository {
 
     private fun neteaseMirrorCall(request: okhttp3.Request, deadlineNanos: Long): okhttp3.Call {
         val remainingNanos = deadlineNanos - System.nanoTime()
-        if (remainingNanos <= 0L) throw java.io.InterruptedIOException("网易云备用接口等待超时")
+        if (remainingNanos <= 0L) throw java.io.InterruptedIOException(localizedString(R.string.w17_ncm_fb_timeout, "网易云备用接口等待超时"))
         return neteaseMirrorClient.newCall(request).apply {
             timeout().timeout(remainingNanos, java.util.concurrent.TimeUnit.NANOSECONDS)
         }
@@ -347,13 +349,13 @@ object ExternalPlaylistRepository {
         NetworkModule.okHttpClient.newCall(detailRequest).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (body.isBlank()) {
-                throw IllegalStateException("网易云歌单接口返回空响应（HTTP ${response.code}）")
+                throw IllegalStateException(localizedString(R.string.w17_ncm_pl_empty_fmt, "网易云歌单接口返回空响应（HTTP ${response.code}）", response.code))
             }
             val root = json.parseToJsonElement(body).jsonObject
             val code = root["code"]?.jsonPrimitive?.intOrNull
-            if (code != 200 && code != 0) throw IllegalStateException("网易云接口返回错误码 $code")
+            if (code != 200 && code != 0) throw IllegalStateException(localizedString(R.string.w17_ncm_code_fmt, "网易云接口返回错误码 $code", code ?: -1))
             val playlist = root["playlist"]?.jsonObject
-                ?: throw IllegalStateException("未找到该网易云歌单")
+                ?: throw IllegalStateException(localizedString(R.string.w17_ncm_pl_not_found, "未找到该网易云歌单"))
 
             val trackIds = playlist["trackIds"]?.jsonArray.orEmpty().mapNotNull { element ->
                 runCatching { element.jsonObject["id"]?.jsonPrimitive?.longOrNull }.getOrNull()
@@ -393,12 +395,12 @@ object ExternalPlaylistRepository {
             NetworkModule.okHttpClient.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 if (body.isBlank()) {
-                    throw IllegalStateException("网易云歌曲接口返回空响应（HTTP ${response.code}）")
+                    throw IllegalStateException(localizedString(R.string.w17_ncm_song_empty_fmt, "网易云歌曲接口返回空响应（HTTP ${response.code}）", response.code))
                 }
                 val root = json.parseToJsonElement(body).jsonObject
                 val code = root["code"]?.jsonPrimitive?.intOrNull
                 if (code != 200 && code != 0) {
-                    throw IllegalStateException("网易云歌曲接口返回错误码 $code")
+                    throw IllegalStateException(localizedString(R.string.w17_ncm_code_fmt, "网易云歌曲接口返回错误码 $code", code ?: -1))
                 }
                 root["songs"]?.jsonArray.orEmpty().forEach { element ->
                     val song = runCatching { element.jsonObject }.getOrNull() ?: return@forEach

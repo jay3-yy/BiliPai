@@ -4,7 +4,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 enum class BilibiliLoginQrType(val label: String) {
     WEB("网页"),
-    TV("TV"),
+    TV("TV");
+
+    fun localizedLabel(): String = if (this == WEB) com.android.purebilibili.core.util.localizedString(com.android.purebilibili.R.string.w14_qr_type_web, label) else label
 }
 
 /** A login request ID, not an account credential. Never fetch an arbitrary scanned URL. */

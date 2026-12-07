@@ -38,6 +38,9 @@ import com.android.purebilibili.feature.video.ui.components.PlayerSelectionItem
 import com.android.purebilibili.feature.video.ui.components.PlayerSelectionPopup
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
+import com.android.purebilibili.feature.video.ui.components.localizedDisplayName
 
 data class PlayerProgress(
     val current: Long = 0L,
@@ -421,9 +424,9 @@ fun BottomControlBar(
                         .testTag("player_control_row"),
                     left = {
                         if (showPlayPauseButton) {
-                            PlayerControlPlayPauseAction(
-                                isPlaying = isPlaying,
-                                description = if (isPlaying) "暂停播放" else "开始播放",
+                            PlayerControlIconAction(
+                                icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                description = stringResource(if (isPlaying) R.string.w9v_play_pause else R.string.w9v_play_start),
                                 width = slotWidth,
                                 height = 30.dp,
                                 onClick = onPlayPauseClick,
@@ -442,12 +445,12 @@ fun BottomControlBar(
                         }
                         if (!simplifiedPortrait && hasEpisodeEntry) {
                             PlayerControlIconAction(
-                                icon = Icons.Filled.SkipPrevious, description = "上一集",
+                                icon = Icons.Filled.SkipPrevious, description = stringResource(R.string.w9v_entry_previous_episode),
                                 width = slotWidth, height = 30.dp, onClick = onPreviousEpisodeClick,
                                 modifier = Modifier.testTag("player_previous_episode"),
                             )
                             PlayerControlIconAction(
-                                icon = Icons.Filled.SkipNext, description = "下一集",
+                                icon = Icons.Filled.SkipNext, description = stringResource(R.string.w9v_entry_next_episode),
                                 width = slotWidth, height = 30.dp, onClick = onNextEpisodeClick,
                                 modifier = Modifier.testTag("player_next_episode"),
                             )
@@ -458,14 +461,14 @@ fun BottomControlBar(
                         if (showInlineQuality) {
                             PlayerControlTextAction(
                                 height = controlContentHeight,
-                                text = currentQualityLabel.ifBlank { "画质" },
-                                description = "画质",
+                                text = currentQualityLabel.ifBlank { stringResource(R.string.w9v_quality_short) },
+                                description = stringResource(R.string.w9v_quality_short),
                                 onClick = onQualityClick,
                                 modifier = anchor(PlayerControlAnchor.QUALITY, "player_quality_action"),
                             )
                         } else if (!simplifiedPortrait && pbpRidgeSamples.isNotEmpty()) {
                             PlayerControlIconAction(
-                                icon = Icons.Filled.ShowChart, description = "高能进度条",
+                                icon = Icons.Filled.ShowChart, description = stringResource(R.string.w9v_entry_heatmap),
                                 width = slotWidth, height = 30.dp, onClick = onHeatmapToggle,
                                 selected = heatmapEnabled, dimmed = !heatmapEnabled,
                                 modifier = Modifier.testTag("player_heatmap_action"),
@@ -474,15 +477,15 @@ fun BottomControlBar(
                         if (!simplifiedPortrait && anime4kAvailable) {
                             PlayerControlTextAction(
                                 height = controlContentHeight,
-                                text = if (!anime4kEnabled) "禁用" else if (anime4kPreset == Anime4KPreset.FAST) "效率" else "画质",
-                                description = "超分辨率",
+                                text = stringResource(if (!anime4kEnabled) R.string.w9v_sr_off else if (anime4kPreset == Anime4KPreset.FAST) R.string.w9v_sr_fast else R.string.w9v_sr_quality),
+                                description = stringResource(R.string.w9v_super_res),
                                 modifier = anchor(PlayerControlAnchor.ENHANCEMENT, "player_enhancement_action"),
                                 onClick = { localMenu = PlayerControlAnchor.ENHANCEMENT },
                             )
                         }
                         if (!simplifiedPortrait && viewPoints.isNotEmpty()) {
                             PlayerControlIconAction(
-                                icon = Icons.AutoMirrored.Filled.ViewList, description = "分段信息",
+                                icon = Icons.AutoMirrored.Filled.ViewList, description = stringResource(R.string.w9v_chapters_title),
                                 width = slotWidth, height = 30.dp, onClick = onChapterClick,
                                 onLongClick = onViewPointsToggle,
                                 dimmed = !showViewPoints, selected = showViewPoints,
@@ -491,7 +494,7 @@ fun BottomControlBar(
                         }
                         if (!simplifiedPortrait && hasEpisodeEntry) {
                             PlayerControlIconAction(
-                                icon = Icons.AutoMirrored.Filled.PlaylistPlay, description = "选集",
+                                icon = Icons.AutoMirrored.Filled.PlaylistPlay, description = stringResource(R.string.w9v_episodes),
                                 width = slotWidth, height = 30.dp, onClick = onEpisodeClick,
                                 modifier = anchor(PlayerControlAnchor.EPISODES, "player_episode_action"),
                             )
@@ -499,13 +502,13 @@ fun BottomControlBar(
                         if (!simplifiedPortrait && showExtendedOptions) {
                             PlayerControlTextAction(
                                 height = controlContentHeight,
-                                text = currentRatio.displayName, description = "画面比例", onClick = onRatioClick,
+                                text = currentRatio.localizedDisplayName(), description = stringResource(R.string.w9v_aspect_ratio), onClick = onRatioClick,
                                 modifier = anchor(PlayerControlAnchor.RATIO, "player_ratio_action"),
                             )
                         }
                         if (!simplifiedPortrait && !aiAudioInfo?.items.isNullOrEmpty()) {
                             PlayerControlIconAction(
-                                icon = Icons.Filled.Translate, description = "翻译",
+                                icon = Icons.Filled.Translate, description = stringResource(R.string.w9v_entry_translation),
                                 width = slotWidth, height = 30.dp, iconSize = 18.dp,
                                 onClick = { localMenu = PlayerControlAnchor.TRANSLATION },
                                 modifier = anchor(PlayerControlAnchor.TRANSLATION, "player_translation_action"),
@@ -514,7 +517,7 @@ fun BottomControlBar(
                         if ((!simplifiedPortrait || !isFullscreen) && subtitleControlState.trackAvailable) {
                             PlayerControlIconAction(
                                 icon = if (subtitleControlState.enabled) Icons.Filled.ClosedCaption else Icons.Outlined.ClosedCaptionOff,
-                                description = "字幕", width = slotWidth, height = 30.dp,
+                                description = stringResource(R.string.w9v_entry_subtitles), width = slotWidth, height = 30.dp,
                                 selected = subtitleControlState.enabled,
                                 selectedTint = com.android.purebilibili.core.ui.AppContentColors.accent(),
                                 onClick = { localMenu = PlayerControlAnchor.SUBTITLE },
@@ -524,7 +527,7 @@ fun BottomControlBar(
                         if (!isFullscreen || showFullscreenSpeedAction) {
                             PlayerControlTextAction(
                                 height = controlContentHeight,
-                                text = "${currentSpeed}X", description = "倍速", onClick = onSpeedClick,
+                                text = "${currentSpeed}X", description = stringResource(R.string.w9v_speed_short), onClick = onSpeedClick,
                                 modifier = anchor(PlayerControlAnchor.SPEED, "player_speed_action").layoutId(PlayerControlAnchor.SPEED),
                             )
                         }
@@ -533,7 +536,7 @@ fun BottomControlBar(
                             onPortraitFullscreen?.let { enterPortrait ->
                                 PlayerControlTextAction(
                                     height = controlContentHeight,
-                                    text = "竖屏", description = "竖屏播放", onClick = enterPortrait,
+                                    text = stringResource(R.string.w9v_entry_portrait), description = stringResource(R.string.w9v_entry_portrait_play), onClick = enterPortrait,
                                     modifier = Modifier.testTag("player_portrait_fullscreen"),
                                 )
                             }
@@ -543,7 +546,7 @@ fun BottomControlBar(
                         ) {
                             PlayerControlTextAction(
                                 height = controlContentHeight,
-                                text = currentQualityLabel, description = "画质", onClick = onQualityClick,
+                                text = currentQualityLabel, description = stringResource(R.string.w9v_quality_short), onClick = onQualityClick,
                                 modifier = anchor(PlayerControlAnchor.QUALITY, "player_quality_action")
                                     .layoutId(PlayerControlAnchor.QUALITY),
                             )
@@ -552,7 +555,7 @@ fun BottomControlBar(
                         if (!isFullscreen && theaterController != null) {
                             PlayerControlIconAction(
                                 icon = if (theaterController.isActive) Icons.Outlined.ViewSidebar else Icons.Outlined.AspectRatio,
-                                description = if (theaterController.isActive) "退出影院模式" else "影院模式",
+                                description = stringResource(if (theaterController.isActive) R.string.w9v_theater_exit else R.string.w9v_theater_enter),
                                 width = slotWidth, height = 30.dp, iconSize = 22.dp,
                                 onClick = theaterController.toggle,
                                 modifier = Modifier.testTag("player_theater_toggle"),
@@ -561,7 +564,7 @@ fun BottomControlBar(
                         if (!isFullscreen || viewportIsLandscape) {
                             PlayerControlIconAction(
                                 icon = if (isFullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                                description = if (isFullscreen) "退出全屏" else "全屏",
+                                description = stringResource(if (isFullscreen) R.string.w9v_fs_exit else R.string.w9v_fs_enter),
                                 width = slotWidth, height = 30.dp, iconSize = 24.dp,
                                 onClick = onToggleFullscreen, modifier = Modifier.testTag("player_fullscreen_toggle"),
                             )
@@ -577,9 +580,9 @@ fun BottomControlBar(
         val useControlAnchor = !simplifiedPortrait || bounds[menu] != null
         PlayerSelectionPopup(
             title = when (menu) {
-                PlayerControlAnchor.SUBTITLE -> "字幕"
-                PlayerControlAnchor.TRANSLATION -> "翻译"
-                else -> "超分辨率"
+                PlayerControlAnchor.SUBTITLE -> stringResource(R.string.w9v_entry_subtitles)
+                PlayerControlAnchor.TRANSLATION -> stringResource(R.string.w9v_entry_translation)
+                else -> stringResource(R.string.w9v_super_res)
             },
             showTitle = false,
             placement = if (useControlAnchor) PlayerListPopupPlacement.ANCHOR_END else PlayerListPopupPlacement.CENTER,
@@ -593,13 +596,13 @@ fun BottomControlBar(
                     if (!subtitleControlState.trackAvailable) {
                         PlayerSelectionItem(
                             index = 0, optionCount = 1,
-                            text = "暂无可选字幕", selected = false, enabled = false,
+                            text = stringResource(R.string.w9v_subtitle_none_available), selected = false, enabled = false,
                             onClick = {},
                         )
                     } else {
                         PlayerSelectionItem(
                             index = 0, optionCount = tracks.size + 1,
-                            text = "关闭字幕", selected = !subtitleControlState.enabled,
+                            text = stringResource(R.string.w9v_subtitle_turn_off), selected = !subtitleControlState.enabled,
                             onClick = {
                                 localMenu = null
                                 subtitleControlCallbacks.onDisplayModeChange(SubtitleDisplayMode.OFF)
@@ -622,7 +625,7 @@ fun BottomControlBar(
                     val languages = aiAudioInfo?.items.orEmpty()
                     PlayerSelectionItem(
                         index = 0, optionCount = languages.size + 1,
-                        text = "关闭翻译", selected = currentAudioLang.isNullOrBlank(),
+                        text = stringResource(R.string.w9v_translation_turn_off), selected = currentAudioLang.isNullOrBlank(),
                         onClick = { localMenu = null; onAudioLangChange("") },
                     )
                     languages.forEachIndexed { index, language ->
@@ -635,7 +638,7 @@ fun BottomControlBar(
                     }
                 }
                 PlayerControlAnchor.ENHANCEMENT -> {
-                    listOf("禁用", "效率", "画质").forEachIndexed { index, label ->
+                    listOf(stringResource(R.string.w9v_sr_off), stringResource(R.string.w9v_sr_fast), stringResource(R.string.w9v_sr_quality)).forEachIndexed { index, label ->
                         PlayerSelectionItem(
                             index = index, optionCount = 3,
                             text = label,

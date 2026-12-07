@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.InterruptedIOException
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal sealed interface InstantArticleUiState {
     data object Loading : InstantArticleUiState
@@ -45,7 +47,7 @@ internal class InstantArticleViewModel : ViewModel() {
                 onSuccess = { article ->
                     val blocks = withContext(Dispatchers.Default) { article.readingBlocks() }
                     if (blocks.isEmpty()) {
-                        InstantArticleUiState.Unavailable("已提取正文，但暂时无法转换为阅读内容")
+                        InstantArticleUiState.Unavailable(localizedString(R.string.w15_web_extract_unavail, "已提取正文，但暂时无法转换为阅读内容"))
                     } else {
                         InstantArticleUiState.Content(article.url, article.title, article.author, blocks)
                     }
@@ -53,10 +55,10 @@ internal class InstantArticleViewModel : ViewModel() {
                 onFailure = { error ->
                     when (error) {
                         is NativeArticleRedirect -> InstantArticleUiState.NativeRedirect(error.targetUrl)
-                        is ArticleHttpFailure -> InstantArticleUiState.Unavailable("原文请求失败（HTTP ${error.statusCode}）")
+                        is ArticleHttpFailure -> InstantArticleUiState.Unavailable(localizedString(R.string.w15_web_http_err_fmt, "原文请求失败（HTTP ${error.statusCode}）", error.statusCode))
                         is ArticleContentUnavailable -> InstantArticleUiState.Unavailable(error.userMessage)
-                        is InterruptedIOException -> InstantArticleUiState.Unavailable("连接原文超时")
-                        else -> InstantArticleUiState.Unavailable("暂时无法获取原文")
+                        is InterruptedIOException -> InstantArticleUiState.Unavailable(localizedString(R.string.w15_web_timeout, "连接原文超时"))
+                        else -> InstantArticleUiState.Unavailable(localizedString(R.string.w15_web_orig_unavail, "暂时无法获取原文"))
                     }
                 },
             )

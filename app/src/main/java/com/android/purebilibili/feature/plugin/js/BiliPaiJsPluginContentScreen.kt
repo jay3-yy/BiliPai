@@ -89,6 +89,9 @@ import com.android.purebilibili.core.ui.rememberAppBackIcon
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 /** 详情导航栈中的一层：`link` 原样回传给插件详情函数。 */
 data class BiliPaiJsDetailEntry(
@@ -233,10 +236,10 @@ fun BiliPaiJsPluginContentScreen(
             result.onSuccess { loadedItems ->
                 items = loadedItems
                 hasMore = module.supportsPagination && loadedItems.isNotEmpty()
-                errorMessage = if (loadedItems.isEmpty()) "插件没有返回媒体内容" else null
+                errorMessage = if (loadedItems.isEmpty()) localizedString(R.string.w15_js_no_media, "插件没有返回媒体内容") else null
             }.onFailure { error ->
                 items = emptyList()
-                errorMessage = error.message ?: "插件内容加载失败"
+                errorMessage = error.message ?: localizedString(R.string.w15_js_load_err, "插件内容加载失败")
             }
         }
     }
@@ -268,7 +271,7 @@ fun BiliPaiJsPluginContentScreen(
                 }
             }.onFailure { error ->
                 hasMore = false
-                errorMessage = error.message ?: "加载更多失败"
+                errorMessage = error.message ?: localizedString(R.string.w15_load_more_failed, "加载更多失败")
             }
         }
     }
@@ -291,20 +294,20 @@ fun BiliPaiJsPluginContentScreen(
         isDetailLoading = false
         result.onSuccess { loadedItems ->
             detailItems = loadedItems
-            if (loadedItems.isEmpty()) detailError = "详情没有返回内容"
+            if (loadedItems.isEmpty()) detailError = localizedString(R.string.w15_js_no_detail, "详情没有返回内容")
         }.onFailure { error ->
             detailItems = emptyList()
-            detailError = error.message ?: "详情加载失败"
+            detailError = error.message ?: localizedString(R.string.w15_js_detail_err, "详情加载失败")
         }
     }
 
     AppScaffold(
         topBar = {
             AppTopBar(
-                title = installed?.manifest?.title ?: "JS 插件内容",
+                title = installed?.manifest?.title ?: stringResource(R.string.w15_js_content_title),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w15_back))
                     }
                 }
             )
@@ -316,13 +319,13 @@ fun BiliPaiJsPluginContentScreen(
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize(),
-                text = "插件不存在或已删除"
+                text = stringResource(R.string.w15_js_missing)
             )
             !current.enabled -> EmptyState(
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize(),
-                text = "插件已禁用，请先在插件中心启用"
+                text = stringResource(R.string.w15_js_disabled)
             )
             else -> PluginContent(
                 modifier = Modifier.padding(padding),
@@ -461,7 +464,7 @@ private fun PluginContent(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AppAssistChip(
                         onClick = onBackFromDetail,
-                        label = { AppText(if (detailStack.size > 1) "← 返回上一层" else "← 返回列表") }
+                        label = { AppText(stringResource(if (detailStack.size > 1) R.string.w15_js_back_layer else R.string.w15_js_back_list)) }
                     )
                     AppText(
                         text = detailStack.last().title,
@@ -487,7 +490,7 @@ private fun PluginContent(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    AppAssistChip(onClick = onShareLayout, label = { AppText("分享布局（.bplayout）") })
+                    AppAssistChip(onClick = onShareLayout, label = { AppText(stringResource(R.string.w15_js_share_layout)) })
                 }
             }
             selectedModule?.params?.filterNot { it.isHostDriven }?.takeIf { it.isNotEmpty() }?.let { params ->
@@ -513,7 +516,7 @@ private fun PluginContent(
                                 )
                             }
                         }
-                        AppAssistChip(onClick = onReload, label = { AppText("重新加载") })
+                        AppAssistChip(onClick = onReload, label = { AppText(stringResource(R.string.w15_reload)) })
                     }
                 }
             }
@@ -528,7 +531,7 @@ private fun PluginContent(
                 ) {
                     AdaptiveLoadingIndicator(size = 22.dp)
                     Spacer(modifier = Modifier.size(8.dp))
-                    AppText(if (inDetailView) "正在加载详情" else "正在加载插件内容")
+                    AppText(stringResource(if (inDetailView) R.string.w15_js_loading_detail else R.string.w15_js_loading_content))
                 }
             }
         }
@@ -599,7 +602,7 @@ private fun PluginContent(
                 ) {
                     AdaptiveLoadingIndicator(size = 18.dp)
                     Spacer(modifier = Modifier.size(8.dp))
-                    AppText("正在加载更多")
+                    AppText(stringResource(R.string.w15_loading_more))
                 }
             }
         }
@@ -732,10 +735,10 @@ private fun shareLayoutPreset(
     )
     val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(android.content.Intent.EXTRA_SUBJECT, "BiliPai 布局：${preset.name}")
+        putExtra(android.content.Intent.EXTRA_SUBJECT, context.getString(R.string.w15_js_layout_subj_fmt, preset.name))
         putExtra(android.content.Intent.EXTRA_TEXT, BiliPaiJsLayoutPresetStore.encodePreset(preset))
     }
-    context.startActivity(android.content.Intent.createChooser(intent, "分享布局"))
+    context.startActivity(android.content.Intent.createChooser(intent, context.getString(R.string.w15_js_share_layout_chooser)))
 }
 
 @Composable
@@ -787,8 +790,8 @@ private fun BiliPaiJsMediaItemRow(
     }
     val canOpenDetail = detailSupported && !item.isPlayable && !item.link.isNullOrBlank()
     val actionLabel = when {
-        item.isPlayable -> "播放"
-        canOpenDetail -> "打开"
+        item.isPlayable -> stringResource(R.string.w15_play)
+        canOpenDetail -> stringResource(R.string.w15_open)
         else -> null
     }
     val sourceRectState = rememberImagePreviewSourceRect()
@@ -864,7 +867,7 @@ private fun BiliPaiJsMediaItemRow(
                 if (streams.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     AppText(
-                        text = "线路 ${streams.size} 条",
+                        text = stringResource(R.string.w15_js_lines_count_fmt, streams.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.accent()
                     )
@@ -903,8 +906,8 @@ private fun PluginMediaImagePlaceholder(
         ) {}
         AppText(
             text = when (state) {
-                PluginMediaImageState.NO_IMAGE -> "无图"
-                PluginMediaImageState.LOAD_FAILED -> "失败"
+                PluginMediaImageState.NO_IMAGE -> stringResource(R.string.w15_js_no_img)
+                PluginMediaImageState.LOAD_FAILED -> stringResource(R.string.w15_failed)
                 PluginMediaImageState.LOADING -> title.take(2).ifBlank { "TV" }
             },
             style = MaterialTheme.typography.labelMedium,

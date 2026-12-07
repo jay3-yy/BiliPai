@@ -170,9 +170,9 @@ internal suspend fun exportDanmakuToDownloads(
             }
             val resolver = context.contentResolver
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: error("无法创建下载文件")
+                ?: error(context.getString(com.android.purebilibili.R.string.w10b_export_file_create_err))
             resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                ?: error("无法写入下载文件")
+                ?: error(context.getString(com.android.purebilibili.R.string.w10b_export_file_write_err))
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             resolver.update(uri, values, null, null)

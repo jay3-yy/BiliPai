@@ -1,6 +1,8 @@
 package com.android.purebilibili.core.plugin.json
 
 import android.content.Context
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val JSON_PLUGIN_STATS_NOTIFICATION_PREFS = "json_plugin_stats_notification"
 private const val KEY_ENABLED = "enabled"
@@ -40,21 +42,21 @@ internal fun buildJsonPluginStatsSummaryNotification(
             "${pluginNames[pluginId] ?: pluginId} $delta"
         }
     val suffix = if (deltas.size > MAX_PLUGIN_NAMES_IN_BODY) {
-        " 等 ${deltas.size} 个插件"
+        localizedString(R.string.w17_plg_and_more_fmt, " 等 ${deltas.size} 个插件", deltas.size)
     } else {
         ""
     }
     return JsonPluginStatsSummaryNotification(
-        title = "插件统计汇总",
-        body = "上次汇总后已过滤 $total 项：$detail$suffix",
+        title = localizedString(R.string.w17_plg_stat_summary_t, "插件统计汇总"),
+        body = localizedString(R.string.w17_plg_stat_summary_fmt, "上次汇总后已过滤 $total 项：$detail$suffix", total, detail, suffix),
         nextSummaryStats = currentStats
     )
 }
 
 internal fun buildJsonPluginStatsTestNotification(): JsonPluginStatsSummaryNotification {
     return JsonPluginStatsSummaryNotification(
-        title = "插件统计测试通知",
-        body = "通知权限正常后，这里会汇总 JSON 规则插件过滤数量",
+        title = localizedString(R.string.w17_plg_stat_test_t, "插件统计测试通知"),
+        body = localizedString(R.string.w17_plg_stat_test_b, "通知权限正常后，这里会汇总 JSON 规则插件过滤数量"),
         nextSummaryStats = emptyMap()
     )
 }

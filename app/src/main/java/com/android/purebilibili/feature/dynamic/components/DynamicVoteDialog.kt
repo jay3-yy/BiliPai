@@ -24,6 +24,8 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.data.model.response.DynamicVoteInfo
 import com.android.purebilibili.data.repository.DynamicVoteRepository
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 fun DynamicVoteDialog(
@@ -35,6 +37,7 @@ fun DynamicVoteDialog(
 ) {
     val scope = rememberCoroutineScope()
     var loading by remember(voteId) { mutableStateOf(true) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var errorMessage by remember(voteId) { mutableStateOf<String?>(null) }
     var voteInfo by remember(voteId) { mutableStateOf<DynamicVoteInfo?>(null) }
     var selectedIndexes by remember(voteId) { mutableStateOf(setOf<Int>()) }
@@ -52,7 +55,7 @@ fun DynamicVoteDialog(
                 }
             },
             onFailure = { error ->
-                errorMessage = error.message ?: "投票信息加载失败"
+                errorMessage = error.message ?: context.getString(R.string.w11_load_vote_info_failed)
             }
         )
         loading = false
@@ -69,7 +72,7 @@ fun DynamicVoteDialog(
     AppAlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            AppText(info?.title?.ifBlank { info.desc }.orEmpty().ifBlank { "投票" })
+            AppText(info?.title?.ifBlank { info.desc }.orEmpty().ifBlank { stringResource(R.string.w11_vote) })
         },
         text = {
             Column(
@@ -79,7 +82,7 @@ fun DynamicVoteDialog(
                 verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.ExtraSmall)
             ) {
                 when {
-                    loading -> AppText("正在加载投票…")
+                    loading -> AppText(stringResource(R.string.w11_loading_vote_dots))
                     errorMessage != null -> AppText(errorMessage.orEmpty())
                     info != null -> {
                         if (info.desc.isNotBlank() && info.desc != info.title) {
@@ -87,21 +90,21 @@ fun DynamicVoteDialog(
                         }
                         AppText(
                             when {
-                                ended -> "投票已结束 · ${info.join_num} 人参与"
-                                alreadyVoted -> "你已投票 · ${info.join_num} 人参与"
-                                multiSelect -> "最多可选 $maxChoices 项 · ${info.join_num} 人参与"
-                                else -> "${info.join_num} 人参与"
+                                ended -> stringResource(R.string.w11_vote_ended_fmt, info.join_num)
+                                alreadyVoted -> stringResource(R.string.w11_vote_already_fmt, info.join_num)
+                                multiSelect -> stringResource(R.string.w11_vote_multi_fmt, maxChoices, info.join_num)
+                                else -> stringResource(R.string.w11_participants_fmt, info.join_num)
                             }
                         )
                         info.options.forEach { option ->
                             val selected = option.opt_idx in selectedIndexes
                             val subtitle = if (ended || alreadyVoted) {
-                                "${option.cnt} 票"
+                                stringResource(R.string.w11_votes_count_fmt, option.cnt)
                             } else {
                                 ""
                             }
                             AppListItem(
-                                headlineContent = { AppText(option.opt_desc.ifBlank { "选项 ${option.opt_idx}" }) },
+                                headlineContent = { AppText(option.opt_desc.ifBlank { stringResource(R.string.w11_option_idx_fmt, option.opt_idx) }) },
                                 supportingContent = if (subtitle.isNotBlank()) {
                                     { AppText(subtitle) }
                                 } else {
@@ -182,7 +185,7 @@ fun DynamicVoteDialog(
                                 submitting = false
                             },
                             onFailure = { error ->
-                                errorMessage = error.message ?: "投票失败"
+                                errorMessage = error.message ?: context.getString(R.string.w11_vote_failed)
                                 submitting = false
                             }
                         )
@@ -191,16 +194,16 @@ fun DynamicVoteDialog(
             ) {
                 AppText(
                     when {
-                        submitting -> "提交中…"
-                        canVote -> "投票"
-                        else -> "关闭"
+                        submitting -> stringResource(R.string.w11_submitting_dots)
+                        canVote -> stringResource(R.string.w11_vote)
+                        else -> stringResource(R.string.w11_close)
                     }
                 )
             }
         },
         dismissButton = {
             AppDialogAction(onClick = onDismiss) {
-                AppText("取消")
+                AppText(stringResource(R.string.w11_cancel))
             }
         }
     )

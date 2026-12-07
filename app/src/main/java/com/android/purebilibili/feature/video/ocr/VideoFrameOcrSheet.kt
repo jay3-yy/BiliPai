@@ -46,6 +46,8 @@ import com.android.purebilibili.core.ui.components.appVerticalScroll as vertical
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.feature.video.note.formatVideoNoteTimestamp
 import com.android.purebilibili.feature.video.postcard.VideoPostcardDraft
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,11 +107,11 @@ internal fun VideoFrameOcrSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = "画面识字（端侧离线）",
+                        text = stringResource(R.string.w10b_ocr_title),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     AppText(
-                        text = "时间点 $timestampLabel · 勾选需要的文字段落",
+                        text = stringResource(R.string.w10b_ocr_subtitle_fmt, timestampLabel),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                         maxLines = 1,
@@ -123,7 +125,7 @@ internal fun VideoFrameOcrSheet(
                             selectedIds = if (allSelected) emptySet() else blocks.mapTo(mutableSetOf()) { it.id }
                         },
                     ) {
-                        AppText(if (allSelected) "取消全选" else "全选")
+                        AppText(stringResource(if (allSelected) R.string.w10b_deselect_all else R.string.w10b_select_all))
                     }
                 }
             }
@@ -142,7 +144,7 @@ internal fun VideoFrameOcrSheet(
                         ) {
                             AdaptiveLoadingIndicator()
                             AppText(
-                                text = "正在本地识别画面文字…",
+                                text = stringResource(R.string.w10b_ocr_scanning),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                             )
@@ -159,7 +161,7 @@ internal fun VideoFrameOcrSheet(
                 }
                 blocks.isEmpty() -> {
                     AppText(
-                        text = "当前截图中未检测到可读文字",
+                        text = stringResource(R.string.w10b_ocr_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppContentColors.secondaryText(),
                         modifier = Modifier.padding(vertical = 16.dp),
@@ -219,13 +221,13 @@ internal fun VideoFrameOcrSheet(
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         clipboard?.setPrimaryClip(ClipData.newPlainText("BiliPai OCR", selectedText))
                         textHaptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                        AppStatusPillBus.showOrToast(context, "已复制识别文字")
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w10b_ocr_copied))
                         onDismiss()
                     },
                     enabled = selectedText.isNotBlank(),
                     modifier = Modifier.weight(1f),
                 ) {
-                    AppText("复制选中")
+                    AppText(stringResource(R.string.w10b_copy_selected))
                 }
                 if (onInsertIntoNote != null) {
                     AppButton(
@@ -237,7 +239,7 @@ internal fun VideoFrameOcrSheet(
                         enabled = selectedText.isNotBlank(),
                         modifier = Modifier.weight(1f),
                     ) {
-                        AppText("记入私有笔记")
+                        AppText(stringResource(R.string.w10b_add_to_private_note))
                     }
                 }
             }

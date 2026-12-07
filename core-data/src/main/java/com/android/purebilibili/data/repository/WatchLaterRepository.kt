@@ -12,6 +12,8 @@ import com.android.purebilibili.data.model.response.WatchLaterItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 data class WatchLaterPage(
     val items: List<VideoItem>,
@@ -76,7 +78,7 @@ object WatchLaterRepository {
     suspend fun add(aid: Long): Result<Boolean> = dataRequest {
         val response = api.addToWatchLater(aid, requireCsrf())
         if (response.code != 0) throw ContentRequestException(response.code, when (response.code) {
-            90001 -> "稍后再看列表已满"; 90003 -> "视频已被删除"; else -> response.message
+            90001 -> coreDataLocalizedString(R.string.cd_wl_full, "稍后再看列表已满"); 90003 -> coreDataLocalizedString(R.string.cd_video_deleted, "视频已被删除"); else -> response.message
         })
         invalidateWatchLaterListCache()
         true
@@ -84,7 +86,7 @@ object WatchLaterRepository {
     suspend fun remove(aid: Long): Result<Boolean> = dataRequest {
         val response = api.deleteFromWatchLater(aid = aid, csrf = requireCsrf())
         if (response.code != 0) throw ContentRequestException(response.code, when (response.code) {
-            90001 -> "稍后再看列表已满"; 90003 -> "视频已被删除"; else -> response.message
+            90001 -> coreDataLocalizedString(R.string.cd_wl_full, "稍后再看列表已满"); 90003 -> coreDataLocalizedString(R.string.cd_video_deleted, "视频已被删除"); else -> response.message
         })
         invalidateWatchLaterListCache()
         true
@@ -153,7 +155,7 @@ object WatchLaterRepository {
     suspend fun clear(cleanType: Int?): Result<Unit> = withContext(Dispatchers.IO) {
         apiCall {
             val response = api.clearWatchLater(cleanType = cleanType, csrf = requireCsrf())
-            check(response.code == 0) { response.message.ifBlank { "清理稍后再看失败" } }
+            check(response.code == 0) { response.message.ifBlank { coreDataLocalizedString(R.string.cd_wl_clear_fail, "清理稍后再看失败") } }
             invalidateWatchLaterListCache()
         }
     }
@@ -164,13 +166,13 @@ object WatchLaterRepository {
         copy: Boolean,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         apiCall {
-            check(aids.isNotEmpty()) { "请选择视频" }
+            check(aids.isNotEmpty()) { coreDataLocalizedString(R.string.cd_select_video, "请选择视频") }
             val csrf = requireCsrf()
             val resources = aids.joinToString(",")
             val response = if (copy) {
                 api.copyWatchLaterToFavorite(
                     targetMediaId = targetMediaId,
-                    mid = TokenManager.midCache ?: error("请先登录"),
+                    mid = TokenManager.midCache ?: error(coreDataLocalizedString(R.string.cd_login_req, "请先登录")),
                     resources = resources,
                     csrf = csrf,
                 )
@@ -182,7 +184,7 @@ object WatchLaterRepository {
                 )
             }
             check(response.code == 0) {
-                response.message.ifBlank { if (copy) "复制失败" else "移动失败" }
+                response.message.ifBlank { if (copy) coreDataLocalizedString(R.string.cd_copy_fail, "复制失败") else coreDataLocalizedString(R.string.cd_move_fail, "移动失败") }
             }
             if (!copy) invalidateWatchLaterListCache()
         }

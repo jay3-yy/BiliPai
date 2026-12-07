@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import com.android.purebilibili.core.ui.AppContentColors
+import com.android.purebilibili.core.ui.localizedDescription
+import com.android.purebilibili.core.ui.localizedLabel
+import com.android.purebilibili.core.ui.localizedTitle
 import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
@@ -57,9 +60,12 @@ import com.android.purebilibili.core.ui.components.AppSwitchPreference
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.performRichHapticFeedback
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 internal const val HAPTIC_SCENES_SETTING_ID = "animation.haptic_scenes"
-internal const val HAPTIC_SCENES_TITLE = "振动场景"
+internal val HAPTIC_SCENES_TITLE: String get() = localizedString(R.string.w16a_haptic_scenes, "振动场景")
 
 /** 只有主开关打开时显示；细分偏好独立保存，关闭主开关不会清空选择。 */
 @Composable
@@ -81,7 +87,7 @@ internal fun HapticScenePreference(enabled: Boolean) {
         AppPreference(
             icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.HAPTIC_FEEDBACK),
             title = HAPTIC_SCENES_TITLE,
-            subtitle = "分别控制不同操作的振动，关闭总开关后保留选择",
+            subtitle = stringResource(R.string.w16b_hap_scenes_sub),
             value = countLabel.takeUnless { glassAvailable },
             showChevron = !glassAvailable,
             onClick = { expanded = true },
@@ -153,7 +159,7 @@ internal fun HapticScenePreference(enabled: Boolean) {
                 onSceneChanged = onSceneChanged,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
-            AppTextButton(onClick = dismiss, modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 8.dp)) { AppText("完成") }
+            AppTextButton(onClick = dismiss, modifier = Modifier.align(Alignment.End).padding(end = 8.dp, bottom = 8.dp)) { AppText(localizedString(R.string.w11_done, "完成")) }
         }
     }
     if (expanded && !glassHandled) {
@@ -167,7 +173,7 @@ internal fun HapticScenePreference(enabled: Boolean) {
                     modifier = Modifier.heightIn(max = maxHeight).verticalScroll(scrollState),
                 )
             },
-            confirmButton = { AppDialogAction(onClick = dismiss) { AppText("完成") } },
+            confirmButton = { AppDialogAction(onClick = dismiss) { AppText(localizedString(R.string.w11_done, "完成")) } },
         )
     }
 }
@@ -190,8 +196,8 @@ private fun HapticSceneList(
             SettingsItemAnchor(scene.settingId) {
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(resolveHapticSceneIconRole(scene)),
-                    title = scene.title,
-                    subtitle = scene.description,
+                    title = scene.localizedTitle(),
+                    subtitle = scene.localizedDescription(),
                     checked = settings.isEnabled(scene),
                     onCheckedChange = { onSceneChanged(scene, it) },
                 )
@@ -207,9 +213,9 @@ private data class HapticPreviewSample(
 )
 
 private val HapticPreviewSamples = listOf(
-    HapticPreviewSample("轻点刻度", AppRichHapticPattern.NAVIGATION_TAP),
-    HapticPreviewSample("确认卡扣", AppRichHapticPattern.ACTION_CONFIRM),
-    HapticPreviewSample("倍速双脉冲", AppRichHapticPattern.SPEED_LOCK),
+    HapticPreviewSample(localizedString(R.string.w16b_hap_tick, "轻点刻度"), AppRichHapticPattern.NAVIGATION_TAP),
+    HapticPreviewSample(localizedString(R.string.w16b_hap_detent, "确认卡扣"), AppRichHapticPattern.ACTION_CONFIRM),
+    HapticPreviewSample(localizedString(R.string.w16b_hap_double_pulse, "倍速双脉冲"), AppRichHapticPattern.SPEED_LOCK),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -222,7 +228,7 @@ private fun HapticScenePreviewBar(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         AppText(
-            text = "试振对比（当前：${texture.label}）",
+            text = stringResource(R.string.w16b_hap_test_fmt, texture.localizedLabel()),
             style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
             color = AppContentColors.secondaryText(),
         )

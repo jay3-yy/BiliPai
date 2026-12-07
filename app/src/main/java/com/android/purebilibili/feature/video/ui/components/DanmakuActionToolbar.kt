@@ -39,6 +39,8 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.feature.video.danmaku.DanmakuTapAnchor
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** Bounds include only the frozen item's player, never the details area below it. */
 internal fun resolveDanmakuToolbarPosition(
@@ -137,7 +139,7 @@ internal fun DanmakuActionToolbar(
                 Box(Modifier.size(40.dp)) {
                     ToolbarAction(
                         icon = { tint -> ClientDanmakuActionIcon(if (hasLiked) ClientDanmakuGlyph.LIKED else ClientDanmakuGlyph.LIKE, tint) },
-                        description = "${if (hasLiked) "取消点赞" else "点赞"}，$countLabel 赞",
+                        description = stringResource(R.string.w9v_danmaku_like_count_desc_fmt, stringResource(if (hasLiked) R.string.w9v_unlike else R.string.w9v_like), countLabel),
                         enabled = canVote && !voteLoading,
                         selected = hasLiked,
                         onClick = onLike,
@@ -150,14 +152,14 @@ internal fun DanmakuActionToolbar(
                         modifier = Modifier.align(Alignment.TopEnd).padding(top = 1.dp),
                     )
                 }
-                ToolbarAction({ tint -> ClientDanmakuActionIcon(ClientDanmakuGlyph.COPY, tint) }, "复制弹幕", onClick = onCopy)
+                ToolbarAction({ tint -> ClientDanmakuActionIcon(ClientDanmakuGlyph.COPY, tint) }, stringResource(R.string.w9v_danmaku_copy), onClick = onCopy)
                 ToolbarAction(
                     { tint -> ClientDanmakuActionIcon(if (canRecall) ClientDanmakuGlyph.RECALL else ClientDanmakuGlyph.REPORT, tint) },
-                    if (canRecall) "撤回弹幕" else "举报弹幕",
+                    stringResource(if (canRecall) R.string.w9v_danmaku_recall else R.string.w9v_danmaku_report),
                     onClick = onReportOrRecall,
                 )
-                if (hasTimestamp) ToolbarAction({ tint -> AppIcon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp), tint = tint) }, "跳转到弹幕时间", onClick = onTimestamp)
-                ToolbarAction({ tint -> AppIcon(Icons.Filled.MoreHoriz, null, Modifier.size(20.dp), tint = tint) }, "更多弹幕操作", onClick = onMore)
+                if (hasTimestamp) ToolbarAction({ tint -> AppIcon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp), tint = tint) }, stringResource(R.string.w9v_danmaku_jump_to_time), onClick = onTimestamp)
+                ToolbarAction({ tint -> AppIcon(Icons.Filled.MoreHoriz, null, Modifier.size(20.dp), tint = tint) }, stringResource(R.string.w9v_danmaku_more_actions), onClick = onMore)
             }
         }
     }

@@ -2,6 +2,8 @@ package com.android.purebilibili.core.push
 
 import org.json.JSONException
 import org.json.JSONObject
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class ImportedPushConfig(
     val secretKeyBase64: String? = null,
@@ -52,25 +54,25 @@ object PushConfigTransfer {
 
     fun parseImportedPayload(raw: String): PushConfigImportResult {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return PushConfigImportResult.Invalid("二维码内容为空")
+        if (trimmed.isEmpty()) return PushConfigImportResult.Invalid(localizedString(R.string.w17_qr_empty, "二维码内容为空"))
 
         val json = try {
             JSONObject(trimmed)
         } catch (_: JSONException) {
-            return PushConfigImportResult.Invalid("不是有效的 BiliPai 推送配置二维码")
+            return PushConfigImportResult.Invalid(localizedString(R.string.w17_push_qr_invalid, "不是有效的 BiliPai 推送配置二维码"))
         }
 
         if (json.has("v") && json.optInt("v", -1) != PushCrypto.PUSH_PROTOCOL_VERSION) {
-            return PushConfigImportResult.Invalid("不支持的推送配置版本")
+            return PushConfigImportResult.Invalid(localizedString(R.string.w17_push_qr_bad_ver, "不支持的推送配置版本"))
         }
         val cipher = json.optString("cipher", "").trim()
         if (cipher.isNotEmpty() && cipher != PushCrypto.PUSH_CIPHER_ALGORITHM_ID) {
-            return PushConfigImportResult.Invalid("不支持的加密算法：$cipher")
+            return PushConfigImportResult.Invalid(localizedString(R.string.w17_push_bad_cipher_fmt, "不支持的加密算法：$cipher", cipher))
         }
 
         val rawSecret = json.optString("secretKey", "").trim().ifEmpty { null }
         if (rawSecret != null && !PushCrypto.isValidKeyBase64(rawSecret)) {
-            return PushConfigImportResult.Invalid("共享密钥格式无效（需 32 字节 Base64）")
+            return PushConfigImportResult.Invalid(localizedString(R.string.w17_push_bad_key, "共享密钥格式无效（需 32 字节 Base64）"))
         }
 
         val rawRelayUrl = json.optString("relayUrl", "").trim().ifEmpty { null }
@@ -81,11 +83,11 @@ object PushConfigTransfer {
         val rawMode = json.optString("mode", "").trim().ifEmpty { null }
         val suggestedMode = rawMode?.let { value ->
             PushChannelMode.entries.firstOrNull { it.wireValue == value }
-                ?: return PushConfigImportResult.Invalid("未知的推送通道：$value")
+                ?: return PushConfigImportResult.Invalid(localizedString(R.string.w17_push_bad_chan_fmt, "未知的推送通道：$value", value))
         }
 
         if (rawSecret == null && rawRelayUrl == null) {
-            return PushConfigImportResult.Invalid("配置中未包含可导入的共享密钥或中转网关地址")
+            return PushConfigImportResult.Invalid(localizedString(R.string.w17_push_no_key_gw, "配置中未包含可导入的共享密钥或中转网关地址"))
         }
 
         return PushConfigImportResult.Success(

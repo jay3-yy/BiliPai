@@ -35,6 +35,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 // 评论 gRPC 读取为两端共用能力；手机功能层（翻译、排序常量）直接消费。
 object CommentGrpcRepository {
@@ -574,7 +576,7 @@ object CommentGrpcRepository {
 
         return com.android.purebilibili.data.model.response.ReplyMember(
             mid = mid.toString(),
-            uname = name.ifBlank { "未知用户" },
+            uname = name.ifBlank { coreDataLocalizedString(R.string.cd_unknown_user, "未知用户") },
             sex = sex,
             avatar = face,
             isSeniorMember = isSeniorMember,

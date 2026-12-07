@@ -29,9 +29,9 @@ internal fun SharedContentFilterPreferences() {
     var danmaku by rememberSaveable { mutableStateOf(false) }
     var dynamic by rememberSaveable { mutableStateOf(false) }
     AppPreference(
-        title = "共享屏蔽词",
-        subtitle = "一处编辑，按所选范围应用；已有标题正则和弹幕规则继续生效",
-        value = rules?.let { "${it.keywords.size} 个" } ?: "加载中",
+        title = stringResource(R.string.w15_cf_shared_kw),
+        subtitle = stringResource(R.string.w15_cf_shared_kw_sub),
+        value = rules?.let { stringResource(R.string.w15_ad_count_items_fmt, it.keywords.size) } ?: stringResource(R.string.w15_loading),
         icon = rememberSettingsSemanticIcon(SettingsIconRole.COMMENT_BLOCKED_KEYWORDS),
         onClick = rules?.let { current -> {
             text = current.keywords.joinToString("\n")
@@ -45,19 +45,19 @@ internal fun SharedContentFilterPreferences() {
     LegacyContentKeywordEditors(rules)
     if (editing) AppAlertDialog(
         onDismissRequest = { editing = false },
-        title = { AppText("共享屏蔽词") },
+        title = { AppText(stringResource(R.string.w15_cf_shared_kw)) },
         text = {
             Column {
-                AppText("每行一条规则（忽略大小写）：普通词包含即屏蔽；=词精准匹配；词1+词2同时包含才屏蔽；regex:支持正则。保存后立即更新已加载内容，关闭内容过滤插件后暂停。")
-                AppTextField(value = text, onValueChange = { text = it }, label = "屏蔽词",
+                AppText(stringResource(R.string.w15_cf_shared_kw_desc))
+                AppTextField(value = text, onValueChange = { text = it }, label = stringResource(R.string.w15_cf_kw_label),
                     singleLine = false, minLines = 3, maxLines = 5)
-                AppSwitchPreference(title = "视频标题", checked = video, onCheckedChange = { video = it },
+                AppSwitchPreference(title = stringResource(R.string.w15_cf_scope_video), checked = video, onCheckedChange = { video = it },
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.PLAYBACK))
-                AppSwitchPreference(title = "评论正文", checked = comment, onCheckedChange = { comment = it },
+                AppSwitchPreference(title = stringResource(R.string.w15_cf_scope_comment), checked = comment, onCheckedChange = { comment = it },
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.INTERACTION_COMMENT))
-                AppSwitchPreference(title = "弹幕内容", checked = danmaku, onCheckedChange = { danmaku = it },
+                AppSwitchPreference(title = stringResource(R.string.w15_cf_scope_danmaku), checked = danmaku, onCheckedChange = { danmaku = it },
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.PIP_DANMAKU))
-                AppSwitchPreference(title = "动态内容", checked = dynamic, onCheckedChange = { dynamic = it },
+                AppSwitchPreference(title = stringResource(R.string.w15_cf_scope_dynamic), checked = dynamic, onCheckedChange = { dynamic = it },
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.DYNAMIC_PREVIEW_TEXT))
             }
         },
@@ -71,8 +71,8 @@ internal fun SharedContentFilterPreferences() {
                 })
                 editing = false
             }
-        }, enabled = video || comment || danmaku || dynamic || text.isBlank()) { AppText("保存") } },
-        dismissButton = { AppTextButton(onClick = { editing = false }) { AppText("取消") } },
+        }, enabled = video || comment || danmaku || dynamic || text.isBlank()) { AppText(stringResource(R.string.w15_save)) } },
+        dismissButton = { AppTextButton(onClick = { editing = false }) { AppText(stringResource(R.string.w15_cancel)) } },
     )
 }
 
@@ -106,8 +106,8 @@ internal fun SharedBlockedUsersPreference() {
     val lines = remember(text) { text.lineSequence().map(String::trim).filter(String::isNotEmpty).toList() }
     val valid = lines.all { it.toLongOrNull()?.let { mid -> mid > 0L } == true }
     AppPreference(
-        title = "用户黑名单", subtitle = "与本地黑名单共用，跨页面生效，不受插件开关影响",
-        value = users?.let { "${it.size} 个" } ?: "加载中",
+        title = stringResource(R.string.w15_cf_user_blacklist), subtitle = stringResource(R.string.w15_cf_user_blacklist_sub),
+        value = users?.let { stringResource(R.string.w15_ad_count_items_fmt, it.size) } ?: stringResource(R.string.w15_loading),
         icon = rememberSettingsSemanticIcon(SettingsIconRole.BLOCKED_LIST),
         onClick = users?.let { current -> {
             text = current.joinToString("\n") { it.mid.toString() }
@@ -116,11 +116,11 @@ internal fun SharedBlockedUsersPreference() {
     )
     if (editing) AppAlertDialog(
         onDismissRequest = { editing = false },
-        title = { AppText("用户黑名单") },
+        title = { AppText(stringResource(R.string.w15_cf_user_blacklist)) },
         text = { Column {
-            AppText("每行一个正整数 UID。此处编辑本地黑名单；已有用户的名称和头像会保留。")
+            AppText(stringResource(R.string.w15_cf_user_blacklist_desc))
             AppTextField(value = text, onValueChange = { text = it }, singleLine = false, minLines = 3, maxLines = 8,
-                isError = !valid, supportingText = { if (!valid) AppText("请填写有效的正整数 UID") })
+                isError = !valid, supportingText = { if (!valid) AppText(stringResource(R.string.w15_cf_invalid_uid)) })
         } },
         confirmButton = { AppTextButton(enabled = valid, onClick = {
             scope.launch {
@@ -128,8 +128,8 @@ internal fun SharedBlockedUsersPreference() {
                 repository.replaceLocalBlockedUserIds(wanted)
                 editing = false
             }
-        }) { AppText("保存") } },
-        dismissButton = { AppTextButton(onClick = { editing = false }) { AppText("取消") } },
+        }) { AppText(stringResource(R.string.w15_save)) } },
+        dismissButton = { AppTextButton(onClick = { editing = false }) { AppText(stringResource(R.string.w15_cancel)) } },
     )
 }
 
@@ -143,32 +143,30 @@ private fun LegacyContentKeywordEditors(rules: ContentFilterSnapshot?) {
         if (editor != "video") null else try {
             com.android.purebilibili.core.store.compileContentTitlePattern(text)
             null
-        } catch (_: IllegalArgumentException) { "正则表达式无效，请修改后保存" }
+        } catch (_: IllegalArgumentException) { context.getString(R.string.w15_bad_regex_fix) }
     }
     AppTextButton(enabled = rules != null, onClick = {
         text = rules!!.videoTitlePattern
         editor = "video"
-    }) { AppText("视频标题正则") }
+    }) { AppText(stringResource(R.string.w15_cf_legacy_video_regex)) }
     AppTextButton(enabled = rules != null, onClick = {
         text = rules!!.adVideoKeywords.joinToString("\n")
         editor = "ad"
-    }) { AppText("去广告增强的标题屏蔽词") }
+    }) { AppText(stringResource(R.string.w15_cf_legacy_ad_kw)) }
     AppTextButton(enabled = rules != null, onClick = {
         text = rules!!.legacyDanmakuKeywords.joinToString("\n")
         editor = "danmaku"
-    }) { AppText("弹幕增强的屏蔽词") }
+    }) { AppText(stringResource(R.string.w15_cf_legacy_dm_kw)) }
     if (editor != null) AppAlertDialog(
         onDismissRequest = { editor = null },
         title = { AppText(when (editor) {
-            "video" -> "视频标题正则"
-            "danmaku" -> "弹幕增强的屏蔽词"
-            else -> "标题屏蔽词"
+            "video" -> stringResource(R.string.w15_cf_legacy_video_regex)
+            "danmaku" -> stringResource(R.string.w15_cf_legacy_dm_kw)
+            else -> stringResource(R.string.w15_cf_legacy_title_kw)
         }) },
         text = {
             Column {
-                AppText(if (editor == "video") "保留原有标题正则规则，仅过滤视频，随内容过滤插件启停。每行一条。"
-                    else if (editor == "danmaku") "保留原有弹幕普通文本规则，随弹幕增强插件及其过滤开关启停。每行一个关键词。"
-                    else "保留原有普通文本规则，仅过滤视频，随去广告增强插件启停。每行一个关键词。")
+                AppText(stringResource(if (editor == "video") R.string.w15_cf_legacy_video_desc else if (editor == "danmaku") R.string.w15_cf_legacy_dm_desc else R.string.w15_cf_legacy_ad_desc))
                 AppTextField(value = text, onValueChange = { text = it }, singleLine = false,
                     minLines = 3, maxLines = 8, isError = regexError != null,
                     supportingText = { regexError?.let { AppText(it) } })
@@ -181,7 +179,7 @@ private fun LegacyContentKeywordEditors(rules: ContentFilterSnapshot?) {
                 else ContentFilterRules.saveAdKeywords(context, text)
                 editor = null
             }
-        }) { AppText("保存") } },
-        dismissButton = { AppTextButton(onClick = { editor = null }) { AppText("取消") } },
+        }) { AppText(stringResource(R.string.w15_save)) } },
+        dismissButton = { AppTextButton(onClick = { editor = null }) { AppText(stringResource(R.string.w15_cancel)) } },
     )
 }

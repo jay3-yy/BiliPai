@@ -29,6 +29,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 internal data class LikeDetailState(
     val loading: Boolean = true,
@@ -73,7 +76,7 @@ internal class LikeDetailViewModel : ViewModel() {
                     it.copy(loading = false, refreshing = false, loadingMore = false, items = merged, card = data.card ?: it.card,
                         hasMore = data.page?.isEnd != true && data.items.isNotEmpty() && (refresh || merged.size > it.items.size))
                 }
-            }, onFailure = { error -> if (version == generation) state.update { it.copy(loading = false, refreshing = false, loadingMore = false, error = error.message ?: "加载失败", errorOnMore = !refresh) } })
+            }, onFailure = { error -> if (version == generation) state.update { it.copy(loading = false, refreshing = false, loadingMore = false, error = error.message ?: localizedString(R.string.w14_load_failed, "加载失败"), errorOnMore = !refresh) } })
         }
     }
 }
@@ -85,7 +88,7 @@ internal fun LikeDetailScreen(cardId: Long, contentLink: String?, onBack: () -> 
     val state by model.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(cardId, account) { model.load(cardId) }
     BackHandler(onBack = onBack)
-    MessageAppScaffold(topBar = { AppTopBar(title = "点赞详情", navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), "返回") } }) }) { padding ->
+    MessageAppScaffold(topBar = { AppTopBar(title = stringResource(R.string.w14_msg_like_detail_title), navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), stringResource(R.string.w14_back)) } }) }) { padding ->
         AdaptivePullToRefreshBox(isRefreshing = state.refreshing, onRefresh = model::refresh, indicatorTopInset = padding.calculateTopPadding()) {
             LazyColumn(
                 Modifier.fillMaxSize().responsiveContentWidth(),
@@ -107,12 +110,12 @@ internal fun LikeDetailScreen(cardId: Long, contentLink: String?, onBack: () -> 
                     Row(Modifier.fillMaxWidth().clickable { item.user?.mid?.takeIf { it > 0 }?.let(onOpenSpace) }.padding(16.dp)) {
                         MessageFeedAvatar(item.user?.avatar.orEmpty())
                         Column(Modifier.padding(start = 12.dp)) {
-                            AppText("${item.user?.nickname.orEmpty()} 赞了我", style = MaterialTheme.typography.bodyLarge)
-                            AppText(formatMessageFeedTime(item.likeTime.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()), style = MaterialTheme.typography.bodySmall)
+                            AppText(stringResource(R.string.w14_msg_liked_me_fmt, item.user?.nickname.orEmpty()), style = MaterialTheme.typography.bodyLarge)
+                            AppText(formatMessageFeedTime(item.likeTime.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), androidx.compose.ui.platform.LocalContext.current), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
-                if (!state.loading && state.items.isEmpty() && state.error == null) item { MessageFeedEmpty("暂无点赞记录", Modifier.padding(24.dp)) }
+                if (!state.loading && state.items.isEmpty() && state.error == null) item { MessageFeedEmpty(stringResource(R.string.w14_msg_no_like_records), Modifier.padding(24.dp)) }
                 if (state.hasMore) item {
                     LaunchedEffect(state.items.size) { if (state.error == null) model.more() }
                     MessageFeedLoadMore(state.loadingMore, state.hasMore, model::more)

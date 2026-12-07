@@ -35,7 +35,12 @@ class FavoriteFolderManagementUiRegressionTest {
     @Test fun overviewMenuOnlyOffersCreationAndExplicitBatchEntry() {
         rule.setContent {
             MaterialTheme {
-                FavoriteFolderOverviewMenu(false, true, {}, {}) {
+                FavoriteFolderOverviewMenu(
+                    busy = false,
+                    canSelect = true,
+                    onCreate = {},
+                    onSelect = {},
+                ) {
                     AppIcon(Icons.Filled.MoreVert, contentDescription = "更多管理")
                 }
             }

@@ -3,6 +3,8 @@
 
 package com.android.bilipai.tv.ui
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -83,7 +85,8 @@ internal fun TvPlayerRoute(route: TvRoute, defaultQuality: Int, autoContinue: Bo
     var startPosition by remember { mutableStateOf(route.startPositionMs) }
     var audioQuality by remember { mutableIntStateOf(-1) }
     var audioLanguage by remember { mutableStateOf<String?>(null) }
-    val subtitleHolder = remember { TvSubtitleStateHolder() }
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val subtitleHolder = remember(appContext) { TvSubtitleStateHolder(appContext) }
     val subtitles by subtitleHolder.state.collectAsStateWithLifecycle()
     var subtitleRetry by remember { mutableIntStateOf(0) }
     var subtitleInfoRetry by remember { mutableIntStateOf(0) }
@@ -243,21 +246,21 @@ internal fun TvPlayerRoute(route: TvRoute, defaultQuality: Int, autoContinue: Bo
         if (!controls && state.status != PlaybackStatus.Failed) Box(Modifier.fillMaxSize().clickable { interact(); controls = true })
         if (state.status != PlaybackStatus.Failed) TvSubtitleOverlay(session, subtitles.cues, controls)
         if (state.status == PlaybackStatus.Loading || state.status == PlaybackStatus.Recovering || state.buffering) {
-            Text(state.recoveryStage ?: if (state.status == PlaybackStatus.Recovering) "正在恢复播放…" else "正在加载…", modifier = Modifier.align(Alignment.Center).background(TvMediaColors.Panel, TvUiTokens.shape(ContainerLevel.Card)).padding(20.dp))
+            Text(state.recoveryStage ?: stringResource(if (state.status == PlaybackStatus.Recovering) R.string.tv_player_recovering else R.string.tv_loading), modifier = Modifier.align(Alignment.Center).background(TvMediaColors.Panel, TvUiTokens.shape(ContainerLevel.Card)).padding(20.dp))
         }
         if (state.status == PlaybackStatus.Failed) {
             val retryFocus = remember { FocusRequester() }
             LaunchedEffect(retryFocus, state.error) { retryFocus.requestFocus() }
             Column(Modifier.align(Alignment.Center).background(TvMediaColors.PanelStrong, TvUiTokens.shape(ContainerLevel.Card)).padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Text(state.error ?: "播放失败")
+                Text(state.error ?: stringResource(R.string.tv_player_failed))
                 if (state.failure?.reason == PlaybackFailureReason.Authentication) TvAppButton({
                     val checkpoint = session.state.value.copy(playing = session.requestedPlaying, speed = session.player.playbackParameters.speed)
                     session.pause(); onLogin(checkpoint)
-                }) { Text("重新扫码登录") }
+                }) { Text(stringResource(R.string.tv_action_rescan_login)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TvAppButton(onClick = { startPosition = state.positionMs.takeIf { state.durationMs > 0 }; retry++ }, modifier = Modifier.focusRequester(retryFocus)) { Text("重试") }
-                    TvAppButton(onClick = { startPosition = state.positionMs.takeIf { state.durationMs > 0 }; quality = 32; retry++ }) { Text("以 480P 重试") }
-                    TvAppButton(onClick = { leavePlayer() }) { Text("返回详情") }
+                    TvAppButton(onClick = { startPosition = state.positionMs.takeIf { state.durationMs > 0 }; retry++ }, modifier = Modifier.focusRequester(retryFocus)) { Text(stringResource(R.string.tv_action_retry)) }
+                    TvAppButton(onClick = { startPosition = state.positionMs.takeIf { state.durationMs > 0 }; quality = 32; retry++ }) { Text(stringResource(R.string.tv_action_retry_480p)) }
+                    TvAppButton(onClick = { leavePlayer() }) { Text(stringResource(R.string.tv_action_back_detail)) }
                 }
             }
         }
@@ -266,7 +269,7 @@ internal fun TvPlayerRoute(route: TvRoute, defaultQuality: Int, autoContinue: Bo
                 .background(Brush.verticalGradient(listOf(TvMediaColors.Panel, TvMediaColors.Base.copy(alpha = 0.90f), TvMediaColors.Base.copy(alpha = 0.96f))))
                 .verticalScroll(rememberScrollState()).padding(TvUiTokens.pagePadding),
                 verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Large)) {
-                subtitles.error?.let { Text("$it · 视频可继续观看", style = MaterialTheme.typography.bodyMedium) }
+                subtitles.error?.let { Text(stringResource(R.string.tv_subtitle_error_video_ok_format, it), style = MaterialTheme.typography.bodyMedium) }
                 Text(state.info?.title ?: route.label, style = MaterialTheme.typography.titleLarge,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 TvPlaybackProgress(
@@ -283,62 +286,62 @@ internal fun TvPlayerRoute(route: TvRoute, defaultQuality: Int, autoContinue: Bo
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Large),
                     verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small)) {
                     TvAppButton(onClick = { interact(); if (state.status == PlaybackStatus.Ended) session.replay() else session.togglePlayPause() },
-                        modifier = Modifier.focusRequester(playFocus).testTag("tv-play-pause")) { Text(if (state.status == PlaybackStatus.Ended) "重新播放" else if (state.playing) "暂停" else "播放") }
-                    TvAppButton(onClick = { interact(); restoreFocus = qualityFocus; dialog = PlayerDialog.Quality }, modifier = Modifier.focusRequester(qualityFocus)) { Text("画质：${state.qualities.firstOrNull { it.first == state.actualQuality }?.second ?: "自动"}") }
-                    TvAppButton(onClick = { interact(); restoreFocus = speedFocus; dialog = PlayerDialog.Speed }, modifier = Modifier.focusRequester(speedFocus)) { Text("倍速：${session.player.playbackParameters.speed}x") }
+                        modifier = Modifier.focusRequester(playFocus).testTag("tv-play-pause")) { Text(stringResource(if (state.status == PlaybackStatus.Ended) R.string.tv_action_replay else if (state.playing) R.string.tv_action_pause else R.string.tv_action_play)) }
+                    TvAppButton(onClick = { interact(); restoreFocus = qualityFocus; dialog = PlayerDialog.Quality }, modifier = Modifier.focusRequester(qualityFocus)) { Text(stringResource(R.string.tv_quality_button_format, state.qualities.firstOrNull { it.first == state.actualQuality }?.second ?: stringResource(R.string.tv_quality_auto))) }
+                    TvAppButton(onClick = { interact(); restoreFocus = speedFocus; dialog = PlayerDialog.Speed }, modifier = Modifier.focusRequester(speedFocus)) { Text(stringResource(R.string.tv_speed_button_format, session.player.playbackParameters.speed.toString())) }
                     TvAppButton({ interact(); restoreFocus = audioFocus; dialog = PlayerDialog.Audio }, Modifier.focusRequester(audioFocus), enabled = state.audioOptions.isNotEmpty()) {
-                        Text("音频：${state.audioOptions.firstOrNull { it.id == state.audioQuality }?.label ?: "默认"}")
+                        Text(stringResource(R.string.tv_audio_button_format, state.audioOptions.firstOrNull { it.id == state.audioQuality }?.label ?: stringResource(R.string.tv_audio_default)))
                     }
                     if (state.audioLanguages.isNotEmpty()) TvAppButton({ interact(); restoreFocus = languageFocus; dialog = PlayerDialog.Language }, Modifier.focusRequester(languageFocus)) {
-                        Text("语言：${state.audioLanguages.firstOrNull { it.first == state.audioLanguage }?.second ?: "原声"}")
+                        Text(stringResource(R.string.tv_language_button_format, state.audioLanguages.firstOrNull { it.first == state.audioLanguage }?.second ?: stringResource(R.string.tv_language_original)))
                     }
                     TvAppButton({ interact(); restoreFocus = subtitlesFocus; dialog = PlayerDialog.Subtitles }, Modifier.focusRequester(subtitlesFocus)) {
-                        Text("字幕：${subtitles.selected?.lanDoc ?: "关闭"}")
+                        Text(stringResource(R.string.tv_subtitles_button_format, subtitles.selected?.lanDoc ?: stringResource(R.string.tv_state_off)))
                     }
                     TvAppButton(onClick = { interact(); restoreFocus = danmakuFocus; dialog = PlayerDialog.Danmaku }, modifier = Modifier.focusRequester(danmakuFocus)) {
-                        Text("弹幕设置")
+                        Text(stringResource(R.string.tv_danmaku_settings_title))
                     }
-                    if (state.info?.pages.orEmpty().size > 1) TvAppButton(onClick = { interact(); restoreFocus = episodesFocus; dialog = PlayerDialog.Episodes }, modifier = Modifier.focusRequester(episodesFocus)) { Text("选集") }
-                    TvAppButton(onClick = { controls = false }) { Text("收起") }
-                    TvAppButton(onClick = { leavePlayer() }) { Text("返回详情") }
+                    if (state.info?.pages.orEmpty().size > 1) TvAppButton(onClick = { interact(); restoreFocus = episodesFocus; dialog = PlayerDialog.Episodes }, modifier = Modifier.focusRequester(episodesFocus)) { Text(stringResource(R.string.tv_section_episodes)) }
+                    TvAppButton(onClick = { controls = false }) { Text(stringResource(R.string.tv_action_collapse_controls)) }
+                    TvAppButton(onClick = { leavePlayer() }) { Text(stringResource(R.string.tv_action_back_detail)) }
                 }
             }
         }
     }
     when (dialog) {
-        PlayerDialog.Quality -> TvChoiceDialog("画质", state.qualities, onDismiss = { dialog = null }, onChoose = {
+        PlayerDialog.Quality -> TvChoiceDialog(stringResource(R.string.tv_dialog_quality), state.qualities, onDismiss = { dialog = null }, onChoose = {
             latestCheckpoint(state)
             startPosition = state.positionMs; playOnLoad = session.requestedPlaying; quality = it
         }, selectedValue = state.actualQuality)
-        PlayerDialog.Speed -> TvChoiceDialog("倍速", listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).map { it to "${it}x" },
+        PlayerDialog.Speed -> TvChoiceDialog(stringResource(R.string.tv_dialog_speed), listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).map { it to "${it}x" },
             onDismiss = { dialog = null }, onChoose = { session.setSpeed(it) },
             selectedValue = session.player.playbackParameters.speed)
-        PlayerDialog.Episodes -> TvChoiceDialog("选集", state.info?.pages.orEmpty().map { it.cid to "P${it.page} · ${it.part}" },
+        PlayerDialog.Episodes -> TvChoiceDialog(stringResource(R.string.tv_section_episodes), state.info?.pages.orEmpty().map { it.cid to "P${it.page} · ${it.part}" },
             onDismiss = { dialog = null }, onChoose = {
                 latestCheckpoint(state)
                 cid = it; startPosition = null; playOnLoad = true
             }, selectedValue = state.info?.cid)
-        PlayerDialog.Audio -> TvChoiceDialog("音频格式", state.audioOptions.map { it.id to it.label },
+        PlayerDialog.Audio -> TvChoiceDialog(stringResource(R.string.tv_dialog_audio_format), state.audioOptions.map { it.id to it.label },
             onDismiss = { dialog = null }, onChoose = {
                 latestCheckpoint(state); startPosition = state.positionMs; playOnLoad = session.requestedPlaying; audioQuality = it
             }, selectedValue = state.audioQuality)
-        PlayerDialog.Language -> TvChoiceDialog("音频语言", listOf("" to "原声") + state.audioLanguages,
+        PlayerDialog.Language -> TvChoiceDialog(stringResource(R.string.tv_dialog_audio_language), listOf("" to stringResource(R.string.tv_language_original)) + state.audioLanguages,
             onDismiss = { dialog = null }, onChoose = {
                 latestCheckpoint(state); startPosition = state.positionMs; playOnLoad = session.requestedPlaying; audioLanguage = it.takeIf { it.isNotBlank() }
             }, selectedValue = state.audioLanguage.orEmpty())
-        PlayerDialog.Subtitles -> TvChoiceDialog("字幕语言", listOf("" to "关闭") + subtitles.tracks.map { it.trackKey to it.lanDoc } +
-            (if (subtitles.error != null) listOf("retry" to "重试字幕") else emptyList()),
+        PlayerDialog.Subtitles -> TvChoiceDialog(stringResource(R.string.tv_dialog_subtitles), listOf("" to stringResource(R.string.tv_state_off)) + subtitles.tracks.map { it.trackKey to it.lanDoc } +
+            (if (subtitles.error != null) listOf("retry" to stringResource(R.string.tv_action_retry_subtitles)) else emptyList()),
             onDismiss = { dialog = null }, onChoose = {
                 if (it == "retry") { if (subtitles.selected == null) subtitleInfoRetry++ else subtitleRetry++ }
                 else subtitleHolder.select(it)
             }, selectedValue = subtitles.selected?.trackKey.orEmpty())
         // 弹幕设置：父弹窗列四个维度，子弹窗选档后回到父弹窗（BV 式父子衔接，关闭恢复触发按钮）。
         // 弹幕总开关在设置页，这里不重复提供开关入口。
-        PlayerDialog.Danmaku -> TvChoiceDialog("弹幕设置", listOf(
-            "size" to "字号：${tvDanmakuSizeLabel(danmakuSettings.textSizeDp)}",
-            "area" to "密度：${tvDanmakuAreaLabel(danmakuSettings.displayArea)}",
-            "opacity" to "不透明度：${tvDanmakuOpacityLabel(danmakuSettings.opacity)}",
-            "speed" to "速度：${tvDanmakuSpeedLabel(danmakuSettings.speedScale)}",
+        PlayerDialog.Danmaku -> TvChoiceDialog(stringResource(R.string.tv_danmaku_settings_title), listOf(
+            "size" to stringResource(R.string.tv_danmaku_size_option_format, tvDanmakuSizeLabel(danmakuSettings.textSizeDp)),
+            "area" to stringResource(R.string.tv_danmaku_area_option_format, tvDanmakuAreaLabel(danmakuSettings.displayArea)),
+            "opacity" to stringResource(R.string.tv_danmaku_opacity_option_format, tvDanmakuOpacityLabel(danmakuSettings.opacity)),
+            "speed" to stringResource(R.string.tv_danmaku_speed_option_format, tvDanmakuSpeedLabel(danmakuSettings.speedScale)),
         ), onDismiss = { dialog = null }, onChoose = { key ->
             dialog = when (key) {
                 "size" -> PlayerDialog.DanmakuSize
@@ -347,19 +350,19 @@ internal fun TvPlayerRoute(route: TvRoute, defaultQuality: Int, autoContinue: Bo
                 else -> PlayerDialog.DanmakuSpeed
             }
         })
-        PlayerDialog.DanmakuSize -> TvChoiceDialog("弹幕字号", TvDanmakuSettings.TEXT_SIZE_OPTIONS.map { it to tvDanmakuSizeLabel(it) },
+        PlayerDialog.DanmakuSize -> TvChoiceDialog(stringResource(R.string.tv_dialog_danmaku_size), TvDanmakuSettings.TEXT_SIZE_OPTIONS.map { it to tvDanmakuSizeLabel(it) },
             onDismiss = { dialog = PlayerDialog.Danmaku }, onChoose = {
                 onUpdateDanmakuSettings(danmakuSettings.copy(textSizeDp = it)); dialog = PlayerDialog.Danmaku
             }, selectedValue = danmakuSettings.textSizeDp)
-        PlayerDialog.DanmakuArea -> TvChoiceDialog("弹幕密度", TvDanmakuSettings.AREA_OPTIONS.map { it to tvDanmakuAreaLabel(it) },
+        PlayerDialog.DanmakuArea -> TvChoiceDialog(stringResource(R.string.tv_dialog_danmaku_area), TvDanmakuSettings.AREA_OPTIONS.map { it to tvDanmakuAreaLabel(it) },
             onDismiss = { dialog = PlayerDialog.Danmaku }, onChoose = {
                 onUpdateDanmakuSettings(danmakuSettings.copy(displayArea = it)); dialog = PlayerDialog.Danmaku
             }, selectedValue = danmakuSettings.displayArea)
-        PlayerDialog.DanmakuOpacity -> TvChoiceDialog("弹幕不透明度", TvDanmakuSettings.OPACITY_OPTIONS.map { it to tvDanmakuOpacityLabel(it) },
+        PlayerDialog.DanmakuOpacity -> TvChoiceDialog(stringResource(R.string.tv_dialog_danmaku_opacity), TvDanmakuSettings.OPACITY_OPTIONS.map { it to tvDanmakuOpacityLabel(it) },
             onDismiss = { dialog = PlayerDialog.Danmaku }, onChoose = {
                 onUpdateDanmakuSettings(danmakuSettings.copy(opacity = it)); dialog = PlayerDialog.Danmaku
             }, selectedValue = danmakuSettings.opacity)
-        PlayerDialog.DanmakuSpeed -> TvChoiceDialog("弹幕速度", TvDanmakuSettings.SPEED_OPTIONS.map { it to tvDanmakuSpeedLabel(it) },
+        PlayerDialog.DanmakuSpeed -> TvChoiceDialog(stringResource(R.string.tv_dialog_danmaku_speed), TvDanmakuSettings.SPEED_OPTIONS.map { it to tvDanmakuSpeedLabel(it) },
             onDismiss = { dialog = PlayerDialog.Danmaku }, onChoose = {
                 onUpdateDanmakuSettings(danmakuSettings.copy(speedScale = it)); dialog = PlayerDialog.Danmaku
             }, selectedValue = danmakuSettings.speedScale)

@@ -8,6 +8,7 @@ import kotlinx.collections.immutable.toImmutableMap
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.pow
+import com.android.purebilibili.R
 
 private const val RECENT_CREATOR_WEIGHT = 0.65
 private const val PERSISTED_CREATOR_WEIGHT = 0.35
@@ -62,15 +63,15 @@ internal fun resolveTodayWatchContextHeadline(
     hourOfDay: Int,
 ): String = when {
     nightSignalUsed || hourOfDay >= 23 || hourOfDay < 5 ->
-        if (mode == TodayWatchMode.RELAX) "夜深了，为你挑了轻松短片" else "深夜轻学习，节奏更柔和"
+        if (mode == TodayWatchMode.RELAX) w11HomeStr(R.string.w11_tw_hl_night_relax, "夜深了，为你挑了轻松短片") else w11HomeStr(R.string.w11_tw_hl_night_learn, "深夜轻学习，节奏更柔和")
     hourOfDay in 11..13 && mode == TodayWatchMode.RELAX ->
-        "午间下饭时光，挑一支顺眼的慢慢看"
+        w11HomeStr(R.string.w11_tw_hl_noon_relax, "午间下饭时光，挑一支顺眼的慢慢看")
     hourOfDay in 6..10 ->
-        if (mode == TodayWatchMode.LEARN) "清晨状态正好，来点干货内容" else "早安，先看支轻快视频醒醒神"
+        if (mode == TodayWatchMode.LEARN) w11HomeStr(R.string.w11_tw_hl_morning_learn, "清晨状态正好，来点干货内容") else w11HomeStr(R.string.w11_tw_hl_morning_relax, "早安，先看支轻快视频醒醒神")
     mode == TodayWatchMode.LEARN ->
-        "按你的常看领域与完播节奏挑出深度学习单"
+        w11HomeStr(R.string.w11_tw_hl_default_learn, "按你的常看领域与完播节奏挑出深度学习单")
     else ->
-        "结合近期完播习惯与宝藏互动率为你定制"
+        w11HomeStr(R.string.w11_tw_hl_default_relax, "结合近期完播习惯与宝藏互动率为你定制")
 }
 
 private data class CreatorAggregate(
@@ -165,7 +166,7 @@ internal fun buildTodayWatchPlan(
         if (item.owner.mid > 0L) {
             recentCreatorScores[item.owner.mid] = (recentCreatorScores[item.owner.mid] ?: 0.0) + affinity
             recentCreatorCounts[item.owner.mid] = (recentCreatorCounts[item.owner.mid] ?: 0) + 1
-            creatorNames[item.owner.mid] = item.owner.name.ifBlank { "UP主${item.owner.mid}" }
+            creatorNames[item.owner.mid] = item.owner.name.ifBlank { w11HomeStr(R.string.w11_up_with_mid_fmt, "UP主${item.owner.mid}", item.owner.mid) }
         }
         resolveTodayWatchTopicKeys(item).forEach { topic ->
             rawTopicScores[topic] = (rawTopicScores[topic] ?: 0.0) + affinity
@@ -177,7 +178,7 @@ internal fun buildTodayWatchPlan(
     creatorSignals.filter { it.mid > 0L }.forEach { signal ->
         persistedCreatorScores[signal.mid] = maxOf(persistedCreatorScores[signal.mid] ?: 0.0, signal.score)
         persistedCreatorCounts[signal.mid] = maxOf(persistedCreatorCounts[signal.mid] ?: 0, signal.watchCount)
-        creatorNames.putIfAbsent(signal.mid, signal.name.ifBlank { "UP主${signal.mid}" })
+        creatorNames.putIfAbsent(signal.mid, signal.name.ifBlank { w11HomeStr(R.string.w11_up_with_mid_fmt, "UP主${signal.mid}", signal.mid) })
     }
 
     val normalizedRecentCreators = normalizeLogSaturatedScores(recentCreatorScores)
@@ -198,7 +199,7 @@ internal fun buildTodayWatchPlan(
     val creators = creatorAffinity.map { (mid, score) ->
         CreatorAggregate(
             mid = mid,
-            name = creatorNames[mid].orEmpty().ifBlank { "UP主$mid" },
+            name = creatorNames[mid].orEmpty().ifBlank { w11HomeStr(R.string.w11_up_with_mid_fmt, "UP主$mid", mid) },
             score = score,
             watchCount = maxOf(recentCreatorCounts[mid] ?: 0, persistedCreatorCounts[mid] ?: 0, 1),
         )
@@ -461,16 +462,16 @@ private fun buildRecommendationExplanation(
     hasDurationProfile: Boolean,
 ): String {
     val reasons = mutableListOf<String>()
-    if (features.creatorAffinity >= 0.45) reasons += "常看UP"
-    if (features.modeFit >= 0.68) reasons += if (mode == TodayWatchMode.RELAX) "轻松向" else "学习向"
-    if (eyeCareNightActive && nightFriendlyScore(video) >= 0.7) reasons += "夜间友好"
-    if (features.freshness >= 0.75) reasons += "近期更新"
-    if (features.gemScore >= 0.78 && features.quality >= 0.7) reasons += "高赞宝藏"
-    if (features.topicAffinity >= 0.45) reasons += "常看分区"
-    if (hasDurationProfile && features.durationComfort >= 0.82) reasons += "时长合拍"
-    if (features.exploration >= 0.8) reasons += "新UP探索"
+    if (features.creatorAffinity >= 0.45) reasons += w11HomeStr(R.string.w11_tw_reason_fav_up, "常看UP")
+    if (features.modeFit >= 0.68) reasons += if (mode == TodayWatchMode.RELAX) w11HomeStr(R.string.w11_tw_reason_relax, "轻松向") else w11HomeStr(R.string.w11_tw_reason_learn, "学习向")
+    if (eyeCareNightActive && nightFriendlyScore(video) >= 0.7) reasons += w11HomeStr(R.string.w11_tw_reason_night_friendly, "夜间友好")
+    if (features.freshness >= 0.75) reasons += w11HomeStr(R.string.w11_tw_reason_recent, "近期更新")
+    if (features.gemScore >= 0.78 && features.quality >= 0.7) reasons += w11HomeStr(R.string.w11_tw_reason_gem, "高赞宝藏")
+    if (features.topicAffinity >= 0.45) reasons += w11HomeStr(R.string.w11_tw_reason_fav_topic, "常看分区")
+    if (hasDurationProfile && features.durationComfort >= 0.82) reasons += w11HomeStr(R.string.w11_tw_reason_duration_fit, "时长合拍")
+    if (features.exploration >= 0.8) reasons += w11HomeStr(R.string.w11_tw_reason_new_up, "新UP探索")
     return reasons.distinct().take(3).ifEmpty {
-        listOf(if (mode == TodayWatchMode.RELAX) "轻松向" else "学习向")
+        listOf(if (mode == TodayWatchMode.RELAX) w11HomeStr(R.string.w11_tw_reason_relax, "轻松向") else w11HomeStr(R.string.w11_tw_reason_learn, "学习向"))
     }.joinToString(" · ")
 }
 

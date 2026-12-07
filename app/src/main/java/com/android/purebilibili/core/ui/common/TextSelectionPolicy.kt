@@ -9,6 +9,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import kotlinx.coroutines.withTimeoutOrNull
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 文本选择与复制策略管理类
@@ -22,7 +24,7 @@ object TextSelectionPolicy {
         return if (!customTitle.isNullOrBlank()) {
             customTitle
         } else {
-            "选择文本"
+            localizedString(R.string.w17_txt_sel_title, "选择文本")
         }
     }
 
@@ -42,9 +44,9 @@ object TextSelectionPolicy {
      */
     fun formatInPlaceCopyFeedback(characterCount: Int): String {
         return if (characterCount > 0) {
-            "已复制所选内容 (${characterCount}字)"
+            localizedString(R.string.w17_txt_copied_cnt_fmt, "已复制所选内容 (${characterCount}字)", characterCount)
         } else {
-            "已复制所选内容"
+            localizedString(R.string.w8s_selection_copied_selected, "已复制所选内容")
         }
     }
 
@@ -78,9 +80,9 @@ object TextSelectionPolicy {
      */
     fun resolveSelectionHint(selectedLength: Int, totalLength: Int): String {
         return if (isPartialSelection(selectedLength, totalLength)) {
-            "已选中 $selectedLength 字 / 共 $totalLength 字，点击下方按钮直接复制"
+            localizedString(R.string.w17_txt_sel_ratio_fmt, "已选中 $selectedLength 字 / 共 $totalLength 字，点击下方按钮直接复制", selectedLength, totalLength)
         } else {
-            "拖动水滴游标自由选择局部内容，点击下方按钮直接复制"
+            localizedString(R.string.w17_txt_sel_hint, "拖动水滴游标自由选择局部内容，点击下方按钮直接复制")
         }
     }
 
@@ -89,16 +91,16 @@ object TextSelectionPolicy {
      */
     fun resolveMainCopyButtonLabel(selectedLength: Int, totalLength: Int): String {
         return if (isPartialSelection(selectedLength, totalLength)) {
-            "复制选中内容 (${selectedLength}字)"
+            localizedString(R.string.w17_txt_copy_btn_fmt, "复制选中内容 (${selectedLength}字)", selectedLength)
         } else {
-            "复制全部"
+            localizedString(R.string.w9v_copy_all, "复制全部")
         }
     }
 
     /**
      * 创建系统分享 Intent
      */
-    fun createShareIntent(text: String, title: String = "分享文本"): Intent {
+    fun createShareIntent(text: String, title: String = localizedString(R.string.w8s_bl_share_text, "分享文本")): Intent {
         val sendIntent = Intent().apply {
             action = Intent.ACTION_SEND
             putExtra(Intent.EXTRA_TEXT, text)
@@ -111,7 +113,7 @@ object TextSelectionPolicy {
      * 格式化选区字数气泡角标文案
      */
     fun formatSelectedCountBadge(characterCount: Int): String {
-        return if (characterCount > 0) "已选 ${characterCount} 字" else ""
+        return if (characterCount > 0) localizedString(R.string.w17_txt_sel_cnt_fmt, "已选 ${characterCount} 字", characterCount) else ""
     }
 }
 

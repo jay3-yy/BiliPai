@@ -74,6 +74,8 @@ import com.android.purebilibili.core.ui.performance.isLowBlurBudgetForced
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 private enum class NearbyReceiveStageExit { None, Accepting, Rejecting }
 
@@ -272,14 +274,14 @@ internal fun NearbyReceiveStageOverlay(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         AppText(
-                            text = "来自 ${peer.name}",
+                            text = stringResource(R.string.w15_nb_from_fmt, peer.name),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = if (glassEnabled) Color.White else AppContentColors.primaryText(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         AppText(
-                            text = "${peer.formFactor.label} · 邀请你接续播放",
+                            text = stringResource(R.string.w15_nb_invite_fmt, peer.formFactor.label),
                             style = MaterialTheme.typography.labelSmall,
                             color = accent,
                             maxLines = 1,
@@ -503,7 +505,7 @@ internal fun NearbyReceiveStageOverlay(
                                 media.mediaTypeLabel
                             } else {
                                 val speedPart = if (media.speed != 1f) " · ${media.speed}x" else ""
-                                val queuePart = media.queue?.items?.size?.takeIf { it > 1 }?.let { " · ${it}集播单" }.orEmpty()
+                                val queuePart = media.queue?.items?.size?.takeIf { it > 1 }?.let { stringResource(R.string.w15_nb_queue_eps_fmt, it) }.orEmpty()
                                 "${media.mediaTypeLabel} · ${formatNearbyDuration(media.positionMs)}$speedPart$queuePart"
                             }
                             AppText(
@@ -533,12 +535,12 @@ internal fun NearbyReceiveStageOverlay(
                         )
                         val prefSummary = formatNearbyPreferenceSummary(media)
                         val hint = listOfNotNull(
-                            if (media.isLive && media.uname.isNotBlank()) "主播 · ${media.uname}" else null,
+                            if (media.isLive && media.uname.isNotBlank()) stringResource(R.string.w15_nb_host_fmt, media.uname) else null,
                             if (media.audioOnly) {
-                                if (openAsAudioOnly) "对端正在纯听 · 将继续纯听播放" else "对端正在纯听 · 将切换为视频画面"
+                                stringResource(if (openAsAudioOnly) R.string.w15_nb_peer_audio_keep else R.string.w15_nb_peer_audio_video)
                             } else null,
-                            prefSummary.takeIf { it.isNotBlank() }?.let { "对端 $it" },
-                            if (!media.isLive && !media.audioOnly && prefSummary.isBlank()) "点击卡片或下方按钮立即接续" else null,
+                            prefSummary.takeIf { it.isNotBlank() }?.let { stringResource(R.string.w15_nb_peer_pref_fmt, it) },
+                            if (!media.isLive && !media.audioOnly && prefSummary.isBlank()) stringResource(R.string.w15_nb_tap_continue) else null,
                         ).joinToString(" · ")
                         if (hint.isNotBlank()) {
                             AppText(
@@ -601,7 +603,7 @@ internal fun NearbyReceiveStageOverlay(
                                 modifier = Modifier.size(14.dp),
                             )
                             AppText(
-                                text = "画面续播",
+                                text = stringResource(R.string.w15_nb_resume_video),
                                 color = if (!openAsAudioOnly) AppContentColors.onAccent() else Color.White.copy(alpha = 0.84f),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = if (!openAsAudioOnly) FontWeight.SemiBold else FontWeight.Medium
@@ -624,7 +626,7 @@ internal fun NearbyReceiveStageOverlay(
                                 modifier = Modifier.size(14.dp),
                             )
                             AppText(
-                                text = "继续纯听",
+                                text = stringResource(R.string.w15_nb_resume_audio),
                                 color = if (openAsAudioOnly) AppContentColors.onAccent() else Color.White.copy(alpha = 0.84f),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = if (openAsAudioOnly) FontWeight.SemiBold else FontWeight.Medium
@@ -643,8 +645,8 @@ internal fun NearbyReceiveStageOverlay(
                 remoteDanmaku != localDanmakuEnabled
             if (danmakuDiffers) {
                 val chipShape = RoundedCornerShape(999.dp)
-                val remoteLabel = if (remoteDanmaku == true) "弹幕开" else "弹幕关"
-                val localLabel = if (localDanmakuEnabled == true) "弹幕开" else "弹幕关"
+                val remoteLabel = stringResource(if (remoteDanmaku == true) R.string.w15_nb_dm_on else R.string.w15_nb_dm_off)
+                val localLabel = stringResource(if (localDanmakuEnabled == true) R.string.w15_nb_dm_on else R.string.w15_nb_dm_off)
                 NearbyGlassPill(
                     nativeContainerColor = if (syncDanmakuOnAccept) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.14f),
                     backdrop = stageBackdrop,
@@ -681,9 +683,9 @@ internal fun NearbyReceiveStageOverlay(
                         )
                         AppText(
                             text = if (syncDanmakuOnAccept) {
-                                "接续时将同步为「$remoteLabel」"
+                                stringResource(R.string.w15_nb_sync_dm_confirm_fmt, remoteLabel)
                             } else {
-                                "对端$remoteLabel（本机$localLabel）· 点此同步"
+                                stringResource(R.string.w15_nb_sync_dm_ask_fmt, remoteLabel, localLabel)
                             },
                             color = Color.White,
                             style = MaterialTheme.typography.labelMedium,
@@ -725,7 +727,7 @@ internal fun NearbyReceiveStageOverlay(
                     ) {
                         AppIcon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = "暂不接收",
+                            contentDescription = stringResource(R.string.w15_nb_dismiss_cd),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
                         )
@@ -733,7 +735,7 @@ internal fun NearbyReceiveStageOverlay(
                 }
                 Spacer(Modifier.size(0.dp))
                 AppPrimaryButton(
-                    text = if (media.isVideo && openAsAudioOnly) "继续纯听" else "继续播放",
+                    text = stringResource(if (media.isVideo && openAsAudioOnly) R.string.w15_nb_resume_audio else R.string.w15_nb_continue_play),
                     onClick = { triggerAccept() },
                     enabled = exitMode == NearbyReceiveStageExit.None,
                     leadingIcon = if (media.isVideo && openAsAudioOnly) Icons.Outlined.Headphones else Icons.Outlined.PlayArrow,

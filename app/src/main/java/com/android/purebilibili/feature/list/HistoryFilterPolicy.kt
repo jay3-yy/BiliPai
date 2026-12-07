@@ -3,13 +3,17 @@ package com.android.purebilibili.feature.list
 import com.android.purebilibili.data.model.response.HistoryBusiness
 import com.android.purebilibili.data.model.response.HistoryItem
 import com.android.purebilibili.data.model.response.VideoItem
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
-internal enum class HistoryContentFilter(val label: String) {
-    ALL("全部"),
-    VIDEO("视频"),
-    PGC("番剧"),
-    LIVE("直播"),
-    ARTICLE("专栏")
+internal enum class HistoryContentFilter(val label: String, val labelRes: Int) {
+    ALL("全部", R.string.w13_all),
+    VIDEO("视频", R.string.w13_video),
+    PGC("番剧", R.string.w13_bangumi),
+    LIVE("直播", R.string.w13_live),
+    ARTICLE("专栏", R.string.w13_article);
+
+    fun localizedLabel(): String = localizedString(labelRes, label)
 }
 
 internal fun resolveHistoryListType(filter: HistoryContentFilter): String? {

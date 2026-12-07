@@ -12,6 +12,8 @@ import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.zip.ZipInputStream
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val PLUGIN_MANIFEST_ENTRY = "plugin-manifest.json"
 private const val PLUGIN_SIGNATURE_ENTRY = "plugin-signature.json"
@@ -52,11 +54,11 @@ object ExternalKotlinPluginPackageReader {
             val packageSha256 = sha256Hex(packageBytes)
             val scan = scanPackage(packageBytes)
             val manifestBytes = scan.manifestBytes
-                ?: throw IllegalArgumentException("插件包缺少 $PLUGIN_MANIFEST_ENTRY")
+                ?: throw IllegalArgumentException(localizedString(R.string.w17_kpkg_no_manifest_fmt, "插件包缺少 $PLUGIN_MANIFEST_ENTRY", PLUGIN_MANIFEST_ENTRY))
             val manifest = try {
                 json.decodeFromString(PluginCapabilityManifest.serializer(), manifestBytes.decodeToString())
             } catch (e: Exception) {
-                throw IllegalArgumentException("plugin-manifest.json 解析失败: ${e.message?.take(100)}")
+                throw IllegalArgumentException(localizedString(R.string.w17_kpkg_manifest_err_fmt, "plugin-manifest.json 解析失败: ${e.message?.take(100)}", e.message?.take(100).orEmpty()))
             }
             val signerSha256 = resolveSignerSha256(
                 signatureBytes = scan.signatureBytes,
@@ -95,15 +97,15 @@ object ExternalKotlinPluginPackageReader {
                 }
                 entryCount += 1
                 if (entryCount > MAX_ENTRY_COUNT) {
-                    throw IllegalArgumentException("插件包文件数量超过 $MAX_ENTRY_COUNT")
+                    throw IllegalArgumentException(localizedString(R.string.w17_kpkg_too_many_fmt, "插件包文件数量超过 $MAX_ENTRY_COUNT", MAX_ENTRY_COUNT))
                 }
 
                 val normalizedName = normalizeEntryName(entry.name)
                 if (!seenEntries.add(normalizedName)) {
                     if (normalizedName == PLUGIN_MANIFEST_ENTRY) {
-                        throw IllegalArgumentException("插件包包含重复的 $PLUGIN_MANIFEST_ENTRY")
+                        throw IllegalArgumentException(localizedString(R.string.w17_kpkg_dup_manifest_fmt, "插件包包含重复的 $PLUGIN_MANIFEST_ENTRY", PLUGIN_MANIFEST_ENTRY))
                     }
-                    throw IllegalArgumentException("插件包包含重复路径: ${entry.name}")
+                    throw IllegalArgumentException(localizedString(R.string.w17_kpkg_dup_path_fmt, "插件包包含重复路径: ${entry.name}", entry.name))
                 }
 
                 when (normalizedName) {
@@ -211,7 +213,7 @@ object ExternalKotlinPluginPackageReader {
 
     private fun normalizeEntryName(rawName: String): String {
         if (rawName.isBlank() || rawName.startsWith("/") || rawName.startsWith("\\")) {
-            throw IllegalArgumentException("插件包包含非法路径: $rawName")
+            throw IllegalArgumentException(localizedString(R.string.w17_kpkg_bad_path_fmt, "插件包包含非法路径: $rawName", rawName))
         }
 
         val normalized = rawName
@@ -220,13 +222,13 @@ object ExternalKotlinPluginPackageReader {
             .filter { it.isNotEmpty() && it != "." }
             .also { parts ->
                 if (parts.any { it == ".." }) {
-                    throw IllegalArgumentException("插件包包含非法路径: $rawName")
+                    throw IllegalArgumentException(localizedString(R.string.w17_kpkg_bad_path_fmt, "插件包包含非法路径: $rawName", rawName))
                 }
             }
             .joinToString("/")
 
         if (normalized.isBlank()) {
-            throw IllegalArgumentException("插件包包含非法路径: $rawName")
+            throw IllegalArgumentException(localizedString(R.string.w17_kpkg_bad_path_fmt, "插件包包含非法路径: $rawName", rawName))
         }
         return normalized
     }
@@ -272,7 +274,7 @@ private fun ZipInputStream.readLimited(limitBytes: Int, displayName: String): By
         if (read == -1) break
         total += read
         if (total > limitBytes) {
-            throw IllegalArgumentException("$displayName 超过 $limitBytes 字节")
+            throw IllegalArgumentException(localizedString(R.string.w17_kpkg_entry_big_fmt, "$displayName 超过 $limitBytes 字节", displayName, limitBytes.toString()))
         }
         output.write(buffer, 0, read)
     }
@@ -290,7 +292,7 @@ private fun ZipInputStream.copyToDigest(
         if (read == -1) break
         total += read
         if (total > remainingBytes) {
-            throw IllegalArgumentException("插件包解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节")
+            throw IllegalArgumentException(localizedString(R.string.w17_kpkg_total_big_fmt, "插件包解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节", MAX_TOTAL_UNCOMPRESSED_BYTES.toString()))
         }
         digest.update(buffer, 0, read)
     }
@@ -300,7 +302,7 @@ private fun ZipInputStream.copyToDigest(
 private fun Long.plusChecked(delta: Long): Long {
     val total = this + delta
     if (total > MAX_TOTAL_UNCOMPRESSED_BYTES) {
-        throw IllegalArgumentException("插件包解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节")
+        throw IllegalArgumentException(localizedString(R.string.w17_kpkg_total_big_fmt, "插件包解压后内容超过 $MAX_TOTAL_UNCOMPRESSED_BYTES 字节", MAX_TOTAL_UNCOMPRESSED_BYTES.toString()))
     }
     return total
 }

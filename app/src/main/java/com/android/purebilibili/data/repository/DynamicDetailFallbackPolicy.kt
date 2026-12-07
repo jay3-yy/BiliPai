@@ -12,6 +12,8 @@ import com.android.purebilibili.data.model.response.OpusSummary
 import com.android.purebilibili.data.model.response.RichTextNode
 import com.android.purebilibili.feature.article.ArticleContentBlock
 import com.android.purebilibili.feature.article.scoreOpusContentBlocks
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal fun shouldFetchStandardDetailForPlainTextDynamic(item: DynamicItem): Boolean {
     val content = item.modules.module_dynamic ?: return false
@@ -35,7 +37,7 @@ internal fun mergeDynamicDetailWithLongerDesc(
 }
 
 internal fun isFoldedDynamicLinkPlaceholder(text: String): Boolean {
-    return text.trim() == "网页链接"
+    return text.trim() == localizedString(R.string.w11_web_link, "网页链接")
 }
 
 internal fun shouldFallbackForDynamicDetail(item: DynamicItem): Boolean {

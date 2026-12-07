@@ -65,6 +65,8 @@ import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.RelatedVideo
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal const val END_SCREEN_COUNTDOWN_WINDOW_MS = 8_000L
 internal const val END_SCREEN_MIN_VIDEO_DURATION_MS = 30_000L
@@ -181,7 +183,7 @@ internal fun FullscreenSwipeUpDrawerHint(
                     .background(Color.White.copy(alpha = 0.65f)),
             )
             AppText(
-                text = if (hasQueuedItems) "上滑待播队列" else "上滑更多推荐",
+                text = stringResource(if (hasQueuedItems) R.string.w10v_swipe_up_queue else R.string.w10v_swipe_up_related),
                 color = Color.White.copy(alpha = 0.78f),
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -371,7 +373,7 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                     .padding(horizontal = 12.dp, vertical = 5.dp)
                             ) {
                                 AppText(
-                                    text = "更多推荐",
+                                    text = stringResource(R.string.w10v_more_recommendations),
                                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.7f),
                                     fontSize = 13.sp,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -396,7 +398,7 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                     .padding(horizontal = 12.dp, vertical = 5.dp)
                             ) {
                                 AppText(
-                                    text = "待播队列 (${queuedItems.size})",
+                                    text = stringResource(R.string.w10v_queue_count_fmt, queuedItems.size),
                                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.7f),
                                     fontSize = 13.sp,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -406,7 +408,7 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                     }
                     if (selectedTab == FullscreenDrawerTab.QUEUE && queuedItems.size > 1) {
                         AppText(
-                            text = "清空待播",
+                            text = stringResource(R.string.w10v_clear_queue),
                             color = Color.White.copy(alpha = 0.78f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -420,7 +422,7 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                         )
                     } else {
                         AppText(
-                            text = "下滑收起",
+                            text = stringResource(R.string.w10v_swipe_down_hide),
                             color = Color.White.copy(alpha = 0.65f),
                             fontSize = 11.sp,
                         )
@@ -476,7 +478,7 @@ internal fun FullscreenSwipeUpRelatedDrawer(
                                                 .padding(horizontal = 5.dp, vertical = 2.dp)
                                         ) {
                                             AppText(
-                                                text = "播放中",
+                                                text = stringResource(R.string.w10v_playing_short),
                                                 color = MaterialTheme.colorScheme.onPrimary,
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.SemiBold,
@@ -729,7 +731,7 @@ internal fun EndScreenUpNextCountdownCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             AppText(
-                                text = "取消",
+                                text = stringResource(R.string.w10v_cancel),
                                 color = Color.White.copy(alpha = 0.9f),
                                 fontSize = buttonFontSize,
                                 fontWeight = FontWeight.Medium,
@@ -745,7 +747,7 @@ internal fun EndScreenUpNextCountdownCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             AppText(
-                                text = "立即播放",
+                                text = stringResource(R.string.w10v_play_now),
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 fontSize = buttonFontSize,
                                 fontWeight = FontWeight.SemiBold,

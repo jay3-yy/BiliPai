@@ -37,6 +37,7 @@ import androidx.media3.ui.PlayerView
 import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import androidx.compose.ui.res.stringResource
 
 internal fun normalizeLivePhotoVideoUrl(value: String?): String? {
     val url = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -170,7 +171,7 @@ internal fun LivePhotoPlayback(
                 },
                 modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
             ) {
-                AppText("实况加载失败 · 点击重试", color = Color.White)
+                AppText(stringResource(R.string.w11_live_load_failed_tap_retry), color = Color.White)
             }
         }
     }

@@ -26,6 +26,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.feature.video.ui.components.VideoAspectRatio
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /**
  *  画面比例选择面板（官方 B 站样式）
@@ -47,8 +49,8 @@ fun AspectRatioPanel(
     data class RatioOption(val ratio: VideoAspectRatio, val label: String)
 
     val ratioOptions = listOf(
-        RatioOption(VideoAspectRatio.FIT, "适应"),
-        RatioOption(VideoAspectRatio.FILL, "填充"),
+        RatioOption(VideoAspectRatio.FIT, stringResource(R.string.w9v_aspect_fit)),
+        RatioOption(VideoAspectRatio.FILL, stringResource(R.string.w9v_aspect_fill)),
         RatioOption(VideoAspectRatio.RATIO_16_9, "16:9"),
         RatioOption(VideoAspectRatio.RATIO_4_3, "4:3")
     )
@@ -110,7 +112,7 @@ fun AspectRatioPanel(
                 ) {
                     // 标题
                     AppText(
-                        text = "画面比例",
+                        text = stringResource(R.string.w9v_aspect_ratio),
                         color = Color.White.copy(alpha = 0.6f),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(bottom = 8.dp)

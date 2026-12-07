@@ -667,8 +667,8 @@ internal fun buildPipPlaybackRemoteActions(
                 context,
                 if (isPauseAction) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
             ),
-            if (isPauseAction) "暂停" else "播放",
-            if (isPauseAction) "暂停播放" else "继续播放",
+            context.getString(if (isPauseAction) com.android.purebilibili.R.string.w10b_pause else com.android.purebilibili.R.string.w10b_play),
+            context.getString(if (isPauseAction) com.android.purebilibili.R.string.w10b_pause_playback else com.android.purebilibili.R.string.w10b_resume_playback),
             intent
         )
     )
@@ -3550,8 +3550,8 @@ class MiniPlayerManager private constructor(private val context: Context) :
 
         // 📺 直播也需要推送媒体元数据与前台通知，避免后台被系统快速回收。
         updateMediaMetadata(
-            title = title.ifBlank { "直播中" },
-            artist = uname.ifBlank { "直播" },
+            title = title.ifBlank { context.getString(com.android.purebilibili.R.string.w10b_live_now) },
+            artist = uname.ifBlank { context.getString(com.android.purebilibili.R.string.w10b_live_short) },
             coverUrl = cover
         )
     }

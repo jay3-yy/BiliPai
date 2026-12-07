@@ -14,6 +14,8 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 // --- 1. 热搜模型 (保持不变) ---
 @Serializable
@@ -640,7 +642,7 @@ data class SearchOfficialVerify(
 )
 
 // --- 4.  搜索类型枚举 ---
-enum class SearchType(val value: String, val displayName: String) {
+enum class SearchType(val value: String, private val defaultDisplayName: String) {
     ALL("all", "综合"),
     VIDEO("video", "视频"),
     UP("bili_user", "UP主"),
@@ -652,12 +654,26 @@ enum class SearchType(val value: String, val displayName: String) {
     TOPIC("topic", "话题"),
     PHOTO("photo", "相簿");
     
+    val displayName: String
+        get() = when (this) {
+            ALL -> R.string.cd_srch_all
+            VIDEO -> R.string.cd_video
+            UP -> R.string.cd_up_creator
+            BANGUMI -> R.string.cd_bangumi
+            MEDIA_FT -> R.string.cd_cinema
+            LIVE -> R.string.cd_live_room
+            LIVE_USER -> R.string.cd_streamer
+            ARTICLE -> R.string.cd_opus_col
+            TOPIC -> R.string.cd_topic
+            PHOTO -> R.string.cd_photo_album
+            else -> null
+        }?.let { coreDataLocalizedString(it, defaultDisplayName) } ?: defaultDisplayName
+
     companion object {
         fun fromValue(value: String): SearchType {
             return entries.find { it.value == value } ?: VIDEO
         }
-    }
-}
+    }}
 
 // --- 5.  搜索建议模型 ---
 @Serializable

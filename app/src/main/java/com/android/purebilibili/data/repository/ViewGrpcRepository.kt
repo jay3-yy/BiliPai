@@ -10,6 +10,8 @@ import com.android.purebilibili.core.network.WbiKeyManager
 import com.android.purebilibili.core.network.WbiUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal object ViewGrpcRepository {
     private const val TAG = "BgmList"
@@ -46,7 +48,7 @@ internal object ViewGrpcRepository {
                 }
                 val response = NetworkModule.api.getBgmDetail(WbiUtils.sign(params, imgKey, subKey))
                 check(response.code == 0) { response.message.ifBlank { "音乐详情加载失败 (${response.code})" } }
-                requireNotNull(response.data) { "暂无音乐详情" }
+                requireNotNull(response.data) { localizedString(R.string.w17_music_det_empty, "暂无音乐详情") }
             }.onFailure { e ->
                 if (e is CancellationException) throw e
                 Logger.w(TAG, "BGM detail API failed: ${e.message}")

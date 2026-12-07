@@ -3171,6 +3171,7 @@ private fun OfficialMd3FloatingToolbarContent(
                 }
             }
             if (onInlineSearchClick != null) {
+                val searchLabel = stringResource(R.string.common_search)
                 when {
                     showIcon && showText && fit.showSelectedLabel && isSearchSelected -> FilledTonalButton(
                         onClick = onInlineSearchClick,
@@ -3706,7 +3707,7 @@ private fun MiuixBottomBar(
                         selected = isSearchSelected,
                         onClick = onSearchTap,
                         icon = searchIcon,
-                        label = "搜索",
+                        label = stringResource(R.string.common_search),
                         modifier = indicator?.itemModifier(bottomBarVisibleItems.size, dockedIndicatorColor) ?: Modifier,
                         colors = if (useNativeSelection) {
                             MiuixNavigationBarDefaults.navigationBarItemColors()
@@ -3720,7 +3721,7 @@ private fun MiuixBottomBar(
                         selected = isSearchSelected,
                         onClick = onSearchTap,
                         icon = searchIcon,
-                        label = "搜索",
+                        label = stringResource(R.string.common_search),
                         showIcon = showIcon,
                         showText = showText,
                         selectedColor = skinItemColors.selectedColor,
@@ -4735,7 +4736,7 @@ private fun BiliPaiFloatingBottomBarChrome(
                                 ) {
                                     FloatingBottomBarTabVisual(
                                         item = null,
-                                        label = "搜索",
+                                        label = stringResource(R.string.common_search),
                                         selected = isSearchSelected || LocalFloatingBottomBarActiveContent.current,
                                         showIcon = showIcon,
                                         showText = showText,
@@ -5812,9 +5813,10 @@ private fun BiliPaiBottomBarSearchCapsule(
                         },
                     )
                 } else {
+                    val searchInputDesc = stringResource(R.string.home_search_input_desc)
                     Modifier
                         .semantics {
-                            contentDescription = "搜索输入框"
+                            contentDescription = searchInputDesc
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -5924,7 +5926,7 @@ internal fun BiliPaiBottomBarSearchVisualContent(
                 } else {
                     Icons.Outlined.Search
                 },
-                contentDescription = "搜索",
+                contentDescription = stringResource(R.string.common_search),
                 tint = contentColor,
                 modifier = Modifier
                     .size(AppSpacingTokens.ExtraLarge)
@@ -5967,7 +5969,7 @@ internal fun BiliPaiBottomBarSearchVisualContent(
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (query.isBlank()) {
                                     AppText(
-                                        text = "搜索",
+                                        text = stringResource(R.string.common_search),
                                         color = contentColor.copy(alpha = 0.45f),
                                         maxLines = 1,
                                         style = MaterialTheme.typography.bodyMedium
@@ -5986,7 +5988,7 @@ internal fun BiliPaiBottomBarSearchVisualContent(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     AppText(
-                        text = query.ifBlank { "搜索" },
+                        text = query.ifBlank { stringResource(R.string.common_search) },
                         color = if (query.isBlank()) {
                             contentColor.copy(alpha = 0.45f)
                         } else {

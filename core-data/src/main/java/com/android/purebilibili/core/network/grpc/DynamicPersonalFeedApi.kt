@@ -21,6 +21,8 @@ import com.android.purebilibili.data.model.response.SubscriptionNewMajor
 import com.android.purebilibili.data.model.response.UgcSeasonMajor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /** Notification metadata only; opening a card loads its full detail through the existing UI route. */
 data class DynamicPersonalFeedPage(
@@ -34,7 +36,7 @@ object DynamicPersonalFeedApi {
 
     suspend fun load(hostUid: Long, offset: String = "", page: Int = 1): DynamicPersonalFeedPage =
         withContext(Dispatchers.IO) {
-            check(!TokenManager.accessTokenCache.isNullOrBlank()) { "动态预加载需要 App 登录授权，网页 Cookie 不能替代" }
+            check(!TokenManager.accessTokenCache.isNullOrBlank()) { coreDataLocalizedString(R.string.cd_dyn_app_auth_req, "动态预加载需要 App 登录授权，网页 Cookie 不能替代") }
             parseDynamicPersonalFeedReply(BiliGrpcClient.requestCancellable(PATH, buildDynamicPersonalFeedRequest(hostUid, offset, page)))
         }
 }
@@ -66,12 +68,12 @@ internal fun parseDynamicPersonalFeedReply(bytes: ByteArray): DynamicPersonalFee
             // Background polling must neither submit it nor use it to suppress or clear notices.
         }
     }
-    check(!hasMore || offset.isNotBlank()) { "动态预加载分页游标为空" }
+    check(!hasMore || offset.isNotBlank()) { coreDataLocalizedString(R.string.cd_dyn_empty_cursor, "动态预加载分页游标为空") }
     return DynamicPersonalFeedPage(items, offset, hasMore)
 }
 
 private fun parsePersonalDynamicItem(bytes: ByteArray, depth: Int = 0): DynamicItem? {
-    check(depth < 16) { "动态转发层级过深" }
+    check(depth < 16) { coreDataLocalizedString(R.string.cd_dyn_fwd_too_deep, "动态转发层级过深") }
     val fields = ProtoWire.parseFields(bytes)
     val extend = fields.message(4)
     val id = extend.text(1)

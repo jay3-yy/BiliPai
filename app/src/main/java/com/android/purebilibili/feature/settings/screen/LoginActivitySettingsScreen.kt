@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -45,45 +47,49 @@ internal fun LoginActivitySettingsContent(
     modifier: Modifier = Modifier,
 ) {
     val loggedIn = (state.identity.mid ?: 0L) > 0L
+    val devicesTitle = stringResource(R.string.w8s_la_devices_title)
+    val devicesEmpty = stringResource(R.string.w8s_la_devices_empty)
+    val recordsTitle = stringResource(R.string.w8s_la_records_title)
+    val recordsEmpty = stringResource(R.string.w8s_la_records_empty)
     SettingsPageScaffold(
         title = settingsDestinationCopy(SettingsSearchTarget.LOGIN_ACTIVITY).title,
         onBack = onBack,
-        backContentDescription = "返回",
+        backContentDescription = stringResource(R.string.w8s_action_back),
         bottomContentPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         modifier = modifier,
         actions = {
             AppTextButton(onClick = onRefresh, enabled = loggedIn && !state.devices.loading && !state.records.loading) {
-                AppText("刷新")
+                AppText(stringResource(R.string.w8s_action_refresh))
             }
         },
         lazyListContent = {
             item(key = "account") {
                 AppText(
-                    if (loggedIn) "当前账号 UID ${state.identity.mid}，以下为 B 站返回的登录设备和近期登录记录。"
-                    else "请先登录后查看登录设备与记录。",
+                    if (loggedIn) stringResource(R.string.w8s_la_logged_in_hint, state.identity.mid ?: 0L)
+                    else stringResource(R.string.w8s_la_logged_out_hint),
                     modifier = Modifier.padding(16.dp),
                 )
             }
             if (loggedIn) {
-                loginActivitySection("devices", "登录设备", "暂无登录设备记录", state.devices, onRetryDevices) { device ->
+                loginActivitySection("devices", devicesTitle, devicesEmpty, state.devices, onRetryDevices) { device ->
                     AppListItem(
-                        headlineContent = { AppText(device.deviceName?.takeIf { it.isNotBlank() } ?: "未知设备") },
-                        overlineContent = if (device.isCurrentDevice == true) ({ AppText("本机", color = AppContentColors.secondaryText()) }) else null,
+                        headlineContent = { AppText(device.deviceName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w8s_la_unknown_device)) },
+                        overlineContent = if (device.isCurrentDevice == true) ({ AppText(stringResource(R.string.w8s_la_this_device), color = AppContentColors.secondaryText()) }) else null,
                         supportingContent = {
                             Column {
-                                AppText("最近登录：${device.latestLoginAt?.takeIf { it.isNotBlank() } ?: "未知"}")
-                                AppText("来源：${device.source?.takeIf { it.isNotBlank() } ?: "未知"}")
+                                AppText(stringResource(R.string.w8s_la_last_login_format, device.latestLoginAt?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w8s_unknown)))
+                                AppText(stringResource(R.string.w8s_la_source_format, device.source?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w8s_unknown)))
                             }
                         },
                     )
                 }
-                loginActivitySection("records", "登录记录", "暂无近期登录记录", state.records, onRetryRecords) { record ->
+                loginActivitySection("records", recordsTitle, recordsEmpty, state.records, onRetryRecords) { record ->
                     AppListItem(
-                        headlineContent = { AppText(record.timeAt?.takeIf { it.isNotBlank() } ?: "登录时间未知") },
+                        headlineContent = { AppText(record.timeAt?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w8s_la_time_unknown)) },
                         supportingContent = {
                             Column {
-                                AppText("IP：${record.ip?.takeIf { it.isNotBlank() } ?: "未知"}")
-                                AppText("地区：${record.geo?.takeIf { it.isNotBlank() } ?: "未知"}")
+                                AppText("IP: ${record.ip?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w8s_unknown)}")
+                                AppText(stringResource(R.string.w8s_la_geo_format, record.geo?.takeIf { it.isNotBlank() } ?: stringResource(R.string.w8s_unknown)))
                             }
                         },
                     )
@@ -103,13 +109,13 @@ private fun <T> LazyListScope.loginActivitySection(
 ) {
     item(key = "${key}_title") { AppPreferenceSectionTitle(title) }
     if (section.loading) {
-        item(key = "${key}_loading") { AppText("正在加载…", Modifier.padding(16.dp)) }
+        item(key = "${key}_loading") { AppText(stringResource(R.string.w8s_loading_ellipsis), Modifier.padding(16.dp)) }
     }
     section.error?.let { error ->
         item(key = "${key}_error") {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                AppText(if (section.items != null) "$error\n以下保留上次加载的记录。" else error)
-                AppTextButton(onClick = onRetry, enabled = !section.loading) { AppText("重试") }
+                AppText(if (section.items != null) stringResource(R.string.w8s_la_keep_last_suffix, error) else error)
+                AppTextButton(onClick = onRetry, enabled = !section.loading) { AppText(stringResource(R.string.w8s_action_retry)) }
             }
         }
     }
@@ -120,6 +126,6 @@ private fun <T> LazyListScope.loginActivitySection(
         }
         itemsIndexed(items, key = { index, _ -> "${key}_$index" }) { _, value -> itemContent(value) }
     } else if (!section.loading && section.error == null) {
-        item(key = "${key}_pending") { AppText("等待加载…", Modifier.padding(16.dp)) }
+        item(key = "${key}_pending") { AppText(stringResource(R.string.w8s_la_pending), Modifier.padding(16.dp)) }
     }
 }

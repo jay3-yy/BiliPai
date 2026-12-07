@@ -103,6 +103,8 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal data class ListenVideoNowPlaying(
@@ -247,7 +249,7 @@ internal fun ListenVideoRoute(
             onDismiss = {
                 sleepTimerFinishedEvent?.let { miniPlayerManager.consumeSleepTimerFinishedEvent(it.id) }
             },
-            extendLabel = "再听 15 分钟",
+            extendLabel = stringResource(R.string.w13_aud_extend_15m),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -288,11 +290,11 @@ internal fun ListenVideoRoute(
                         false
                     }
                     if (!applied) {
-                        AppStatusPillBus.showOrToast(context, "请先开始播放后再设置定时关闭")
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_aud_start_playback_for_timer))
                     } else if (sleepAfterCurrent) {
-                        AppStatusPillBus.showOrToast(context, "定时关闭已取消")
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_aud_timer_cancelled))
                     } else {
-                        AppStatusPillBus.showOrToast(context, "播完当前内容后暂停")
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_aud_pause_after_track))
                     }
                     showSleepTimerDialog = false
                 }
@@ -305,12 +307,13 @@ internal fun ListenVideoRoute(
                     PlaybackSleepTimer.Countdown(it, SystemClock.elapsedRealtime() + it * 60_000L)
                 }
                 if (!miniPlayerManager.setActiveSleepTimer(timer)) {
-                    AppStatusPillBus.showOrToast(context, "请先开始播放后再设置定时关闭")
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_aud_start_playback_for_timer))
                 } else {
                     AppStatusPillBus.showOrToast(
                         context,
-                        if (minutes == null) "定时关闭已取消" else "将在 ${minutes} 分钟后停止播放",
-                    )
+                        if (minutes == null) context.getString(R.string.w13_aud_timer_cancelled) else context.getString(R.string.w13_aud_stop_in_minutes_fmt, minutes),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
                 showSleepTimerDialog = false
             },
@@ -320,9 +323,9 @@ internal fun ListenVideoRoute(
                     SystemClock.elapsedRealtime() + minutes * 60_000L
                 )
                 if (!miniPlayerManager.setActiveSleepTimer(timer)) {
-                    AppStatusPillBus.showOrToast(context, "请先开始播放后再设置定时关闭")
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_aud_start_playback_for_timer))
                 } else {
-                    AppStatusPillBus.showOrToast(context, "将在 ${minutes} 分钟后停止播放")
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_aud_stop_in_minutes_fmt, minutes))
                 }
                 showSleepTimerDialog = false
             }
@@ -354,7 +357,7 @@ internal fun ListenVideoScreen(
     onLogin: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sectionLabels = remember { listOf("播放列表", "专辑", "歌手") }
+    val sectionLabels = listOf(stringResource(R.string.w13_aud_tab_playlists), stringResource(R.string.w13_aud_tab_albums), stringResource(R.string.w13_aud_tab_artists))
     LaunchedEffect(Unit) {
         com.android.purebilibili.core.util.AnalyticsHelper.logScreenView("ListenVideoScreen")
     }
@@ -438,7 +441,7 @@ internal fun ListenVideoScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
-                    placeholderText = "筛选播放列表、专辑或 UP 主",
+                    placeholderText = stringResource(R.string.w13_aud_filter_hint),
                     singleLine = true,
                     leadingIcon = {
                         AppIcon(MusicPlayerIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -446,7 +449,7 @@ internal fun ListenVideoScreen(
                     trailingIcon = if (filterQuery.isNotEmpty()) {
                         {
                             AppIconButton(onClick = { filterQuery = "" }) {
-                                AppIcon(MusicPlayerIcons.Close, contentDescription = "清空筛选", modifier = Modifier.size(16.dp))
+                                AppIcon(MusicPlayerIcons.Close, contentDescription = stringResource(R.string.w13_clear_filter), modifier = Modifier.size(16.dp))
                             }
                         }
                     } else {
@@ -548,12 +551,12 @@ private fun ListenVideoHeader(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 AppText(
-                    text = "听视频",
+                    text = stringResource(R.string.w13_listen_video),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
                 AppText(
-                    text = "收藏夹是播放列表，视频集是专辑，UP 主是歌手",
+                    text = stringResource(R.string.w13_aud_library_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = AppContentColors.secondaryText()
                 )
@@ -561,7 +564,7 @@ private fun ListenVideoHeader(
             AppIconButton(onClick = onToggleSearch, modifier = Modifier.size(40.dp)) {
                 AppIcon(
                     imageVector = MusicPlayerIcons.Search,
-                    contentDescription = if (isSearchExpanded) "收起筛选" else "筛选内容",
+                    contentDescription = stringResource(if (isSearchExpanded) R.string.w13_aud_collapse_filter_cd else R.string.w13_aud_filter_content_cd),
                     tint = if (isSearchExpanded || hasActiveFilter) AppContentColors.accent() else AppContentColors.primaryText(),
                     modifier = Modifier.size(20.dp),
                 )
@@ -569,7 +572,7 @@ private fun ListenVideoHeader(
             AppIconButton(onClick = onOpenSleepTimer, modifier = Modifier.size(40.dp)) {
                 AppIcon(
                     imageVector = MusicPlayerIcons.Timer,
-                    contentDescription = "定时关闭",
+                    contentDescription = stringResource(R.string.w13_sleep_timer),
                     tint = if (sleepTimerActive) AppContentColors.accent() else AppContentColors.primaryText(),
                     modifier = Modifier.size(20.dp),
                 )
@@ -577,7 +580,7 @@ private fun ListenVideoHeader(
             AppIconButton(onClick = onOpenHistory, modifier = Modifier.size(40.dp)) {
                 AppIcon(
                     imageVector = MusicPlayerIcons.History,
-                    contentDescription = "最近播放",
+                    contentDescription = stringResource(R.string.w13_recent_played),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -588,7 +591,7 @@ private fun ListenVideoHeader(
             ) {
                 AppIcon(
                     imageVector = MusicPlayerIcons.Refresh,
-                    contentDescription = "刷新音乐资料",
+                    contentDescription = stringResource(R.string.w13_aud_refresh_library_cd),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -632,7 +635,7 @@ private fun ListenVideoHeader(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             AppText(
-                                text = "正在播放",
+                                text = stringResource(R.string.w13_now_playing),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AppContentColors.accent()
                             )
@@ -680,8 +683,8 @@ private fun ListenVideoPage(
 ) {
     when {
         !state.isLoggedIn -> ListenVideoMessage(
-            title = "登录后查看音乐资料",
-            actionLabel = "去登录",
+            title = stringResource(R.string.w13_aud_login_to_view),
+            actionLabel = stringResource(R.string.w13_go_login),
             onAction = onLogin,
             modifier = modifier
         )
@@ -692,7 +695,7 @@ private fun ListenVideoPage(
 
         state.error != null && state.playlists.isEmpty() -> ListenVideoMessage(
             title = state.error,
-            actionLabel = "重试",
+            actionLabel = stringResource(R.string.w13_retry),
             onAction = onRefresh,
             modifier = modifier
         )
@@ -756,13 +759,13 @@ private fun ListenVideoPlaylistPage(
     if (playlists.isEmpty()) {
         if (filterQuery.isNotBlank()) {
             ListenVideoMessage(
-                title = "没有找到与“${filterQuery.trim()}”匹配的播放列表",
-                actionLabel = "清空筛选",
+                title = stringResource(R.string.w13_aud_no_matching_playlist_fmt, filterQuery.trim()),
+                actionLabel = stringResource(R.string.w13_clear_filter),
                 onAction = onClearFilter,
                 modifier = modifier
             )
         } else {
-            ListenVideoMessage("还没有可播放的收藏夹", modifier = modifier)
+            ListenVideoMessage(stringResource(R.string.w13_aud_no_playable_folders), modifier = modifier)
         }
         return
     }
@@ -778,7 +781,7 @@ private fun ListenVideoPlaylistPage(
             items(playlists, key = ListenVideoPlaylist::mediaId, contentType = { "playlist_card" }) { playlist ->
                 MusicEntityCard(
                     title = playlist.title,
-                    subtitle = "${playlist.trackCount} 首 · 播放列表",
+                    subtitle = stringResource(R.string.w13_aud_playlist_count_fmt, playlist.trackCount),
                     coverUrl = playlist.coverUrl,
                     fallbackIcon = Icons.Filled.LibraryMusic,
                     onClick = { onSelected(playlist) },
@@ -798,7 +801,7 @@ private fun ListenVideoPlaylistPage(
             items(playlists, key = ListenVideoPlaylist::mediaId, contentType = { "playlist_card" }) { playlist ->
                 MusicEntityCard(
                     title = playlist.title,
-                    subtitle = "${playlist.trackCount} 首 · 播放列表",
+                    subtitle = stringResource(R.string.w13_aud_playlist_count_fmt, playlist.trackCount),
                     coverUrl = playlist.coverUrl,
                     fallbackIcon = Icons.Filled.LibraryMusic,
                     onClick = { onSelected(playlist) },
@@ -829,15 +832,15 @@ private fun ListenVideoAlbumPage(
     if (albums.isEmpty() && !isIndexing) {
         if (filterQuery.isNotBlank()) {
             ListenVideoMessage(
-                title = "没有找到与“${filterQuery.trim()}”匹配的专辑",
-                actionLabel = "清空筛选",
+                title = stringResource(R.string.w13_aud_no_matching_album_fmt, filterQuery.trim()),
+                actionLabel = stringResource(R.string.w13_clear_filter),
                 onAction = onClearFilter,
                 modifier = modifier
             )
         } else {
             ListenVideoMessage(
-                title = if (failedFolderCount > 0) (indexErrorMessage ?: "部分收藏夹索引失败") else "收藏夹中还没有视频合集",
-                actionLabel = if (failedFolderCount > 0) "重试" else null,
+                title = if (failedFolderCount > 0) (indexErrorMessage ?: stringResource(R.string.w13_aud_partial_index_failed)) else stringResource(R.string.w13_aud_no_albums_yet),
+                actionLabel = if (failedFolderCount > 0) stringResource(R.string.w13_retry) else null,
                 onAction = onRetryIndex,
                 modifier = modifier
             )
@@ -848,7 +851,7 @@ private fun ListenVideoAlbumPage(
         ListenVideoIndexProgress(isIndexing, indexedCount, totalCount)
         if (!isIndexing && failedFolderCount > 0) {
             ListenVideoIndexFailureBanner(
-                message = indexErrorMessage ?: "$failedFolderCount 个收藏夹暂时无法索引",
+                message = indexErrorMessage ?: stringResource(R.string.w13_aud_folders_unindexed_fmt, failedFolderCount),
                 onRetry = onRetryIndex
             )
         }
@@ -864,7 +867,7 @@ private fun ListenVideoAlbumPage(
                 items(albums, key = ListenVideoAlbum::seasonId, contentType = { "album_card" }) { album ->
                     MusicEntityCard(
                         title = album.title,
-                        subtitle = album.artistName.ifBlank { "${album.trackCount} 首 · 专辑" },
+                        subtitle = album.artistName.ifBlank { stringResource(R.string.w13_aud_album_count_fmt, album.trackCount) },
                         coverUrl = album.coverUrl,
                         fallbackIcon = Icons.Filled.Album,
                         onClick = { onSelected(album) },
@@ -884,7 +887,7 @@ private fun ListenVideoAlbumPage(
                 items(albums, key = ListenVideoAlbum::seasonId, contentType = { "album_card" }) { album ->
                     MusicEntityCard(
                         title = album.title,
-                        subtitle = album.artistName.ifBlank { "${album.trackCount} 首 · 专辑" },
+                        subtitle = album.artistName.ifBlank { stringResource(R.string.w13_aud_album_count_fmt, album.trackCount) },
                         coverUrl = album.coverUrl,
                         fallbackIcon = Icons.Filled.Album,
                         onClick = { onSelected(album) },
@@ -916,15 +919,15 @@ private fun ListenVideoArtistPage(
     if (artists.isEmpty() && !isIndexing) {
         if (filterQuery.isNotBlank()) {
             ListenVideoMessage(
-                title = "没有找到与“${filterQuery.trim()}”匹配的 UP 主或曲目",
-                actionLabel = "清空筛选",
+                title = stringResource(R.string.w13_aud_no_matching_artist_fmt, filterQuery.trim()),
+                actionLabel = stringResource(R.string.w13_clear_filter),
                 onAction = onClearFilter,
                 modifier = modifier
             )
         } else {
             ListenVideoMessage(
-                title = if (failedFolderCount > 0) (indexErrorMessage ?: "部分收藏夹索引失败") else "收藏夹中还没有可识别的 UP 主",
-                actionLabel = if (failedFolderCount > 0) "重试" else null,
+                title = if (failedFolderCount > 0) (indexErrorMessage ?: stringResource(R.string.w13_aud_partial_index_failed)) else stringResource(R.string.w13_aud_no_artists_yet),
+                actionLabel = if (failedFolderCount > 0) stringResource(R.string.w13_retry) else null,
                 onAction = onRetryIndex,
                 modifier = modifier
             )
@@ -935,7 +938,7 @@ private fun ListenVideoArtistPage(
         ListenVideoIndexProgress(isIndexing, indexedCount, totalCount)
         if (!isIndexing && failedFolderCount > 0) {
             ListenVideoIndexFailureBanner(
-                message = indexErrorMessage ?: "$failedFolderCount 个收藏夹暂时无法索引",
+                message = indexErrorMessage ?: stringResource(R.string.w13_aud_folders_unindexed_fmt, failedFolderCount),
                 onRetry = onRetryIndex
             )
         }
@@ -951,7 +954,7 @@ private fun ListenVideoArtistPage(
                 items(artists, key = ListenVideoArtist::mid, contentType = { "artist_card" }) { artist ->
                     MusicEntityCard(
                         title = artist.name,
-                        subtitle = "${artist.tracks.size} 首 · 歌手",
+                        subtitle = stringResource(R.string.w13_aud_artist_count_fmt, artist.tracks.size),
                         coverUrl = artist.avatarUrl,
                         fallbackIcon = Icons.Filled.Person,
                         circularCover = true,
@@ -972,7 +975,7 @@ private fun ListenVideoArtistPage(
                 items(artists, key = ListenVideoArtist::mid, contentType = { "artist_card" }) { artist ->
                     MusicEntityCard(
                         title = artist.name,
-                        subtitle = "${artist.tracks.size} 首 · 歌手",
+                        subtitle = stringResource(R.string.w13_aud_artist_count_fmt, artist.tracks.size),
                         coverUrl = artist.avatarUrl,
                         fallbackIcon = Icons.Filled.Person,
                         circularCover = true,
@@ -1008,7 +1011,7 @@ private fun ListenVideoIndexFailureBanner(
             overflow = TextOverflow.Ellipsis
         )
         AppTextButton(onClick = onRetry) {
-            AppText("重试")
+            AppText(stringResource(R.string.w13_retry))
         }
     }
 }
@@ -1030,7 +1033,7 @@ private fun ListenVideoIndexProgress(
     ) {
         AppCircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
         AppText(
-            text = "正在整理收藏夹 $indexedCount/$totalCount",
+            text = stringResource(R.string.w13_aud_indexing_folders_fmt, indexedCount, totalCount),
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText()
         )
@@ -1114,7 +1117,7 @@ private fun MusicEntityCard(
             AppIconButton(onClick = onQuickPlay, modifier = Modifier.size(40.dp)) {
                 AppIcon(
                     MusicPlayerIcons.Play,
-                    contentDescription = "播放 $title",
+                    contentDescription = stringResource(R.string.w13_aud_play_title_fmt, title),
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1179,7 +1182,7 @@ private fun ListenVideoTrackSheet(
                 )
                 if (!isLoading && error == null && tracks.isNotEmpty()) {
                     AppText(
-                        text = "${tracks.size} 首曲目",
+                        text = stringResource(R.string.w13_aud_track_count_fmt, tracks.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText()
                     )
@@ -1187,13 +1190,13 @@ private fun ListenVideoTrackSheet(
             }
             if (!isLoading && error == null && tracks.isNotEmpty()) {
                 AppTextButton(onClick = { onTrackSelected(tracks, tracks.first().bvid) }) {
-                    AppText("全部播放")
+                    AppText(stringResource(R.string.w13_play_all))
                 }
             }
             AppIconButton(onClick = onClose) {
                 AppIcon(
                     MusicPlayerIcons.Close,
-                    contentDescription = "关闭曲目列表",
+                    contentDescription = stringResource(R.string.w13_aud_close_tracklist_cd),
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1210,7 +1213,7 @@ private fun ListenVideoTrackSheet(
 
             error != null -> ListenVideoMessage(
                 title = error,
-                actionLabel = "重试",
+                actionLabel = stringResource(R.string.w13_retry),
                 onAction = onRetry,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1218,7 +1221,7 @@ private fun ListenVideoTrackSheet(
             )
 
             tracks.isEmpty() -> ListenVideoMessage(
-                title = "这个列表中没有可播放的视频",
+                title = stringResource(R.string.w13_aud_no_playable_in_list),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp)
@@ -1266,7 +1269,7 @@ private fun ListenVideoTrackSheet(
                         }
                         AppIcon(
                             MusicPlayerIcons.Play,
-                            contentDescription = "播放 ${track.title}",
+                            contentDescription = stringResource(R.string.w13_aud_play_title_fmt, track.title),
                             modifier = Modifier.size(18.dp),
                             tint = AppContentColors.secondaryText(),
                         )

@@ -35,7 +35,7 @@ internal fun resolvePageWatchTarget(
     if (pageIndex >= 0 && nextPageIndex in info.pages.indices) {
         val next = info.pages[nextPageIndex]
         return NextWatchSuggestion(info.bvid, info.cid, info.bvid, next.cid,
-            next.part, info.pic, "下一 P", pageIndex = nextPageIndex)
+            next.part, info.pic, com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_next_part_badge) ?: "下一 P", pageIndex = nextPageIndex)
     }
     return null
 }
@@ -61,7 +61,7 @@ internal fun resolveSeasonWatchTarget(
     val next = episodes[targetIndex]
     if (next.bvid.isNotBlank() && (next.bvid != info.bvid || next.cid != info.cid)) {
         return NextWatchSuggestion(info.bvid, info.cid, next.bvid, next.cid,
-            next.title, next.arc?.pic.orEmpty(), "下一集")
+            next.title, next.arc?.pic.orEmpty(), com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_next_episode_badge) ?: "下一集")
     }
     return null
 }

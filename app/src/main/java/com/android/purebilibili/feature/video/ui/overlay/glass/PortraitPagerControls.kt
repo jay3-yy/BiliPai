@@ -15,6 +15,8 @@ import com.android.purebilibili.feature.video.ui.overlay.PlayerProgress
 import com.android.purebilibili.feature.video.ui.overlay.VideoPlayerOverlayActions
 import com.android.purebilibili.feature.video.ui.overlay.VideoPlayerOverlayState
 import com.android.purebilibili.feature.video.usecase.togglePlayerPlaybackFromUserAction
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 private enum class PortraitControlMenu { SPEED, QUALITY, AUDIO, RATIO, SUBTITLE }
 
@@ -73,7 +75,7 @@ internal fun PortraitPagerControls(
         title = state.title,
         declarations = if (showVideoDeclarations) buildList {
             info?.argueInfo?.argueMsg?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
-            if (info?.rights?.noReprint == 1) add("未经作者授权，请勿转载")
+            if (info?.rights?.noReprint == 1) add(stringResource(R.string.w9v_no_reprint))
         }.distinct() else emptyList(),
         ugcSeason = info?.ugc_season,
         currentBvid = state.bvid,

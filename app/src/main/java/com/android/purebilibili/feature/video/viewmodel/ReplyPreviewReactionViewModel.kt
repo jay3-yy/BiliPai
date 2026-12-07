@@ -55,7 +55,7 @@ internal class ReplyPreviewReactionViewModel : ViewModel() {
                 }
                 result.onFailure { error ->
                     recordReaction(key, before)
-                    if (TokenManager.accountIdentity.value == account) onError(error.message ?: "操作失败，请重试")
+                    if (TokenManager.accountIdentity.value == account) onError(error.message ?: w10bStr(com.android.purebilibili.R.string.w10b_op_failed_retry, "操作失败，请重试"))
                 }
             } catch (cancelled: CancellationException) {
                 recordReaction(key, before)

@@ -73,6 +73,8 @@ import com.android.purebilibili.core.ui.blur.hazeEffectCompat
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun VideoDetailPhoneSuccessContentLayer(
@@ -136,6 +138,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
     onBodyPlaced: () -> Unit,
     detailRelatedVisibility: DetailRelatedVisibility = rememberDetailRelatedVisibility(),
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val engagementSuccess = success.withEngagementUiState(engagementState)
     var pendingVideoShare by remember { mutableStateOf<VideoSharePayload?>(null) }
     val shareAnchorState = remember(success.info.bvid) { com.android.purebilibili.feature.video.share.VideoShareAnchorState() }
@@ -352,7 +355,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                                 authorId = success.info.owner.mid,
                                                 coverUrl = success.info.pic,
                                                 upName = success.info.owner.name,
-                                                playCountText = FormatUtils.formatStat(success.info.stat.view.toLong()),
+                                                playCountText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, success.info.stat.view.toLong()),
                                             )
                                         },
                                         onTimestampClick = { positionMs -> seekPlayerFromUserAction(playerState.player, positionMs) },
@@ -454,7 +457,7 @@ internal fun VideoDetailPhoneSuccessContentLayer(
                                         authorId = success.info.owner.mid,
                                         coverUrl = success.info.pic,
                                         upName = success.info.owner.name,
-                                        playCountText = FormatUtils.formatStat(success.info.stat.view.toLong()),
+                                        playCountText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, success.info.stat.view.toLong()),
                                     )
                                 },
                                 onCommentClick = {
@@ -610,7 +613,7 @@ private fun ExternalPlaylistQueueCollapsedBarContent(
             )
             Spacer(modifier = Modifier.width(8.dp))
             AppText(
-                text = "${videoCount}个视频",
+                text = stringResource(R.string.w10v_videos_count_compact_fmt, videoCount),
                 color = AppContentColors.accent(),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
@@ -619,7 +622,7 @@ private fun ExternalPlaylistQueueCollapsedBarContent(
             Spacer(modifier = Modifier.width(4.dp))
             AppIcon(
                 imageVector = rememberAppChevronUpIcon(),
-                contentDescription = "展开${title}队列",
+                contentDescription = stringResource(R.string.w10v_expand_queue_fmt, title),
                 tint = AppContentColors.secondaryText()
             )
         }

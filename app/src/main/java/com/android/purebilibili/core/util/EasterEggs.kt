@@ -4,6 +4,8 @@ package com.android.purebilibili.core.util
 
 import java.util.Calendar
 import kotlin.random.Random
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  *  彩蛋管理器
@@ -15,47 +17,51 @@ object EasterEggs {
     // ═══════════════════════════════════════════════════
     // 🎉 下拉刷新趣味提示语
     // ═══════════════════════════════════════════════════
-    private val refreshMessages = listOf(
-        "刷到好内容了～ 🎉",
-        "新鲜出炉！热乎的～ ",
-        "加载完成，请笑纳 ✨",
-        "嗖～新内容已就位！",
-        "你的手气不错哦～ 🍀",
-        "内容已更新，快去看看吧！",
-        "刷新成功，冲冲冲！💪",
-        "叮～新视频到货啦！",
-        "已刷新，今天也要开心！😊",
-        "内容加载完毕，请享用～"
+    private val refreshMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_ref_1, "刷到好内容了～ 🎉"),
+        localizedString(R.string.w17_egg_ref_2, "新鲜出炉！热乎的～ "),
+        localizedString(R.string.w17_egg_ref_3, "加载完成，请笑纳 ✨"),
+        localizedString(R.string.w17_egg_ref_4, "嗖～新内容已就位！"),
+        localizedString(R.string.w17_egg_ref_5, "你的手气不错哦～ 🍀"),
+        localizedString(R.string.w17_egg_ref_6, "内容已更新，快去看看吧！"),
+        localizedString(R.string.w17_egg_ref_7, "刷新成功，冲冲冲！💪"),
+        localizedString(R.string.w17_egg_ref_8, "叮～新视频到货啦！"),
+        localizedString(R.string.w17_egg_ref_9, "已刷新，今天也要开心！😊"),
+        localizedString(R.string.w17_egg_ref_10, "内容加载完毕，请享用～")
     )
     
     //  深夜彩蛋 (23:00 - 05:00)
-    private val lateNightMessages = listOf(
-        "夜深了，注意休息哦～ ",
-        "熬夜冠军就是你！🏆",
-        "月亮都睡了，你还在刷？",
-        "深夜食堂营业中... 🍜",
-        "你很努力，但也要早点睡觉",
-        "黑眼圈在向你招手了～ 👀"
+    private val lateNightMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_late_1, "夜深了，注意休息哦～ "),
+        localizedString(R.string.w17_egg_late_2, "熬夜冠军就是你！🏆"),
+        localizedString(R.string.w17_egg_late_3, "月亮都睡了，你还在刷？"),
+        localizedString(R.string.w17_egg_late_4, "深夜食堂营业中... 🍜"),
+        localizedString(R.string.w17_egg_late_5, "你很努力，但也要早点睡觉"),
+        localizedString(R.string.w17_egg_late_6, "黑眼圈在向你招手了～ 👀")
     )
     
     // 🌅 清晨彩蛋 (05:00 - 08:00)
-    private val earlyMorningMessages = listOf(
-        "早起的鸟儿有虫吃！🐦",
-        "清晨好！今天也元气满满！☀️",
-        "起得真早！你超棒的！",
-        "新的一天，新的开始～ 🌄"
+    private val earlyMorningMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_morn_1, "早起的鸟儿有虫吃！🐦"),
+        localizedString(R.string.w17_egg_morn_2, "清晨好！今天也元气满满！☀️"),
+        localizedString(R.string.w17_egg_morn_3, "起得真早！你超棒的！"),
+        localizedString(R.string.w17_egg_morn_4, "新的一天，新的开始～ 🌄")
     )
     
     // 🎂 特殊日期彩蛋
-    private val specialDayMessages = mapOf(
-        "01-01" to "新年快乐！🎊 愿新的一年万事如意！",
-        "02-14" to "情人节快乐！💕",
-        "05-01" to "劳动节快乐！💪 今天不劳动～",
-        "05-04" to "青年节快乐！年轻无极限！",
-        "06-01" to "儿童节快乐！🎈 谁还不是个宝宝呢？",
-        "10-01" to "国庆节快乐！🇨🇳",
-        "12-25" to "圣诞快乐！🎄🎅",
-        "12-31" to "最后一天了，辛苦你啦！"
+    private val specialDayMessages: Map<String, String>
+        get() = mapOf(
+        "01-01" to localizedString(R.string.w17_egg_hol_ny, "新年快乐！🎊 愿新的一年万事如意！"),
+        "02-14" to localizedString(R.string.w17_egg_hol_val, "情人节快乐！💕"),
+        "05-01" to localizedString(R.string.w17_egg_hol_may, "劳动节快乐！💪 今天不劳动～"),
+        "05-04" to localizedString(R.string.w17_egg_hol_youth, "青年节快乐！年轻无极限！"),
+        "06-01" to localizedString(R.string.w17_egg_hol_kid, "儿童节快乐！🎈 谁还不是个宝宝呢？"),
+        "10-01" to localizedString(R.string.w17_egg_hol_nat, "国庆节快乐！🇨🇳"),
+        "12-25" to localizedString(R.string.w17_egg_hol_xmas, "圣诞快乐！🎄🎅"),
+        "12-31" to localizedString(R.string.w17_egg_hol_nye, "最后一天了，辛苦你啦！")
     )
     
     /**
@@ -84,14 +90,15 @@ object EasterEggs {
     // ═══════════════════════════════════════════════════
     // ✨ 版本号点击彩蛋
     // ═══════════════════════════════════════════════════
-    private val versionClickMessages = listOf(
-        "再点 %d 次有惊喜！",
-        "你在找什么？🤔",
-        "别点啦～",
-        "我痒痒～别戳了！😆",
-        "你发现我了！",
-        "点点点，你可真会点！",
-        "恭喜解锁隐藏成就！🏆"
+    private val versionClickMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_rem_fmt, "再点 1 次有惊喜！", 1),
+        localizedString(R.string.w17_egg_tap_1, "你在找什么？🤔"),
+        localizedString(R.string.w17_egg_tap_2, "别点啦～"),
+        localizedString(R.string.w17_egg_tap_3, "我痒痒～别戳了！😆"),
+        localizedString(R.string.w17_egg_tap_4, "你发现我了！"),
+        localizedString(R.string.w17_egg_tap_5, "点点点，你可真会点！"),
+        localizedString(R.string.w17_egg_tap_6, "恭喜解锁隐藏成就！🏆")
     )
     
     /**
@@ -105,11 +112,11 @@ object EasterEggs {
     ): String {
         val remaining = threshold - clickCount
         return when {
-            remaining > 3 -> "再点 $remaining 次有惊喜！"
-            remaining == 3 -> "就快了！还差 3 次..."
-            remaining == 2 -> "还差 2 次！加油！"
-            remaining == 1 -> "最后一次！"
-            remaining == 0 -> "🎉 恭喜发现开发者彩蛋！"
+            remaining > 3 -> localizedString(R.string.w17_egg_rem_fmt, "再点 $remaining 次有惊喜！", remaining)
+            remaining == 3 -> localizedString(R.string.w17_egg_rem_3, "就快了！还差 3 次...")
+            remaining == 2 -> localizedString(R.string.w17_egg_rem_2, "还差 2 次！加油！")
+            remaining == 1 -> localizedString(R.string.w17_egg_rem_1, "最后一次！")
+            remaining == 0 -> localizedString(R.string.w17_egg_found_dev, "🎉 恭喜发现开发者彩蛋！")
             else -> versionClickMessages.random()
         }
     }
@@ -127,12 +134,13 @@ object EasterEggs {
     // ═══════════════════════════════════════════════════
     // 💰 投币趣味提示
     // ═══════════════════════════════════════════════════
-    private val coinMessages = listOf(
-        "感谢土豪！💰",
-        "你的硬币闪闪发光～ ✨",
-        "UP主会很开心的！",
-        "大手笔！豪气！",
-        "投币成功！你很有眼光～"
+    private val coinMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_coin_1, "感谢土豪！💰"),
+        localizedString(R.string.w17_egg_coin_2, "你的硬币闪闪发光～ ✨"),
+        localizedString(R.string.w17_egg_coin_3, "UP主会很开心的！"),
+        localizedString(R.string.w17_egg_coin_4, "大手笔！豪气！"),
+        localizedString(R.string.w17_egg_coin_5, "投币成功！你很有眼光～")
     )
     
     fun getCoinMessage(): String = coinMessages.random()
@@ -140,12 +148,13 @@ object EasterEggs {
     // ═══════════════════════════════════════════════════
     // ❤️ 点赞趣味提示  
     // ═══════════════════════════════════════════════════
-    private val likeMessages = listOf(
-        "感谢你的喜欢！❤️",
-        "这个赞很有分量！",
-        "赞！说明你很有品味～",
-        "一个赞，传递满满正能量！",
-        "被你喜欢的视频很幸福～"
+    private val likeMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_like_1, "感谢你的喜欢！❤️"),
+        localizedString(R.string.w17_egg_like_2, "这个赞很有分量！"),
+        localizedString(R.string.w17_egg_like_3, "赞！说明你很有品味～"),
+        localizedString(R.string.w17_egg_like_4, "一个赞，传递满满正能量！"),
+        localizedString(R.string.w17_egg_like_5, "被你喜欢的视频很幸福～")
     )
     
     fun getLikeMessage(): String = likeMessages.random()
@@ -153,12 +162,13 @@ object EasterEggs {
     // ═══════════════════════════════════════════════════
     // ⭐ 收藏趣味提示
     // ═══════════════════════════════════════════════════
-    private val favoriteMessages = listOf(
-        "收藏夹 +1 ⭐",
-        "等你有空慢慢看～",
-        "好视频值得收藏！",
-        "珍藏成功！🎁",
-        "记得回来看哦～"
+    private val favoriteMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_fav_1, "收藏夹 +1 ⭐"),
+        localizedString(R.string.w17_egg_fav_2, "等你有空慢慢看～"),
+        localizedString(R.string.w17_egg_fav_3, "好视频值得收藏！"),
+        localizedString(R.string.w17_egg_fav_4, "珍藏成功！🎁"),
+        localizedString(R.string.w17_egg_fav_5, "记得回来看哦～")
     )
     
     fun getFavoriteMessage(): String = favoriteMessages.random()
@@ -166,12 +176,13 @@ object EasterEggs {
     // ═══════════════════════════════════════════════════
     // 🎰 幸运抽奖（低概率彩蛋）
     // ═══════════════════════════════════════════════════
-    private val luckyMessages = listOf(
-        " 今天你是欧皇！",
-        "🍀 四叶草保佑你！",
-        "🎯 恭喜触发隐藏彩蛋！",
-        "✨ 你被锦鲤附体了！",
-        "🎊 第 88888 位幸运用户！（并不）"
+    private val luckyMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_luck_1, " 今天你是欧皇！"),
+        localizedString(R.string.w17_egg_luck_2, "🍀 四叶草保佑你！"),
+        localizedString(R.string.w17_egg_luck_3, "🎯 恭喜触发隐藏彩蛋！"),
+        localizedString(R.string.w17_egg_luck_4, "✨ 你被锦鲤附体了！"),
+        localizedString(R.string.w17_egg_luck_5, "🎊 第 88888 位幸运用户！（并不）")
     )
     
     /**
@@ -187,16 +198,17 @@ object EasterEggs {
     // ═══════════════════════════════════════════════════
     // 🔍 搜索彩蛋关键词
     // ═══════════════════════════════════════════════════
-    private val searchEasterEggs = mapOf(
-        "bilipai" to "欢迎使用 BiliPai！感谢你的支持 ",
-        "开发者" to "开发者正在努力搬砖中... 🧱",
-        "彩蛋" to "恭喜你找到了彩蛋！",
-        "感谢" to "不用谢，应该的！😊",
-        "666" to "老铁双击 666！",
-        "爱你" to "我也爱你！💕",
-        "加油" to "你也加油！💪",
-        "摸鱼" to "被你抓到了... 🐟",
-        "好看" to "你更好看！✨"
+    private val searchEasterEggs: Map<String, String>
+        get() = mapOf(
+        "bilipai" to localizedString(R.string.w17_egg_kw_welcome, "欢迎使用 BiliPai！感谢你的支持 "),
+        "开发者" to localizedString(R.string.w17_egg_kw_dev, "开发者正在努力搬砖中... 🧱"),
+        "彩蛋" to localizedString(R.string.w17_egg_kw_egg_v, "恭喜你找到了彩蛋！"),
+        "感谢" to localizedString(R.string.w17_egg_kw_thanks_v, "不用谢，应该的！😊"),
+        "666" to localizedString(R.string.w17_egg_kw_666, "老铁双击 666！"),
+        "爱你" to localizedString(R.string.w17_egg_kw_love_v, "我也爱你！💕"),
+        "加油" to localizedString(R.string.w17_egg_kw_cheer_v, "你也加油！💪"),
+        "摸鱼" to localizedString(R.string.w17_egg_kw_slack_v, "被你抓到了... 🐟"),
+        "好看" to localizedString(R.string.w17_egg_kw_pretty_v, "你更好看！✨")
     )
     
     /**
@@ -212,22 +224,25 @@ object EasterEggs {
     // ═══════════════════════════════════════════════════
     // 😴 空状态趣味文案
     // ═══════════════════════════════════════════════════
-    private val emptyHistoryMessages = listOf(
-        "这里什么都没有... 快去看视频吧！",
-        "历史记录空空如也，是新用户吗？",
-        "还没看过视频？来探索新世界吧！"
+    private val emptyHistoryMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_hist_1, "这里什么都没有... 快去看视频吧！"),
+        localizedString(R.string.w17_egg_hist_2, "历史记录空空如也，是新用户吗？"),
+        localizedString(R.string.w17_egg_hist_3, "还没看过视频？来探索新世界吧！")
     )
     
-    private val emptyFavoriteMessages = listOf(
-        "收藏夹空空的，等你来填满～",
-        "好视频值得收藏！加油！",
-        "快去发现值得收藏的内容吧！"
+    private val emptyFavoriteMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_fav_empty_1, "收藏夹空空的，等你来填满～"),
+        localizedString(R.string.w17_egg_fav_empty_2, "好视频值得收藏！加油！"),
+        localizedString(R.string.w17_egg_fav_empty_3, "快去发现值得收藏的内容吧！")
     )
     
-    private val emptySearchMessages = listOf(
-        "什么都没找到... 换个关键词试试？",
-        "搜索结果为空，要不试试其他的？",
-        "暂无相关内容，但相信你能找到的！"
+    private val emptySearchMessages: List<String>
+        get() = listOf(
+        localizedString(R.string.w17_egg_srch_1, "什么都没找到... 换个关键词试试？"),
+        localizedString(R.string.w17_egg_srch_2, "搜索结果为空，要不试试其他的？"),
+        localizedString(R.string.w17_egg_srch_3, "暂无相关内容，但相信你能找到的！")
     )
     
     fun getEmptyHistoryMessage(): String = emptyHistoryMessages.random()
@@ -242,13 +257,13 @@ object EasterEggs {
         val hour = now.get(Calendar.HOUR_OF_DAY)
         
         return when (hour) {
-            in 0..5 -> "夜深了，注意休息 "
-            in 6..8 -> "早上好！☀️"
-            in 9..11 -> "上午好！"
-            in 12..13 -> "中午好！该吃饭啦 🍚"
-            in 14..17 -> "下午好！"
-            in 18..22 -> "晚上好！🌃"
-            else -> "夜深了，注意休息 "
+            in 0..5 -> localizedString(R.string.w17_egg_night_1, "夜深了，注意休息 ")
+            in 6..8 -> localizedString(R.string.w17_egg_greet_morn, "早上好！☀️")
+            in 9..11 -> localizedString(R.string.w17_egg_greet_am, "上午好！")
+            in 12..13 -> localizedString(R.string.w17_egg_greet_noon, "中午好！该吃饭啦 🍚")
+            in 14..17 -> localizedString(R.string.w17_egg_greet_pm, "下午好！")
+            in 18..22 -> localizedString(R.string.w17_egg_greet_eve, "晚上好！🌃")
+            else -> localizedString(R.string.w17_egg_night_1, "夜深了，注意休息 ")
         }
     }
     

@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.sp
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** 评论区错误共用居中排版，材质和主题色由当前页面提供。 */
 @Composable
@@ -32,6 +34,6 @@ internal fun VideoCommentLoadError(
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        AppTextButton(onClick = onRetry) { AppText("重试") }
+        AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.w10v_retry)) }
     }
 }

@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
 import com.android.purebilibili.core.ui.LocalAppThemeConfig
@@ -38,8 +40,8 @@ internal fun DarkThemeSchedulePreference(
     Column(modifier = modifier) {
         AppSwitchPreference(
             icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.SCHEDULED_DARK_MODE),
-            title = "定时深色模式",
-            subtitle = "开启后按设定时段切换，优先于上方模式；支持跨午夜",
+            title = stringResource(R.string.appearance_dark_schedule_title),
+            subtitle = stringResource(R.string.appearance_dark_schedule_summary),
             checked = schedule.enabled,
             onCheckedChange = { onChange(schedule.copy(enabled = it)) },
         )
@@ -47,14 +49,14 @@ internal fun DarkThemeSchedulePreference(
             AppPreferenceDivider()
             AppPreference(
                 icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.SCHEDULED_DARK_TIME),
-                title = "开始时间",
+                title = stringResource(R.string.appearance_dark_schedule_start_time),
                 subtitle = formatThemeScheduleTime(schedule.startMinute),
                 onClick = { editingStart = true },
             )
             AppPreferenceDivider()
             AppPreference(
                 icon = com.android.purebilibili.feature.settings.rememberSettingsSemanticIcon(com.android.purebilibili.feature.settings.SettingsIconRole.SCHEDULED_DARK_TIME),
-                title = "结束时间",
+                title = stringResource(R.string.appearance_dark_schedule_end_time),
                 subtitle = formatThemeScheduleTime(schedule.endMinute),
                 onClick = { editingStart = false },
             )
@@ -73,7 +75,17 @@ internal fun DarkThemeSchedulePreference(
         AppAlertDialog(
             onDismissRequest = { editingStart = null },
             containerColor = if (useWheel) AppSurfaceTokens.surface() else null,
-            title = { AppText(if (start) "开始深色模式" else "结束深色模式") },
+            title = {
+                AppText(
+                    stringResource(
+                        if (start) {
+                            R.string.appearance_dark_schedule_start_dialog_title
+                        } else {
+                            R.string.appearance_dark_schedule_end_dialog_title
+                        }
+                    )
+                )
+            },
             text = {
                 Column {
                     if (useWheel) {
@@ -89,10 +101,23 @@ internal fun DarkThemeSchedulePreference(
                         // Native MD3 keeps its dial and an explicit keyboard input option.
                         if (keyboardInput) TimeInput(state = time) else TimePicker(state = time)
                         AppTextButton(onClick = { keyboardInput = !keyboardInput }) {
-                            AppText(if (keyboardInput) "切换到表盘" else "键盘输入")
+                            AppText(
+                                stringResource(
+                                    if (keyboardInput) {
+                                        R.string.appearance_dark_schedule_use_dial
+                                    } else {
+                                        R.string.appearance_dark_schedule_use_keyboard
+                                    }
+                                )
+                            )
                         }
                     }
-                    if (!valid) AppText("开始和结束时间不能相同", color = AppContentColors.error())
+                    if (!valid) {
+                        AppText(
+                            stringResource(R.string.appearance_dark_schedule_same_time_error),
+                            color = AppContentColors.error(),
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -103,10 +128,12 @@ internal fun DarkThemeSchedulePreference(
                             else schedule.copy(endMinute = selectedMinute))
                         editingStart = null
                     },
-                ) { AppText("确定") }
+                ) { AppText(stringResource(R.string.common_confirm)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { editingStart = null }) { AppText("取消") }
+                AppTextButton(onClick = { editingStart = null }) {
+                    AppText(stringResource(R.string.common_cancel))
+                }
             },
         )
     }

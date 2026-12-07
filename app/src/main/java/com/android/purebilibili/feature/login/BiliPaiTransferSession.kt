@@ -8,6 +8,8 @@ import kotlinx.coroutines.withContext
 import java.security.KeyPair
 import java.util.TreeMap
 import java.util.UUID
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** Preserve structured cancellation while reporting recoverable transfer errors. */
 internal inline fun <T> transferCatching(block: () -> T): Result<T> = try {
@@ -48,20 +50,20 @@ class BiliPaiTransferChunkBuffer {
     /** Returns received/total while incomplete, or the reassembled envelope when done. */
     fun offer(raw: String): Result<String?> {
         val chunk = BiliPaiTransferChunks.parse(raw)
-            ?: return Result.failure(IllegalArgumentException("不是 BiliPai 传输分块"))
+            ?: return Result.failure(IllegalArgumentException(localizedString(R.string.w14_tr_not_chunk, "不是 BiliPai 传输分块")))
         if (total == 0) {
             total = chunk.total; transferId = chunk.transferId
         } else if (chunk.transferId != transferId || chunk.total != total) {
-            return Result.failure(IllegalArgumentException("分块来自另一次传输，请重新开始接收"))
+            return Result.failure(IllegalArgumentException(localizedString(R.string.w14_tr_wrong_chunk_session, "分块来自另一次传输，请重新开始接收")))
         }
         val previous = chunks[chunk.index]
         if (previous != null && previous != chunk) {
-            return Result.failure(IllegalArgumentException("同一分块内容冲突，请重新开始接收"))
+            return Result.failure(IllegalArgumentException(localizedString(R.string.w14_tr_chunk_conflict, "同一分块内容冲突，请重新开始接收")))
         }
         chunks[chunk.index] = chunk
         if (chunks.size < total) return Result.success(null)
         val envelope = BiliPaiTransferChunks.join(chunks.values)
-            ?: return Result.failure(IllegalArgumentException("分块不完整，请重新接收"))
+            ?: return Result.failure(IllegalArgumentException(localizedString(R.string.w14_tr_chunk_incomplete, "分块不完整，请重新接收")))
         return Result.success(envelope)
     }
 
@@ -102,7 +104,7 @@ class BiliPaiTransferSession(private val context: Context) {
         selection: BiliPaiTransferContentSelection = BiliPaiTransferContentSelection(),
         contentOnly: Boolean = false,
     ): List<String> = withContext(Dispatchers.IO) {
-        val target = request ?: error("请先扫描接收设备请求")
+        val target = request ?: error(localizedString(R.string.w14_tr_scan_receiver_first, "请先扫描接收设备请求"))
         val payload = BiliPaiTransferContent.collect(context, selection, bundle, contentOnly = contentOnly)
         val envelope = BiliPaiTransferCrypto.encryptPayload(keys, keys.public.fingerprint(), target, payload)
         val chunks = BiliPaiTransferCodec.encodeEnvelopeQrs(envelope)
@@ -115,21 +117,21 @@ class BiliPaiTransferSession(private val context: Context) {
      * when the transfer is complete, null while more chunks are expected.
      */
     fun acceptEnvelope(raw: String): BiliPaiTransferPayload? {
-        val target = request ?: error("请先创建或扫描传输请求")
+        val target = request ?: error(localizedString(R.string.w14_tr_create_or_scan_first, "请先创建或扫描传输请求"))
         val chunk = BiliPaiTransferChunks.parse(raw)
         val envelopeRaw = if (chunk != null) {
-            require(chunk.transferId == target.transferId) { "分块来自另一次传输" }
-            val joined = chunkBuffer.offer(raw).getOrElse { error(it.message ?: "分块无效") }
+            require(chunk.transferId == target.transferId) { localizedString(R.string.w14_tr_wrong_chunk_session_short, "分块来自另一次传输") }
+            val joined = chunkBuffer.offer(raw).getOrElse { error(it.message ?: localizedString(R.string.w14_tr_invalid_chunk, "分块无效")) }
             joined ?: return null
         } else raw
         val envelope = BiliPaiTransferCodec.decodeEnvelope(envelopeRaw)
         val payload = BiliPaiTransferCrypto.decryptPayload(keys.private, target, envelope)
         if (payload.contentOnly) {
-            require(!payload.isContentEmpty()) { "传输备份内容为空" }
+            require(!payload.isContentEmpty()) { localizedString(R.string.w14_tr_empty_payload, "传输备份内容为空") }
         } else {
-            require(payload.session.mid > 0L && payload.session.sessData.isNotBlank()) { "传输账号会话无效" }
+            require(payload.session.mid > 0L && payload.session.sessData.isNotBlank()) { localizedString(R.string.w14_tr_invalid_session, "传输账号会话无效") }
         }
-        require(payload.version == BILIPAI_TRANSFER_PAYLOAD_VERSION) { "传输载荷版本不一致，请升级两端 BiliPai" }
+        require(payload.version == BILIPAI_TRANSFER_PAYLOAD_VERSION) { localizedString(R.string.w14_tr_version_mismatch, "传输载荷版本不一致，请升级两端 BiliPai") }
         state = BiliPaiTransferState.AwaitingConfirmation(payload)
         return payload
     }
@@ -140,7 +142,7 @@ class BiliPaiTransferSession(private val context: Context) {
         importSession: Boolean = !payload.contentOnly,
     ): Boolean = withContext(Dispatchers.IO) {
         check((state as? BiliPaiTransferState.AwaitingConfirmation)?.payload == payload) {
-            "请先接收并确认当前传输内容"
+            localizedString(R.string.w14_tr_confirm_current_first, "请先接收并确认当前传输内容")
         }
         val shouldImportSession = importSession && !payload.contentOnly
         if (shouldImportSession) {
@@ -163,7 +165,7 @@ class BiliPaiTransferSession(private val context: Context) {
             )
         }.getOrElse {
             BiliPaiTransferImportReport(items = listOf(
-                BiliPaiTransferImportItemResult("内容导入", false, it.message)))
+                BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_content_import, "内容导入"), false, it.message)))
         }
         val completedMid = if (shouldImportSession) {
             payload.session.mid

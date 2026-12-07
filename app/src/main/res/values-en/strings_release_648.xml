@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release648_recommendation_login">Sign in again to give the recommendation account mobile credentials.</string>
+    <string name="release648_blacklist_import_login">Sign in before importing the Bilibili blacklist.</string>
+    <string name="release648_blacklist_import_account_changed">The account changed. Import the list again.</string>
+    <string name="release648_blacklist_reload_account_changed">The account changed. Reload the list.</string>
+    <string name="release648_blacklist_refresh">Refresh list</string>
+    <string name="release648_blacklist_empty">The Bilibili blacklist is empty</string>
+    <string name="release648_blacklist_unblock_title">Remove from the Bilibili blacklist</string>
+    <string name="release648_blacklist_unblock_confirm">Remove %1$s from the Bilibili blacklist?</string>
+    <string name="release648_blacklist_local">Local</string>
+    <string name="release648_blacklist_online">Bilibili blacklist</string>
+    <string name="release648_blacklist_local_unblocked">Local block removed</string>
+    <string name="release648_cover_processing">Processing…</string>
+    <string name="release648_cover_adjust">Adjust crop</string>
+    <string name="release648_cover_title">Crop cover</string>
+    <string name="release648_cover_preview">Cover crop preview</string>
+    <string name="release648_cover_hint">Drag or pinch to adjust the 16:9 cover area</string>
+    <string name="release648_cover_reset">Reset</string>
+    <string name="release648_cover_read_error">Could not open the selected image</string>
+    <string name="release648_cover_error">Could not crop the cover</string>
+    <string name="release648_cover_save_error">Could not save the cropped cover</string>
+    <string name="release648_hl_language_t">Expanded language support</string>
+    <string name="release648_hl_language_d">Expanded Simplified Chinese, Traditional Chinese (Taiwan), and English coverage across phone, TV, and watch apps. The TV app now supports language switching.</string>
+    <string name="release648_hl_fullscreen_video_output_t">Fix black screens when switching orientation</string>
+    <string name="release648_hl_fullscreen_video_output_d">Keep the current video frame when switching to or from fullscreen and restore the video output when leaving portrait fullscreen.</string>
+    <string name="release648_hl_danmaku_opacity_t">Fix danmaku opacity</string>
+    <string name="release648_hl_danmaku_opacity_d">The independent danmaku layer follows the current opacity setting, including when switching playback modes.</string>
+    <string name="release648_hl_recommendation_feedback_sync_t">Fix Not Interested sync</string>
+    <string name="release648_hl_recommendation_feedback_sync_d">Home feed feedback uses the current recommendation account, and detailed server errors appear when available.</string>
+    <string name="release648_hl_local_and_bilibili_blacklists_t">Manage local and Bilibili blacklists</string>
+    <string name="release648_hl_local_and_bilibili_blacklists_d">View, refresh, and remove users directly in the Bilibili blacklist, or import the list locally.</string>
+    <string name="release648_hl_favorite_cover_crop_t">Crop favorites folder covers</string>
+    <string name="release648_hl_favorite_cover_crop_d">Drag or pinch to adjust the 16:9 area before saving a favorites folder cover.</string>
+    <string name="release648_hl_listen_video_album_covers_t">Improved Listen to Video covers</string>
+    <string name="release648_hl_listen_video_album_covers_d">Merge duplicate saved collection entries and fill in missing covers with previews.</string>
+    <string name="release648_hl_developer_honeycomb_clip_t">Keep developer avatars inside the honeycomb</string>
+    <string name="release648_hl_developer_honeycomb_clip_d">Dragging the developer honeycomb in MD3 now clips avatars to its bounds.</string>
+    <string name="release648_hl_restore_selected_launcher_icon_t">Restore the selected launcher icon</string>
+    <string name="release648_hl_restore_selected_launcher_icon_d">Launcher recovery checks that the selected app icon entry is enabled.</string>
+    <string name="release648_hl_listen_action">Open Listen to Video</string>
+    <string name="release648_hl_icon_action">Icon settings</string>
+</resources>

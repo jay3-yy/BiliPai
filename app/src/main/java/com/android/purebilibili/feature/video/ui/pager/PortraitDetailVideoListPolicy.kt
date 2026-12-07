@@ -18,14 +18,14 @@ internal fun buildPortraitDetailVideoList(
     val watchLaterFiltered = watchLaterVideos.filter { it.bvid != currentBvid }
     if (watchLaterFiltered.isNotEmpty()) {
         return PortraitDetailVideoList(
-            title = "稍后再看",
+            title = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_watch_later) ?: "稍后再看",
             videos = watchLaterFiltered
         )
     }
 
     val recommendationFiltered = recommendationVideos.filter { it.bvid != currentBvid }
     return PortraitDetailVideoList(
-        title = "推荐视频",
+        title = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10v_rec_videos) ?: "推荐视频",
         videos = recommendationFiltered
     )
 }

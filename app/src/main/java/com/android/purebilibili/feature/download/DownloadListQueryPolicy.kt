@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.download
 import com.android.purebilibili.core.util.PinyinUtils
 import java.text.Collator
 import java.util.Locale
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal enum class DownloadListFilterMode(
     val label: String,
@@ -147,7 +149,7 @@ internal sealed interface DownloadListEntry {
         override val tasks: List<DownloadTask>,
         val groupKey: String = bvid,
         val isCollectionGroup: Boolean = false,
-        val groupTypeBadge: String = "分P",
+        val groupTypeBadge: String = localizedString(R.string.w13_dl_badge_part, "分P"),
     ) : DownloadListEntry {
         override val key: String get() = "group_$groupKey"
         val primaryTask: DownloadTask get() = tasks.first()
@@ -226,11 +228,11 @@ internal fun buildDownloadListEntries(
                 bucketKey.startsWith("bangumi-audio:") ||
                 orderedParts.any { it.isCourse || it.pgcSeasonId > 0L }
             val groupTypeBadge = when {
-                orderedParts.all { it.isAudioOnly } -> "音频"
-                orderedParts.any { it.isCourse } -> "课程"
-                orderedParts.any { it.pgcSeasonId > 0L } -> "剧集"
-                isCollectionGroup -> "合集"
-                else -> "分P"
+                orderedParts.all { it.isAudioOnly } -> localizedString(R.string.w13_audio, "音频")
+                orderedParts.any { it.isCourse } -> localizedString(R.string.w13_dl_badge_course, "课程")
+                orderedParts.any { it.pgcSeasonId > 0L } -> localizedString(R.string.w13_dl_badge_episode, "剧集")
+                isCollectionGroup -> localizedString(R.string.w13_dl_badge_collection, "合集")
+                else -> localizedString(R.string.w13_dl_badge_part, "分P")
             }
             entries.add(
                 DownloadListEntry.MultiPartGroup(

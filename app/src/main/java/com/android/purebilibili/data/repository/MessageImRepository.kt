@@ -15,6 +15,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class ImMenuItem(val title: String, val type: Int, val url: String, val icon: String)
 data class ImSession(
@@ -230,7 +232,7 @@ internal object MessageImRepository {
 
     suspend fun settings(type: Int = 0): Result<ImSettingsPage> = request("GetImSettings", ProtoWire.int32(1, type)) { bytes ->
         val fields = ImFields(bytes)
-        ImSettingsPage(fields.text(1).ifBlank { "消息设置" }, fields.all(2).map { entry ->
+        ImSettingsPage(fields.text(1).ifBlank { localizedString(R.string.w14_msg_settings_title, "消息设置") }, fields.all(2).map { entry ->
             val map = ImFields(entry.bytes)
             parseSetting(map.number(1).toInt(), map.bytes(2))
         }.sortedBy { it.key })
@@ -255,7 +257,7 @@ internal object MessageImRepository {
                     ProtoWire.string(1, window.text(1)), options,
                 ))).replace(5, ProtoWire.string(5, selected), nested = false))
             }
-            else -> error("此设置无法修改")
+            else -> error(localizedString(R.string.w17_msg_setting_ro, "此设置无法修改"))
         }
         return ProtoWire.bytes(1, ProtoWire.message(
             ProtoWire.int32(1, setting.key), ProtoWire.bytes(2, updated),
@@ -392,6 +394,6 @@ internal class ImFields(bytes: ByteArray) {
         ProtoWire.WIRE_LENGTH_DELIMITED -> ProtoWire.bytes(field.number, field.bytes)
         ProtoWire.WIRE_FIXED64 -> ProtoWire.fixed64(field.number, field.fixed64)
         ProtoWire.WIRE_FIXED32 -> ProtoWire.fixed32(field.number, field.fixed32)
-        else -> error("不支持的消息设置字段类型 ${field.wireType}")
+        else -> error(localizedString(R.string.w17_msg_bad_field_fmt, "不支持的消息设置字段类型 ${field.wireType}", field.wireType.toString()))
     }
 }

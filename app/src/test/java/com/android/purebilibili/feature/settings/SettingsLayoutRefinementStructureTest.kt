@@ -17,8 +17,8 @@ class SettingsLayoutRefinementStructureTest {
         assertFalse(rootList.contains("resolveSettingsRootGroups(categories)"))
         assertTrue(rootList.contains("SettingsCardGroup"))
         assertTrue(rootList.contains("settingsDestinationCopy(SettingsSearchTarget.DONATE)"))
-        assertTrue(sections.contains("SettingsSectionTitle(title = \"来源与验证\")"))
-        assertTrue(sections.contains("SettingsSectionTitle(title = \"使用与反馈\")"))
+        assertTrue(sections.contains("SettingsSectionTitle(title = stringResource(R.string.about_group_source_verification))"))
+        assertTrue(sections.contains("SettingsSectionTitle(title = stringResource(R.string.about_group_usage_feedback))"))
     }
 
     @Test

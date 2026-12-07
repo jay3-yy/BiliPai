@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 interface AicuDataSource {
     suspend fun query(query: AicuQuery, onQueuePosition: (Int?) -> Unit): AicuPage
@@ -69,7 +71,7 @@ class AicuRepository internal constructor(private val client: OkHttpClient = bui
             val payload = Json { ignoreUnknownKeys = true }
                 .decodeFromString<AicuTrendingResponse>(readJson(response))
             if (payload.code != 0) throw AicuRequestException(
-                payload.message.ifBlank { "Aicu 热搜加载失败（${payload.code}）" }
+                payload.message.ifBlank { localizedString(R.string.w17_aicu_hot_fail_fmt, "Aicu 热搜加载失败（${payload.code}）", payload.code) }
             )
             payload.data?.hot_searches.orEmpty().filter {
                 it.uid.matches(Regex("[1-9]\\d{0,19}")) &&
@@ -87,12 +89,12 @@ class AicuRepository internal constructor(private val client: OkHttpClient = bui
         try {
             val queued = request(queueRequest("enqueue", post = true)) { decodeAicuEnvelope(readJson(it)) }
             ticket = queued.aicuText("ticket").takeIf { it.isNotBlank() }
-                ?: throw AicuRequestException("未能取得排队凭据，请稍后重试。")
+                ?: throw AicuRequestException(localizedString(R.string.w17_aicu_no_ticket, "未能取得排队凭据，请稍后重试。"))
             if (queued.aicuText("status") != "ready") {
                 onQueuePosition(((queued.aicuLong("position") ?: 1) - 1).coerceAtLeast(0).toInt())
                 request(queueRequest("stream", ticket)) { response ->
                     if (!response.header("Content-Type").orEmpty().contains("text/event-stream")) {
-                        throw AicuRequestException("排队服务返回了无效响应，可能需要安全验证。")
+                        throw AicuRequestException(localizedString(R.string.w17_aicu_bad_ticket, "排队服务返回了无效响应，可能需要安全验证。"))
                     }
                     val decoder = AicuQueueEventDecoder()
                     val source = response.body.source()
@@ -109,11 +111,11 @@ class AicuRepository internal constructor(private val client: OkHttpClient = bui
                                         .coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
                                 }
                             }
-                            "expired" -> throw AicuRequestException("排队已超时，请重新查询。")
-                            "error" -> throw AicuRequestException("排队服务暂不可用，请重新查询。")
+                            "expired" -> throw AicuRequestException(localizedString(R.string.w17_aicu_q_timeout, "排队已超时，请重新查询。"))
+                            "error" -> throw AicuRequestException(localizedString(R.string.w17_aicu_q_unavail, "排队服务暂不可用，请重新查询。"))
                         }
                     }
-                    if (!ready) throw AicuRequestException("排队连接已中断，请重新查询。")
+                    if (!ready) throw AicuRequestException(localizedString(R.string.w17_aicu_q_drop, "排队连接已中断，请重新查询。"))
                 }
             }
             onQueuePosition(null)
@@ -147,7 +149,7 @@ class AicuRepository internal constructor(private val client: OkHttpClient = bui
 
     private fun readJson(response: Response): String {
         val source = response.body.source()
-        if (source.request(8L * 1024 * 1024 + 1)) throw AicuRequestException("查询响应过大，请缩小日期范围。")
+        if (source.request(8L * 1024 * 1024 + 1)) throw AicuRequestException(localizedString(R.string.w17_aicu_resp_big, "查询响应过大，请缩小日期范围。"))
         return source.readUtf8()
     }
 

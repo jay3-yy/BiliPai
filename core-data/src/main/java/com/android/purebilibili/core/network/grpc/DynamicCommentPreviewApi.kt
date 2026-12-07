@@ -7,6 +7,8 @@ import com.android.purebilibili.data.model.response.EmojiInfo
 import com.android.purebilibili.data.model.response.RichTextNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 data class AppDynamicCommentPreview(
     val dynamicId: String,
@@ -56,7 +58,7 @@ private fun parseCommentPreviewCard(
     depth: Int,
 ) {
     // Match DynamicPersonalFeedApi's supported forwarding depth and actual module path.
-    check(depth < 16) { "动态转发层级过深" }
+    check(depth < 16) { coreDataLocalizedString(R.string.cd_dyn_fwd_too_deep, "动态转发层级过深") }
     val fields = ProtoWire.parseFields(bytes)
     val extend = fields.previewMessage(4)
     val id = extend.previewText(1)

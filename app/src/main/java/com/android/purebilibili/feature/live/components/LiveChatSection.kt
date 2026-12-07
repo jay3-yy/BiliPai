@@ -79,6 +79,9 @@ import com.android.purebilibili.core.ui.components.AppFilledIconButton
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppIconButtonDefaults
 import com.android.purebilibili.core.ui.components.AppSurface
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
@@ -214,7 +217,7 @@ fun LiveChatSection(
                         )
                         Spacer(Modifier.width(AppSpacingTokens.ExtraSmall))
                         AppText(
-                            text = "回到底部",
+                            text = stringResource(R.string.w12_live_scroll_to_bottom),
                             color = if (darkOverlay) LiveStatusPalette.MediaContent else palette.primaryText,
                             style = MaterialTheme.typography.labelMedium
                         )
@@ -249,7 +252,7 @@ private fun ChatMessageItem(
             onUserClick = { onUserClick(item.uid) },
             onReport = {
                 if (canInteract) onReportDanmaku(item)
-                else AppStatusPillBus.showOrToast(context, "账号未登录")
+                else AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_not_logged_in))
             },
         )
         return
@@ -318,14 +321,14 @@ private fun ChatMessageItem(
                 androidx.compose.ui.text.buildAnnotatedString {
                     if (isAnchor) {
                         pushStyle(androidx.compose.ui.text.SpanStyle(color = anchorColor, fontWeight = FontWeight.Medium))
-                        append("主播 ")
+                        append(localizedString(R.string.w12_live_host_badge_prefix, "主播 "))
                         pop()
                     }
                     if (medal != null) appendInlineContent("sender-medal", "${medal.name} ${medal.level} ")
                     with(androidx.compose.ui.text.SpanStyle(color = usernameColor, fontWeight = FontWeight.Medium)) {
                         pushStyle(this)
                         val start = length
-                        append("${item.uname.ifBlank { "直播观众" }}: ")
+                        append("${item.uname.ifBlank { localizedString(R.string.w12_live_viewer_fallback, "直播观众") }}: ")
                         pop()
                         addLink(androidx.compose.ui.text.LinkAnnotation.Clickable(
                             tag = "sender", linkInteractionListener = { showMenu = true },
@@ -451,7 +454,7 @@ private fun LiveDanmakuUserMenu(
         AppDropdownMenuItem(
             text = {
                 AppText(
-                    text = item.uname.ifBlank { "弹幕" },
+                    text = item.uname.ifBlank { stringResource(R.string.w12_live_danmaku_noun) },
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -461,14 +464,14 @@ private fun LiveDanmakuUserMenu(
         )
         AppHorizontalDivider()
         AppDropdownMenuItem(
-            text = { AppText("复制弹幕信息") },
+            text = { AppText(stringResource(R.string.w12_live_copy_danmaku_info)) },
             onClick = {
                 onDismiss()
                 onCopyInfo()
             }
         )
         AppDropdownMenuItem(
-            text = { AppText("去TA的个人空间") },
+            text = { AppText(stringResource(R.string.w12_live_visit_space)) },
             enabled = item.uid > 0L,
             onClick = {
                 onDismiss()
@@ -485,7 +488,7 @@ private fun LiveDanmakuUserMenu(
             }
         )
         AppDropdownMenuItem(
-            text = { AppText("屏蔽发送者") },
+            text = { AppText(stringResource(R.string.w12_live_block_sender)) },
             enabled = item.uname.isNotBlank() || item.uid > 0L,
             onClick = {
                 onDismiss()
@@ -493,7 +496,7 @@ private fun LiveDanmakuUserMenu(
             }
         )
         AppDropdownMenuItem(
-            text = { AppText("举报选中弹幕") },
+            text = { AppText(stringResource(R.string.w12_live_report_selected_dm)) },
             enabled = item.text.isNotBlank(),
             onClick = {
                 onDismiss()
@@ -510,11 +513,11 @@ private fun copyLiveDanmakuInfo(
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(
         ClipData.newPlainText(
-            "直播弹幕信息",
+            context.getString(R.string.w12_live_dm_clip_label),
             encodeLiveDanmakuInfo(item)
         )
     )
-    AppStatusPillBus.showOrToast(context, "已复制弹幕信息")
+    AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_live_dm_copied))
 }
 
 // [新增] 用户等级组件
@@ -606,10 +609,10 @@ internal fun LiveChatInputBar(
                 )
             }
             if (!compact) medalContent?.invoke()
-            AppText("发送弹幕", modifier = Modifier.weight(1f).padding(top = if (compact) 0.dp else 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = foreground.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
+            AppText(stringResource(R.string.w12_live_send_danmaku_hint), modifier = Modifier.weight(1f).padding(top = if (compact) 0.dp else 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = foreground.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
             LiveLikeButton(tint = foreground, onLike = onLike, modifier = Modifier.size(34.dp), canLike = canLike, onUnavailable = onLikeUnavailable)
             AppIconButton(onClick = onOpenEmote, modifier = Modifier.size(34.dp)) {
-                AppIcon(Icons.Outlined.EmojiEmotions, "表情", tint = foreground)
+                AppIcon(Icons.Outlined.EmojiEmotions, stringResource(R.string.w12_emote), tint = foreground)
             }
         }
         }
@@ -703,7 +706,7 @@ internal fun LiveLikeButton(
         ) {
             AppIcon(
                 imageVector = Icons.Outlined.ThumbUpOffAlt,
-                contentDescription = "点赞",
+                contentDescription = stringResource(R.string.w12_like),
                 tint = tint,
                 modifier = Modifier.size(visualSpec.iconSizeDp.dp)
             )

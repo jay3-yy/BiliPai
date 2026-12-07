@@ -309,6 +309,7 @@ private fun HomeHeroCarouselCard(
     onLongPress: ((VideoItem) -> Unit)?,
     onGetPreviewUrl: suspend (String, Long) -> String?,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val context = LocalContext.current
     var previewUrl by remember(video.bvid, video.cid) { mutableStateOf<String?>(null) }
     LaunchedEffect(activeForPlayback, video.bvid, video.cid) {
@@ -441,8 +442,8 @@ private fun HomeHeroCarouselCard(
                     title = video.title,
                     ownerName = video.owner.name,
                     ownerFaceUrl = video.owner.face,
-                    viewText = FormatUtils.formatStat(video.stat.view.toLong()),
-                    danmakuText = FormatUtils.formatStat(video.stat.danmaku.toLong()),
+                    viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
+                    danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
                     durationText = FormatUtils.formatDuration(video.duration),
                     infoPresentation = com.android.purebilibili.core.ui.transition
                         .resolveVideoCardSourceInfoPresentation(

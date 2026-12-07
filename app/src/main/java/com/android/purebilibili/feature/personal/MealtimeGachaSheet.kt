@@ -68,6 +68,8 @@ import com.android.purebilibili.core.ui.rememberAppHapticFeedback
 import com.android.purebilibili.core.util.FormatUtils
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,6 +79,7 @@ internal fun MealtimeGachaSheet(
     onPlay: (MealtimeGachaCandidate) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val reduceMotion = rememberSystemReduceMotion()
     val menuHaptics = rememberAppHapticFeedback(AppHapticScene.MENUS)
     val confirmHaptics = rememberAppHapticFeedback(AppHapticScene.CONTROLS)
@@ -133,13 +136,13 @@ internal fun MealtimeGachaSheet(
                     )
                     Column {
                         AppText(
-                            text = "下饭盲盒",
+                            text = stringResource(R.string.w14_gacha_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = AppContentColors.primaryText(),
                         )
                         AppText(
-                            text = "从$sourceLabel 随缘抽一集，左滑或点换一张",
+                            text = stringResource(R.string.w14_gacha_subtitle_fmt, sourceLabel),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -189,7 +192,7 @@ internal fun MealtimeGachaSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         AppText(
-                            text = "当前时长档位还没有合适视频",
+                            text = stringResource(R.string.w14_gacha_empty_range),
                             style = MaterialTheme.typography.bodyMedium,
                             color = AppContentColors.primaryText(),
                         )
@@ -200,7 +203,7 @@ internal fun MealtimeGachaSheet(
                                     selectedFilter = MealtimeDurationFilter.ALL
                                 },
                             ) {
-                                AppText("切到全部随缘")
+                                AppText(stringResource(R.string.w14_gacha_switch_all))
                             }
                         }
                     }
@@ -300,7 +303,7 @@ internal fun MealtimeGachaSheet(
                                         .padding(10.dp),
                                 ) {
                                     AppText(
-                                        text = if (card.durationSec > 0) FormatUtils.formatDuration(card.durationSec) else "视频",
+                                        text = if (card.durationSec > 0) FormatUtils.formatDuration(card.durationSec) else stringResource(R.string.w14_video),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -337,7 +340,7 @@ internal fun MealtimeGachaSheet(
                                 )
                                 val meta = buildList {
                                     if (card.upName.isNotBlank()) add("UP ${card.upName}")
-                                    if (card.viewCount > 0L) add("${FormatUtils.formatStat(card.viewCount)} 播放")
+                                    if (card.viewCount > 0L) add(stringResource(R.string.w14_gacha_views_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, card.viewCount)))
                                 }.joinToString(" · ")
                                 if (meta.isNotEmpty()) {
                                     AppText(
@@ -369,7 +372,7 @@ internal fun MealtimeGachaSheet(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        AppText(" 换一张")
+                        AppText(stringResource(R.string.w14_gacha_another))
                     }
                     AppButton(
                         onClick = {
@@ -384,7 +387,7 @@ internal fun MealtimeGachaSheet(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        AppText(" 就看这个！")
+                        AppText(stringResource(R.string.w14_gacha_watch_this))
                     }
                 }
             }

@@ -9,6 +9,8 @@ import com.android.purebilibili.plugin.sdk.PlaybackCdnCandidateSource
 import com.android.purebilibili.plugin.sdk.CdnHealthEvent
 import com.android.purebilibili.plugin.sdk.CdnLineDiagnostic
 import java.net.URI
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
 data class IpLocationSnapshot(
@@ -40,31 +42,34 @@ data class CdnCustomRule(
 
 enum class PlaybackCdnPreference(
     val storageValue: String,
-    val displayName: String,
+    private val defaultDisplayName: String,
+    val displayNameRes: Int,
     val host: String? = null,
 ) {
-    AUTO("auto", "自动优选"),
-    BASE_URL("base_url", "基础URL"),
-    BACKUP_URL("backup_url", "备用URL"),
-    ALI("ali", "ali（阿里云）", "upos-sz-mirrorali.bilivideo.com"),
-    ALIB("alib", "alib（阿里云）", "upos-sz-mirroralib.bilivideo.com"),
-    ALIO1("alio1", "alio1（阿里云）", "upos-sz-mirroralio1.bilivideo.com"),
-    COS("cos", "cos（腾讯云）", "upos-sz-mirrorcos.bilivideo.com"),
-    COSB("cosb", "cosb（腾讯云，VOD加速类型）", "upos-sz-mirrorcosb.bilivideo.com"),
-    COSO1("coso1", "coso1（腾讯云）", "upos-sz-mirrorcoso1.bilivideo.com"),
-    HW("hw", "hw（华为云，融合CDN）", "upos-sz-mirrorhw.bilivideo.com"),
-    HWB("hwb", "hwb（华为云，融合CDN）", "upos-sz-mirrorhwb.bilivideo.com"),
-    HWO1("hwo1", "hwo1（华为云，融合CDN）", "upos-sz-mirrorhwo1.bilivideo.com"),
-    HW_08C("08c", "08c（华为云，融合CDN）", "upos-sz-mirror08c.bilivideo.com"),
-    HW_08H("08h", "08h（华为云，融合CDN）", "upos-sz-mirror08h.bilivideo.com"),
-    HW_08CT("08ct", "08ct（华为云，融合CDN）", "upos-sz-mirror08ct.bilivideo.com"),
-    TF_HW("tf_hw", "tf_hw（华为云）", "upos-tf-all-hw.bilivideo.com"),
-    TF_TX("tf_tx", "tf_tx（腾讯云）", "upos-tf-all-tx.bilivideo.com"),
-    AKAMAI("akamai", "Akamai 海外（原始地址）", "upos-hz-mirrorakam.akamaized.net"),
-    ALIOV("aliov", "aliov（阿里云海外）", "upos-sz-mirroraliov.bilivideo.com"),
-    COSOV("cosov", "cosov（腾讯云海外）", "upos-sz-mirrorcosov.bilivideo.com"),
-    HWOV("hwov", "hwov（华为云海外）", "upos-sz-mirrorhwov.bilivideo.com"),
-    HK_BCACHE("hk_bcache", "hk_bcache（Bilibili海外）", "cn-hk-eq-bcache-01.bilivideo.com");
+    AUTO("auto", "自动优选", R.string.w15_cdn_pol_auto),
+    BASE_URL("base_url", "基础URL", R.string.w15_cdn_pol_base),
+    BACKUP_URL("backup_url", "备用URL", R.string.w15_cdn_pol_backup),
+    ALI("ali", "ali（阿里云）", R.string.w15_cdn_pol_ali, "upos-sz-mirrorali.bilivideo.com"),
+    ALIB("alib", "alib（阿里云）", R.string.w15_cdn_pol_alib, "upos-sz-mirroralib.bilivideo.com"),
+    ALIO1("alio1", "alio1（阿里云）", R.string.w15_cdn_pol_alio1, "upos-sz-mirroralio1.bilivideo.com"),
+    COS("cos", "cos（腾讯云）", R.string.w15_cdn_pol_cos, "upos-sz-mirrorcos.bilivideo.com"),
+    COSB("cosb", "cosb（腾讯云，VOD加速类型）", R.string.w15_cdn_pol_cosb, "upos-sz-mirrorcosb.bilivideo.com"),
+    COSO1("coso1", "coso1（腾讯云）", R.string.w15_cdn_pol_coso1, "upos-sz-mirrorcoso1.bilivideo.com"),
+    HW("hw", "hw（华为云，融合CDN）", R.string.w15_cdn_pol_hw, "upos-sz-mirrorhw.bilivideo.com"),
+    HWB("hwb", "hwb（华为云，融合CDN）", R.string.w15_cdn_pol_hwb, "upos-sz-mirrorhwb.bilivideo.com"),
+    HWO1("hwo1", "hwo1（华为云，融合CDN）", R.string.w15_cdn_pol_hwo1, "upos-sz-mirrorhwo1.bilivideo.com"),
+    HW_08C("08c", "08c（华为云，融合CDN）", R.string.w15_cdn_pol_08c, "upos-sz-mirror08c.bilivideo.com"),
+    HW_08H("08h", "08h（华为云，融合CDN）", R.string.w15_cdn_pol_08h, "upos-sz-mirror08h.bilivideo.com"),
+    HW_08CT("08ct", "08ct（华为云，融合CDN）", R.string.w15_cdn_pol_08ct, "upos-sz-mirror08ct.bilivideo.com"),
+    TF_HW("tf_hw", "tf_hw（华为云）", R.string.w15_cdn_pol_tfhw, "upos-tf-all-hw.bilivideo.com"),
+    TF_TX("tf_tx", "tf_tx（腾讯云）", R.string.w15_cdn_pol_tftx, "upos-tf-all-tx.bilivideo.com"),
+    AKAMAI("akamai", "Akamai 海外（原始地址）", R.string.w15_cdn_pol_akamai, "upos-hz-mirrorakam.akamaized.net"),
+    ALIOV("aliov", "aliov（阿里云海外）", R.string.w15_cdn_pol_aliov, "upos-sz-mirroraliov.bilivideo.com"),
+    COSOV("cosov", "cosov（腾讯云海外）", R.string.w15_cdn_pol_cosov, "upos-sz-mirrorcosov.bilivideo.com"),
+    HWOV("hwov", "hwov（华为云海外）", R.string.w15_cdn_pol_hwov, "upos-sz-mirrorhwov.bilivideo.com"),
+    HK_BCACHE("hk_bcache", "hk_bcache（Bilibili海外）", R.string.w15_cdn_pol_hk, "cn-hk-eq-bcache-01.bilivideo.com");
+
+    val displayName: String get() = localizedString(displayNameRes, defaultDisplayName)
 
     companion object {
         val DEFAULT = AUTO
@@ -310,12 +315,12 @@ internal fun validateCdnCustomRules(rules: List<CdnCustomRule>): List<CdnCustomR
     return rules.map { rule ->
         val error = when {
             !rule.enabled -> null
-            rule.pattern.isBlank() -> "匹配表达式不能为空"
-            rule.replacement.isBlank() -> "替换内容不能为空"
+            rule.pattern.isBlank() -> localizedString(R.string.w15_cdn_rule_empty_pattern, "匹配表达式不能为空")
+            rule.replacement.isBlank() -> localizedString(R.string.w15_cdn_rule_empty_replace, "替换内容不能为空")
             else -> runCatching { Regex(rule.pattern) }
                 .exceptionOrNull()
                 ?.message
-                ?.let { "正则表达式无效：$it" }
+                ?.let { localizedString(R.string.w15_cdn_rule_bad_regex_fmt, "正则表达式无效：$it", it) }
         }
         CdnCustomRuleValidation(rule = rule, error = error)
     }
@@ -531,7 +536,7 @@ internal fun buildCdnLineDiagnostics(
         val errorCount = (health?.playbackErrorCount ?: 0) + (health?.firstFrameTimeoutCount ?: 0)
         CdnLineDiagnostic(
             index = index,
-            host = host.ifBlank { "未知线路" },
+            host = host.ifBlank { localizedString(R.string.w15_cdn_unknown_route, "未知线路") },
             displayName = resolvePlaybackCdnDisplayName(host, index),
             statusLabel = resolveCdnHealthStatusLabel(health),
             latencyMs = health?.manualProbeLatencyMs,
@@ -548,41 +553,41 @@ internal fun buildCdnLineDiagnostics(
 /** User-facing CDN names aligned with PiliPlus' playback CDN selector. */
 internal fun resolvePlaybackCdnDisplayName(host: String, index: Int): String {
     val normalizedHost = host.lowercase()
-    return PILIPLUS_CDN_DISPLAY_NAMES[normalizedHost]
+    return resolvePiliplusCdnDisplayNames()[normalizedHost]
         ?: when {
             normalizedHost.contains("mcdn") -> "mcdn（Bilibili）"
             normalizedHost.contains("bcache") -> "bcache（Bilibili）"
-            index == 0 -> "基础URL"
-            else -> "备用URL"
+            index == 0 -> localizedString(R.string.w15_cdn_pol_base, "基础URL")
+            else -> localizedString(R.string.w15_cdn_pol_backup, "备用URL")
         }
 }
 
-private val PILIPLUS_CDN_DISPLAY_NAMES = mapOf(
-    "upos-sz-mirrorali.bilivideo.com" to "ali（阿里云）",
-    "upos-sz-mirroralib.bilivideo.com" to "alib（阿里云）",
-    "upos-sz-mirroralio1.bilivideo.com" to "alio1（阿里云）",
-    "upos-sz-mirrorcos.bilivideo.com" to "cos（腾讯云）",
-    "upos-sz-mirrorcosb.bilivideo.com" to "cosb（腾讯云，VOD加速类型）",
-    "upos-sz-mirrorcoso1.bilivideo.com" to "coso1（腾讯云）",
-    "upos-sz-mirrorhw.bilivideo.com" to "hw（华为云，融合CDN）",
-    "upos-sz-mirrorhwb.bilivideo.com" to "hwb（华为云，融合CDN）",
-    "upos-sz-mirrorhwo1.bilivideo.com" to "hwo1（华为云，融合CDN）",
-    "upos-sz-mirror08c.bilivideo.com" to "08c（华为云，融合CDN）",
-    "upos-sz-mirror08h.bilivideo.com" to "08h（华为云，融合CDN）",
-    "upos-sz-mirror08ct.bilivideo.com" to "08ct（华为云，融合CDN）",
-    "upos-tf-all-hw.bilivideo.com" to "tf_hw（华为云）",
-    "upos-tf-all-tx.bilivideo.com" to "tf_tx（腾讯云）",
-    "upos-hz-mirrorakam.akamaized.net" to "akamai（Akamai海外）",
-    "upos-sz-mirroraliov.bilivideo.com" to "aliov（阿里云海外）",
-    "upos-sz-mirrorcosov.bilivideo.com" to "cosov（腾讯云海外）",
-    "upos-sz-mirrorhwov.bilivideo.com" to "hwov（华为云海外）",
-    "cn-hk-eq-bcache-01.bilivideo.com" to "hk_bcache（Bilibili海外）"
+private fun resolvePiliplusCdnDisplayNames(): Map<String, String> = mapOf(
+    "upos-sz-mirrorali.bilivideo.com" to localizedString(R.string.w15_cdn_pol_ali, "ali（阿里云）"),
+    "upos-sz-mirroralib.bilivideo.com" to localizedString(R.string.w15_cdn_pol_alib, "alib（阿里云）"),
+    "upos-sz-mirroralio1.bilivideo.com" to localizedString(R.string.w15_cdn_pol_alio1, "alio1（阿里云）"),
+    "upos-sz-mirrorcos.bilivideo.com" to localizedString(R.string.w15_cdn_pol_cos, "cos（腾讯云）"),
+    "upos-sz-mirrorcosb.bilivideo.com" to localizedString(R.string.w15_cdn_pol_cosb, "cosb（腾讯云，VOD加速类型）"),
+    "upos-sz-mirrorcoso1.bilivideo.com" to localizedString(R.string.w15_cdn_pol_coso1, "coso1（腾讯云）"),
+    "upos-sz-mirrorhw.bilivideo.com" to localizedString(R.string.w15_cdn_pol_hw, "hw（华为云，融合CDN）"),
+    "upos-sz-mirrorhwb.bilivideo.com" to localizedString(R.string.w15_cdn_pol_hwb, "hwb（华为云，融合CDN）"),
+    "upos-sz-mirrorhwo1.bilivideo.com" to localizedString(R.string.w15_cdn_pol_hwo1, "hwo1（华为云，融合CDN）"),
+    "upos-sz-mirror08c.bilivideo.com" to localizedString(R.string.w15_cdn_pol_08c, "08c（华为云，融合CDN）"),
+    "upos-sz-mirror08h.bilivideo.com" to localizedString(R.string.w15_cdn_pol_08h, "08h（华为云，融合CDN）"),
+    "upos-sz-mirror08ct.bilivideo.com" to localizedString(R.string.w15_cdn_pol_08ct, "08ct（华为云，融合CDN）"),
+    "upos-tf-all-hw.bilivideo.com" to localizedString(R.string.w15_cdn_pol_tfhw, "tf_hw（华为云）"),
+    "upos-tf-all-tx.bilivideo.com" to localizedString(R.string.w15_cdn_pol_tftx, "tf_tx（腾讯云）"),
+    "upos-hz-mirrorakam.akamaized.net" to localizedString(R.string.w15_cdn_pol_akamai_short, "akamai（Akamai海外）"),
+    "upos-sz-mirroraliov.bilivideo.com" to localizedString(R.string.w15_cdn_pol_aliov, "aliov（阿里云海外）"),
+    "upos-sz-mirrorcosov.bilivideo.com" to localizedString(R.string.w15_cdn_pol_cosov, "cosov（腾讯云海外）"),
+    "upos-sz-mirrorhwov.bilivideo.com" to localizedString(R.string.w15_cdn_pol_hwov, "hwov（华为云海外）"),
+    "cn-hk-eq-bcache-01.bilivideo.com" to localizedString(R.string.w15_cdn_pol_hk, "hk_bcache（Bilibili海外）")
 )
 
 internal fun cdnCandidateSourceLabel(source: PlaybackCdnCandidateSource): String = when (source) {
-    PlaybackCdnCandidateSource.CUSTOM -> "自定义"
-    PlaybackCdnCandidateSource.REGION -> "属地优选"
-    PlaybackCdnCandidateSource.ORIGINAL -> "原始"
+    PlaybackCdnCandidateSource.CUSTOM -> localizedString(R.string.w15_custom, "自定义")
+    PlaybackCdnCandidateSource.REGION -> localizedString(R.string.w15_cdn_src_region, "属地优选")
+    PlaybackCdnCandidateSource.ORIGINAL -> localizedString(R.string.w15_cdn_src_origin, "原始")
 }
 
 internal fun buildCdnHostDiagnostics(
@@ -603,15 +608,15 @@ internal fun buildCdnHostDiagnostics(
 }
 
 internal fun resolveCdnHealthStatusLabel(health: CdnCandidateHealth?): String {
-    if (health == null || health.lastUpdatedAtMs <= 0L) return "未检测"
+    if (health == null || health.lastUpdatedAtMs <= 0L) return localizedString(R.string.w15_cdn_unprobed, "未检测")
     val errors = health.playbackErrorCount + health.firstFrameTimeoutCount
     return when {
-        errors >= 2 -> "不稳定"
-        health.bufferingCount >= 3 -> "易缓冲"
-        health.manualProbeSpeedKbps != null && health.manualProbeSpeedKbps >= 2_048L -> "速度较好"
-        health.manualProbeLatencyMs != null && health.manualProbeLatencyMs <= 250L -> "延迟较低"
-        health.readyCount > 0 -> "可用"
-        else -> "已检测"
+        errors >= 2 -> localizedString(R.string.w15_cdn_health_unstable, "不稳定")
+        health.bufferingCount >= 3 -> localizedString(R.string.w15_cdn_health_buffering, "易缓冲")
+        health.manualProbeSpeedKbps != null && health.manualProbeSpeedKbps >= 2_048L -> localizedString(R.string.w15_cdn_health_fast, "速度较好")
+        health.manualProbeLatencyMs != null && health.manualProbeLatencyMs <= 250L -> localizedString(R.string.w15_cdn_health_low_lat, "延迟较低")
+        health.readyCount > 0 -> localizedString(R.string.w15_cdn_health_ok, "可用")
+        else -> localizedString(R.string.w15_cdn_health_probed, "已检测")
     }
 }
 

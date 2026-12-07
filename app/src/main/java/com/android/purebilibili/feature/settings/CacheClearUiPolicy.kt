@@ -3,6 +3,8 @@ package com.android.purebilibili.feature.settings
 import com.android.purebilibili.core.store.SettingsManager
 import com.android.purebilibili.core.util.CacheClearTarget
 import com.android.purebilibili.core.util.CacheUtils
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class CacheClearOptionUiModel(
     val target: CacheClearTarget,
@@ -15,38 +17,38 @@ internal fun resolveCacheClearOptions(): List<CacheClearOptionUiModel> {
     return listOf(
         CacheClearOptionUiModel(
             target = CacheClearTarget.PLAYBACK_QUALITY,
-            title = "播放地址与画质协商缓存",
-            description = "修复切画质后旧流复用、协商失败或冷却状态残留",
+            title = localizedString(R.string.w16a_cache_t_stream, "播放地址与画质协商缓存"),
+            description = localizedString(R.string.w16a_cache_t_stream_desc, "修复切画质后旧流复用、协商失败或冷却状态残留"),
             defaultSelected = true
         ),
         CacheClearOptionUiModel(
             target = CacheClearTarget.NETWORK,
-            title = "网络缓存",
-            description = "清除旧接口响应与 HTTP 缓存，避免返回过期播放信息",
+            title = localizedString(R.string.w16a_cache_t_net, "网络缓存"),
+            description = localizedString(R.string.w16a_cache_t_net_desc, "清除旧接口响应与 HTTP 缓存，避免返回过期播放信息"),
             defaultSelected = true
         ),
         CacheClearOptionUiModel(
             target = CacheClearTarget.IMAGE_PREVIEW,
-            title = "图片与预览图缓存",
-            description = "清除图片、封面和进度条预览图，下次会重新下载",
+            title = localizedString(R.string.w16a_cache_t_img, "图片与预览图缓存"),
+            description = localizedString(R.string.w16a_cache_t_img_desc, "清除图片、封面和进度条预览图，下次会重新下载"),
             defaultSelected = false
         ),
         CacheClearOptionUiModel(
             target = CacheClearTarget.SUBTITLE_DANMAKU,
-            title = "字幕与弹幕缓存",
-            description = "重新拉取字幕 cue 和弹幕数据，排查时间轴异常",
+            title = localizedString(R.string.w16a_cache_t_sub_dm, "字幕与弹幕缓存"),
+            description = localizedString(R.string.w16a_cache_t_sub_dm_desc, "重新拉取字幕 cue 和弹幕数据，排查时间轴异常"),
             defaultSelected = true
         ),
         CacheClearOptionUiModel(
             target = CacheClearTarget.TEMP_FILES_AND_LOGS,
-            title = "临时文件与日志",
-            description = "释放内部临时文件、外部缓存和诊断日志占用",
+            title = localizedString(R.string.w16a_cache_t_tmp_log, "临时文件与日志"),
+            description = localizedString(R.string.w16a_cache_t_tmp_log_desc, "释放内部临时文件、外部缓存和诊断日志占用"),
             defaultSelected = false
         ),
         CacheClearOptionUiModel(
             target = CacheClearTarget.APP_METADATA,
-            title = "关注与签名元数据缓存",
-            description = "清除 Following/WBI 等可重建元数据缓存",
+            title = localizedString(R.string.w16a_cache_t_meta, "关注与签名元数据缓存"),
+            description = localizedString(R.string.w16a_cache_t_meta_desc, "清除 Following/WBI 等可重建元数据缓存"),
             defaultSelected = false
         )
     )
@@ -100,27 +102,27 @@ internal fun resolveAutoCacheClearStatusSummary(
 ): String = buildList {
     add(
         if (interval == SettingsManager.AutoCacheClearInterval.NEVER) {
-            "自动清理未开启"
+            localizedString(R.string.w16a_cache_auto_off, "自动清理未开启")
         } else {
-            "自动清理：${interval.label}"
+            localizedString(R.string.w16a_cache_auto_fmt, "自动清理：${interval.label}", interval.label)
         }
     )
     val safeThresholdGb = thresholdGb.coerceAtLeast(1)
     val thresholdBytes = safeThresholdGb.toLong() * 1024L * 1024L * 1024L
     if (reclaimableDiskBytes != null) {
         val percentText = formatCacheClearPercent(reclaimableDiskBytes.coerceAtLeast(0L), thresholdBytes)
-        add("上限 $safeThresholdGb GB（当前 $percentText）")
+        add(localizedString(R.string.w16a_cache_limit_cur_fmt, "上限 $safeThresholdGb GB（当前 $percentText）", safeThresholdGb, percentText))
     } else {
-        add("上限 $safeThresholdGb GB")
+        add(localizedString(R.string.w16a_cache_limit_fmt, "上限 $safeThresholdGb GB", safeThresholdGb))
     }
     if (lastAutoClearAtMillis > 0L && nowMillis >= lastAutoClearAtMillis) {
         val elapsedMillis = nowMillis - lastAutoClearAtMillis
         val hourMillis = 60L * 60L * 1000L
         val dayMillis = 24L * hourMillis
         val timeText = when {
-            elapsedMillis < hourMillis -> "刚刚自动清理"
-            elapsedMillis < dayMillis -> "${elapsedMillis / hourMillis} 小时前自动清理"
-            else -> "${elapsedMillis / dayMillis} 天前自动清理"
+            elapsedMillis < hourMillis -> localizedString(R.string.w16a_cache_cleaned_now, "刚刚自动清理")
+            elapsedMillis < dayMillis -> localizedString(R.string.w16a_cache_cleaned_hr_fmt, "${elapsedMillis / hourMillis} 小时前自动清理", elapsedMillis / hourMillis)
+            else -> localizedString(R.string.w16a_cache_cleaned_day_fmt, "${elapsedMillis / dayMillis} 天前自动清理", elapsedMillis / dayMillis)
         }
         add(timeText)
     }
@@ -138,12 +140,12 @@ internal fun resolveCacheClearConfirmationMessage(
     selectedTargets: Set<CacheClearTarget> = resolveDefaultCacheClearTargets()
 ): String {
     if (selectedTargets.isEmpty()) {
-        return "请选择至少一项要清理的缓存。不会删除离线缓存、下载内容和播放记录。"
+        return localizedString(R.string.w16a_cache_select_one, "请选择至少一项要清理的缓存。不会删除离线缓存、下载内容和播放记录。")
     }
     val selectedLabels = resolveCacheClearOptions()
         .filter { it.target in selectedTargets }
         .joinToString("、") { it.title }
-    return "将清理：$selectedLabels。不会删除离线缓存、下载内容和播放记录。"
+    return localizedString(R.string.w16a_cache_will_clear_fmt, "将清理：$selectedLabels。不会删除离线缓存、下载内容和播放记录。", selectedLabels)
 }
 
 internal fun resolveSelectedCacheBytes(
@@ -166,12 +168,12 @@ internal fun resolveSelectedCacheSizeSummary(
     breakdown: CacheUtils.CacheBreakdown?,
     selectedTargets: Set<CacheClearTarget> = resolveDefaultCacheClearTargets()
 ): String {
-    if (breakdown == null) return "已选缓存：计算中…"
+    if (breakdown == null) return localizedString(R.string.w16a_cache_sel_calc, "已选缓存：计算中…")
     val selectedBytes = resolveSelectedCacheBytes(
         breakdown = breakdown,
         selectedTargets = selectedTargets
     )
-    return "已选缓存：${formatCacheClearBytes(selectedBytes)}"
+    return localizedString(R.string.w16a_cache_sel_size_fmt, "已选缓存：${formatCacheClearBytes(selectedBytes)}", formatCacheClearBytes(selectedBytes))
 }
 
 internal data class CacheClearDonutSegment(
@@ -203,24 +205,24 @@ internal fun resolveCacheClearButtonLabel(
     breakdown: CacheUtils.CacheBreakdown?,
     selectedTargets: Set<CacheClearTarget>
 ): String {
-    if (selectedTargets.isEmpty()) return "清理缓存"
-    if (breakdown == null) return "清理缓存"
+    if (selectedTargets.isEmpty()) return localizedString(R.string.w16a_cache_clear_action, "清理缓存")
+    if (breakdown == null) return localizedString(R.string.w16a_cache_clear_action, "清理缓存")
     val selectedBytes = resolveSelectedCacheBytes(breakdown, selectedTargets)
     if (selectedBytes <= 0L) {
         return if (selectedTargets.all { it == CacheClearTarget.APP_METADATA }) {
-            "重置选中元数据"
+            localizedString(R.string.w16a_cache_reset_meta, "重置选中元数据")
         } else {
-            "清理选中项"
+            localizedString(R.string.w16a_cache_clear_sel, "清理选中项")
         }
     }
-    return "清理缓存 ${formatCacheClearBytes(selectedBytes)}"
+    return localizedString(R.string.w16a_cache_clear_size_fmt, "清理缓存 ${formatCacheClearBytes(selectedBytes)}", formatCacheClearBytes(selectedBytes))
 }
 
 internal fun resolveCacheClearDonutCenterSize(
     breakdown: CacheUtils.CacheBreakdown?,
     selectedTargets: Set<CacheClearTarget>
 ): String {
-    if (breakdown == null) return "计算中"
+    if (breakdown == null) return localizedString(R.string.w16a_calculating, "计算中")
     return formatCacheClearBytes(resolveSelectedCacheBytes(breakdown, selectedTargets))
 }
 
@@ -228,17 +230,17 @@ internal fun resolveCacheClearDonutCenterCaption(
     breakdown: CacheUtils.CacheBreakdown?,
     selectedTargets: Set<CacheClearTarget>
 ): String = when {
-    breakdown == null -> "正在统计"
-    selectedTargets.isEmpty() -> "未选择"
+    breakdown == null -> localizedString(R.string.w16a_counting, "正在统计")
+    selectedTargets.isEmpty() -> localizedString(R.string.w13_unselected, "未选择")
     resolveSelectedCacheBytes(breakdown, selectedTargets) == 0L &&
-        selectedTargets.all { it == CacheClearTarget.APP_METADATA } -> "待重置"
-    else -> "已选释放"
+        selectedTargets.all { it == CacheClearTarget.APP_METADATA } -> localizedString(R.string.w16a_pending_reset, "待重置")
+    else -> localizedString(R.string.w16a_selected_free, "已选释放")
 }
 
 internal fun resolveDeviceStorageSummary(totalBytes: Long, availableBytes: Long): String {
     val safeTotal = totalBytes.coerceAtLeast(0L)
     val safeAvailable = availableBytes.coerceAtLeast(0L)
-    return "设备可用 ${formatCacheClearBytes(safeAvailable)} / 共 ${formatCacheClearBytes(safeTotal)}"
+    return localizedString(R.string.w16a_storage_avail_fmt, "设备可用 ${formatCacheClearBytes(safeAvailable)} / 共 ${formatCacheClearBytes(safeTotal)}", formatCacheClearBytes(safeAvailable), formatCacheClearBytes(safeTotal))
 }
 
 internal fun resolveCacheClearCompleteHeadline(
@@ -246,12 +248,12 @@ internal fun resolveCacheClearCompleteHeadline(
     clearedTargets: Set<CacheClearTarget>
 ): String {
     if (releasedBytes > 0L) {
-        return "已释放 ${formatCacheClearBytes(releasedBytes)} 磁盘空间"
+        return localizedString(R.string.w16a_freed_space_fmt, "已释放 ${formatCacheClearBytes(releasedBytes)} 磁盘空间", formatCacheClearBytes(releasedBytes))
     }
     return if (clearedTargets.isNotEmpty()) {
-        "已清理 ${clearedTargets.size} 项缓存与运行时状态"
+        localizedString(R.string.w16a_cleared_count_fmt, "已清理 ${clearedTargets.size} 项缓存与运行时状态", clearedTargets.size)
     } else {
-        "缓存清理已完成"
+        localizedString(R.string.w16a_cache_clear_done, "缓存清理已完成")
     }
 }
 
@@ -323,16 +325,16 @@ internal fun cacheClearVisualFractions(bytes: List<Long>): List<Float> {
 }
 
 internal fun cacheClearCategoryTitle(target: CacheClearTarget): String = when (target) {
-    CacheClearTarget.PLAYBACK_QUALITY -> "播放与画质"
-    CacheClearTarget.NETWORK -> "网络与媒体分片"
-    CacheClearTarget.IMAGE_PREVIEW -> "图片与预览图"
-    CacheClearTarget.SUBTITLE_DANMAKU -> "字幕与弹幕"
-    CacheClearTarget.TEMP_FILES_AND_LOGS -> "临时文件与日志"
-    CacheClearTarget.APP_METADATA -> "关注与签名数据"
+    CacheClearTarget.PLAYBACK_QUALITY -> localizedString(R.string.w16a_cache_cat_playback, "播放与画质")
+    CacheClearTarget.NETWORK -> localizedString(R.string.w16a_cache_cat_net, "网络与媒体分片")
+    CacheClearTarget.IMAGE_PREVIEW -> localizedString(R.string.w16a_cache_cat_img, "图片与预览图")
+    CacheClearTarget.SUBTITLE_DANMAKU -> localizedString(R.string.w16a_cache_cat_sub_dm, "字幕与弹幕")
+    CacheClearTarget.TEMP_FILES_AND_LOGS -> localizedString(R.string.w16a_cache_t_tmp_log, "临时文件与日志")
+    CacheClearTarget.APP_METADATA -> localizedString(R.string.w16a_cache_cat_follow_sig, "关注与签名数据")
 }
 
 internal fun resolveCacheClearStageMessage(target: CacheClearTarget): String =
-    "正在清理${cacheClearCategoryTitle(target)}"
+    localizedString(R.string.w16a_clearing_target_fmt, "正在清理${cacheClearCategoryTitle(target)}", cacheClearCategoryTitle(target))
 
 internal fun cacheClearProgressFraction(completed: Long, total: Long): Float? =
     if (total > 0L) (completed.toDouble() / total).toFloat().coerceIn(0f, 1f) else null

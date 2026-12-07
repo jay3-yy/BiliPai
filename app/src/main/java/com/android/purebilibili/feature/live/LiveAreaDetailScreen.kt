@@ -49,6 +49,9 @@ import com.android.purebilibili.navigation3.NavigationControlMotionGroup
 import com.android.purebilibili.navigation3.rememberSystemWindowControlNeighborModifier
 import com.android.purebilibili.navigation3.rememberSystemWindowNavigationControl
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 private data class LiveAreaTab(val id: Int, val parentId: Int, val title: String, val cover: String = "")
 
@@ -129,12 +132,12 @@ fun LiveAreaDetailScreen(
                         title = parentTitle,
                         navigationIcon = {
                             AppIconButton(onClick = onBack, modifier = rememberSystemWindowControlNeighborModifier()) {
-                                AppIcon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
+                                AppIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.w12_back))
                             }
                         },
                         actions = {
                             AppIconButton(onClick = search.onClick, modifier = search.modifier) {
-                                AppIcon(Icons.Outlined.Search, "搜索直播")
+                                AppIcon(Icons.Outlined.Search, stringResource(R.string.w12_live_search_title))
                             }
                         },
                     )
@@ -167,10 +170,10 @@ fun LiveAreaDetailScreen(
                         AppIconButton(onClick = { showFirstFrame = !showFirstFrame }) {
                             AppIcon(
                                 if (showFirstFrame) LiveFirstFrameIcon else Icons.Outlined.Image,
-                                if (showFirstFrame) "显示封面" else "显示首帧",
+                                stringResource(if (showFirstFrame) R.string.w12_live_show_cover else R.string.w12_live_show_first_frame),
                             )
                         }
-                        AppIconButton(onClick = { showMenu = true }) { AppIcon(Icons.Outlined.Menu, "显示分区菜单") }
+                        AppIconButton(onClick = { showMenu = true }) { AppIcon(Icons.Outlined.Menu, stringResource(R.string.w12_live_show_area_menu)) }
                     }
                 }
             }
@@ -199,11 +202,11 @@ fun LiveAreaDetailScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                AppText(navigation?.exceptionOrNull()?.message ?: "该分区暂无标签")
+                AppText(navigation?.exceptionOrNull()?.message ?: stringResource(R.string.w12_live_area_no_tags))
                 AppTextButton(onClick = {
                     navigation = null
                     reload++
-                }) { AppText("重新加载") }
+                }) { AppText(stringResource(R.string.w12_reload)) }
             }
         }
     }
@@ -251,7 +254,7 @@ private fun LiveAreaMenuSheet(
                     AppText(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 AppIconButton(onClick = { visible = false }, modifier = Modifier.size(40.dp)) {
-                    AppIcon(Icons.Outlined.Close, "关闭分区菜单")
+                    AppIcon(Icons.Outlined.Close, stringResource(R.string.w12_live_close_area_menu))
                 }
             }
             LazyVerticalGrid(
@@ -320,7 +323,7 @@ private fun LiveAreaRoomPage(
                         state.initialized = true
                     }.onFailure {
                         if (!state.requests.fail(request)) return@onFailure
-                        if (reset) state.error = it.message ?: "加载失败" else state.moreError = it.message ?: "加载更多失败"
+                        if (reset) state.error = it.message ?: localizedString(R.string.w12_load_failed, "加载失败") else state.moreError = it.message ?: localizedString(R.string.w12_load_more_failed, "加载更多失败")
                         state.loading = false
                         state.loadingMore = false
                     }
@@ -382,8 +385,8 @@ private fun LiveAreaRoomPage(
                 }
                 state.error != null || state.rooms.isEmpty() -> item(key = "live_area_status", contentType = "live_area_status", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        AppText(state.error ?: "暂无该分区直播", color = AppContentColors.secondaryText())
-                        AppTextButton(onClick = { load(true) }) { AppText("重新加载") }
+                        AppText(state.error ?: stringResource(R.string.w12_live_area_no_streams), color = AppContentColors.secondaryText())
+                        AppTextButton(onClick = { load(true) }) { AppText(stringResource(R.string.w12_reload)) }
                     }
                 }
                 else -> items(state.rooms, key = { it.roomid }, contentType = { "live_room" }) { room ->

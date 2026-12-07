@@ -7,6 +7,8 @@ import com.android.purebilibili.data.model.response.TopicSortOption
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class TopicFeedPage(
     val items: List<DynamicItem>,
@@ -21,14 +23,14 @@ object TopicRepository {
     suspend fun getTopicDetail(topicId: Long): Result<TopicTopDetails> = withContext(Dispatchers.IO) {
         try {
             if (topicId <= 0L) {
-                return@withContext Result.failure(IllegalArgumentException("topicId 不能为空"))
+                return@withContext Result.failure(IllegalArgumentException(localizedString(R.string.w17_topic_id_empty, "topicId 不能为空")))
             }
             val response = NetworkModule.dynamicApi.getTopicDetail(topicId = topicId)
             if (response.code != 0) {
-                return@withContext Result.failure(Exception(response.message.ifBlank { "话题详情加载失败 (${response.code})" }))
+                return@withContext Result.failure(Exception(response.message.ifBlank { localizedString(R.string.w17_topic_det_fail_fmt, "话题详情加载失败 (${response.code})", response.code) }))
             }
             val details = response.data?.topDetails
-                ?: return@withContext Result.failure(Exception("话题详情为空"))
+                ?: return@withContext Result.failure(Exception(localizedString(R.string.w17_topic_det_empty, "话题详情为空")))
             Result.success(details)
         } catch (e: Exception) {
             e.printStackTrace()
@@ -43,7 +45,7 @@ object TopicRepository {
     ): Result<TopicFeedPage> = withContext(Dispatchers.IO) {
         try {
             if (topicId <= 0L) {
-                return@withContext Result.failure(IllegalArgumentException("topicId 不能为空"))
+                return@withContext Result.failure(IllegalArgumentException(localizedString(R.string.w17_topic_id_empty, "topicId 不能为空")))
             }
             var response = NetworkModule.dynamicApi.getTopicFeed(
                 topicId = topicId,
@@ -51,7 +53,7 @@ object TopicRepository {
                 sortBy = sortBy,
             )
             if (response.code != 0) {
-                return@withContext Result.failure(Exception(response.message.ifBlank { "话题动态加载失败 (${response.code})" }))
+                return@withContext Result.failure(Exception(response.message.ifBlank { localizedString(R.string.w17_topic_dyn_fail_fmt, "话题动态加载失败 (${response.code})", response.code) }))
             }
             val cardList = response.data?.topicCardList
                 ?: return@withContext Result.success(
@@ -84,7 +86,7 @@ object TopicRepository {
                 previousOffset = page.offset
                 response = NetworkModule.dynamicApi.getTopicFeed(topicId = topicId, offset = previousOffset, sortBy = sortBy)
                 if (response.code != 0) return@withContext Result.failure(
-                    Exception(response.message.ifBlank { "话题动态加载失败 (${response.code})" })
+                    Exception(response.message.ifBlank { localizedString(R.string.w17_topic_dyn_fail_fmt, "话题动态加载失败 (${response.code})", response.code) })
                 )
                 page = response.data?.topicCardList ?: page.copy(hasMore = false)
                 pagesFetched += 1

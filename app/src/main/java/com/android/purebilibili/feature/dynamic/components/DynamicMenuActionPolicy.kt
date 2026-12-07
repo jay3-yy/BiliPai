@@ -93,16 +93,16 @@ internal data class DynamicReportReason(
 )
 
 internal fun resolveDynamicReportReasons(): List<DynamicReportReason> = listOf(
-    DynamicReportReason(4, "垃圾广告"),
-    DynamicReportReason(8, "引战"),
-    DynamicReportReason(1, "色情"),
-    DynamicReportReason(5, "人身攻击"),
-    DynamicReportReason(3, "违法信息"),
-    DynamicReportReason(9, "涉政谣言"),
-    DynamicReportReason(10, "涉社会事件谣言"),
-    DynamicReportReason(12, "虚假不实信息"),
-    DynamicReportReason(13, "违法信息外链"),
-    DynamicReportReason(0, "其他"),
+    DynamicReportReason(4, com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_report_spam, "垃圾广告")),
+    DynamicReportReason(8, com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_report_flame, "引战")),
+    DynamicReportReason(1, com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_report_nsfw, "色情")),
+    DynamicReportReason(5, com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_report_harass, "人身攻击")),
+    DynamicReportReason(3, com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_report_illegal, "违法信息")),
+    DynamicReportReason(9, com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_report_pol_rumor, "涉政谣言")),
+    DynamicReportReason(10, com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_report_soc_rumor, "涉社会事件谣言")),
+    DynamicReportReason(12, com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_report_false_info, "虚假不实信息")),
+    DynamicReportReason(13, com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_report_illegal_link, "违法信息外链")),
+    DynamicReportReason(0, com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_report_other, "其他")),
 )
 
 internal fun resolveDynamicEditDraft(item: DynamicItem): DynamicPublishDraft {
@@ -247,8 +247,8 @@ internal fun restoreDynamicEditTokens(text: String, nodes: List<RichTextNode>): 
                 unresolved = true
                 if (matches.isEmpty()) {
                     val hint = variants(node).firstOrNull()?.take(60)
-                    val kind = if (node.type.contains("EMOJI", ignoreCase = true)) "表情" else "@ 用户"
-                    unlocatedItems += DynamicUnlocatedRichText(if (hint == null) "未定位的$kind" else "$kind：$hint")
+                    val kind = if (node.type.contains("EMOJI", ignoreCase = true)) com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_rich_text_emoji, "表情") else com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_rich_text_mention, "@ 用户")
+                    unlocatedItems += DynamicUnlocatedRichText(if (hint == null) com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_unlocated_item_kind_fmt, "未定位的$kind", kind) else "$kind：$hint")
                 } else matches.groupBy { it.first }.forEach { (start, variantsAtStart) ->
                     issues += DynamicRichTextIssue(start, start + variantsAtStart.maxOf { it.second.length })
                 }
@@ -270,7 +270,7 @@ internal fun restoreDynamicEditTokens(text: String, nodes: List<RichTextNode>): 
         result.any { token -> token.start <= issue.start && token.end >= issue.end }
     }
     if (unresolved && unresolvedRanges.isEmpty() && unlocatedItems.isEmpty()) {
-        unlocatedItems += DynamicUnlocatedRichText("未定位的 @ 或表情")
+        unlocatedItems += DynamicUnlocatedRichText(com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_unlocated_at_or_emoji, "未定位的 @ 或表情"))
     }
     return DynamicRestoredRichText(result, unresolved, unresolvedRanges, unlocatedItems.isNotEmpty(), unlocatedItems)
 }
@@ -282,10 +282,10 @@ internal const val DYNAMIC_REPLY_ACTION_CLOSE_REPLY = 3 // 关闭评论
 internal const val DYNAMIC_REPLY_ACTION_OPEN_REPLY = 4 // 恢复评论
 
 internal fun resolveDynamicPinnedMenuLabel(isCurrentlyTop: Boolean): String =
-    if (isCurrentlyTop) "取消置顶" else "置顶"
+    com.android.purebilibili.feature.dynamic.w11DynStr(if (isCurrentlyTop) com.android.purebilibili.R.string.w11_unpin else com.android.purebilibili.R.string.w11_pin, if (isCurrentlyTop) "取消置顶" else "置顶")
 
 internal fun resolveDynamicVisibilityMenuLabel(isPrivate: Boolean): String =
-    if (isPrivate) "设为公开" else "设为仅自己可见"
+    com.android.purebilibili.feature.dynamic.w11DynStr(if (isPrivate) com.android.purebilibili.R.string.w11_set_public else com.android.purebilibili.R.string.w11_set_private, if (isPrivate) "设为公开" else "设为仅自己可见")
 
 // x/dynamic/feed/dyn/private_pub_setting 的 action 取值
 internal fun resolveDynamicVisibilityAction(isPrivate: Boolean): String =

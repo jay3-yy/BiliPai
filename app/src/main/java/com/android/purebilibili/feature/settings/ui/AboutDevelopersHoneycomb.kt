@@ -151,10 +151,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
+import com.android.purebilibili.core.util.localizedString
 
-internal enum class AboutDevelopersDisplayMode(val label: String) {
-    HONEYCOMB("蜂窝"),
-    LIST("列表"),
+internal enum class AboutDevelopersDisplayMode(private val defaultLabel: String, val labelRes: Int) {
+    HONEYCOMB("蜂窝", R.string.w16b_dev_mode_honeycomb),
+    LIST("列表", R.string.pm_aud_list_label);
+
+    val label: String get() = localizedString(labelRes, defaultLabel)
 }
 
 internal data class HexAxialCoord(
@@ -685,14 +688,14 @@ internal fun AboutDeveloperAvatar(
         }
         PageAwareAsyncImage(
             model = request,
-            contentDescription = "${developer.name} 头像",
+            contentDescription = stringResource(R.string.w16b_dev_avatar_a11y_fmt, developer.name),
             contentScale = ContentScale.Crop,
             modifier = modifier,
         )
     } ?: developer.avatarResId?.let { avatarResId ->
         Image(
             painter = painterResource(id = avatarResId),
-            contentDescription = "${developer.name} 头像",
+            contentDescription = stringResource(R.string.w16b_dev_avatar_a11y_fmt, developer.name),
             contentScale = ContentScale.Crop,
             modifier = modifier,
         )
@@ -890,7 +893,7 @@ internal fun AboutDevelopersHoneycombCard(
                     )
                     AboutHoneycombHudIconButton(
                         icon = Icons.Outlined.OpenInFull,
-                        contentDescription = "全屏展示蜂窝开发者",
+                        contentDescription = stringResource(R.string.w16b_dev_open_fs),
                         hazeState = hazeState,
                         hazeReady = hazeReady,
                         onClick = {
@@ -977,7 +980,7 @@ private fun AboutHoneycombResetButton(
     ) {
         AboutHoneycombHudIconButton(
             icon = Icons.Outlined.MyLocation,
-            contentDescription = "回到中心",
+            contentDescription = stringResource(R.string.w16b_dev_recenter),
             hazeState = hazeState,
             hazeReady = hazeReady,
             onClick = onClick,
@@ -1169,7 +1172,7 @@ private fun AboutDevelopersHoneycombCanvas(
                         )
                     }
                     .semantics {
-                        contentDescription = "${node.developer.name}，点击聚焦或查看 GitHub 主页"
+                        contentDescription = localizedString(R.string.w16b_dev_node_a11y_fmt, "${node.developer.name}，点击聚焦或查看 GitHub 主页", node.developer.name)
                     }
                     .clickable(enabled = interactive, role = Role.Button) {
                         if (viewportState.consumeShouldIgnoreClick()) return@clickable
@@ -1304,7 +1307,7 @@ private fun AboutHoneycombFocusPill(
         modifier = modifier
             .widthIn(max = 280.dp)
             .honeycombHudPillSurface(hazeState = hazeState, hazeReady = hazeReady)
-            .clickable(enabled = interactive, role = Role.Button, onClickLabel = "打开 ${developer.name} 的 GitHub") {
+            .clickable(enabled = interactive, role = Role.Button, onClickLabel = localizedString(R.string.w16b_dev_open_gh_fmt, "打开 ${developer.name} 的 GitHub", developer.name)) {
                 uriHandler.openUri(developer.profileUrl)
             }
             .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
@@ -1698,7 +1701,7 @@ private fun AboutHoneycombFullscreenDialog(
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         AppText(
-                            text = "拖拽浏览 · 双指缩放",
+                            text = stringResource(R.string.w16b_dev_pan_zoom_hint),
                             style = MaterialTheme.typography.labelMedium,
                             color = AppContentColors.primaryText(),
                             maxLines = 1,
@@ -1752,7 +1755,7 @@ private fun AboutHoneycombFullscreenDialog(
                         }
                         AboutHoneycombHudIconButton(
                             icon = Icons.Rounded.Close,
-                            contentDescription = "关闭全屏蜂窝",
+                            contentDescription = stringResource(R.string.w16b_dev_close_fs),
                             hazeState = hazeState,
                             hazeReady = hazeReady,
                             backdrop = hudBackdrop,

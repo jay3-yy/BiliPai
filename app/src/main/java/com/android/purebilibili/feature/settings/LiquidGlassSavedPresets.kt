@@ -29,6 +29,9 @@ import com.android.purebilibili.feature.settings.share.SavedSettingsProfile
 import com.android.purebilibili.feature.settings.share.SettingsShareService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
@@ -56,7 +59,7 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                notify(error.message ?: "预设操作失败")
+                notify(error.message ?: localizedString(R.string.w16b_lg_pres_op_fail, "预设操作失败"))
             } finally {
                 busy = false
             }
@@ -69,7 +72,7 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            notify(error.message ?: "读取预设失败")
+            notify(error.message ?: localizedString(R.string.w16b_lg_pres_read_fail, "读取预设失败"))
         } finally {
             busy = false
         }
@@ -78,7 +81,7 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             AppText(
-                text = "我的液态玻璃预设",
+                text = localizedString(R.string.w16b_lg_my_presets, "我的液态玻璃预设"),
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f).padding(top = 12.dp),
             )
@@ -86,17 +89,17 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
                 name = ""
                 showSave = true
             }) {
-                AppText("保存当前")
+                AppText(localizedString(R.string.w16b_lg_save_current, "保存当前"))
             }
         }
         AppText(
-            text = "保存当前调节参数，点击名称一键恢复；分享的 JSON 可通过下方“导入设置”恢复。",
+            text = localizedString(R.string.w16b_lg_my_presets_sub, "保存当前调节参数，点击名称一键恢复；分享的 JSON 可通过下方“导入设置”恢复。"),
             style = MaterialTheme.typography.bodySmall,
             color = AppContentColors.secondaryText(),
         )
         if (profiles.isEmpty()) {
             AppText(
-                text = if (busy) "正在读取预设…" else "还没有保存的预设",
+                text = if (busy) localizedString(R.string.w16b_lg_loading_presets, "正在读取预设…") else localizedString(R.string.w16b_lg_no_presets, "还没有保存的预设"),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
             )
@@ -109,7 +112,7 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
                     onClick = {
                         runOperation {
                             service.restoreLiquidGlassProfile(profile)
-                            notify("已恢复：${profile.name}")
+                            notify(localizedString(R.string.w16b_lg_pres_restored_fmt, "已恢复：${profile.name}", profile.name))
                         }
                     },
                 ) { AppText(profile.name) }
@@ -120,14 +123,14 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "application/json"
                                 putExtra(Intent.EXTRA_STREAM, uri)
-                                putExtra(Intent.EXTRA_TEXT, "BiliPai 液态玻璃预设：${profile.name}")
+                                putExtra(Intent.EXTRA_TEXT, localizedString(R.string.w16b_lg_pres_share_subj_fmt, "BiliPai 液态玻璃预设：${profile.name}", profile.name))
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            context.startActivity(Intent.createChooser(intent, "分享液态玻璃预设"))
+                            context.startActivity(Intent.createChooser(intent, localizedString(R.string.w16b_lg_pres_share_title, "分享液态玻璃预设")))
                         }
-                    }) { AppText("分享") }
+                    }) { AppText(localizedString(R.string.w11_share, "分享")) }
                     AppTextButton(enabled = !busy, onClick = { deleteTarget = profile }) {
-                        AppText("删除")
+                        AppText(localizedString(R.string.w11_delete, "删除"))
                     }
                 }
             }
@@ -137,13 +140,13 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
     if (showSave) {
         AppAlertDialog(
             onDismissRequest = { if (!busy) showSave = false },
-            title = { AppText("保存液态玻璃预设") },
+            title = { AppText(localizedString(R.string.w16b_lg_pres_save_title, "保存液态玻璃预设")) },
             text = {
                 AppOutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(80) },
-                    labelText = "预设名称",
-                    placeholderText = "例如：清晰通透",
+                    labelText = localizedString(R.string.w16b_lg_pres_name_lbl, "预设名称"),
+                    placeholderText = localizedString(R.string.w16b_lg_pres_name_hint, "例如：清晰通透"),
                     singleLine = true,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
@@ -156,12 +159,12 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
                         service.saveLiquidGlassProfile(presetName)
                         profiles = service.listLiquidGlassProfiles()
                         showSave = false
-                        notify("预设已保存")
+                        notify(localizedString(R.string.w16b_lg_pres_saved, "预设已保存"))
                     }
-                }) { AppText(if (busy) "正在保存" else "保存") }
+                }) { AppText(if (busy) localizedString(R.string.w16b_saving, "正在保存") else localizedString(R.string.w11_save, "保存")) }
             },
             dismissButton = {
-                AppTextButton(enabled = !busy, onClick = { showSave = false }) { AppText("取消") }
+                AppTextButton(enabled = !busy, onClick = { showSave = false }) { AppText(localizedString(R.string.w11_cancel, "取消")) }
             },
         )
     }
@@ -169,8 +172,8 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
     deleteTarget?.let { profile ->
         AppAlertDialog(
             onDismissRequest = { if (!busy) deleteTarget = null },
-            title = { AppText("删除预设？") },
-            text = { AppText("删除“${profile.name}”后，当前已应用的效果仍会保留。") },
+            title = { AppText(localizedString(R.string.w16b_lg_pres_del_title, "删除预设？")) },
+            text = { AppText(stringResource(R.string.w16b_lg_pres_del_msg_fmt, profile.name)) },
             confirmButton = {
                 AppDialogAction(onClick = {
                     runOperation {
@@ -178,10 +181,10 @@ internal fun LiquidGlassSavedPresets(modifier: Modifier = Modifier) {
                         profiles = service.listLiquidGlassProfiles()
                         deleteTarget = null
                     }
-                }) { AppText("删除") }
+                }) { AppText(localizedString(R.string.w11_delete, "删除")) }
             },
             dismissButton = {
-                AppTextButton(enabled = !busy, onClick = { deleteTarget = null }) { AppText("取消") }
+                AppTextButton(enabled = !busy, onClick = { deleteTarget = null }) { AppText(localizedString(R.string.w11_cancel, "取消")) }
             },
         )
     }

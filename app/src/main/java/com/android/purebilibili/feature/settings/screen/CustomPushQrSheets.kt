@@ -53,6 +53,8 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,12 +87,12 @@ internal fun CustomPushQrExportSheet(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     AppText(
-                        text = "导出推送配置二维码",
+                        text = localizedString(R.string.w16b_push_export_qr, "导出推送配置二维码"),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = AppContentColors.primaryText(),
                     )
                     AppText(
-                        text = "包含端到端加密密钥与当前通道凭据，请仅向可信服务端或本人设备展示",
+                        text = localizedString(R.string.w16b_push_export_warn, "包含端到端加密密钥与当前通道凭据，请仅向可信服务端或本人设备展示"),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                     )
@@ -98,7 +100,7 @@ internal fun CustomPushQrExportSheet(
                 AppIconButton(onClick = onDismiss) {
                     AppIcon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "关闭",
+                        contentDescription = localizedString(R.string.w15_off, "关闭"),
                         tint = AppContentColors.secondaryText(),
                     )
                 }
@@ -116,13 +118,13 @@ internal fun CustomPushQrExportSheet(
                 if (bitmap != null) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "自建推送配置二维码",
+                        contentDescription = localizedString(R.string.w16b_push_qr_title, "自建推送配置二维码"),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
                     AppText(
-                        text = "正在生成二维码…",
+                        text = localizedString(R.string.login_transfer_generating_qr, "正在生成二维码…"),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.DarkGray,
                     )
@@ -136,7 +138,7 @@ internal fun CustomPushQrExportSheet(
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.size(6.dp))
-                AppText("复制配置 JSON")
+                AppText(localizedString(R.string.w16b_push_copy_json, "复制配置 JSON"))
             }
         }
     }
@@ -166,12 +168,12 @@ internal fun CustomPushQrImportSheet(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     AppText(
-                        text = "扫码导入推送配置",
+                        text = localizedString(R.string.w16b_push_scan_import, "扫码导入推送配置"),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = AppContentColors.primaryText(),
                     )
                     AppText(
-                        text = errorHint ?: "扫描另一台 BiliPai 或自建服务端生成的配置二维码，也支持从相册选图",
+                        text = errorHint ?: localizedString(R.string.w16b_push_scan_sub, "扫描另一台 BiliPai 或自建服务端生成的配置二维码，也支持从相册选图"),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (errorHint != null) AppSurfaceTokens.error() else AppContentColors.secondaryText(),
                     )
@@ -179,7 +181,7 @@ internal fun CustomPushQrImportSheet(
                 AppIconButton(onClick = onDismiss) {
                     AppIcon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "关闭扫码",
+                        contentDescription = localizedString(R.string.w15_nb_close_scan, "关闭扫码"),
                         tint = AppContentColors.secondaryText(),
                     )
                 }

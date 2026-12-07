@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.search
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.app.rememberStatusBarLazyListState
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -72,12 +74,12 @@ fun SearchTrendingScreen(
         blurContentReady = !state.isLoading,
         topBar = {
             AppTopBar(
-                title = "bilibili 热搜",
+                title = stringResource(R.string.w8h_search_trending_title),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
                         AppIcon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "返回"
+                            contentDescription = stringResource(R.string.w8h_back)
                         )
                     }
                 },
@@ -85,7 +87,7 @@ fun SearchTrendingScreen(
                     AppIconButton(onClick = viewModel::refresh) {
                         AppIcon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "刷新"
+                            contentDescription = stringResource(R.string.w8h_refresh)
                         )
                     }
                 },
@@ -113,7 +115,7 @@ fun SearchTrendingScreen(
                 contentAlignment = Alignment.Center
             ) {
                 AppText(
-                    text = state.error ?: "加载失败，点击重试",
+                    text = state.error ?: stringResource(R.string.w8h_search_trending_err),
                     color = AppContentColors.secondaryText()
                 )
             }
@@ -153,7 +155,7 @@ fun SearchTrendingScreen(
 private fun SearchTrendingHero() {
     coil3.compose.AsyncImage(
         model = com.android.purebilibili.R.drawable.bili_trending_banner,
-        contentDescription = "bilibili 热搜",
+        contentDescription = stringResource(R.string.w8h_search_trending_title),
         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
         modifier = Modifier.fillMaxWidth().aspectRatio(1125f / 528f),
     )
@@ -206,7 +208,7 @@ private fun SearchTrendingRow(
                     }
 
                     item.showLiveBadge -> SearchKeywordBadge(
-                        text = "直播中",
+                        text = stringResource(R.string.w8h_live_streaming_badge),
                         containerColor = AppContentColors.error(),
                         contentColor = MaterialTheme.colorScheme.onError
                     )

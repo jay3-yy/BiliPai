@@ -47,40 +47,51 @@ internal fun shouldShowDanmakuSendInMoreActions(
     showInlineDanmakuInput: Boolean
 ): Boolean = isFullscreen && !showInlineDanmakuInput
 
-internal fun resolveDanmakuInputPlaceholder(isLoggedIn: Boolean): String {
+internal fun resolveDanmakuInputPlaceholder(
+    isLoggedIn: Boolean,
+    context: android.content.Context? = null,
+): String {
     return if (isLoggedIn) {
-        "发个友善的弹幕见证当下"
+        context?.getString(com.android.purebilibili.R.string.w9v_danmaku_placeholder) ?: "发个友善的弹幕见证当下"
     } else {
-        "登录后发送弹幕"
+        context?.getString(com.android.purebilibili.R.string.w9v_danmaku_login_placeholder) ?: "登录后发送弹幕"
     }
 }
 
-internal fun resolveDanmakuComposerLoginBlockedMessage(): String = "请先登录后再发送弹幕"
+internal fun resolveDanmakuComposerLoginBlockedMessage(
+    context: android.content.Context? = null,
+): String = context?.getString(com.android.purebilibili.R.string.w9v_danmaku_login_blocked) ?: "请先登录后再发送弹幕"
 
-internal fun danmakuSendColorOptions(): List<DanmakuSendOption<Int>> = listOf(
-    DanmakuSendOption(0xFFFFFF, "白色"),
-    DanmakuSendOption(0xFE0302, "红色"),
-    DanmakuSendOption(0xFF7204, "橙色"),
-    DanmakuSendOption(0xFFAA02, "金色"),
-    DanmakuSendOption(0xFFD302, "黄色"),
-    DanmakuSendOption(0xFFFF00, "亮黄"),
-    DanmakuSendOption(0xA0EE00, "黄绿"),
-    DanmakuSendOption(0x00CD00, "绿色"),
-    DanmakuSendOption(0x019899, "青色"),
-    DanmakuSendOption(0x4266BE, "蓝色"),
-    DanmakuSendOption(0x89D5FF, "天蓝"),
-    DanmakuSendOption(0xCC0273, "紫色"),
-    DanmakuSendOption(0x222222, "黑色"),
-    DanmakuSendOption(0x9B9B9B, "灰色")
+internal fun danmakuSendColorOptions(
+    context: android.content.Context? = null,
+): List<DanmakuSendOption<Int>> = listOf(
+    DanmakuSendOption(0xFFFFFF, context?.getString(com.android.purebilibili.R.string.w9v_color_white) ?: "白色"),
+    DanmakuSendOption(0xFE0302, context?.getString(com.android.purebilibili.R.string.w9v_color_red) ?: "红色"),
+    DanmakuSendOption(0xFF7204, context?.getString(com.android.purebilibili.R.string.w9v_color_orange) ?: "橙色"),
+    DanmakuSendOption(0xFFAA02, context?.getString(com.android.purebilibili.R.string.w9v_color_gold) ?: "金色"),
+    DanmakuSendOption(0xFFD302, context?.getString(com.android.purebilibili.R.string.w9v_color_yellow) ?: "黄色"),
+    DanmakuSendOption(0xFFFF00, context?.getString(com.android.purebilibili.R.string.w9v_color_bright_yellow) ?: "亮黄"),
+    DanmakuSendOption(0xA0EE00, context?.getString(com.android.purebilibili.R.string.w9v_color_yellow_green) ?: "黄绿"),
+    DanmakuSendOption(0x00CD00, context?.getString(com.android.purebilibili.R.string.w9v_color_green) ?: "绿色"),
+    DanmakuSendOption(0x019899, context?.getString(com.android.purebilibili.R.string.w9v_color_cyan) ?: "青色"),
+    DanmakuSendOption(0x4266BE, context?.getString(com.android.purebilibili.R.string.w9v_color_blue) ?: "蓝色"),
+    DanmakuSendOption(0x89D5FF, context?.getString(com.android.purebilibili.R.string.w9v_color_sky_blue) ?: "天蓝"),
+    DanmakuSendOption(0xCC0273, context?.getString(com.android.purebilibili.R.string.w9v_color_purple) ?: "紫色"),
+    DanmakuSendOption(0x222222, context?.getString(com.android.purebilibili.R.string.w9v_color_black) ?: "黑色"),
+    DanmakuSendOption(0x9B9B9B, context?.getString(com.android.purebilibili.R.string.w9v_color_gray) ?: "灰色")
 )
 
-internal fun danmakuSendModeOptions(): List<DanmakuSendOption<Int>> = listOf(
-    DanmakuSendOption(1, "滚动"),
-    DanmakuSendOption(5, "顶部"),
-    DanmakuSendOption(4, "底部")
+internal fun danmakuSendModeOptions(
+    context: android.content.Context? = null,
+): List<DanmakuSendOption<Int>> = listOf(
+    DanmakuSendOption(1, context?.getString(com.android.purebilibili.R.string.w9v_danmaku_mode_scroll) ?: "滚动"),
+    DanmakuSendOption(5, context?.getString(com.android.purebilibili.R.string.w9v_danmaku_mode_top) ?: "顶部"),
+    DanmakuSendOption(4, context?.getString(com.android.purebilibili.R.string.w9v_danmaku_mode_bottom) ?: "底部")
 )
 
-internal fun danmakuSendFontSizeOptions(): List<DanmakuSendOption<Int>> = listOf(
-    DanmakuSendOption(18, "小"),
-    DanmakuSendOption(25, "标准")
+internal fun danmakuSendFontSizeOptions(
+    context: android.content.Context? = null,
+): List<DanmakuSendOption<Int>> = listOf(
+    DanmakuSendOption(18, context?.getString(com.android.purebilibili.R.string.w9v_danmaku_size_small) ?: "小"),
+    DanmakuSendOption(25, context?.getString(com.android.purebilibili.R.string.w9v_danmaku_size_standard) ?: "标准")
 )

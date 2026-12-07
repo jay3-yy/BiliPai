@@ -45,6 +45,8 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.rememberAppBackIcon
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** 使用入口的统计快照，确保完整列表与回顾卡片的时间范围、排序和占比一致。 */
 @Composable
@@ -89,10 +91,10 @@ private fun PersonalRecapUpsContent(
         modifier = modifier,
         topBar = {
             AppTopBar(
-                title = "最近爱看",
+                title = stringResource(R.string.w13_recap_recent_favorites),
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
-                        AppIcon(rememberAppBackIcon(), contentDescription = "返回")
+                        AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w13_back))
                     }
                 },
             )
@@ -116,7 +118,7 @@ private fun PersonalRecapUpsContent(
                         AppFilterChip(
                             selected = state.sortOrder == order,
                             onClick = { onSortOrderChange(order) },
-                            label = { AppText(order.label) },
+                            label = { AppText(stringResource(order.labelRes)) },
                             modifier = Modifier.heightIn(min = 48.dp),
                         )
                     }
@@ -132,42 +134,42 @@ private fun PersonalRecapUpsContent(
                         when {
                             state.error != null -> item(key = "error") {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AppText("${state.window.label}的观看记录加载失败", style = MaterialTheme.typography.titleSmall)
+                                    AppText(stringResource(R.string.w13_recap_ups_load_failed_fmt, state.window.localizedLabel()), style = MaterialTheme.typography.titleSmall)
                                     AppText(state.error, style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
-                                    AppTextButton(onClick = onRetry) { AppText("重试") }
+                                    AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.w13_retry)) }
                                 }
                             }
                             stats == null -> item(key = "loading") {
-                                AppText("正在整理${state.window.label}的观看记录…", style = MaterialTheme.typography.bodyMedium)
+                                AppText(stringResource(R.string.w13_recap_ups_loading_fmt, state.window.localizedLabel()), style = MaterialTheme.typography.bodyMedium)
                             }
                             else -> {
                                 item(key = "summary") {
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        AppText(state.window.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                        AppText(state.window.localizedLabel(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                         AppText(
-                                            "观看 ${stats.videoCount} 个视频 · ${stats.topUps.size} 位 UP 主",
+                                            stringResource(R.string.w13_recap_ups_header_fmt, stats.videoCount, stats.topUps.size),
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
                                         AppText(
                                             when (state.sortOrder) {
                                                 PersonalRecapUpSortOrder.VIDEO_COUNT ->
-                                                    "按观看视频数排序，占比以本时段全部已统计视频数为基数。点击 UP 主进入空间。"
+                                                    stringResource(R.string.w13_recap_ups_note_count)
                                                 PersonalRecapUpSortOrder.ESTIMATED_DURATION ->
-                                                    "按估算观看时长排序，占比以本时段全部已统计视频的估算时长为基数。时长按历史播放进度估算，不代表实际停留时间。"
+                                                    stringResource(R.string.w13_recap_ups_note_duration)
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = AppContentColors.secondaryText(),
                                         )
                                         if (state.sortOrder == PersonalRecapUpSortOrder.ESTIMATED_DURATION && stats.totalDurationSec == 0L) {
                                             AppText(
-                                                "该时段估算总时长为 0，暂不计算时长占比。",
+                                                stringResource(R.string.w13_recap_ups_zero_duration),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = AppContentColors.secondaryText(),
                                             )
                                         }
                                         if (stats.historyMayBeIncomplete) {
                                             AppText(
-                                                "较早的观看记录尚未全部载入，以下仅统计已载入记录。",
+                                                stringResource(R.string.w13_recap_ups_partial_note),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = AppContentColors.secondaryText(),
                                             )
@@ -178,8 +180,7 @@ private fun PersonalRecapUpsContent(
                                 if (stats.topUps.isEmpty()) {
                                     item(key = "empty") {
                                         AppText(
-                                            if (stats.videoCount == 0) "这段时间还没有观看记录。"
-                                            else "这段时间的观看记录中没有可展示的 UP 主信息。",
+                                            stringResource(if (stats.videoCount == 0) R.string.w13_recap_ups_empty_no_videos else R.string.w13_recap_ups_empty_no_ups),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = AppContentColors.secondaryText(),
                                         )
@@ -221,7 +222,7 @@ private fun PersonalRecapUpRow(
     ) {
         Row(
             modifier = Modifier
-                .clickable(role = Role.Button, onClickLabel = "进入${up.name}的空间", onClick = onClick)
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.w13_recap_open_up_cd_fmt, up.name), onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -240,7 +241,7 @@ private fun PersonalRecapUpRow(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 AppText(up.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 AppText(
-                    "${up.watchCount} 个视频" + if (share != null) {
+                    stringResource(R.string.w13_recap_up_videos_fmt, up.watchCount) + if (share != null) {
                         " · ${sortOrder.shareLabel} ${(share * 100).roundToInt()}%"
                     } else {
                         ""
@@ -249,8 +250,8 @@ private fun PersonalRecapUpRow(
                     color = AppContentColors.secondaryText(),
                 )
                 if (up.totalDurationSec > 0L || sortOrder == PersonalRecapUpSortOrder.ESTIMATED_DURATION) {
-                    val duration = if (up.totalDurationSec == 0L) "0 秒" else formatRecapDuration(up.totalDurationSec)
-                    AppText("估算观看 $duration", style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
+                    val duration = if (up.totalDurationSec == 0L) stringResource(R.string.w13_zero_seconds) else formatRecapDuration(up.totalDurationSec)
+                    AppText(stringResource(R.string.w13_recap_est_watch_fmt, duration), style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
                 }
             }
             AppIcon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = AppContentColors.secondaryText())

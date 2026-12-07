@@ -71,6 +71,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
@@ -198,9 +200,9 @@ fun ExternalPlaylistImportDialog(
             ExternalPlaylistRepository.clearImportCheckpoint(context)
             onSaved?.invoke(local)
             val message = if (onSaved != null) {
-                "已保存 ${items.size} 首并开始播放"
+                context.getString(R.string.w13_aud_saved_play_fmt, items.size)
             } else {
-                "已保存 ${items.size} 首到本地歌单"
+                context.getString(R.string.w13_aud_saved_local_fmt, items.size)
             }
             AppStatusPillBus.showOrToast(context, message)
             onDismiss()
@@ -242,7 +244,7 @@ fun ExternalPlaylistImportDialog(
                         selectedFolderIds = folders.firstOrNull()?.let { setOf(it.id) } ?: emptySet()
                     }
                 }
-                .onFailure { favoriteFoldersError = it.message ?: "获取收藏夹失败" }
+                .onFailure { favoriteFoldersError = it.message ?: context.getString(R.string.w13_fav_folders_failed) }
             favoriteFoldersLoading = false
         }
     }
@@ -252,7 +254,7 @@ fun ExternalPlaylistImportDialog(
             withContext(Dispatchers.IO) { TokenManager.awaitRestore() }
             val loggedIn = (TokenManager.midCache ?: 0L) > 0L && !TokenManager.csrfCache.isNullOrBlank()
             if (!loggedIn) {
-                AppStatusPillBus.showOrToast(context, "请先登录 B 站账号后再收藏")
+                AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_aud_login_to_fav))
                 return@launch
             }
             showFavoritePicker = true
@@ -275,7 +277,7 @@ fun ExternalPlaylistImportDialog(
         if (videos.isEmpty()) return
         val folderIds = selectedFolderIds
         if (folderIds.isEmpty()) {
-            AppStatusPillBus.showOrToast(context, "请至少选择一个收藏夹")
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_aud_pick_folder))
             return
         }
         favoriteProcessed = 0
@@ -302,8 +304,8 @@ fun ExternalPlaylistImportDialog(
                         }.onFailure { error ->
                             favoriteFailed += 1
                             stopReason = when ((error as? ContentRequestException)?.code) {
-                                -101 -> "登录已失效，请重新登录"
-                                -509, -412, 34004 -> "操作太频繁，请稍后重试"
+                                -101 -> context.getString(R.string.w13_login_expired)
+                                -509, -412, 34004 -> context.getString(R.string.w13_rate_limited)
                                 else -> null
                             }
                         }
@@ -317,9 +319,9 @@ fun ExternalPlaylistImportDialog(
                 favoriting = false
                 favoriteJob = null
                 val summary = buildString {
-                    if (stopped) append("已停止收藏：")
-                    append("成功 ${favoriteSucceeded} 首")
-                    if (favoriteFailed > 0) append("，失败 ${favoriteFailed} 首")
+                    if (stopped) append(context.getString(R.string.w13_aud_fav_stopped_prefix))
+                    append(context.getString(R.string.w13_aud_fav_success_fmt, favoriteSucceeded))
+                    if (favoriteFailed > 0) append(context.getString(R.string.w13_aud_fav_failed_fmt, favoriteFailed))
                     stopReason?.let { append("（$it）") }
                 }
                 AppStatusPillBus.showOrToast(context, summary, longDuration = true)
@@ -341,13 +343,13 @@ fun ExternalPlaylistImportDialog(
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "导入外部歌单",
+                            text = stringResource(R.string.w13_aud_import_playlist),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = onDismiss, modifier = Modifier.appElasticPress()) {
-                            Icon(MusicPlayerIcons.Close, contentDescription = "关闭", modifier = Modifier.size(18.dp))
+                            Icon(MusicPlayerIcons.Close, contentDescription = stringResource(R.string.w13_close), modifier = Modifier.size(18.dp))
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -358,7 +360,7 @@ fun ExternalPlaylistImportDialog(
                 item(key = "playlist_input", contentType = "input") {
                     Column {
                         Text(
-                            text = "支持网易云音乐和 QQ 音乐歌单。复制公开歌单的分享链接，粘贴到下面。",
+                            text = stringResource(R.string.w13_aud_import_desc),
                             style = MaterialTheme.typography.bodyMedium,
                             color = AppContentColors.secondaryText(),
                         )
@@ -368,7 +370,7 @@ fun ExternalPlaylistImportDialog(
                                 value = inputText,
                                 onValueChange = { inputText = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("歌单链接或 ID") },
+                                label = { Text(stringResource(R.string.w13_aud_playlist_url_label)) },
                                 singleLine = true,
                             )
                         }
@@ -392,11 +394,11 @@ fun ExternalPlaylistImportDialog(
                                         else -> null
                                     }
                                     if (sourceAndId == null) {
-                                        fetchError = "无法识别链接，请粘贴网易云或 QQ 音乐的完整分享链接"
+                                        fetchError = context.getString(R.string.w13_aud_invalid_playlist_url)
                                     } else {
                                         ExternalPlaylistRepository.fetchPlaylist(sourceAndId.first, sourceAndId.second)
                                             .onSuccess { fetched ->
-                                                if (fetched.tracks.isEmpty()) fetchError = "歌单为空或为私密歌单"
+                                                if (fetched.tracks.isEmpty()) fetchError = context.getString(R.string.w13_aud_empty_or_private_playlist)
                                                 else {
                                                     playlist = fetched
                                                     matchResults = fetched.tracks.map {
@@ -415,7 +417,7 @@ fun ExternalPlaylistImportDialog(
                                                     )
                                                 }
                                             }
-                                            .onFailure { fetchError = it.message ?: "获取歌单失败" }
+                                            .onFailure { fetchError = it.message ?: context.getString(R.string.w13_aud_fetch_playlist_failed) }
                                     }
                                     fetching = false
                                 }
@@ -423,7 +425,7 @@ fun ExternalPlaylistImportDialog(
                             modifier = Modifier.fillMaxWidth().appElasticPress(enabled = !fetching),
                             enabled = !fetching,
                         ) {
-                            Text(if (fetching) "正在获取…" else "获取歌单信息")
+                            Text(stringResource(if (fetching) R.string.w13_aud_fetching_playlist else R.string.w13_aud_fetch_playlist_btn))
                         }
                     }
                 }
@@ -448,7 +450,7 @@ fun ExternalPlaylistImportDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${meta.author} · ${meta.tracks.size} 首",
+                                    text = stringResource(R.string.w13_aud_meta_tracks_fmt, meta.author, meta.tracks.size),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppContentColors.secondaryText(),
                                 )
@@ -463,7 +465,7 @@ fun ExternalPlaylistImportDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 Text(
-                                    text = "正在匹配：$matchingTrackTitle ($matchCompleted/$matchTotal)",
+                                    text = stringResource(R.string.w13_aud_matching_track_fmt, matchingTrackTitle, matchCompleted, matchTotal),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AppContentColors.secondaryText(),
                                     maxLines = 1,
@@ -474,16 +476,16 @@ fun ExternalPlaylistImportDialog(
                                     onClick = { stopMatching() },
                                     modifier = Modifier.fillMaxWidth().appElasticPress(),
                                 ) {
-                                    Text("停止匹配")
+                                    Text(stringResource(R.string.w13_aud_stop_match))
                                 }
                             }
 
                             completed -> {
                                 Text(
                                     text = if (matchedCount == 0) {
-                                        "没有匹配到可用视频，可点击单曲手动修正，或重新匹配"
+                                        stringResource(R.string.w13_aud_no_matched_tracks)
                                     } else {
-                                        "已匹配 $matchedCount/${matchResults.size} 首，已选 $selectedCount 首"
+                                        stringResource(R.string.w13_aud_matched_selected_fmt, matchedCount, matchResults.size, selectedCount)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (matchedCount == 0) AppContentColors.error() else AppContentColors.secondaryText(),
@@ -495,14 +497,14 @@ fun ExternalPlaylistImportDialog(
                                         enabled = selectedCount > 0 && !favoriting,
                                         modifier = Modifier.weight(1f).appElasticPress(enabled = selectedCount > 0 && !favoriting),
                                     ) {
-                                        Text("收藏到收藏夹")
+                                        Text(stringResource(R.string.w13_aud_fav_to_folder))
                                     }
                                     OutlinedButton(
                                         onClick = { startMatching(resume = false) },
                                         enabled = !favoriting,
                                         modifier = Modifier.weight(1f).appElasticPress(enabled = !favoriting),
                                     ) {
-                                        Text("重新匹配")
+                                        Text(stringResource(R.string.w13_aud_rematch))
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
@@ -511,7 +513,7 @@ fun ExternalPlaylistImportDialog(
                                     enabled = selectedCount > 0 && !favoriting,
                                     modifier = Modifier.fillMaxWidth().appElasticPress(enabled = selectedCount > 0 && !favoriting),
                                 ) {
-                                    Text(if (selectedCount > 0) "保存并播放（$selectedCount 首）" else "保存并播放")
+                                    Text(if (selectedCount > 0) stringResource(R.string.w13_aud_save_play_count_fmt, selectedCount) else stringResource(R.string.w13_aud_save_play))
                                 }
                             }
 
@@ -523,9 +525,9 @@ fun ExternalPlaylistImportDialog(
                                     )
                                     Text(
                                         text = if (matchCompleted > 0) {
-                                            "已匹配 $matchCompleted/$matchTotal 首，可继续匹配"
+                                            stringResource(R.string.w13_aud_matched_resume_fmt, matchCompleted, matchTotal)
                                         } else {
-                                            "共 $matchTotal 首，开始匹配后可逐首查看结果"
+                                            stringResource(R.string.w13_aud_total_tracks_hint_fmt, matchTotal)
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.secondaryText(),
@@ -538,13 +540,13 @@ fun ExternalPlaylistImportDialog(
                                             onClick = { startMatching(resume = true) },
                                             modifier = Modifier.weight(1f).appElasticPress(),
                                         ) {
-                                            Text("继续匹配")
+                                            Text(stringResource(R.string.w13_aud_resume_match))
                                         }
                                         OutlinedButton(
                                             onClick = { showCancelMatchConfirm = true },
                                             modifier = Modifier.weight(1f).appElasticPress(),
                                         ) {
-                                            Text("取消匹配")
+                                            Text(stringResource(R.string.w13_aud_cancel_match))
                                         }
                                     }
                                 } else {
@@ -552,7 +554,7 @@ fun ExternalPlaylistImportDialog(
                                         onClick = { startMatching(resume = false) },
                                         modifier = Modifier.fillMaxWidth().appElasticPress(),
                                     ) {
-                                        Text("开始匹配")
+                                        Text(stringResource(R.string.w13_aud_start_match))
                                     }
                                 }
                             }
@@ -579,7 +581,7 @@ fun ExternalPlaylistImportDialog(
                                     enabled = !favoriting,
                                 )
                                 Text(
-                                    text = "全选 · 已选 $selectedCount/${matchedIndices.size} 首",
+                                    text = stringResource(R.string.w13_aud_select_all_matched_fmt, selectedCount, matchedIndices.size),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppContentColors.secondaryText(),
                                 )
@@ -641,7 +643,7 @@ fun ExternalPlaylistImportDialog(
                                     )
                                     Text(
                                         text = outcome.video?.let { "${it.author} · ${it.title}" }
-                                            ?: outcome.track.artists.joinToString("/").ifBlank { "未匹配" },
+                                            ?: outcome.track.artists.joinToString("/").ifBlank { stringResource(R.string.w13_aud_unmatched) },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (outcome.video != null) AppContentColors.secondaryText()
                                         else AppContentColors.error().copy(alpha = 0.86f),
@@ -671,7 +673,7 @@ fun ExternalPlaylistImportDialog(
                                         enabled = matchResults.isNotEmpty() && !matching && !favoriting,
                                     ),
                                 ) {
-                                    Icon(MusicPlayerIcons.Edit, contentDescription = "手动修正", modifier = Modifier.size(18.dp))
+                                    Icon(MusicPlayerIcons.Edit, contentDescription = stringResource(R.string.w13_aud_manual_fix_cd), modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -683,7 +685,7 @@ fun ExternalPlaylistImportDialog(
                                         value = manualKeyword,
                                         onValueChange = { manualKeyword = it },
                                         modifier = Modifier.weight(1f),
-                                        label = { Text("搜索 B 站视频") },
+                                        label = { Text(stringResource(R.string.w13_aud_search_bili_video)) },
                                         singleLine = true,
                                     )
                                 }
@@ -712,7 +714,7 @@ fun ExternalPlaylistImportDialog(
                                     },
                                     enabled = manualKeyword.isNotBlank() && !manualSearching, modifier = Modifier.appElasticPress(enabled = manualKeyword.isNotBlank() && !manualSearching),
                                 ) {
-                                    Text(if (manualSearching) "搜索中" else "搜索")
+                                    Text(stringResource(if (manualSearching) R.string.w13_searching else R.string.w13_search))
                                 }
                             }
                             manualResults.forEach { video ->
@@ -767,7 +769,7 @@ fun ExternalPlaylistImportDialog(
                 if (completed) {
                     item(key = "playlist_hint", contentType = "hint") {
                         Text(
-                            text = "未匹配或未勾选的曲目不会被保存或收藏。点击任意一行可搜索 B 站视频手动修正。",
+                            text = stringResource(R.string.w13_aud_manual_fix_note),
                             style = MaterialTheme.typography.labelSmall,
                             color = AppContentColors.secondaryText(),
                             modifier = Modifier.padding(top = 8.dp),
@@ -781,16 +783,16 @@ fun ExternalPlaylistImportDialog(
     if (showCancelMatchConfirm) {
         AppAlertDialog(
             onDismissRequest = { showCancelMatchConfirm = false },
-            title = { Text("取消匹配？") },
-            text = { Text("将丢弃当前歌单的匹配结果，并返回填写歌单链接的页面。") },
+            title = { Text(stringResource(R.string.w13_aud_cancel_match_title)) },
+            text = { Text(stringResource(R.string.w13_aud_cancel_match_msg)) },
             confirmButton = {
                 TextButton(onClick = { cancelMatchAndReset() }) {
-                    Text("取消匹配")
+                    Text(stringResource(R.string.w13_aud_cancel_match))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCancelMatchConfirm = false }) {
-                    Text("继续匹配")
+                    Text(stringResource(R.string.w13_aud_resume_match))
                 }
             },
         )
@@ -854,7 +856,7 @@ private fun FavoriteFolderPickerDialog(
             dismissOnBackPress = !favoriting,
             dismissOnClickOutside = !favoriting,
         ),
-        title = { Text("收藏到 B 站收藏夹") },
+        title = { Text(stringResource(R.string.w13_aud_fav_to_bili_title)) },
         text = {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
@@ -862,7 +864,7 @@ private fun FavoriteFolderPickerDialog(
             ) {
                 item(key = "favorite_summary") {
                     Text(
-                        text = "$playlistName · 将收藏 $matchedCount 首",
+                        text = stringResource(R.string.w13_aud_fav_count_subtitle_fmt, playlistName, matchedCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.secondaryText(),
                         maxLines = 1,
@@ -877,7 +879,7 @@ private fun FavoriteFolderPickerDialog(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Text(
-                                text = "正在收藏 $processed/$total 首（成功 $succeeded，失败 $failed）",
+                                text = stringResource(R.string.w13_aud_favoriting_progress_fmt, processed, total, succeeded, failed),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AppContentColors.secondaryText(),
                                 modifier = Modifier.padding(top = 6.dp),
@@ -897,11 +899,11 @@ private fun FavoriteFolderPickerDialog(
                     error != null -> item(key = "favorite_error") {
                         Column {
                             Text(error, color = AppContentColors.error(), style = MaterialTheme.typography.bodyMedium)
-                            OutlinedButton(onClick = onRetry, enabled = !favoriting) { Text("重试") }
+                            OutlinedButton(onClick = onRetry, enabled = !favoriting) { Text(stringResource(R.string.w13_retry)) }
                         }
                     }
                     folders.isEmpty() -> item(key = "favorite_empty") {
-                        Text("当前账号没有可用的收藏夹", color = AppContentColors.secondaryText())
+                        Text(stringResource(R.string.w13_aud_no_fav_folders), color = AppContentColors.secondaryText())
                     }
                     else -> itemsIndexed(folders, key = { _, folder -> folder.id }, contentType = { _, _ -> "import_folder" }) { _, folder ->
                         Row(
@@ -918,13 +920,13 @@ private fun FavoriteFolderPickerDialog(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = folder.title.ifBlank { "未命名收藏夹" },
+                                    text = folder.title.ifBlank { stringResource(R.string.w13_aud_unnamed_folder) },
                                     style = MaterialTheme.typography.bodyMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${folder.media_count} 个内容",
+                                    text = stringResource(R.string.w13_items_count_fmt, folder.media_count),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppContentColors.secondaryText(),
                                 )
@@ -941,17 +943,17 @@ private fun FavoriteFolderPickerDialog(
             ) {
                 Text(
                     when {
-                        favoriting -> "停止收藏"
-                        matchedCount <= 0 -> "没有可收藏的视频"
-                        selectedIds.isEmpty() -> "请选择收藏夹"
-                        selectedIds.size == 1 -> "收藏 $matchedCount 首"
-                        else -> "收藏 $matchedCount 首到 ${selectedIds.size} 个收藏夹"
+                        favoriting -> stringResource(R.string.w13_aud_stop_fav)
+                        matchedCount <= 0 -> stringResource(R.string.w13_aud_no_videos_to_fav)
+                        selectedIds.isEmpty() -> stringResource(R.string.w13_aud_select_folders_hint)
+                        selectedIds.size == 1 -> stringResource(R.string.w13_aud_fav_n_tracks_fmt, matchedCount)
+                        else -> stringResource(R.string.w13_aud_fav_n_to_m_fmt, matchedCount, selectedIds.size)
                     },
                 )
             }
         },
         dismissButton = {
-            TextButton(onClick = onBack, enabled = !favoriting) { Text("返回") }
+            TextButton(onClick = onBack, enabled = !favoriting) { Text(stringResource(R.string.w13_back)) }
         },
     )
 }

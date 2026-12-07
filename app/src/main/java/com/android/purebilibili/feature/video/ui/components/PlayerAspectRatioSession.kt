@@ -8,6 +8,7 @@ import com.android.purebilibili.core.store.SettingsManager
 import java.util.WeakHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** 播放器与内容共同确定临时比例；分 P 和小窗接力复用，切换内容不串用。 */
@@ -22,7 +23,7 @@ internal class PlayerAspectRatioSession {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            AppStatusPillBus.showOrToast(context, "比例已临时应用，默认值保存失败，请稍后重试")
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_aspect_ratio_save_err))
         }
     }
 }

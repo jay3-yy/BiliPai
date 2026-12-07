@@ -5,6 +5,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class TodayWatchDislikedVideoSnapshot(
     val bvid: String,
@@ -105,7 +107,7 @@ fun TodayWatchFeedbackSnapshot.resolveDislikedCreatorName(creatorMid: Long): Str
     val matched = recentDislikedVideos
         .lastOrNull { it.creatorMid == creatorMid && it.creatorName.isNotBlank() }
         ?.creatorName
-    return matched ?: "UP主$creatorMid"
+    return matched ?: localizedString(R.string.w17_up_mid_fmt, "UP主$creatorMid", creatorMid)
 }
 
 object TodayWatchFeedbackStore {

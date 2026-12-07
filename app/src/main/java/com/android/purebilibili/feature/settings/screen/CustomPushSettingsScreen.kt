@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.settings
 
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.app.StatusBarScrollableContent
 
 import android.Manifest
@@ -109,7 +111,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
     fun copyToClipboard(label: String, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-        AppStatusPillBus.showOrToast(context, "已复制 $label")
+        AppStatusPillBus.showOrToast(context, context.getString(R.string.w8s_push_copied_format, label))
     }
 
     fun openSystemNotificationSettings() {
@@ -142,9 +144,9 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
             try {
                 val outcome = PushIngressRouter.runLocalSelfTest(context, encryptedLoopback)
                 statusMessage = if (outcome.accepted) {
-                    if (encryptedLoopback) "加密回环测试已弹出通知" else "本地测试通知已发送"
+                    context.getString(if (encryptedLoopback) R.string.w8s_push_test_loopback_ok else R.string.w8s_push_test_local_ok)
                 } else {
-                    "测试未弹出：${outcome.detail}（请检查系统通知与渠道权限）"
+                    context.getString(R.string.w8s_push_test_blocked_format, outcome.detail)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -160,7 +162,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
         if (granted && encrypted != null) {
             triggerLocalSelfTest(encrypted)
         } else if (!granted) {
-            statusMessage = "未授予通知权限，无法弹出推送通知，可在下方打开系统通知设置"
+            statusMessage = context.getString(R.string.w8s_push_permission_missing)
         }
     }
 
@@ -183,7 +185,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                     distributorPackage = distributorPackage,
                     instanceToken = initialized.unifiedPushInstanceToken,
                 )
-                statusMessage = "已向分发器发送注册请求，等待返回 Endpoint…（若长时间无响应，请在系统设置中为分发器与 BiliPai 开启「自启动 / 允许关联启动」）"
+                statusMessage = context.getString(R.string.w8s_push_up_registering)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             }
@@ -196,7 +198,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
             try {
                 when (val result = FcmPushController.fetchAndStoreToken(context)) {
                     is FcmTokenResult.Success -> {
-                        statusMessage = "已更新 FCM Token"
+                        statusMessage = context.getString(R.string.w8s_push_fcm_updated)
                     }
                     is FcmTokenResult.Failure -> {
                         statusMessage = result.reason
@@ -234,7 +236,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
 
                 when (targetMode) {
                     PushChannelMode.DISABLED -> {
-                        statusMessage = "已关闭自建推送"
+                        statusMessage = context.getString(R.string.w8s_push_disabled_msg)
                     }
                     PushChannelMode.UNIFIED_PUSH -> {
                         refreshEnvironment()
@@ -244,7 +246,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                         if (selectedPkg != null) {
                             registerUnifiedPush(selectedPkg)
                         } else {
-                            statusMessage = "未检测到 UnifiedPush 分发器，请先安装 ntfy 或 Sunup 等开源分发器"
+                            statusMessage = context.getString(R.string.w8s_push_no_distributor)
                         }
                     }
                     PushChannelMode.FCM_RELAY -> {
@@ -282,7 +284,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
     SettingsPageScaffold(
         title = destinationCopy.title,
         onBack = onBack,
-        backContentDescription = "返回",
+        backContentDescription = stringResource(R.string.w8s_action_back),
         bottomContentPadding = bottomContentPadding,
         scrollHost = SettingsPageScrollHost.External,
         externalContentHandlesTopPadding = true,
@@ -297,7 +299,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
         ) {
             Spacer(modifier = Modifier.height(LocalSettingsTopContentPadding.current))
             AppText(
-                text = "由你自己的服务器、Cloudflare Worker 或脚本监控更新并发送推送，客户端不在后台轮询。默认强制 AES-256-GCM 端到端加密，并限制跳转链接与图床域名白名单。",
+                text = stringResource(R.string.w8s_push_intro),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -311,33 +313,33 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                 )
             }
 
-            AppPreferenceSectionTitle("推送通道")
+            AppPreferenceSectionTitle(stringResource(R.string.w8s_push_sec_channel))
             SettingsCardGroup {
                 SettingsItemAnchor("custom_push.mode") {
                     AppSingleChoicePreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.NOTIFICATION_DELIVERY_MODE),
-                        title = "接收通道",
+                        title = stringResource(R.string.w8s_push_channel_title),
                         subtitle = when (config.mode) {
-                            PushChannelMode.DISABLED -> "当前未启用远程自建推送"
-                            PushChannelMode.UNIFIED_PUSH -> "通过 UnifiedPush 分发器（如 ntfy）唤醒接收，国内外通用"
-                            PushChannelMode.FCM_RELAY -> "通过 FCM 无状态中转直达，需设备支持 Google Play 服务"
+                            PushChannelMode.DISABLED -> stringResource(R.string.w8s_push_channel_disabled_sub)
+                            PushChannelMode.UNIFIED_PUSH -> stringResource(R.string.w8s_push_channel_up_sub)
+                            PushChannelMode.FCM_RELAY -> stringResource(R.string.w8s_push_channel_fcm_sub)
                         },
                         selectedValue = config.mode,
                         options = listOf(
                             AppChoiceOption(
                                 value = PushChannelMode.DISABLED,
-                                label = "关闭",
-                                description = "不接收外部自建推送",
+                                label = stringResource(R.string.w8s_action_close),
+                                description = stringResource(R.string.w8s_push_opt_off_desc),
                             ),
                             AppChoiceOption(
                                 value = PushChannelMode.UNIFIED_PUSH,
-                                label = "UnifiedPush（推荐）",
-                                description = "配合 ntfy / Sunup 等分发器使用，零中转运维成本",
+                                label = stringResource(R.string.w8s_push_opt_up_label),
+                                description = stringResource(R.string.w8s_push_opt_up_desc),
                             ),
                             AppChoiceOption(
                                 value = PushChannelMode.FCM_RELAY,
-                                label = "FCM 无状态中转",
-                                description = "免装分发器，适合具备 GMS 且自建 Worker 中转的环境",
+                                label = stringResource(R.string.w8s_push_opt_fcm_label),
+                                description = stringResource(R.string.w8s_push_opt_fcm_desc),
                             ),
                         ),
                         onValueChange = ::switchChannelMode,
@@ -353,8 +355,8 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                             ?: distributors.first().packageName
                         AppSingleChoicePreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.PLUGINS),
-                            title = "UnifiedPush 分发器",
-                            subtitle = "选择用于接收推送并唤醒 BiliPai 的分发器应用",
+                            title = stringResource(R.string.w8s_push_up_dist_title),
+                            subtitle = stringResource(R.string.w8s_push_up_dist_sub),
                             selectedValue = activeDistributor,
                             options = distributors.map { info ->
                                 AppChoiceOption(
@@ -369,15 +371,15 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                     } else {
                         AppPreference(
                             icon = rememberSettingsSemanticIcon(SettingsIconRole.PLUGINS),
-                            title = "UnifiedPush 分发器",
-                            subtitle = "未检测到已安装的分发器（如 ntfy / Sunup），安装后点此重新扫描",
-                            value = "未安装",
+                            title = stringResource(R.string.w8s_push_up_dist_title),
+                            subtitle = stringResource(R.string.w8s_push_up_dist_missing_sub),
+                            value = stringResource(R.string.w8s_push_not_installed),
                             onClick = {
                                 refreshEnvironment()
                                 statusMessage = if (distributors.isEmpty()) {
-                                    "仍未检测到 UnifiedPush 分发器，请先安装 ntfy 或 Sunup"
+                                    context.getString(R.string.w8s_push_rescan_none)
                                 } else {
-                                    "已检测到 ${distributors.size} 个分发器"
+                                    context.getString(R.string.w8s_push_detected_count, distributors.size)
                                 }
                             },
                             iconTint = AppContentColors.secondaryText(),
@@ -388,13 +390,13 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                     val hasEndpoint = config.unifiedPushEndpoint.isNotBlank()
                     AppPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.OPEN_LINKS),
-                        title = "推送端点（Endpoint）",
+                        title = stringResource(R.string.w8s_push_endpoint_title),
                         subtitle = if (hasEndpoint) {
                             config.unifiedPushEndpoint
                         } else {
-                            "尚未收到分发器端点，点按重新请求注册"
+                            stringResource(R.string.w8s_push_endpoint_waiting)
                         },
-                        value = if (hasEndpoint) "复制" else "重试",
+                        value = stringResource(if (hasEndpoint) R.string.w8s_action_copy else R.string.w8s_action_retry),
                         onClick = {
                             if (hasEndpoint) {
                                 copyToClipboard("UnifiedPush Endpoint", config.unifiedPushEndpoint)
@@ -404,7 +406,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                                 if (targetPkg.isNotBlank()) {
                                     registerUnifiedPush(targetPkg)
                                 } else {
-                                    statusMessage = "请先安装并选择 UnifiedPush 分发器"
+                                    statusMessage = context.getString(R.string.w8s_push_up_select_first)
                                 }
                             }
                         },
@@ -416,19 +418,19 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                 if (config.mode == PushChannelMode.FCM_RELAY) {
                     AppPreferenceDivider()
                     val fcmStatusSubtitle = when {
-                        isFcmFetching -> "正在向 Firebase 请求设备 Token…"
+                        isFcmFetching -> stringResource(R.string.w8s_push_fcm_fetching)
                         config.fcmToken.isNotBlank() -> maskTokenPreview(config.fcmToken)
                         fcmAvailability == FcmAvailability.MissingPlayServices ->
-                            "设备缺少 Google Play 服务，建议使用 UnifiedPush"
+                            stringResource(R.string.w8s_push_fcm_no_gms)
                         fcmAvailability == FcmAvailability.MissingFirebaseConfig ->
-                            "当前安装包未附带 Firebase 配置，建议使用 UnifiedPush"
-                        else -> "尚未获取 Token，点按立即获取"
+                            stringResource(R.string.w8s_push_fcm_no_config)
+                        else -> stringResource(R.string.w8s_push_fcm_empty)
                     }
                     AppPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.OPEN_LINKS),
-                        title = "FCM 设备 Token",
+                        title = stringResource(R.string.w8s_push_fcm_token_title),
                         subtitle = fcmStatusSubtitle,
-                        value = if (config.fcmToken.isNotBlank()) "复制" else "获取",
+                        value = stringResource(if (config.fcmToken.isNotBlank()) R.string.w8s_action_copy else R.string.w8s_push_fetch),
                         onClick = {
                             if (config.fcmToken.isNotBlank()) {
                                 copyToClipboard("FCM Token", config.fcmToken)
@@ -443,11 +445,11 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                     AppPreferenceDivider()
                     AppPreference(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.WEBDAV_BACKUP),
-                        title = "中转网关地址（可选）",
+                        title = stringResource(R.string.w8s_push_relay_title),
                         subtitle = config.fcmRelayUrl.ifBlank {
-                            "填写你部署的 Cloudflare Worker 无状态中转地址，导出配置时自动带入"
+                            stringResource(R.string.w8s_push_relay_desc)
                         },
-                        value = if (config.fcmRelayUrl.isNotBlank()) "已配置" else "未配置",
+                        value = stringResource(if (config.fcmRelayUrl.isNotBlank()) R.string.w8s_push_configured else R.string.w8s_push_unconfigured),
                         onClick = {
                             draftRelayUrl = config.fcmRelayUrl
                             showRelayDialog = true
@@ -457,20 +459,20 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            AppPreferenceSectionTitle("端到端加密与凭据")
+            AppPreferenceSectionTitle(stringResource(R.string.w8s_push_sec_crypto))
             SettingsCardGroup {
                 AppPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.PRIVACY_PERMISSION),
-                    title = "AES-256-GCM 共享密钥",
+                    title = stringResource(R.string.w8s_push_aes_title),
                     subtitle = if (config.secretKeyBase64.isNotBlank()) {
-                        "仅存于本机 Keystore：${maskTokenPreview(config.secretKeyBase64)}"
+                        stringResource(R.string.w8s_push_aes_keystore_format, maskTokenPreview(config.secretKeyBase64))
                     } else {
-                        "正在初始化密钥…"
+                        stringResource(R.string.w8s_push_aes_init)
                     },
-                    value = "复制",
+                    value = stringResource(R.string.w8s_action_copy),
                     onClick = {
                         if (config.secretKeyBase64.isNotBlank()) {
-                            copyToClipboard("BiliPai 推送密钥", config.secretKeyBase64)
+                            copyToClipboard(context.getString(R.string.w8s_push_copy_secret_label), config.secretKeyBase64)
                         }
                     },
                     showChevron = false,
@@ -479,16 +481,16 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                 AppPreferenceDivider()
                 AppPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.REFRESH_COUNT),
-                    title = "重置共享密钥",
-                    subtitle = "立即生成新的 256 位密钥并作废旧密钥，服务端需同步更新",
+                    title = stringResource(R.string.w8s_push_rotate_title),
+                    subtitle = stringResource(R.string.w8s_push_rotate_sub),
                     onClick = { showRotateKeyConfirm = true },
                     iconTint = AppContentColors.secondaryText(),
                 )
                 AppPreferenceDivider()
                 AppSwitchPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.DISCLAIMER),
-                    title = "允许明文调试",
-                    subtitle = "默认关闭且强制拒绝明文包；仅建议在可信内网临时联调时开启",
+                    title = stringResource(R.string.w8s_push_plaintext_title),
+                    subtitle = stringResource(R.string.w8s_push_plaintext_sub),
                     checked = config.allowPlaintext,
                     onCheckedChange = { allow ->
                         scope.launch {
@@ -500,12 +502,12 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                 AppPreferenceDivider()
                 AppPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.COPY_TEXT),
-                    title = "复制服务端配置 JSON",
-                    subtitle = "一键复制当前通道、端点/Token、AES 密钥与 AAD，供测试脚本或自建服务端导入",
-                    value = "复制",
+                    title = stringResource(R.string.w8s_push_copy_json_title),
+                    subtitle = stringResource(R.string.w8s_push_copy_json_sub),
+                    value = stringResource(R.string.w8s_action_copy),
                     onClick = {
                         val json = PushConfigStore.exportServerConfigJson(config)
-                        copyToClipboard("BiliPai 推送配置 JSON", json)
+                        copyToClipboard(context.getString(R.string.w8s_push_copy_json_label), json)
                     },
                     showChevron = false,
                     iconTint = AppContentColors.secondaryText(),
@@ -513,57 +515,57 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                 AppPreferenceDivider()
                 AppPreference(
                     icon = Icons.Outlined.QrCode2,
-                    title = "导出配置二维码",
-                    subtitle = "生成包含加密密钥与当前通道凭据的二维码，方便服务端或另一台设备扫码",
+                    title = stringResource(R.string.w8s_push_export_qr_title),
+                    subtitle = stringResource(R.string.w8s_push_export_qr_sub),
                     onClick = { showQrExportSheet = true },
                     iconTint = AppContentColors.secondaryText(),
                 )
                 AppPreferenceDivider()
                 AppPreference(
                     icon = Icons.Rounded.QrCodeScanner,
-                    title = "扫码导入配置",
-                    subtitle = "扫描二维码或从相册识图导入共享密钥与中转网关地址（不覆盖本机 Token）",
+                    title = stringResource(R.string.w8s_push_import_qr_title),
+                    subtitle = stringResource(R.string.w8s_push_import_qr_sub),
                     onClick = { showQrImportSheet = true },
                     iconTint = AppContentColors.secondaryText(),
                 )
             }
 
-            AppPreferenceSectionTitle("测试与诊断")
+            AppPreferenceSectionTitle(stringResource(R.string.w8s_push_sec_diag))
             SettingsCardGroup {
                 AppPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.MESSAGE_NOTIFICATION),
-                    title = "发送本地测试通知",
-                    subtitle = "不依赖服务器，验证通知权限、渠道样式与点击直达动态页",
+                    title = stringResource(R.string.w8s_push_local_test_title),
+                    subtitle = stringResource(R.string.w8s_push_local_test_sub),
                     onClick = { requestOrRunSelfTest(encryptedLoopback = false) },
                     iconTint = AppContentColors.secondaryText(),
                 )
                 AppPreferenceDivider()
                 AppPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.BUILD_VERIFICATION),
-                    title = "运行加密回环测试",
-                    subtitle = "使用本机密钥执行 AES-256-GCM 加密 → 解密验签 → 弹出通知全流程",
+                    title = stringResource(R.string.w8s_push_loopback_title),
+                    subtitle = stringResource(R.string.w8s_push_loopback_sub),
                     onClick = { requestOrRunSelfTest(encryptedLoopback = true) },
                     iconTint = AppContentColors.secondaryText(),
                 )
                 AppPreferenceDivider()
                 AppPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.PERMISSION),
-                    title = "系统通知渠道设置",
-                    subtitle = "分别配置投稿、直播开播、动态、回复与测试通知的响铃和静音",
+                    title = stringResource(R.string.w8s_push_channels_title),
+                    subtitle = stringResource(R.string.w8s_push_channels_sub),
                     onClick = ::openSystemNotificationSettings,
                     iconTint = AppContentColors.secondaryText(),
                 )
                 AppPreferenceDivider()
                 AppPreference(
                     icon = rememberSettingsSemanticIcon(SettingsIconRole.EXPORT_LOGS),
-                    title = "最近接收记录",
+                    title = stringResource(R.string.w8s_push_logs_title),
                     subtitle = if (config.deliveryLogs.isEmpty()) {
-                        "暂无接收记录"
+                        stringResource(R.string.w8s_push_logs_empty)
                     } else {
                         val latest = config.deliveryLogs.first()
                         "${if (latest.accepted) "成功" else "拦截"} · ${latest.summary}"
                     },
-                    value = "${config.deliveryLogs.size} 条",
+                    value = stringResource(R.string.w8s_push_logs_count, config.deliveryLogs.size),
                     onClick = { showLogsDialog = true },
                     iconTint = AppContentColors.secondaryText(),
                 )
@@ -576,7 +578,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
     if (showRelayDialog) {
         AppAlertDialog(
             onDismissRequest = { showRelayDialog = false },
-            title = { AppText("中转网关地址") },
+            title = { AppText(stringResource(R.string.w8s_push_relay_dialog_title)) },
             text = {
                 Column {
                     AppText(
@@ -608,12 +610,12 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                         }
                     },
                 ) {
-                    AppText("保存")
+                    AppText(stringResource(R.string.w8s_action_save))
                 }
             },
             dismissButton = {
                 AppDialogAction(onClick = { showRelayDialog = false }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w8s_action_cancel))
                 }
             },
         )
@@ -622,10 +624,10 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
     if (showRotateKeyConfirm) {
         AppAlertDialog(
             onDismissRequest = { showRotateKeyConfirm = false },
-            title = { AppText("重置共享密钥？") },
+            title = { AppText(stringResource(R.string.w8s_push_rotate_confirm_title)) },
             text = {
                 AppText(
-                    "重置后会立即生成新的 AES-256-GCM 密钥，旧密钥加密的推送将被全部拒绝。请在重置后更新你的服务端配置。",
+                    stringResource(R.string.w8s_push_rotate_confirm_body),
                 )
             },
             confirmButton = {
@@ -634,16 +636,16 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                         showRotateKeyConfirm = false
                         scope.launch {
                             PushConfigStore.rotateSecretKey(context)
-                            statusMessage = "已重置共享密钥，请重新复制配置到服务端"
+                            statusMessage = context.getString(R.string.w8s_push_rotated_msg)
                         }
                     },
                 ) {
-                    AppText("确认重置")
+                    AppText(stringResource(R.string.w8s_push_rotate_confirm_btn))
                 }
             },
             dismissButton = {
                 AppDialogAction(onClick = { showRotateKeyConfirm = false }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w8s_action_cancel))
                 }
             },
         )
@@ -653,10 +655,10 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
         val formatter = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
         AppAlertDialog(
             onDismissRequest = { showLogsDialog = false },
-            title = { AppText("最近接收记录") },
+            title = { AppText(stringResource(R.string.w8s_push_logs_title)) },
             text = {
                 if (config.deliveryLogs.isEmpty()) {
-                    AppText("还没有收到自建推送记录。")
+                    AppText(stringResource(R.string.w8s_push_logs_dialog_empty))
                 } else {
                     Column(
                         modifier = Modifier
@@ -665,7 +667,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                     ) {
                         config.deliveryLogs.forEach { entry: PushDeliveryLogEntry ->
                             val timeText = formatter.format(Date(entry.timestampMs))
-                            val statusTag = if (entry.accepted) "成功" else "拦截"
+                            val statusTag = stringResource(if (entry.accepted) R.string.w8s_push_log_ok else R.string.w8s_push_log_blocked)
                             AppText(
                                 text = "[$timeText] ${entry.source} · $statusTag\n${entry.summary}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -682,7 +684,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
             },
             confirmButton = {
                 AppDialogAction(onClick = { showLogsDialog = false }) {
-                    AppText("关闭")
+                    AppText(stringResource(R.string.w8s_action_close))
                 }
             },
             dismissButton = if (config.deliveryLogs.isNotEmpty()) {
@@ -693,7 +695,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                             showLogsDialog = false
                         },
                     ) {
-                        AppText("清空记录")
+                        AppText(stringResource(R.string.w8s_push_logs_clear))
                     }
                 }
             } else {
@@ -707,7 +709,7 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
         CustomPushQrExportSheet(
             qrPayload = qrPayload,
             onCopyJson = {
-                copyToClipboard("BiliPai 推送配置 JSON", PushConfigStore.exportServerConfigJson(config))
+                copyToClipboard(context.getString(R.string.w8s_push_copy_json_label), PushConfigStore.exportServerConfigJson(config))
             },
             onDismiss = { showQrExportSheet = false },
         )
@@ -724,16 +726,18 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
     }
 
     pendingImportedConfig?.let { imported ->
+        val bulletKey = stringResource(R.string.w8s_push_import_key_bullet)
+        val bulletRelay = imported.fcmRelayUrl?.let { stringResource(R.string.w8s_push_import_relay_bullet, it) }
         val summaryItems = buildList {
-            if (imported.secretKeyBase64 != null) add("• 覆盖本机 AES-256-GCM 共享密钥")
-            if (imported.fcmRelayUrl != null) add("• 更新中转网关地址：${imported.fcmRelayUrl}")
+            if (imported.secretKeyBase64 != null) add(bulletKey)
+            if (bulletRelay != null) add(bulletRelay)
         }.joinToString("\n")
         AppAlertDialog(
             onDismissRequest = { pendingImportedConfig = null },
-            title = { AppText("导入推送配置？") },
+            title = { AppText(stringResource(R.string.w8s_push_import_title)) },
             text = {
                 AppText(
-                    "将应用以下配置（不会覆盖本机已注册的 Endpoint 或 FCM Token）：\n\n$summaryItems",
+                    stringResource(R.string.w8s_push_import_body, summaryItems),
                 )
             },
             confirmButton = {
@@ -744,23 +748,24 @@ fun CustomPushSettingsScreen(onBack: () -> Unit) {
                             try {
                                 PushConfigStore.importConfig(context, imported)
                                 val appliedParts = buildList {
-                                    if (imported.secretKeyBase64 != null) add("共享密钥")
-                                    if (imported.fcmRelayUrl != null) add("中转网关地址")
-                                }.joinToString("与")
-                                statusMessage = "已导入$appliedParts"
-                                AppStatusPillBus.showOrToast(context, "已导入$appliedParts")
+                                    if (imported.secretKeyBase64 != null) add(context.getString(R.string.w8s_push_part_key))
+                                    if (imported.fcmRelayUrl != null) add(context.getString(R.string.w8s_push_part_relay))
+                                }.joinToString(context.getString(R.string.w8s_push_part_joiner))
+                                val importedMsg = context.getString(R.string.w8s_push_imported_msg, appliedParts)
+                                statusMessage = importedMsg
+                                AppStatusPillBus.showOrToast(context, importedMsg)
                             } catch (cancellation: CancellationException) {
                                 throw cancellation
                             }
                         }
                     },
                 ) {
-                    AppText("确认导入")
+                    AppText(stringResource(R.string.w8s_push_import_confirm_btn))
                 }
             },
             dismissButton = {
                 AppDialogAction(onClick = { pendingImportedConfig = null }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w8s_action_cancel))
                 }
             },
         )

@@ -37,7 +37,7 @@ internal suspend fun loadConfirmedPlaybackData(
     val playData = loadPlayData()
     if (playData == null) {
         historyDeferred.cancel()
-        Result.failure(Exception("无法获取播放地址"))
+        Result.failure(Exception(com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_play_url_unavailable) ?: "无法获取播放地址"))
     } else {
         onStage(PlaybackDataLoadStage.PLAY_URL_READY)
         // 分 P 已由详情确认；媒体可暂停准备，正式起播仍等待独立观看记录账号的进度。

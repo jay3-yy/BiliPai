@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @androidx.compose.runtime.Immutable
 internal data class LiveMatchUiState(
@@ -89,8 +91,8 @@ internal class LiveMatchViewModel : ViewModel() {
             try {
                 val response = NetworkModule.api.getLiveMatchSeasons(gameId)
                 ensureActive()
-                check(response.code == 0) { response.message.ifBlank { "赛季列表加载失败" } }
-                val seasons = checkNotNull(response.data) { "赛季列表为空" }
+                check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w12_match_seasons_load_failed, "赛季列表加载失败") } }
+                val seasons = checkNotNull(response.data) { localizedString(R.string.w12_match_seasons_empty, "赛季列表为空") }
                 mutableState.update { it.copy(
                     seasons = seasons.filter { season -> season.id > 0 }.distinctBy { season -> season.id },
                     seasonsLoading = false,
@@ -98,7 +100,7 @@ internal class LiveMatchViewModel : ViewModel() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableState.update { it.copy(seasonsLoading = false, seasonsError = error.message ?: "赛季列表加载失败") }
+                mutableState.update { it.copy(seasonsLoading = false, seasonsError = error.message ?: localizedString(R.string.w12_match_seasons_load_failed, "赛季列表加载失败")) }
             }
         }
     }
@@ -109,13 +111,13 @@ internal class LiveMatchViewModel : ViewModel() {
             try {
                 val response = NetworkModule.api.getLiveMatchGames()
                 ensureActive()
-                check(response.code == 0) { response.message.ifBlank { "分类加载失败" } }
-                val games = checkNotNull(response.data) { "分类数据为空" }.distinctBy { it.id }
+                check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w12_match_games_load_failed, "分类加载失败") } }
+                val games = checkNotNull(response.data) { localizedString(R.string.w12_match_games_empty, "分类数据为空") }.distinctBy { it.id }
                 mutableState.update { it.copy(games = games, gamesError = null) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableState.update { it.copy(gamesError = error.message ?: "分类加载失败") }
+                mutableState.update { it.copy(gamesError = error.message ?: localizedString(R.string.w12_match_games_load_failed, "分类加载失败")) }
             }
         }
     }
@@ -143,8 +145,8 @@ internal class LiveMatchViewModel : ViewModel() {
                     page = nextPage,
                 )
                 ensureActive()
-                check(response.code == 0) { response.message.ifBlank { "赛程加载失败" } }
-                val data = checkNotNull(response.data) { "赛程数据为空" }
+                check(response.code == 0) { response.message.ifBlank { localizedString(R.string.w12_match_schedule_load_failed, "赛程加载失败") } }
+                val data = checkNotNull(response.data) { localizedString(R.string.w12_match_schedule_empty, "赛程数据为空") }
                 page = nextPage
                 mutableState.update {
                     it.copy(
@@ -158,7 +160,7 @@ internal class LiveMatchViewModel : ViewModel() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                mutableState.update { it.copy(loading = false, loadingMore = false, error = error.message ?: "赛程加载失败") }
+                mutableState.update { it.copy(loading = false, loadingMore = false, error = error.message ?: localizedString(R.string.w12_match_schedule_load_failed, "赛程加载失败")) }
             }
         }
     }

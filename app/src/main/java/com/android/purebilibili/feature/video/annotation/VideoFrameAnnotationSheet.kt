@@ -70,6 +70,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
@@ -139,9 +141,9 @@ internal fun VideoFrameAnnotationSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        AppText("画面批注（支持手写笔压感）", style = MaterialTheme.typography.titleMedium)
+                        AppText(stringResource(R.string.w10b_annot_title), style = MaterialTheme.typography.titleMedium)
                         AppText(
-                            text = "时间点 $timestampLabel · 圈画重点后可保存相册或记入笔记",
+                            text = stringResource(R.string.w10b_annot_subtitle_fmt, timestampLabel),
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
                         )
@@ -155,14 +157,14 @@ internal fun VideoFrameAnnotationSheet(
                                 }
                             },
                             enabled = strokes.isNotEmpty() && !saving,
-                        ) { AppText("撤销") }
+                        ) { AppText(stringResource(R.string.w10b_undo)) }
                         AppTextButton(
                             onClick = {
                                 strokes.clear()
                                 savedUri = null
                             },
                             enabled = strokes.isNotEmpty() && !saving,
-                        ) { AppText("清空") }
+                        ) { AppText(stringResource(R.string.w10b_clear)) }
                     }
                 }
 
@@ -180,7 +182,7 @@ internal fun VideoFrameAnnotationSheet(
                     }
                     bitmap == null -> {
                         AppText(
-                            text = "无法读取截图画面，请重新截图后再试",
+                            text = stringResource(R.string.w10b_annot_read_err),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -230,7 +232,7 @@ internal fun VideoFrameAnnotationSheet(
                         ) {
                             Image(
                                 bitmap = bitmap.asImageBitmap(),
-                                contentDescription = "待批注的视频画面",
+                                contentDescription = stringResource(R.string.w10b_annot_frame_cd),
                                 contentScale = ContentScale.FillBounds,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -300,7 +302,7 @@ internal fun VideoFrameAnnotationSheet(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("细" to 0.007f, "中" to 0.011f, "粗" to 0.018f).forEach { (label, ratio) ->
+                        listOf(stringResource(R.string.w10b_brush_thin) to 0.007f, stringResource(R.string.w10b_brush_medium) to 0.011f, stringResource(R.string.w10b_brush_thick) to 0.018f).forEach { (label, ratio) ->
                             val selected = kotlin.math.abs(activeWidthRatio - ratio) < 0.001f
                             AppTextButton(
                                 onClick = { activeWidthRatio = ratio },
@@ -328,16 +330,16 @@ internal fun VideoFrameAnnotationSheet(
                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                     type = "image/png"
                                     putExtra(Intent.EXTRA_STREAM, readyUri)
-                                    clipData = ClipData.newRawUri("视频批注图", readyUri)
+                                    clipData = ClipData.newRawUri(context.getString(R.string.w10b_annot_clip_label), readyUri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(intent, "分享批注截图"))
+                                context.startActivity(Intent.createChooser(intent, context.getString(R.string.w10b_annot_share_title)))
                             }.onFailure {
-                                AppStatusPillBus.showOrToast(context, "无法打开分享")
+                                AppStatusPillBus.showOrToast(context, context.getString(R.string.w10b_share_open_failed))
                             }
                         },
                         modifier = Modifier.weight(1f),
-                    ) { AppText("分享批注图") }
+                    ) { AppText(stringResource(R.string.w10b_share_annot_btn)) }
                 } else {
                     AppOutlinedButton(
                         onClick = {
@@ -362,9 +364,9 @@ internal fun VideoFrameAnnotationSheet(
                                     }
                                     if (uri != null) {
                                         savedUri = uri
-                                        AppStatusPillBus.showOrToast(context, "批注图已保存到相册")
+                                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w10b_annot_saved_toast))
                                     } else {
-                                        AppStatusPillBus.showOrToast(context, "保存批注图失败")
+                                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w10b_annot_save_failed))
                                     }
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
@@ -375,7 +377,7 @@ internal fun VideoFrameAnnotationSheet(
                         },
                         enabled = !saving && sourceBitmap != null,
                         modifier = Modifier.weight(1f),
-                    ) { AppText(if (saving) "保存中…" else "保存相册") }
+                    ) { AppText(stringResource(if (saving) R.string.w10b_saving_dots else R.string.w10b_save_to_gallery)) }
                 }
 
                 if (onSaveToPrivateNote != null) {
@@ -383,14 +385,14 @@ internal fun VideoFrameAnnotationSheet(
                         onClick = {
                             onDismiss()
                             onSaveToPrivateNote(
-                                draft.initialQuote.ifBlank { "画面批注记录（$timestampLabel）" },
-                                "已保存批注画面（共 ${strokes.size} 笔标注）",
+                                draft.initialQuote.ifBlank { context.getString(R.string.w10b_annot_quote_fmt, timestampLabel) },
+                                context.getString(R.string.w10b_annot_note_line_fmt, strokes.size),
                                 draft.positionMs,
                             )
                         },
                         enabled = !saving && sourceBitmap != null,
                         modifier = Modifier.weight(1f),
-                    ) { AppText("记入私有笔记") }
+                    ) { AppText(stringResource(R.string.w10b_add_to_private_note)) }
                 }
             }
         }

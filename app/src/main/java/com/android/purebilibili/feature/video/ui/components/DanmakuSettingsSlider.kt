@@ -17,6 +17,8 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppSlider
 import com.android.purebilibili.core.ui.components.AppText
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** 参数标题、当前值与恢复操作同排；拖动预览与松手保存各自独立。 */
 @Composable
@@ -59,19 +61,22 @@ internal fun DanmakuSettingsSlider(
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
             )
-            if (defaultValue != null) AppIconButton(
-                enabled = kotlin.math.abs(localValue - defaultValue) > 0.0001f,
-                onClick = {
-                    previewing = false
-                    localValue = defaultValue.coerceIn(valueRange)
-                    onValuePreview(defaultValue)
-                    onValueChangeFinished(defaultValue)
-                },
-                modifier = Modifier.size(36.dp).semantics {
-                    contentDescription = "恢复${label}默认值 ${valueText(defaultValue)}"
-                },
-            ) {
-                AppIcon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+            if (defaultValue != null) {
+                val resetSliderDesc = stringResource(R.string.w9v_reset_slider_desc_fmt, label, valueText(defaultValue))
+                AppIconButton(
+                    enabled = kotlin.math.abs(localValue - defaultValue) > 0.0001f,
+                    onClick = {
+                        previewing = false
+                        localValue = defaultValue.coerceIn(valueRange)
+                        onValuePreview(defaultValue)
+                        onValueChangeFinished(defaultValue)
+                    },
+                    modifier = Modifier.size(36.dp).semantics {
+                        contentDescription = resetSliderDesc
+                    },
+                ) {
+                    AppIcon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
             }
         }
         AppSlider(

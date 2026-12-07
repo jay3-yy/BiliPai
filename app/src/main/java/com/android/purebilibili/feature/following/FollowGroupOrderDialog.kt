@@ -33,6 +33,9 @@ import com.android.purebilibili.core.store.TokenManager
 import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.*
 import com.android.purebilibili.data.model.response.RelationTagItem
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 @Composable
 internal fun FollowGroupOrderDialog(
@@ -88,13 +91,13 @@ internal fun FollowGroupOrderContent(
     AppAlertDialog(
         modifier = modifier,
         onDismissRequest = requestDismiss,
-        title = { AppText("关注分组排序") },
+        title = { AppText(stringResource(R.string.w14_follow_group_order_title)) },
         text = {
             Column {
-                AppText("长按拖动手柄调整自定义分组，也可点按上下箭头。全部、默认分组与系统分组保持固定。")
-                if (state.loading) AppText("正在读取分组…", Modifier.padding(vertical = 12.dp))
+                AppText(stringResource(R.string.w14_follow_group_order_hint))
+                if (state.loading) AppText(stringResource(R.string.w14_loading_groups), Modifier.padding(vertical = 12.dp))
                 state.error?.let { AppText(it, Modifier.padding(vertical = 8.dp)) }
-                if (state.original != null && state.draft.isEmpty()) AppText("暂无可排序的自定义分组", Modifier.padding(vertical = 12.dp))
+                if (state.original != null && state.draft.isEmpty()) AppText(stringResource(R.string.w14_no_custom_groups), Modifier.padding(vertical = 12.dp))
                 if (state.draft.isNotEmpty()) {
                     StatusBarScrollableContent(listState, enabled = !busy && draggedId == null, overlay = true)
                     LazyColumn(
@@ -113,25 +116,25 @@ internal fun FollowGroupOrderContent(
                                         shadowElevation = if (draggedId == tag.tagid) 4.dp.toPx() else 0f
                                     },
                                 headlineContent = { AppText(tag.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                supportingContent = { AppText("${tag.count} 人") },
+                                supportingContent = { AppText(stringResource(R.string.w14_people_count_fmt, tag.count)) },
                                 trailingContent = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         AppIconButton(
                                             onClick = { onMove(tag.tagid, state.draft[index - 1].tagid) },
                                             enabled = !busy && draggedId == null && index > 0,
-                                        ) { AppIcon(Icons.Outlined.KeyboardArrowUp, "上移${tag.name}") }
+                                        ) { AppIcon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.w14_spc_move_up_fmt, tag.name)) }
                                         AppIconButton(
                                             onClick = { onMove(tag.tagid, state.draft[index + 1].tagid) },
                                             enabled = !busy && draggedId == null && index < state.draft.lastIndex,
-                                        ) { AppIcon(Icons.Outlined.KeyboardArrowDown, "下移${tag.name}") }
+                                        ) { AppIcon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.w14_spc_move_down_fmt, tag.name)) }
                                         Box(
                                             modifier = Modifier
                                                 .size(48.dp)
                                                 .semantics {
-                                                    contentDescription = "长按拖动${tag.name}"
+                                                    contentDescription = localizedString(R.string.w14_spc_drag_fmt, "长按拖动${tag.name}", tag.name)
                                                     customActions = if (busy) emptyList() else buildList {
-                                                        if (index > 0) add(CustomAccessibilityAction("上移") { onMove(tag.tagid, state.draft[index - 1].tagid); true })
-                                                        if (index < state.draft.lastIndex) add(CustomAccessibilityAction("下移") { onMove(tag.tagid, state.draft[index + 1].tagid); true })
+                                                        if (index > 0) add(CustomAccessibilityAction(localizedString(R.string.w14_move_up, "上移")) { onMove(tag.tagid, state.draft[index - 1].tagid); true })
+                                                        if (index < state.draft.lastIndex) add(CustomAccessibilityAction(localizedString(R.string.w14_move_down, "下移")) { onMove(tag.tagid, state.draft[index + 1].tagid); true })
                                                     }
                                                 }
                                                 .focusable(!busy)
@@ -181,27 +184,27 @@ internal fun FollowGroupOrderContent(
                 AppTextButton(
                     enabled = !busy && draggedId == null,
                     onClick = { if (state.dirty) pendingDiscard = "reload" else onReload() },
-                ) { AppText(if (state.original == null) "重试" else "重新读取") }
+                ) { AppText(stringResource(if (state.original == null) R.string.w14_retry else R.string.w14_reload_short)) }
             }
         },
         confirmButton = {
             AppTextButton(onClick = onSave, enabled = state.dirty && !busy && draggedId == null) {
-                AppText(if (state.saving) "保存中…" else "保存")
+                AppText(stringResource(if (state.saving) R.string.w14_saving else R.string.w14_save))
             }
         },
-        dismissButton = { AppTextButton(onClick = requestDismiss, enabled = !state.saving) { AppText("取消") } },
+        dismissButton = { AppTextButton(onClick = requestDismiss, enabled = !state.saving) { AppText(stringResource(R.string.w14_cancel)) } },
     )
     if (pendingDiscard != null) {
         AppAlertDialog(
             onDismissRequest = { pendingDiscard = null },
-            title = { AppText("放弃未保存的排序？") },
-            text = { AppText("当前排序尚未同步到 B 站。") },
+            title = { AppText(stringResource(R.string.w14_discard_order_title)) },
+            text = { AppText(stringResource(R.string.w14_discard_order_desc)) },
             confirmButton = { AppTextButton(onClick = {
                 val reload = pendingDiscard == "reload"
                 pendingDiscard = null
                 if (reload) onReload() else onDismiss()
-            }) { AppText("放弃修改") } },
-            dismissButton = { AppTextButton(onClick = { pendingDiscard = null }) { AppText("继续调整") } },
+            }) { AppText(stringResource(R.string.w14_discard_changes)) } },
+            dismissButton = { AppTextButton(onClick = { pendingDiscard = null }) { AppText(stringResource(R.string.w14_continue_editing)) } },
         )
     }
 }

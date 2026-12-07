@@ -2,6 +2,8 @@ package com.android.purebilibili.feature.list
 
 import com.android.purebilibili.data.model.response.HistoryBusiness
 import com.android.purebilibili.data.model.response.HistoryItem
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal enum class HistoryDeleteAnimationMode {
     SINGLE_DISSOLVE,
@@ -149,13 +151,13 @@ internal fun shouldFinalizeHistoryDeleteSession(
 }
 
 internal fun resolveHistoryPauseActionLabel(isHistoryPaused: Boolean): String {
-    return if (isHistoryPaused) "继续记录" else "暂停记录"
+    return if (isHistoryPaused) localizedString(R.string.w13_history_resume_record, "继续记录") else localizedString(R.string.w13_history_pause_record, "暂停记录")
 }
 
 internal fun resolveHistoryPauseSuccessMessage(nextPaused: Boolean): String {
-    return if (nextPaused) "已暂停历史记录" else "已继续记录历史"
+    return if (nextPaused) localizedString(R.string.w13_history_paused, "已暂停历史记录") else localizedString(R.string.w13_history_resumed, "已继续记录历史")
 }
 
 internal fun resolveHistoryClearConfirmText(visibleCount: Int): String {
-    return "确认清空全部历史记录吗？当前仅显示 $visibleCount 条，本操作会清空账号全部历史。"
+    return localizedString(R.string.w13_history_clear_confirm_fmt, "确认清空全部历史记录吗？当前仅显示 $visibleCount 条，本操作会清空账号全部历史。", visibleCount)
 }

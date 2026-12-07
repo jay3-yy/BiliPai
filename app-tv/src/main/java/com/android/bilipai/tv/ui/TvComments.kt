@@ -2,6 +2,8 @@
 
 package com.android.bilipai.tv.ui
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -101,33 +103,35 @@ internal fun TvCommentsContent(
     var pictureViewer by remember(state.route.key) { mutableStateOf<List<ReplyPicture>?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Large)) {
         Row(verticalAlignment = Alignment.Bottom) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val commentsTitle = stringResource(R.string.tv_comments_title)
             Text(
                 buildString {
-                    append("评论")
-                    if (comments.count > 0) append(" · ${FormatUtils.formatStat(comments.count.toLong())}")
+                    append(commentsTitle)
+                    if (comments.count > 0) append(" · ${tvFormatStat(context, comments.count.toLong())}")
                 },
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.weight(1f),
             )
             TvAppButton(onClick = { sortDialog = true }, modifier = Modifier.testTag("tv-comments-sort")) {
-                Text("排序：" + if (comments.sortMode == CommentGrpcRepository.MODE_TIME) "最新" else "热门")
+                Text(stringResource(R.string.tv_sort_label_format, stringResource(if (comments.sortMode == CommentGrpcRepository.MODE_TIME) R.string.tv_comments_sort_latest else R.string.tv_comments_sort_hot)))
             }
         }
         when {
             comments.items.isEmpty() && comments.loading -> TvSkeletonGrid(Modifier.weight(1f))
             comments.items.isEmpty() && comments.error != null -> TvStateFeedback(
                 comments.error,
-                "重试", model::refreshComments, requester, Modifier.weight(1f))
+                stringResource(R.string.tv_action_retry), model::refreshComments, requester, Modifier.weight(1f))
             comments.items.isEmpty() && !comments.loading -> TvStateFeedback(
-                "评论区已关闭或暂无评论",
-                "刷新", model::refreshComments, requester, Modifier.weight(1f))
+                stringResource(R.string.tv_comments_empty),
+                stringResource(R.string.tv_action_refresh), model::refreshComments, requester, Modifier.weight(1f))
             else -> TvCommentList(comments, model, subClosedTick, onOpenPictures = { pictureViewer = it }, Modifier.weight(1f))
         }
     }
     if (pictureViewer != null) TvCommentPictureViewer(pictureViewer!!, onDismiss = { pictureViewer = null })
     if (sortDialog) TvChoiceDialog(
-        "评论排序",
-        listOf(CommentGrpcRepository.MODE_HOT to "热门", CommentGrpcRepository.MODE_TIME to "最新"),
+        stringResource(R.string.tv_comments_sort_dialog_title),
+        listOf(CommentGrpcRepository.MODE_HOT to stringResource(R.string.tv_comments_sort_hot), CommentGrpcRepository.MODE_TIME to stringResource(R.string.tv_comments_sort_latest)),
         onDismiss = { sortDialog = false },
         onChoose = { sortDialog = false; model.switchCommentSort(it) },
         selectedValue = comments.sortMode,
@@ -183,19 +187,19 @@ private fun TvCommentList(comments: TvCommentsState, model: TvAppViewModel, subC
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(comments.error, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                    TvAppButton(onClick = model::refreshComments) { Text("重试") }
+                    TvAppButton(onClick = model::refreshComments) { Text(stringResource(R.string.tv_action_retry)) }
                 }
             }
         } else if (comments.hasMore) {
             item {
                 Box(Modifier.fillMaxWidth().padding(vertical = AppSpacingTokens.Medium), contentAlignment = Alignment.Center) {
-                    Text("上滑加载更多", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.tv_load_more_scroll_up), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         } else {
             item {
                 Box(Modifier.fillMaxWidth().padding(vertical = AppSpacingTokens.Medium), contentAlignment = Alignment.Center) {
-                    Text("已经到底了", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.tv_list_reached_end), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -248,30 +252,31 @@ private fun TvCommentRow(
             TvCommentBody(reply, expanded = expanded, onOverflowChanged = { textOverflowed = it })
             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacingTokens.Large),
                 verticalAlignment = Alignment.CenterVertically) {
+                val context = androidx.compose.ui.platform.LocalContext.current
                 val location = reply.replyControl?.location.orEmpty()
                 val meta = listOf(
-                    FormatUtils.formatCommentTime(reply.ctime, detailedTimeEnabled = false),
+                    tvFormatCommentTime(context, reply.ctime),
                     location.takeIf { it.isNotBlank() },
                     "Lv${reply.member.levelInfo.currentLevel}".takeIf { reply.member.levelInfo.currentLevel > 0 },
                 ).filterNotNull().joinToString(" · ")
                 Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (reply.replyControl?.isUpTop == true) {
-                    Text("UP 置顶", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.tv_comment_up_pinned), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 if (pictures.isNotEmpty()) {
-                    Text("${pictures.size} 张图片", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.tv_comment_picture_count, pictures.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
-                Text("${FormatUtils.formatStat(reply.like.toLong())} 点赞",
+                Text(stringResource(R.string.tv_comment_likes_count, tvFormatStat(context, reply.like.toLong())),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (replyCount > 0) {
-                    Text("${FormatUtils.formatStat(replyCount.toLong())} 条回复",
+                    Text(stringResource(R.string.tv_comment_replies_count, tvFormatStat(context, replyCount.toLong())),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 } else if (pictures.isNotEmpty() && (expanded || !textOverflowed)) {
-                    Text("确认查看图片",
+                    Text(stringResource(R.string.tv_comment_view_pictures),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 } else if (textOverflowed) {
-                    Text(if (expanded) "确认收起" else "确认展开全文",
+                    Text(stringResource(if (expanded) R.string.tv_comment_collapse else R.string.tv_comment_expand),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -418,14 +423,14 @@ private fun TvSubRepliesDialog(
             .tvGlass(TvUiTokens.shape(ContainerLevel.Dialog), DarkSurfaceElevated, sampleBackdrop = false)
             .padding(TvUiTokens.pagePadding),
             verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium)) {
-            Text("回复 · ${FormatUtils.formatStat(sub.totalCount.toLong())}", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.tv_sub_replies_title_format, tvFormatStat(androidx.compose.ui.platform.LocalContext.current, sub.totalCount.toLong())), style = MaterialTheme.typography.titleLarge)
             when {
                 sub.loading && sub.items.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text("正在加载回复…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.tv_sub_replies_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 sub.error != null && sub.items.isEmpty() -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(sub.error, color = MaterialTheme.colorScheme.error)
-                    TvAppButton(onClick = onRetry) { Text("重试") }
+                    TvAppButton(onClick = onRetry) { Text(stringResource(R.string.tv_action_retry)) }
                 }
                 else -> {
                     LazyColumn(state = listState, modifier = Modifier.weight(1f),
@@ -438,13 +443,13 @@ private fun TvSubRepliesDialog(
                             item {
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     Text(sub.error, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
-                                    TvAppButton(onClick = onRetry) { Text("重试") }
+                                    TvAppButton(onClick = onRetry) { Text(stringResource(R.string.tv_action_retry)) }
                                 }
                             }
                         } else if (!sub.isEnd) {
                             item {
                                 Box(Modifier.fillMaxWidth().padding(vertical = AppSpacingTokens.Small), contentAlignment = Alignment.Center) {
-                                    Text(if (sub.loading) "正在加载…" else "上滑加载更多",
+                                    Text(stringResource(if (sub.loading) R.string.tv_loading else R.string.tv_load_more_scroll_up),
                                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -459,9 +464,9 @@ private fun TvSubRepliesDialog(
             }
             if (rootPictures.isNotEmpty()) TvNavigationItem(selected = false,
                 onClick = { onOpenPictures(rootPictures) }, modifier = Modifier.fillMaxWidth()) {
-                Text("查看根评论图片（${rootPictures.size} 张）")
+                Text(stringResource(R.string.tv_view_root_pictures_format, rootPictures.size))
             }
-            TvAppButton(onClick = dismiss) { Text("关闭") }
+            TvAppButton(onClick = dismiss) { Text(stringResource(R.string.tv_action_close)) }
         }
     }
 }
@@ -504,7 +509,7 @@ private fun TvCommentPictureViewer(pictures: List<ReplyPicture>, onDismiss: () -
             contentAlignment = Alignment.Center) {
             AsyncImage(
                 model = urls[index.coerceIn(0, urls.lastIndex)],
-                contentDescription = "第 ${index + 1} 张图片",
+                contentDescription = stringResource(R.string.tv_picture_index_desc, index + 1),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )

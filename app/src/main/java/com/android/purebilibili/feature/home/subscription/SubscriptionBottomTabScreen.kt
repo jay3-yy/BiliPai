@@ -86,7 +86,7 @@ fun SubscriptionBottomTabScreen(
                     navigationIcon = {
                         if (!isBottomPagerHosted) {
                             AppIconButton(onClick = onBack) {
-                                AppIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                                AppIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.w8h_back))
                             }
                         }
                     },
@@ -95,15 +95,15 @@ fun SubscriptionBottomTabScreen(
                             AppIconButton(onClick = { searchExpanded = !searchExpanded }) {
                                 AppIcon(
                                     if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
-                                    contentDescription = if (searchExpanded) "关闭搜索" else "搜索订阅文章",
+                                    contentDescription = stringResource(if (searchExpanded) R.string.w8h_sub_close_search else R.string.w8h_sub_search_articles),
                                 )
                             }
                             AppIconButton(onClick = { quickAddRequestId += 1 }) {
-                                AppIcon(Icons.Outlined.Add, contentDescription = "添加订阅")
+                                AppIcon(Icons.Outlined.Add, contentDescription = stringResource(R.string.w8h_sub_add))
                             }
                             AppGlassMenuAnchor(onOpen = { moreMenuExpanded = true }) {
                                 AppIconButton(onClick = { moreMenuExpanded = true }) {
-                                    AppIcon(Icons.Default.MoreVert, contentDescription = "订阅菜单")
+                                    AppIcon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.w8h_sub_menu))
                                 }
                                 AppDropdownMenu(
                                     expanded = moreMenuExpanded,
@@ -114,11 +114,11 @@ fun SubscriptionBottomTabScreen(
                                         text = {
                                             AppText(
                                                 if (toolbarState.loading && progress != null && progress.second > 0) {
-                                                    "刷新中 ${progress.first.coerceAtMost(progress.second)}/${progress.second}"
+                                                    stringResource(R.string.w8h_sub_refreshing_progress, progress.first.coerceAtMost(progress.second), progress.second)
                                                 } else if (toolbarState.loading) {
-                                                    "正在刷新…"
+                                                    stringResource(R.string.w8h_loading_ellipsis)
                                                 } else {
-                                                    "刷新订阅"
+                                                    stringResource(R.string.w8h_sub_refresh_action)
                                                 }
                                             )
                                         },
@@ -130,7 +130,7 @@ fun SubscriptionBottomTabScreen(
                                         },
                                     )
                                     AppDropdownMenuItem(
-                                        text = { AppText("全部标为已读（${toolbarState.visibleUnreadCount}）") },
+                                        text = { AppText(stringResource(R.string.w8h_sub_mark_all_read_count, toolbarState.visibleUnreadCount)) },
                                         leadingIcon = { AppIcon(Icons.Outlined.DoneAll, contentDescription = null) },
                                         enabled = toolbarState.visibleUnreadCount > 0,
                                         onClick = {
@@ -141,8 +141,8 @@ fun SubscriptionBottomTabScreen(
                                     AppDropdownMenuItem(
                                         text = {
                                             AppText(
-                                                if (toolbarState.savedNotesCount > 0) "文章笔记（${toolbarState.savedNotesCount}）"
-                                                else "文章笔记"
+                                                if (toolbarState.savedNotesCount > 0) stringResource(R.string.w8h_sub_notes_count, toolbarState.savedNotesCount)
+                                                else stringResource(R.string.w8h_sub_notes)
                                             )
                                         },
                                         leadingIcon = { AppIcon(Icons.Outlined.EditNote, contentDescription = null) },
@@ -152,7 +152,7 @@ fun SubscriptionBottomTabScreen(
                                         },
                                     )
                                     AppDropdownMenuItem(
-                                        text = { AppText("管理全部订阅源") },
+                                        text = { AppText(stringResource(R.string.w8h_sub_manage_all)) },
                                         leadingIcon = { AppIcon(Icons.Outlined.Extension, contentDescription = null) },
                                         onClick = {
                                             moreMenuExpanded = false

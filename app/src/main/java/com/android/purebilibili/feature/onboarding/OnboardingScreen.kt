@@ -158,8 +158,8 @@ fun OnboardingScreen(
                 AppPreferenceGroup(modifier = Modifier.padding(horizontal = 16.dp)) {
                     AppPreference(
                         icon = ImageVector.vectorResource(R.drawable.ms_palette_24),
-                        title = "重新体验新手引导",
-                        subtitle = "直观体验外观风格、深浅配色、液态玻璃与首页布局",
+                        title = stringResource(R.string.w15_ob_replay_title),
+                        subtitle = stringResource(R.string.w15_ob_replay_sub),
                         onClick = { showFirstLaunchSetupReplay = true },
                         showChevron = true,
                     )

@@ -5,6 +5,8 @@ package com.android.purebilibili.data.model.response
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNames
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 // =============== UP主空间 API 响应模型 ===============
 
@@ -518,12 +520,20 @@ data class SpaceVideoCategory(
 )
 
 //  视频排序方式
-enum class VideoSortOrder(val apiValue: String, val displayName: String) {
+enum class VideoSortOrder(val apiValue: String, private val defaultDisplayName: String) {
     PUBDATE("pubdate", "最新发布"),
     OLDEST_PUBDATE("pubdate", "最早发布"),
     CLICK("click", "最多播放"),
-    STOW("stow", "最多收藏")
-}
+    STOW("stow", "最多收藏");
+
+    val displayName: String
+        get() = when (this) {
+            PUBDATE -> R.string.cd_sort_newest
+            OLDEST_PUBDATE -> R.string.cd_sort_oldest
+            CLICK -> R.string.cd_bgm_sort_views
+            STOW -> R.string.cd_sort_most_fav
+            else -> null
+        }?.let { coreDataLocalizedString(it, defaultDisplayName) } ?: defaultDisplayName}
 
 // ==========  合集和系列 Models ==========
 

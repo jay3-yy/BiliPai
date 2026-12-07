@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.download
 
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.app.StatusBarScrollableContent
 import com.android.purebilibili.core.util.responsiveContentWidth
 
@@ -205,6 +206,7 @@ fun DownloadListScreen(
 
     fun refreshAssetForTasks(
         targetTasks: List<DownloadTask>,
+        isSubtitleRefresh: Boolean,
         assetLabel: String,
         activeIds: Set<String>,
         updateActiveIds: ((Set<String>) -> Set<String>) -> Unit,
@@ -213,11 +215,11 @@ fun DownloadListScreen(
         val candidates = targetTasks.filter {
             it.isComplete &&
                 it.id !in activeIds &&
-                (assetLabel != "字幕" || !it.isAudioOnly)
+                (!isSubtitleRefresh || !it.isAudioOnly)
         }
         if (candidates.isEmpty()) return
         if (!NetworkUtils.isNetworkAvailable(context)) {
-            AppStatusPillBus.showOrToast(context, "当前无网络，无法更新$assetLabel")
+            AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_no_network_refresh, assetLabel))
             return
         }
         val pendingIds = candidates.map { it.id }.toMutableSet()
@@ -248,11 +250,11 @@ fun DownloadListScreen(
                 if (!completed) AppStatusPillBus.dismiss()
             }
             val message = when {
-                candidates.size == 1 && successCount == 1 -> "已更新$assetLabel"
-                candidates.size == 1 -> "更新${assetLabel}失败：${lastError ?: "请稍后重试"}"
-                successCount == candidates.size -> "已更新 $successCount 个视频$assetLabel"
-                successCount > 0 -> "已更新 $successCount/${candidates.size} 个视频$assetLabel"
-                else -> "更新${assetLabel}失败：${lastError ?: "请稍后重试"}"
+                candidates.size == 1 && successCount == 1 -> context.getString(R.string.sm_dl_updated_single, assetLabel)
+                candidates.size == 1 -> context.getString(R.string.sm_dl_update_failed, assetLabel, lastError ?: context.getString(R.string.sm_dl_retry_later))
+                successCount == candidates.size -> context.getString(R.string.sm_dl_updated_all, successCount, assetLabel)
+                successCount > 0 -> context.getString(R.string.sm_dl_updated_partial, successCount, candidates.size, assetLabel)
+                else -> context.getString(R.string.sm_dl_update_failed, assetLabel, lastError ?: context.getString(R.string.sm_dl_retry_later))
             }
             AppStatusPillBus.showOrToast(context, message, replaceKey = pillKey)
         }
@@ -261,7 +263,8 @@ fun DownloadListScreen(
     fun refreshDanmakuForTasks(targetTasks: List<DownloadTask>) {
         refreshAssetForTasks(
             targetTasks = targetTasks,
-            assetLabel = "弹幕",
+            isSubtitleRefresh = false,
+            assetLabel = context.getString(R.string.sm_dl_asset_danmaku),
             activeIds = refreshingDanmakuTaskIds,
             updateActiveIds = { update -> refreshingDanmakuTaskIds = update(refreshingDanmakuTaskIds) },
             refreshAction = DownloadManager::refreshTaskDanmaku,
@@ -271,7 +274,8 @@ fun DownloadListScreen(
     fun refreshSubtitleForTasks(targetTasks: List<DownloadTask>) {
         refreshAssetForTasks(
             targetTasks = targetTasks,
-            assetLabel = "字幕",
+            isSubtitleRefresh = true,
+            assetLabel = context.getString(R.string.sm_dl_asset_subtitle),
             activeIds = refreshingSubtitleTaskIds,
             updateActiveIds = { update -> refreshingSubtitleTaskIds = update(refreshingSubtitleTaskIds) },
             refreshAction = DownloadManager::refreshTaskSubtitle,
@@ -370,7 +374,7 @@ fun DownloadListScreen(
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 AppTopBar(
-                    title = if (selectionMode) "已选 ${selectedCompletedIds.size} 项" else "离线缓存",
+                    title = if (selectionMode) stringResource(R.string.sm_dl_selected_count, selectedCompletedIds.size) else stringResource(R.string.sm_dl_title),
                     navigationIcon = {
                         AppIconButton(onClick = {
                             if (selectionMode) {
@@ -379,7 +383,7 @@ fun DownloadListScreen(
                         }) {
                             AppIcon(
                                 imageVector = if (selectionMode) Icons.Outlined.Close else rememberAppBackIcon(),
-                                contentDescription = if (selectionMode) "退出多选" else "返回",
+                                contentDescription = stringResource(if (selectionMode) R.string.sm_dl_exit_selection else R.string.common_back),
                             )
                         }
                     },
@@ -388,7 +392,7 @@ fun DownloadListScreen(
                         val hasResumable = allTaskList.any(::shouldContinueAllInclude)
                         if (selectionMode) {
                             AppTextButton(onClick = exitSelection, enabled = !deletingBatch) {
-                                AppText("完成")
+                                AppText(stringResource(R.string.common_done))
                             }
                         } else {
                             if (allTaskList.isNotEmpty()) {
@@ -396,7 +400,7 @@ fun DownloadListScreen(
                                     groups = listOf(
                                         DownloadListSortOrder.entries.map { order ->
                                             AppWindowAction(
-                                                label = order.label,
+                                                label = localizedDownloadSortLabel(order),
                                                 selected = sortOrder == order,
                                                 onClick = {
                                                     if (sortOrder != order) {
@@ -415,7 +419,7 @@ fun DownloadListScreen(
                                 ) {
                                     AppIcon(
                                         imageVector = Icons.AutoMirrored.Outlined.Sort,
-                                        contentDescription = "排序：${sortOrder.label}",
+                                        contentDescription = stringResource(R.string.sm_dl_sort_desc, localizedDownloadSortLabel(sortOrder)),
                                     )
                                 }
                             }
@@ -437,7 +441,7 @@ fun DownloadListScreen(
                                     buildList {
                                         add(
                                             AppWindowAction(
-                                                label = "仅在非计费网络缓存",
+                                                label = stringResource(R.string.sm_dl_wifi_only),
                                                 selected = downloadWifiOnly,
                                                 onClick = {
                                                     val nextWifiOnly = !downloadWifiOnly
@@ -445,18 +449,19 @@ fun DownloadListScreen(
                                                         DownloadManager.setWifiOnly(nextWifiOnly)
                                                         AppStatusPillBus.showOrToast(
                                                             context,
-                                                            if (nextWifiOnly) "已限制为非计费网络" else "已允许使用计费网络缓存",
-                                                        )
+                                                            context.getString(if (nextWifiOnly) R.string.sm_dl_wifi_only_on_toast else R.string.sm_dl_wifi_only_off_toast),
+                                                            Toast.LENGTH_SHORT,
+                                                        ).show()
                                                     }
                                                 },
                                             )
                                         )
                                         add(
                                             AppWindowAction(
-                                                label = "同时下载数：$maxConcurrentDownloads",
+                                                label = stringResource(R.string.sm_dl_max_concurrent, maxConcurrentDownloads),
                                                 children = (1..4).map { count ->
                                                     AppWindowAction(
-                                                        label = "$count 个任务",
+                                                        label = stringResource(R.string.sm_dl_concurrent_count, count),
                                                         selected = maxConcurrentDownloads == count,
                                                         onClick = {
                                                             if (maxConcurrentDownloads != count) {
@@ -474,7 +479,7 @@ fun DownloadListScreen(
                                             )
                                         )
                                         val speedLimitOptions = listOf(
-                                            0 to "不限速",
+                                            0 to stringResource(R.string.sm_dl_unlimited),
                                             2048 to "2 MB/s",
                                             5120 to "5 MB/s",
                                             10240 to "10 MB/s",
@@ -483,7 +488,7 @@ fun DownloadListScreen(
                                             ?: "${(speedLimitKbps / 1024).coerceAtLeast(1)} MB/s"
                                         add(
                                             AppWindowAction(
-                                                label = "下载限速：$speedLimitLabel",
+                                                label = stringResource(R.string.sm_dl_speed_limit, speedLimitLabel),
                                                 children = speedLimitOptions.map { (limitValue, optionLabel) ->
                                                     AppWindowAction(
                                                         label = optionLabel,
@@ -505,14 +510,14 @@ fun DownloadListScreen(
                                         add(
                                             AppWindowAction(
                                                 label = if (downloadExportTreeUri.isNullOrBlank()) {
-                                                    "设置自定义导出目录"
+                                                    stringResource(R.string.sm_dl_set_export_dir)
                                                 } else {
-                                                    "更换自定义导出目录"
+                                                    stringResource(R.string.sm_dl_change_export_dir)
                                                 },
                                                 onClick = {
                                                     runCatching { exportDirectoryPicker.launch(null) }
                                                         .onFailure {
-                                                            AppStatusPillBus.showOrToast(context, "无法打开系统目录选择器")
+                                                            AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_dir_picker_failed))
                                                         }
                                                 },
                                             )
@@ -520,11 +525,11 @@ fun DownloadListScreen(
                                         if (!downloadExportTreeUri.isNullOrBlank()) {
                                             add(
                                                 AppWindowAction(
-                                                    label = "清除自定义导出目录",
+                                                    label = stringResource(R.string.sm_dl_clear_export_dir),
                                                     onClick = {
                                                         actionScope.launch {
                                                             SettingsManager.setDownloadExportTreeUri(context, null)
-                                                            AppStatusPillBus.showOrToast(context, "已恢复默认应用内缓存目录")
+                                                            AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_dir_cleared_toast))
                                                         }
                                                     },
                                                 )
@@ -534,10 +539,10 @@ fun DownloadListScreen(
                                             add(
                                                 AppWindowAction(
                                                     label = when {
-                                                        exportingBatch -> "正在导出到目录…"
+                                                        exportingBatch -> stringResource(R.string.sm_dl_exporting_dir)
                                                         unexportedCompletedCount > 0 ->
-                                                            "补导出到自定义目录 ($unexportedCompletedCount)"
-                                                        else -> "校验并补导出目录"
+                                                            stringResource(R.string.sm_dl_backfill_export_count, unexportedCompletedCount)
+                                                        else -> stringResource(R.string.sm_dl_verify_export_dir)
                                                     },
                                                     enabled = !exportingBatch,
                                                     onClick = {
@@ -549,10 +554,10 @@ fun DownloadListScreen(
                                                                         DownloadManager.exportCompletedTasksToUserDirectory()
                                                                     val msg = when {
                                                                         exported > 0 && failed > 0 ->
-                                                                            "已完整导出 $exported 项，$failed 项未完整导出"
-                                                                        exported > 0 -> "已导出 $exported 项到自定义目录"
-                                                                        failed > 0 -> "有 $failed 项未完整导出，请检查文件和目录授权"
-                                                                        else -> "未发现需要补导出的文件"
+                                                                            context.getString(R.string.sm_dl_export_mixed, exported, failed)
+                                                                        exported > 0 -> context.getString(R.string.sm_dl_export_ok_dir, exported)
+                                                                        failed > 0 -> context.getString(R.string.sm_dl_export_failed_items, failed)
+                                                                        else -> context.getString(R.string.sm_dl_export_none_needed)
                                                                     }
                                                                     AppStatusPillBus.showOrToast(context, msg)
                                                                 } finally {
@@ -567,7 +572,7 @@ fun DownloadListScreen(
                                         if (hasAnyTasks) {
                                             add(
                                                 AppWindowAction(
-                                                    label = "合并分P显示",
+                                                    label = stringResource(R.string.sm_dl_group_by_bvid),
                                                     selected = groupMultiPart,
                                                     onClick = {
                                                         actionScope.launch {
@@ -581,13 +586,13 @@ fun DownloadListScreen(
                                             )
                                         }
                                         if (canManage) {
-                                            add(AppWindowAction(label = "管理", onClick = { selectionMode = true }))
+                                            add(AppWindowAction(label = stringResource(R.string.sm_dl_manage), onClick = { selectionMode = true }))
                                             add(
                                                 AppWindowAction(
                                                     label = if (refreshingDanmakuTaskIds.isNotEmpty()) {
-                                                        "正在更新弹幕…"
+                                                        stringResource(R.string.sm_dl_updating_danmaku)
                                                     } else {
-                                                        "更新全部弹幕"
+                                                        stringResource(R.string.sm_dl_update_all_danmaku)
                                                     },
                                                     enabled = refreshingDanmakuTaskIds.isEmpty(),
                                                     onClick = {
@@ -601,9 +606,9 @@ fun DownloadListScreen(
                                                 add(
                                                     AppWindowAction(
                                                         label = if (refreshingSubtitleTaskIds.isNotEmpty()) {
-                                                            "正在更新字幕…"
+                                                            stringResource(R.string.sm_dl_updating_subtitle)
                                                         } else {
-                                                            "更新全部字幕"
+                                                            stringResource(R.string.sm_dl_update_all_subtitle)
                                                         },
                                                         enabled = refreshingSubtitleTaskIds.isEmpty(),
                                                         onClick = {
@@ -620,15 +625,16 @@ fun DownloadListScreen(
                                         if (hasFailedTasks) {
                                             add(
                                                 AppWindowAction(
-                                                    label = "重试全部失败",
+                                                    label = stringResource(R.string.sm_dl_retry_all_failed),
                                                     onClick = {
                                                         actionScope.launch {
                                                             val count = DownloadManager.retryFailedTasks()
                                                             if (count > 0) {
                                                                 AppStatusPillBus.showOrToast(
                                                                     context,
-                                                                    "已重新加入队列：$count 项",
-                                                                )
+                                                                    context.getString(R.string.sm_dl_requeued_count, count),
+                                                                    Toast.LENGTH_SHORT,
+                                                                ).show()
                                                             }
                                                         }
                                                     },
@@ -636,7 +642,7 @@ fun DownloadListScreen(
                                             )
                                             add(
                                                 AppWindowAction(
-                                                    label = "清理失败任务 ($failedTaskCount)",
+                                                    label = stringResource(R.string.sm_dl_clear_failed_count, failedTaskCount),
                                                     onClick = { pendingClearFailedConfirm = true },
                                                 )
                                             )
@@ -644,7 +650,7 @@ fun DownloadListScreen(
                                         if (hasActive || hasResumable) {
                                             add(
                                                 AppWindowAction(
-                                                    label = if (hasActive) "暂停全部" else "继续全部",
+                                                    label = stringResource(if (hasActive) R.string.sm_dl_pause_all else R.string.sm_dl_resume_all),
                                                     onClick = {
                                                         actionScope.launch {
                                                             if (hasActive) {
@@ -664,7 +670,7 @@ fun DownloadListScreen(
                                     }
                                 ),
                             ) {
-                                AppIcon(rememberAppMoreIcon(), contentDescription = "更多管理")
+                                AppIcon(rememberAppMoreIcon(), contentDescription = stringResource(R.string.sm_dl_more_manage))
                             }
                             VideoListLayoutToggle(
                                 singleColumn = listLayout.singleColumn,
@@ -692,7 +698,7 @@ fun DownloadListScreen(
                         AppLiquidAwareSearchField(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
-                            placeholder = "搜索标题、合集、UP 主、BV 号或画质",
+                            placeholder = stringResource(R.string.sm_dl_search_hint),
                             modifier = Modifier.fillMaxWidth(),
                             backdrop = LocalAppTopBarIconBackdrop.current,
                             isScrollInProgressProvider = { gridState.isScrollInProgress },
@@ -710,7 +716,7 @@ fun DownloadListScreen(
                                 com.android.purebilibili.core.ui.components.AppFilterChip(
                                     selected = filterMode == mode,
                                     onClick = { filterMode = mode },
-                                    label = { AppText(mode.label) },
+                                    label = { AppText(localizedDownloadFilterLabel(mode)) },
                                 )
                             }
                         }
@@ -739,8 +745,8 @@ fun DownloadListScreen(
                 contentAlignment = Alignment.Center
             ) {
                 com.android.purebilibili.core.ui.EmptyState(
-                    message = "暂无缓存视频",
-                    subtitle = "在视频详情页点击「缓存」按钮下载",
+                    message = stringResource(R.string.sm_dl_empty_title),
+                    subtitle = stringResource(R.string.sm_dl_empty_subtitle),
                 )
             }
         } else if (displayEntries.isEmpty()) {
@@ -755,22 +761,22 @@ fun DownloadListScreen(
                     verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Small),
                 ) {
                     com.android.purebilibili.core.ui.EmptyState(
-                        message = if (hasActiveSearch) "未找到匹配的缓存视频" else "当前筛选下暂无内容",
+                        message = stringResource(if (hasActiveSearch) R.string.sm_dl_empty_search else R.string.sm_dl_empty_filter),
                         subtitle = if (hasActiveSearch) {
-                            "试试更换标题、合集、UP 主、BV 号或画质关键词"
+                            stringResource(R.string.sm_dl_empty_search_hint)
                         } else {
-                            "可切换其他筛选分类查看已缓存内容"
+                            stringResource(R.string.sm_dl_empty_filter_hint)
                         },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (hasActiveSearch) {
                             AppTextButton(onClick = { searchQuery = "" }) {
-                                AppText("清除搜索")
+                                AppText(stringResource(R.string.sm_dl_clear_search))
                             }
                         }
                         if (hasActiveFilter) {
                             AppTextButton(onClick = { filterMode = DownloadListFilterMode.ALL }) {
-                                AppText("显示全部")
+                                AppText(stringResource(R.string.sm_dl_show_all))
                             }
                         }
                     }
@@ -824,7 +830,7 @@ fun DownloadListScreen(
                                     )
                                 },
                             ) {
-                                AppText(if (allVisibleSelected) "取消全选" else "全选")
+                                AppText(stringResource(if (allVisibleSelected) R.string.sm_dl_unselect_all else R.string.sm_dl_select_all))
                             }
                             Spacer(Modifier.weight(1f))
                             if (!downloadExportTreeUri.isNullOrBlank()) {
@@ -840,9 +846,9 @@ fun DownloadListScreen(
                                                         DownloadManager.exportCompletedTasksToUserDirectory(targetIds)
                                                     val msg = when {
                                                         exported > 0 && failed > 0 ->
-                                                            "已完整导出 $exported 项，$failed 项未完整导出"
-                                                        exported > 0 -> "已完整导出 $exported 项到自定义目录"
-                                                        else -> "导出未完成，请检查文件和目录授权"
+                                                            context.getString(R.string.sm_dl_export_mixed, exported, failed)
+                                                        exported > 0 -> context.getString(R.string.sm_dl_export_complete_dir, exported)
+                                                        else -> context.getString(R.string.sm_dl_export_incomplete_check)
                                                     }
                                                     AppStatusPillBus.showOrToast(context, msg)
                                                     if (exported > 0) exitSelection()
@@ -853,14 +859,14 @@ fun DownloadListScreen(
                                         }
                                     },
                                 ) {
-                                    AppText(if (exportingBatch) "导出中…" else "导出 (${selectedCompletedIds.size})")
+                                    AppText(if (exportingBatch) stringResource(R.string.sm_dl_exporting_short) else stringResource(R.string.sm_dl_export_count, selectedCompletedIds.size))
                                 }
                             }
                             AppTextButton(
                                 enabled = !deletingBatch && !exportingBatch && selectedCompletedIds.isNotEmpty(),
                                 onClick = { pendingBatchDeleteIds = selectedCompletedIds.toSet() },
                             ) {
-                                AppText(if (deletingBatch) "删除中…" else "删除 (${selectedCompletedIds.size})")
+                                AppText(if (deletingBatch) stringResource(R.string.sm_dl_deleting_short) else stringResource(R.string.sm_dl_delete_count, selectedCompletedIds.size))
                             }
                         }
                     }
@@ -876,9 +882,9 @@ fun DownloadListScreen(
                         ) {
                             AppText(
                                 text = if (hasActiveSearch) {
-                                    "找到 ${taskList.size} / ${allTaskList.size} 个 · ${sortOrder.label}"
+                                    stringResource(R.string.sm_dl_search_summary, taskList.size, allTaskList.size, localizedDownloadSortLabel(sortOrder))
                                 } else {
-                                    "排序：${sortOrder.label}"
+                                    stringResource(R.string.sm_dl_sort_desc, localizedDownloadSortLabel(sortOrder))
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppContentColors.secondaryText(),
@@ -888,7 +894,7 @@ fun DownloadListScreen(
                             )
                             if (hasActiveSearch) {
                                 AppTextButton(onClick = { searchQuery = "" }) {
-                                    AppText("清除搜索")
+                                    AppText(stringResource(R.string.sm_dl_clear_search))
                                 }
                             } else {
                                 AppTextButton(
@@ -902,7 +908,7 @@ fun DownloadListScreen(
                                         }
                                     }
                                 ) {
-                                    AppText("恢复默认")
+                                    AppText(stringResource(R.string.sm_dl_reset_default))
                                 }
                             }
                         }
@@ -940,7 +946,7 @@ fun DownloadListScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 AppText(
-                                    text = "继续上次观看 · $resumeTitle",
+                                    text = stringResource(R.string.sm_dl_resume_last, resumeTitle),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = AppContentColors.primaryText(),
@@ -973,7 +979,7 @@ fun DownloadListScreen(
                                                 throw cancelled
                                             } catch (error: Exception) {
                                                 android.util.Log.e("DownloadList", "Failed to delete cache task ${task.id}", error)
-                                                AppStatusPillBus.showOrToast(context, "删除失败，请重试")
+                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_delete_failed_retry))
                                             } finally {
                                                 dissolvingTaskIds = dissolvingTaskIds - task.id
                                                 deletingTaskId = null
@@ -1003,7 +1009,7 @@ fun DownloadListScreen(
                                         when (target) {
                                             DownloadTaskClickTarget.OfflinePlayer -> onOfflineVideoClick(task.id)
                                             DownloadTaskClickTarget.OnlinePlayer -> {
-                                                AppStatusPillBus.showOrToast(context, "本地文件不可用，已切换在线播放")
+                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_offline_missing_online))
                                                 onVideoClick(task.bvid)
                                             }
                                             null -> Unit
@@ -1070,7 +1076,7 @@ fun DownloadListScreen(
                                             onPrioritize = {
                                                 actionScope.launch {
                                                     if (DownloadManager.prioritizeTask(task.id)) {
-                                                        AppStatusPillBus.showOrToast(context, "已设为优先下载")
+                                                        AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_prioritized_toast))
                                                     }
                                                 }
                                             },
@@ -1157,7 +1163,7 @@ fun DownloadListScreen(
                                         when (resolveDownloadTaskClickTarget(part, isNetworkAvailable)) {
                                             DownloadTaskClickTarget.OfflinePlayer -> onOfflineVideoClick(part.id)
                                             DownloadTaskClickTarget.OnlinePlayer -> {
-                                                AppStatusPillBus.showOrToast(context, "本地文件不可用，已切换在线播放")
+                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_offline_missing_online))
                                                 onVideoClick(part.bvid)
                                             }
                                             null -> Unit
@@ -1170,7 +1176,7 @@ fun DownloadListScreen(
                                     onPartPrioritize = { part ->
                                         actionScope.launch {
                                             if (DownloadManager.prioritizeTask(part.id)) {
-                                                AppStatusPillBus.showOrToast(context, "已设为优先下载")
+                                                AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_prioritized_toast))
                                             }
                                         }
                                     },
@@ -1239,17 +1245,21 @@ fun DownloadListScreen(
                         allTaskList.count { it.isComplete && it.hasCompleteExport }
                     }
                     val videoStorageBytes = (totalStorageBytes - audioStorageBytes).coerceAtLeast(0L)
+                    val statsSearchPrefix = stringResource(R.string.sm_dl_stats_search_prefix, taskList.size, allTaskList.size)
+                    val statsTotalPrefix = stringResource(R.string.sm_dl_stats_total_prefix, allTaskList.size)
+                    val statsVideoPrefix = stringResource(R.string.sm_dl_stats_video_prefix)
+                    val statsAudioPrefix = stringResource(R.string.sm_dl_stats_audio_prefix)
                     val storageSummary = buildString {
                         if (hasActiveSearch) {
-                            append("匹配 ${taskList.size} / 共 ${allTaskList.size} 个 · 总已用 ")
+                            append(statsSearchPrefix)
                         } else {
-                            append("共 ${allTaskList.size} 个 · 已用 ")
+                            append(statsTotalPrefix)
                         }
                         append(formatDownloadStorageBytes(totalStorageBytes))
                         if (videoStorageBytes > 0L && audioStorageBytes > 0L) {
-                            append("（视频 ")
+                            append(statsVideoPrefix)
                             append(formatDownloadStorageBytes(videoStorageBytes))
-                            append(" · 音频 ")
+                            append(statsAudioPrefix)
                             append(formatDownloadStorageBytes(audioStorageBytes))
                             append("）")
                         }
@@ -1268,14 +1278,14 @@ fun DownloadListScreen(
                         if (!downloadExportTreeUri.isNullOrBlank() && completedTotalCount > 0) {
                             Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                             AppText(
-                                text = "外置导出：已同步 $exportedCompletedCount / $completedTotalCount 项",
+                                text = stringResource(R.string.sm_dl_export_sync_count, exportedCompletedCount, completedTotalCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AppContentColors.secondaryText(),
                             )
                         }
                         Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                         AppText(
-                            text = "存储位置",
+                            text = stringResource(R.string.sm_dl_storage_location),
                             style = MaterialTheme.typography.labelSmall,
                             color = AppContentColors.secondaryText()
                         )
@@ -1296,9 +1306,9 @@ fun DownloadListScreen(
     if (pendingBatchDeleteIds.isNotEmpty()) {
         AppAlertDialog(
             onDismissRequest = { pendingBatchDeleteIds = emptySet() },
-            title = { AppText("批量删除缓存") },
+            title = { AppText(stringResource(R.string.sm_dl_batch_delete_title)) },
             text = {
-                AppText("确定删除选中的 ${pendingBatchDeleteIds.size} 个已缓存视频吗？视频、音频、封面、弹幕和字幕文件将一并清除，此操作无法撤销。")
+                AppText(stringResource(R.string.sm_dl_batch_delete_msg, pendingBatchDeleteIds.size))
             },
             confirmButton = {
                 AppTextButton(enabled = !deletingBatch, onClick = {
@@ -1327,19 +1337,20 @@ fun DownloadListScreen(
                                 if (failedCount == 0) exitSelection()
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    if (failedCount == 0) "已删除所选缓存" else "$failedCount 项删除失败，请重试",
-                                )
+                                    if (failedCount == 0) context.getString(R.string.sm_dl_batch_deleted_ok) else context.getString(R.string.sm_dl_batch_delete_partial_fail, failedCount),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                             } finally {
                                 deletingBatch = false
                             }
                         }
                     }
                 }) {
-                    AppText("删除", color = AppContentColors.error())
+                    AppText(stringResource(R.string.common_delete), color = AppContentColors.error())
                 }
             },
             dismissButton = {
-                AppTextButton(onClick = { pendingBatchDeleteIds = emptySet() }) { AppText("取消") }
+                AppTextButton(onClick = { pendingBatchDeleteIds = emptySet() }) { AppText(stringResource(R.string.common_cancel)) }
             },
         )
     }
@@ -1385,7 +1396,7 @@ fun DownloadListScreen(
                     when (resolveDownloadTaskClickTarget(part, isNetworkAvailable)) {
                         DownloadTaskClickTarget.OfflinePlayer -> onOfflineVideoClick(part.id)
                         DownloadTaskClickTarget.OnlinePlayer -> {
-                            AppStatusPillBus.showOrToast(context, "本地文件不可用，已切换在线播放")
+                            AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_offline_missing_online))
                             onVideoClick(part.bvid)
                         }
                         null -> Unit
@@ -1398,7 +1409,7 @@ fun DownloadListScreen(
                 onPartPrioritize = { part ->
                     actionScope.launch {
                         if (DownloadManager.prioritizeTask(part.id)) {
-                            AppStatusPillBus.showOrToast(context, "已设为优先下载")
+                            AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_prioritized_toast))
                         }
                     }
                 },
@@ -1414,13 +1425,13 @@ fun DownloadListScreen(
     }
 
     pendingDeleteGroup?.let { groupToDelete ->
-        val groupNoun = if (groupToDelete.isCollectionGroup) "${groupToDelete.groupTypeBadge}条目" else "分P缓存"
+        val groupNoun = if (groupToDelete.isCollectionGroup) stringResource(R.string.sm_dl_noun_collection_item, groupToDelete.groupTypeBadge) else stringResource(R.string.sm_dl_noun_part_cache)
         AppAlertDialog(
             onDismissRequest = { pendingDeleteGroup = null },
-            title = { AppText("删除全部$groupNoun") },
+            title = { AppText(stringResource(R.string.sm_dl_delete_group_title, groupNoun)) },
             text = {
                 AppText(
-                    text = "确定删除「${groupToDelete.groupTitle}」下的全部 ${groupToDelete.tasks.size} 个${groupNoun}吗？视频、音频、弹幕和字幕文件将一并清除。",
+                    text = stringResource(R.string.sm_dl_delete_group_msg, groupToDelete.groupTitle, groupToDelete.tasks.size, groupNoun),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -1445,19 +1456,20 @@ fun DownloadListScreen(
                                 }
                                 AppStatusPillBus.showOrToast(
                                     context,
-                                    if (failed == 0) "已删除全部分P缓存" else "$failed 个分P删除失败，请重试",
-                                )
+                                    if (failed == 0) context.getString(R.string.sm_dl_group_deleted_ok) else context.getString(R.string.sm_dl_group_delete_fail, failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                             }
                         }
                     },
                     modifier = Modifier.appElasticPress(),
                 ) {
-                    AppText("删除", color = AppContentColors.error())
+                    AppText(stringResource(R.string.common_delete), color = AppContentColors.error())
                 }
             },
             dismissButton = {
                     TextButton(onClick = { pendingDeleteGroup = null }, modifier = Modifier.appElasticPress()) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -1492,9 +1504,9 @@ fun DownloadListScreen(
         val failedCount = allTaskList.count { it.isFailed }
         AppAlertDialog(
             onDismissRequest = { pendingClearFailedConfirm = false },
-            title = { AppText("清理失败任务") },
+            title = { AppText(stringResource(R.string.sm_dl_clear_failed_title)) },
             text = {
-                AppText("确定清理全部 $failedCount 个下载失败的任务及其残留文件吗？")
+                AppText(stringResource(R.string.sm_dl_clear_failed_msg, failedCount))
             },
             confirmButton = {
                 AppTextButton(onClick = {
@@ -1502,16 +1514,16 @@ fun DownloadListScreen(
                     actionScope.launch {
                         val removed = DownloadManager.removeFailedTasks()
                         if (removed > 0) {
-                            AppStatusPillBus.showOrToast(context, "已清理 $removed 个失败任务")
+                            AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_cleared_failed_toast, removed))
                         }
                     }
                 }) {
-                    AppText("清理", color = AppContentColors.error())
+                    AppText(stringResource(R.string.sm_dl_clear_btn), color = AppContentColors.error())
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { pendingClearFailedConfirm = false }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -1520,7 +1532,7 @@ fun DownloadListScreen(
     inspectingDetailTask?.let { detailTask ->
         AppAlertDialog(
             onDismissRequest = { inspectingDetailTask = null },
-            title = { AppText("缓存任务详情") },
+            title = { AppText(stringResource(R.string.sm_dl_detail_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AppText(
@@ -1530,21 +1542,21 @@ fun DownloadListScreen(
                     )
                     detailTask.groupTitle?.takeIf(String::isNotBlank)?.let { groupName ->
                         AppText(
-                            text = "所属合集：$groupName",
+                            text = stringResource(R.string.sm_dl_detail_collection, groupName),
                             style = MaterialTheme.typography.labelSmall,
                             color = AppContentColors.secondaryText(),
                         )
                     }
                     AppText(
-                        text = "清晰度：${detailTask.qualityDesc} · 体积：${formatDownloadStorageBytes(resolveDownloadTaskSortSizeBytes(detailTask))}",
+                        text = stringResource(R.string.sm_dl_detail_quality_size, detailTask.qualityDesc, formatDownloadStorageBytes(resolveDownloadTaskSortSizeBytes(detailTask))),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.secondaryText(),
                     )
                     AppText(
                         text = when {
-                            !detailTask.hasCompleteExport -> "外置导出：未导出"
-                            detailTask.exportedAsSplitArchive -> "外置导出：分轨 ZIP（字幕 ${detailTask.exportedSubtitleUris.size} 轨）"
-                            else -> "外置导出：已同步（字幕 ${detailTask.exportedSubtitleUris.size} 轨）"
+                            !detailTask.hasCompleteExport -> stringResource(R.string.sm_dl_detail_export_none)
+                            detailTask.exportedAsSplitArchive -> stringResource(R.string.sm_dl_detail_export_zip, detailTask.exportedSubtitleUris.size)
+                            else -> stringResource(R.string.sm_dl_detail_export_synced, detailTask.exportedSubtitleUris.size)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.secondaryText(),
@@ -1552,18 +1564,18 @@ fun DownloadListScreen(
                     DownloadAssetKind.entries.forEach { kind ->
                         val asset = detailTask.assetState(kind)
                         val kindLabel = when (kind) {
-                            DownloadAssetKind.VIDEO -> "视频流"
-                            DownloadAssetKind.AUDIO -> "音频流"
-                            DownloadAssetKind.COVER -> "封面"
-                            DownloadAssetKind.DANMAKU -> "弹幕"
-                            DownloadAssetKind.SUBTITLE -> "字幕"
+                            DownloadAssetKind.VIDEO -> stringResource(R.string.sm_dl_kind_video)
+                            DownloadAssetKind.AUDIO -> stringResource(R.string.sm_dl_kind_audio)
+                            DownloadAssetKind.COVER -> stringResource(R.string.sm_dl_kind_cover)
+                            DownloadAssetKind.DANMAKU -> stringResource(R.string.sm_dl_asset_danmaku)
+                            DownloadAssetKind.SUBTITLE -> stringResource(R.string.sm_dl_asset_subtitle)
                         }
                         val statusLabel = when (asset?.status) {
-                            DownloadAssetStatus.COMPLETED -> "已完成" + asset.totalBytes.takeIf { it > 0L }?.let { " (${formatDownloadStorageBytes(it)})" }.orEmpty()
-                            DownloadAssetStatus.FAILED -> "失败" + asset.errorMessage?.takeIf(String::isNotBlank)?.let { "：$it" }.orEmpty()
-                            DownloadAssetStatus.DOWNLOADING -> "下载中"
-                            DownloadAssetStatus.SKIPPED -> "已跳过"
-                            else -> "未开始"
+                            DownloadAssetStatus.COMPLETED -> stringResource(R.string.sm_dl_status_completed) + asset.totalBytes.takeIf { it > 0L }?.let { " (${formatDownloadStorageBytes(it)})" }.orEmpty()
+                            DownloadAssetStatus.FAILED -> stringResource(R.string.sm_dl_status_failed) + asset.errorMessage?.takeIf(String::isNotBlank)?.let { "：$it" }.orEmpty()
+                            DownloadAssetStatus.DOWNLOADING -> stringResource(R.string.sm_dl_status_downloading)
+                            DownloadAssetStatus.SKIPPED -> stringResource(R.string.sm_dl_status_skipped)
+                            else -> stringResource(R.string.sm_dl_status_not_started)
                         }
                         AppText(
                             text = "$kindLabel：$statusLabel",
@@ -1593,8 +1605,9 @@ fun DownloadListScreen(
                                         val (exported, _) = DownloadManager.exportCompletedTasksToUserDirectory(listOf(detailTask.id))
                                         AppStatusPillBus.showOrToast(
                                             context,
-                                            if (exported > 0) "已补导出到自定义目录" else "补导出失败，请检查文件或目录授权",
-                                        )
+                                            context.getString(if (exported > 0) R.string.sm_dl_backfill_single_ok else R.string.sm_dl_backfill_single_fail),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                     } finally {
                                         exportingBatch = false
                                     }
@@ -1602,7 +1615,7 @@ fun DownloadListScreen(
                             }
                         },
                     ) {
-                        AppText("补导出到此目录")
+                        AppText(stringResource(R.string.sm_dl_backfill_btn))
                     }
                 }
             } else {
@@ -1610,7 +1623,7 @@ fun DownloadListScreen(
             },
             confirmButton = {
                 AppTextButton(onClick = { inspectingDetailTask = null }) {
-                    AppText("关闭")
+                    AppText(stringResource(R.string.common_close))
                 }
             },
         )
@@ -1619,7 +1632,7 @@ fun DownloadListScreen(
     inspectingFailureTask?.let { failedTask ->
         AppAlertDialog(
             onDismissRequest = { inspectingFailureTask = null },
-            title = { AppText("下载失败详情") },
+            title = { AppText(stringResource(R.string.sm_dl_fail_detail_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppText(
@@ -1628,7 +1641,7 @@ fun DownloadListScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
                     AppText(
-                        text = failedTask.errorMessage?.takeIf(String::isNotBlank) ?: "未知错误，请检查网络或视频权限后重试",
+                        text = failedTask.errorMessage?.takeIf(String::isNotBlank) ?: stringResource(R.string.sm_dl_fail_unknown_msg),
                         style = MaterialTheme.typography.bodySmall,
                         color = AppContentColors.error(),
                     )
@@ -1641,12 +1654,12 @@ fun DownloadListScreen(
                         DownloadManager.startDownload(failedTask.id)
                     }
                 }) {
-                    AppText("立即重试")
+                    AppText(stringResource(R.string.sm_dl_retry_now))
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { inspectingFailureTask = null }) {
-                    AppText("关闭")
+                    AppText(stringResource(R.string.common_close))
                 }
             },
         )
@@ -1656,10 +1669,10 @@ fun DownloadListScreen(
     pendingDeleteTask?.let { taskToDelete ->
         AppAlertDialog(
             onDismissRequest = { pendingDeleteTask = null },
-            title = { AppText("删除缓存") },
+            title = { AppText(stringResource(R.string.sm_dl_delete_single_title)) },
             text = {
                 AppText(
-                    text = "确定删除「${taskToDelete.title}」吗？已下载的视频、音频、弹幕和字幕文件将一并清除。",
+                    text = stringResource(R.string.sm_dl_delete_single_msg, taskToDelete.title),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -1684,7 +1697,7 @@ fun DownloadListScreen(
                                     throw cancelled
                                 } catch (error: Exception) {
                                     android.util.Log.e("DownloadList", "Failed to delete cache task ${taskToDelete.id}", error)
-                                    AppStatusPillBus.showOrToast(context, "删除失败，请重试")
+                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.sm_dl_delete_failed_retry))
                                 } finally {
                                     deletingTaskId = null
                                 }
@@ -1692,12 +1705,12 @@ fun DownloadListScreen(
                         }
                     }, modifier = Modifier.appElasticPress()
                 ) {
-                    AppText("删除", color = AppContentColors.error())
+                    AppText(stringResource(R.string.common_delete), color = AppContentColors.error())
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteTask = null }, modifier = Modifier.appElasticPress()) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -1838,7 +1851,7 @@ internal fun DownloadTaskItem(
                         when (task.status) {
                             DownloadStatus.QUEUED -> {
                                 AppText(
-                                    if (task.isWaitingForRetry) "等待重试" else "排队中",
+                                    stringResource(if (task.isWaitingForRetry) R.string.sm_dl_waiting_retry else R.string.sm_dl_queued),
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelMedium,
                                 )
@@ -1852,10 +1865,10 @@ internal fun DownloadTaskItem(
                                 )
                             }
                             DownloadStatus.PAUSED -> {
-                                AppText("已暂停", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                AppText(stringResource(R.string.sm_dl_paused), color = Color.White, style = MaterialTheme.typography.labelMedium)
                             }
                             DownloadStatus.FAILED -> {
-                                AppText("失败", color = AppContentColors.error(), style = MaterialTheme.typography.labelMedium)
+                                AppText(stringResource(R.string.sm_dl_status_failed), color = AppContentColors.error(), style = MaterialTheme.typography.labelMedium)
                             }
                             else -> {}
                         }
@@ -1904,8 +1917,10 @@ internal fun DownloadTaskItem(
         )
 
         if (task.isComplete) {
+            val cachedAudioLabel = stringResource(R.string.sm_dl_cached_audio)
+            val cachedLabel = stringResource(R.string.sm_dl_cached)
             val cacheSummary = buildString {
-                append(if (task.isAudioOnly) "已缓存音频" else "已缓存")
+                append(if (task.isAudioOnly) cachedAudioLabel else cachedLabel)
                 if (task.fileSize > 0L) {
                     append(" · ")
                     append(formatDownloadStorageBytes(task.fileSize))
@@ -1914,12 +1929,12 @@ internal fun DownloadTaskItem(
             val danmakuAssetFailed = task.assetState(DownloadAssetKind.DANMAKU)?.status == DownloadAssetStatus.FAILED
             val subtitleAssetFailed = task.assetState(DownloadAssetKind.SUBTITLE)?.status == DownloadAssetStatus.FAILED
             val cacheNotice = when {
-                isRefreshingDanmaku -> "正在更新弹幕…"
-                isRefreshingSubtitle -> "正在更新字幕…"
-                !offlinePlayable && task.hasCompleteExport -> "已导出到自定义目录，当前列表不直接离线播放"
-                !offlinePlayable -> "本地缓存文件不可用"
-                danmakuAssetFailed -> "弹幕下载失败 · 点击重试"
-                subtitleAssetFailed -> "字幕下载失败 · 点击重试"
+                isRefreshingDanmaku -> stringResource(R.string.sm_dl_updating_danmaku)
+                isRefreshingSubtitle -> stringResource(R.string.sm_dl_updating_subtitle)
+                !offlinePlayable && task.hasCompleteExport -> stringResource(R.string.sm_dl_missing_exported_hint)
+                !offlinePlayable -> stringResource(R.string.sm_dl_missing_local_hint)
+                danmakuAssetFailed -> stringResource(R.string.sm_dl_dm_failed_retry)
+                subtitleAssetFailed -> stringResource(R.string.sm_dl_sub_failed_retry)
                 else -> null
             }
             val cacheNoticeRetryAction: (() -> Unit)? = when {
@@ -1934,7 +1949,7 @@ internal fun DownloadTaskItem(
                         buildList {
                             add(
                                 AppWindowAction(
-                                    label = if (isRefreshingDanmaku) "正在更新弹幕…" else "更新弹幕",
+                                    label = stringResource(if (isRefreshingDanmaku) R.string.sm_dl_updating_danmaku else R.string.sm_dl_update_danmaku),
                                     icon = Icons.Outlined.Refresh,
                                     enabled = !isRefreshingDanmaku,
                                     onClick = onRefreshDanmaku,
@@ -1943,7 +1958,7 @@ internal fun DownloadTaskItem(
                             if (!task.isAudioOnly) {
                                 add(
                                     AppWindowAction(
-                                        label = if (isRefreshingSubtitle) "正在更新字幕…" else "更新字幕",
+                                        label = stringResource(if (isRefreshingSubtitle) R.string.sm_dl_updating_subtitle else R.string.sm_dl_update_subtitle),
                                         icon = Icons.Outlined.Subtitles,
                                         enabled = !isRefreshingSubtitle,
                                         onClick = onRefreshSubtitle,
@@ -1953,7 +1968,7 @@ internal fun DownloadTaskItem(
                             if (onSupplementSingle != null) {
                                 add(
                                     AppWindowAction(
-                                        label = "补全分P / 合集",
+                                        label = stringResource(R.string.sm_dl_complete_group),
                                         icon = Icons.Outlined.Download,
                                         onClick = onSupplementSingle,
                                     )
@@ -1962,7 +1977,7 @@ internal fun DownloadTaskItem(
                             if (onShowTaskDetail != null) {
                                 add(
                                     AppWindowAction(
-                                        label = "缓存详情",
+                                        label = stringResource(R.string.sm_dl_cache_details),
                                         icon = Icons.Outlined.Info,
                                         onClick = onShowTaskDetail,
                                     )
@@ -1970,7 +1985,7 @@ internal fun DownloadTaskItem(
                             }
                             add(
                                 AppWindowAction(
-                                    label = "删除缓存",
+                                    label = stringResource(R.string.sm_dl_delete_single_title),
                                     icon = Icons.Outlined.Delete,
                                     iconTint = AppContentColors.error(),
                                     onClick = onDelete,
@@ -1979,7 +1994,7 @@ internal fun DownloadTaskItem(
                         },
                     ),
                 ) {
-                    AppIcon(rememberAppMoreIcon(), contentDescription = "缓存操作")
+                    AppIcon(rememberAppMoreIcon(), contentDescription = stringResource(R.string.sm_dl_cache_actions))
                 }
             }
             if (stacked) {
@@ -2076,20 +2091,23 @@ internal fun DownloadTaskItem(
         )
         val hasAssetSummary = assetTexts.isNotEmpty()
         val statusText = when (task.status) {
-            DownloadStatus.QUEUED -> if (task.isWaitingForRetry) "等待自动重试…" else "排队中..."
-            DownloadStatus.PENDING -> "等待中..."
-            DownloadStatus.DOWNLOADING -> buildString {
-                append("下载中 ${resolveDownloadTaskProgressPercent(task)}%")
+            DownloadStatus.QUEUED -> stringResource(if (task.isWaitingForRetry) R.string.sm_dl_waiting_auto_retry else R.string.sm_dl_queued_dots)
+            DownloadStatus.PENDING -> stringResource(R.string.sm_dl_waiting_dots)
+            DownloadStatus.DOWNLOADING -> {
+                val downloadingPctText = stringResource(R.string.sm_dl_downloading_pct, resolveDownloadTaskProgressPercent(task))
+                buildString {
+                append(downloadingPctText)
                 if (speedBytesPerSecond > 0L) {
                     append(" · ")
                     append(formatDownloadStorageBytes(speedBytesPerSecond))
                     append("/s")
                 }
             }
-            DownloadStatus.MERGING -> "处理中..."
+            }
+            DownloadStatus.MERGING -> stringResource(R.string.sm_dl_merging_dots)
             DownloadStatus.COMPLETED -> null
-            DownloadStatus.PAUSED -> "已暂停"
-            DownloadStatus.FAILED -> task.errorMessage ?: "下载失败"
+            DownloadStatus.PAUSED -> stringResource(R.string.sm_dl_paused)
+            DownloadStatus.FAILED -> task.errorMessage ?: stringResource(R.string.sm_dl_download_failed)
         }
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -2138,7 +2156,7 @@ internal fun DownloadTaskItem(
                     AppIconButton(onClick = onPrioritize, modifier = Modifier.size(if (stacked) 36.dp else 44.dp)) {
                         AppIcon(
                             imageVector = Icons.Outlined.VerticalAlignTop,
-                            contentDescription = "优先下载",
+                            contentDescription = stringResource(R.string.sm_dl_prioritize_desc),
                             tint = AppContentColors.accent()
                         )
                     }
@@ -2147,7 +2165,7 @@ internal fun DownloadTaskItem(
                     AppIconButton(onClick = onPauseResume, modifier = Modifier.size(if (stacked) 36.dp else 44.dp)) {
                         AppIcon(
                             imageVector = if (canPause) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            contentDescription = if (canPause) "暂停" else "继续",
+                            contentDescription = stringResource(if (canPause) R.string.sm_dl_pause_btn else R.string.sm_dl_resume_btn),
                             tint = AppContentColors.accent()
                         )
                     }
@@ -2155,11 +2173,31 @@ internal fun DownloadTaskItem(
                 AppIconButton(onClick = onDelete, modifier = Modifier.size(if (stacked) 36.dp else 44.dp)) {
                     AppIcon(
                         imageVector = Icons.Outlined.Delete,
-                        contentDescription = "删除",
+                        contentDescription = stringResource(R.string.common_delete),
                         tint = AppContentColors.error()
                     )
                 }
             }
         }
     }
+}
+
+
+@Composable
+private fun localizedDownloadSortLabel(order: DownloadListSortOrder): String = when (order) {
+    DownloadListSortOrder.RECENT_FIRST -> stringResource(R.string.sm_dl_sort_recent)
+    DownloadListSortOrder.OLDEST_FIRST -> stringResource(R.string.sm_dl_sort_oldest)
+    DownloadListSortOrder.SIZE_DESC -> stringResource(R.string.sm_dl_sort_size_desc)
+    DownloadListSortOrder.DURATION_DESC -> stringResource(R.string.sm_dl_sort_duration_desc)
+    DownloadListSortOrder.TITLE_ASC -> stringResource(R.string.sm_dl_sort_title_asc)
+    DownloadListSortOrder.STATUS_FIRST -> stringResource(R.string.sm_dl_sort_status_first)
+}
+
+@Composable
+private fun localizedDownloadFilterLabel(mode: DownloadListFilterMode): String = when (mode) {
+    DownloadListFilterMode.ALL -> stringResource(R.string.sm_dl_filter_all)
+    DownloadListFilterMode.IN_PROGRESS -> stringResource(R.string.sm_dl_filter_in_progress)
+    DownloadListFilterMode.COMPLETED -> stringResource(R.string.sm_dl_filter_completed)
+    DownloadListFilterMode.GROUPS -> stringResource(R.string.sm_dl_filter_groups)
+    DownloadListFilterMode.AUDIO_ONLY -> stringResource(R.string.sm_dl_filter_audio_only)
 }

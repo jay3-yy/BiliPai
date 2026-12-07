@@ -18,6 +18,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 private const val SAMPLE_BVID = "BV1fK4y1t7hj"
 private const val SAMPLE_CID = 196018899L
@@ -31,9 +33,11 @@ internal data class CdnSpeedResult(
     val host: String? = preference.host,
 )
 
-internal enum class CdnResultSort(val label: String) {
-    FASTEST("从快到慢"),
-    MOST_USED("最常用"),
+internal enum class CdnResultSort(private val defaultLabel: String, val labelRes: Int) {
+    FASTEST("从快到慢", R.string.w15_cdn_sort_fastest),
+    MOST_USED("最常用", R.string.w15_cdn_sort_used);
+
+    val label: String get() = localizedString(labelRes, defaultLabel)
 }
 
 internal sealed interface CdnSpeedTestUpdate {
@@ -123,7 +127,7 @@ internal object CdnSpeedTest {
         val connectivity = requireNotNull(context.getSystemService(ConnectivityManager::class.java))
         val network = connectivity.activeNetwork
         if (network == null) {
-            send(CdnSpeedTestUpdate.Failed("未连接网络"))
+            send(CdnSpeedTestUpdate.Failed(localizedString(R.string.w15_cdn_net_disconnected, "未连接网络")))
             return
         }
         val data = try {
@@ -137,7 +141,7 @@ internal object CdnSpeedTest {
             }
         }
         if (sample == null) {
-            send(CdnSpeedTestUpdate.Failed("无法获取测速视频流"))
+            send(CdnSpeedTestUpdate.Failed(localizedString(R.string.w15_cdn_no_test_stream, "无法获取测速视频流")))
             return
         }
         val urls = (listOf(sample.baseUrl) + sample.backupUrl.orEmpty())
@@ -161,7 +165,7 @@ internal object CdnSpeedTest {
             }
             .distinctBy { (_, url) -> hostFromCdnUrl(url) }
         if (targets.isEmpty()) {
-            send(CdnSpeedTestUpdate.Failed("测速视频没有可用线路"))
+            send(CdnSpeedTestUpdate.Failed(localizedString(R.string.w15_cdn_no_test_routes, "测速视频没有可用线路")))
             return
         }
         val client = CdnPlaybackDataSource.rangeClient.newBuilder()
@@ -172,7 +176,7 @@ internal object CdnSpeedTest {
         var results = emptyList<CdnSpeedResult>()
         for ((preference, url) in targets) {
             if (connectivity.activeNetwork != network) {
-                send(CdnSpeedTestUpdate.Failed("网络已切换，请重新测速"))
+                send(CdnSpeedTestUpdate.Failed(localizedString(R.string.w15_cdn_net_switched, "网络已切换，请重新测速")))
                 return
             }
             val host = hostFromCdnUrl(url)
@@ -189,7 +193,7 @@ internal object CdnSpeedTest {
             results = results + result
         }
         if (connectivity.activeNetwork != network) {
-            send(CdnSpeedTestUpdate.Failed("网络已切换，请重新测速"))
+            send(CdnSpeedTestUpdate.Failed(localizedString(R.string.w15_cdn_net_switched, "网络已切换，请重新测速")))
             return
         }
         val ranked = rankCdnSpeedResults(results)

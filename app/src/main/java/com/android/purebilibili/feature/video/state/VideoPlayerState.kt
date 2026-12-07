@@ -626,7 +626,7 @@ class VideoPlayerState(
     ) { info, decoder ->
         info.copy(
             videoDecoder = decoder.decoderName,
-            videoDecoderType = decoder.kind.label,
+            videoDecoderType = decoder.kind.localizedLabel(context),
             videoDecoderPreference = decoder.preference,
             videoDecoderFallbackReason = decoder.fallbackReason,
             videoDecoderDropWarning = decoder.dropRateWarning,
@@ -1786,7 +1786,7 @@ fun rememberVideoPlayerState(
             throw e
         } catch (e: Exception) {
             Logger.w("VideoPlayerState", "Remote audio return was not acknowledged", e)
-            AppStatusPillBus.showOrToast(context, "后台音频暂未交回，请稍后重新打开视频")
+            AppStatusPillBus.showOrToast(context, context.getString(com.android.purebilibili.R.string.w10b_bg_audio_not_handed_back))
             return@LaunchedEffect
         }
         val resumeSameRemoteItem = remoteResume?.current?.let {

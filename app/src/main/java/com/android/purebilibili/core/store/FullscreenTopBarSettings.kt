@@ -6,14 +6,22 @@ import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
-enum class FullscreenTopBarItemGroup(val title: String) {
+enum class FullscreenTopBarItemGroup(private val defaultTitle: String) {
     PRIMARY("顶部功能按钮"),
-    ENGAGEMENT("互动与侧栏按钮"),
+    ENGAGEMENT("互动与侧栏按钮"),;
+    val title: String
+        get() = when (this) {
+            PRIMARY -> R.string.w17_top_bar_fn_btns
+            ENGAGEMENT -> R.string.w17_top_bar_act_drawer
+            else -> null
+        }?.let { localizedString(it, defaultTitle) } ?: defaultTitle
 }
 
 enum class FullscreenTopBarItem(
-    val title: String,
+    private val defaultTitle: String,
     val group: FullscreenTopBarItemGroup,
     internal val preferenceName: String,
 ) {
@@ -34,11 +42,33 @@ enum class FullscreenTopBarItem(
     DISLIKE("点踩", FullscreenTopBarItemGroup.ENGAGEMENT, "show_fs_top_dislike"),
     COIN("投币", FullscreenTopBarItemGroup.ENGAGEMENT, "show_fs_top_coin"),
     FAVORITE("收藏", FullscreenTopBarItemGroup.ENGAGEMENT, "show_fs_top_favorite"),
-    SHARE("分享", FullscreenTopBarItemGroup.ENGAGEMENT, "show_fs_top_share"),
+    SHARE("分享", FullscreenTopBarItemGroup.ENGAGEMENT, "show_fs_top_share"),;
+    val title: String
+        get() = when (this) {
+            HOME -> R.string.w9v_home
+            STATUS -> R.string.w17_top_bar_bat_time
+            AUDIO -> R.string.w9v_entry_audio_only
+            CAST -> R.string.vp_ov_cast
+            NEARBY_HANDOFF -> R.string.w15_nb_title
+            SPONSOR -> R.string.w15_ch_sb_name
+            SEND_DANMAKU -> R.string.w10v_send_danmaku
+            DANMAKU_TOGGLE -> R.string.w9v_entry_danmaku_toggle
+            DANMAKU_SETTINGS -> R.string.vp_dm_title_basic
+            PIP -> R.string.w9v_entry_pip
+            COMMENT -> R.string.w9v_comment
+            RELATED -> R.string.w9v_entry_related
+            AI_SUMMARY -> R.string.w15_sb_sig_ai
+            LIKE -> R.string.w11_like
+            DISLIKE -> R.string.w12_dislike
+            COIN -> R.string.w12_coin
+            FAVORITE -> R.string.w8h_sub_fav
+            SHARE -> R.string.w11_share
+            else -> null
+        }?.let { localizedString(it, defaultTitle) } ?: defaultTitle
 }
 
 object FullscreenTopBarSettings {
-    const val TITLE = "横屏顶部按钮"
+    val TITLE: String get() = localizedString(R.string.w17_ls_top_bar_btns, "横屏顶部按钮")
 
     val defaultVisibleItems: Set<FullscreenTopBarItem> = FullscreenTopBarItem.entries.toSet()
 

@@ -29,6 +29,8 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal class BoundedCdnRangeFailure(val status: Int?) : IOException("Bounded CDN read failed")
 
@@ -294,14 +296,14 @@ internal class CdnPlaybackDataSource(
             upstream.close()
             val compatibleRead = BoundedRead(dataSpec, rejection)
             val url = dataSpec.uri.toString()
-            CdnTransferRuntime.recordBoundedRead(url, "Akamai 返回 HTTP 403，正在尝试按字节范围读取")
+            CdnTransferRuntime.recordBoundedRead(url, localizedString(R.string.w15_cdn_akamai_403, localizedString(R.string.w15_cdn_akamai_403, localizedString(R.string.w15_cdn_akamai_403, localizedString(R.string.w15_cdn_akamai_403, localizedString(R.string.w15_cdn_akamai_403, localizedString(R.string.w15_cdn_akamai_403, localizedString(R.string.w15_cdn_akamai_403, "Akamai 返回 HTTP 403，正在尝试按字节范围读取"))))))))
             try {
                 window = compatibleRead.readNext(dataSpec.position, CDN_HEAD_PROBE_BYTES)
             } catch (failure: HttpDataSource.InvalidResponseCodeException) {
-                CdnTransferRuntime.recordBoundedRead(url, "Akamai 字节范围读取失败")
+                CdnTransferRuntime.recordBoundedRead(url, localizedString(R.string.w15_cdn_akamai_fail, localizedString(R.string.w15_cdn_akamai_fail, localizedString(R.string.w15_cdn_akamai_fail, localizedString(R.string.w15_cdn_akamai_fail, localizedString(R.string.w15_cdn_akamai_fail, localizedString(R.string.w15_cdn_akamai_fail, localizedString(R.string.w15_cdn_akamai_fail, "Akamai 字节范围读取失败"))))))))
                 throw failure
             }
-            CdnTransferRuntime.recordBoundedRead(url, "Akamai 字节范围可读，正在分块读取")
+            CdnTransferRuntime.recordBoundedRead(url, localizedString(R.string.w15_cdn_akamai_ok, localizedString(R.string.w15_cdn_akamai_ok, localizedString(R.string.w15_cdn_akamai_ok, localizedString(R.string.w15_cdn_akamai_ok, localizedString(R.string.w15_cdn_akamai_ok, localizedString(R.string.w15_cdn_akamai_ok, localizedString(R.string.w15_cdn_akamai_ok, "Akamai 字节范围可读，正在分块读取"))))))))
             windowOffset = 0
             boundedRead = compatibleRead
             compatibleRead.total.get() - dataSpec.position

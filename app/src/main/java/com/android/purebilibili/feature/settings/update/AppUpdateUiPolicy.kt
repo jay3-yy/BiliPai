@@ -1,4 +1,6 @@
 package com.android.purebilibili.feature.settings
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal enum class AppUpdateDialogMode {
     NONE,
@@ -19,9 +21,9 @@ internal fun resolveAppUpdateDialogMode(
 
 internal fun resolveAutoCheckUpdateSubtitle(autoCheckEnabled: Boolean): String {
     return if (autoCheckEnabled) {
-        "进入应用时自动检查新版本"
+        localizedString(R.string.w16a_upd_auto_on, "进入应用时自动检查新版本")
     } else {
-        "关闭后仅手动检查"
+        localizedString(R.string.w16a_upd_auto_off, "关闭后仅手动检查")
     }
 }
 

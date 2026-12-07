@@ -24,6 +24,8 @@ import com.android.purebilibili.feature.anime4k.gl.Anime4KDisplayScaleMode
 import kotlin.math.roundToInt
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 //  已改用 AppContentColors.accent()
 
 /**
@@ -35,10 +37,11 @@ enum class VideoAspectRatio(
     val displayName: String,
     val resizeMode: Int,
     val targetAspectRatio: Float? = null,
-    val playerResizeMode: Int = resizeMode
+    val playerResizeMode: Int = resizeMode,
+    @androidx.annotation.StringRes val displayNameRes: Int? = null,
 ) {
-    FIT("自动", AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    FILL("裁剪", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+    FIT("自动", AspectRatioFrameLayout.RESIZE_MODE_FIT, displayNameRes = com.android.purebilibili.R.string.w10v_aspect_auto),
+    FILL("裁剪", AspectRatioFrameLayout.RESIZE_MODE_ZOOM, displayNameRes = com.android.purebilibili.R.string.w10v_aspect_fill),
     /**
      * Fixed 16:9 frame: outer viewport is letterboxed to 16:9, content [FIT]s inside.
      * (Using ZOOM would crop non-16:9 sources and look like accidental FILL.)
@@ -58,11 +61,11 @@ enum class VideoAspectRatio(
         targetAspectRatio = 4f / 3f,
         playerResizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
     ),
-    STRETCH("拉伸", AspectRatioFrameLayout.RESIZE_MODE_FILL),
-    FIT_WIDTH("等宽", 100, playerResizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    FIT_HEIGHT("等高", 101, playerResizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    ORIGINAL("原始", 102, playerResizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT),
-    SCALE_DOWN("限制", 103, playerResizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT);
+    STRETCH("拉伸", AspectRatioFrameLayout.RESIZE_MODE_FILL, displayNameRes = com.android.purebilibili.R.string.w10v_aspect_stretch),
+    FIT_WIDTH("等宽", 100, playerResizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT, displayNameRes = com.android.purebilibili.R.string.w10v_aspect_fit_width),
+    FIT_HEIGHT("等高", 101, playerResizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT, displayNameRes = com.android.purebilibili.R.string.w10v_aspect_fit_height),
+    ORIGINAL("原始", 102, playerResizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT, displayNameRes = com.android.purebilibili.R.string.w10v_aspect_original),
+    SCALE_DOWN("限制", 103, playerResizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT, displayNameRes = com.android.purebilibili.R.string.w10v_aspect_scale_down);
 
     companion object {
         fun fromResizeMode(mode: Int): VideoAspectRatio {
@@ -70,6 +73,10 @@ enum class VideoAspectRatio(
         }
     }
 }
+
+@Composable
+fun VideoAspectRatio.localizedDisplayName(): String =
+    displayNameRes?.let { stringResource(it) } ?: displayName
 
 internal fun VideoAspectRatio.toDanmakuMaskScaleMode(): com.android.purebilibili.danmaku.engine.DanmakuMaskScaleMode =
     when (this) {
@@ -545,7 +552,7 @@ fun AspectRatioMenu(
     anchorBounds: IntRect? = null,
 ) {
     PlayerSelectionPopup(
-        title = "画面比例",
+        title = stringResource(R.string.w10v_aspect_ratio),
         showTitle = false,
         onDismissRequest = onDismiss,
         modifier = modifier,
@@ -560,7 +567,7 @@ fun AspectRatioMenu(
             val selected = ratio == currentRatio
             PlayerSelectionItem(
                 modifier = Modifier.playerPopupSelectedOption(selected),
-                text = ratio.displayName,
+                text = ratio.localizedDisplayName(),
                 index = index, optionCount = options.size,
                 selected = selected,
                 enabled = !selected,
@@ -594,13 +601,13 @@ fun AspectRatioButton(
         ) {
             AppIcon(
                 Icons.Outlined.Star,
-                contentDescription = "画面比例",
+                contentDescription = stringResource(R.string.w10v_aspect_ratio),
                 tint = Color.White,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
             AppText(
-                text = currentRatio.displayName,
+                text = currentRatio.localizedDisplayName(),
                 color = Color.White,
                 style = MaterialTheme.typography.bodySmall
             )

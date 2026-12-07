@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @androidx.compose.runtime.Immutable
 internal data class MusicUiState(
@@ -135,7 +137,7 @@ internal class MusicViewModel : ViewModel() {
             val songInfo = infoResponse.data
             if (infoResponse.code != 0 || songInfo == null) {
                 _uiState.update {
-                    it.copy(isLoading = false, error = "加载歌曲信息失败: ${infoResponse.msg}")
+                    it.copy(isLoading = false, error = localizedString(R.string.w13_aud_song_info_failed_fmt, "加载歌曲信息失败: ${infoResponse.msg}", infoResponse.msg))
                 }
                 return@launch
             }
@@ -143,7 +145,7 @@ internal class MusicViewModel : ViewModel() {
             val streamUrl = streamResponse.data?.cdns?.firstOrNull()
             if (streamResponse.code != 0 || streamUrl.isNullOrBlank()) {
                 _uiState.update {
-                    it.copy(isLoading = false, error = "加载音频流失败: ${streamResponse.msg}")
+                    it.copy(isLoading = false, error = localizedString(R.string.w13_aud_stream_failed_fmt, "加载音频流失败: ${streamResponse.msg}", streamResponse.msg))
                 }
                 return@launch
             }
@@ -299,7 +301,7 @@ internal class MusicViewModel : ViewModel() {
                 }
                 LyricsLoadResult.NotFound -> _uiState.update { it.copy(isLyricsSearching = false) }
                 LyricsLoadResult.Failed -> _uiState.update {
-                    it.copy(isLyricsSearching = false, lyricsError = "歌词加载失败，请检查网络后重试")
+                    it.copy(isLyricsSearching = false, lyricsError = localizedString(R.string.w13_aud_lyrics_failed, "歌词加载失败，请检查网络后重试"))
                 }
             }
         }
@@ -336,7 +338,7 @@ internal class MusicViewModel : ViewModel() {
                 it.copy(isLyricsSearching = false, lyricsError = null)
             }
             LyricsLoadResult.Failed -> _uiState.update {
-                it.copy(isLyricsSearching = false, lyricsError = "歌词加载失败，请检查网络后重试")
+                it.copy(isLyricsSearching = false, lyricsError = localizedString(R.string.w13_aud_lyrics_failed, "歌词加载失败，请检查网络后重试"))
             }
         }
     }

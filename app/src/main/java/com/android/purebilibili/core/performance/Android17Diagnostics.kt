@@ -9,8 +9,10 @@ import android.os.ProfilingResult
 import android.os.ProfilingTrigger
 import androidx.annotation.RequiresApi
 import com.android.purebilibili.BuildConfig
+import com.android.purebilibili.R
 import com.android.purebilibili.core.util.CrashReporter
 import com.android.purebilibili.core.util.Logger
+import com.android.purebilibili.core.util.localizedString
 import java.io.File
 import java.io.PrintStream
 import java.io.PrintWriter
@@ -28,23 +30,23 @@ internal data class ProfilingArtifactSnapshot(
 )
 
 internal fun resolveProcessExitReasonLabel(reason: Int): String = when (reason) {
-    ApplicationExitInfo.REASON_EXIT_SELF -> "应用主动退出"
-    ApplicationExitInfo.REASON_SIGNALED -> "收到系统信号"
-    ApplicationExitInfo.REASON_LOW_MEMORY -> "系统内存不足"
-    ApplicationExitInfo.REASON_CRASH -> "Java/Kotlin 崩溃"
-    ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native 崩溃"
-    ApplicationExitInfo.REASON_ANR -> "应用无响应（ANR）"
-    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "初始化失败"
-    ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "权限变更"
-    ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "资源占用过高"
-    ApplicationExitInfo.REASON_USER_REQUESTED -> "用户请求停止"
-    ApplicationExitInfo.REASON_USER_STOPPED -> "用户强制停止"
-    ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "依赖进程退出"
-    ApplicationExitInfo.REASON_OTHER -> "其他系统原因"
-    ApplicationExitInfo.REASON_FREEZER -> "系统冻结进程"
-    ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> "应用状态变更"
-    ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "应用更新"
-    else -> "未知原因($reason)"
+    ApplicationExitInfo.REASON_EXIT_SELF -> localizedString(R.string.w18_exit_reason_self, "应用主动退出")
+    ApplicationExitInfo.REASON_SIGNALED -> localizedString(R.string.w18_exit_reason_signaled, "收到系统信号")
+    ApplicationExitInfo.REASON_LOW_MEMORY -> localizedString(R.string.w18_exit_reason_low_memory, "系统内存不足")
+    ApplicationExitInfo.REASON_CRASH -> localizedString(R.string.w18_exit_reason_crash, "Java/Kotlin 崩溃")
+    ApplicationExitInfo.REASON_CRASH_NATIVE -> localizedString(R.string.w18_exit_reason_crash_native, "Native 崩溃")
+    ApplicationExitInfo.REASON_ANR -> localizedString(R.string.w18_exit_reason_anr, "应用无响应（ANR）")
+    ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> localizedString(R.string.w18_exit_reason_init_fail, "初始化失败")
+    ApplicationExitInfo.REASON_PERMISSION_CHANGE -> localizedString(R.string.w18_exit_reason_perm_change, "权限变更")
+    ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> localizedString(R.string.w18_exit_reason_excessive_res, "资源占用过高")
+    ApplicationExitInfo.REASON_USER_REQUESTED -> localizedString(R.string.w18_exit_reason_user_req, "用户请求停止")
+    ApplicationExitInfo.REASON_USER_STOPPED -> localizedString(R.string.w18_exit_reason_user_stopped, "用户强制停止")
+    ApplicationExitInfo.REASON_DEPENDENCY_DIED -> localizedString(R.string.w18_exit_reason_dep_died, "依赖进程退出")
+    ApplicationExitInfo.REASON_OTHER -> localizedString(R.string.w18_exit_reason_other, "其他系统原因")
+    ApplicationExitInfo.REASON_FREEZER -> localizedString(R.string.w18_exit_reason_freezer, "系统冻结进程")
+    ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> localizedString(R.string.w18_exit_reason_pkg_state, "应用状态变更")
+    ApplicationExitInfo.REASON_PACKAGE_UPDATED -> localizedString(R.string.w18_exit_reason_pkg_updated, "应用更新")
+    else -> localizedString(R.string.w18_exit_reason_unknown_fmt, "未知原因($reason)", reason)
 }
 
 internal fun isAbnormalProcessExitReason(reason: Int): Boolean = reason in setOf(
@@ -91,28 +93,28 @@ internal fun selectLatestAbnormalMainProcessExitIndex(
  * 解析 API 31+ 的 ApplicationExitInfo 子原因（subReason）。
  */
 internal fun resolveProcessExitSubReasonLabel(subReason: Int): String = when (subReason) {
-    0 -> "无"
-    1 -> "等待调试器"
-    2 -> "缓存进程过多"
-    3 -> "空进程过多"
-    4 -> "清理空进程"
-    5 -> "缓存占用过大"
-    6 -> "系统内存压力"
-    7 -> "CPU 占用过高"
-    8 -> "系统更新完成"
-    9 -> "清理后台进程"
-    10 -> "应用包更新"
-    11 -> "广播未及时交付"
-    12 -> "冻结中 Binder IOCTL 违规"
-    13 -> "冻结中 Binder 事务违规"
-    14 -> "强制停止"
-    15 -> "移除任务卡片"
-    16 -> "停止应用"
-    17 -> "终止 PID"
-    18 -> "终止 UID"
-    19 -> "空闲强制待机"
-    20 -> "隔离进程无需求"
-    else -> "子原因($subReason)"
+    0 -> localizedString(R.string.w18_exit_sub_0, "无")
+    1 -> localizedString(R.string.w18_exit_sub_1, "等待调试器")
+    2 -> localizedString(R.string.w18_exit_sub_2, "缓存进程过多")
+    3 -> localizedString(R.string.w18_exit_sub_3, "空进程过多")
+    4 -> localizedString(R.string.w18_exit_sub_4, "清理空进程")
+    5 -> localizedString(R.string.w18_exit_sub_5, "缓存占用过大")
+    6 -> localizedString(R.string.w18_exit_sub_6, "系统内存压力")
+    7 -> localizedString(R.string.w18_exit_sub_7, "CPU 占用过高")
+    8 -> localizedString(R.string.w18_exit_sub_8, "系统更新完成")
+    9 -> localizedString(R.string.w18_exit_sub_9, "清理后台进程")
+    10 -> localizedString(R.string.w18_exit_sub_10, "应用包更新")
+    11 -> localizedString(R.string.w18_exit_sub_11, "广播未及时交付")
+    12 -> localizedString(R.string.w18_exit_sub_12, "冻结中 Binder IOCTL 违规")
+    13 -> localizedString(R.string.w18_exit_sub_13, "冻结中 Binder 事务违规")
+    14 -> localizedString(R.string.w18_exit_sub_14, "强制停止")
+    15 -> localizedString(R.string.w18_exit_sub_15, "移除任务卡片")
+    16 -> localizedString(R.string.w18_exit_sub_16, "停止应用")
+    17 -> localizedString(R.string.w18_exit_sub_17, "终止 PID")
+    18 -> localizedString(R.string.w18_exit_sub_18, "终止 UID")
+    19 -> localizedString(R.string.w18_exit_sub_19, "空闲强制待机")
+    20 -> localizedString(R.string.w18_exit_sub_20, "隔离进程无需求")
+    else -> localizedString(R.string.w18_exit_sub_unknown_fmt, "子原因($subReason)", subReason)
 }
 
 /**
@@ -180,7 +182,7 @@ class AbnormalProcessExitException(
         s.println(super.toString())
         if (!nativeTrace.isNullOrBlank()) {
             s.println()
-            s.println("----- 系统异常回溯 (Tombstone / Trace) -----")
+            s.println(localizedString(R.string.w18_trace_header, "----- 系统异常回溯 (Tombstone / Trace) -----"))
             s.println(nativeTrace)
         }
     }
@@ -189,7 +191,7 @@ class AbnormalProcessExitException(
         s.println(super.toString())
         if (!nativeTrace.isNullOrBlank()) {
             s.println()
-            s.println("----- 系统异常回溯 (Tombstone / Trace) -----")
+            s.println(localizedString(R.string.w18_trace_header, "----- 系统异常回溯 (Tombstone / Trace) -----"))
             s.println(nativeTrace)
         }
     }
@@ -363,9 +365,9 @@ internal object Android17Diagnostics {
             val processContext = readExitProcessContext(exitInfo)?.describe()
 
             val details = buildString {
-                append("系统记录的上次异常退出：")
+                append(localizedString(R.string.w18_exit_prev_prefix, "系统记录的上次异常退出："))
                 append(reason)
-                append("；退出时间=")
+                append(localizedString(R.string.w18_exit_time_kv, "；退出时间="))
                 append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
                     .format(Date(exitInfo.timestamp)))
                 append("；status=")
@@ -377,8 +379,11 @@ internal object Android17Diagnostics {
                 append("KB；rss=")
                 append(exitInfo.rss)
                 append("KB")
-                append("；系统回溯=")
-                append(if (trace.isNullOrBlank()) "不可用（系统未保留、已覆盖或读取失败）" else "已获取")
+                append(localizedString(R.string.w18_exit_trace_kv, "；系统回溯="))
+                append(
+                    if (trace.isNullOrBlank()) localizedString(R.string.w18_exit_trace_unavail, "不可用（系统未保留、已覆盖或读取失败）")
+                    else localizedString(R.string.w18_exit_trace_ok, "已获取")
+                )
                 subReason?.let {
                     append("；subReason=")
                     append(it)

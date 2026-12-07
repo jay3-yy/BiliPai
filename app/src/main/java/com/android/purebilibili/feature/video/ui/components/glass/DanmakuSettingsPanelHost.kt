@@ -27,6 +27,8 @@ import com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
 import kotlin.math.hypot
 import kotlin.math.max
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 /** An event bridge, not render state: registering the drawer action must not recompose the host. */
 private class DanmakuPanelDismissAction {
@@ -55,7 +57,7 @@ internal fun DanmakuSettingsPanelHost(
     if (com.android.purebilibili.core.ui.components.AppGlassMenu(
             expanded = true,
             onDismissRequest = onDismiss,
-            title = "弹幕设置",
+            title = stringResource(R.string.w9v_danmaku_settings_title),
             placement = if (com.android.purebilibili.core.ui.components.LocalAppGlassMenuSource.current?.isAvailable == true) {
                 com.android.purebilibili.core.ui.components.AppGlassMenuPlacement.ANCHOR_END
             } else if (isFullscreen) {

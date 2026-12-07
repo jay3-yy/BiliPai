@@ -6,6 +6,8 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.math.ln
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 data class CreatorSignalSnapshot(
     val mid: Long,
@@ -97,7 +99,7 @@ object TodayWatchProfileStore {
 
                     CreatorSignalSnapshot(
                         mid = profile.mid,
-                        name = profile.name.ifBlank { "UP主${profile.mid}" },
+                        name = profile.name.ifBlank { localizedString(R.string.w17_up_mid_fmt, "UP主${profile.mid}", profile.mid) },
                         score = engagementScore + recencyScore,
                         watchCount = profile.engagementEvents.coerceAtLeast(1)
                     )

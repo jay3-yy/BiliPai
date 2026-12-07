@@ -62,9 +62,9 @@ fun UserAvatarCornerMarkBadge(
 ) {
     if (mark == UserAvatarCornerMark.None) return
     val description = when (mark) {
-        UserAvatarCornerMark.Vip -> "大会员"
-        UserAvatarCornerMark.Personal -> "个人认证"
-        UserAvatarCornerMark.Organization -> "机构认证"
+        UserAvatarCornerMark.Vip -> androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_vip_member)
+        UserAvatarCornerMark.Personal -> androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_verify_personal)
+        UserAvatarCornerMark.Organization -> androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_verify_organization)
         UserAvatarCornerMark.None -> return
     }
     Box(
@@ -86,7 +86,7 @@ fun UserAvatarCornerMarkBadge(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "大",
+                        text = androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_vip_mark_short),
                         color = Color.White,
                         fontSize = (badgeSize.value * 0.58f).sp,
                         fontWeight = FontWeight.Bold,

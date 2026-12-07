@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="process_memory_title">即時記憶體用量</string>
+    <string name="process_memory_summary">檢視主行程的 PSS、RSS、交換空間與記憶體構成</string>
+    <string name="process_memory_scope">主行程 · 每 2 秒重新整理</string>
+    <string name="process_memory_scope_description">統計範圍為主行程，不含獨立的背景音訊與 WebView 算繪行程。</string>
+    <string name="process_memory_category_column">分類</string>
+    <string name="process_memory_amount_column">用量</string>
+    <string name="process_memory_percent_column">佔比</string>
+    <string name="process_memory_sampling">正在讀取記憶體用量…</string>
+    <string name="process_memory_pss">總 PSS</string>
+    <string name="process_memory_rss">總 RSS</string>
+    <string name="process_memory_swap">交換記憶體</string>
+    <string name="process_memory_breakdown">PSS 構成</string>
+    <string name="process_memory_java_heap">Java 堆積</string>
+    <string name="process_memory_native_heap">Native 堆積</string>
+    <string name="process_memory_code">程式碼</string>
+    <string name="process_memory_stack">堆疊</string>
+    <string name="process_memory_graphics">圖形</string>
+    <string name="process_memory_private_other">其他私有記憶體</string>
+    <string name="process_memory_system">系統與共用</string>
+    <string name="process_memory_unavailable">無法使用</string>
+    <string name="process_memory_whole">%1$d</string>
+    <string name="process_memory_decimal">%1$.2f</string>
+    <string name="process_memory_value_with_unit">%1$s %2$s</string>
+    <string name="process_memory_glossary">指標說明</string>
+    <string name="process_memory_pss_description">比例集大小（Proportional Set Size），表示按比例歸入目前行程的記憶體。私有頁面全額計入，共用頁面按行程分攤。例如 20 MiB 由兩個行程共用時，各計入 10 MiB。Android 的總 PSS 也可能計入按比例分攤的交換頁。</string>
+    <string name="process_memory_rss_description">常駐集大小（Resident Set Size），表示目前常駐於實體記憶體中的頁面大小。共用頁面會全額計入每個使用它的行程。</string>
+    <string name="process_memory_swap_description">目前行程被換出到交換區的頁面總量。裝置使用 zRAM 時，這些頁面會壓縮儲存。</string>
+    <string name="process_memory_java_heap_description">Android 執行時期管理的堆積，主要存放 Kotlin 與 Java 物件。</string>
+    <string name="process_memory_native_heap_description">透過原生配置器申請的堆積記憶體，例如 C/C++ 函式庫配置的記憶體。</string>
+    <string name="process_memory_code_description">對應至行程的程式碼與靜態資源，例如 APK、DEX、共用函式庫與字型。</string>
+    <string name="process_memory_stack_description">執行緒用於保存函式呼叫與區域變數的記憶體。</string>
+    <string name="process_memory_graphics_description">系統歸入行程的圖形緩衝區與算繪相關記憶體。</string>
+    <string name="process_memory_private_other_description">行程獨佔、未歸入前述分類的記憶體，例如部分執行時期開銷。</string>
+    <string name="process_memory_system_description">Android 歸入系統與共用的記憶體份額，例如執行函式庫與系統架構的共用頁面。</string>
+    <string name="process_memory_units_description">1 KiB 等於 1,024 位元組，1 MiB 等於 1,024 KiB。</string>
+    <string name="process_memory_overlay_title">應用內記憶體浮窗</string>
+    <string name="process_memory_overlay_summary">在其他頁面顯示記憶體用量，點擊可展開</string>
+    <string name="process_memory_overlay_pss">PSS %1$s</string>
+    <string name="process_memory_overlay_details">檢視記憶體詳情</string>
+    <string name="process_memory_overlay_close">關閉浮窗</string>
+</resources>

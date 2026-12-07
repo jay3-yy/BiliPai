@@ -1,5 +1,6 @@
 package com.android.purebilibili.feature.search
 
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.app.StatusBarScrollableContent
 
 import com.android.purebilibili.core.ui.AppContentColors
@@ -145,12 +146,12 @@ fun TopicDetailScreen(
         contentWindowInsets = WindowInsets.statusBars,
         topBar = {
             AppTopBar(
-                title = state.details?.topicItem?.name.orEmpty().ifBlank { "话题" },
+                title = state.details?.topicItem?.name.orEmpty().ifBlank { stringResource(R.string.w8h_topic_fallback) },
                 navigationIcon = {
                     AppIconButton(onClick = onBack) {
                         AppIcon(
                             imageVector = rememberAppBackIcon(),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.w8h_back),
                         )
                     }
                 },
@@ -217,7 +218,7 @@ fun TopicDetailScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 AppText(
-                                    text = state.error ?: "话题加载失败",
+                                    text = state.error ?: stringResource(R.string.w8h_topic_load_failed),
                                     color = AppContentColors.secondaryText()
                                 )
                             }
@@ -233,8 +234,9 @@ fun TopicDetailScreen(
                         }
                         if (state.sortOptions.isNotEmpty()) {
                             item(key = "topic_sort") {
-                                val sortLabels = remember(state.sortOptions) {
-                                    state.sortOptions.map { it.sortName.ifBlank { "动态" } }
+                                val fallbackSortName = stringResource(R.string.w8h_topic_sort_fallback)
+                                val sortLabels = remember(state.sortOptions, fallbackSortName) {
+                                    state.sortOptions.map { it.sortName.ifBlank { fallbackSortName } }
                                 }
                                 TopicSortControl(
                                     options = sortLabels,
@@ -339,7 +341,7 @@ fun TopicDetailScreen(
                         clearingDraft = true
                         draftScope.launch {
                             val result = com.android.purebilibili.feature.dynamic.components.DynamicDraftStore.clear(context, composerAccountId, draftKey)
-                            if (result.isFailure) AppStatusPillBus.showOrToast(context, "发布成功，但草稿清除失败", longDuration = true)
+                            if (result.isFailure) AppStatusPillBus.showOrToast(context, context.getString(R.string.w8h_topic_draft_cleanup_failed))
                             clearingDraft = false
                             showPublishComposer = false
                         }
@@ -490,7 +492,7 @@ private fun TopicParticipateButton(
                 )
                 Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
                 AppText(
-                    text = "参与话题",
+                    text = stringResource(R.string.w8h_topic_join),
                     color = AppContentColors.accent(),
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -508,7 +510,7 @@ private fun TopicParticipateButton(
                 modifier = Modifier.size(20.dp),
             )
             Spacer(modifier = Modifier.width(AppSpacingTokens.Small))
-            AppText("参与话题", fontWeight = FontWeight.SemiBold)
+            AppText(stringResource(R.string.w8h_topic_join), fontWeight = FontWeight.SemiBold)
         }
 
         TopicParticipateChrome.MATERIAL_EXTENDED_FAB ->
@@ -521,7 +523,7 @@ private fun TopicParticipateButton(
                     modifier = Modifier.size(20.dp),
                 )
             },
-            text = { AppText("参与话题", fontWeight = FontWeight.SemiBold) },
+            text = { AppText(stringResource(R.string.w8h_topic_join), fontWeight = FontWeight.SemiBold) },
             modifier = buttonModifier,
         )
     }
@@ -554,6 +556,7 @@ private fun TopicHeaderCard(
     details: TopicTopDetails?,
     onUserClick: (Long) -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val topic = details?.topicItem
     val creator = details?.topicCreator
     val topicDescription = topic?.description
@@ -586,7 +589,7 @@ private fun TopicHeaderCard(
                 Spacer(modifier = Modifier.width(AppSpacingTokens.Medium))
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = topic?.name.orEmpty().ifBlank { "话题" },
+                        text = topic?.name.orEmpty().ifBlank { stringResource(R.string.w8h_topic_fallback) },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = androidx.compose.ui.graphics.Color.White,
@@ -604,10 +607,12 @@ private fun TopicHeaderCard(
                         )
                     }
                     Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
+                    val viewsSummary = stringResource(R.string.w8h_topic_views_format, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, topic?.view ?: 0))
+                    val discussSummary = stringResource(R.string.w8h_topic_discuss_format, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, topic?.discuss ?: 0))
                     AppText(
                         text = buildString {
-                            append("浏览 ${FormatUtils.formatStat(topic?.view ?: 0)}")
-                            append(" · 讨论 ${FormatUtils.formatStat(topic?.discuss ?: 0)}")
+                            append(viewsSummary)
+                            append(discussSummary)
                             if (!creatorName.isNullOrBlank()) {
                                 append(" · $creatorName")
                             }

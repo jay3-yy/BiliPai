@@ -2,11 +2,13 @@ package com.android.purebilibili.data.repository
 
 import com.android.purebilibili.data.model.response.SearchType
 import com.android.purebilibili.data.model.response.VideoItem
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 /** 风控也可能以 code=0 返回，不能把验证码响应展示成“没有搜索结果”。 */
 internal fun requireSearchPayload(hasData: Boolean, riskVoucher: String?) {
-    check(riskVoucher.isNullOrBlank()) { "搜索请求需要验证，请在哔哩哔哩网页完成验证后重试" }
-    check(hasData) { "搜索接口未返回结果数据，请重试" }
+    check(riskVoucher.isNullOrBlank()) { coreDataLocalizedString(R.string.cd_srch_verify_req, "搜索请求需要验证，请在哔哩哔哩网页完成验证后重试") }
+    check(hasData) { coreDataLocalizedString(R.string.cd_srch_empty_resp, "搜索接口未返回结果数据，请重试") }
 }
 
 fun resolveVideoSearchPageInfo(
@@ -104,7 +106,7 @@ fun resolveSearchDurationFilterLabel(
     val requests = resolveSearchDurationRequests(durations)
     return when (requests.size) {
         1 -> requests.single().displayName
-        else -> "时长 ${requests.size} 项"
+        else -> coreDataLocalizedString(R.string.cd_srch_dur_cnt_fmt, "时长 ${requests.size} 项", requests.size)
     }
 }
 

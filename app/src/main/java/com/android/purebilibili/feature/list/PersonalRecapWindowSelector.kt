@@ -38,7 +38,7 @@ internal fun PersonalRecapWindowSelector(
                 contentAlignment = Alignment.Center,
             ) {
                 AppText(
-                    text = entry.label,
+                    text = entry.localizedLabel(),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (selected) AppContentColors.accent() else AppContentColors.secondaryText(),
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,

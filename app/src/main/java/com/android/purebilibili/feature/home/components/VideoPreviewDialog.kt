@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.player.withAppVideoDecoderDiagnostics
 import com.android.purebilibili.core.player.withAppVideoDecoderPreference
 import com.android.purebilibili.core.player.withDynamicScheduling
@@ -126,6 +128,7 @@ fun VideoPreviewDialog(
     backgroundBlurEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val haptic = rememberHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.VIDEO_ACTIONS)
     val menuRichHaptic = rememberRichHapticFeedback(com.android.purebilibili.core.ui.AppHapticScene.MENUS)
     val uiStyle = LocalAppUiStyle.current
@@ -243,14 +246,14 @@ fun VideoPreviewDialog(
                 if (videoUrl.isNullOrBlank()) {
                     isLoading = false
                     isPlaying = false
-                    com.android.purebilibili.core.ui.AppStatusPillBus.info("暂时无法预览，可点击立即播放")
+                    com.android.purebilibili.core.ui.AppStatusPillBus.info(context.getString(R.string.preview_unavailable_toast))
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 isLoading = false
                 isPlaying = false
-                com.android.purebilibili.core.ui.AppStatusPillBus.error("预览加载失败，点击封面可重试")
+                com.android.purebilibili.core.ui.AppStatusPillBus.error(context.getString(R.string.preview_load_failed_toast))
             }
         }
     }
@@ -382,7 +385,7 @@ fun VideoPreviewDialog(
                                                 videoUrl = null
                                                 isLoading = false
                                                 isPlaying = false
-                                                com.android.purebilibili.core.ui.AppStatusPillBus.error("预览播放失败，点击封面可重试")
+                                                com.android.purebilibili.core.ui.AppStatusPillBus.error(context.getString(R.string.preview_playback_failed_toast))
                                             },
                                         )
                                     }
@@ -398,7 +401,7 @@ fun VideoPreviewDialog(
                                     // Play Icon Overlay (Hint that it's clickable)
                                     AppIcon(
                                         imageVector = playIcon,
-                                        contentDescription = "播放视频预览",
+                                        contentDescription = stringResource(R.string.preview_play_video_desc),
                                         tint = MediaContrastPalette.Foreground.copy(alpha = 0.8f),
                                         modifier = Modifier
                                             .size(AppChromeSizeTokens.MinimumTouchTarget)
@@ -424,7 +427,11 @@ fun VideoPreviewDialog(
                                 )
                                 Spacer(modifier = Modifier.height(AppSpacingTokens.ExtraSmall))
                                 AppText(
-                                    text = "${video.owner.name} · ${FormatUtils.formatStat(video.stat.view.toLong())}播放",
+                                    text = stringResource(
+                                        R.string.preview_video_views_meta,
+                                        video.owner.name,
+                                        com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppContentColors.secondaryText()
                                 )
@@ -450,8 +457,9 @@ fun VideoPreviewDialog(
                                 }
                             }
                             PreviewMenuItem(
-                                itemId = "play",
-                                text = if (isPlaying) "全屏播放" else "立即播放",
+                                text = stringResource(
+                                    if (isPlaying) R.string.preview_fullscreen_play else R.string.preview_play_now
+                                ),
                                 icon = if (isPlaying) Icons.Rounded.Fullscreen else playIcon,
                                 isHovered = hoveredMenuId == "play",
                                 onRegisterAnchor = registerMenuAnchor,
@@ -465,8 +473,7 @@ fun VideoPreviewDialog(
                             MenuDivider()
 
                             PreviewMenuItem(
-                                itemId = "watch_later",
-                                text = "稍后再看",
+                                text = stringResource(R.string.bottom_nav_watch_later_desc),
                                 icon = watchLaterIcon,
                                 isHovered = hoveredMenuId == "watch_later",
                                 onRegisterAnchor = registerMenuAnchor,
@@ -481,7 +488,7 @@ fun VideoPreviewDialog(
                                 MenuDivider()
                                 PreviewMenuItem(
                                     itemId = "download",
-                                    text = "下载此视频",
+                                    text = stringResource(R.string.preview_download_video),
                                     icon = downloadIcon,
                                     isHovered = hoveredMenuId == "download",
                                     onRegisterAnchor = registerMenuAnchor,
@@ -495,7 +502,7 @@ fun VideoPreviewDialog(
                                 MenuDivider()
                                 PreviewMenuItem(
                                     itemId = "batch_download",
-                                    text = "批量下载",
+                                    text = stringResource(R.string.preview_batch_download),
                                     icon = batchDownloadIcon,
                                     isHovered = hoveredMenuId == "batch_download",
                                     onRegisterAnchor = registerMenuAnchor,
@@ -509,8 +516,7 @@ fun VideoPreviewDialog(
                             if (onSaveCover != null && shouldEnableSaveCoverAction(video.pic)) {
                                 MenuDivider()
                                 PreviewMenuItem(
-                                    itemId = "save_cover",
-                                    text = "保存封面",
+                                    text = stringResource(R.string.preview_save_cover),
                                     icon = photoIcon,
                                     isHovered = hoveredMenuId == "save_cover",
                                     onRegisterAnchor = registerMenuAnchor,
@@ -525,8 +531,7 @@ fun VideoPreviewDialog(
                             MenuDivider()
 
                             PreviewMenuItem(
-                                itemId = "share",
-                                text = "分享",
+                                text = stringResource(R.string.common_share),
                                 icon = shareIcon,
                                 isHovered = hoveredMenuId == "share",
                                 onRegisterAnchor = registerMenuAnchor,
@@ -540,8 +545,7 @@ fun VideoPreviewDialog(
                             if (onBlockCreator != null && shouldShowBlockCreatorAction(video.owner.mid)) {
                                 MenuDivider()
                                 PreviewMenuItem(
-                                    itemId = "block_creator",
-                                    text = "屏蔽 UP 主",
+                                    text = stringResource(R.string.space_block_user),
                                     icon = blockCreatorIcon,
                                     isDestructive = true,
                                     isHovered = hoveredMenuId == "block_creator",
@@ -557,8 +561,7 @@ fun VideoPreviewDialog(
                             if (onNotInterested != null) {
                                 MenuDivider()
                                 PreviewMenuItem(
-                                    itemId = "not_interested",
-                                    text = "不感兴趣",
+                                    text = stringResource(R.string.preview_not_interested),
                                     icon = clearIcon,
                                     isDestructive = true,
                                     isHovered = hoveredMenuId == "not_interested",

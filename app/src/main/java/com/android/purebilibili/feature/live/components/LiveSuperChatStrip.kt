@@ -53,6 +53,8 @@ import com.android.purebilibili.feature.live.resolveLiveSuperChatColor
 import com.android.purebilibili.feature.live.resolveLiveSuperChatDurationSec
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun LiveSuperChatStrip(
@@ -128,7 +130,7 @@ internal fun LiveSuperChatStrip(
                 onDialogWindowChanged(windowInfo, true)
                 onDispose { onDialogWindowChanged(windowInfo, false) }
             }
-            AppText("醒目留言")
+            AppText(stringResource(R.string.w12_live_super_chat))
         },
         text = {
             Box(Modifier.verticalScroll(rememberScrollState())) {
@@ -148,7 +150,7 @@ internal fun LiveSuperChatStrip(
                 )
             }
         },
-        confirmButton = { AppDialogAction(onClick = dismiss) { AppText("关闭") } },
+        confirmButton = { AppDialogAction(onClick = dismiss) { AppText(stringResource(R.string.w12_close)) } },
         contentLayout = resolveAppContentDialogLayoutPolicy(maxWidthDp = maxCardWidthDp, minWidthDp = 260),
     )
 }
@@ -168,7 +170,7 @@ private fun LiveSuperChatBadge(
         modifier = modifier
             .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
             .semantics { contentDescription = item.uname }
-            .clickable(role = Role.Button, onClickLabel = "查看醒目留言", onClick = onClick),
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.w12_live_view_sc_cd), onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(

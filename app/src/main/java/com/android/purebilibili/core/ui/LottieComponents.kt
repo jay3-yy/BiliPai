@@ -1,6 +1,8 @@
 // 文件路径: core/ui/LottieComponents.kt
 package com.android.purebilibili.core.ui
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppButton
 
@@ -82,7 +84,7 @@ fun LoadingAnimation(
             UiSkinAnimatedAsset(
                 path = skinLoadingPath,
                 size = size,
-                contentDescription = "加载中",
+                contentDescription = stringResource(R.string.w8s_loading),
             )
         } else {
             AdaptiveLoadingIndicator(
@@ -126,7 +128,7 @@ fun CutePersonLoadingIndicator(
         UiSkinAnimatedAsset(
             path = skinLoadingPath,
             size = size ?: 36.dp,
-            contentDescription = "加载中",
+            contentDescription = stringResource(R.string.w8s_loading),
             modifier = modifier,
         )
         return
@@ -141,7 +143,7 @@ fun CutePersonLoadingIndicator(
 
 @Composable
 fun EmptyState(
-    message: String = "暂无内容",
+    message: String = stringResource(R.string.w8s_empty_content),
     modifier: Modifier = Modifier,
     actionText: String? = null,
     onAction: (() -> Unit)? = null,
@@ -176,7 +178,7 @@ fun EmptyState(
 
 @Composable
 fun ErrorState(
-    message: String = "加载失败",
+    message: String = stringResource(R.string.w8s_load_failed),
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
 ) {
@@ -192,7 +194,7 @@ fun ErrorState(
         if (onRetry != null) {
             Spacer(modifier = Modifier.height(AppSpacingTokens.Medium))
             AppButton(onClick = onRetry) {
-                AppText("重试")
+                AppText(stringResource(R.string.w8s_action_retry))
             }
         }
     }

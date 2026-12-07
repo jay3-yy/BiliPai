@@ -14,8 +14,8 @@ class AudioModeLoadingStateStructureTest {
         assertTrue(screen.contains("VideoPlaybackUiState.Error"))
         assertTrue(screen.contains("viewModel.retry()"))
         assertTrue(screen.contains("onBack = onBack"))
-        assertTrue(screen.contains("正在加载音频"))
-        assertTrue(screen.contains("重试"))
+        assertTrue(screen.contains("R.string.w10v_loading_audio"))
+        assertTrue(screen.contains("R.string.w10v_retry"))
     }
 
     private fun loadSource(

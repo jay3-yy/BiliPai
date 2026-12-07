@@ -77,8 +77,11 @@ internal fun resolveDynamicActionButtonSlotWeight(): Float = 1f
 
 internal fun resolveDynamicActionButtonSpacing(): Dp = 8.dp
 
-internal fun resolveDynamicActionButtonCountText(count: Int): String? {
-    return if (count > 0) FormatUtils.formatStat(count.toLong()) else null
+internal fun resolveDynamicActionButtonCountText(
+    count: Int,
+    statFormatter: (Long) -> String = FormatUtils::formatStat,
+): String? {
+    return if (count > 0) statFormatter(count.toLong()) else null
 }
 
 internal const val DYNAMIC_SIDEBAR_MAX_CASCADE_ITEMS = 8

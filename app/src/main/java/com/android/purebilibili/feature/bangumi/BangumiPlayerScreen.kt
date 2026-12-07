@@ -141,6 +141,8 @@ import com.android.purebilibili.core.ui.components.AppIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
@@ -545,7 +547,7 @@ fun BangumiPlayerScreen(
         PlayerBackgroundPlaybackSessions.pauseForSleepTimer(exoPlayer)
         sleepDeadlineMs = null
         sleepTimerMinutes = null
-        AppStatusPillBus.showOrToast(context, "定时停止播放")
+        AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_sleep_timer_stopped))
     }
     val subtitleState = rememberBangumiSubtitles(
         successState?.currentEpisode?.bvid.orEmpty(), successState?.currentEpisode?.cid ?: 0L, exoPlayer
@@ -568,7 +570,7 @@ fun BangumiPlayerScreen(
             landscapeCommentVisible = !landscapeCommentVisible
         }) else null,
         onDanmakuInputClick = {
-            if (!danmakuAllowed) AppStatusPillBus.showOrToast(context, "该剧集不支持弹幕")
+            if (!danmakuAllowed) AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_dm_unsupported_ep))
             else if (successState?.isLoggedIn != true) onNavigateToLogin()
             else showDanmakuSend = true
         },
@@ -584,14 +586,14 @@ fun BangumiPlayerScreen(
                             exoPlayer.videoSize.width, exoPlayer.videoSize.height
                         )).build()
                     if (!hostActivity.enterPictureInPictureMode(params)) {
-                        AppStatusPillBus.showOrToast(context, "无法进入画中画，请检查系统权限")
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_pip_check_perm))
                     }
                 } catch (error: IllegalStateException) {
-                    AppStatusPillBus.showOrToast(context, "暂时无法进入画中画")
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_pip_unavailable_now))
                 } catch (error: IllegalArgumentException) {
-                    AppStatusPillBus.showOrToast(context, "设备不支持当前画中画参数")
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_pip_unsupported_params))
                 }
-            } else AppStatusPillBus.showOrToast(context, "设备不支持画中画")
+            } else AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_pip_unsupported_device))
         },
         isAudioOnly = isAudioOnly,
         onAudioOnlyToggle = { isAudioOnly = !isAudioOnly },
@@ -1047,7 +1049,7 @@ fun BangumiPlayerScreen(
                             danmakuEnabled = danmakuEnabled,
                             onDanmakuToggle = {
                                 if (!danmakuAllowed) {
-                                    AppStatusPillBus.showOrToast(context, "该剧集不支持弹幕")
+                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_dm_unsupported_ep))
                                 } else {
                                     scope.launch {
                                         com.android.purebilibili.core.store.SettingsManager.setDanmakuEnabled(
@@ -1173,7 +1175,7 @@ fun BangumiPlayerScreen(
                             ).filter { it.isNotBlank() }.joinToString(" ").ifBlank {
                                 successState.seasonDetail.title
                             },
-                            message = successState.playbackErrorMessage ?: "资源获取中",
+                            message = successState.playbackErrorMessage ?: stringResource(R.string.w12_pgm_fetching_resources),
                             loading = successState.playbackErrorMessage == null,
                             coverUrl = successState.currentEpisode.cover.ifBlank { successState.seasonDetail.cover },
                             isFullscreen = isFullscreenMode,
@@ -1431,11 +1433,11 @@ fun BangumiPlayerScreen(
                                                     type = "text/plain"
                                                     putExtra(android.content.Intent.EXTRA_TEXT, shareText)
                                                 },
-                                                "分享课程"
+                                                context.getString(R.string.w12_pgm_share_course)
                                             )
                                         )
                                     }.onFailure {
-                                        AppStatusPillBus.showOrToast(context, "暂时无法打开分享面板")
+                                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_share_sheet_unavailable))
                                     }
                                 } else if (episode.id > 0L) {
                                     pendingEpisodeShare = com.android.purebilibili.feature.share.buildBangumiContentSharePayload(
@@ -1447,7 +1449,7 @@ fun BangumiPlayerScreen(
                                         aid = episode.aid,
                                     )
                                 } else {
-                                    AppStatusPillBus.showOrToast(context, "当前剧集暂时无法分享")
+                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_ep_share_unavailable))
                                 }
                             }
                         )
@@ -1669,11 +1671,11 @@ fun BangumiPlayerScreen(
             ) { dismiss ->
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        AppText("评论", modifier = Modifier.weight(1f).padding(start = 12.dp))
+                        AppText(stringResource(R.string.w12_comments), modifier = Modifier.weight(1f).padding(start = 12.dp))
                         com.android.purebilibili.core.ui.components.AppTextButton(onClick = {
                             landscapeCommentOnLeft = !landscapeCommentOnLeft
-                        }) { AppText(if (landscapeCommentOnLeft) "移至右侧" else "移至左侧") }
-                        com.android.purebilibili.core.ui.components.AppTextButton(onClick = dismiss) { AppText("关闭") }
+                        }) { AppText(stringResource(if (landscapeCommentOnLeft) R.string.w12_pgm_move_to_right else R.string.w12_pgm_move_to_left)) }
+                        com.android.purebilibili.core.ui.components.AppTextButton(onClick = dismiss) { AppText(stringResource(R.string.w12_close)) }
                     }
                     successState?.let { state ->
                         BangumiPlayerContent(
@@ -1699,7 +1701,7 @@ fun BangumiPlayerScreen(
         onSend = { message, color, mode, fontSize, attentionCommand ->
             if (!sendingDanmaku) {
                 if (attentionCommand) {
-                    AppStatusPillBus.showOrToast(context, "番剧不支持关注指令弹幕")
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_pgm_no_follow_cmd_dm))
                 } else {
                     sendingDanmaku = true
                     danmakuSendJob = scope.launch {
@@ -1710,9 +1712,9 @@ fun BangumiPlayerScreen(
                                     showDanmakuSend = false
                                     val gradual = color == com.android.purebilibili.feature.video.ui.components.DANMAKU_SEND_VIP_GRADUAL_COLOR
                                     danmakuManager.addLocalDanmaku(message, if (gradual) 16777215 else color, mode, fontSize, gradual)
-                                    AppStatusPillBus.showOrToast(context, "弹幕发送成功")
+                                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_dm_send_success))
                                 }.onFailure {
-                                    AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("弹幕发送失败"))
+                                    AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage(context.getString(R.string.w12_live_dm_send_failed)))
                                 }
                         } finally { sendingDanmaku = false }
                     }
@@ -1771,7 +1773,7 @@ fun BangumiPlayerScreen(
                     .padding(bottom = 28.dp),
             ) {
                 AppText(
-                    text = "缓存选项",
+                    text = stringResource(R.string.w12_pgm_cache_options),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1794,15 +1796,15 @@ fun BangumiPlayerScreen(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         AppText(
-                            text = "缓存当前集",
+                            text = stringResource(R.string.w12_pgm_cache_current_ep),
                             style = MaterialTheme.typography.bodyLarge,
                             color = AppContentColors.primaryText(),
                         )
                         AppText(
                             text = if (isCourseContent) {
-                                "选择画质、弹幕和字幕缓存当前课程"
+                                stringResource(R.string.w12_pgm_cache_course_desc)
                             } else {
-                                "选择画质、弹幕和字幕缓存当前剧集"
+                                stringResource(R.string.w12_pgm_cache_ep_desc)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = AppContentColors.secondaryText(),
@@ -1828,15 +1830,15 @@ fun BangumiPlayerScreen(
                         Spacer(modifier = Modifier.width(16.dp))
                         Column {
                             AppText(
-                                text = if (isCourseContent) "批量缓存课程" else "批量缓存剧集",
+                                text = stringResource(if (isCourseContent) R.string.w12_pgm_batch_cache_course else R.string.w12_pgm_batch_cache_ep),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = AppContentColors.primaryText(),
                             )
                             AppText(
                                 text = if (isCourseContent) {
-                                    "选择多个课时（共 ${episodes.size} 集）统一加入下载"
+                                    stringResource(R.string.w12_pgm_batch_cache_course_desc_fmt, episodes.size)
                                 } else {
-                                    "选择多个剧集（共 ${episodes.size} 集）统一加入下载"
+                                    stringResource(R.string.w12_pgm_batch_cache_ep_desc_fmt, episodes.size)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
@@ -1986,7 +1988,7 @@ private fun BangumiPlayNoticeOverlay(
                         contentColor = AppContentColors.onAccent()
                     )
                 ) {
-                    AppText("重试", style = MaterialTheme.typography.labelMedium)
+                    AppText(stringResource(R.string.w12_retry), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -2001,7 +2003,7 @@ private fun BangumiPlayNoticeOverlay(
             AppIconButton(onClick = onBack, modifier = Modifier.appElasticPress()) {
                 AppIcon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = stringResource(R.string.w12_back),
                     tint = Color.White
                 )
             }

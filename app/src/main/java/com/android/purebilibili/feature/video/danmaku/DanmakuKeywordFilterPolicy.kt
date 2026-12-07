@@ -180,13 +180,13 @@ internal fun splitLineByCommasRespectingRegex(line: String): List<String> {
 fun parseDanmakuBlockRuleImport(raw: String): DanmakuBlockRuleImportResult {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) {
-        return DanmakuBlockRuleImportResult(errorMessage = "文件内容为空")
+        return DanmakuBlockRuleImportResult(errorMessage = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_rule_import_empty) ?: "文件内容为空")
     }
     return when {
         trimmed.startsWith("<") -> parseDanmakuBlockRuleXmlImport(trimmed)
         trimmed.startsWith("{") || trimmed.startsWith("[") -> {
             val rules = parseDanmakuBlockRulesJson(trimmed)
-                ?: return DanmakuBlockRuleImportResult(errorMessage = "JSON 屏蔽规则格式无效")
+                ?: return DanmakuBlockRuleImportResult(errorMessage = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_rule_import_json_invalid) ?: "JSON 屏蔽规则格式无效")
             buildDanmakuBlockRuleImportResult(rules)
         }
         else -> buildDanmakuBlockRuleImportResult(
@@ -197,7 +197,7 @@ fun parseDanmakuBlockRuleImport(raw: String): DanmakuBlockRuleImportResult {
 
 private fun parseDanmakuBlockRuleXmlImport(raw: String): DanmakuBlockRuleImportResult {
     if (raw.contains("<!DOCTYPE", ignoreCase = true)) {
-        return DanmakuBlockRuleImportResult(errorMessage = "XML 屏蔽规则不支持 DOCTYPE")
+        return DanmakuBlockRuleImportResult(errorMessage = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_rule_import_xml_doctype) ?: "XML 屏蔽规则不支持 DOCTYPE")
     }
     val candidates = mutableListOf<String>()
     var skippedDisabledCount = 0
@@ -232,7 +232,7 @@ private fun parseDanmakuBlockRuleXmlImport(raw: String): DanmakuBlockRuleImportR
     } catch (error: Exception) {
         DanmakuBlockRuleImportResult(
             skippedDisabledCount = skippedDisabledCount,
-            errorMessage = "XML 屏蔽规则格式无效：${error.message.orEmpty()}".trimEnd('：')
+            errorMessage = (com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_rule_import_xml_invalid_fmt, error.message.orEmpty()) ?: "XML 屏蔽规则格式无效：${error.message.orEmpty()}").trimEnd('：', ':', ' ')
         )
     }
 }

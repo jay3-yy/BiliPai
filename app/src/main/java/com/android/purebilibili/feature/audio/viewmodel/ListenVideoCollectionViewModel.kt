@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 internal data class ListenVideoCollectionState(
     val firstTrack: ListenVideoTrack? = null,
@@ -88,14 +90,14 @@ internal class ListenVideoCollectionViewModel(
                     it.copy(
                         isLoading = false,
                         error = if (result.isFailure) {
-                            result.exceptionOrNull()?.message?.takeIf(String::isNotBlank) ?: "曲目读取失败，请重试"
-                        } else if (it.firstTrack == null) "这个列表中没有可播放的视频" else null,
+                            result.exceptionOrNull()?.message?.takeIf(String::isNotBlank) ?: localizedString(R.string.w13_aud_read_tracks_retry, "曲目读取失败，请重试")
+                        } else if (it.firstTrack == null) localizedString(R.string.w13_aud_no_playable_in_list, "这个列表中没有可播放的视频") else null,
                     )
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
-                _state.update { it.copy(isLoading = false, error = error.message ?: "曲目读取失败，请重试") }
+                _state.update { it.copy(isLoading = false, error = error.message ?: localizedString(R.string.w13_aud_read_tracks_retry, "曲目读取失败，请重试")) }
             }
         }
     }

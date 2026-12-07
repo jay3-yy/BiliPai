@@ -81,7 +81,7 @@ internal fun HomeVideoPreviewHost(
                 onSaveCover = {
                     val coverUrl = com.android.purebilibili.core.util.FormatUtils.fixImageUrl(item.pic)
                     if (coverUrl.isBlank()) {
-                        com.android.purebilibili.core.ui.AppStatusPillBus.warning("无法获取封面地址")
+                        com.android.purebilibili.core.ui.AppStatusPillBus.warning(context.getString(com.android.purebilibili.R.string.w8h_cover_url_missing))
                         targetVideoItemState.value = null
                     } else {
                         com.android.purebilibili.core.ui.AppStatusPillBus.loading("正在保存封面…", replaceKey = "save_cover")
@@ -89,9 +89,9 @@ internal fun HomeVideoPreviewHost(
                             val success = com.android.purebilibili.feature.download.DownloadManager
                                 .saveImageToGallery(context, coverUrl, item.title)
                             if (success) {
-                                com.android.purebilibili.core.ui.AppStatusPillBus.success("封面已保存到相册", replaceKey = "save_cover")
+                                com.android.purebilibili.core.ui.AppStatusPillBus.success(context.getString(com.android.purebilibili.R.string.w8h_cover_saved), replaceKey = "save_cover")
                             } else {
-                                com.android.purebilibili.core.ui.AppStatusPillBus.error("保存失败", replaceKey = "save_cover")
+                                com.android.purebilibili.core.ui.AppStatusPillBus.error(context.getString(com.android.purebilibili.R.string.w8h_cover_save_failed), replaceKey = "save_cover")
                             }
                         }
                         targetVideoItemState.value = null

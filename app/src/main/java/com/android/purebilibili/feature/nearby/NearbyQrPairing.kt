@@ -53,6 +53,9 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 /** 在后台线程使用 ZXing 生成白底高对比度配对二维码，不阻塞主线程。 */
 @Composable
@@ -125,14 +128,14 @@ internal fun NearbyPairingQrCard(
                 ) {
                     Image(
                         bitmap = qrBitmap.asImageBitmap(),
-                        contentDescription = "设备接力配对二维码",
+                        contentDescription = stringResource(R.string.w15_nb_pair_qr_cd),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
             AppText(
-                text = "另一台设备打开「设备接力 → 扫码配对」扫描即可（5 分钟内有效）",
+                text = stringResource(R.string.w15_nb_pair_qr_tip),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
             )
@@ -143,7 +146,7 @@ internal fun NearbyPairingQrCard(
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.size(4.dp))
-                AppText("复制文字配对码")
+                AppText(stringResource(R.string.w15_nb_copy_code))
             }
         }
     }
@@ -175,12 +178,12 @@ internal fun NearbyQrScannerSheet(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     AppText(
-                        text = "扫码配对设备",
+                        text = stringResource(R.string.w15_nb_scan_pair_title),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = AppContentColors.primaryText(),
                     )
                     AppText(
-                        text = errorHint ?: "对准另一台 BiliPai 生成的接力配对二维码，或从相册选图",
+                        text = errorHint ?: stringResource(R.string.w15_nb_scan_pair_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (errorHint != null) AppSurfaceTokens.error() else AppContentColors.secondaryText(),
                     )
@@ -188,7 +191,7 @@ internal fun NearbyQrScannerSheet(
                 AppIconButton(onClick = onDismiss) {
                     AppIcon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "关闭扫码",
+                        contentDescription = stringResource(R.string.w15_nb_close_scan),
                         tint = AppContentColors.secondaryText(),
                     )
                 }
@@ -209,7 +212,7 @@ internal fun NearbyQrScannerSheet(
                             errorHint = null
                             onScannedPairCode(raw)
                         } else {
-                            errorHint = "不是 BiliPai 设备接力配对码，请扫描另一台设备生成的配对二维码"
+                            errorHint = localizedString(R.string.w15_nb_wrong_qr, "不是 BiliPai 设备接力配对码，请扫描另一台设备生成的配对二维码")
                         }
                     },
                     singleShot = false,

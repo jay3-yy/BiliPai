@@ -15,6 +15,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.nio.file.Files
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
 internal data class LocalSubtitleWordRecord(
@@ -159,7 +161,7 @@ internal object DownloadSubtitleAssetService {
                 )
             }
             if (entries.isEmpty()) {
-                return emptyResult(DownloadAssetStatus.FAILED, lastError?.message ?: "未获取到字幕正文")
+                return emptyResult(DownloadAssetStatus.FAILED, lastError?.message ?: localizedString(R.string.w13_dl_no_sub_content, "未获取到字幕正文"))
             }
 
             val trackPaths = entries.map { it.filePath }
@@ -171,7 +173,7 @@ internal object DownloadSubtitleAssetService {
                 )
             )
             currentCoroutineContext().ensureActive()
-            check(TokenManager.accountIdentity.value == account) { "账号已切换，请重新获取字幕" }
+            check(TokenManager.accountIdentity.value == account) { localizedString(R.string.w13_dl_account_switched_sub, localizedString(R.string.w13_dl_account_switched_sub, "账号已切换，请重新获取字幕")) }
             complete = true
             return DownloadSubtitleAssetResult(
                 trackPaths = trackPaths,

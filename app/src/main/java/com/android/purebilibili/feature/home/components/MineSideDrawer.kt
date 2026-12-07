@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.ProvideAppEntryIconColors
 import com.android.purebilibili.core.ui.components.AppIcon
@@ -297,7 +299,7 @@ fun MineSideDrawer(
                     // 头像 (尺寸再次微调，适应更窄的栏宽)
                     AsyncImage(
                         model = user.face,
-                        contentDescription = "用户头像",
+                        contentDescription = stringResource(R.string.home_user_avatar),
                         modifier = Modifier
                             .size(layoutPolicy.profileAvatarSizeDp.dp)
                             .clip(CircleShape)
@@ -309,7 +311,7 @@ fun MineSideDrawer(
                     // 用户名 + 等级 / 大会员（与个人空间同一行：LV + 主题色软胶囊）
                     Column(modifier = Modifier.weight(1f)) {
                         AppText(
-                            text = user.name.ifEmpty { "未登录" },
+                            text = user.name.ifEmpty { stringResource(R.string.home_not_logged_in) },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = activeContentColor,
@@ -327,7 +329,7 @@ fun MineSideDrawer(
                                 }
                                 if (user.isVip) {
                                     UserVipBadge(
-                                        label = resolveUserVipBadgeLabel(
+                                        label = com.android.purebilibili.core.ui.components.localizedUserVipBadgeLabel(
                                             label = user.vipLabel,
                                             vipType = user.vipType,
                                         ),
@@ -369,7 +371,7 @@ fun MineSideDrawer(
                     if (onAccountSwitchClick != null) {
                         AppPreference(
                             icon = accountSwitchIcon,
-                            title = "切换账号",
+                            title = stringResource(R.string.home_switch_account),
                             onClick = { closeAndRun(onAccountSwitchClick) },
                             iconTint = AppContentColors.secondaryText(),
                             textColor = activeContentColor,
@@ -380,7 +382,7 @@ fun MineSideDrawer(
                     }
                     AppPreference(
                         icon = downloadIcon,
-                        title = "离线缓存",
+                        title = stringResource(R.string.drawer_offline_cache),
                         onClick = { closeAndRun(onDownloadClick) },
                         iconTint = AppContentColors.secondaryText(),
                         textColor = activeContentColor,
@@ -390,7 +392,7 @@ fun MineSideDrawer(
                     AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
                     AppPreference(
                         icon = historyIcon,
-                        title = "历史记录",
+                        title = stringResource(R.string.bottom_nav_history_desc),
                         onClick = { closeAndRun(onHistoryClick) },
                         iconTint = AppContentColors.secondaryText(),
                         textColor = activeContentColor,
@@ -400,7 +402,7 @@ fun MineSideDrawer(
                     AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
                     AppPreference(
                         icon = tvIcon,
-                        title = "番剧影视",
+                        title = stringResource(R.string.drawer_bangumi_films),
                         onClick = { closeAndRun(onBangumiClick) },
                         iconTint = AppContentColors.secondaryText(),
                         textColor = activeContentColor,
@@ -410,7 +412,7 @@ fun MineSideDrawer(
                     AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
                     AppPreference(
                         icon = bookmarkIcon,
-                        title = "我的收藏",
+                        title = stringResource(R.string.drawer_my_favorites),
                         onClick = { closeAndRun(onFavoriteClick) },
                         iconTint = AppContentColors.secondaryText(),
                         textColor = activeContentColor,
@@ -420,7 +422,7 @@ fun MineSideDrawer(
                     AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
                     AppPreference(
                         icon = likeIcon,
-                        title = "我的点赞",
+                        title = stringResource(R.string.drawer_my_likes),
                         onClick = { closeAndRun(onLikedVideosClick) },
                         iconTint = AppContentColors.secondaryText(),
                         textColor = activeContentColor,
@@ -430,7 +432,7 @@ fun MineSideDrawer(
                     AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
                     AppPreference(
                         icon = watchLaterIcon,
-                        title = "稍后再看",
+                        title = stringResource(R.string.bottom_nav_watch_later_desc),
                         onClick = { closeAndRun(onWatchLaterClick) },
                         iconTint = AppContentColors.secondaryText(),
                         textColor = activeContentColor,
@@ -440,7 +442,7 @@ fun MineSideDrawer(
                     AppHorizontalDivider(modifier = Modifier.padding(start = AppSpacingTokens.TripleExtraLarge), thickness = dividerThickness, color = dividerColor)
                     AppPreference(
                         icon = inboxIcon,
-                        title = "消息中心",
+                        title = stringResource(R.string.drawer_message_center),
                         onClick = { closeAndRun(onInboxClick) },
                         iconTint = AppContentColors.secondaryText(),
                         textColor = activeContentColor,
@@ -467,7 +469,7 @@ fun MineSideDrawer(
                 ) {
                     AppPreference(
                         icon = logoutIcon,
-                        title = "退出登录",
+                        title = stringResource(R.string.drawer_logout),
                         onClick = { closeAndRun(onLogout) },
                         iconTint = colorScheme.error,
                         textColor = colorScheme.error,

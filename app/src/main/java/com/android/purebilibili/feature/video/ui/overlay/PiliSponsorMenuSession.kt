@@ -21,6 +21,7 @@ import com.android.purebilibili.feature.plugin.SponsorBlockSegmentBehavior
 import com.android.purebilibili.feature.plugin.loadSponsorBlockConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /** Keep this session above chrome/dialog visibility branches so dispatched requests survive closing. */
@@ -61,9 +62,9 @@ fun rememberPiliSponsorMenuSession(
         } catch (error: Exception) {
             AppStatusPillBus.showOrToast(
                 context,
-                error.toUserFriendlyMessage("读取空降助手设置失败"),
-                longDuration = true,
-            )
+                error.toUserFriendlyMessage(context.getString(R.string.w9v_sponsor_load_settings_failed)),
+                Toast.LENGTH_LONG,
+            ).show()
             latestOnConfigFailure()
         }
     }
@@ -85,7 +86,7 @@ fun rememberPiliSponsorMenuSession(
                         when {
                             category != null -> {
                                 LocalSponsorStore.updateLocalSegmentCategory(context, bvid, cid, segment, category)
-                                AppStatusPillBus.showOrToast(context, "已更新本地片段类别")
+                                AppStatusPillBus.showOrToast(context, context.getString(R.string.w9v_sponsor_local_category_updated))
                             }
                             voteType == 1 -> {
                                 val videoCtx = LocalSponsorVideoContextCache.get(bvid, cid)
@@ -98,11 +99,11 @@ fun rememberPiliSponsorMenuSession(
                                     upName = videoCtx?.upName.orEmpty(),
                                     segment = segment,
                                 )
-                                AppStatusPillBus.showOrToast(context, "已确认并保存到本地库")
+                                AppStatusPillBus.showOrToast(context, context.getString(R.string.w9v_sponsor_local_saved))
                             }
                             voteType == 0 -> {
                                 LocalSponsorStore.suppressOrDeleteSegment(context, bvid, cid, segment)
-                                AppStatusPillBus.showOrToast(context, "已屏蔽/删除此片段")
+                                AppStatusPillBus.showOrToast(context, context.getString(R.string.w9v_sponsor_local_removed))
                             }
                         }
                     } catch (cancelled: CancellationException) {
@@ -110,15 +111,15 @@ fun rememberPiliSponsorMenuSession(
                     } catch (error: Exception) {
                         AppStatusPillBus.showOrToast(
                             context,
-                            error.toUserFriendlyMessage("本地片段操作失败"),
-                            longDuration = true,
-                        )
+                            error.toUserFriendlyMessage(context.getString(R.string.w9v_sponsor_local_action_failed)),
+                            Toast.LENGTH_LONG,
+                        ).show()
                     }
                     return@launch
                 }
 
-                val success = if (category == null) "投票成功" else "类别更改成功"
-                val failure = if (category == null) "投票失败" else "类别更改失败"
+                val success = context.getString(if (category == null) R.string.w9v_sponsor_vote_success else R.string.w9v_sponsor_category_changed)
+                val failure = context.getString(if (category == null) R.string.w9v_sponsor_vote_failed else R.string.w9v_sponsor_category_change_failed)
                 try {
                     val current = loadSponsorBlockConfig(context, config)
                     config = current

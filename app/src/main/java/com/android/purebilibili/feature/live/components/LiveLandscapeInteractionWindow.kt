@@ -35,6 +35,8 @@ import com.android.purebilibili.core.ui.components.AppIconButton
 import com.android.purebilibili.core.ui.components.AppText
 import top.yukonga.miuix.kmp.blur.Backdrop
 import kotlin.math.roundToInt
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /** 标题拖动与消息滚动分区；位置随可用窗口夹紧，收起后卸载消息内容。 */
 @Composable
@@ -157,14 +159,14 @@ private fun LiveInteractionWindowBody(
                         }
                     }.padding(start = 16.dp),
                 contentAlignment = Alignment.CenterStart,
-            ) { AppText("弹幕互动", color = AppContentColors.primaryText()) }
+            ) { AppText(stringResource(R.string.w12_live_danmaku_interact), color = AppContentColors.primaryText()) }
             if (!collapsed) headerAction()
             AppIconButton(onClick = onToggleCollapsed, modifier = Modifier.size(40.dp)) {
                 AppIcon(if (collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
-                    contentDescription = if (collapsed) "展开互动窗" else "收起互动窗")
+                    contentDescription = stringResource(if (collapsed) R.string.w12_live_expand_interact_win else R.string.w12_live_collapse_interact_win))
             }
             AppIconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
-                AppIcon(Icons.Outlined.Close, contentDescription = "关闭互动窗")
+                AppIcon(Icons.Outlined.Close, contentDescription = stringResource(R.string.w12_live_close_interact_win))
             }
         }
         if (!collapsed) Box(Modifier.weight(1f).fillMaxWidth()) { content() }

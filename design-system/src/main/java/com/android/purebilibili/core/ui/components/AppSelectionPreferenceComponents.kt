@@ -591,9 +591,9 @@ fun AppSliderDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AppTextButton(onClick = onDismissRequest) { AppText("取消") }
+                    AppTextButton(onClick = onDismissRequest) { AppText(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_action_cancel)) }
                     Spacer(modifier = Modifier.width(8.dp))
-                    AppTextButton(onClick = confirm) { AppText("确定") }
+                    AppTextButton(onClick = confirm) { AppText(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_action_confirm)) }
                 }
             }
         }
@@ -603,8 +603,8 @@ fun AppSliderDialog(
             onDismissRequest = onDismissRequest,
             layoutPolicy = layoutPolicy,
             modifier = modifier,
-            confirmButton = { AppDialogAction(onClick = confirm) { AppText("确定") } },
-            dismissButton = { AppDialogAction(onClick = onDismissRequest) { AppText("取消") } },
+            confirmButton = { AppDialogAction(onClick = confirm) { AppText(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_action_confirm)) } },
+            dismissButton = { AppDialogAction(onClick = onDismissRequest) { AppText(androidx.compose.ui.res.stringResource(com.android.purebilibili.designsystem.R.string.ds_action_cancel)) } },
         ) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { slider() }
         }

@@ -41,6 +41,7 @@ import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.feature.home.components.BottomNavItem
 import com.android.purebilibili.feature.home.components.resolveBottomNavItemLabel
 import com.android.purebilibili.feature.home.components.resolveMaterialBottomBarIcon
+import com.android.purebilibili.core.util.localizedString
 
 /** 预览里示意的底栏项目；只用于体现配色，不触发真实导航。 */
 private val THEME_PREVIEW_BOTTOM_ITEMS = listOf(
@@ -51,9 +52,9 @@ private val THEME_PREVIEW_BOTTOM_ITEMS = listOf(
 )
 
 /** 预览里的示意文案：写成真实内容而不是占位色条，观感接近渲染完成的首页。 */
-private val THEME_PREVIEW_TITLES = listOf("城市的另一面", "听见生活的节奏")
-private const val THEME_PREVIEW_META = "UP主 · 12.3万播放"
-private const val THEME_PREVIEW_SEARCH_HINT = "搜索感兴趣的视频"
+private val THEME_PREVIEW_TITLES = listOf(localizedString(R.string.w16b_prev_video_1, "城市的另一面"), localizedString(R.string.w16b_prev_video_2, "听见生活的节奏"))
+private val THEME_PREVIEW_META: String get() = localizedString(R.string.w16b_prev_video_meta, "UP主 · 12.3万播放")
+private val THEME_PREVIEW_SEARCH_HINT: String get() = localizedString(R.string.w16b_lg_prev_srch_hint, "搜索感兴趣的视频")
 
 /**
  * 首页配色预览。
@@ -76,7 +77,7 @@ internal fun ThemeHomePreview(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .semantics { contentDescription = "首页配色预览" },
+            .semantics { contentDescription = localizedString(R.string.w16b_home_pal_prev_title, "首页配色预览") },
         verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
     ) {
         ThemePreviewTopBar(expanded = expanded)

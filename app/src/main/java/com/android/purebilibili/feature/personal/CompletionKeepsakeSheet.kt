@@ -38,6 +38,8 @@ import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.ui.rememberAppHapticFeedback
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * 追番/合集/多 P 最后一集看完后的克制完结留念弹窗。
@@ -82,7 +84,7 @@ internal fun CompletionKeepsakeSheet(
                             modifier = Modifier.size(15.dp),
                         )
                         AppText(
-                            text = "${prompt.kind.badgeLabel} · 全 ${prompt.episodeCount} 集",
+                            text = stringResource(R.string.w14_ks_meta_fmt, prompt.kind.badgeLabel, prompt.episodeCount),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -112,7 +114,7 @@ internal fun CompletionKeepsakeSheet(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     AppText(
-                        text = if (isEditing) "编辑完结短评" else "看完啦，恭喜完结撒花",
+                        text = stringResource(if (isEditing) R.string.w14_ks_edit_note else R.string.w14_ks_congrats_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = AppContentColors.primaryText(),
@@ -130,8 +132,8 @@ internal fun CompletionKeepsakeSheet(
             AppOutlinedTextField(
                 value = reflection,
                 onValueChange = { reflection = it.take(140) },
-                label = { AppText("完结短评（可选）") },
-                placeholder = { AppText("留一句给未来自己的感受吧，仅保存在本地…") },
+                label = { AppText(stringResource(R.string.w14_ks_note_label)) },
+                placeholder = { AppText(stringResource(R.string.w14_ks_note_hint)) },
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -146,7 +148,7 @@ internal fun CompletionKeepsakeSheet(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 ) {
-                    AppText(if (isEditing) "取消" else "先跳过")
+                    AppText(stringResource(if (isEditing) R.string.w14_cancel else R.string.w14_ks_skip_now))
                 }
                 AppButton(
                     onClick = {
@@ -155,7 +157,7 @@ internal fun CompletionKeepsakeSheet(
                     },
                     modifier = Modifier.weight(1.4f),
                 ) {
-                    AppText(if (isEditing) "保存修改" else "收进完结纪念")
+                    AppText(stringResource(if (isEditing) R.string.w14_ks_save_edit else R.string.w14_ks_collect))
                 }
             }
         }

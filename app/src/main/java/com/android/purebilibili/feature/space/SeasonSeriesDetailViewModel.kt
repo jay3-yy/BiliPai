@@ -22,6 +22,8 @@ import com.android.purebilibili.feature.list.BaseListViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CancellationException
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(application, "") {
@@ -118,7 +120,7 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                     favoriteRandomAllPagingSource(
                         loadFolders = {
                             val targetMid = TokenManager.midCache ?: 0L
-                            check(targetMid > 0L) { "请先登录" }
+                            check(targetMid > 0L) { localizedString(R.string.w14_please_login, "请先登录") }
                             val folders = FavoriteRepository.getFavFolders(targetMid).getOrThrow()
                             currentCoroutineContext().ensureActive()
                             folders.map { folder ->
@@ -150,8 +152,8 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                     when (requestType) {
                         "season" -> {
                             val response = spaceApi.getSeasonArchives(requestMid, requestId, number)
-                            check(response.code == 0) { "加载合集失败：${response.code}" }
-                            val data = checkNotNull(response.data) { "合集内容响应不完整，请重试" }
+                            check(response.code == 0) { localizedString(R.string.w14_spc_load_col_err_fmt, "加载合集失败：${response.code}", response.code) }
+                            val data = checkNotNull(response.data) { localizedString(R.string.w14_spc_col_incomplete, "合集内容响应不完整，请重试") }
                             CollectionDetailServerPage(
                                 data.archives.map { mapSeasonArchiveToVideoItem(it, requestMid, requestOwner) },
                                 resolveSpaceCollectionHasMore(requestType, data.archives.size)
@@ -159,8 +161,8 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                         }
                         "series" -> {
                             val response = spaceApi.getSeriesArchives(requestMid, requestId, number)
-                            check(response.code == 0) { "加载系列失败：${response.code}" }
-                            val data = checkNotNull(response.data) { "系列内容响应不完整，请重试" }
+                            check(response.code == 0) { localizedString(R.string.w14_spc_load_series_err_fmt, "加载系列失败：${response.code}", response.code) }
+                            val data = checkNotNull(response.data) { localizedString(R.string.w14_spc_series_incomplete, "系列内容响应不完整，请重试") }
                             CollectionDetailServerPage(
                                 data.archives.map { mapSeriesArchiveToVideoItem(it, requestMid, requestOwner) },
                                 resolveSpaceCollectionHasMore(requestType, data.archives.size)
@@ -177,7 +179,7 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                                     ?: info.mid.takeIf { it > 0L } ?: resolvedOwnerMid
                             }
                             if (ordinaryFavorite && !(randomBrowse && number > 1)) check(data.medias?.isNotEmpty() == true || data.info?.media_count == 0) {
-                                "收藏夹分页数据为空，请重试"
+                                localizedString(R.string.w14_spc_fav_page_empty, "收藏夹分页数据为空，请重试")
                             }
                             val items = data.medias.orEmpty().map {
                                 it.toVideoItem(ownerFallbackMid = resolvedOwnerMid, ownerFallbackName = requestOwner)
@@ -206,8 +208,8 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                         current.copy(
                             items = readyItems ?: current.items,
                             isLoading = states.refresh is LoadState.Loading && (showLoading || current.items.isEmpty()),
-                            error = refreshError?.let { error -> error.message ?: "加载失败" },
-                            loadMoreError = appendError?.let { error -> error.message ?: "加载更多失败，请稍后重试" },
+                            error = refreshError?.let { error -> error.message ?: localizedString(R.string.w14_load_failed, "加载失败") },
+                            loadMoreError = appendError?.let { error -> error.message ?: localizedString(R.string.w14_load_more_failed, "加载更多失败，请稍后重试") },
                         )
                     }
                     _isLoadingMoreState.value = states.append is LoadState.Loading
@@ -391,10 +393,7 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                 loadData()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                AppStatusPillBus.showOrToast(
-                    getApplication(),
-                    e.message ?: "移除失败，请稍后重试",
-                )
+                AppStatusPillBus.showOrToast(getApplication(), e.message ?: localizedString(R.string.w14_remove_failed_retry, "移除失败，请稍后重试"))
             } finally {
                 _isManagingState.value = false
             }
@@ -421,10 +420,7 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                 if (!copy) loadData()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                AppStatusPillBus.showOrToast(
-                    getApplication(),
-                    e.message ?: "操作失败，请稍后重试",
-                )
+                AppStatusPillBus.showOrToast(getApplication(), e.message ?: localizedString(R.string.w14_op_failed_retry, "操作失败，请稍后重试"))
             } finally {
                 _isManagingState.value = false
             }
@@ -448,16 +444,16 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                 currentCoroutineContext().ensureActive()
                 if (generation != requestGeneration || id != mediaId) return@launch
                 updateFavoriteResourceInfo(info)
-                check(canShareFavoriteFolder) { "私密收藏夹不能分享至动态" }
+                check(canShareFavoriteFolder) { localizedString(R.string.w14_spc_private_no_share, "私密收藏夹不能分享至动态") }
                 FavoriteRepository.shareFolderToDynamic(
                     mediaId = mediaId,
-                    content = "分享收藏夹：${info.title}",
+                    content = localizedString(R.string.w14_spc_share_folder_fmt, "分享收藏夹：${info.title}", info.title),
                 ).getOrThrow()
-                AppStatusPillBus.showOrToast(getApplication(), "已分享至动态")
+                AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w14_shared_to_dynamic, "已分享至动态"))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppStatusPillBus.showOrToast(getApplication(), e.message ?: "分享失败，请稍后重试")
+                AppStatusPillBus.showOrToast(getApplication(), e.message ?: localizedString(R.string.w14_share_failed_retry, "分享失败，请稍后重试"))
             } finally {
                 _isManagingState.value = false
             }
@@ -476,12 +472,12 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                 currentCoroutineContext().ensureActive()
                 if (generation != requestGeneration || id != mediaId) return@launch
                 updateFavoriteResourceInfo(info)
-                check(canEditFavoriteFolder) { "无法编辑此收藏夹" }
+                check(canEditFavoriteFolder) { localizedString(R.string.w14_spc_cannot_edit_folder, "无法编辑此收藏夹") }
                 onSuccess()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (generation == requestGeneration) {
-                    AppStatusPillBus.showOrToast(getApplication(), e.message ?: "获取收藏夹信息失败，请重试")
+                    AppStatusPillBus.showOrToast(getApplication(), e.message ?: localizedString(R.string.w14_spc_get_folder_err, "获取收藏夹信息失败，请重试"))
                 }
             } finally {
                 _isManagingState.value = false
@@ -515,7 +511,7 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                 }
                 currentCoroutineContext().ensureActive()
                 check(canEditFavoriteFolder && id == mediaId && requestGeneration == generation &&
-                    TokenManager.midCache == accountMid) { "无法编辑此收藏夹" }
+                    TokenManager.midCache == accountMid) { localizedString(R.string.w14_spc_cannot_edit_folder, "无法编辑此收藏夹") }
                 FavoriteRepository.editFolder(
                     mediaId = mediaId,
                     title = title.trim(),
@@ -543,11 +539,11 @@ class SeasonSeriesDetailViewModel(application: Application) : BaseListViewModel(
                     e.printStackTrace()
                 }
                 FavoriteFolderUpdateBus.notifyChanged(mediaId, accountMid, updated)
-                AppStatusPillBus.showOrToast(app, "已更新收藏夹")
+                AppStatusPillBus.showOrToast(app, localizedString(R.string.w14_spc_folder_updated, "已更新收藏夹"))
                 onSuccess()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                AppStatusPillBus.showOrToast(getApplication(), e.message ?: "编辑收藏夹失败")
+                AppStatusPillBus.showOrToast(getApplication(), e.message ?: localizedString(R.string.w14_spc_edit_folder_failed, "编辑收藏夹失败"))
             } finally {
                 _isManagingState.value = false
             }

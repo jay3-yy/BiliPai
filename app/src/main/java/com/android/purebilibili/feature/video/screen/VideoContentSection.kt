@@ -146,6 +146,8 @@ import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.ContainerLevel
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.theme.LocalAppUiStyle
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 internal fun shouldShowDanmakuSendInput(isPlayerCollapsed: Boolean): Boolean = !isPlayerCollapsed
 
@@ -289,7 +291,10 @@ internal data class VideoContentTabBarDanmakuActionLayoutPolicy(
 )
 
 /** Native PiliPlus tab-bar actions: plain “发弹幕” text + icon-only danmaku switch. */
-internal fun resolveVideoContentTabBarDanmakuActionLayoutPolicy(widthDp: Int): VideoContentTabBarDanmakuActionLayoutPolicy {
+internal fun resolveVideoContentTabBarDanmakuActionLayoutPolicy(
+    widthDp: Int,
+    context: android.content.Context? = com.android.purebilibili.core.network.NetworkModule.appContext,
+): VideoContentTabBarDanmakuActionLayoutPolicy {
     val compact = widthDp < 400
     return VideoContentTabBarDanmakuActionLayoutPolicy(
         toggleIconSizeDp = 22,
@@ -297,7 +302,7 @@ internal fun resolveVideoContentTabBarDanmakuActionLayoutPolicy(widthDp: Int): V
         toggleTrailingPaddingDp = if (compact) 4 else 6,
         sendMinHeightDp = AppChromeSizeTokens.MinimumTouchTarget.value.toInt(),
         sendTextSizeSp = 12,
-        sendLabel = "发弹幕",
+        sendLabel = context?.getString(R.string.w10v_send_danmaku) ?: "发弹幕",
     )
 }
 
@@ -643,6 +648,7 @@ internal fun VideoContentSection(
     // 手机正文传原始句柄，将分页/点赞读取限制在评论页；未接入的双栏入口沿用参数。
     commentUpdates: State<com.android.purebilibili.feature.video.viewmodel.CommentUiState>? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val info = data.info
     val introListState = data.introListState
     val commentListState = data.commentListState
@@ -755,13 +761,13 @@ internal fun VideoContentSection(
     val showVideoDetailCommentCount by remember(context) {
         SettingsManager.getShowVideoDetailCommentCount(context)
     }.collectAsStateWithLifecycle(initialValue = true)
-    val tabs = remember(replyCount, showVideoDetailCommentCount) {
+    val tabs = remember(replyCount, showVideoDetailCommentCount, context) {
         listOf(
-            "简介",
+            context.getString(R.string.w10v_intro),
             if (showVideoDetailCommentCount) {
-                "评论 ${FormatUtils.formatStat(replyCount.coerceAtLeast(0).toLong())}"
+                context.getString(R.string.w10v_comments_count_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, replyCount.coerceAtLeast(0).toLong()))
             } else {
-                "评论"
+                context.getString(R.string.w10v_comments)
             },
         )
     }
@@ -827,7 +833,7 @@ internal fun VideoContentSection(
                 document = document,
                 isDraft = isDraft
             ),
-            chooserTitle = "分享视频笔记"
+            chooserTitle = lfmtContext.getString(R.string.w10v_share_video_note)
         )
     }
     val tabSelectionAnimationSpec = rememberVideoContentTabSelectionAnimationSpec()
@@ -1227,10 +1233,10 @@ internal fun VideoContentSection(
                     liquidGlassAlignShellStart = true,
                     liquidGlassTabsOffsetX = if (LocalAppUiStyle.current == AppUiStyle.MIUIX) (-4).dp else 0.dp,
                     measurementLabels = listOf(
-                        "简介",
+                        stringResource(R.string.w10v_intro),
                         if (showVideoDetailCommentCount) {
-                            "评论 ${FormatUtils.formatStat(info.stat.reply.coerceAtLeast(0).toLong())}"
-                        } else "评论",
+                            stringResource(R.string.w10v_comments_count_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, info.stat.reply.coerceAtLeast(0).toLong()))
+                        } else stringResource(R.string.w10v_comments),
                     ),
                     replyCount = replyCount,
                     selectedTabIndex = pagerState.currentPage,
@@ -1631,7 +1637,7 @@ private fun VideoIntroTab(
         } else if (visibleRelatedVideos.isEmpty()) {
             item(key = "video_related_empty") {
                 AppText(
-                    if (relatedLoadState == VideoPlaybackUiState.RelatedLoadState.FAILED) "相关推荐加载失败" else "暂无相关推荐",
+                    stringResource(if (relatedLoadState == VideoPlaybackUiState.RelatedLoadState.FAILED) R.string.w10v_related_load_failed else R.string.w10v_no_related),
                     modifier = Modifier.padding(16.dp),
                 )
             }
@@ -1784,14 +1790,14 @@ internal fun VideoCommentTab(
             } else {
                 CommentListHeader(
                     count = replyCount,
-                    title = "${sortMode.label}评论",
+                    title = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.localizedLabel()),
                     compactTypography = compactSortHeader,
                 )
             }
         } else if (showHeader) {
             CommentListHeader(
                 count = replyCount,
-                title = "${sortMode.label}评论",
+                title = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.localizedLabel()),
                 compactTypography = compactSortHeader,
             )
         }
@@ -1871,7 +1877,7 @@ internal fun VideoCommentTab(
                     // 数量种子不能证明加载失败；错误只消费请求链明确返回的 repliesError。
                     Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         AppText(
-                            text = emptyMessage ?: "暂无评论",
+                            text = emptyMessage ?: stringResource(R.string.w10v_no_comments),
                             color = commentAppearance.secondaryTextColor
                         )
                     }
@@ -1895,7 +1901,7 @@ internal fun VideoCommentTab(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         ) {
                             AppText(
-                                text = "已由扩展温和折叠 $foldedCount 条刷屏评论 · 点击展开",
+                                text = stringResource(R.string.w10v_spam_folded_fmt, foldedCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = commentAppearance.secondaryTextColor,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1979,7 +1985,7 @@ internal fun VideoCommentTab(
                             isRepliesRefreshing -> Unit
                             isRepliesLoading -> AdaptiveLoadingIndicator()
                             isRepliesEnd -> {
-                                AppText("没有更多了", color = commentAppearance.secondaryTextColor, style = MaterialTheme.typography.bodySmall)
+                                AppText(stringResource(R.string.w10v_no_more_replies), color = commentAppearance.secondaryTextColor, style = MaterialTheme.typography.bodySmall)
                             }
                             // 当 shouldLoadMore 为 true 时才显示加载指示器
                             shouldLoadMore -> AdaptiveLoadingIndicator()
@@ -2040,6 +2046,7 @@ internal fun LandscapeCommentPanel(
     pageControl: com.android.purebilibili.data.model.response.ReplyPageControl? = null,
     pinnedReplyIds: Set<Long> = emptySet(),
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     var previewImages by remember { mutableStateOf(emptyList<String>()) }
     var previewInitialIndex by remember { mutableIntStateOf(0) }
     var previewSourceRect by remember { mutableStateOf<ImagePreviewSourceAnchor?>(null) }
@@ -2087,9 +2094,9 @@ internal fun LandscapeCommentPanel(
                     ) {
                         AppText(
                             if (showVideoDetailCommentCount && replyCount > 0) {
-                                "评论 ${FormatUtils.formatStat(replyCount.toLong())}"
+                                stringResource(R.string.w10v_comments_count_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, replyCount.toLong()))
                             } else {
-                                "评论"
+                                stringResource(R.string.w10v_comments)
                             },
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f),
@@ -2102,7 +2109,7 @@ internal fun LandscapeCommentPanel(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         ) {
                             AppText(
-                                text = if (isOnLeft) "移至右侧" else "移至左侧",
+                                text = stringResource(if (isOnLeft) R.string.w10v_move_right else R.string.w10v_move_left),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Clip,
@@ -2114,7 +2121,7 @@ internal fun LandscapeCommentPanel(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         ) {
                             AppText(
-                                text = "关闭",
+                                text = stringResource(R.string.w10v_close),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Clip,
@@ -2199,7 +2206,7 @@ internal fun LandscapeCommentPanel(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             AppText(
-                                                text = "${sortMode.label}评论",
+                                                text = stringResource(R.string.w10v_sorted_comments_fmt, sortMode.localizedLabel()),
                                                 modifier = Modifier.weight(1f),
                                                 style = MaterialTheme.typography.titleSmall,
                                                 maxLines = 1,
@@ -2471,11 +2478,12 @@ internal fun VideoContentTabBar(
 ) {
     val liquidGlassEnabledForTabBar = LocalAppThemeConfig.current.liquidGlassEnabled
     val configuration = LocalConfiguration.current
+    val tabBarCtx = LocalContext.current
     val layoutSpec = remember(configuration.screenWidthDp) {
         resolveVideoContentTabBarLayoutSpec(widthDp = configuration.screenWidthDp)
     }
-    val danmakuActionLayoutPolicy = remember(configuration.screenWidthDp) {
-        resolveVideoContentTabBarDanmakuActionLayoutPolicy(widthDp = configuration.screenWidthDp)
+    val danmakuActionLayoutPolicy = remember(configuration.screenWidthDp, tabBarCtx) {
+        resolveVideoContentTabBarDanmakuActionLayoutPolicy(widthDp = configuration.screenWidthDp, context = tabBarCtx)
     }
     val liquidChromeSpec = remember(
         liquidGlassEnabledForTabBar,
@@ -2649,7 +2657,7 @@ fun VideoTagChip(
             color = AppContentColors.secondaryText(),
             modifier = Modifier
                 .padding(horizontal = 12.dp, vertical = 6.dp)
-                .copyOnLongPress(tagName, "标签")
+                .copyOnLongPress(tagName, stringResource(R.string.w10v_tag_label))
         )
     }
 }

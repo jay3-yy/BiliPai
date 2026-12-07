@@ -40,13 +40,18 @@ internal fun resolvePlayerEpisodeMenuContent(
     ugcSeason: UgcSeason?,
     currentBvid: String,
     currentCid: Long,
+    context: android.content.Context? = null,
 ): PlayerEpisodeMenuContent {
     if (pages.size > 1) {
         return PlayerEpisodeMenuContent(
-            sections = listOf(PlayerEpisodeMenuSection("选集", pages.mapIndexed { index, page ->
+            sections = listOf(PlayerEpisodeMenuSection(
+                context?.getString(com.android.purebilibili.R.string.w9v_episodes) ?: "选集",
+                pages.mapIndexed { index, page ->
                 PlayerEpisodeMenuEntry(
                     indexLabel = "P${page.page.takeIf { it > 0 } ?: (index + 1)}",
-                    title = page.part.ifBlank { "第${index + 1}P" },
+                    title = page.part.ifBlank {
+                        context?.getString(com.android.purebilibili.R.string.w9v_part_index_fmt, index + 1) ?: "第${index + 1}P"
+                    },
                     durationSeconds = page.duration,
                     target = PlayerEpisodeMenuTarget.Part(index),
                     cover = page.firstFrame,
@@ -60,11 +65,15 @@ internal fun resolvePlayerEpisodeMenuContent(
     val sections = ugcSeason?.sections.orEmpty().mapIndexedNotNull { sectionIndex, section ->
         if (section.episodes.isEmpty()) return@mapIndexedNotNull null
         PlayerEpisodeMenuSection(
-            title = section.title.ifBlank { "分区 ${sectionIndex + 1}" },
+            title = section.title.ifBlank {
+                context?.getString(com.android.purebilibili.R.string.w9v_section_index_fmt, sectionIndex + 1) ?: "分区 ${sectionIndex + 1}"
+            },
             entries = buildList {
                 section.episodes.forEachIndexed { episodeIndex, episode ->
                     val title = episode.title.ifBlank { episode.arc?.title.orEmpty() }
-                        .ifBlank { "第${episodeIndex + 1}集" }
+                        .ifBlank {
+                            context?.getString(com.android.purebilibili.R.string.w9v_episode_index_fmt, episodeIndex + 1) ?: "第${episodeIndex + 1}集"
+                        }
                     if (episode.pages.isEmpty()) {
                         add(PlayerEpisodeMenuEntry(
                             indexLabel = "${episodeIndex + 1}",
@@ -151,6 +160,8 @@ internal fun buildPlayerEpisodeMetadataText(
     pubdateSeconds: Long,
     viewCount: Long?,
     danmakuCount: Long?,
+    statFormatter: (Long) -> String = com.android.purebilibili.core.util.FormatUtils::formatStat,
+    context: android.content.Context? = null,
 ): String? {
     val parts = buildList {
         if (pubdateSeconds > 0L) {
@@ -159,10 +170,12 @@ internal fun buildPlayerEpisodeMetadataText(
                 .format(EPISODE_PUBDATE_DATE_FORMATTER))
         }
         if (viewCount != null && viewCount >= 0L) {
-            add(com.android.purebilibili.core.util.FormatUtils.formatStat(viewCount) + "播放")
+            val formatted = statFormatter(viewCount)
+            add(context?.getString(com.android.purebilibili.R.string.w9v_stat_views_fmt, formatted) ?: (formatted + "播放"))
         }
         if (danmakuCount != null && danmakuCount >= 0L) {
-            add(com.android.purebilibili.core.util.FormatUtils.formatStat(danmakuCount) + "弹幕")
+            val formatted = statFormatter(danmakuCount)
+            add(context?.getString(com.android.purebilibili.R.string.w9v_stat_danmaku_fmt, formatted) ?: (formatted + "弹幕"))
         }
     }
     return parts.joinToString(" · ").ifBlank { null }

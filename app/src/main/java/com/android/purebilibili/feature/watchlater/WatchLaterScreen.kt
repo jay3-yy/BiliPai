@@ -173,6 +173,9 @@ import com.android.purebilibili.core.util.FormatUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.purebilibili.core.ui.animation.gl.isThanosEffectSupported
 import com.android.purebilibili.core.ui.motion.rememberSystemReduceMotion
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 // 辅助函数：格式化时长
@@ -181,8 +184,8 @@ private fun formatDuration(seconds: Int): String {
 }
 
 // 辅助函数：格式化数字
-private fun formatNumber(num: Int): String {
-    return FormatUtils.formatStat(num.toLong())
+private fun formatNumber(context: android.content.Context, num: Int): String {
+    return com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(context, num.toLong())
 }
 
 // 辅助函数：修复封面 URL 协议（B站API可能返回http或缺少协议的URL）
@@ -230,7 +233,7 @@ private fun resolveWatchLaterPlaybackTargetOrDefault(
 }
 
 internal fun resolveWatchLaterTitle(itemCount: Int): String {
-    return "稍后再看 ($itemCount)"
+    return localizedString(R.string.w13_wl_title_count_fmt, "稍后再看 ($itemCount)", itemCount)
 }
 
 /**
@@ -333,7 +336,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     _uiState.update {
                         it.copy(
                             isLoadingMore = false,
-                            error = error.message ?: "加载失败",
+                            error = error.message ?: localizedString(R.string.w13_load_failed, "加载失败"),
                         )
                     }
                     return@launch
@@ -503,7 +506,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         it.copy(
                             isLoading = false,
                             isLoadingMore = false,
-                            error = error.message ?: "加载失败",
+                            error = error.message ?: localizedString(R.string.w13_load_failed, "加载失败"),
                         )
                     }
                 },
@@ -585,7 +588,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
             try {
                 if (csrf.isEmpty()) {
                     restoreRemovedItem()
-                    AppStatusPillBus.showOrToast(getApplication(), "请先登录")
+                    AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_please_login, "请先登录"))
                     return@launch
                 }
                 val result = deleteWatchLaterAidWithRetry(aid, csrf, identity, session)
@@ -598,15 +601,16 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     restoreRemovedItem()
                     AppStatusPillBus.showOrToast(
                         getApplication(),
-                        "移除失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}",
-                    )
+                        localizedString(R.string.w13_wl_remove_failed_fmt, "移除失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (!accountRequests.isCurrent(identity)) return@launch
                 e.printStackTrace()
                 restoreRemovedItem()
-                AppStatusPillBus.showOrToast(getApplication(), "移除失败: ${e.message}")
+                AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_wl_remove_failed_fmt, "移除失败: ${e.message}", e.message.orEmpty()))
             }
         }
     }
@@ -644,8 +648,9 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 }
                 AppStatusPillBus.showOrToast(
                     getApplication(),
-                    "撤销失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}",
-                )
+                    localizedString(R.string.w13_wl_undo_failed_fmt, "撤销失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
             }
         }
     }
@@ -680,7 +685,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         _uiState.update { latest ->
                             if (latest.filter != requestFilter) latest else snapshotState
                         }
-                        AppStatusPillBus.showOrToast(app, "请先登录")
+                        AppStatusPillBus.showOrToast(app, localizedString(R.string.w13_please_login, "请先登录"))
                     }
                     return@launch
                 }
@@ -709,12 +714,13 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     }
 
                     if (successCount == aids.size) {
-                        AppStatusPillBus.showOrToast(app, "已删除 ${aids.size} 个视频")
+                        AppStatusPillBus.showOrToast(app, localizedString(R.string.w13_wl_deleted_videos_fmt, "已删除 ${aids.size} 个视频", aids.size))
                     } else {
                         AppStatusPillBus.showOrToast(
                             app,
-                            "批量删除完成：成功 $successCount / ${aids.size}",
-                        )
+                            localizedString(R.string.w13_list_batch_delete_summary_fmt, "批量删除完成：成功 $successCount / ${aids.size}", successCount, aids.size),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
                     }
                 }
             } catch (e: Exception) {
@@ -725,7 +731,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     _uiState.update { latest ->
                         if (latest.filter != requestFilter) latest else snapshotState
                     }
-                    AppStatusPillBus.showOrToast(getApplication(), "批量删除失败: ${e.message}")
+                    AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_wl_batch_delete_failed_fmt, "批量删除失败: ${e.message}", e.message.orEmpty()))
                 }
             }
         }
@@ -763,7 +769,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                     if (latest.filter != snapshot.state.filter) latest.copy(isManaging = false)
                     else snapshot.state
                 }
-                AppStatusPillBus.showOrToast(getApplication(), "请先登录")
+                AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_please_login, "请先登录"))
                 return@launch
             }
 
@@ -825,8 +831,9 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
             }
             AppStatusPillBus.showOrToast(
                 getApplication(),
-                "操作失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}",
-            )
+                localizedString(R.string.w13_wl_op_failed_fmt, "操作失败: ${result.exceptionOrNull()?.message ?: "请稍后重试"}", result.exceptionOrNull()?.message ?: localizedString(R.string.w13_retry_later, "请稍后重试")),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -834,7 +841,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
         action: WatchLaterManagementAction,
         csrf: String
     ): Result<Unit> {
-        if (csrf.isBlank()) return Result.failure(Exception("请先登录"))
+        if (csrf.isBlank()) return Result.failure(Exception(localizedString(R.string.w13_please_login, "请先登录")))
         return WatchLaterRepository.clear(
             cleanType = when (action) {
                 WatchLaterManagementAction.CLEAR_INVALID -> 1
@@ -850,7 +857,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
         val mid = identity.mid
         accountRequests.launch {
             if (mid == null) {
-                AppStatusPillBus.showOrToast(getApplication(), "请先登录")
+                AppStatusPillBus.showOrToast(getApplication(), localizedString(R.string.w13_please_login, "请先登录"))
                 return@launch
             }
             _uiState.update { it.copy(isTransferLoading = true) }
@@ -871,8 +878,9 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         _uiState.update { it.copy(isTransferLoading = false) }
                         AppStatusPillBus.showOrToast(
                             getApplication(),
-                            error.message ?: "加载收藏夹失败",
-                        )
+                            error.message ?: localizedString(R.string.w13_aud_load_folder_failed, "收藏夹加载失败"),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                     },
                 )
             } catch (e: CancellationException) {
@@ -914,8 +922,9 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         _uiState.update { it.copy(isTransferLoading = false) }
                         AppStatusPillBus.showOrToast(
                             getApplication(),
-                            if (copy) "复制成功" else "移动成功",
-                        )
+                            if (copy) localizedString(R.string.w13_wl_copy_success, "复制成功") else localizedString(R.string.w13_wl_move_success, "移动成功"),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                         if (!copy) loadData(showLoading = false)
                     },
                     onFailure = { error ->
@@ -935,8 +944,9 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                         }
                         AppStatusPillBus.showOrToast(
                             getApplication(),
-                            error.message ?: if (copy) "复制失败" else "移动失败",
-                        )
+                            error.message ?: if (copy) localizedString(R.string.w13_wl_copy_failed, "复制失败") else localizedString(R.string.w13_wl_move_failed, "移动失败"),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                     },
                 )
             } catch (e: CancellationException) {
@@ -964,7 +974,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
                 val retryable = isRetryableWatchLaterDeleteError(response.code, response.message)
                 if (!retryable || attempt >= WATCH_LATER_DELETE_MAX_ATTEMPTS - 1) {
                     return Result.failure(
-                        Exception(response.message.ifEmpty { "删除失败: ${response.code}" })
+                        Exception(response.message.ifEmpty { localizedString(R.string.w13_wl_delete_code_fmt, "删除失败: ${response.code}", response.code) })
                     )
                 }
             } catch (e: Exception) {
@@ -977,7 +987,7 @@ class WatchLaterViewModel(application: Application) : AndroidViewModel(applicati
             val backoffMs = WATCH_LATER_DELETE_RETRY_BASE_DELAY_MS * (attempt + 1)
             kotlinx.coroutines.delay(backoffMs)
         }
-        return Result.failure(Exception("删除失败，请稍后重试"))
+        return Result.failure(Exception(localizedString(R.string.w13_wl_delete_failed_retry, "删除失败，请稍后重试")))
     }
 }
 
@@ -1313,7 +1323,7 @@ fun WatchLaterScreen(
                 selectedBvids = if (allSelected) emptySet() else state.items.map { it.bvid }.toSet()
             }
         ) {
-            AppText(if (allSelected) "取消全选" else "全选")
+            AppText(stringResource(if (allSelected) R.string.w13_deselect_all else R.string.w13_select_all))
         }
         // PiliPlus：批量操作平铺为文字按钮，移除为红色
         AppTextButton(
@@ -1324,7 +1334,7 @@ fun WatchLaterScreen(
                 viewModel.loadFavoriteFolders()
             },
         ) {
-            AppText("复制")
+            AppText(stringResource(R.string.w13_copy))
         }
         AppTextButton(
             enabled = selectedBvids.isNotEmpty() && !state.isTransferLoading,
@@ -1334,7 +1344,7 @@ fun WatchLaterScreen(
                 viewModel.loadFavoriteFolders()
             },
         ) {
-            AppText("移动")
+            AppText(stringResource(R.string.w13_move))
         }
         AppTextButton(
             enabled = selectedBvids.isNotEmpty() && !state.isManaging,
@@ -1346,18 +1356,18 @@ fun WatchLaterScreen(
                 if (videos.isNotEmpty()) {
                     watchLaterBatchDownloadRequest = videos
                 } else {
-                    AppStatusPillBus.showOrToast(context, "所选条目不支持视频缓存")
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w13_wl_unsupported_cache))
                 }
             },
         ) {
-            AppText("缓存")
+            AppText(stringResource(R.string.w13_cache))
         }
         AppTextButton(
             enabled = selectedBvids.isNotEmpty() && !state.isManaging,
             onClick = { showBatchDeleteConfirm = true },
         ) {
             AppText(
-                "移除",
+                stringResource(R.string.w13_remove),
                 color = AppContentColors.error(),
             )
         }
@@ -1365,12 +1375,14 @@ fun WatchLaterScreen(
 
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val bulletinController = com.android.purebilibili.core.ui.components.LocalAppBulletinController.current
+    val removedSnackMsg = stringResource(R.string.w13_wl_removed_snackbar)
+    val undoActionLabel = stringResource(R.string.w13_undo)
     LaunchedEffect(viewModel, bulletinController) {
         viewModel.undoRemovedItem.collect { removedItem ->
             if (bulletinController != null) {
                 bulletinController.show(
-                    message = "已从稍后再看移除",
-                    actionLabel = "撤销",
+                    message = removedSnackMsg,
+                    actionLabel = undoActionLabel,
                     durationMs = 4_000L,
                     showUndoProgress = true,
                     onAction = { viewModel.restoreItem(removedItem) },
@@ -1378,8 +1390,8 @@ fun WatchLaterScreen(
             } else {
                 snackbarHostState.currentSnackbarData?.dismiss()
                 val result = snackbarHostState.showSnackbar(
-                    message = "已从稍后再看移除",
-                    actionLabel = "撤销",
+                    message = removedSnackMsg,
+                    actionLabel = undoActionLabel,
                     duration = androidx.compose.material3.SnackbarDuration.Short,
                 )
                 if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
@@ -1427,7 +1439,7 @@ fun WatchLaterScreen(
             ) {
                 Column {
                 AppTopBar(
-                    title = if (isBatchMode) "已选: ${selectedBvids.size}" else "稍后再看",
+                    title = if (isBatchMode) stringResource(R.string.w13_wl_selected_fmt, selectedBvids.size) else stringResource(R.string.w13_wl_title),
                     navigationIcon = {
                         AppIconButton(
                             onClick = {
@@ -1441,7 +1453,7 @@ fun WatchLaterScreen(
                         ) {
                             AppIcon(
                                 if (isBatchMode) Icons.Rounded.Close else rememberAppBackIcon(),
-                                contentDescription = if (isBatchMode) "退出多选" else "返回",
+                                contentDescription = stringResource(if (isBatchMode) R.string.w13_wl_exit_batch else R.string.w13_back),
                             )
                         }
                     },
@@ -1453,7 +1465,7 @@ fun WatchLaterScreen(
                             ) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.CardGiftcard,
-                                    contentDescription = "下饭盲盒",
+                                    contentDescription = stringResource(R.string.w13_wl_random_pick),
                                 )
                             }
                             AppWindowActionMenu(
@@ -1461,7 +1473,7 @@ fun WatchLaterScreen(
                                 groups = listOf(
                                     WatchLaterSortOrder.entries.map { order ->
                                         AppWindowAction(
-                                            label = order.label,
+                                            label = stringResource(order.labelRes),
                                             selected = state.sortOrder == order,
                                             onClick = { viewModel.updateSortOrder(order) },
                                         )
@@ -1470,7 +1482,7 @@ fun WatchLaterScreen(
                             ) {
                                 AppIcon(
                                     imageVector = Icons.AutoMirrored.Outlined.Sort,
-                                    contentDescription = "排序：${state.sortOrder.label}",
+                                    contentDescription = stringResource(R.string.w13_wl_sort_cd_fmt, stringResource(state.sortOrder.labelRes)),
                                 )
                             }
                         }
@@ -1481,14 +1493,14 @@ fun WatchLaterScreen(
                                     groups = listOf(
                                         listOf(
                                             AppWindowAction(
-                                                label = "管理",
+                                                label = stringResource(R.string.w13_wl_manage),
                                                 onClick = {
                                                     selectedBvids = emptySet()
                                                     isBatchMode = true
                                                 },
                                             ),
                                             AppWindowAction(
-                                                label = "全部听",
+                                                label = stringResource(R.string.w13_wl_listen_all),
                                                 enabled = !state.isManaging,
                                                 onClick = {
                                                     val externalPlaylist = buildExternalPlaylistFromWatchLater(
@@ -1524,7 +1536,7 @@ fun WatchLaterScreen(
                                                 },
                                             ),
                                             AppWindowAction(
-                                                label = "批量缓存",
+                                                label = stringResource(R.string.w13_dl_batch_cache),
                                                 enabled = !state.isManaging && displayedItems.any { it.supportsBatchVideoDownload() },
                                                 onClick = {
                                                     watchLaterBatchDownloadRequest = displayedItems
@@ -1534,21 +1546,21 @@ fun WatchLaterScreen(
                                                 },
                                             ),
                                             AppWindowAction(
-                                                label = "清除失效",
+                                                label = stringResource(R.string.w13_wl_clear_invalid),
                                                 enabled = !state.isManaging,
                                                 onClick = {
                                                     pendingManagementAction = WatchLaterManagementAction.CLEAR_INVALID
                                                 },
                                             ),
                                             AppWindowAction(
-                                                label = "清空已看",
+                                                label = stringResource(R.string.w13_wl_clear_viewed),
                                                 enabled = !state.isManaging,
                                                 onClick = {
                                                     pendingManagementAction = WatchLaterManagementAction.CLEAR_VIEWED
                                                 },
                                             ),
                                             AppWindowAction(
-                                                label = "清空全部",
+                                                label = stringResource(R.string.w13_wl_clear_all),
                                                 enabled = !state.isManaging,
                                                 onClick = {
                                                     pendingManagementAction = WatchLaterManagementAction.CLEAR_ALL
@@ -1559,7 +1571,7 @@ fun WatchLaterScreen(
                                 ) {
                                     AppIcon(
                                         imageVector = Icons.Filled.MoreVert,
-                                        contentDescription = "更多管理",
+                                        contentDescription = stringResource(R.string.w13_wl_more_manage),
                                     )
                                 }
                             }
@@ -1572,17 +1584,16 @@ fun WatchLaterScreen(
                     ),
                     scrollBehavior = scrollBehavior
                 )
-                val watchLaterFilterOptions = remember(state.filter, state.totalCount) {
-                    WatchLaterFilter.entries.map { filter ->
-                        AppSegmentOption(
-                            value = filter,
-                            label = if (filter == state.filter) {
-                                "${filter.label}(${state.totalCount})"
-                            } else {
-                                filter.label
-                            },
-                        )
-                    }
+                val watchLaterFilterOptions = WatchLaterFilter.entries.map { filter ->
+                    val filterLabel = stringResource(filter.labelRes)
+                    AppSegmentOption(
+                        value = filter,
+                        label = if (filter == state.filter) {
+                            "$filterLabel(${state.totalCount})"
+                        } else {
+                            filterLabel
+                        },
+                    )
                 }
                 AnimatedVisibility(
                     visible = watchLaterTabsVisible,
@@ -1593,7 +1604,7 @@ fun WatchLaterScreen(
                         AppLiquidAwareSearchField(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
-                            placeholder = "搜索稍后再看",
+                            placeholder = stringResource(R.string.w13_wl_search_hint),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = AppSpacingTokens.Medium),
@@ -1746,12 +1757,12 @@ fun WatchLaterScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     AppText(
-                                        text = state.error ?: "未知错误",
+                                        text = state.error ?: stringResource(R.string.w13_unknown_error),
                                         color = AppContentColors.error()
                                     )
                                     Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
                                     AppOutlinedButton(enabled = pageActive, onClick = { viewModel.loadData() }) {
-                                        AppText("重试")
+                                        AppText(stringResource(R.string.w13_retry))
                                     }
                                 }
                             }
@@ -1768,7 +1779,7 @@ fun WatchLaterScreen(
                                     )
                                     Spacer(modifier = Modifier.height(AppSpacingTokens.Small))
                                     AppText(
-                                        text = if (searchQuery.isBlank()) "稍后再看列表为空" else "未找到相关视频",
+                                        text = stringResource(if (searchQuery.isBlank()) R.string.w13_wl_empty else R.string.w13_wl_no_matching),
                                         color = AppContentColors.secondaryText()
                                     )
                                 }
@@ -1933,7 +1944,7 @@ fun WatchLaterScreen(
         }
         MealtimeGachaSheet(
             candidates = gachaCandidates,
-            sourceLabel = "稍后再看",
+            sourceLabel = stringResource(R.string.w13_wl_title),
             onPlay = { picked ->
                 onVideoClick(picked.bvid, picked.cid, 0L)
             },
@@ -1944,8 +1955,8 @@ fun WatchLaterScreen(
     if (showBatchDeleteConfirm) {
         AppAlertDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
-            title = { AppText("批量删除") },
-            text = { AppText("确认删除已选择的 ${selectedBvids.size} 个视频吗？") },
+            title = { AppText(stringResource(R.string.w13_wl_batch_delete)) },
+            text = { AppText(stringResource(R.string.w13_wl_batch_delete_confirm_fmt, selectedBvids.size)) },
             confirmButton = {
                 AppTextButton(
                     onClick = {
@@ -1958,12 +1969,12 @@ fun WatchLaterScreen(
                         showBatchDeleteConfirm = false
                     }
                 ) {
-                    AppText("删除")
+                    AppText(stringResource(R.string.w13_delete))
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { showBatchDeleteConfirm = false }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w13_cancel))
                 }
             }
         )
@@ -1972,10 +1983,10 @@ fun WatchLaterScreen(
     pendingTransferCopy?.let { copy ->
         AppAlertDialog(
             onDismissRequest = { pendingTransferCopy = null },
-            title = { AppText(if (copy) "复制到收藏夹" else "移动到收藏夹") },
+            title = { AppText(stringResource(if (copy) R.string.w13_wl_copy_to_folder else R.string.w13_wl_move_to_folder)) },
             text = {
                 if (state.isTransferLoading && state.favoriteFolders.isEmpty()) {
-                    AppText("正在加载收藏夹…")
+                    AppText(stringResource(R.string.w13_wl_loading_folders))
                 } else {
                     LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                         items(state.favoriteFolders, key = { it.id }) { folder ->
@@ -2006,10 +2017,10 @@ fun WatchLaterScreen(
                         selectedBvids = emptySet()
                         isBatchMode = false
                     },
-                ) { AppText("确认") }
+                ) { AppText(stringResource(R.string.w13_confirm)) }
             },
             dismissButton = {
-                AppTextButton(onClick = { pendingTransferCopy = null }) { AppText("取消") }
+                AppTextButton(onClick = { pendingTransferCopy = null }) { AppText(stringResource(R.string.w13_cancel)) }
             },
         )
     }
@@ -2026,9 +2037,9 @@ fun WatchLaterScreen(
             title = {
                 AppText(
                     when (action) {
-                        WatchLaterManagementAction.CLEAR_INVALID -> "清除失效"
-                        WatchLaterManagementAction.CLEAR_VIEWED -> "清空已看"
-                        WatchLaterManagementAction.CLEAR_ALL -> "清空全部"
+                        WatchLaterManagementAction.CLEAR_INVALID -> stringResource(R.string.w13_wl_clear_invalid)
+                        WatchLaterManagementAction.CLEAR_VIEWED -> stringResource(R.string.w13_wl_clear_viewed)
+                        WatchLaterManagementAction.CLEAR_ALL -> stringResource(R.string.w13_wl_clear_all)
                     }
                 )
             },
@@ -2040,12 +2051,12 @@ fun WatchLaterScreen(
                         pendingManagementAction = null
                     }
                 ) {
-                    AppText("确认")
+                    AppText(stringResource(R.string.w13_confirm))
                 }
             },
             dismissButton = {
                 AppTextButton(onClick = { pendingManagementAction = null }) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w13_cancel))
                 }
             }
         )
@@ -2053,7 +2064,7 @@ fun WatchLaterScreen(
 
     FeedBatchDownloadModalHost(
         request = watchLaterBatchDownloadRequest,
-        dialogTitle = "稍后再看",
+        dialogTitle = stringResource(R.string.w13_wl_title),
         onDismissRequest = { watchLaterBatchDownloadRequest = null },
         onCompleted = { completed ->
             if (isBatchMode) {
@@ -2165,10 +2176,10 @@ private fun WatchLaterVideoCard(
             sourceLayout = if (stacked) VideoCardSourceLayout.STACKED else VideoCardSourceLayout.SIDE_BY_SIDE,
             sourceChromeSnapshot = VideoCardSourceChromeSnapshot(
                 title = item.title,
-                ownerName = item.owner.name.ifBlank { "未知UP主" },
+                ownerName = item.owner.name.ifBlank { context.getString(R.string.w13_unknown_up) },
                 ownerFaceUrl = item.owner.face,
-                viewText = formatNumber(item.stat.view),
-                danmakuText = formatNumber(item.stat.danmaku),
+                viewText = formatNumber(context, item.stat.view),
+                danmakuText = formatNumber(context, item.stat.danmaku),
                 durationText = formatDuration(item.duration),
                 infoPresentation = com.android.purebilibili.core.ui.transition
                     .resolveVideoCardSourceInfoPresentation(
@@ -2254,8 +2265,8 @@ private fun WatchLaterVideoCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     HorizontalVideoStatRow(
-                        playText = formatNumber(item.stat.view),
-                        danmakuText = formatNumber(item.stat.danmaku),
+                        playText = formatNumber(androidx.compose.ui.platform.LocalContext.current, item.stat.view),
+                        danmakuText = formatNumber(androidx.compose.ui.platform.LocalContext.current, item.stat.danmaku),
                         modifier = Modifier.weight(1f),
                     )
                     if (!isBatchMode) {
@@ -2266,7 +2277,7 @@ private fun WatchLaterVideoCard(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "从稍后再看移除",
+                                contentDescription = stringResource(R.string.w13_wl_remove_item_cd),
                                 modifier = Modifier.size(20.dp),
                                 tint = AppContentColors.secondaryText(),
                             )
@@ -2291,7 +2302,7 @@ private fun WatchLaterVideoCard(
             )
             val progressState = com.android.purebilibili.data.model.resolveWatchLaterDisplayProgressState(item)
             VideoCardCoverDurationText(
-                text = if (progressState.progressSec == -1) "已看完" else formatDuration(item.duration),
+                text = if (progressState.progressSec == -1) stringResource(R.string.w13_wl_watched) else formatDuration(item.duration),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(AppSpacingTokens.ExtraSmall),

@@ -20,6 +20,8 @@ import com.android.purebilibili.core.plugin.json.JsonPluginManager
 import com.android.purebilibili.feature.personal.CompletionKeepsakeStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /** Category-level selection of what a transfer carries besides the login session. */
 data class BiliPaiTransferContentSelection(
@@ -94,7 +96,7 @@ object BiliPaiTransferContent {
         contentOnly: Boolean = false,
     ): BiliPaiTransferPayload = withContext(Dispatchers.IO) {
         if (selection.isNothingSelected()) {
-            require(!contentOnly) { "仅转移备份时请至少勾选一项设置或数据" }
+            require(!contentOnly) { localizedString(R.string.w14_tr_select_one_item, "仅转移备份时请至少勾选一项设置或数据") }
             return@withContext BiliPaiTransferPayload(session = session, contentOnly = false)
         }
         val js = BiliPaiJsPluginInstallStore.createDefault(context)
@@ -109,24 +111,24 @@ object BiliPaiTransferContent {
             contentOnly = contentOnly,
             settingsJson = if (selection.settings) transferCatching {
                 transferSettingsBridge(context).exportJson()
-            }.getOrElse { throw IllegalStateException("设置导出失败：${it.message}", it) } else null,
+            }.getOrElse { throw IllegalStateException(localizedString(R.string.w14_tr_settings_export_failed_fmt, "设置导出失败：${it.message}", it.message.orEmpty()), it) } else null,
             jsonRules = if (selection.jsonRules) BiliPaiTransferredJsonRules(
                 sharedPrefsXml = jsonRulePrefsXml(context), files = jsonRuleFiles(context),
-            ).also { require(it.sharedPrefsXml != null || it.files.isNotEmpty()) { "所选 JSON 规则已不存在，请重新选择" } } else null,
+            ).also { require(it.sharedPrefsXml != null || it.files.isNotEmpty()) { localizedString(R.string.w14_tr_json_missing, "所选 JSON 规则已不存在，请重新选择") } } else null,
             jsPlugins = selection.jsPluginIds.sorted().map { id ->
-                val installed = jsById[id] ?: error("所选 JS 插件已不存在：$id，请重新选择")
+                val installed = jsById[id] ?: error(localizedString(R.string.w14_tr_js_missing_fmt, "所选 JS 插件已不存在：$id，请重新选择", id))
                 val script = js.readScript(installed).getOrElse {
-                    throw IllegalStateException("无法读取 JS 插件：${installed.manifest.title}", it)
+                    throw IllegalStateException(localizedString(R.string.w14_tr_js_read_failed_fmt, "无法读取 JS 插件：${installed.manifest.title}", installed.manifest.title), it)
                 }
                 BiliPaiTransferredJsPlugin(installed.manifest, script,
                     installed.grantedCapabilities, installed.enabled)
             },
             skins = selection.skinIds.sorted().map { id ->
-                val installed = skinsById[id] ?: error("所选皮肤已不存在：$id，请重新选择")
+                val installed = skinsById[id] ?: error(localizedString(R.string.w14_tr_skin_missing_fmt, "所选皮肤已不存在：$id，请重新选择", id))
                 BiliPaiTransferredPackage(installed.displayName, encode64(readPackage(File(installed.packagePath), installed.displayName)))
             },
             kotlinPlugins = selection.kotlinPluginIds.sorted().map { id ->
-                val installed = kotlinById[id] ?: error("所选插件包已不存在：$id，请重新选择")
+                val installed = kotlinById[id] ?: error(localizedString(R.string.w14_tr_kotlin_missing_fmt, "所选插件包已不存在：$id，请重新选择", id))
                 BiliPaiTransferredPackage(installed.manifest.displayName,
                     encode64(readPackage(File(installed.packagePath), installed.manifest.displayName)))
             },
@@ -151,7 +153,7 @@ object BiliPaiTransferContent {
                 }
                 BiliPaiTransferPluginApproval("kotlin:$index", plugin.name,
                     preview.getOrNull()?.descriptor?.manifest?.capabilities.orEmpty(),
-                    preview.exceptionOrNull()?.message ?: if (preview.isFailure) "插件包无效" else null)
+                    preview.exceptionOrNull()?.message ?: if (preview.isFailure) localizedString(R.string.w14_tr_invalid_pkg, "插件包无效") else null)
             }
         }
 
@@ -167,8 +169,8 @@ object BiliPaiTransferContent {
             results += transferCatching {
                 transferSettingsBridge(context).applyJson(json)
             }.fold(
-                onSuccess = { BiliPaiTransferImportItemResult("设置", true) },
-                onFailure = { BiliPaiTransferImportItemResult("设置", false, it.message) },
+                onSuccess = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_settings, "设置"), true) },
+                onFailure = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_settings, "设置"), false, it.message) },
             )
         }
         payload.jsonRules?.let { rules ->
@@ -176,7 +178,7 @@ object BiliPaiTransferContent {
         }
         payload.jsPlugins.forEachIndexed { index, plugin ->
             if ("js:$index" !in approvedPluginKeys) {
-                results += BiliPaiTransferImportItemResult("JS 插件：${plugin.manifest.title}", false, "未授权，已跳过")
+                results += BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_js_fmt, "JS 插件：${plugin.manifest.title}", plugin.manifest.title), false, localizedString(R.string.w14_tr_unauthorized_skipped, "未授权，已跳过"))
                 return@forEachIndexed
             }
             results += transferCatching {
@@ -187,8 +189,8 @@ object BiliPaiTransferContent {
                 ).getOrThrow()
                 if (plugin.enabled) store.setEnabled(installed.manifest.id, true)
             }.fold(
-                onSuccess = { BiliPaiTransferImportItemResult("JS 插件：${plugin.manifest.title}", true) },
-                onFailure = { BiliPaiTransferImportItemResult("JS 插件：${plugin.manifest.title}", false, it.message) },
+                onSuccess = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_js_fmt, "JS 插件：${plugin.manifest.title}", plugin.manifest.title), true) },
+                onFailure = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_js_fmt, "JS 插件：${plugin.manifest.title}", plugin.manifest.title), false, it.message) },
             )
         }
         payload.skins.forEach { skin ->
@@ -198,13 +200,13 @@ object BiliPaiTransferContent {
                 val preview = store.previewPackage(bytes).getOrThrow()
                 store.installPreview(preview, bytes).getOrThrow()
             }.fold(
-                onSuccess = { BiliPaiTransferImportItemResult("皮肤：${skin.name}", true) },
-                onFailure = { BiliPaiTransferImportItemResult("皮肤：${skin.name}", false, it.message) },
+                onSuccess = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_skin_fmt, "皮肤：${skin.name}", skin.name), true) },
+                onFailure = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_skin_fmt, "皮肤：${skin.name}", skin.name), false, it.message) },
             )
         }
         payload.kotlinPlugins.forEachIndexed { index, plugin ->
             if ("kotlin:$index" !in approvedPluginKeys) {
-                results += BiliPaiTransferImportItemResult("插件包：${plugin.name}", false, "未授权，已跳过")
+                results += BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_pkg_fmt, "插件包：${plugin.name}", plugin.name), false, localizedString(R.string.w14_tr_unauthorized_skipped, "未授权，已跳过"))
                 return@forEachIndexed
             }
             results += transferCatching {
@@ -214,8 +216,8 @@ object BiliPaiTransferContent {
                 // The receiver explicitly reviewed this package and its declared capabilities.
                 store.installPreview(preview, bytes, preview.descriptor.manifest.capabilities).getOrThrow()
             }.fold(
-                onSuccess = { BiliPaiTransferImportItemResult("插件包：${plugin.name}", true) },
-                onFailure = { BiliPaiTransferImportItemResult("插件包：${plugin.name}", false, it.message) },
+                onSuccess = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_pkg_fmt, "插件包：${plugin.name}", plugin.name), true) },
+                onFailure = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_pkg_fmt, "插件包：${plugin.name}", plugin.name), false, it.message) },
             )
         }
         if (payload.keepsakes.isNotEmpty()) {
@@ -225,8 +227,8 @@ object BiliPaiTransferContent {
                     CompletionKeepsakeStore.saveRecord(context, record, accountMid = targetMid)
                 }
             }.fold(
-                onSuccess = { BiliPaiTransferImportItemResult("完结纪念（${payload.keepsakes.size} 条）", true) },
-                onFailure = { BiliPaiTransferImportItemResult("完结纪念", false, it.message) },
+                onSuccess = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_keepsakes_fmt, "完结纪念（${payload.keepsakes.size} 条）", payload.keepsakes.size), true) },
+                onFailure = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_keepsakes, "完结纪念"), false, it.message) },
             )
         }
         BiliPaiTransferImportReport(items = results)
@@ -241,15 +243,15 @@ object BiliPaiTransferContent {
         context: Context,
         rules: BiliPaiTransferredJsonRules,
     ): BiliPaiTransferImportItemResult = transferCatching {
-        require(rules.files.map { it.name }.distinct().size == rules.files.size) { "规则文件重复" }
+        require(rules.files.map { it.name }.distinct().size == rules.files.size) { localizedString(R.string.w14_tr_dup_rule_files, "规则文件重复") }
         JsonPluginManager.initialize(context)
         JsonPluginManager.importTransferredRules(
             rules.files.associate { it.name to it.content },
             readJsonRuleEnabledStates(rules.sharedPrefsXml),
         )
     }.fold(
-        onSuccess = { BiliPaiTransferImportItemResult("JSON 规则插件", true) },
-        onFailure = { BiliPaiTransferImportItemResult("JSON 规则插件", false, it.message) },
+        onSuccess = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_json_rules, "JSON 规则插件"), true) },
+        onFailure = { BiliPaiTransferImportItemResult(localizedString(R.string.w14_tr_item_json_rules, "JSON 规则插件"), false, it.message) },
     )
 
     // Serialize live preferences, including edits not yet flushed to the XML file.
@@ -281,31 +283,31 @@ object BiliPaiTransferContent {
         var event = parser.eventType
         var hasRoot = false
         while (event != XmlPullParser.END_DOCUMENT) {
-            require(event != XmlPullParser.DOCDECL && event != XmlPullParser.ENTITY_REF) { "规则配置包含不支持的 XML" }
+            require(event != XmlPullParser.DOCDECL && event != XmlPullParser.ENTITY_REF) { localizedString(R.string.w14_tr_unsupported_xml, "规则配置包含不支持的 XML") }
             if (event == XmlPullParser.START_TAG) {
                 when {
                     parser.depth == 1 && parser.name == "map" -> hasRoot = true
                     parser.depth == 2 && parser.name == "boolean" -> {
                         val key = parser.getAttributeValue(null, "name").orEmpty()
                         val value = parser.getAttributeValue(null, "value")
-                        require(key.startsWith("enabled_") && value in setOf("true", "false")) { "规则启用配置无效" }
+                        require(key.startsWith("enabled_") && value in setOf("true", "false")) { localizedString(R.string.w14_tr_invalid_rule_toggle, "规则启用配置无效") }
                         states[key.removePrefix("enabled_")] = value == "true"
                     }
-                    else -> error("规则配置格式无效")
+                    else -> error(localizedString(R.string.w14_tr_invalid_rule_format, "规则配置格式无效"))
                 }
             }
             event = parser.nextToken()
         }
-        require(hasRoot) { "规则配置缺少 map" }
+        require(hasRoot) { localizedString(R.string.w14_tr_missing_map, "规则配置缺少 map") }
         return states
     }
 
     private fun jsonRuleFiles(context: Context): List<BiliPaiTransferredFile> {
         val directory = File(context.filesDir, "json_plugins")
         if (!directory.exists()) return emptyList()
-        require(directory.isDirectory) { "JSON 规则目录不可用" }
+        require(directory.isDirectory) { localizedString(R.string.w14_tr_json_dir_unavail, "JSON 规则目录不可用") }
         val files = directory.listFiles { file -> file.isFile && file.extension == "json" }
-            ?: error("无法读取 JSON 规则目录，请重试")
+            ?: error(localizedString(R.string.w14_tr_json_dir_read_err, "无法读取 JSON 规则目录，请重试"))
         return files.sortedBy { it.name }.map { BiliPaiTransferredFile(it.name, it.readText(Charsets.UTF_8)) }
     }
 
@@ -314,8 +316,8 @@ object BiliPaiTransferContent {
     private fun fileBytes(file: File): Long = file.takeIf { it.isFile }?.length() ?: 0L
 
     private fun readPackage(file: File, name: String): ByteArray {
-        require(file.isFile) { "无法读取所选内容：$name，请重新选择" }
-        require(file.length() <= 79_000) { "$name 过大，请取消勾选后重试" }
+        require(file.isFile) { localizedString(R.string.w14_tr_item_unreadable_fmt, "无法读取所选内容：$name，请重新选择", name) }
+        require(file.length() <= 79_000) { localizedString(R.string.w14_tr_item_too_large_fmt, "$name 过大，请取消勾选后重试", name) }
         return file.readBytes()
     }
 
@@ -334,7 +336,7 @@ internal class BiliPaiTransferSettingsBridge(private val context: Context) {
     private val service = SettingsShareService(context)
 
     suspend fun exportJson(): String =
-        service.createExportArtifact(profileName = "设备传输", includeDeviceDebug = false).json
+        service.createExportArtifact(profileName = localizedString(R.string.w14_tr_device_transfer, "设备传输"), includeDeviceDebug = false).json
 
     suspend fun applyJson(rawJson: String) {
         val session = service.buildTransferImportSession(rawJson).getOrThrow()

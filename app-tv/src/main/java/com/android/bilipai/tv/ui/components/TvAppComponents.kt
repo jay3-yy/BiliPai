@@ -2,6 +2,8 @@
 
 package com.android.bilipai.tv.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.ColumnScope
@@ -103,7 +105,7 @@ internal fun TvAppButton(
         ),
     ) {
         // Retain the focused target while its action is in progress.
-        if (isLoading) Text("处理中…") else content()
+        if (isLoading) Text(stringResource(R.string.tv_processing)) else content()
     }
 }
 

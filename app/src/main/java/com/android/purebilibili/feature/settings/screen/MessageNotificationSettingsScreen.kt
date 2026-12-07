@@ -295,7 +295,7 @@ fun MessageNotificationSettingsScreen(
                     SettingSwitchItem(
                         icon = rememberSettingsSemanticIcon(SettingsIconRole.MESSAGE_NOTIFICATION),
                         title = com.android.purebilibili.feature.settings.settingItemTitle("notification.foreground_toast_enabled"),
-                        subtitle = "应用在前台收到新消息时弹出底部提示",
+                        subtitle = context.getString(R.string.notify_foreground_toast_summary),
                         checked = settings.foregroundToastEnabled,
                         onCheckedChange = { enabled ->
                             scope.launch {
@@ -520,7 +520,7 @@ fun MessageNotificationSettingsScreen(
 
             }
 
-            AppPreferenceSectionTitle("远程推送")
+            AppPreferenceSectionTitle(context.getString(R.string.notify_section_remote_push))
             SettingsCardGroup {
                 SettingsItemAnchor("notification.custom_push") {
                     SettingClickableItem(
@@ -528,9 +528,9 @@ fun MessageNotificationSettingsScreen(
                         title = customPushCopy.title,
                         subtitle = customPushCopy.summary,
                         value = when (customPushConfig.mode) {
-                            PushChannelMode.DISABLED -> "关闭"
+                            PushChannelMode.DISABLED -> context.getString(R.string.common_close)
                             PushChannelMode.UNIFIED_PUSH -> "UnifiedPush"
-                            PushChannelMode.FCM_RELAY -> "FCM 中转"
+                            PushChannelMode.FCM_RELAY -> context.getString(R.string.notify_remote_push_fcm_relay)
                         },
                         onClick = onCustomPushClick,
                         iconTint = AppContentColors.secondaryText(),

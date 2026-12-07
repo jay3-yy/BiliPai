@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
 
 internal sealed interface DynamicDetailUiState {
     data object Loading : DynamicDetailUiState
@@ -100,8 +101,8 @@ internal class DynamicDetailViewModel(
                 current.copy(item = updatedItem, isUpdatingFavorite = false)
             }
             val message = result.fold(
-                onSuccess = { if (next) "已收藏" else "已取消收藏" },
-                onFailure = { it.toUserFriendlyMessage(if (next) "收藏失败" else "取消收藏失败") },
+                onSuccess = { if (next) w11DynStr(R.string.w11_favorited, "已收藏") else w11DynStr(R.string.w11_unfavorited, "已取消收藏") },
+                onFailure = { it.toUserFriendlyMessage(if (next) w11DynStr(R.string.w11_favorite_failed, "收藏失败") else w11DynStr(R.string.w11_unfavorite_failed, "取消收藏失败")) },
             )
             _favoriteFeedback.send(message)
         }

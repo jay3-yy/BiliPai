@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Immutable
 internal data class FanManagementState(
@@ -68,7 +70,7 @@ internal class FanManagementViewModel(private val mid: Long) : ViewModel() {
                 isFan = if (result.isSuccess) false else it.isFan,
                 removing = false,
             ) }
-            _events.trySend(result.exceptionOrNull()?.message ?: "已移除粉丝")
+            _events.trySend(result.exceptionOrNull()?.message ?: localizedString(R.string.w14_fan_removed, "已移除粉丝"))
         }
     }
 }

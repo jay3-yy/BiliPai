@@ -13,6 +13,8 @@ import com.android.purebilibili.core.util.FormatUtils
 import com.android.purebilibili.data.model.response.ViewPoint
 import com.android.purebilibili.feature.video.ui.components.PlayerNativeDropdownItem
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 fun ChapterListPanel(
@@ -25,7 +27,7 @@ fun ChapterListPanel(
         viewPoints.indexOfLast { currentPositionMs >= it.fromMs }.coerceAtLeast(0)
     }
     PlayerMiuixListPopup(
-        title = "视频章节", onDismissRequest = onDismiss,
+        title = stringResource(R.string.w9v_video_chapters_title), onDismissRequest = onDismiss,
         placement = PlayerListPopupPlacement.START, maxHeight = 240.dp, minWidth = 280.dp,
     ) {
         viewPoints.forEachIndexed { index, point ->
@@ -34,7 +36,7 @@ fun ChapterListPanel(
             PlayerNativeDropdownItem(
                 item = DropdownItem(
                     text = point.content,
-                    summary = if (selected) "$range · 正在播放" else range,
+                    summary = if (selected) stringResource(R.string.w9v_range_playing_now, range) else range,
                 ),
                 optionSize = viewPoints.size, isSelected = selected, index = index,
                 onSelectedIndexChange = {

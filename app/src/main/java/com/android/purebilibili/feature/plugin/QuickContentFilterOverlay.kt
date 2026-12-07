@@ -63,6 +63,9 @@ import com.android.purebilibili.data.repository.BlockedUpRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 private const val QUICK_HIDE_FEEDBACK_AUTO_DISMISS_MS = 5_000L
@@ -89,7 +92,7 @@ fun QuickContentFilterHost(
                 postedId = bulletinController.show(
                     message = pendingFeedback.sourceLabel,
                     leadingIcon = Icons.Outlined.Tune,
-                    actionLabel = "精细屏蔽",
+                    actionLabel = localizedString(R.string.w15_qf_title, "精细屏蔽"),
                     durationMs = QUICK_HIDE_FEEDBACK_AUTO_DISMISS_MS,
                     showUndoProgress = true,
                     onAction = {
@@ -161,7 +164,7 @@ fun QuickContentFilterHost(
                                 onOpenEditor(target)
                             },
                         ) {
-                            AppText("精细屏蔽", fontWeight = FontWeight.SemiBold)
+                            AppText(stringResource(R.string.w15_qf_title), fontWeight = FontWeight.SemiBold)
                         }
                         AppIconButton(
                             onClick = onDismissFeedback,
@@ -169,7 +172,7 @@ fun QuickContentFilterHost(
                         ) {
                             AppIcon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = "关闭提示",
+                                contentDescription = stringResource(R.string.w15_qf_close_tip),
                                 tint = AppContentColors.secondaryText(),
                                 modifier = Modifier.size(16.dp),
                             )
@@ -188,10 +191,12 @@ fun QuickContentFilterHost(
     }
 }
 
-private enum class QuickKeywordMatchMode(val label: String, val hint: String) {
-    CONTAINS("包含即屏蔽", "标题或正文包含任一词即屏蔽"),
-    EXACT("精准匹配", "仅完整独立词命中，避免误杀长词"),
-    ALL_OF("同时包含", "将所选多个词合并为一条组合规则，同时出现才屏蔽"),
+private enum class QuickKeywordMatchMode(private val defaultLabel: String, private val defaultHint: String, val labelRes: Int, val hintRes: Int) {
+    CONTAINS("包含即屏蔽", "标题或正文包含任一词即屏蔽", R.string.w15_qf_mode_contains, R.string.w15_qf_mode_contains_hint),
+    EXACT("精准匹配", "仅完整独立词命中，避免误杀长词", R.string.w15_qf_mode_exact, R.string.w15_qf_mode_exact_hint),
+    ALL_OF("同时包含", "将所选多个词合并为一条组合规则，同时出现才屏蔽", R.string.w15_qf_mode_all, R.string.w15_qf_mode_all_hint);
+    val label: String get() = localizedString(labelRes, defaultLabel)
+    val hint: String get() = localizedString(hintRes, defaultHint)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -256,7 +261,7 @@ fun QuickContentFilterSheet(
             verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Medium),
         ) {
             AppText(
-                text = "精细屏蔽",
+                text = stringResource(R.string.w15_qf_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = AppContentColors.primaryText(),
@@ -273,7 +278,7 @@ fun QuickContentFilterSheet(
 
             if (target.candidateKeywords.isNotEmpty()) {
                 AppText(
-                    text = "点选屏蔽关键词",
+                    text = stringResource(R.string.w15_qf_tap_kw),
                     style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     color = AppContentColors.secondaryText(),
                 )
@@ -301,12 +306,12 @@ fun QuickContentFilterSheet(
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 1,
                 maxLines = 3,
-                placeholderText = "输入屏蔽词（支持 =精准词、词1+词2、regex:正则）",
-                placeholder = { AppText("输入屏蔽词（支持 =精准词、词1+词2、regex:正则）") },
+                placeholderText = stringResource(R.string.w15_qf_kw_input_hint),
+                placeholder = { AppText(stringResource(R.string.w15_qf_kw_input_hint)) },
             )
 
             AppText(
-                text = "匹配方式 · ${matchMode.hint}",
+                text = stringResource(R.string.w15_qf_mode_fmt, matchMode.hint),
                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.secondaryText(),
             )
@@ -325,7 +330,7 @@ fun QuickContentFilterSheet(
             }
 
             AppText(
-                text = "屏蔽词生效范围",
+                text = stringResource(R.string.w15_qf_scope_title),
                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.secondaryText(),
             )
@@ -335,10 +340,10 @@ fun QuickContentFilterSheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 listOf(
-                    ContentFilterScope.VIDEO to "视频标题",
-                    ContentFilterScope.DYNAMIC to "动态内容",
-                    ContentFilterScope.COMMENT to "评论正文",
-                    ContentFilterScope.DANMAKU to "弹幕内容",
+                    ContentFilterScope.VIDEO to stringResource(R.string.w15_cf_scope_video),
+                    ContentFilterScope.DYNAMIC to stringResource(R.string.w15_cf_scope_dynamic),
+                    ContentFilterScope.COMMENT to stringResource(R.string.w15_cf_scope_comment),
+                    ContentFilterScope.DANMAKU to stringResource(R.string.w15_cf_scope_danmaku),
                 ).forEach { (filterScope, label) ->
                     val checked = filterScope in selectedScopes
                     AppFilterChip(
@@ -354,7 +359,7 @@ fun QuickContentFilterSheet(
             if (target.authorMid > 0L || target.dynamicTypeShortcuts.isNotEmpty()) {
                 AppHorizontalDivider()
                 AppText(
-                    text = "快捷屏蔽",
+                    text = stringResource(R.string.w15_qf_quick_block),
                     style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     color = AppContentColors.secondaryText(),
                 )
@@ -364,11 +369,11 @@ fun QuickContentFilterSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (target.authorMid > 0L) {
-                        val authorTitle = target.authorName.ifBlank { "UP 主 (${target.authorMid})" }
+                        val authorTitle = target.authorName.ifBlank { stringResource(R.string.w15_qf_up_id_fmt, target.authorMid) }
                         AppFilterChip(
                             selected = blockAuthor,
                             onClick = { blockAuthor = !blockAuthor },
-                            label = { AppText("拉黑 $authorTitle") },
+                            label = { AppText(stringResource(R.string.w15_qf_block_up_fmt, authorTitle)) },
                         )
                     }
                     target.dynamicTypeShortcuts.forEach { shortcut ->
@@ -395,7 +400,7 @@ fun QuickContentFilterSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppTextButton(onClick = onDismiss, enabled = !isSaving) {
-                    AppText("取消")
+                    AppText(stringResource(R.string.w15_cancel))
                 }
                 AppButton(
                     enabled = hasAction && !isSaving,
@@ -410,7 +415,7 @@ fun QuickContentFilterSheet(
                                     ensureScopes = selectedScopes,
                                 )
                                 PluginManager.setEnabled(BuiltinPluginIds.FEED_FILTER, true)
-                                summaryParts.add(if (added > 0) "已新增 $added 个屏蔽词" else "已更新屏蔽词范围")
+                                summaryParts.add(if (added > 0) context.getString(R.string.w15_qf_added_kw_fmt, added) else context.getString(R.string.w15_qf_updated_scopes))
                             }
                             if (blockAuthor && target.authorMid > 0L) {
                                 BlockedUpRepository.getInstance(context).blockUpWithBilibiliSync(
@@ -418,7 +423,7 @@ fun QuickContentFilterSheet(
                                     name = target.authorName,
                                     face = target.authorFace,
                                 )
-                                summaryParts.add("已拉黑该 UP 主")
+                                summaryParts.add(context.getString(R.string.w15_qf_blocked_up_msg))
                             }
                             if (selectedDynamicShortcuts.isNotEmpty()) {
                                 val current = DynamicSettingsStore.observeFeedTypeFilters(context).first()
@@ -433,7 +438,7 @@ fun QuickContentFilterSheet(
                                         hideLiveRcmd = current.hideLiveRcmd || QuickDynamicTypeShortcut.LIVE_RCMD in selectedDynamicShortcuts,
                                     ),
                                 )
-                                summaryParts.add("已开启同类动态自动隐藏")
+                                summaryParts.add(context.getString(R.string.w15_qf_auto_hide_dyn_msg))
                             }
                             if (summaryParts.isNotEmpty()) {
                                 AppStatusPillBus.showOrToast(context, summaryParts.joinToString("，"))
@@ -443,7 +448,7 @@ fun QuickContentFilterSheet(
                         }
                     },
                 ) {
-                    AppText("立即生效")
+                    AppText(stringResource(R.string.w15_qf_apply_now))
                 }
             }
         }

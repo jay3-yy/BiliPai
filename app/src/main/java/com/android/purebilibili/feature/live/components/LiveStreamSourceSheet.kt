@@ -36,6 +36,9 @@ import com.android.purebilibili.core.ui.components.AppSingleChoiceRow
 import com.android.purebilibili.core.ui.components.AppSurface
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.feature.live.LivePlaybackCandidate
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * 手动线路选择弹层
@@ -77,14 +80,14 @@ internal fun LiveStreamSourceSheet(
             verticalArrangement = Arrangement.spacedBy(AppSpacingTokens.Large)
         ) {
             AppText(
-                text = "直播线路",
+                text = stringResource(R.string.w12_live_stream_sources_title),
                 color = AppContentColors.primaryText(),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             if (candidates.isEmpty()) {
                 AppText(
-                    text = "暂无可用线路，请稍后重试",
+                    text = stringResource(R.string.w12_live_no_stream_sources),
                     color = AppContentColors.secondaryText(),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = AppSpacingTokens.Large)
@@ -174,7 +177,7 @@ private fun LiveSourceRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 AppText(
-                    text = "线路 ${urlIndex + 1}/$totalUrls · $host",
+                    text = stringResource(R.string.w12_live_stream_source_item_fmt, urlIndex + 1, totalUrls, host),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = AppSurfaceTokens.onSurfaceVariantSummary(),
@@ -188,6 +191,6 @@ internal fun resolveLiveStreamProtocolLabel(protocolName: String): String {
     return when (protocolName) {
         "http_hls" -> "HLS"
         "http_stream" -> "FLV"
-        else -> protocolName.ifBlank { "未知" }
+        else -> protocolName.ifBlank { localizedString(R.string.w12_unknown, "未知") }
     }
 }

@@ -12,13 +12,19 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.android.purebilibili.core.theme.AppUiStyle
 import com.android.purebilibili.core.ui.components.AppSegmentOption
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 internal enum class AppThemePresentationOption(
     val title: String,
-    val subtitle: String,
+    private val defaultSubtitle: String,
+    val subtitleRes: Int,
 ) {
-    MATERIAL3("Material 3", "谷歌原生"),
-    MIUIX("Miuix", "澎湃原生"),
+    MATERIAL3("Material 3", "谷歌原生", R.string.w16b_pres_m3_sub),
+    MIUIX("Miuix", "澎湃原生", R.string.w16b_pres_miuix_sub);
+
+    val subtitle: String get() = localizedString(subtitleRes, defaultSubtitle)
 }
 
 internal fun resolveActiveThemePresentation(
@@ -36,7 +42,7 @@ internal fun resolveThemePresentationTarget(
     AppThemePresentationOption.MIUIX -> AppUiStyle.MIUIX to currentLiquidGlassEnabled
 }
 
-private const val THEME_PRESENTATION_TITLE = "界面风格"
+
 
 /**
  * 外观页「界面风格」入口：
@@ -50,10 +56,8 @@ internal fun ThemePresentationPreference(
     onSelect: (targetStyle: AppUiStyle, targetGlass: Boolean, anchorInWindow: Offset) -> Unit,
 ) {
     val activeOption = resolveActiveThemePresentation(uiStyle = currentUiStyle)
-    val options = remember {
-        AppThemePresentationOption.entries.map { option ->
-            AppSegmentOption(option, option.title, option.subtitle)
-        }
+    val options = AppThemePresentationOption.entries.map { option ->
+        AppSegmentOption(option, option.title, stringResource(option.subtitleRes))
     }
     var anchorInWindow by remember { mutableStateOf(Offset.Unspecified) }
 
@@ -65,7 +69,7 @@ internal fun ThemePresentationPreference(
         ) {
             SettingsSingleChoicePreference(
                 icon = rememberSettingsSemanticIcon(SettingsIconRole.UI_STYLE),
-                title = THEME_PRESENTATION_TITLE,
+                title = stringResource(R.string.w16b_theme_pres_title),
                 subtitle = activeOption.subtitle,
                 options = options,
                 selectedValue = activeOption,

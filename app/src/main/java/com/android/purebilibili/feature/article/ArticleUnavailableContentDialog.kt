@@ -17,6 +17,8 @@ import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.data.model.response.OpusLinkCard
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
@@ -32,17 +34,22 @@ internal fun ArticleUnavailableContentDialog(
     AppAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
-        title = { AppText("内容已失效") },
+        title = { AppText(stringResource(R.string.w15_content_expired)) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 card.title.takeIf { it.isNotBlank() && it != "内容已失效" }?.let { AppText(it) }
-                AppText(when {
-                    contentId == null -> "暂无可用的内容号"
-                    targets.isEmpty() -> "暂不支持按此内容号打开"
-                    else -> "选择内容类型尝试打开"
-                }, color = AppContentColors.secondaryText())
+                AppText(
+                    text = stringResource(
+                        when {
+                            contentId == null -> R.string.w15_art_no_content_id
+                            targets.isEmpty() -> R.string.w15_art_unsupported_id
+                            else -> R.string.w15_art_pick_open_type
+                        }
+                    ),
+                    color = AppContentColors.secondaryText()
+                )
                 if (contentId != null) {
-                    AppText("内容号：$contentId")
+                    AppText(stringResource(R.string.w15_art_content_id_fmt, contentId))
                     targets.forEach { target ->
                         AppTextButton(onClick = { onDismiss(); onOpenUrl(target.url) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             AppText(target.label, tapToCopyEnabled = false)
@@ -50,12 +57,12 @@ internal fun ArticleUnavailableContentDialog(
                     }
                     AppTextButton(onClick = {
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                            .setPrimaryClip(ClipData.newPlainText("内容号", contentId))
-                        AppStatusPillBus.showOrToast(context, "已复制内容号")
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { AppText("复制内容号", tapToCopyEnabled = false) }
+                            .setPrimaryClip(ClipData.newPlainText(context.getString(R.string.w15_art_content_id_label), contentId))
+                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w15_art_content_id_copied))
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { AppText(stringResource(R.string.w15_art_copy_id), tapToCopyEnabled = false) }
                 }
             }
         },
-        confirmButton = { AppDialogAction(onClick = onDismiss) { AppText("关闭", tapToCopyEnabled = false) } },
+        confirmButton = { AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w15_close), tapToCopyEnabled = false) } },
     )
 }

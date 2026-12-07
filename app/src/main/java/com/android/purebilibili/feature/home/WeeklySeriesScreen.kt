@@ -1,5 +1,7 @@
 package com.android.purebilibili.feature.home
 
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.app.StatusBarScrollableContent
 
 import androidx.compose.foundation.layout.*
@@ -132,17 +134,17 @@ private fun WeeklySeriesContent(
             ) {
                 CompositionLocalProvider(LocalAppTopBarIconBackdrop provides chromeBackdrop) {
                     AppTopBar(
-                        title = "每周必看",
+                        title = stringResource(R.string.w8h_weekly_title),
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = if (chromeActive) Color.Transparent else chromeColor,
                             scrolledContainerColor = if (chromeActive) Color.Transparent else chromeColor,
                         ),
                         navigationIcon = {
-                            AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), contentDescription = "返回") }
+                            AppIconButton(onClick = onBack) { AppIcon(rememberAppBackIcon(), contentDescription = stringResource(R.string.w8h_back)) }
                         },
                         actions = {
                             AppTextButton(onClick = { showPeriods = true }, enabled = !state.loading, modifier = Modifier.heightIn(min = 48.dp)) {
-                                AppText(state.number?.let { "第${it}期 · 选期" } ?: "选择期数")
+                                AppText(state.number?.let { stringResource(R.string.w8h_weekly_issue_select_format, it) } ?: stringResource(R.string.w8h_weekly_select_issue))
                             }
                         }
                     )
@@ -221,7 +223,7 @@ private fun WeeklySeriesContent(
                     verticalArrangement = Arrangement.Center
                 ) {
                     AppText(state.error)
-                    AppTextButton(onClick = onRetry) { AppText("重试") }
+                    AppTextButton(onClick = onRetry) { AppText(stringResource(R.string.w8h_retry)) }
                 }
                 else -> LazyVerticalGrid(
                     columns = GridCells.Fixed(gridColumns),
@@ -261,7 +263,7 @@ private fun WeeklySeriesContent(
                     if (state.videos.isEmpty()) {
                         item(key = "weekly_empty", contentType = "weekly_empty", span = { GridItemSpan(maxLineSpan) }) {
                             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                AppText("本期暂无视频")
+                                AppText(stringResource(R.string.w8h_weekly_issue_empty))
                             }
                         }
                     }
@@ -298,12 +300,12 @@ private fun WeeklySeriesContent(
     if (showPeriods) {
         AppAlertDialog(
             onDismissRequest = { showPeriods = false },
-            title = { AppText("选择期数") },
+            title = { AppText(stringResource(R.string.w8h_weekly_select_issue)) },
             text = {
                 if (state.periods.isEmpty()) {
                     Column {
-                        AppText(state.periodsError ?: "暂无可选期数")
-                        AppTextButton(onClick = { showPeriods = false; onRetry() }) { AppText("重试") }
+                        AppText(state.periodsError ?: stringResource(R.string.w8h_weekly_periods_empty))
+                        AppTextButton(onClick = { showPeriods = false; onRetry() }) { AppText(stringResource(R.string.w8h_retry)) }
                     }
                 } else {
                     val periodListState = rememberLazyListState(
@@ -315,13 +317,13 @@ private fun WeeklySeriesContent(
                                 selected = period.number == state.number,
                                 onClick = { showPeriods = false; onSelect(period.number) }
                             ) {
-                                AppText(period.name.ifBlank { "第${period.number}期" }, modifier = Modifier.weight(1f))
+                                AppText(period.name.ifBlank { stringResource(R.string.w8h_weekly_issue_num, period.number) }, modifier = Modifier.weight(1f))
                             }
                         }
                     }
                 }
             },
-            confirmButton = { AppTextButton(onClick = { showPeriods = false }) { AppText("关闭") } }
+            confirmButton = { AppTextButton(onClick = { showPeriods = false }) { AppText(stringResource(R.string.w8h_close)) } }
         )
     }
 }

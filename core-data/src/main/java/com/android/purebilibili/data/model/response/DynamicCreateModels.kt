@@ -3,6 +3,8 @@ package com.android.purebilibili.data.model.response
 import com.android.purebilibili.core.network.DynamicRepostContentItem
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 @Serializable
 data class DynamicCreateFeedRequest(
@@ -260,7 +262,7 @@ fun buildDynamicCreateContents(
     }
     if (voteId > 0L) {
         items += DynamicRepostContentItem(
-            raw_text = voteTitle.ifBlank { "投票" },
+            raw_text = voteTitle.ifBlank { coreDataLocalizedString(R.string.cd_poll, "投票") },
             type = 4,
             biz_id = voteId.toString()
         )

@@ -9,6 +9,8 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 @Serializable
 internal data class LocalDanmakuManifest(
@@ -92,7 +94,7 @@ internal object DownloadDanmakuAssetService {
                 DownloadAssetState(
                     kind = DownloadAssetKind.DANMAKU,
                     status = DownloadAssetStatus.FAILED,
-                    errorMessage = "未获取到弹幕"
+                    errorMessage = localizedString(R.string.w13_dl_no_danmaku_fetched, "未获取到弹幕")
                 )
             )
             return@withContext DownloadDanmakuAssetResult(emptyList(), null)

@@ -2,10 +2,14 @@ package com.android.purebilibili.feature.bangumi
 
 import com.android.purebilibili.data.model.response.EpisodeSkip
 import com.android.purebilibili.data.model.response.SkipRange
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
-internal enum class BangumiEpisodeSkipKind(val label: String) {
-    OPENING("片头"),
-    ENDING("片尾")
+internal enum class BangumiEpisodeSkipKind(val label: String, val labelRes: Int) {
+    OPENING("片头", R.string.w12_pgm_skip_opening),
+    ENDING("片尾", R.string.w12_pgm_skip_ending);
+
+    fun localizedLabel(): String = localizedString(labelRes, label)
 }
 
 internal data class BangumiEpisodeSkipAction(

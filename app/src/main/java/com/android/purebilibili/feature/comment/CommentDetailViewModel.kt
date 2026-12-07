@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
 
 data class CommentDetailFraudResult(
     val rpid: Long,
@@ -167,7 +168,7 @@ class CommentDetailViewModel : ViewModel() {
     ) {
         if (oid <= 0L || (rootId <= 0L && targetReplyId <= 0L)) {
             close()
-            _subReplyState.value = SubReplyUiState(visible = true, error = "评论定位参数无效", isEnd = true)
+            _subReplyState.value = SubReplyUiState(visible = true, error = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_invalid_params) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_invalid_params) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_invalid_params) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_invalid_params) ?: "评论定位参数无效", isEnd = true)
             return
         }
         if (currentAccount == accountIdentity.value &&
@@ -195,7 +196,7 @@ class CommentDetailViewModel : ViewModel() {
         val store = SentCommentReplyStores.forSubject(oid, type)
         sentReplyStore = store
         if (targetReplyId <= 0L && store.isRootRemoved(rootId)) {
-            _subReplyState.value = SubReplyUiState(visible = true, error = "评论已删除", isEnd = true)
+            _subReplyState.value = SubReplyUiState(visible = true, error = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted) ?: "评论已删除", isEnd = true)
             return
         }
 
@@ -294,9 +295,9 @@ class CommentDetailViewModel : ViewModel() {
                     ).getOrThrow()
                     currentCoroutineContext().ensureActive()
                     if (data.resolvedRootId > 0) threadRootId = data.resolvedRootId
-                    check(data.root?.let { it.rpid == threadRootId } != false) { "回复楼层不匹配，请重试" }
+                    check(data.root?.let { it.rpid == threadRootId } != false) { com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_subreply_mismatch) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_subreply_mismatch) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_subreply_mismatch) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_subreply_mismatch) ?: "回复楼层不匹配，请重试" }
                     resolvedRoot = resolveRoutedCommentRootReply(emptyList(), data, threadRootId) ?: resolvedRoot
-                    check(resolvedRoot != null || data.isTargetOnly) { "评论可能已被删除或不可见" }
+                    check(resolvedRoot != null || data.isTargetOnly) { com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted_or_hidden) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted_or_hidden) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted_or_hidden) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted_or_hidden) ?: "评论可能已被删除或不可见" }
                     data
                 }
             },
@@ -353,7 +354,7 @@ class CommentDetailViewModel : ViewModel() {
                             isRefreshing = current.isRefreshing && states.refresh is LoadState.Loading,
                             isEnd = states.append.endOfPaginationReached,
                             baseIsEnd = states.append.endOfPaginationReached,
-                            error = failure?.let { it.message ?: "回复加载失败" },
+                            error = failure?.let { it.message ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_replies_load_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_replies_load_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_replies_load_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_replies_load_failed) ?: "回复加载失败" },
                         )
                     }
                     // An unreadable floor opens the recovered target's conversation instead of a bare target.
@@ -492,7 +493,7 @@ class CommentDetailViewModel : ViewModel() {
                             isLoading = loading,
                             isRefreshing = it.isRefreshing && loading,
                             isEnd = end,
-                            error = failure?.let { error -> error.message ?: "对话加载失败" },
+                            error = failure?.let { error -> error.message ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_conversation_load_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_conversation_load_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_conversation_load_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_conversation_load_failed) ?: "对话加载失败" },
                         )
                     }
                 }
@@ -654,7 +655,7 @@ class CommentDetailViewModel : ViewModel() {
                 ) {
                     if (rpid == currentRootId) store.removeRoot(rpid) else store.removeReply(currentRootId, rpid)
                     close()
-                    _subReplyState.value = SubReplyUiState(visible = true, error = "评论已删除", isEnd = true)
+                    _subReplyState.value = SubReplyUiState(visible = true, error = com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_deleted) ?: "评论已删除", isEnd = true)
                     return@onSuccess
                 }
                 if (store.isReplyRemoved(rpid)) return@onSuccess
@@ -683,7 +684,7 @@ class CommentDetailViewModel : ViewModel() {
         val oid = currentOid
         val type = currentType
         if (oid <= 0L || rpid <= 0L) {
-            onResult(false, "无法确定评论参数")
+            onResult(false, com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_missing_params) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_missing_params) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_missing_params) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_missing_params) ?: "无法确定评论参数")
             return
         }
         viewModelScope.launch {
@@ -693,10 +694,10 @@ class CommentDetailViewModel : ViewModel() {
                 rpid = rpid,
                 reason = reason,
             ).fold(
-                onSuccess = { onResult(true, "举报成功") },
+                onSuccess = { onResult(true, com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_report_success) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_report_success) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_report_success) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_report_success) ?: "举报成功") },
                 onFailure = {
                     if (it is kotlinx.coroutines.CancellationException) throw it
-                    onResult(false, it.message ?: "举报失败")
+                    onResult(false, it.message ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_report_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_report_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_report_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_report_failed) ?: "举报失败")
                 },
             )
         }
@@ -709,7 +710,7 @@ class CommentDetailViewModel : ViewModel() {
         val oid = currentOid
         val type = currentType
         if (oid <= 0L || reply.rpid <= 0L) {
-            onResult(false, "无法确定评论参数")
+            onResult(false, com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_missing_params) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_missing_params) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_missing_params) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_comment_missing_params) ?: "无法确定评论参数")
             return
         }
         val isCurrentlyTop = reply.replyControl?.isUpTop == true
@@ -735,11 +736,11 @@ class CommentDetailViewModel : ViewModel() {
                             } else state
                         }
                     }
-                    onResult(true, if (isCurrentlyTop) "已取消置顶" else "已置顶")
+                    onResult(true, com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (isCurrentlyTop) R.string.w10v_pin_removed else R.string.w10v_pinned) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (isCurrentlyTop) R.string.w10v_pin_removed else R.string.w10v_pinned) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (isCurrentlyTop) R.string.w10v_pin_removed else R.string.w10v_pinned) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(if (isCurrentlyTop) R.string.w10v_pin_removed else R.string.w10v_pinned) ?: if (isCurrentlyTop) "已取消置顶" else "已置顶")
                 },
                 onFailure = {
                     if (it is kotlinx.coroutines.CancellationException) throw it
-                    onResult(false, it.message ?: "置顶操作失败")
+                    onResult(false, it.message ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_pin_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_pin_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_pin_failed) ?: com.android.purebilibili.core.network.NetworkModule.appContext?.getString(R.string.w10v_pin_failed) ?: "置顶操作失败")
                 },
             )
         }

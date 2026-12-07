@@ -13,6 +13,8 @@ import com.android.purebilibili.data.model.response.TvPollResponse
 import com.android.purebilibili.data.model.response.TvQrCodeResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 object SessionRepository {
     suspend fun account(): Result<NavData?> = dataRequest {
@@ -28,7 +30,7 @@ object SessionRepository {
         accessTokenPlatform: String = TokenManager.ACCESS_TOKEN_PLATFORM_TV,
         cookies: Map<String, String> = emptyMap(),
     ) = withContext(Dispatchers.IO) {
-        require(sessData.isNotBlank()) { "登录数据缺少 SESSDATA" }
+        require(sessData.isNotBlank()) { coreDataLocalizedString(R.string.cd_sess_no_sessdata, "登录数据缺少 SESSDATA") }
         val resolvedMid = mid.takeIf { it > 0L } ?: cookies["DedeUserID"]?.toLongOrNull() ?: 0L
         val selectedBuvid = buvid3.ifBlank { cookies["buvid3"].orEmpty() }
             .ifBlank { java.util.UUID.randomUUID().toString() + "infoc" }
@@ -58,8 +60,8 @@ object SessionRepository {
     }
 
     suspend fun completeQrLogin(context: Context, response: TvPollResponse) = withContext(Dispatchers.IO) {
-        check(response.code == 0) { "扫码尚未确认" }
-        val data = response.data ?: error("登录数据为空")
+        check(response.code == 0) { coreDataLocalizedString(R.string.cd_qr_not_confirmed, "扫码尚未确认") }
+        val data = response.data ?: error(coreDataLocalizedString(R.string.cd_login_data_empty, "登录数据为空"))
         val cookies = data.cookieInfo?.cookies.orEmpty().associate { it.name to it.value }
         save(context, cookies["SESSDATA"].orEmpty(), cookies["bili_jct"].orEmpty(),
             cookies["buvid3"].orEmpty(), data.mid, data.accessToken, data.refreshToken,

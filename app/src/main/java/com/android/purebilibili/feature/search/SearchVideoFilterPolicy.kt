@@ -4,16 +4,21 @@ import com.android.purebilibili.data.repository.SearchDuration
 import com.android.purebilibili.data.repository.SearchOrder
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
 
 /**
  * BiliPai-aligned video filter options and labels for the search result chrome.
  */
-enum class SearchVideoPubTimeType(val label: String) {
-    ALL("不限"),
-    DAY("最近一天"),
-    WEEK("最近一周"),
-    HALF_YEAR("最近半年"),
-    CUSTOM("自定义")
+enum class SearchVideoPubTimeType(private val defaultLabel: String, val labelRes: Int) {
+    ALL("不限", R.string.w14_srch_pub_all),
+    DAY("最近一天", R.string.w14_srch_pub_day),
+    WEEK("最近一周", R.string.w14_srch_pub_week),
+    HALF_YEAR("最近半年", R.string.w14_srch_pub_half_year),
+    CUSTOM("自定义", R.string.w14_srch_pub_custom);
+
+    val label: String
+        get() = localizedString(labelRes, defaultLabel)
 }
 
 data class SearchVideoZoneOption(
@@ -43,23 +48,23 @@ enum class SearchLandingSection {
 
 fun resolveSearchOrderChipLabel(order: SearchOrder): String {
     return when (order) {
-        SearchOrder.TOTALRANK -> "默认排序"
-        SearchOrder.CLICK -> "播放多"
-        SearchOrder.PUBDATE -> "新发布"
-        SearchOrder.DM -> "弹幕多"
-        SearchOrder.STOW -> "收藏多"
-        SearchOrder.SCORES -> "评论多"
-        SearchOrder.ATTENTION -> "喜欢多"
+        SearchOrder.TOTALRANK -> localizedString(R.string.search_order_default, "默认排序")
+        SearchOrder.CLICK -> localizedString(R.string.search_order_views, "播放多")
+        SearchOrder.PUBDATE -> localizedString(R.string.search_order_newest, "新发布")
+        SearchOrder.DM -> localizedString(R.string.search_order_danmaku, "弹幕多")
+        SearchOrder.STOW -> localizedString(R.string.search_order_favorites, "收藏多")
+        SearchOrder.SCORES -> localizedString(R.string.search_order_comments, "评论多")
+        SearchOrder.ATTENTION -> localizedString(R.string.search_order_likes, "喜欢多")
     }
 }
 
 fun resolveSearchDurationChipLabel(duration: SearchDuration): String {
     return when (duration) {
-        SearchDuration.ALL -> "全部时长"
-        SearchDuration.UNDER_10MIN -> "0-10分钟"
-        SearchDuration.TEN_TO_30MIN -> "10-30分钟"
-        SearchDuration.THIRTY_TO_60MIN -> "30-60分钟"
-        SearchDuration.OVER_60MIN -> "60分钟+"
+        SearchDuration.ALL -> localizedString(R.string.search_duration_all, "全部时长")
+        SearchDuration.UNDER_10MIN -> localizedString(R.string.search_duration_under_10, "0-10分钟")
+        SearchDuration.TEN_TO_30MIN -> localizedString(R.string.search_duration_10_30, "10-30分钟")
+        SearchDuration.THIRTY_TO_60MIN -> localizedString(R.string.search_duration_30_60, "30-60分钟")
+        SearchDuration.OVER_60MIN -> localizedString(R.string.search_duration_over_60, "60分钟+")
     }
 }
 
@@ -83,34 +88,34 @@ fun resolveSearchVideoDurationOptions(): List<SearchDuration> {
  */
 fun resolveSearchVideoZoneOptions(): List<SearchVideoZoneOption> {
     return listOf(
-        SearchVideoZoneOption(0, "全部"),
-        SearchVideoZoneOption(1, "动画"),
-        SearchVideoZoneOption(13, "番剧"),
-        SearchVideoZoneOption(167, "国创"),
-        SearchVideoZoneOption(3, "音乐"),
-        SearchVideoZoneOption(129, "舞蹈"),
-        SearchVideoZoneOption(4, "游戏"),
-        SearchVideoZoneOption(36, "知识"),
-        SearchVideoZoneOption(188, "科技"),
-        SearchVideoZoneOption(234, "运动"),
-        SearchVideoZoneOption(223, "汽车"),
-        SearchVideoZoneOption(160, "生活"),
-        SearchVideoZoneOption(221, "美食"),
-        SearchVideoZoneOption(217, "动物"),
-        SearchVideoZoneOption(119, "鬼畜"),
-        SearchVideoZoneOption(115, "时尚"),
-        SearchVideoZoneOption(202, "资讯"),
-        SearchVideoZoneOption(5, "娱乐"),
-        SearchVideoZoneOption(181, "影视"),
-        SearchVideoZoneOption(177, "记录"),
-        SearchVideoZoneOption(23, "电影"),
-        SearchVideoZoneOption(11, "电视")
+        SearchVideoZoneOption(0, localizedString(R.string.w14_all, "全部")),
+        SearchVideoZoneOption(1, localizedString(R.string.w14_zone_douga, "动画")),
+        SearchVideoZoneOption(13, localizedString(R.string.w14_zone_anime, "番剧")),
+        SearchVideoZoneOption(167, localizedString(R.string.w14_zone_guochuang, "国创")),
+        SearchVideoZoneOption(3, localizedString(R.string.w14_zone_music, "音乐")),
+        SearchVideoZoneOption(129, localizedString(R.string.w14_zone_dance, "舞蹈")),
+        SearchVideoZoneOption(4, localizedString(R.string.w14_zone_game, "游戏")),
+        SearchVideoZoneOption(36, localizedString(R.string.w14_zone_knowledge, "知识")),
+        SearchVideoZoneOption(188, localizedString(R.string.w14_zone_tech, "科技")),
+        SearchVideoZoneOption(234, localizedString(R.string.w14_zone_sports, "运动")),
+        SearchVideoZoneOption(223, localizedString(R.string.w14_zone_car, "汽车")),
+        SearchVideoZoneOption(160, localizedString(R.string.w14_zone_life, "生活")),
+        SearchVideoZoneOption(221, localizedString(R.string.w14_zone_food, "美食")),
+        SearchVideoZoneOption(217, localizedString(R.string.w14_zone_animal, "动物")),
+        SearchVideoZoneOption(119, localizedString(R.string.w14_zone_kichiku, "鬼畜")),
+        SearchVideoZoneOption(115, localizedString(R.string.w14_zone_fashion, "时尚")),
+        SearchVideoZoneOption(202, localizedString(R.string.w14_zone_info, "资讯")),
+        SearchVideoZoneOption(5, localizedString(R.string.w14_zone_ent, "娱乐")),
+        SearchVideoZoneOption(181, localizedString(R.string.w14_zone_cinephile, "影视")),
+        SearchVideoZoneOption(177, localizedString(R.string.w14_zone_doc, "记录")),
+        SearchVideoZoneOption(23, localizedString(R.string.w14_zone_movie, "电影")),
+        SearchVideoZoneOption(11, localizedString(R.string.w14_zone_tv, "电视"))
     )
 }
 
 fun resolveSearchVideoZoneLabel(tid: Int): String {
     return resolveSearchVideoZoneOptions().firstOrNull { it.tid == tid }?.label
-        ?: if (tid == 0) "全部" else "分区$tid"
+        ?: if (tid == 0) localizedString(R.string.w14_all, "全部") else localizedString(R.string.w14_spc_zone_id_fmt, "分区$tid", tid)
 }
 
 /**

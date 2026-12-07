@@ -8,29 +8,37 @@ import java.net.URI
 import java.net.URLDecoder
 
 /** PiliPlus CDNService order, labels and host policies, not aliases for current candidates. */
-enum class PiliCdnService(val label: String, val host: String? = null) {
-    AUTO("自动优选"),
-    BASE("基础URL（不推荐）"), BACKUP("备用URL"),
-    ALI("ali（阿里云）", "upos-sz-mirrorali.bilivideo.com"),
-    ALIB("alib（阿里云）", "upos-sz-mirroralib.bilivideo.com"),
-    ALIO1("alio1（阿里云）", "upos-sz-mirroralio1.bilivideo.com"),
-    COS("cos（腾讯云）", "upos-sz-mirrorcos.bilivideo.com"),
-    COSB("cosb（腾讯云，VOD加速类型）", "upos-sz-mirrorcosb.bilivideo.com"),
-    COSO1("coso1（腾讯云）", "upos-sz-mirrorcoso1.bilivideo.com"),
-    HW("hw（华为云，融合CDN）", "upos-sz-mirrorhw.bilivideo.com"),
-    HWB("hwb（华为云，融合CDN）", "upos-sz-mirrorhwb.bilivideo.com"),
-    HWO1("hwo1（华为云，融合CDN）", "upos-sz-mirrorhwo1.bilivideo.com"),
-    HW_08C("08c（华为云，融合CDN）", "upos-sz-mirror08c.bilivideo.com"),
-    HW_08H("08h（华为云，融合CDN）", "upos-sz-mirror08h.bilivideo.com"),
-    HW_08CT("08ct（华为云，融合CDN）", "upos-sz-mirror08ct.bilivideo.com"),
-    TF_HW("tf_hw（华为云）", "upos-tf-all-hw.bilivideo.com"),
-    TF_TX("tf_tx（腾讯云）", "upos-tf-all-tx.bilivideo.com"),
-    AKAMAI("Akamai 海外（原始地址）", "upos-hz-mirrorakam.akamaized.net"),
-    ALIOV("aliov（阿里云海外）", "upos-sz-mirroraliov.bilivideo.com"),
-    COSOV("cosov（腾讯云海外）", "upos-sz-mirrorcosov.bilivideo.com"),
-    HWOV("hwov（华为云海外）", "upos-sz-mirrorhwov.bilivideo.com"),
-    HK_BCACHE("hk_bcache（Bilibili海外）", "cn-hk-eq-bcache-01.bilivideo.com");
+enum class PiliCdnService(
+    val label: String,
+    val host: String? = null,
+    @androidx.annotation.StringRes val labelRes: Int,
+) {
+    AUTO("自动优选", labelRes = com.android.purebilibili.R.string.w9v_cdn_auto_best),
+    BASE("基础URL（不推荐）", labelRes = com.android.purebilibili.R.string.w9v_cdn_base_url),
+    BACKUP("备用URL", labelRes = com.android.purebilibili.R.string.w9v_cdn_backup_url),
+    ALI("ali（阿里云）", "upos-sz-mirrorali.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_ali),
+    ALIB("alib（阿里云）", "upos-sz-mirroralib.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_alib),
+    ALIO1("alio1（阿里云）", "upos-sz-mirroralio1.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_alio1),
+    COS("cos（腾讯云）", "upos-sz-mirrorcos.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_cos),
+    COSB("cosb（腾讯云，VOD加速类型）", "upos-sz-mirrorcosb.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_cosb),
+    COSO1("coso1（腾讯云）", "upos-sz-mirrorcoso1.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_coso1),
+    HW("hw（华为云，融合CDN）", "upos-sz-mirrorhw.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_hw),
+    HWB("hwb（华为云，融合CDN）", "upos-sz-mirrorhwb.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_hwb),
+    HWO1("hwo1（华为云，融合CDN）", "upos-sz-mirrorhwo1.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_hwo1),
+    HW_08C("08c（华为云，融合CDN）", "upos-sz-mirror08c.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_08c),
+    HW_08H("08h（华为云，融合CDN）", "upos-sz-mirror08h.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_08h),
+    HW_08CT("08ct（华为云，融合CDN）", "upos-sz-mirror08ct.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_08ct),
+    TF_HW("tf_hw（华为云）", "upos-tf-all-hw.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_tf_hw),
+    TF_TX("tf_tx（腾讯云）", "upos-tf-all-tx.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_tf_tx),
+    AKAMAI("Akamai 海外（原始地址）", "upos-hz-mirrorakam.akamaized.net", com.android.purebilibili.R.string.w9v_cdn_akamai),
+    ALIOV("aliov（阿里云海外）", "upos-sz-mirroraliov.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_aliov),
+    COSOV("cosov（腾讯云海外）", "upos-sz-mirrorcosov.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_cosov),
+    HWOV("hwov（华为云海外）", "upos-sz-mirrorhwov.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_hwov),
+    HK_BCACHE("hk_bcache（Bilibili海外）", "cn-hk-eq-bcache-01.bilivideo.com", com.android.purebilibili.R.string.w9v_cdn_hk_bcache);
 }
+
+@androidx.compose.runtime.Composable
+internal fun PiliCdnService.localizedLabel(): String = androidx.compose.ui.res.stringResource(labelRes)
 
 private val mirrorPattern = Regex("^https?://(?:upos-\\w+-(?!302)\\w+|(?:upos|proxy)-tf-[^/]+)\\.bilivideo\\.(?:com|net)/upgcxcode")
 

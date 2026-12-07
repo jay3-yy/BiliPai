@@ -29,6 +29,8 @@ import com.android.purebilibili.core.ui.components.appVerticalScroll as vertical
 import com.android.purebilibili.core.store.home.DynamicUpListSortMode
 import com.android.purebilibili.data.model.response.RelationTagItem
 import com.android.purebilibili.feature.dynamic.DynamicFeedFilterState
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -58,7 +60,7 @@ internal fun DynamicFilterSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
-                    text = "动态筛选与排序",
+                    text = stringResource(R.string.w11_dynamic_filter),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = AppContentColors.primaryText(),
@@ -70,7 +72,7 @@ internal fun DynamicFilterSheet(
                             onFilterChange(DynamicFeedFilterState())
                         },
                     ) {
-                        AppText("重置")
+                        AppText(stringResource(R.string.w11_reset))
                     }
                 }
             }
@@ -102,7 +104,7 @@ internal fun DynamicFilterSheet(
 
             if (followGroups.isNotEmpty()) {
                 AppText(
-                    text = if (isLoadingGroupMembers) "按关注分组筛选（加载中…）" else "按关注分组筛选",
+                    text = stringResource(if (isLoadingGroupMembers) R.string.w11_filter_follow_group_loading else R.string.w11_filter_follow_group),
                     style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                     color = AppContentColors.secondaryText(),
                 )
@@ -114,7 +116,7 @@ internal fun DynamicFilterSheet(
                     AppFilterChip(
                         selected = filterState.selectedFollowGroupTagId == null,
                         onClick = { onSelectFollowGroup(null) },
-                        label = { AppText("全部分组") },
+                        label = { AppText(stringResource(R.string.w11_all_groups)) },
                     )
                     followGroups.forEach { tag ->
                         AppFilterChip(
@@ -131,7 +133,7 @@ internal fun DynamicFilterSheet(
             }
 
             AppText(
-                text = "屏蔽动态类型",
+                text = stringResource(R.string.w11_block_dynamic_types),
                 style = com.android.purebilibili.core.ui.appSectionLabelTextStyle(),
                 color = AppContentColors.secondaryText(),
             )
@@ -143,39 +145,39 @@ internal fun DynamicFilterSheet(
                 AppFilterChip(
                     selected = filterState.hideForward,
                     onClick = { onFilterChange(filterState.copy(hideForward = !filterState.hideForward)) },
-                    label = { AppText("隐藏转发") },
+                    label = { AppText(stringResource(R.string.w11_hide_forward)) },
                 )
                 AppFilterChip(
                     selected = filterState.hideLottery,
                     onClick = { onFilterChange(filterState.copy(hideLottery = !filterState.hideLottery)) },
-                    label = { AppText("隐藏抽奖") },
+                    label = { AppText(stringResource(R.string.w11_hide_lottery)) },
                 )
                 AppFilterChip(
                     selected = filterState.hideGoods,
                     onClick = { onFilterChange(filterState.copy(hideGoods = !filterState.hideGoods)) },
-                    label = { AppText("隐藏带货") },
+                    label = { AppText(stringResource(R.string.w11_hide_goods)) },
                 )
                 AppFilterChip(
                     selected = filterState.hideReserve,
                     onClick = { onFilterChange(filterState.copy(hideReserve = !filterState.hideReserve)) },
-                    label = { AppText("隐藏预约") },
+                    label = { AppText(stringResource(R.string.w11_hide_reserve)) },
                 )
                 AppFilterChip(
                     selected = filterState.hideArticle,
                     onClick = { onFilterChange(filterState.copy(hideArticle = !filterState.hideArticle)) },
-                    label = { AppText("隐藏专栏") },
+                    label = { AppText(stringResource(R.string.w11_hide_article)) },
                 )
                 AppFilterChip(
                     selected = filterState.hideLiveRcmd,
                     onClick = { onFilterChange(filterState.copy(hideLiveRcmd = !filterState.hideLiveRcmd)) },
-                    label = { AppText("隐藏直播推荐") },
+                    label = { AppText(stringResource(R.string.w11_hide_live_rcmd)) },
                 )
             }
 
             AppHorizontalDivider()
 
             AppText(
-                text = "关键词屏蔽已并入「插件中心 → 内容过滤 → 共享屏蔽词」，勾选「动态内容」即可跨页面生效。",
+                text = stringResource(R.string.w11_filter_keyword_tip),
                 style = MaterialTheme.typography.bodySmall,
                 color = AppContentColors.secondaryText(),
             )

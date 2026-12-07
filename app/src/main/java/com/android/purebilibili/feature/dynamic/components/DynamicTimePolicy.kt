@@ -5,10 +5,11 @@ import com.android.purebilibili.core.util.FormatUtils
 internal fun resolveDynamicAuthorTimeText(
     pubTime: String,
     pubTs: Long,
-    nowMs: Long = System.currentTimeMillis()
+    nowMs: Long = System.currentTimeMillis(),
+    publishTimeFormatter: (Long, Long) -> String = { ts, now -> FormatUtils.formatPublishTime(timestampSeconds = ts, nowMs = now) },
 ): String {
     return if (pubTs > 0L) {
-        FormatUtils.formatPublishTime(timestampSeconds = pubTs, nowMs = nowMs)
+        publishTimeFormatter(pubTs, nowMs)
     } else {
         pubTime
     }

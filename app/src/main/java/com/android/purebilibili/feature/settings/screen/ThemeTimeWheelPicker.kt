@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -85,13 +87,17 @@ internal fun ThemeTimeWheelPicker(
         )
         Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ThemeTimeWheelColumn(
-                value = hour, count = 24, label = "小时", unit = "时",
+                value = hour, count = 24,
+                label = stringResource(R.string.time_wheel_hour_label),
+                unit = stringResource(R.string.time_wheel_hour_unit),
                 rowHeight = rowHeight, visibleRows = visibleRows,
                 onValueChange = onHourChange, onScrolling = onHourScrolling,
                 modifier = Modifier.weight(1f),
             )
             ThemeTimeWheelColumn(
-                value = minute, count = 60, label = "分钟", unit = "分",
+                value = minute, count = 60,
+                label = stringResource(R.string.time_wheel_minute_label),
+                unit = stringResource(R.string.time_wheel_minute_unit),
                 rowHeight = rowHeight, visibleRows = visibleRows,
                 onValueChange = onMinuteChange, onScrolling = onMinuteScrolling,
                 modifier = Modifier.weight(1f),
@@ -155,6 +161,8 @@ private fun ThemeTimeWheelColumn(
             if (reduceMotion) state.scrollToItem(target) else state.animateScrollToItem(target)
         }
     }
+    val increaseLabel = stringResource(R.string.time_wheel_increase, label)
+    val decreaseLabel = stringResource(R.string.time_wheel_decrease, label)
     LazyColumn(
         state = state,
         flingBehavior = fling,
@@ -167,10 +175,10 @@ private fun ThemeTimeWheelColumn(
                 contentDescription = label
                 stateDescription = "%02d".format(value)
                 customActions = listOf(
-                    CustomAccessibilityAction("增加$label") {
+                    CustomAccessibilityAction(increaseLabel) {
                         select((closestTimeWheelIndex(state) ?: initialIndex) + 1); true
                     },
-                    CustomAccessibilityAction("减少$label") {
+                    CustomAccessibilityAction(decreaseLabel) {
                         select((closestTimeWheelIndex(state) ?: initialIndex) - 1); true
                     },
                 )

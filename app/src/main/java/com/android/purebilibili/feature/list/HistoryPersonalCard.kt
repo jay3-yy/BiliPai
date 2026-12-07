@@ -38,11 +38,14 @@ import androidx.compose.ui.layout.ContentScale
 import com.android.purebilibili.core.ui.transition.videoCardSourceBoundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.annotation.StringRes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.android.purebilibili.R
 import androidx.compose.ui.unit.dp
 import com.android.purebilibili.core.ui.components.PageAwareAsyncImage
 import coil3.request.ImageRequest
@@ -81,14 +84,15 @@ import com.android.purebilibili.feature.home.components.cards.resolveVideoCardCo
 import com.android.purebilibili.feature.home.components.cards.HorizontalVideoCardFrame
 import com.android.purebilibili.feature.plugin.rememberSponsorFeedBadgeLabel
 import com.android.purebilibili.feature.personal.PersonalCardSelectMask
+import com.android.purebilibili.core.util.localizedString
 
 internal fun resolveHistoryKindLabel(business: HistoryBusiness): String = when (business) {
-    HistoryBusiness.ARCHIVE -> "视频"
-    HistoryBusiness.PGC -> "番剧"
-    HistoryBusiness.CHEESE -> "课堂"
-    HistoryBusiness.LIVE -> "直播"
-    HistoryBusiness.ARTICLE -> "专栏"
-    HistoryBusiness.UNKNOWN -> "未知"
+    HistoryBusiness.ARCHIVE -> localizedString(R.string.w13_video, "视频")
+    HistoryBusiness.PGC -> localizedString(R.string.w13_bangumi, "番剧")
+    HistoryBusiness.CHEESE -> localizedString(R.string.w13_classroom, "课堂")
+    HistoryBusiness.LIVE -> localizedString(R.string.w13_live, "直播")
+    HistoryBusiness.ARTICLE -> localizedString(R.string.w13_article, "专栏")
+    HistoryBusiness.UNKNOWN -> localizedString(R.string.w13_unknown, "未知")
 }
 
 internal fun resolveHistoryProgressLabel(progress: Int, duration: Int): String =
@@ -171,7 +175,9 @@ internal fun HistoryPersonalCard(
     stacked: Boolean = false,
     matchRowHeight: Boolean = false,
     deleteActionLabel: String = "删除记录",
+    @StringRes deleteActionLabelRes: Int? = null,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val video = item.videoItem
     val context = LocalContext.current
     val sponsorStatusLabel = rememberSponsorFeedBadgeLabel(video.bvid)
@@ -209,14 +215,14 @@ internal fun HistoryPersonalCard(
                 chrome = VideoCardSourceChromeSnapshot(
                     title = video.title,
                     ownerName = video.owner.name.takeIf { it.isNotBlank() }
-                        ?: if (item.business == HistoryBusiness.PGC) "番剧" else "未知作者",
+                        ?: context.getString(if (item.business == HistoryBusiness.PGC) R.string.w9u_history_kind_pgc else R.string.w9u_unknown_author),
                     ownerFaceUrl = video.owner.face,
-                    viewText = FormatUtils.formatStat(video.stat.view.toLong()),
-                    danmakuText = FormatUtils.formatStat(video.stat.danmaku.toLong()),
+                    viewText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.view.toLong()),
+                    danmakuText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, video.stat.danmaku.toLong()),
                     durationText = FormatUtils.formatDuration(video.duration),
                     infoPresentation = com.android.purebilibili.core.ui.transition
                         .resolveVideoCardSourceInfoPresentation(
-                            publishTimeText = FormatUtils.formatHistoryViewTime(video.view_at),
+                            publishTimeText = com.android.purebilibili.core.util.LocalizedFormatUtils.formatHistoryViewTime(lfmtContext, video.view_at),
                             // 统一历史卡形态：只显示 UP + 观看时间，不展示播放/弹幕统计行。
                             showStatsInInfo = false,
                             ownerBeforePublish = true,
@@ -251,12 +257,16 @@ internal fun HistoryPersonalCard(
     }
     val contentTypography = com.android.purebilibili.feature.home.components.cards.horizontalVideoCardTypography()
     val owner = video.owner.name.takeIf { it.isNotBlank() }
-        ?: if (item.business == HistoryBusiness.PGC) "番剧" else "未知作者"
-    val viewedAt = FormatUtils.formatHistoryViewTime(video.view_at)
+        ?: stringResource(if (item.business == HistoryBusiness.PGC) R.string.w9u_history_kind_pgc else R.string.w9u_unknown_author)
+    val viewedAt = com.android.purebilibili.core.util.LocalizedFormatUtils.formatHistoryViewTime(lfmtContext, video.view_at)
     val titleMaxLines = com.android.purebilibili.core.ui.videoCardTitleMaxLines()
     // 历史卡（含收藏搜索结果）固定为标题 + UP + 观看时间，不追加播放/弹幕统计行。
     val actionContent: (@Composable () -> Unit)? = if (batchMode) null else {
         {
+            val visitUpLabel = stringResource(R.string.w9u_visit_up)
+            val addWatchLaterLabel = stringResource(R.string.w9u_add_watch_later)
+            val resolvedDeleteLabel = deleteActionLabelRes?.let { stringResource(it) }
+                ?: if (deleteActionLabel == "删除记录") stringResource(R.string.w9u_delete_record) else deleteActionLabel
             Box(
                 contentAlignment = Alignment.BottomCenter,
             ) {
@@ -265,14 +275,14 @@ internal fun HistoryPersonalCard(
                         buildList {
                             if (onUpClick != null) {
                                 add(AppWindowAction(
-                                    label = "访问UP主",
+                                    label = visitUpLabel,
                                     icon = Icons.Outlined.PersonOutline,
                                     onClick = onUpClick,
                                 ))
                             }
                             if (onAddToWatchLater != null) {
                                 add(AppWindowAction(
-                                    label = "加入稍后再看",
+                                    label = addWatchLaterLabel,
                                     icon = Icons.Outlined.WatchLater,
                                     onClick = onAddToWatchLater,
                                 ))
@@ -280,7 +290,7 @@ internal fun HistoryPersonalCard(
                         },
                         listOf(
                             AppWindowAction(
-                                label = deleteActionLabel,
+                                label = resolvedDeleteLabel,
                                 icon = Icons.Outlined.DeleteOutline,
                                 iconTint = AppContentColors.error(),
                                 onClick = onDelete,
@@ -296,7 +306,7 @@ internal fun HistoryPersonalCard(
                 }
                 AppIcon(
                     Icons.Outlined.MoreVert,
-                    contentDescription = "历史记录操作",
+                    contentDescription = stringResource(R.string.w9u_history_actions_cd),
                     tint = AppContentColors.secondaryText(),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)

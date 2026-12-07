@@ -18,6 +18,13 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import java.util.Base64
 import java.util.UUID
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
+
+private const val GRPC_HD_USER_AGENT =
+    "Mozilla/5.0 BiliDroid/2.0.1 (bbcallen@gmail.com) os/android model/android_hd mobi_app/android_hd build/2001100 channel/master innerVer/2001100 osVer/15 network/2"
+private const val GRPC_SEARCH_USER_AGENT =
+    "Mozilla/5.0 BiliDroid/8.43.0 (bbcallen@gmail.com) os/android model/android mobi_app/android build/8430300 channel/master innerVer/8430300 osVer/15 network/2"
 
 private const val GRPC_HD_USER_AGENT =
     "Mozilla/5.0 BiliDroid/2.0.1 (bbcallen@gmail.com) os/android model/android_hd mobi_app/android_hd build/2001100 channel/master innerVer/2001100 osVer/15 network/2"
@@ -49,7 +56,7 @@ class BiliGrpcException(
     val httpCode: Int,
     val grpcStatus: String?,
     val grpcMessage: String?,
-) : IllegalStateException("请求失败：HTTP $httpCode，gRPC $grpcStatus，${grpcMessage.orEmpty()}") {
+) : IllegalStateException(coreDataLocalizedString(R.string.cd_grpc_req_fail_fmt, "请求失败：HTTP $httpCode，gRPC $grpcStatus，${grpcMessage.orEmpty()}", httpCode, grpcStatus.orEmpty(), grpcMessage.orEmpty())) {
     val businessCode: Int? =
         if (httpCode in 200..299 && grpcStatus == "2") grpcMessage?.toIntOrNull() else null
 }
@@ -107,7 +114,7 @@ object BiliGrpcClient {
             } else {
                 val mid = TokenManager.midCache?.takeIf { it > 0L }
                 if (expectedAccountMid != null) {
-                    check(mid == expectedAccountMid) { "账号已切换，请重新操作" }
+                    check(mid == expectedAccountMid) { coreDataLocalizedString(R.string.cd_acct_switched_retry, "账号已切换，请重新操作") }
                 }
                 GrpcAccountSnapshot(
                     buvid = buvid,

@@ -302,14 +302,21 @@ internal fun resolveProgressSeekPreviewStatusLabel(
     isFineScrubbingActive: Boolean,
     fineScrubbingAllowed: Boolean,
     relativeDragEnabled: Boolean,
+    context: android.content.Context? = null,
 ): String? {
-    if (isPointerHovering) return "手写笔/指针悬停预览 · 点击跳转"
+    if (isPointerHovering) {
+        return context?.getString(com.android.purebilibili.R.string.w9v_scrub_pointer_hover)
+            ?: "手写笔/指针悬停预览 · 点击跳转"
+    }
     if (!activeSnapLabel.isNullOrBlank()) return activeSnapLabel
     if (isFineScrubbingActive) return null
     return when {
-        relativeDragEnabled && fineScrubbingAllowed -> "相对拖动 · 上滑精准"
-        relativeDragEnabled -> "相对位移拖动"
-        fineScrubbingAllowed -> "上滑进入精准时间轴"
+        relativeDragEnabled && fineScrubbingAllowed ->
+            context?.getString(com.android.purebilibili.R.string.w9v_scrub_rel_fine) ?: "相对拖动 · 上滑精准"
+        relativeDragEnabled ->
+            context?.getString(com.android.purebilibili.R.string.w9v_scrub_rel_only) ?: "相对位移拖动"
+        fineScrubbingAllowed ->
+            context?.getString(com.android.purebilibili.R.string.w9v_scrub_fine_only) ?: "上滑进入精准时间轴"
         else -> null
     }
 }
@@ -318,6 +325,7 @@ internal fun extractProgressSnapPoints(
     durationMs: Long,
     viewPoints: List<ViewPoint>,
     pbpRidgeSamples: List<PbpRidgeSample>,
+    context: android.content.Context? = null,
 ): List<ProgressScrubSnapPoint> {
     if (durationMs <= 0L) return emptyList()
     val result = mutableListOf<ProgressScrubSnapPoint>()
@@ -325,7 +333,9 @@ internal fun extractProgressSnapPoints(
     viewPoints.forEach { vp ->
         val startMs = vp.from.toLong() * 1000L
         if (startMs in 1L until durationMs) {
-            val title = vp.content.trim().ifEmpty { "章节" }
+            val title = vp.content.trim().ifEmpty {
+                context?.getString(com.android.purebilibili.R.string.w9v_chapter_default) ?: "章节"
+            }
             result += ProgressScrubSnapPoint(
                 positionMs = startMs,
                 kind = ProgressScrubSnapKind.CHAPTER,
@@ -350,7 +360,7 @@ internal fun extractProgressSnapPoints(
                     result += ProgressScrubSnapPoint(
                         positionMs = peakMs,
                         kind = ProgressScrubSnapKind.PEAK_HIGHLIGHT,
-                        label = "高能时刻",
+                        label = context?.getString(com.android.purebilibili.R.string.w9v_scrub_high_energy) ?: "高能时刻",
                     )
                     lastPeakFraction = sample.fraction
                 }
@@ -369,6 +379,7 @@ internal fun resolveProgressScrubTarget(
     fineScrubbingActive: Boolean,
     snapAndOriginCancelEnabled: Boolean,
     snapPoints: List<ProgressScrubSnapPoint>,
+    context: android.content.Context? = null,
 ): ProgressScrubResolution {
     val clamped = rawTargetPositionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
     if (!snapAndOriginCancelEnabled || durationMs <= 0L) {
@@ -385,7 +396,7 @@ internal fun resolveProgressScrubTarget(
             positionMs = originPositionMs.coerceIn(0L, durationMs),
             fineScrubbingActive = fineScrubbingActive,
             snapKind = ProgressScrubSnapKind.ORIGIN_CANCEL,
-            snapLabel = "松手取消跳转",
+            snapLabel = context?.getString(com.android.purebilibili.R.string.w9v_scrub_release_cancel) ?: "松手取消跳转",
             cancelledAtOrigin = true,
         )
     }
@@ -443,20 +454,21 @@ internal fun resolveDoubleTapJumpAheadCandidate(
     durationMs: Long,
     viewPoints: List<ViewPoint>,
     pbpRidgeSamples: List<PbpRidgeSample>,
+    context: android.content.Context? = null,
 ): JumpAheadCandidate? {
     if (durationMs <= 15_000L) return null
     val minAheadMs = currentPositionMs + 8_000L
     val maxAheadMs = (currentPositionMs + 120_000L).coerceAtMost(durationMs - 2_000L)
     if (minAheadMs >= maxAheadMs) return null
 
-    val snapPoints = extractProgressSnapPoints(durationMs, viewPoints, pbpRidgeSamples)
+    val snapPoints = extractProgressSnapPoints(durationMs, viewPoints, pbpRidgeSamples, context)
     val aheadPeak = snapPoints.firstOrNull {
         it.kind == ProgressScrubSnapKind.PEAK_HIGHLIGHT && it.positionMs in minAheadMs..maxAheadMs
     }
     if (aheadPeak != null) {
         return JumpAheadCandidate(
             targetPositionMs = aheadPeak.positionMs,
-            label = "跳到高能处",
+            label = context?.getString(com.android.purebilibili.R.string.w9v_scrub_jump_high_energy) ?: "跳到高能处",
             isChapter = false,
         )
     }
@@ -468,7 +480,8 @@ internal fun resolveDoubleTapJumpAheadCandidate(
         val chapterTitle = aheadChapter.label.take(10)
         return JumpAheadCandidate(
             targetPositionMs = aheadChapter.positionMs,
-            label = "跳到「$chapterTitle」",
+            label = context?.getString(com.android.purebilibili.R.string.w9v_scrub_jump_chapter_fmt, chapterTitle)
+                ?: "跳到「$chapterTitle」",
             isChapter = true,
         )
     }

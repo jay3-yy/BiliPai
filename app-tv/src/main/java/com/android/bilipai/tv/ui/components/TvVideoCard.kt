@@ -1,5 +1,9 @@
 package com.android.bilipai.tv.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.android.bilipai.tv.R
+import com.android.bilipai.tv.ui.tvFormatProgress
+import com.android.bilipai.tv.ui.tvFormatStat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,7 +75,15 @@ internal fun TvVideoCard(
     val titleStyle = FeedContentTextRoles.titleCompact(MaterialTheme.typography.bodyMedium)
     val authorStyle = FeedContentTextRoles.author(MaterialTheme.typography.labelSmall)
     val statisticStyle = FeedContentTextRoles.statistic(MaterialTheme.typography.labelSmall)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val stats = resolveVideoCardStatsTexts(video)
+    val primaryStatText = if (video.stat.view > 0) {
+        tvFormatStat(context, video.stat.view.toLong())
+    } else {
+        tvFormatProgress(context, video.progress, video.duration)
+    }
+    val commentCount = video.stat.reply.takeIf { it > 0 } ?: video.stat.danmaku
+    val secondaryStatText = commentCount.takeIf { it > 0 }?.let { tvFormatStat(context, it.toLong()) }
     val progressState: VideoProgressDisplayState? = if (showCoverProgress) {
         resolveVideoDisplayProgressState(
             serverProgressSec = video.progress,
@@ -121,8 +133,8 @@ internal fun TvVideoCard(
         )
         Spacer(Modifier.height(AppSpacingTokens.ExtraSmall))
         TvVideoStatRow(
-            primaryStatText = stats.primaryStatText,
-            secondaryStatText = stats.secondaryStatText,
+            primaryStatText = primaryStatText,
+            secondaryStatText = secondaryStatText,
             contentColor = colors.onSurfaceVariant,
             textStyle = statisticStyle,
             modifier = Modifier.padding(horizontal = TvUiTokens.cardPadding),
@@ -145,7 +157,7 @@ internal fun TvVideoCard(
                 )
             }
             Text(
-                text = video.owner.name.ifBlank { "未知 UP 主" },
+                text = video.owner.name.ifBlank { stringResource(R.string.tv_unknown_creator) },
                 style = authorStyle,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,

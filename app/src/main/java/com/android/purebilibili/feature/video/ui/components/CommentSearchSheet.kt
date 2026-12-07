@@ -83,15 +83,20 @@ import com.android.purebilibili.feature.home.components.bottomBarMatchedCaptureO
 import com.android.purebilibili.feature.home.components.biliPaiFloatingDockShell
 import com.android.purebilibili.feature.home.components.BottomBarLiquidSegmentedControl
 import top.yukonga.miuix.kmp.blur.Backdrop
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 /**
  * 评论区搜索排序模式
  */
-enum class CommentSearchSortMode(val label: String) {
-    HOT("最热"),
-    TIME("最新")
+enum class CommentSearchSortMode(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    HOT("最热", com.android.purebilibili.R.string.w10v_sort_hottest),
+    TIME("最新", com.android.purebilibili.R.string.w10v_sort_newest),
 }
+
+@Composable
+internal fun CommentSearchSortMode.localizedLabel(): String = stringResource(labelRes)
 
 /**
  * 评论搜索项包装
@@ -105,11 +110,14 @@ data class CommentSearchEntry(
 /**
  * 评论搜索范围：全部评论 / 只看UP主 / 充电评论
  */
-enum class CommentSearchScope(val label: String) {
-    ALL("全部评论"),
-    UP_ONLY("只看UP主"),
-    CHARGED("充电评论"),
+enum class CommentSearchScope(val label: String, @androidx.annotation.StringRes val labelRes: Int) {
+    ALL("全部评论", com.android.purebilibili.R.string.w10v_filter_all_comments),
+    UP_ONLY("只看UP主", com.android.purebilibili.R.string.w10v_filter_up_only),
+    CHARGED("充电评论", com.android.purebilibili.R.string.w10v_filter_charged),
 }
+
+@Composable
+internal fun CommentSearchScope.localizedLabel(): String = stringResource(labelRes)
 
 /**
  * 本视频评论区搜索抽屉
@@ -218,7 +226,7 @@ fun CommentSearchSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppText(
-                            text = "搜索评论",
+                            text = stringResource(R.string.w10v_search_comments),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = AppContentColors.primaryText(),
@@ -226,8 +234,7 @@ fun CommentSearchSheet(
                         if (searchQuery.isNotBlank()) {
                             Spacer(modifier = Modifier.width(8.dp))
                             AppText(
-                                text = if (fullSearchState.isComplete) "找到 ${filteredResults.size} 条"
-                                    else "部分结果 · ${filteredResults.size} 条",
+                                text = stringResource(if (fullSearchState.isComplete) R.string.w10v_search_found_fmt else R.string.w10v_search_partial_fmt, filteredResults.size),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                                 modifier = Modifier.weight(1f, fill = false),
@@ -237,7 +244,7 @@ fun CommentSearchSheet(
                         } else if (fullSearchState.isLoading) {
                             Spacer(modifier = Modifier.width(8.dp))
                             AppText(
-                                text = "加载中 ${fullSearchState.loadedCount} 条",
+                                text = stringResource(R.string.w10v_search_loading_fmt, fullSearchState.loadedCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                                 modifier = Modifier.weight(1f, fill = false),
@@ -247,8 +254,7 @@ fun CommentSearchSheet(
                         } else if (fullSearchState.isReady) {
                             Spacer(modifier = Modifier.width(8.dp))
                             AppText(
-                                text = if (fullSearchState.isComplete) "已加载 ${fullSearchState.loadedCount} 条"
-                                    else "部分结果 · ${fullSearchState.loadedCount} 条",
+                                text = stringResource(if (fullSearchState.isComplete) R.string.w10v_search_loaded_fmt else R.string.w10v_search_partial_fmt, fullSearchState.loadedCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                                 modifier = Modifier.weight(1f, fill = false),
@@ -259,7 +265,7 @@ fun CommentSearchSheet(
                         if (fullSearchState.error != null) {
                             Spacer(modifier = Modifier.width(8.dp))
                             AppText(
-                                text = "加载失败，点此重试",
+                                text = stringResource(R.string.w10v_load_failed_tap_retry),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.error(),
                                 modifier = Modifier
@@ -277,7 +283,7 @@ fun CommentSearchSheet(
                     ) {
                         AppIcon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "关闭",
+                            contentDescription = stringResource(R.string.w10v_close),
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -290,7 +296,7 @@ fun CommentSearchSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 6.dp),
-                    placeholder = "搜索本视频评论内容或作者昵称...",
+                    placeholder = stringResource(R.string.w10v_search_comments_hint),
                     onClear = { searchQuery = "" },
                     leadingIconHorizontalOffset = 8.dp,
                 )
@@ -332,7 +338,7 @@ fun CommentSearchSheet(
                     if (stackControls) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             CommentSearchSegmentedDock(
-                                items = CommentSearchScope.entries.map { it.label },
+                                items = CommentSearchScope.entries.map { it.localizedLabel() },
                                 selectedIndex = searchScope.ordinal,
                                 onSelected = { index ->
                                     CommentSearchScope.entries.getOrNull(index)?.let { searchScope = it }
@@ -342,7 +348,7 @@ fun CommentSearchSheet(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             CommentSearchSegmentedDock(
-                                items = CommentSearchSortMode.entries.map { it.label },
+                                items = CommentSearchSortMode.entries.map { it.localizedLabel() },
                                 selectedIndex = sortMode.ordinal,
                                 onSelected = { index ->
                                     CommentSearchSortMode.entries.getOrNull(index)?.let { sortMode = it }
@@ -358,7 +364,7 @@ fun CommentSearchSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             CommentSearchSegmentedDock(
-                                items = CommentSearchScope.entries.map { it.label },
+                                items = CommentSearchScope.entries.map { it.localizedLabel() },
                                 selectedIndex = searchScope.ordinal,
                                 onSelected = { index ->
                                     CommentSearchScope.entries.getOrNull(index)?.let { searchScope = it }
@@ -368,7 +374,7 @@ fun CommentSearchSheet(
                                 modifier = Modifier.weight(1.3f),
                             )
                             CommentSearchSegmentedDock(
-                                items = CommentSearchSortMode.entries.map { it.label },
+                                items = CommentSearchSortMode.entries.map { it.localizedLabel() },
                                 selectedIndex = sortMode.ordinal,
                                 onSelected = { index ->
                                     CommentSearchSortMode.entries.getOrNull(index)?.let { sortMode = it }
@@ -400,13 +406,13 @@ fun CommentSearchSheet(
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             AppText(
-                                text = "输入关键词搜索已加载的评论",
+                                text = stringResource(R.string.w10v_search_loaded_prompt),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText(),
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             AppText(
-                                text = "支持搜索主评论、楼中楼及作者名称",
+                                text = stringResource(R.string.w10v_search_loaded_sub),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AppContentColors.secondaryText().copy(alpha = 0.45f),
                             )
@@ -421,13 +427,13 @@ fun CommentSearchSheet(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             AppText(
-                                text = "未找到包含「$searchQuery」的评论",
+                                text = stringResource(R.string.w10v_search_empty_fmt, searchQuery),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = AppContentColors.secondaryText(),
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             AppText(
-                                text = "可滚动评论区加载更多评论后再试",
+                                text = stringResource(R.string.w10v_search_scroll_more_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AppContentColors.secondaryText().copy(alpha = 0.45f),
                             )
@@ -466,7 +472,7 @@ fun CommentSearchSheet(
                                     },
                                     onCopy = {
                                         clipboardManager.setText(AnnotatedString(entry.reply.content.message))
-                                        AppStatusPillBus.showOrToast(context, "评论已复制")
+                                        AppStatusPillBus.showOrToast(context, context.getString(R.string.w10v_comment_copied))
                                     }
                                 )
                             }
@@ -516,6 +522,7 @@ private fun CommentSearchResultRow(
     onClick: () -> Unit,
     onCopy: () -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val detailedCommentTimeEnabled = LocalDetailedCommentTimeEnabled.current
     val item = entry.reply
     val primaryColor = AppContentColors.accent()
@@ -588,7 +595,7 @@ private fun CommentSearchResultRow(
                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                             ) {
                                 AppText(
-                                    text = "UP主",
+                                    text = stringResource(R.string.w10v_up_short),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = AppContentColors.accent(),
@@ -604,7 +611,7 @@ private fun CommentSearchResultRow(
                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                             ) {
                                 AppText(
-                                    text = "楼中楼回复",
+                                    text = stringResource(R.string.w10v_subreply_badge),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
@@ -613,7 +620,7 @@ private fun CommentSearchResultRow(
                     }
 
                     // 发布时间
-                    val timeStr = FormatUtils.formatCommentTime(
+                    val timeStr = com.android.purebilibili.core.util.LocalizedFormatUtils.formatCommentTime(lfmtContext, 
                         timestampSeconds = item.ctime,
                         detailedTimeEnabled = detailedCommentTimeEnabled
                     )
@@ -653,13 +660,13 @@ private fun CommentSearchResultRow(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.ThumbUp,
-                                    contentDescription = "点赞",
+                                    contentDescription = stringResource(R.string.w10v_like),
                                     modifier = Modifier.size(13.dp),
                                     tint = AppContentColors.secondaryText().copy(alpha = 0.6f),
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 AppText(
-                                    text = FormatUtils.formatStat(item.like.toLong()),
+                                    text = com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, item.like.toLong()),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AppContentColors.secondaryText(),
                                 )
@@ -671,13 +678,13 @@ private fun CommentSearchResultRow(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 AppIcon(
                                     imageVector = Icons.Outlined.ChatBubbleOutline,
-                                    contentDescription = "回复",
+                                    contentDescription = stringResource(R.string.w10v_reply),
                                     modifier = Modifier.size(13.dp),
                                     tint = AppContentColors.secondaryText().copy(alpha = 0.6f),
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 AppText(
-                                    text = "${item.rcount}条回复",
+                                    text = stringResource(R.string.w10v_replies_count_fmt, item.rcount),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AppContentColors.secondaryText(),
                                 )
@@ -703,7 +710,7 @@ private fun CommentSearchResultRow(
 
                     // 复制按钮
                     AppText(
-                        text = "复制",
+                        text = stringResource(R.string.w10v_copy),
                         style = MaterialTheme.typography.labelSmall,
                         color = AppContentColors.accent(),
                         modifier = Modifier

@@ -33,6 +33,8 @@ import com.android.purebilibili.core.ui.components.AppTextButton
 import com.android.purebilibili.core.util.BilibiliNavigationTarget
 import com.android.purebilibili.core.util.BilibiliNavigationTargetParser
 import com.android.purebilibili.core.util.FormatUtils
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @androidx.compose.runtime.Immutable
 data class SpaceProfileNotice(
@@ -74,11 +76,12 @@ internal fun SpaceProfileDialogs(
     onLiveClick: (Long, String, String) -> Unit,
     onWebClick: (String, String) -> Unit,
 ) {
+    val lfmtContext = androidx.compose.ui.platform.LocalContext.current
     val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
     if (state.showFollowedUsers) {
         AppAlertDialog(
             onDismissRequest = onDismissFollowedUsers,
-            title = { AppText("我关注的人也关注了 TA") },
+            title = { AppText(stringResource(R.string.w14_spc_mutual_title)) },
             text = {
                 val listState = rememberLazyListState()
                 LazyColumn(
@@ -88,7 +91,7 @@ internal fun SpaceProfileDialogs(
                 ) {
                     if (state.hasLoadedFollowedUsers && state.followedUsers.isEmpty()) item {
                         AppEmptyState(
-                            title = "暂无共同关注信息",
+                            title = stringResource(R.string.w14_spc_no_mutual),
                             presentation = AppContentStatePresentation.INLINE,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -108,7 +111,7 @@ internal fun SpaceProfileDialogs(
                                 }
                                 AsyncImage(
                                     model = avatarRequest,
-                                    contentDescription = "头像",
+                                    contentDescription = stringResource(R.string.w14_avatar_cd),
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(40.dp).clip(CircleShape),
                                 )
@@ -136,18 +139,18 @@ internal fun SpaceProfileDialogs(
                     item {
                         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                             if (state.isLoadingFollowedUsers) AppCircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            else if (state.hasMoreFollowedUsers) AppTextButton(onClick = onLoadMoreFollowedUsers) { AppText("加载更多") }
+                            else if (state.hasMoreFollowedUsers) AppTextButton(onClick = onLoadMoreFollowedUsers) { AppText(stringResource(R.string.w14_load_more)) }
                         }
                     }
                 }
             },
-            confirmButton = { AppTextButton(onClick = onDismissFollowedUsers) { AppText("关闭") } },
+            confirmButton = { AppTextButton(onClick = onDismissFollowedUsers) { AppText(stringResource(R.string.w14_close)) } },
         )
     }
     if (showReservations) {
         AppAlertDialog(
             onDismissRequest = onDismissReservations,
-            title = { AppText("预约 (${state.reservations.size})") },
+            title = { AppText(stringResource(R.string.w14_spc_reserves_title_fmt, state.reservations.size)) },
             text = {
                 val listState = rememberLazyListState()
                 LazyColumn(
@@ -159,7 +162,7 @@ internal fun SpaceProfileDialogs(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AppText(reservation.name, style = MaterialTheme.typography.titleSmall)
                             AppText(listOfNotNull(reservation.description?.text?.takeIf { it.isNotBlank() },
-                                "${FormatUtils.formatStat(reservation.total)}人预约").joinToString(" · "),
+                                stringResource(R.string.w14_spc_reserve_count_fmt, com.android.purebilibili.core.util.LocalizedFormatUtils.formatStat(lfmtContext, reservation.total))).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
                             reservation.lottery?.let { lottery ->
                                 AppTextButton(onClick = { onWebClick(lottery.jumpUrl, lottery.text) }, enabled = lottery.jumpUrl.isNotBlank()) {
@@ -168,23 +171,23 @@ internal fun SpaceProfileDialogs(
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (reservation.dynamicId.isNotBlank()) {
-                                    AppTextButton(onClick = { onDismissReservations(); onDynamicClick(reservation.dynamicId) }) { AppText("预约动态") }
+                                    AppTextButton(onClick = { onDismissReservations(); onDynamicClick(reservation.dynamicId) }) { AppText(stringResource(R.string.w14_spc_reserve_dyn)) }
                                 }
                                 AppTextButton(onClick = { onToggleReservation(reservation.sid) }, enabled = reservation.sid !in state.reservationBusyIds) {
-                                    AppText(if (reservation.sid in state.reservationBusyIds) "处理中…" else if (reservation.isFollow == 1) "已预约 · 取消" else "预约")
+                                    AppText(stringResource(if (reservation.sid in state.reservationBusyIds) R.string.w14_processing_ellipsis else if (reservation.isFollow == 1) R.string.w14_spc_reserved_cancel else R.string.w14_spc_reserve_btn))
                                 }
                             }
                         }
                     }
                 }
             },
-            confirmButton = { AppTextButton(onClick = onDismissReservations) { AppText("关闭") } },
+            confirmButton = { AppTextButton(onClick = onDismissReservations) { AppText(stringResource(R.string.w14_close)) } },
         )
     }
     state.medalWall?.let { wall ->
         AppAlertDialog(
             onDismissRequest = onDismissMedals,
-            title = { AppText("粉丝勋章墙 (${wall.count})") },
+            title = { AppText(stringResource(R.string.w14_spc_medal_wall_fmt, wall.count)) },
             text = {
                 val listState = rememberLazyListState()
                 LazyColumn(
@@ -204,7 +207,7 @@ internal fun SpaceProfileDialogs(
                     }
                     if (wall.list.isEmpty()) item {
                         AppEmptyState(
-                            title = "暂无粉丝勋章",
+                            title = stringResource(R.string.w14_spc_no_medals),
                             presentation = AppContentStatePresentation.INLINE,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -228,7 +231,7 @@ internal fun SpaceProfileDialogs(
                             },
                             supportingContent = item.medal?.let { medal ->
                                 {
-                                    val wearing = if (item.medalInfo?.wearingStatus == 1) " · 佩戴中" else ""
+                                    val wearing = if (item.medalInfo?.wearingStatus == 1) stringResource(R.string.w14_spc_wearing_suffix) else ""
                                     AppText(
                                         "${medal.name} Lv.${medal.level}$wearing",
                                         style = MaterialTheme.typography.bodySmall,
@@ -241,7 +244,7 @@ internal fun SpaceProfileDialogs(
                             trailingContent = if (item.liveStatus == 1) {
                                 {
                                     AppText(
-                                        "直播中",
+                                        stringResource(R.string.w14_spc_live_now),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AppContentColors.accent(),
                                     )
@@ -251,11 +254,11 @@ internal fun SpaceProfileDialogs(
                     }
                 }
             },
-            confirmButton = { AppTextButton(onClick = onDismissMedals) { AppText("关闭") } },
+            confirmButton = { AppTextButton(onClick = onDismissMedals) { AppText(stringResource(R.string.w14_close)) } },
         )
     }
     state.profileNotice?.let { notice ->
         AppAlertDialog(onDismissRequest = { onDismissNotice(notice.id) }, title = { AppText(notice.title) },
-            text = { AppText(notice.text) }, confirmButton = { AppTextButton(onClick = { onDismissNotice(notice.id) }) { AppText("关闭") } })
+            text = { AppText(notice.text) }, confirmButton = { AppTextButton(onClick = { onDismissNotice(notice.id) }) { AppText(stringResource(R.string.w14_close)) } })
     }
 }

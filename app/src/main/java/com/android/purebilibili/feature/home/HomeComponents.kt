@@ -3,6 +3,7 @@
 // UserState 定义在 HomeViewModel.kt 中
 package com.android.purebilibili.feature.home
 
+import com.android.purebilibili.R
 import com.android.purebilibili.core.util.LocalWindowSizeClass
 import com.android.purebilibili.core.ui.AppContentColors
 import com.android.purebilibili.core.ui.resolveFilledButtonContainerColor
@@ -38,22 +39,22 @@ fun WelcomeDialog(githubUrl: String, onConfirm: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     AppAlertDialog(
         onDismissRequest = { },
-        title = { AppText("欢迎") },
+        title = { AppText(stringResource(R.string.w8h_welcome_title)) },
         text = {
             Column {
-                AppText("本应用仅供学习使用。")
+                AppText(stringResource(R.string.w8h_welcome_body))
                 AppTextButton(
                     onClick = { uriHandler.openUri(githubUrl) },
                     colors = com.android.purebilibili.core.ui.components.AppTextButtonDefaults.primaryColors(),
                 ) {
-                    AppText("开源地址: $githubUrl", fontSize = MaterialTheme.typography.labelSmall.fontSize)
+                    AppText(stringResource(R.string.w8h_opensource_url, githubUrl), fontSize = MaterialTheme.typography.labelSmall.fontSize)
                 }
             }
         },
         confirmButton = {
             AppButton(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = resolveFilledButtonContainerColor(MaterialTheme.colorScheme),
 contentColor = resolveFilledButtonContentColor(MaterialTheme.colorScheme))) {
-                AppText("进入")
+                AppText(stringResource(R.string.w8h_enter_app))
             }
         },
         containerColor = AppSurfaceTokens.cardContainer()
@@ -77,7 +78,7 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = resolveFilledButtonContainerColor(MaterialTheme.colorScheme),
 contentColor = resolveFilledButtonContentColor(MaterialTheme.colorScheme))
             ) {
-                AppText("重试")
+                AppText(stringResource(R.string.w8h_retry))
             }
         }
     }

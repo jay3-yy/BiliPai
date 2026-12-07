@@ -5,6 +5,8 @@ import com.android.purebilibili.core.store.AccountSessionStore
 import com.android.purebilibili.core.store.StoredAccountSession
 import okhttp3.FormBody
 import okhttp3.Request
+import com.android.purebilibili.data.core.R
+import com.android.purebilibili.core.util.coreDataLocalizedString
 
 private val recommendationPaths = setOf(
     "/x/web-interface/wbi/index/top/feed/rcmd", "/x/web-interface/index/top/rcmd",
@@ -31,7 +33,7 @@ fun purposeAccount(purpose: AccountPurpose): StoredAccountSession? {
     val context = NetworkModule.appContext ?: return null
     if (AccountSessionStore.getPurposeAccountMid(context, purpose) == null) return null
     return AccountSessionStore.getPurposeAccount(context, purpose)
-        ?: throw java.io.IOException("指定用途账号不可用，请重新登录或改为跟随主账号")
+        ?: throw java.io.IOException(coreDataLocalizedString(R.string.cd_acct_purpose_unavail, "指定用途账号不可用，请重新登录或改为跟随主账号"))
 }
 
 /** 在签名及调用方显式绑定之后固定会话；仅记录上报重写其同账号 CSRF 和用户字段。 */
@@ -48,7 +50,7 @@ internal fun bindRequestAccountPurpose(
         .cacheControl(okhttp3.CacheControl.FORCE_NETWORK)
         .tag(AccountCookieSession::class.java, session)
     if (purpose == AccountPurpose.WATCH_HISTORY) {
-        val body = request.body as? FormBody ?: throw java.io.IOException("观看上报请求格式不支持账号分配")
+        val body = request.body as? FormBody ?: throw java.io.IOException(coreDataLocalizedString(R.string.cd_acct_report_unsupported, "观看上报请求格式不支持账号分配"))
         val csrf = AccountCookieStore.read(NetworkModule.appContext, session)["bili_jct"] ?: account.csrf
         val rebound = FormBody.Builder()
         for (index in 0 until body.size) {

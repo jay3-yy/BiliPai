@@ -69,6 +69,8 @@ internal fun PortraitPlayerMetadata(
             )
         }
         if (title.isNotBlank()) {
+            val titleStateDesc = stringResource(if (expanded) R.string.w9v_portrait_title_expanded else R.string.w9v_portrait_title_collapsed)
+            val titleClickLabel = stringResource(if (expanded) R.string.w9v_portrait_collapse_title else R.string.w9v_portrait_expand_title)
             AppText(
                 text = title,
                 color = Color.White,
@@ -80,11 +82,11 @@ internal fun PortraitPlayerMetadata(
                 onTextLayout = { if (!expanded) titleOverflows = it.hasVisualOverflow },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { stateDescription = if (expanded) "标题已展开" else "标题已收起" }
+                    .semantics { stateDescription = titleStateDesc }
                     .clickable(
                         enabled = expanded || titleOverflows,
                         role = Role.Button,
-                        onClickLabel = if (expanded) "收起标题" else "展开标题",
+                        onClickLabel = titleClickLabel,
                         onClick = { expanded = !expanded },
                     )
                     .padding(vertical = 4.dp),
@@ -100,7 +102,7 @@ internal fun PortraitPlayerMetadata(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clickable(role = Role.Button, onClickLabel = "打开选集", onClick = appActionWithFeedback(onClick))
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.w9v_open_episodes), onClick = appActionWithFeedback(onClick))
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -115,7 +117,7 @@ internal fun PortraitPlayerMetadata(
                         tapToCopyEnabled = false,
                         modifier = Modifier.weight(1f),
                     )
-                    AppIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "选集", tint = Color.White, modifier = Modifier.size(18.dp))
+                    AppIcon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.w9v_episodes), tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -123,7 +125,7 @@ internal fun PortraitPlayerMetadata(
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 if (expanded || titleOverflows) {
                     AppText(
-                        text = if (expanded) "收起" else "展开标题",
+                        text = stringResource(if (expanded) R.string.w9v_portrait_collapse else R.string.w9v_portrait_expand_title),
                         color = Color.White.copy(alpha = 0.8f),
                         fontSize = 12.sp,
                         tapToCopyEnabled = false,
@@ -134,7 +136,7 @@ internal fun PortraitPlayerMetadata(
                 }
                 if (onOpenDetails != null) {
                     AppText(
-                        text = "视频详情",
+                        text = stringResource(R.string.w9v_entry_details),
                         color = Color.White.copy(alpha = 0.8f),
                         fontSize = 12.sp,
                         tapToCopyEnabled = false,
@@ -182,14 +184,14 @@ internal fun PortraitPlaybackControls(
                         .testTag("player_play_pause")
                         .clickable(
                             role = Role.Button,
-                            onClickLabel = if (isPlaying) "暂停播放" else "开始播放",
+                            onClickLabel = stringResource(if (isPlaying) R.string.w9v_play_pause else R.string.w9v_play_start),
                             onClick = appActionWithFeedback(onPlayPause),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     AppIcon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "暂停播放" else "开始播放",
+                        contentDescription = stringResource(if (isPlaying) R.string.w9v_play_pause else R.string.w9v_play_start),
                         tint = Color.White,
                         modifier = Modifier.size(24.dp),
                     )
@@ -229,28 +231,29 @@ internal fun PortraitPlaybackControls(
                     PiliPlusDanmakuSendIcon(size = 22.dp, tint = Color.White)
                 }
                 // 字幕入口常驻；轨道未就绪或不存在时由菜单说明，避免底栏入口忽隐忽现。
+                val subtitleStateDesc = stringResource(if (subtitleActive) R.string.w9v_subtitle_state_on else R.string.w9v_subtitle_state_off)
                 AppIconButton(
                     onClick = onSubtitleClick,
                     modifier = Modifier.width(40.dp).height(48.dp).then(subtitleModifier).semantics {
-                        stateDescription = if (subtitleActive) "字幕已开启" else "字幕已关闭"
+                        stateDescription = subtitleStateDesc
                     },
                 ) {
                     AppIcon(
                         imageVector = if (subtitleActive) Icons.Filled.ClosedCaption
                             else Icons.Outlined.ClosedCaptionOff,
-                        contentDescription = "字幕",
+                        contentDescription = stringResource(R.string.w9v_entry_subtitles),
                         tint = if (subtitleActive) com.android.purebilibili.core.ui.AppContentColors.accent()
                             else Color.White.copy(alpha = 0.6f),
                         modifier = Modifier.size(22.dp),
                     )
                 }
                 PortraitPlaybackTextAction(
-                    text = "${speed}×", description = "倍速", onClick = onSpeedClick,
+                    text = "${speed}×", description = stringResource(R.string.w9v_speed_short), onClick = onSpeedClick,
                     modifier = speedModifier,
                 )
                 if (quality.isNotBlank()) {
                     PortraitPlaybackTextAction(
-                        text = quality, description = "画质", onClick = onQualityClick,
+                        text = quality, description = stringResource(R.string.w9v_quality_short), onClick = onQualityClick,
                         modifier = qualityModifier,
                     )
                 }

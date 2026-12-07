@@ -64,6 +64,8 @@ import com.android.purebilibili.navigation3.rememberSystemWindowNavigationContro
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 @Composable
@@ -101,9 +103,9 @@ internal fun LiveAreaScreen(
             LiveRepository.getLiveFavoriteTags().onSuccess {
                 favorites = it
                 SettingsManager.setLiveFavoriteTags(context, it, owner.mid)
-            }.onFailure { favoritesError = it.message ?: "常用标签同步失败" }
+            }.onFailure { favoritesError = it.message ?: context.getString(R.string.w12_live_fav_tags_sync_failed) }
         }
-        LiveRepository.getLiveAreaIndex().onSuccess { areas = it }.onFailure { error = it.message ?: "加载标签失败" }
+        LiveRepository.getLiveAreaIndex().onSuccess { areas = it }.onFailure { error = it.message ?: context.getString(R.string.w12_live_tags_load_failed) }
         loading = false
     }
     fun finishEditing() {
@@ -118,8 +120,8 @@ internal fun LiveAreaScreen(
                 result.onSuccess {
                     SettingsManager.setLiveFavoriteTags(context, snapshot, owner.mid)
                     editing = false
-                    AppStatusPillBus.showOrToast(context, "设置成功")
-                }.onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage("保存失败，请重试")) }
+                    AppStatusPillBus.showOrToast(context, context.getString(R.string.w12_save_success))
+                }.onFailure { AppStatusPillBus.showOrToast(context, it.toUserFriendlyMessage(context.getString(R.string.w12_save_failed_retry))) }
             } finally { if (owner == TokenManager.accountIdentity.value) saving = false }
         }
     }
@@ -128,11 +130,11 @@ internal fun LiveAreaScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             AppTopBar(
-                title = "全部标签",
-                navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } },
+                title = stringResource(R.string.w12_live_all_tags),
+                navigationIcon = { AppIconButton(onClick = onBack) { AppIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.w12_back)) } },
                 actions = {
                     AppTextButton(enabled = !loading && !saving && favoritesError == null, onClick = { if (editing) finishEditing() else editing = true }) {
-                        AppText(if (saving) "保存中…" else if (editing) "完成" else "编辑")
+                        AppText(stringResource(if (saving) R.string.w12_saving else if (editing) R.string.w12_done else R.string.w12_edit))
                     }
                 },
             )
@@ -148,7 +150,7 @@ internal fun LiveAreaScreen(
                 if (favoritesError != null) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         AppText(favoritesError.orEmpty(), modifier = Modifier.weight(1f), color = AppContentColors.secondaryText())
-                        AppTextButton(onClick = { reload++ }) { AppText("重试常用标签") }
+                        AppTextButton(onClick = { reload++ }) { AppText(stringResource(R.string.w12_live_retry_fav_tags)) }
                     }
                 }
                 key(accountIdentity) {
@@ -183,7 +185,7 @@ internal fun LiveAreaScreen(
                 loading -> ContentCategoryGridSkeleton(columns = (LocalWindowSizeClass.current.widthDp.value / 110).toInt().coerceAtLeast(1), modifier = Modifier.weight(1f).fillMaxWidth())
                 error != null -> Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     AppText(error.orEmpty(), color = palette.secondaryText)
-                    AppTextButton(onClick = { reload++ }) { AppText("重新加载") }
+                    AppTextButton(onClick = { reload++ }) { AppText(stringResource(R.string.w12_reload)) }
                 }
                 else -> AppHorizontalPager(
                     state = pager,
@@ -244,9 +246,9 @@ private fun LiveFavoriteTagsPanel(
     val tagShape = RoundedCornerShape(4.dp)
     Column(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AppText("我的常用标签", style = MaterialTheme.typography.titleSmall)
+            AppText(stringResource(R.string.w12_live_my_fav_tags), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.width(8.dp))
-            AppText(if (isEditing) "长按拖动排序，点击移除" else "点击进入标签", style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
+            AppText(stringResource(if (isEditing) R.string.w12_live_fav_tags_edit_hint else R.string.w12_live_fav_tags_tap_hint), style = MaterialTheme.typography.bodySmall, color = AppContentColors.secondaryText())
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
             favoriteTags.forEach { tag ->
@@ -331,7 +333,7 @@ private fun LiveAreaIcon(
     } else {
         AsyncImage(
             model = imageUrl,
-            contentDescription = "$title 图标",
+            contentDescription = stringResource(R.string.w12_live_tag_icon_cd_fmt, title),
             contentScale = ContentScale.Fit,
             modifier = modifier.clip(AppShapes.container(ContainerLevel.Tag))
         )
@@ -402,7 +404,7 @@ private fun LiveAreaGridItem(
             ) {
                 AppIcon(
                     imageVector = if (isFavorite) Icons.Outlined.Check else Icons.Outlined.Add,
-                    contentDescription = if (isFavorite) "取消收藏" else "收藏标签",
+                    contentDescription = stringResource(if (isFavorite) R.string.w12_live_unfavorite else R.string.w12_live_favorite_tag),
                     tint = if (isFavorite) colorScheme.onSurfaceVariant else colorScheme.onSurface,
                     modifier = Modifier.padding(AppSpacingTokens.Micro)
                 )

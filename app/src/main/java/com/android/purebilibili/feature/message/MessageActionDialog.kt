@@ -15,6 +15,9 @@ import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.components.AppCompactInputField
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.core.util.localizedString
 
 internal data class MessageAction(val title: String, val run: () -> Unit)
 
@@ -40,7 +43,7 @@ internal fun Modifier.messageSecondaryClick(onClick: () -> Unit): Modifier = poi
     }
 }
 
-internal val privateMessageReportReasons = linkedMapOf(1 to "色情低俗", 2 to "政治敏感", 3 to "违法有害", 4 to "广告骚扰", 5 to "人身攻击", 6 to "诈骗", 0 to "其他问题")
+internal val privateMessageReportReasons = linkedMapOf(1 to localizedString(R.string.w14_msg_reason_porn, "色情低俗"), 2 to localizedString(R.string.w14_msg_reason_politics, "政治敏感"), 3 to localizedString(R.string.w14_msg_reason_illegal, "违法有害"), 4 to localizedString(R.string.w14_msg_reason_spam, "广告骚扰"), 5 to localizedString(R.string.w14_msg_reason_abuse, "人身攻击"), 6 to localizedString(R.string.w14_msg_reason_scam, "诈骗"), 0 to localizedString(R.string.w14_msg_reason_other, "其他问题"))
 
 @Composable
 internal fun MessageReportDialog(
@@ -51,15 +54,15 @@ internal fun MessageReportDialog(
 ) {
     var selected by remember { mutableIntStateOf(4) }
     var description by remember { mutableStateOf("") }
-    AppAlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { AppText("举报私信") }, text = {
+    AppAlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { AppText(stringResource(R.string.w14_msg_report_dm_title)) }, text = {
         Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
             privateMessageReportReasons.forEach { (id, label) ->
                 AppTextButton(onClick = { selected = id }, enabled = !busy) { AppText((if (selected == id) "✓  " else "") + label) }
             }
-            AppCompactInputField(value = description, onValueChange = { description = it }, placeholder = if (selected == 0) "请填写举报原因" else "补充说明（选填）", readOnly = busy)
+            AppCompactInputField(value = description, onValueChange = { description = it }, placeholder = stringResource(if (selected == 0) R.string.w14_msg_report_reason_req else R.string.w14_msg_report_reason_opt), readOnly = busy)
             error?.let { AppText(it) }
         }
     }, confirmButton = {
-        AppTextButton(onClick = { onSubmit(selected, description.trim().ifBlank { privateMessageReportReasons.getValue(selected) }) }, enabled = !busy && (selected != 0 || description.isNotBlank())) { AppText(if (busy) "提交中…" else "提交") }
-    }, dismissButton = { AppTextButton(onClick = onDismiss, enabled = !busy) { AppText("取消") } })
+        AppTextButton(onClick = { onSubmit(selected, description.trim().ifBlank { privateMessageReportReasons.getValue(selected) }) }, enabled = !busy && (selected != 0 || description.isNotBlank())) { AppText(stringResource(if (busy) R.string.w14_submitting else R.string.w14_submit)) }
+    }, dismissButton = { AppTextButton(onClick = onDismiss, enabled = !busy) { AppText(stringResource(R.string.w14_cancel)) } })
 }

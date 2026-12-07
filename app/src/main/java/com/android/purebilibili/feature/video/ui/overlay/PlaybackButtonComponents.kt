@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.stringResource
+import com.android.purebilibili.R
 
 @Composable
 internal fun OverlayPlaybackButton(
@@ -25,7 +27,7 @@ internal fun OverlayPlaybackButton(
     ) {
         AppIcon(
             imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-            contentDescription = if (isPlaying) "暂停" else "播放",
+            contentDescription = stringResource(if (isPlaying) R.string.w9v_pause else R.string.w9v_play),
             tint = Color.White,
             modifier = Modifier.size(glyphSize)
         )

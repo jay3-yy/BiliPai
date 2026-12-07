@@ -65,6 +65,7 @@ internal data class WeakNetworkPromptProfile(
 
 internal fun resolveWeakNetworkPromptProfile(
     state: WeakNetworkLearningState,
+    context: android.content.Context? = null,
 ): WeakNetworkPromptProfile {
     val clamped = state.strictnessScore.coerceIn(
         WEAK_NETWORK_STRICTNESS_MIN,
@@ -77,7 +78,7 @@ internal fun resolveWeakNetworkPromptProfile(
             rebufferWindowMs = 45_000L,
             rebufferCountThreshold = 2,
             rebufferMinTotalDurationMs = 3_200L,
-            summaryLabel = "更灵敏",
+            summaryLabel = context?.getString(com.android.purebilibili.R.string.w9v_wn_sens_very_high) ?: "更灵敏",
         )
         clamped == -1 -> WeakNetworkPromptProfile(
             minEffectiveStallMs = 1_100L,
@@ -85,7 +86,7 @@ internal fun resolveWeakNetworkPromptProfile(
             rebufferWindowMs = 45_000L,
             rebufferCountThreshold = 3,
             rebufferMinTotalDurationMs = 3_800L,
-            summaryLabel = "略灵敏",
+            summaryLabel = context?.getString(com.android.purebilibili.R.string.w9v_wn_sens_high) ?: "略灵敏",
         )
         clamped == 0 -> WeakNetworkPromptProfile(
             minEffectiveStallMs = WEAK_NETWORK_MIN_EFFECTIVE_STALL_MS,
@@ -93,7 +94,7 @@ internal fun resolveWeakNetworkPromptProfile(
             rebufferWindowMs = WEAK_NETWORK_REBUFFER_WINDOW_MS,
             rebufferCountThreshold = WEAK_NETWORK_REBUFFER_COUNT_THRESHOLD,
             rebufferMinTotalDurationMs = WEAK_NETWORK_REBUFFER_MIN_TOTAL_DURATION_MS,
-            summaryLabel = "标准",
+            summaryLabel = context?.getString(com.android.purebilibili.R.string.w9v_wn_sens_standard) ?: "标准",
         )
         clamped <= 2 -> WeakNetworkPromptProfile(
             minEffectiveStallMs = 1_500L,
@@ -101,7 +102,7 @@ internal fun resolveWeakNetworkPromptProfile(
             rebufferWindowMs = 45_000L,
             rebufferCountThreshold = 3,
             rebufferMinTotalDurationMs = 6_000L,
-            summaryLabel = "偏克制",
+            summaryLabel = context?.getString(com.android.purebilibili.R.string.w9v_wn_sens_low) ?: "偏克制",
         )
         clamped <= 4 -> WeakNetworkPromptProfile(
             minEffectiveStallMs = 1_800L,
@@ -109,7 +110,7 @@ internal fun resolveWeakNetworkPromptProfile(
             rebufferWindowMs = 50_000L,
             rebufferCountThreshold = 4,
             rebufferMinTotalDurationMs = 8_000L,
-            summaryLabel = "较克制",
+            summaryLabel = context?.getString(com.android.purebilibili.R.string.w9v_wn_sens_lower) ?: "较克制",
         )
         else -> WeakNetworkPromptProfile(
             minEffectiveStallMs = 2_200L,
@@ -117,7 +118,7 @@ internal fun resolveWeakNetworkPromptProfile(
             rebufferWindowMs = 60_000L,
             rebufferCountThreshold = 5,
             rebufferMinTotalDurationMs = 11_000L,
-            summaryLabel = "极少打扰",
+            summaryLabel = context?.getString(com.android.purebilibili.R.string.w9v_wn_sens_minimal) ?: "极少打扰",
         )
     }
 }
@@ -194,34 +195,45 @@ internal fun recordWeakNetworkPromptOutcome(
 internal fun resolveWeakNetworkDegradeSettingSubtitle(
     enabled: Boolean,
     state: WeakNetworkLearningState,
+    context: android.content.Context? = null,
 ): String {
     if (!enabled) {
-        return "已关闭，播放卡顿时不再弹出降画质提示"
+        return context?.getString(com.android.purebilibili.R.string.w9v_wn_disabled_sub)
+            ?: "已关闭，播放卡顿时不再弹出降画质提示"
     }
     if (state.totalFeedbackCount <= 0) {
-        return "连续卡顿或长时间缓冲时提示切换画质，并根据你的操作自动调整灵敏度"
+        return context?.getString(com.android.purebilibili.R.string.w9v_wn_default_sub)
+            ?: "连续卡顿或长时间缓冲时提示切换画质，并根据你的操作自动调整灵敏度"
     }
-    val profile = resolveWeakNetworkPromptProfile(state)
-    return "连续卡顿或长时间缓冲时提示切换画质；当前习惯：${profile.summaryLabel}"
+    val profile = resolveWeakNetworkPromptProfile(state, context)
+    return context?.getString(com.android.purebilibili.R.string.w9v_wn_habit_sub_fmt, profile.summaryLabel)
+        ?: "连续卡顿或长时间缓冲时提示切换画质；当前习惯：${profile.summaryLabel}"
 }
 
 internal fun resolveWeakNetworkDegradeSettingSubtitle(
     enabled: Boolean,
     state: WeakNetworkAdaptiveState,
+    context: android.content.Context? = null,
 ): String {
     if (!enabled) {
-        return "已关闭，播放卡顿时不再弹出降画质提示"
+        return context?.getString(com.android.purebilibili.R.string.w9v_wn_disabled_sub)
+            ?: "已关闭，播放卡顿时不再弹出降画质提示"
     }
     if (!state.hasLearnedFeedback) {
-        return "连续卡顿或长时间缓冲时提示切换画质，并按 Wi-Fi 与移动网络分别学习灵敏度"
+        return context?.getString(com.android.purebilibili.R.string.w9v_wn_split_default_sub)
+            ?: "连续卡顿或长时间缓冲时提示切换画质，并按 Wi-Fi 与移动网络分别学习灵敏度"
     }
     val parts = buildList {
         if (state.wifi.totalFeedbackCount > 0) {
-            add("Wi-Fi：${resolveWeakNetworkPromptProfile(state.wifi).summaryLabel}")
+            val label = resolveWeakNetworkPromptProfile(state.wifi, context).summaryLabel
+            add(context?.getString(com.android.purebilibili.R.string.w9v_wn_wifi_fmt, label) ?: "Wi-Fi：$label")
         }
         if (state.cellular.totalFeedbackCount > 0) {
-            add("移动网络：${resolveWeakNetworkPromptProfile(state.cellular).summaryLabel}")
+            val label = resolveWeakNetworkPromptProfile(state.cellular, context).summaryLabel
+            add(context?.getString(com.android.purebilibili.R.string.w9v_wn_mobile_fmt, label) ?: "移动网络：$label")
         }
     }
-    return "连续卡顿或长时间缓冲时提示切换画质；${parts.joinToString(" · ")}"
+    val joined = parts.joinToString(" · ")
+    return context?.getString(com.android.purebilibili.R.string.w9v_wn_split_habit_sub_fmt, joined)
+        ?: "连续卡顿或长时间缓冲时提示切换画质；$joined"
 }

@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.AppStatusPillBus
 
 internal const val PILI_HEADER_TRIPLE_DELAY_MILLIS = 200L
@@ -135,7 +136,7 @@ internal fun piliHeaderLikeGesture(
                 hasTriple = latestHasTriple,
                 onStart = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                 onTriple = { latestTriple() },
-                onAlreadyTripled = { AppStatusPillBus.showOrToast(context, "已完成三连") },
+                onAlreadyTripled = { AppStatusPillBus.showOrToast(context, context.getString(R.string.w9v_already_tripled)) },
                 onChargeTick = {
                     performTriplePressScaledRichHapticCue(
                         richHaptics = richHaptics,

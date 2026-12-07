@@ -50,6 +50,7 @@ import com.android.purebilibili.feature.video.playback.session.startPlaybackSeek
 import com.android.purebilibili.feature.video.playback.session.syncPlaybackSeekSession
 import com.android.purebilibili.feature.video.playback.session.updatePlaybackSeekInteraction
 import com.android.purebilibili.feature.video.usecase.seekPlayerFromUserAction
+import com.android.purebilibili.R
 
 @Composable
 internal fun BangumiPlayerOverlayHost(
@@ -325,7 +326,7 @@ internal fun BangumiPlayerOverlayHost(
             onExportDanmaku = { format ->
                 val (exportCid, items) = danmakuManager.snapshotExportableDanmaku()
                 if (items.isEmpty()) {
-                    onShowMessage("当前暂无可导出的弹幕")
+                    onShowMessage(context.getString(R.string.w12_pgm_no_exportable_dm))
                 } else {
                     val exportTitle = resolveBangumiOverlayShareTitle(title = title, subtitle = subtitle).ifBlank { "bangumi_$epId" }
                     settingsScope.launch {
@@ -343,9 +344,9 @@ internal fun BangumiPlayerOverlayHost(
                             format = format,
                             content = content,
                         ).onSuccess { path ->
-                            onShowMessage("已导出 ${items.size} 条弹幕至 $path")
+                            onShowMessage(context.getString(R.string.w12_pgm_exported_dm_fmt, items.size, path))
                         }.onFailure { error ->
-                            onShowMessage("导出弹幕失败：${error.message ?: "未知错误"}")
+                            onShowMessage(context.getString(R.string.w12_pgm_export_dm_failed_fmt, error.message ?: context.getString(R.string.w12_unknown_error)))
                         }
                     }
                 }
@@ -379,7 +380,7 @@ internal fun BangumiPlayerOverlayHost(
             onAspectRatioChange = onAspectRatioChange,
             onShare = {
                 if (epId <= 0L) {
-                    onShowMessage("当前剧集暂时无法分享")
+                    onShowMessage(context.getString(R.string.w12_pgm_ep_share_unavailable))
                 } else if (features.shareSeasonType == 10) {
                     val shareTitle = resolveBangumiOverlayShareTitle(title = title, subtitle = subtitle)
                     try {
@@ -387,10 +388,10 @@ internal fun BangumiPlayerOverlayHost(
                             android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(android.content.Intent.EXTRA_TEXT, "$shareTitle\nhttps://www.bilibili.com/cheese/play/ep$epId")
-                            }, "分享课程"
+                            }, context.getString(R.string.w12_pgm_share_course)
                         ))
                     } catch (_: Exception) {
-                        onShowMessage("暂时无法打开分享面板")
+                        onShowMessage(context.getString(R.string.w12_pgm_share_sheet_unavailable))
                     }
                 } else {
                     pendingContentShare = com.android.purebilibili.feature.share.buildBangumiContentSharePayload(

@@ -93,6 +93,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import com.android.purebilibili.R
+import com.android.purebilibili.core.util.localizedString
+import androidx.compose.ui.res.stringResource
 
 internal val LocalUpdateHighlightNavigator = staticCompositionLocalOf<(UpdateHighlightAction) -> Unit> { {} }
 
@@ -242,7 +245,7 @@ internal fun UpdateHighlightsHost(
     if (snapshot != null || applied) {
         AppAlertDialog(
             onDismissRequest = ::dismiss,
-            title = { Text(if (applied) "已应用新配色" else "预览 CMF 配色") },
+            title = { Text(if (applied) localizedString(R.string.w16a_hl_cmf_applied, "已应用新配色") else localizedString(R.string.w16a_hl_cmf_preview, "预览 CMF 配色")) },
             text = {
                 Column(
                     modifier = Modifier
@@ -251,11 +254,11 @@ internal fun UpdateHighlightsHost(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (applied) {
-                        Text("已启用 Standard · Cmf · SPEC_2026。可随时在外观设置中选择其他配色。")
+                        Text(localizedString(R.string.w16a_hl_cmf_enabled_msg, "已启用 Standard · Cmf · SPEC_2026。可随时在外观设置中选择其他配色。"))
                     } else if (snapshot != null) {
-                        Text("应用后将切换为 Standard · Cmf · SPEC_2026，保留颜色来源、种子色、对比度及高级覆盖色。")
+                        Text(localizedString(R.string.w16a_hl_cmf_apply_hint, "应用后将切换为 Standard · Cmf · SPEC_2026，保留颜色来源、种子色、对比度及高级覆盖色。"))
                         CmfComparison(snapshot, glassEnabled)
-                        Text("仅预览不会保存设置。", style = MaterialTheme.typography.bodySmall)
+                        Text(localizedString(R.string.w16a_hl_cmf_prev_hint, "仅预览不会保存设置。"), style = MaterialTheme.typography.bodySmall)
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
@@ -263,7 +266,7 @@ internal fun UpdateHighlightsHost(
             confirmButton = {
                 if (snapshot != null && !applied) {
                     if (applying) {
-                        Text("正在应用…")
+                        Text(localizedString(R.string.w16a_applying, "正在应用…"))
                     } else {
                         AppDialogAction(onClick = {
                             if (applying) return@AppDialogAction
@@ -275,23 +278,23 @@ internal fun UpdateHighlightsHost(
                                         previewSnapshot = null
                                     } else {
                                         previewSnapshot = null
-                                        message = "设置已发生变化，请重新预览后再应用。"
+                                        message = localizedString(R.string.w16a_hl_cmf_stale, "设置已发生变化，请重新预览后再应用。")
                                     }
                                 } catch (_: IOException) {
-                                    message = "保存失败，请稍后重试。"
+                                    message = localizedString(R.string.w16a_save_fail_later, "保存失败，请稍后重试。")
                                 } finally {
                                     applying = false
                                 }
                             }
-                        }) { Text("应用新配色") }
+                        }) { Text(localizedString(R.string.w16a_hl_apply_palette_btn, "应用新配色")) }
                     }
                 } else {
-                    AppDialogAction(onClick = ::dismiss) { Text("完成") }
+                    AppDialogAction(onClick = ::dismiss) { Text(localizedString(R.string.w11_done, "完成")) }
                 }
             },
             dismissButton = {
                 if (snapshot != null && !applying) {
-                    AppDialogAction(onClick = { previewSnapshot = null; message = null }) { Text("返回") }
+                    AppDialogAction(onClick = { previewSnapshot = null; message = null }) { Text(localizedString(R.string.w11_back, "返回")) }
                 }
             },
         )
@@ -349,7 +352,7 @@ internal fun UpdateHighlightsHost(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 AppText(
-                    text = "更新内容",
+                    text = localizedString(R.string.w16a_hl_sheet_title, "更新内容"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = primaryTextColor,
@@ -427,7 +430,7 @@ internal fun UpdateHighlightsHost(
             ) {
                 if (features.isEmpty()) {
                     AppText(
-                        text = "当前版本暂无更新说明。",
+                        text = localizedString(R.string.w16a_hl_no_notes, "当前版本暂无更新说明。"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = secondaryTextColor,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 20.dp),
@@ -439,9 +442,9 @@ internal fun UpdateHighlightsHost(
                             !isUpdateHighlightAlreadyEnabled(feature, currentSettings)
                         val clickable = feature.action != null && (!isCmfPreview || enabled)
                         val statusHint = when {
-                            isUpdateHighlightAlreadyEnabled(feature, currentSettings) -> "已启用"
+                            isUpdateHighlightAlreadyEnabled(feature, currentSettings) -> localizedString(R.string.w15_enabled, "已启用")
                             isCmfPreview && !canPreviewUpdateHighlight(feature, currentSettings) ->
-                                "切换到 MD3 自定义配色后可预览"
+                                localizedString(R.string.w16a_hl_need_md3_custom, "切换到 MD3 自定义配色后可预览")
                             else -> null
                         }
                         UpdateHighlightListRow(
@@ -491,7 +494,7 @@ internal fun UpdateHighlightsHost(
                 contentColor = primaryTextColor,
             ) {
                 AppText(
-                    text = "关闭",
+                    text = localizedString(R.string.w15_off, "关闭"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     color = primaryTextColor,
@@ -669,15 +672,15 @@ private fun CmfComparison(settings: AppThemeSettings, glassEnabled: Boolean, mod
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         palettes.forEach { (dark, current, candidate) ->
-            Text(if (dark) "深色模式" else "浅色模式", style = MaterialTheme.typography.titleSmall)
-            listOf("当前" to current, "CMF" to candidate).forEach { (label, scheme) ->
+            Text(if (dark) stringResource(R.string.theme_mode_dark) else stringResource(R.string.theme_mode_light), style = MaterialTheme.typography.titleSmall)
+            listOf(localizedString(R.string.w15_current, "当前") to current, "CMF" to candidate).forEach { (label, scheme) ->
                 Column(
                     Modifier.fillMaxWidth().background(scheme.surface).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text("$label · 主要文字", color = scheme.onSurface)
-                    Text("说明文字", color = scheme.onSurfaceVariant)
-                    Text("选中状态", color = scheme.onSecondaryContainer,
+                    Text(stringResource(R.string.w16a_hl_primary_text_fmt, label), color = scheme.onSurface)
+                    Text(stringResource(R.string.w16a_hl_sub_text), color = scheme.onSurfaceVariant)
+                    Text(stringResource(R.string.appearance_theme_preview_selected), color = scheme.onSecondaryContainer,
                         modifier = Modifier.background(scheme.secondaryContainer).padding(8.dp))
                 }
             }

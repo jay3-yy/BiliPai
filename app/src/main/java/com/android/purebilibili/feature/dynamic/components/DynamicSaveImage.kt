@@ -25,9 +25,9 @@ internal fun buildDynamicSaveImageSpec(
     val body = content?.desc?.text
         .orEmpty()
         .ifBlank { content?.major?.opus?.summary?.text.orEmpty() }
-        .ifBlank { "（该动态没有文字内容）" }
+        .ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_dynamic_empty_body_fallback, "（该动态没有文字内容）") }
     return DynamicSaveImageSpec(
-        authorName = item.modules.module_author?.name.orEmpty().ifBlank { "未知用户" },
+        authorName = item.modules.module_author?.name.orEmpty().ifBlank { com.android.purebilibili.feature.dynamic.w11DynStr(com.android.purebilibili.R.string.w11_unknown_user, "未知用户") },
         title = content?.major?.opus?.title.orEmpty(),
         body = body,
         dynamicUrl = "https://t.bilibili.com/${item.id_str}",

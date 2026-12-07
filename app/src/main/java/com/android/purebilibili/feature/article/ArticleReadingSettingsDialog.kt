@@ -12,6 +12,8 @@ import com.android.purebilibili.core.ui.AppAlertDialog
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
+import com.android.purebilibili.R
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun ArticleReadingSettingsDialog(
@@ -21,10 +23,10 @@ internal fun ArticleReadingSettingsDialog(
 ) {
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { AppText("阅读设置") },
+        title = { AppText(stringResource(R.string.w15_art_read_settings)) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                AppText("正文字号")
+                AppText(stringResource(R.string.w15_art_font_size))
                 articleFontSizePresets.forEach { size ->
                     val selected = preferences.fontSizeSp == size
                     AppTextButton(
@@ -32,22 +34,22 @@ internal fun ArticleReadingSettingsDialog(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { this.selected = selected },
                     ) { AppText("${if (selected) "✓ " else ""}${size}sp", tapToCopyEnabled = false) }
                 }
-                AppText("行距")
+                AppText(stringResource(R.string.w15_art_line_height))
                 articleLineSpacingPresets.forEach { spacing ->
                     val selected = preferences.lineSpacingPercent == spacing
-                    val label = when (spacing) { 115 -> "舒展"; 130 -> "宽松"; else -> "标准" }
+                    val label = stringResource(when (spacing) { 115 -> R.string.w15_art_spacing_relaxed; 130 -> R.string.w15_art_spacing_loose; else -> R.string.w15_art_spacing_std })
                     AppTextButton(
                         onClick = { onChange(preferences.copy(lineSpacingPercent = spacing)) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { this.selected = selected },
                     ) { AppText("${if (selected) "✓ " else ""}$label", tapToCopyEnabled = false) }
                 }
-                AppText("阅读示例\n调整后会立即应用到专栏正文。",
+                AppText(stringResource(R.string.w15_art_preview_sample),
                     style = androidx.compose.material3.MaterialTheme.typography.bodyLarge.withArticleReadingPreferences(preferences))
             }
         },
         dismissButton = {
-            AppDialogAction(onClick = { onChange(ArticleReadingPreferences()) }) { AppText("恢复默认", tapToCopyEnabled = false) }
+            AppDialogAction(onClick = { onChange(ArticleReadingPreferences()) }) { AppText(stringResource(R.string.w15_restore_default), tapToCopyEnabled = false) }
         },
-        confirmButton = { AppDialogAction(onClick = onDismiss) { AppText("完成", tapToCopyEnabled = false) } },
+        confirmButton = { AppDialogAction(onClick = onDismiss) { AppText(stringResource(R.string.w15_done), tapToCopyEnabled = false) } },
     )
 }

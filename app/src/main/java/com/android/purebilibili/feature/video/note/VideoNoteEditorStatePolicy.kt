@@ -18,9 +18,9 @@ fun hasUnsavedVideoNoteDraft(noteState: VideoNoteUiState): Boolean {
 
 fun resolveVideoNotePrimaryActionLabel(noteState: VideoNoteUiState): String {
     return when {
-        hasUnsavedVideoNoteDraft(noteState) -> "继续编辑"
-        noteState.privateNoteDocument != null -> "编辑"
-        else -> "新建"
+        hasUnsavedVideoNoteDraft(noteState) -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_continue_editing) ?: "继续编辑"
+        noteState.privateNoteDocument != null -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_edit) ?: "编辑"
+        else -> com.android.purebilibili.core.network.NetworkModule.appContext?.getString(com.android.purebilibili.R.string.w10b_new_item) ?: "新建"
     }
 }
 
