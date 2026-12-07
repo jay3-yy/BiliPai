@@ -391,7 +391,7 @@ private fun FavoriteCoverCropDialog(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            Toast.makeText(context, e.message ?: context.getString(R.string.release648_cover_error), Toast.LENGTH_SHORT).show()
+                            AppStatusPillBus.showOrToast(context, e.message ?: context.getString(R.string.release648_cover_error))
                         } finally {
                             isCropping = false
                         }

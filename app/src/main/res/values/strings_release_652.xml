@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release652_hl_support_author_t">支持作者继续打磨应用</string>
+    <string name="release652_hl_support_author_d">如果 BiliPai 对你有帮助，欢迎在赞赏页面支持作者继续打磨应用体验。</string>
+    <string name="release652_hl_support_author_badge">赞赏支持</string>
+    <string name="release652_hl_support_author_action">支持作者</string>
+
+    <string name="release652_hl_phosphor_icons_t">支持全局 Phosphor 图标字形</string>
+    <string name="release652_hl_phosphor_icons_d">外观设置中可切换「跟随主题」「Phosphor（全局）」或「Phosphor（仅设置）」，支持四图标并排预览与双态轮廓适配。</string>
+    <string name="release652_hl_appearance_action">外观设置</string>
+
+    <string name="release652_hl_grpc_search_t">官方 gRPC 搜索与富媒体联想</string>
+    <string name="release652_hl_grpc_search_d">接入官方 App gRPC 搜索协议与富媒体联想，支持 UP 主/番剧直达卡、历史时钟与回填箭头，液态玻璃下保持浮层玻璃下拉；隐私设置新增联想总开关。</string>
+
+    <string name="release652_hl_status_pill_haptics_t">顶部状态胶囊、键盘交接与触感升级</string>
+    <string name="release652_hl_status_pill_haptics_d">新增顶部状态胶囊与可撤销提示、评论输入法与面板平滑高度交接、进度刻度与三连蓄力触感，以及长按视频预览拖选菜单。</string>
+
+    <string name="release652_hl_fullscreen_portrait_t">全屏视口与竖屏上滑缩小修复</string>
+    <string name="release652_hl_fullscreen_portrait_d">修复平板与手机竖屏全屏画面尺寸偏移、窄屏底栏提示重叠，以及竖屏上滑缩小误触发横屏暂停缩小的问题。</string>
+</resources>

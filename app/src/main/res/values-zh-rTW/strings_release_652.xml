@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release652_hl_support_author_t">支持作者繼續打磨應用</string>
+    <string name="release652_hl_support_author_d">如果 BiliPai 對你有幫助，歡迎在贊助頁面支持作者繼續打磨應用體驗。</string>
+    <string name="release652_hl_support_author_badge">贊助支持</string>
+    <string name="release652_hl_support_author_action">支持作者</string>
+
+    <string name="release652_hl_phosphor_icons_t">支援全域 Phosphor 圖示字形</string>
+    <string name="release652_hl_phosphor_icons_d">外觀設定中可切換「跟隨主題」「Phosphor（全域）」或「Phosphor（僅設定）」，支援四圖示並排預覽與雙態輪廓適配。</string>
+    <string name="release652_hl_appearance_action">外觀設定</string>
+
+    <string name="release652_hl_grpc_search_t">官方 gRPC 搜尋與富媒體聯想</string>
+    <string name="release652_hl_grpc_search_d">接入官方 App gRPC 搜尋協定與富媒體聯想，支援 UP 主/番劇直達卡、歷史時鐘與回填箭頭，液態玻璃下維持浮層玻璃下拉；隱私設定新增聯想總開關。</string>
+
+    <string name="release652_hl_status_pill_haptics_t">頂部狀態膠囊、鍵盤交接與觸感升級</string>
+    <string name="release652_hl_status_pill_haptics_d">新增頂部狀態膠囊與可復原提示、留言輸入法與面板平滑高度交接、進度刻度與一鍵三連蓄力觸感，以及長按影片預覽拖選選單。</string>
+
+    <string name="release652_hl_fullscreen_portrait_t">全螢幕視埠與直向滑動縮小修復</string>
+    <string name="release652_hl_fullscreen_portrait_d">修復平板與手機直向全螢幕畫面尺寸偏移、窄螢幕底欄提示重疊，以及直向滑動縮小誤觸發橫向影片暫停縮小的問題。</string>
+</resources>

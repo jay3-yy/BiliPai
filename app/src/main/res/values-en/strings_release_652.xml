@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="release652_hl_support_author_t">Support ongoing development</string>
+    <string name="release652_hl_support_author_d">If BiliPai has been helpful to you, you can support the author on the donation page.</string>
+    <string name="release652_hl_support_author_badge">Support</string>
+    <string name="release652_hl_support_author_action">Donate</string>
+
+    <string name="release652_hl_phosphor_icons_t">Global Phosphor icon glyphs</string>
+    <string name="release652_hl_phosphor_icons_d">Switch between Follow Theme, Phosphor (Global), or Phosphor (Settings Only) in Appearance settings, with a 4-icon preview and dual-state outlines.</string>
+    <string name="release652_hl_appearance_action">Appearance</string>
+
+    <string name="release652_hl_grpc_search_t">Official gRPC search &amp; rich suggestions</string>
+    <string name="release652_hl_grpc_search_d">Uses the official App gRPC search protocol with creator/anime direct cards, history clock icons, fill-back arrows, Liquid Glass dropdown support, and a Privacy toggle for suggestions.</string>
+
+    <string name="release652_hl_status_pill_haptics_t">Status pill, IME handoff &amp; rich haptics</string>
+    <string name="release652_hl_status_pill_haptics_d">Adds top status pill feedback with undo actions, smooth keyboard-to-panel height handoff, seek-tick and triple-action haptics, and drag-to-select video preview menus.</string>
+
+    <string name="release652_hl_fullscreen_portrait_t">Fullscreen viewport &amp; portrait shrink fixes</string>
+    <string name="release652_hl_fullscreen_portrait_d">Fixes tablet and portrait fullscreen sizing glitches, narrow-screen control overlaps, and landscape videos shrinking when paused in portrait swipe-shrink mode.</string>
+</resources>

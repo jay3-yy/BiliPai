@@ -60,7 +60,7 @@ internal object ContentDisplaySetting {
         90 -> localizedString(R.string.w16a_cd_q_high, "清晰 · 90%")
         else -> localizedString(R.string.w16a_cd_q_orig, "最高 · 100%")
     }
-    fun dimLabel(value: Int) = if (value == 0) "关闭" else localizedString(R.string.w16a_cd_dim_fmt, "减亮 $value%", value)
+    fun dimLabel(value: Int) = if (value == 0) localizedString(R.string.w15_off, "关闭") else localizedString(R.string.w16a_cd_dim_fmt, "减亮 $value%", value)
     fun backgroundAutoRefreshLabel(minutes: Int): String = when (
         ContentDisplayPreferences.normalizeHomeBackgroundAutoRefreshMinutes(minutes)
     ) {
