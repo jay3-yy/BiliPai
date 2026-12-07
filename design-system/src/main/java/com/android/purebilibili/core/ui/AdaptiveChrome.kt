@@ -107,6 +107,9 @@ val LocalGlobalWallpaperBackdropVisible = compositionLocalOf { false }
 /** Set only around chrome whose background is drawn by the shared immersive blur layer. */
 val LocalImmersiveTopChromeActive = compositionLocalOf { false }
 
+/** 当前顶栏是否实际处于渐进羽化模糊/渐进淡出渲染态（区别于均匀 Haze 或纯色顶栏）。 */
+val LocalProgressiveTopChromeActive = compositionLocalOf { false }
+
 fun resolveGlobalWallpaperProtectiveColor(
     baseColor: Color,
     lightAlpha: Float = 0.74f,
@@ -331,7 +334,20 @@ fun AdaptiveTopAppBar(
     } else {
         Modifier
     }
-    AppChromeOverflowHost(modifier = modifier.then(hazeModifier)) {
+    val hasScrollTrack = scrollBehavior != null || collapseBehavior != null
+    val scrollHairlineModifier = if (hasScrollTrack) {
+        Modifier.appScrollDrivenBottomHairline(
+            scrollOffsetPxProvider = {
+                val md3Offset = -(scrollBehavior?.state?.contentOffset ?: 0f)
+                val miuixOffset = -(collapseBehavior?.miuixScrollBehavior?.state?.contentOffset ?: 0f)
+                maxOf(md3Offset, miuixOffset)
+            },
+            progressiveBlurActive = LocalProgressiveTopChromeActive.current,
+        )
+    } else {
+        Modifier
+    }
+    AppChromeOverflowHost(modifier = modifier.then(hazeModifier).then(scrollHairlineModifier)) {
         NativeAdaptiveTopAppBar(
             title = title,
             subtitle = subtitle,

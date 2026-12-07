@@ -94,8 +94,16 @@ internal fun AdaptiveAlertDialog(
     keepCenteredInMiuix: Boolean = false,
 ) {
     val sceneConfig = LocalAppThemeConfig.current
+    val dialogOuterCornerDp = AppShapes.resolveContainerCornerDp(
+        level = ContainerLevel.Dialog,
+        uiStyle = LocalAppUiStyle.current,
+        liquidGlassEnabled = sceneConfig.popupGlassEnabled,
+    )
     androidx.compose.runtime.CompositionLocalProvider(
         LocalAppThemeConfig provides sceneConfig.copy(liquidGlassEnabled = sceneConfig.popupGlassEnabled),
+        LocalProgressiveTopChromeActive provides false,
+        LocalImmersiveTopChromeActive provides false,
+        LocalContainerOuterCornerDp provides dialogOuterCornerDp,
     ) popupScene@ {
         val uiStyle = LocalAppUiStyle.current
         val themeConfig = LocalAppThemeConfig.current
@@ -189,6 +197,7 @@ internal fun AdaptiveAlertDialog(
                                         contentAlignment = Alignment.Center,
                                     ) { surface() }
                                 }
+                                AppStatusPillHost()
                             }
                         }
                     }
@@ -224,6 +233,7 @@ internal fun AdaptiveAlertDialog(
             ) {
                 nativeBackHandler()
                 ModalWindowBlurBehindEffect(progress = { 1f - nativeBack.progress })
+                AppPopupStatusPillHost()
                 HingeSafeOverlayHost(
                     regionProvider = hingeSafeRegions,
                     modifier = Modifier.fillMaxSize().imePadding(),
@@ -271,6 +281,7 @@ internal fun AdaptiveAlertDialog(
                     ) {
                         nativeBackHandler()
                         ModalWindowBlurBehindEffect(progress = { 1f - nativeBack.progress })
+                        AppPopupStatusPillHost()
                         NativeMiuixAlertDialogBody(icon, title, text, confirmButton, dismissButton)
                     }
                     return@popupScene
@@ -308,6 +319,7 @@ internal fun AdaptiveAlertDialog(
                 ) {
                     nativeBackHandler()
                     ModalWindowBlurBehindEffect(progress = { 1f - nativeBack.progress })
+                    AppPopupStatusPillHost()
                     BoxWithConstraints {
                         AppPopupSurface(
                             type = AppPopupSurfaceType.DIALOG,
@@ -335,6 +347,7 @@ internal fun AdaptiveAlertDialog(
                     confirmButton = {
                         nativeBackHandler()
                         ModalWindowBlurBehindEffect(progress = { 1f - nativeBack.progress })
+                        AppPopupStatusPillHost()
                         ProvideAppActionContentColor(confirmContentColor) {
                             confirmButton?.invoke() ?: Spacer(modifier = Modifier)
                         }

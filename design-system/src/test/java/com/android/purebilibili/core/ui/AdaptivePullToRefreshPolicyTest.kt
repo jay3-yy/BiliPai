@@ -142,4 +142,18 @@ class AdaptivePullToRefreshPolicyTest {
             )
         )
     }
+
+    @Test
+    fun `miuix continuous pull indicator grows smoothly and caps overpull asymptotically`() {
+        assertEquals(0f, resolveMiuixPullArcSweepDegrees(0f, isRefreshing = false))
+        assertEquals(140f, resolveMiuixPullArcSweepDegrees(0.5f, isRefreshing = false), 0.01f)
+        val overpullSweep = resolveMiuixPullArcSweepDegrees(2.5f, isRefreshing = false)
+        assertTrue(overpullSweep > 280f && overpullSweep < 305f)
+        assertEquals(270f, resolveMiuixPullArcSweepDegrees(0f, isRefreshing = true))
+
+        assertEquals(0f, resolveMiuixPullIndicatorScale(0f, isRefreshing = false))
+        val overpullScale = resolveMiuixPullIndicatorScale(3.0f, isRefreshing = false)
+        assertTrue(overpullScale > 1f && overpullScale < 1.08f)
+        assertEquals(1f, resolveMiuixPullIndicatorScale(2.0f, isRefreshing = true))
+    }
 }

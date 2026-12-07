@@ -217,4 +217,82 @@ class AdaptiveBottomSheetPolicyTest {
         assertFalse(forceSharp.blurBehind)
         assertEquals(0f, forceSharp.blurRadiusDp)
     }
+
+    @Test
+    fun `sheet backdrop depth keeps MD3 non-glass pure static while recessing glass and Miuix sheets`() {
+        val md3Static = resolveModalSheetDepthSpec(
+            uiStyle = AppUiStyle.MATERIAL3,
+            liquidGlassEnabled = false,
+            presentation = AppModalPresentation.BottomSheet,
+            reducedMotion = false,
+        )
+        assertFalse(md3Static.enabled)
+        assertEquals(1f, md3Static.minScale)
+
+        val glassSheet = resolveModalSheetDepthSpec(
+            uiStyle = AppUiStyle.MATERIAL3,
+            liquidGlassEnabled = true,
+            presentation = AppModalPresentation.BottomSheet,
+            reducedMotion = false,
+        )
+        assertTrue(glassSheet.enabled)
+        assertEquals(0.945f, glassSheet.minScale)
+
+        val miuixSheet = resolveModalSheetDepthSpec(
+            uiStyle = AppUiStyle.MIUIX,
+            liquidGlassEnabled = false,
+            presentation = AppModalPresentation.BottomSheet,
+            reducedMotion = false,
+        )
+        assertTrue(miuixSheet.enabled)
+        assertEquals(0.96f, miuixSheet.minScale)
+
+        assertFalse(
+            resolveModalSheetDepthSpec(
+                uiStyle = AppUiStyle.MIUIX,
+                liquidGlassEnabled = true,
+                presentation = AppModalPresentation.CenteredDialog,
+                reducedMotion = false,
+            ).enabled,
+        )
+        assertFalse(
+            resolveModalSheetDepthSpec(
+                uiStyle = AppUiStyle.MIUIX,
+                liquidGlassEnabled = true,
+                presentation = AppModalPresentation.BottomSheet,
+                reducedMotion = true,
+            ).enabled,
+        )
+        assertFalse(
+            resolveModalSheetDepthSpec(
+                uiStyle = AppUiStyle.MIUIX,
+                liquidGlassEnabled = true,
+                presentation = AppModalPresentation.BottomSheet,
+                reducedMotion = false,
+                isMultiWindow = true,
+            ).enabled,
+        )
+        assertFalse(
+            resolveModalSheetDepthSpec(
+                uiStyle = AppUiStyle.MIUIX,
+                liquidGlassEnabled = true,
+                presentation = AppModalPresentation.BottomSheet,
+                reducedMotion = false,
+                enabled = false,
+            ).enabled,
+        )
+    }
+
+    @Test
+    fun modalSheetDepthProgress_skipsCompactSheetsAndRampsForTallSheets() {
+        // 收藏夹、分享、操作菜单等中低高度弹窗不收缩底层页面
+        assertEquals(0f, resolveModalSheetDepthProgress(visibleHeightPx = 300f, sheetHeightPx = 300f, windowHeightPx = 1000f))
+        assertEquals(0f, resolveModalSheetDepthProgress(visibleHeightPx = 650f, sheetHeightPx = 650f, windowHeightPx = 1000f))
+
+        // 接近全屏弹窗在 68%~82% 区间平滑过渡，>= 82% 达到满额并随可见高度联动
+        val midRamp = resolveModalSheetDepthProgress(visibleHeightPx = 750f, sheetHeightPx = 750f, windowHeightPx = 1000f)
+        assertTrue(midRamp > 0f && midRamp < 1f)
+        assertEquals(1f, resolveModalSheetDepthProgress(visibleHeightPx = 850f, sheetHeightPx = 850f, windowHeightPx = 1000f))
+        assertEquals(0.5f, resolveModalSheetDepthProgress(visibleHeightPx = 425f, sheetHeightPx = 850f, windowHeightPx = 1000f), 0.001f)
+    }
 }

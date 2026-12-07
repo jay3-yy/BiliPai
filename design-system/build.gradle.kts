@@ -63,6 +63,7 @@ dependencies {
     implementation("dev.chrisbanes.haze:haze-blur-materials:2.0.1")
     implementation("io.github.alexzhirkevich:cupertino:0.1.0-alpha04")
     api(libs.miuix.ui)
+    api(libs.miuix.icons)
     // Shared liquid value controls render a safe sibling track backdrop.
     implementation(libs.miuix.blur)
     implementation(libs.miuix.material)

@@ -60,7 +60,7 @@ fun AppPopupSurface(
         )
     } else {
         AppSurface(
-            modifier = modifier,
+            modifier = modifier.appDirectionalHairlineBorder(shape = shape),
             shape = shape,
             color = containerColor,
             contentColor = resolvedContentColor,

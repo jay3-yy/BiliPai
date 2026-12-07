@@ -122,8 +122,12 @@ object LiquidGlassBackgroundShader {
             half b = img.eval(clamp(uv - aberrOffset, minUV, maxUV)).b;
             half4 sampled = half4(r, centerSample.g, b, centerSample.a);
 
-            // Blend with semi-transparent background for legibility
-            return sampled * (1.0 - background_color.a) + background_color;
+            // Blend with semi-transparent background for legibility + 8-bit anti-banding IGN dither
+            half4 outColor = sampled * (1.0 - background_color.a) + background_color;
+            float n = fract(52.9829189 * fract(dot(fragCoord, float2(0.06711056, 0.00583715))));
+            half dither = half((n - 0.5) / 255.0);
+            outColor.rgb = clamp(outColor.rgb + dither * outColor.a, half3(0.0), half3(outColor.a));
+            return outColor;
         }
     """
 }

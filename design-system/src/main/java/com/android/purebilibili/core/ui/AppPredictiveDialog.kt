@@ -22,6 +22,7 @@ fun AppPredictiveDialog(
             animateCompletion = LocalPredictiveBackGestureEnabled.current,
             onBackCompleted = onDismissRequest,
         )
+        AppPopupStatusPillHost()
         Box(
             modifier = Modifier.appDialogBackMotion(state = back, progress = { back.progress }),
             propagateMinConstraints = true,

@@ -30,6 +30,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import com.android.purebilibili.core.ui.AppSemanticIconFamily
+import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
+import com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.Close as NativeClose
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -179,7 +184,7 @@ fun AppBulletinController?.showOrToast(
             durationMs = durationMs,
         )
     } else {
-        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+        com.android.purebilibili.core.ui.AppStatusPillBus.showOrToast(context, message)
     }
 }
 
@@ -428,8 +433,13 @@ private fun AppFloatingBulletinCard(
                 onClick = onDismiss,
                 modifier = Modifier.size(30.dp),
             ) {
+                val phosphorClose = rememberAppPhosphorIconOrNull("Close")
                 AppIcon(
-                    imageVector = Icons.Outlined.Close,
+                    imageVector = phosphorClose ?: if (currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX) {
+                        MiuixIcons.Basic.NativeClose
+                    } else {
+                        Icons.Outlined.Close
+                    },
                     contentDescription = "关闭提示",
                     tint = AppContentColors.secondaryText(),
                     modifier = Modifier.size(16.dp),

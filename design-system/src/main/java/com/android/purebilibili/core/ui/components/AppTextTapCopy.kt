@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
-import android.widget.Toast
+import com.android.purebilibili.core.ui.AppStatusPillBus
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -110,7 +110,7 @@ private class GlobalTextTapCopyNode(private var text: String) :
                     durationMs = 2_000L,
                 )
             } else {
-                Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                AppStatusPillBus.showOrToast(context, "已复制到剪贴板")
             }
         }
     }

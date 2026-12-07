@@ -69,6 +69,9 @@ import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.LocalGlobalWallpaperBackdropVisible
 import com.android.purebilibili.core.ui.AppIconStyle
 import com.android.purebilibili.core.ui.AppListItemStyle
+import com.android.purebilibili.core.ui.AppSemanticIconFamily
+import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
+import com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull
 import com.android.purebilibili.core.ui.rememberResolvedAppIconStyle
 import com.android.purebilibili.core.ui.rememberResolvedAppListItemStyle
 import androidx.compose.material.icons.filled.*
@@ -83,7 +86,9 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference as MiuixArrowPreference
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.SearchBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowRight as NativeArrowRight
 import top.yukonga.miuix.kmp.icon.basic.Search as NativeSearch
+import top.yukonga.miuix.kmp.icon.basic.SearchCleanup as NativeSearchCleanup
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults as MiuixTextFieldDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -626,19 +631,22 @@ fun AdaptivePreferenceGroupRenderer(
                 .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
                 .background(resolvedContainerColor)
         }
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = if (uiStyle == AppUiStyle.MIUIX) 16.dp else 12.dp)
-                .then(segmentSurface),
-            content = content,
-        )
+        com.android.purebilibili.core.ui.ProvideOuterCornerRadius(radius) {
+            Column(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (uiStyle == AppUiStyle.MIUIX) 16.dp else 12.dp)
+                    .then(segmentSurface),
+                content = content,
+            )
+        }
         return
     }
 
     if (com.android.purebilibili.core.ui.rememberAppThemeRenderer() == com.android.purebilibili.core.ui.AppThemeRenderer.LIQUID_GLASS) {
+        val glassCornerRadius = com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.CardCornerRadius
         val glassShape = shape ?: com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.continuousShape(
-            com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.CardCornerRadius
+            glassCornerRadius
         )
         val glassBorder = border ?: androidx.compose.foundation.BorderStroke(
             com.android.purebilibili.core.ui.renderer.glass.AppGlassTokens.SpecularBorderWidth,
@@ -652,19 +660,24 @@ fun AdaptivePreferenceGroupRenderer(
             tonalElevation = 0.dp,
             border = glassBorder,
         ) {
-            Column(content = content)
+            com.android.purebilibili.core.ui.ProvideOuterCornerRadius(glassCornerRadius) {
+                Column(content = content)
+            }
         }
         return
     }
 
     if (uiStyle == AppUiStyle.MIUIX) {
+        val miuixCornerRadius = visualSpec.groupCornerRadiusDp.dp
         MiuixCard(
             modifier = modifier.padding(horizontal = 16.dp),
-            cornerRadius = visualSpec.groupCornerRadiusDp.dp,
+            cornerRadius = miuixCornerRadius,
             insideMargin = PaddingValues(0.dp),
             colors = MiuixCardDefaults.defaultColors(color = resolvedContainerColor)
         ) {
-            content()
+            com.android.purebilibili.core.ui.ProvideOuterCornerRadius(miuixCornerRadius) {
+                content()
+            }
         }
         return
     }
@@ -675,12 +688,14 @@ fun AdaptivePreferenceGroupRenderer(
         color = resolvedContainerColor,
         shadowElevation = 0.dp,
         tonalElevation = visualSpec.groupTonalElevationDp.dp,
-        border = androidx.compose.foundation.BorderStroke(
-            0.8.dp,
+        border = border ?: androidx.compose.foundation.BorderStroke(
+            androidx.compose.ui.unit.Dp.Hairline,
             colorScheme.outlineVariant.copy(alpha = 0.6f)
         )
     ) {
-        Column(content = content)
+        com.android.purebilibili.core.ui.ProvideOuterCornerRadius(visualSpec.groupCornerRadiusDp.dp) {
+            Column(content = content)
+        }
     }
 }
 
@@ -1040,11 +1055,14 @@ private fun Md3NativeListItemContent(
                     )
                 }
                 if (showChevron && onClick != null) {
+                    val phosphorChevron = rememberAppPhosphorIconOrNull("KeyboardArrowRight")
+                    val useMiuixChevron = phosphorChevron == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        imageVector = phosphorChevron
+                            ?: if (useMiuixChevron) MiuixIcons.Basic.NativeArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
                         tint = valueColor,
-                        modifier = Modifier.size(20.dp),
+                        modifier = if (useMiuixChevron) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(20.dp),
                     )
                 }
             }
@@ -1307,11 +1325,14 @@ internal fun AdaptivePreferenceContent(
                     }
                     if (onClick != null && showChevron) {
                         Spacer(modifier = Modifier.width(6.dp))
+                        val phosphorChevron = rememberAppPhosphorIconOrNull("KeyboardArrowRight")
+                        val useMiuixChevron = phosphorChevron == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            imageVector = phosphorChevron
+                                ?: if (useMiuixChevron) MiuixIcons.Basic.NativeArrowRight else Icons.AutoMirrored.Filled.ArrowForwardIos,
                             contentDescription = null,
                             tint = chevronTint,
-                            modifier = Modifier.size(rowSpec.trailingIconSizeDp.dp)
+                            modifier = if (useMiuixChevron) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(rowSpec.trailingIconSizeDp.dp)
                         )
                     }
                 }
@@ -1399,11 +1420,14 @@ internal fun AdaptivePreferenceContent(
                     Spacer(modifier = Modifier.width(rowSpec.trailingSpacingDp.dp))
                 }
                 if (onClick != null && showChevron) {
+                    val phosphorChevron = rememberAppPhosphorIconOrNull("KeyboardArrowRight")
+                    val useMiuixChevron = phosphorChevron == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                        imageVector = phosphorChevron
+                            ?: if (useMiuixChevron) MiuixIcons.Basic.NativeArrowRight else Icons.AutoMirrored.Filled.ArrowForwardIos,
                         contentDescription = null,
                         tint = AppSurfaceTokens.onSurfaceVariantActions(),
-                        modifier = Modifier.size(rowSpec.trailingIconSizeDp.dp)
+                        modifier = if (useMiuixChevron) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(rowSpec.trailingIconSizeDp.dp)
                     )
                 }
             }
@@ -1530,11 +1554,14 @@ internal fun AdaptivePreferenceContent(
                 }
                 if (onClick != null && showChevron) {
                     Spacer(modifier = Modifier.width(6.dp))
+                    val phosphorChevron = rememberAppPhosphorIconOrNull("KeyboardArrowRight")
+                    val useMiuixChevron = phosphorChevron == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                        imageVector = phosphorChevron
+                            ?: if (useMiuixChevron) MiuixIcons.Basic.NativeArrowRight else Icons.AutoMirrored.Filled.ArrowForwardIos,
                         contentDescription = null,
                         tint = chevronTint,
-                        modifier = Modifier.size(16.dp)
+                        modifier = if (useMiuixChevron) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(16.dp)
                     )
                 }
             }
@@ -1657,13 +1684,28 @@ fun AdaptiveSearchFieldRenderer(
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
         leadingIcon = {
-            AppIcon(Icons.Default.Search, contentDescription = null,
-                modifier = Modifier.padding(start = leadingIconHorizontalOffset).size(22.dp))
+            val phosphorSearch = rememberAppPhosphorIconOrNull("Search")
+            val useMiuixIcons = phosphorSearch == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
+            AppIcon(
+                imageVector = phosphorSearch
+                    ?: if (useMiuixIcons) MiuixIcons.Basic.NativeSearch else Icons.Default.Search,
+                contentDescription = null,
+                modifier = Modifier.padding(start = leadingIconHorizontalOffset).size(if (useMiuixIcons || phosphorSearch != null) 20.dp else 22.dp),
+            )
         },
         trailingIcon = if (showClearAction && query.isNotEmpty()) {
-            { AppIconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
-                AppIcon(Icons.Default.Clear, contentDescription = "清除搜索内容")
-            } }
+            {
+                val phosphorClear = rememberAppPhosphorIconOrNull("Clear")
+                val useMiuixIcons = phosphorClear == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
+                AppIconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
+                    AppIcon(
+                        imageVector = phosphorClear
+                            ?: if (useMiuixIcons) MiuixIcons.Basic.NativeSearchCleanup else Icons.Default.Clear,
+                        contentDescription = "清除搜索内容",
+                        modifier = if (useMiuixIcons || phosphorClear != null) Modifier.size(18.dp) else Modifier,
+                    )
+                }
+            }
         } else null,
     )
 }
@@ -1704,7 +1746,15 @@ fun AppSearchEntry(
         horizontalArrangement = if (centeredContent) Arrangement.Center else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (nativeMiuix) {
+        val phosphorSearch = rememberAppPhosphorIconOrNull("Search")
+        if (phosphorSearch != null) {
+            AppIcon(
+                imageVector = phosphorSearch,
+                contentDescription = if (showPlaceholder) null else "搜索",
+                tint = hintColor,
+                modifier = Modifier.size(20.dp),
+            )
+        } else if (currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX) {
             top.yukonga.miuix.kmp.basic.Icon(
                 imageVector = MiuixIcons.Basic.NativeSearch,
                 contentDescription = if (showPlaceholder) null else "搜索",

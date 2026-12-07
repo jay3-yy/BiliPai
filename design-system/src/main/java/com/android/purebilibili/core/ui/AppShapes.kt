@@ -2,6 +2,8 @@ package com.android.purebilibili.core.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -206,4 +208,58 @@ object AppShapes {
         large = containerCornerDp(ContainerLevel.Card),
         small = containerCornerDp(ContainerLevel.Tag),
     )
+
+    /** 同心圆角派生纯公式：`R_inner = max(minCorner, R_outer - inset)`；无外层上下文时回退语义层级。 */
+    fun resolveConcentricCornerDp(
+        outerCornerDp: Dp?,
+        insetDp: Dp,
+        fallbackDp: Dp,
+        minCornerDp: Dp = 4.dp,
+    ): Dp {
+        if (outerCornerDp == null) return fallbackDp
+        return (outerCornerDp - insetDp.coerceAtLeast(0.dp)).coerceAtLeast(minCornerDp)
+    }
+
+    @Composable
+    fun concentricInnerCornerDp(
+        inset: Dp,
+        fallbackLevel: ContainerLevel,
+        minCorner: Dp = 4.dp,
+    ): Dp = resolveConcentricCornerDp(
+        outerCornerDp = LocalContainerOuterCornerDp.current,
+        insetDp = inset,
+        fallbackDp = containerCornerDp(fallbackLevel),
+        minCornerDp = minCorner,
+    )
+
+    @Composable
+    fun concentricInnerShape(
+        inset: Dp,
+        fallbackLevel: ContainerLevel,
+        minCorner: Dp = 4.dp,
+    ): Shape {
+        val uiStyle = LocalAppUiStyle.current
+        val liquidGlassEnabled = LocalAppThemeConfig.current.liquidGlassEnabled
+        val radius = concentricInnerCornerDp(
+            inset = inset,
+            fallbackLevel = fallbackLevel,
+            minCorner = minCorner,
+        )
+        return if (uiStyle == AppUiStyle.MIUIX && !liquidGlassEnabled) {
+            MiuixContainerShape(radius)
+        } else {
+            RoundedCornerShape(radius)
+        }
+    }
+}
+
+/** 向下透传父容器外圆角半径，供嵌套卡片、按钮组与封面派生严格同心内圆角。 */
+val LocalContainerOuterCornerDp = compositionLocalOf<Dp?> { null }
+
+@Composable
+fun ProvideOuterCornerRadius(
+    radius: Dp,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalContainerOuterCornerDp provides radius, content = content)
 }

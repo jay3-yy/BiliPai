@@ -241,4 +241,83 @@ class AppRichHapticEngineTest {
             ),
         )
     }
+
+    @Test
+    fun velocityAdaptiveTickTracker_throttlesFastBurstAndAttenuatesAmplitude() {
+        assertEquals(0f, resolveVelocityAdaptiveTickScale(intervalMs = 15L))
+        val midScale = resolveVelocityAdaptiveTickScale(intervalMs = 50L)
+        assertTrue(midScale in 0.36f..0.99f)
+        assertEquals(1f, resolveVelocityAdaptiveTickScale(intervalMs = 180L))
+
+        val tracker = AppVelocityAdaptiveTickTracker(minIntervalMs = 22L, crispIntervalMs = 140L)
+        assertEquals(1f, tracker.nextScaleOrNull(1_000L))
+        assertNull(tracker.nextScaleOrNull(1_012L))
+        val fastScale = tracker.nextScaleOrNull(1_040L)
+        assertTrue(fastScale != null && fastScale < 0.7f)
+        assertEquals(1f, tracker.nextScaleOrNull(1_260L))
+    }
+
+    @Test
+    fun api36EnvelopeSpecs_respectHardwareEnvelopeInfoAndFallBackForCrispSnaps() {
+        assertNull(resolveRichHapticEnvelopeSpec(AppRichHapticPattern.CONTROL_TAP))
+        assertNull(resolveRichHapticEnvelopeSpec(AppRichHapticPattern.MENU_TICK))
+        assertNull(resolveRichHapticEnvelopeSpec(AppRichHapticPattern.GLASS_SNAP))
+        assertNull(resolveRichHapticEnvelopeSpec(AppRichHapticPattern.BOUNDARY_SNAP))
+
+        listOf(
+            AppRichHapticPattern.TRIPLE_CHARGE_LOW,
+            AppRichHapticPattern.TRIPLE_CHARGE_MID,
+            AppRichHapticPattern.TRIPLE_CHARGE_HIGH,
+            AppRichHapticPattern.TRIPLE_COMPLETE,
+        ).forEach { pattern ->
+            val spec = resolveRichHapticEnvelopeSpec(pattern)
+                ?: error("expected API 36 envelope for $pattern")
+            assertTrue(spec.points.isNotEmpty())
+            assertEquals(0f, spec.points.last().intensity, "BasicEnvelopeBuilder requires ending at 0 intensity")
+            assertTrue(spec.points.all { it.durationMs >= 20L }, "all control points must honor >=20ms hardware floor")
+        }
+
+        val low = resolveRichHapticEnvelopeSpec(AppRichHapticPattern.TRIPLE_CHARGE_LOW)!!
+        val mid = resolveRichHapticEnvelopeSpec(AppRichHapticPattern.TRIPLE_CHARGE_MID)!!
+        val high = resolveRichHapticEnvelopeSpec(AppRichHapticPattern.TRIPLE_CHARGE_HIGH)!!
+        val complete = resolveRichHapticEnvelopeSpec(AppRichHapticPattern.TRIPLE_COMPLETE)!!
+        assertTrue(low.points.sumOf { it.durationMs } <= 60L)
+        assertTrue(mid.points.sumOf { it.durationMs } <= 60L)
+        assertTrue(high.points.sumOf { it.durationMs } <= 60L)
+        assertTrue(low.points.maxOf { it.intensity } < mid.points.maxOf { it.intensity })
+        assertTrue(mid.points.maxOf { it.intensity } < high.points.maxOf { it.intensity })
+        assertTrue(high.points.maxOf { it.intensity } < complete.points.maxOf { it.intensity })
+        assertTrue(low.initialSharpness < mid.initialSharpness && mid.initialSharpness < high.initialSharpness)
+
+        val scaledSoft = resolveRichHapticEnvelopeSpec(AppRichHapticPattern.TRIPLE_CHARGE_MID, intensityMultiplier = 0.7f)!!
+        val scaledFull = resolveRichHapticEnvelopeSpec(AppRichHapticPattern.TRIPLE_CHARGE_MID, intensityMultiplier = 1.0f)!!
+        assertTrue(scaledSoft.points.maxOf { it.intensity } < scaledFull.points.maxOf { it.intensity })
+        assertEquals(0f, scaledSoft.points.last().intensity)
+
+        val slowerHardware = RichHapticEnvelopeCapabilities(
+            maxSize = 16,
+            minControlPointDurationMillis = 30L,
+            maxControlPointDurationMillis = 1_000L,
+            maxDurationMillis = 16_000L,
+        )
+        val stretched = resolveRichHapticEnvelopeSpec(
+            pattern = AppRichHapticPattern.TRIPLE_CHARGE_LOW,
+            capabilities = slowerHardware,
+        ) ?: error("expected stretched envelope for 30ms min duration")
+        assertTrue(stretched.points.all { it.durationMs >= 30L })
+
+        val tooSmallSize = slowerHardware.copy(maxSize = 2)
+        assertNull(resolveRichHapticEnvelopeSpec(AppRichHapticPattern.TRIPLE_CHARGE_LOW, capabilities = tooSmallSize))
+
+        val tooShortTotal = slowerHardware.copy(maxDurationMillis = 40L)
+        assertNull(resolveRichHapticEnvelopeSpec(AppRichHapticPattern.TRIPLE_CHARGE_LOW, capabilities = tooShortTotal))
+
+        val unsupportedHardware = RichHapticEnvelopeCapabilities(
+            maxSize = 0,
+            minControlPointDurationMillis = 0L,
+            maxControlPointDurationMillis = 0L,
+            maxDurationMillis = 0L,
+        )
+        assertNull(resolveRichHapticEnvelopeSpec(AppRichHapticPattern.TRIPLE_COMPLETE, capabilities = unsupportedHardware))
+    }
 }

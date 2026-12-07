@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.android.purebilibili.core.ui.rememberPlatformIcon
 import top.yukonga.miuix.kmp.basic.Icon
 
 @Composable
@@ -15,7 +16,12 @@ internal fun AppMiuixIcon(
     contentDescription: String?,
     modifier: Modifier,
     tint: Color,
-) = Icon(imageVector, contentDescription, modifier, com.android.purebilibili.core.ui.resolveAppButtonSlotColor(tint))
+) = Icon(
+    imageVector = rememberPlatformIcon(imageVector),
+    contentDescription = contentDescription,
+    modifier = modifier,
+    tint = com.android.purebilibili.core.ui.resolveAppButtonSlotColor(tint),
+)
 
 @Composable
 internal fun AppMiuixIcon(

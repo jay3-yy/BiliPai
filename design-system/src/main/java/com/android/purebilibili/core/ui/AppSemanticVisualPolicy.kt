@@ -3,6 +3,7 @@ package com.android.purebilibili.core.ui
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -14,6 +15,23 @@ enum class AppSemanticIconFamily {
     MATERIAL,
     MIUIX,
 }
+
+fun resolveAppSemanticIconFamily(
+    uiStyle: AppUiStyle,
+    iconStyle: AppIconStyle = AppIconStyle.AUTO,
+): AppSemanticIconFamily = when {
+    uiStyle != AppUiStyle.MIUIX -> AppSemanticIconFamily.MATERIAL
+    iconStyle == AppIconStyle.MD3_STANDARD -> AppSemanticIconFamily.MATERIAL
+    else -> AppSemanticIconFamily.MIUIX
+}
+
+@Composable
+@ReadOnlyComposable
+fun currentAppSemanticIconFamily(): AppSemanticIconFamily =
+    resolveAppSemanticIconFamily(
+        uiStyle = LocalAppUiStyle.current,
+        iconStyle = LocalAppIconStyle.current,
+    )
 
 /**
  * Miuix 的 Search 字形几乎占满矢量视口，Material Outlined.Search 自带约 27% 视口边距，

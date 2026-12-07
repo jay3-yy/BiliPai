@@ -31,12 +31,16 @@ fun AppPopupWindowHost(
         androidx.compose.runtime.CompositionLocalProvider(
             LocalAppPopupWindowMaterialEnabled provides enableWindowMaterial,
             LocalAppThemeConfig provides config.copy(liquidGlassEnabled = config.popupGlassEnabled),
+            LocalProgressiveTopChromeActive provides false,
+            LocalImmersiveTopChromeActive provides false,
         ) {
             renderer.Render(content)
         }
     } else {
         androidx.compose.runtime.CompositionLocalProvider(
             LocalAppThemeConfig provides config.copy(liquidGlassEnabled = config.popupGlassEnabled),
+            LocalProgressiveTopChromeActive provides false,
+            LocalImmersiveTopChromeActive provides false,
         ) { content() }
     }
 }

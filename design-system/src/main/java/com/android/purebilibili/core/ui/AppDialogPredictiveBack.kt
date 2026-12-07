@@ -132,7 +132,7 @@ fun AppDialogPredictiveBackHandler(
 
 /** 原生和玻璃只共用手势层，不修改各自表面、尺寸与布局参数。 */
 @Composable
-internal fun Modifier.appDialogBackMotion(
+fun Modifier.appDialogBackMotion(
     state: AppDialogBackState? = null,
     progress: () -> Float,
 ): Modifier {

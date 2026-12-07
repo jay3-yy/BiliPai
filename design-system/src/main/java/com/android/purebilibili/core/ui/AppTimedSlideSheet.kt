@@ -201,6 +201,7 @@ internal fun AppTimedSlideSheet(
                         content()
                     }
                 }
+                AppStatusPillHost()
             }
         }
     }

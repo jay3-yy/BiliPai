@@ -28,8 +28,14 @@ fun AppBottomNavigationHost(
             androidNativeLiquidGlassEnabled = androidNativeLiquidGlassEnabled,
         )
     }
-    when (renderer) {
-        PresetPrimitiveRenderer.MATERIAL3 -> materialContent(policy)
-        PresetPrimitiveRenderer.MIUIX_BRIDGED -> platformContent(policy)
+    // 底栏及其触发的底栏搜索/浮层与顶栏渐进模糊隔离，防止父级顶栏状态泄漏到底部入口。
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalProgressiveTopChromeActive provides false,
+        LocalImmersiveTopChromeActive provides false,
+    ) {
+        when (renderer) {
+            PresetPrimitiveRenderer.MATERIAL3 -> materialContent(policy)
+            PresetPrimitiveRenderer.MIUIX_BRIDGED -> platformContent(policy)
+        }
     }
 }

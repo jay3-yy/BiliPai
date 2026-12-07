@@ -35,6 +35,10 @@ data class AppThemeConfig(
     val globalTextTapCopyEnabled: Boolean = false,
     val uiEntranceAnimationEnabled: Boolean = true,
     val globalDragFeedbackEnabled: Boolean = true,
+    val statusPillEnabled: Boolean = true,
+    val modalSheetDepthEnabled: Boolean = true,
+    val interactiveImeScrollEnabled: Boolean = true,
+    val seekPreviewPendulumEnabled: Boolean = true,
     val runtimeVisualGuardEnabled: Boolean = true,
     val nativeMiuixPopupsEnabled: Boolean = true,
     // Matches the persisted default; each application host supplies the observed preference.

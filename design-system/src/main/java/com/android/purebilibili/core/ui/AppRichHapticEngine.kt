@@ -92,6 +92,143 @@ data class RichHapticStep(
     val delayMs: Int = 0,
 )
 
+data class RichHapticEnvelopePoint(
+    val intensity: Float,
+    val sharpness: Float,
+    val durationMs: Long,
+)
+
+/** Android 16 (API 36) 连续触感波形包络描述：统一在收尾回到 0f 振幅，满足 BasicEnvelopeBuilder 契约。 */
+data class RichHapticEnvelopeSpec(
+    val initialSharpness: Float,
+    val points: List<RichHapticEnvelopePoint>,
+)
+
+/**
+ * 高速滑动/拨轮的速度自适应刻度衰减：
+ * 间隔短于 [minIntervalMs] 时限频跳过（避免马达连震糊成蜂鸣）；
+ * 介于 `[minIntervalMs, crispIntervalMs]` 间按线性比例把振幅衰减至 `0.36f..1.0f`；
+ * 慢速精调时恢复 `1.0f` 清脆颗粒感。
+ */
+fun resolveVelocityAdaptiveTickScale(
+    intervalMs: Long,
+    minIntervalMs: Long = 22L,
+    crispIntervalMs: Long = 140L,
+): Float {
+    if (intervalMs < minIntervalMs) return 0f
+    if (intervalMs >= crispIntervalMs || crispIntervalMs <= minIntervalMs) return 1f
+    val fraction = (intervalMs - minIntervalMs).toFloat() / (crispIntervalMs - minIntervalMs).toFloat()
+    return 0.36f + fraction.coerceIn(0f, 1f) * 0.64f
+}
+
+/** 连续刻度手势（进度条、滚轮、倍速条）的速度自适应触感追踪器。 */
+class AppVelocityAdaptiveTickTracker(
+    private val minIntervalMs: Long = 22L,
+    private val crispIntervalMs: Long = 140L,
+) {
+    private var lastTickMs: Long = Long.MIN_VALUE
+
+    fun nextScaleOrNull(nowMs: Long): Float? {
+        if (lastTickMs == Long.MIN_VALUE) {
+            lastTickMs = nowMs
+            return 1f
+        }
+        val interval = (nowMs - lastTickMs).coerceAtLeast(0L)
+        val scale = resolveVelocityAdaptiveTickScale(
+            intervalMs = interval,
+            minIntervalMs = minIntervalMs,
+            crispIntervalMs = crispIntervalMs,
+        )
+        if (scale <= 0f) return null
+        lastTickMs = nowMs
+        return scale
+    }
+
+    fun reset() {
+        lastTickMs = Long.MIN_VALUE
+    }
+}
+
+/** Android 16 (API 36) `VibratorEnvelopeEffectInfo` 硬件约束快照。 */
+data class RichHapticEnvelopeCapabilities(
+    val maxSize: Int,
+    val minControlPointDurationMillis: Long,
+    val maxControlPointDurationMillis: Long,
+    val maxDurationMillis: Long,
+) {
+    val isValid: Boolean
+        get() = maxSize > 0 &&
+            minControlPointDurationMillis > 0L &&
+            maxControlPointDurationMillis >= minControlPointDurationMillis &&
+            maxDurationMillis >= minControlPointDurationMillis
+}
+
+/**
+ * Tier 0（Android 16 / API 36+）：仅为连续渐强/释放类波形生成 `BasicEnvelopeBuilder` 包络，
+ * 并严格遵循硬件 `VibratorEnvelopeEffectInfo`（最小控制点时长、点数上限与总时长上限）；
+ * 超短清脆触发（如点按/刻度/轻吸附）返回 null，走更低延迟的 Tier 1 Composition 原语。
+ */
+fun resolveRichHapticEnvelopeSpec(
+    pattern: AppRichHapticPattern,
+    texture: AppHapticTexture = AppHapticTexture.CRISP_TIGHT,
+    intensityMultiplier: Float = 1f,
+    capabilities: RichHapticEnvelopeCapabilities = DEFAULT_ENVELOPE_CAPABILITIES,
+): RichHapticEnvelopeSpec? {
+    if (!capabilities.isValid) return null
+    val gain = (texture.scaleMultiplier * intensityMultiplier).coerceIn(0.2f, 1f)
+    fun amp(value: Float): Float = (value * gain).coerceIn(0.05f, 1f)
+    val minSegmentMs = capabilities.minControlPointDurationMillis
+    fun seg(targetMs: Long): Long = targetMs.coerceAtLeast(minSegmentMs)
+    val spec = when (pattern) {
+        AppRichHapticPattern.TRIPLE_CHARGE_LOW -> RichHapticEnvelopeSpec(
+            initialSharpness = 0.24f,
+            points = listOf(
+                RichHapticEnvelopePoint(amp(0.24f), 0.30f, seg(16L)),
+                RichHapticEnvelopePoint(amp(0.38f), 0.42f, seg(20L)),
+                RichHapticEnvelopePoint(0f, 0.34f, seg(16L)),
+            ),
+        )
+        AppRichHapticPattern.TRIPLE_CHARGE_MID -> RichHapticEnvelopeSpec(
+            initialSharpness = 0.46f,
+            points = listOf(
+                RichHapticEnvelopePoint(amp(0.44f), 0.56f, seg(16L)),
+                RichHapticEnvelopePoint(amp(0.64f), 0.68f, seg(20L)),
+                RichHapticEnvelopePoint(0f, 0.56f, seg(16L)),
+            ),
+        )
+        AppRichHapticPattern.TRIPLE_CHARGE_HIGH -> RichHapticEnvelopeSpec(
+            initialSharpness = 0.68f,
+            points = listOf(
+                RichHapticEnvelopePoint(amp(0.66f), 0.78f, seg(16L)),
+                RichHapticEnvelopePoint(amp(0.90f), 0.94f, seg(20L)),
+                RichHapticEnvelopePoint(0f, 0.80f, seg(16L)),
+            ),
+        )
+        AppRichHapticPattern.TRIPLE_COMPLETE -> RichHapticEnvelopeSpec(
+            initialSharpness = 0.86f,
+            points = listOf(
+                RichHapticEnvelopePoint(amp(0.84f), 0.92f, seg(18L)),
+                RichHapticEnvelopePoint(amp(0.12f), 0.58f, seg(20L)),
+                RichHapticEnvelopePoint(amp(1.00f), 1.00f, seg(20L)),
+                RichHapticEnvelopePoint(0f, 0.84f, seg(20L)),
+            ),
+        )
+        else -> null
+    } ?: return null
+    val totalDurationMs = spec.points.sumOf { it.durationMs }
+    val fitsCapabilities = spec.points.size <= capabilities.maxSize &&
+        totalDurationMs <= capabilities.maxDurationMillis &&
+        spec.points.all { it.durationMs in capabilities.minControlPointDurationMillis..capabilities.maxControlPointDurationMillis }
+    return if (fitsCapabilities) spec else null
+}
+
+private val DEFAULT_ENVELOPE_CAPABILITIES = RichHapticEnvelopeCapabilities(
+    maxSize = 16,
+    minControlPointDurationMillis = 20L,
+    maxControlPointDurationMillis = 1_000L,
+    maxDurationMillis = 16_000L,
+)
+
 /** 根据功能场景与 Compose 触感语义解析对应的紧致触感模式。 */
 fun resolveSceneRichHapticPattern(
     scene: AppHapticScene,
@@ -158,11 +295,13 @@ fun resolveRichHapticSteps(
     pattern: AppRichHapticPattern,
     supportedPrimitives: Set<Int>,
     texture: AppHapticTexture = AppHapticTexture.CRISP_TIGHT,
+    intensityMultiplier: Float = 1f,
 ): List<RichHapticStep> {
     if (supportedPrimitives.isEmpty()) return emptyList()
+    val clampedMultiplier = intensityMultiplier.coerceIn(0.25f, 1.0f)
 
     fun scaled(rawScale: Float): Float =
-        (rawScale * texture.scaleMultiplier).coerceIn(0.18f, 1.0f)
+        (rawScale * texture.scaleMultiplier * clampedMultiplier).coerceIn(0.18f, 1.0f)
 
     fun singleTickFirst(tickScale: Float, clickScale: Float): List<RichHapticStep> = when {
         VibrationEffect.Composition.PRIMITIVE_TICK in supportedPrimitives ->
@@ -375,6 +514,7 @@ internal object RichHapticEngine {
         val vibrator: Vibrator?,
         val supportedPrimitives: Set<Int>,
         val supportedPredefinedEffects: Set<Int>,
+        val envelopeCapabilities: RichHapticEnvelopeCapabilities?,
     )
 
     @Volatile
@@ -459,7 +599,28 @@ internal object RichHapticEngine {
         } else {
             emptySet()
         }
-        return Capabilities(activeVibrator, supportedPrimitives, supportedPredefinedEffects)
+        val envelopeCapabilities = if (
+            activeVibrator != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
+            activeVibrator.areEnvelopeEffectsSupported()
+        ) {
+            activeVibrator.envelopeEffectInfo?.let { info ->
+                RichHapticEnvelopeCapabilities(
+                    maxSize = info.maxSize,
+                    minControlPointDurationMillis = info.minControlPointDurationMillis,
+                    maxControlPointDurationMillis = info.maxControlPointDurationMillis,
+                    maxDurationMillis = info.maxDurationMillis,
+                ).takeIf { it.isValid }
+            }
+        } else {
+            null
+        }
+        return Capabilities(
+            vibrator = activeVibrator,
+            supportedPrimitives = supportedPrimitives,
+            supportedPredefinedEffects = supportedPredefinedEffects,
+            envelopeCapabilities = envelopeCapabilities,
+        )
     }
 
     private fun vibrateWithTouchAttributes(
@@ -481,6 +642,7 @@ internal object RichHapticEngine {
         view: View,
         pattern: AppRichHapticPattern,
         texture: AppHapticTexture = AppHapticTexture.CRISP_TIGHT,
+        intensityMultiplier: Float = 1f,
     ) {
         if (!view.isHapticFeedbackEnabled) return
         val platformManagesTouchFeedback = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -492,7 +654,25 @@ internal object RichHapticEngine {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && caps != null && vibrator != null &&
             (platformManagesTouchFeedback || legacyTouchEnabled == true)
         ) {
-            val steps = resolveRichHapticSteps(pattern, caps.supportedPrimitives, texture)
+            val envelopeCaps = caps.envelopeCapabilities
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && envelopeCaps != null) {
+                val envelopeSpec = resolveRichHapticEnvelopeSpec(
+                    pattern = pattern,
+                    texture = texture,
+                    intensityMultiplier = intensityMultiplier,
+                    capabilities = envelopeCaps,
+                )
+                if (envelopeSpec != null && envelopeSpec.points.isNotEmpty()) {
+                    val builder = VibrationEffect.BasicEnvelopeBuilder()
+                        .setInitialSharpness(envelopeSpec.initialSharpness)
+                    envelopeSpec.points.forEach { point ->
+                        builder.addControlPoint(point.intensity, point.sharpness, point.durationMs)
+                    }
+                    vibrateWithTouchAttributes(vibrator, builder.build())
+                    return
+                }
+            }
+            val steps = resolveRichHapticSteps(pattern, caps.supportedPrimitives, texture, intensityMultiplier)
             if (steps.isNotEmpty()) {
                 val composition = VibrationEffect.startComposition()
                 steps.forEach { step ->
@@ -521,8 +701,51 @@ fun performRichHapticFeedback(
     view: View,
     pattern: AppRichHapticPattern,
     texture: AppHapticTexture = AppHapticTexture.CRISP_TIGHT,
+    intensityMultiplier: Float = 1f,
 ) {
-    RichHapticEngine.perform(view = view, pattern = pattern, texture = texture)
+    RichHapticEngine.perform(
+        view = view,
+        pattern = pattern,
+        texture = texture,
+        intensityMultiplier = intensityMultiplier,
+    )
+}
+
+/** 供滚轮、进度条等连续刻度场景派发速度自适应振幅衰减的紧致触感。 */
+@Composable
+fun rememberVelocityAdaptiveTickHaptic(
+    scene: AppHapticScene,
+    pattern: AppRichHapticPattern = AppRichHapticPattern.SELECTION_TICK,
+    minIntervalMs: Long = 22L,
+    crispIntervalMs: Long = 140L,
+): () -> Unit {
+    val view = LocalView.current
+    val config by rememberUpdatedState(LocalAppThemeConfig.current)
+    val tracker = remember(scene, minIntervalMs, crispIntervalMs) {
+        AppVelocityAdaptiveTickTracker(
+            minIntervalMs = minIntervalMs,
+            crispIntervalMs = crispIntervalMs,
+        )
+    }
+    return remember(view, scene, pattern, tracker) {
+        {
+            if (config.hapticFeedbackEnabled && config.hapticSettings.isEnabled(scene)) {
+                val scale = tracker.nextScaleOrNull(android.os.SystemClock.uptimeMillis())
+                if (scale != null) {
+                    AppActionHaptics.dispatch {
+                        RichHapticEngine.perform(
+                            view = view,
+                            pattern = pattern,
+                            texture = config.hapticTexture,
+                            intensityMultiplier = scale,
+                        )
+                    }
+                }
+            } else {
+                AppActionHaptics.suppressCurrentActionFeedback()
+            }
+        }
+    }
 }
 
 /**
@@ -532,16 +755,26 @@ fun performRichHapticFeedback(
 fun rememberRichHapticFeedback(
     scene: AppHapticScene,
 ): (AppRichHapticPattern) -> Unit {
+    val scaled = rememberScaledRichHapticFeedback(scene = scene)
+    return remember(scaled) { { pattern -> scaled(pattern, 1f) } }
+}
+
+/** 支持按连续进度传入强度乘数的高阶线性马达触感入口（供长按三连等连续包络使用）。 */
+@Composable
+fun rememberScaledRichHapticFeedback(
+    scene: AppHapticScene,
+): (AppRichHapticPattern, Float) -> Unit {
     val view = LocalView.current
     val config by rememberUpdatedState(LocalAppThemeConfig.current)
     return remember(view, scene) {
-        { pattern ->
+        { pattern, intensityMultiplier ->
             if (config.hapticFeedbackEnabled && config.hapticSettings.isEnabled(scene)) {
                 AppActionHaptics.dispatch {
                     RichHapticEngine.perform(
                         view = view,
                         pattern = pattern,
                         texture = config.hapticTexture,
+                        intensityMultiplier = intensityMultiplier,
                     )
                 }
             } else {

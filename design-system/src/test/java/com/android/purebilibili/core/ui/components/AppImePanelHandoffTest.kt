@@ -62,4 +62,12 @@ class AppImePanelHandoffTest {
             state.resolvePanelHeightDp(fallbackHeightDp = 260, availableHeightDp = 240),
         )
     }
+
+    @Test
+    fun interactiveImeScroll_requiresApi30AndRespectsPanelOrReduceMotionGate() {
+        assertTrue(shouldEnableInteractiveImeScroll(enabled = true, sdkInt = 30, reduceMotion = false))
+        assertFalse(shouldEnableInteractiveImeScroll(enabled = true, sdkInt = 29, reduceMotion = false))
+        assertFalse(shouldEnableInteractiveImeScroll(enabled = true, sdkInt = 35, reduceMotion = true))
+        assertFalse(shouldEnableInteractiveImeScroll(enabled = false, sdkInt = 35, reduceMotion = false))
+    }
 }

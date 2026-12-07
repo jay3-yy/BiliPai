@@ -49,8 +49,10 @@ import com.android.purebilibili.core.ui.AppContentDialogLayoutPolicy
 import com.android.purebilibili.core.ui.AppDialogAction
 import com.android.purebilibili.core.ui.AppDialogBackState
 import com.android.purebilibili.core.ui.AppDialogPredictiveBackHandler
+import com.android.purebilibili.core.ui.AppPopupStatusPillHost
 import com.android.purebilibili.core.ui.AppPopupSurface
 import com.android.purebilibili.core.ui.AppPopupSurfaceType
+import com.android.purebilibili.core.ui.AppSemanticIconFamily
 import com.android.purebilibili.core.ui.AppShapes
 import com.android.purebilibili.core.ui.AppSurfaceTokens
 import com.android.purebilibili.core.ui.ContainerLevel
@@ -59,10 +61,15 @@ import com.android.purebilibili.core.ui.LocalAppThemeConfig
 import com.android.purebilibili.core.ui.ModalWindowBlurBehindEffect
 import com.android.purebilibili.core.ui.appContentDialogWidth
 import com.android.purebilibili.core.ui.appDialogBackMotion
+import com.android.purebilibili.core.ui.currentAppSemanticIconFamily
+import com.android.purebilibili.core.ui.rememberAppPhosphorIconOrNull
 import com.android.purebilibili.core.ui.resolveAppContentDialogLayoutPolicy
 import com.android.purebilibili.core.ui.resolveAppContentDialogProperties
 import kotlin.math.round
 import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.ArrowUpDown
+import top.yukonga.miuix.kmp.icon.basic.Check as NativeCheck
 import top.yukonga.miuix.kmp.preference.WindowSpinnerPreference
 
 enum class AppSingleChoicePresentation(val storageValue: String) {
@@ -228,8 +235,15 @@ fun <T> AppSingleChoicePreference(
                         )
                         if (enabled) {
                             Spacer(Modifier.width(6.dp))
-                            Icon(Icons.Default.UnfoldMore, contentDescription = null,
-                                tint = AppContentColors.secondaryText(), modifier = Modifier.size(16.dp))
+                            val phosphorUnfold = rememberAppPhosphorIconOrNull("UnfoldMore")
+                            val useMiuixIcons = phosphorUnfold == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
+                            Icon(
+                                imageVector = phosphorUnfold
+                                    ?: if (useMiuixIcons) MiuixIcons.Basic.ArrowUpDown else Icons.Default.UnfoldMore,
+                                contentDescription = null,
+                                tint = AppContentColors.secondaryText(),
+                                modifier = if (useMiuixIcons) Modifier.size(width = 10.dp, height = 16.dp) else Modifier.size(16.dp),
+                            )
                         }
                     }
                 },
@@ -353,10 +367,14 @@ fun <T> AppSingleChoicePreference(
                                 },
                                 trailingIcon = if (selected) {
                                     {
+                                        val phosphorCheck = rememberAppPhosphorIconOrNull("Check")
+                                        val useMiuixIcons = phosphorCheck == null && currentAppSemanticIconFamily() == AppSemanticIconFamily.MIUIX
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = phosphorCheck
+                                                ?: if (useMiuixIcons) MiuixIcons.Basic.NativeCheck else Icons.Default.Check,
                                             contentDescription = null,
                                             tint = AppContentColors.link(),
+                                            modifier = if (useMiuixIcons || phosphorCheck != null) Modifier.size(20.dp) else Modifier,
                                         )
                                     }
                                 } else {
@@ -636,6 +654,7 @@ private fun PreferenceGlassDialog(
         val back = remember { AppDialogBackState() }
         AppDialogPredictiveBackHandler(back, onBackCompleted = onDismissRequest)
         ModalWindowBlurBehindEffect(progress = { 1f - back.progress })
+        AppPopupStatusPillHost()
         AppPopupSurface(
             type = AppPopupSurfaceType.DIALOG,
             modifier = modifier.appDialogBackMotion(state = back) { back.progress }.then(surfaceModifier),

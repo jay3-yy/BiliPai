@@ -182,4 +182,46 @@ class AppShapesTest {
         )
         assertIs<RoundedCornerShape>(shape)
     }
+
+    @Test
+    fun concentricCornerDerivation_subtractsInsetAndRespectsFloorAndFallback() {
+        assertEquals(16.dp, AppShapes.resolveConcentricCornerDp(outerCornerDp = 28.dp, insetDp = 12.dp, fallbackDp = 10.dp))
+        assertEquals(4.dp, AppShapes.resolveConcentricCornerDp(outerCornerDp = 12.dp, insetDp = 20.dp, fallbackDp = 10.dp))
+        assertEquals(10.dp, AppShapes.resolveConcentricCornerDp(outerCornerDp = null, insetDp = 8.dp, fallbackDp = 10.dp))
+    }
+
+    @Test
+    fun directionalHairlineRim_illuminatesTopEdgeMoreThanBottomAcrossMaterials() {
+        val glassDark = resolveDirectionalHairlineAlphas(darkTheme = true, liquidGlassEnabled = true, uiStyle = AppUiStyle.MATERIAL3)
+        val nativeDark = resolveDirectionalHairlineAlphas(darkTheme = true, liquidGlassEnabled = false, uiStyle = AppUiStyle.MATERIAL3)
+        val nativeLight = resolveDirectionalHairlineAlphas(darkTheme = false, liquidGlassEnabled = false, uiStyle = AppUiStyle.MIUIX)
+
+        assertTrue(glassDark.topAlpha > glassDark.bottomAlpha)
+        assertTrue(glassDark.topAlpha > nativeDark.topAlpha)
+        assertTrue(nativeDark.topAlpha > nativeDark.bottomAlpha)
+        assertTrue(nativeLight.topAlpha > nativeLight.bottomAlpha)
+    }
+
+    @Test
+    fun scrollDrivenTopHairline_staysInvisibleAtTopAndRampsLinearlyWhileProgressiveBlurSuppressesIt() {
+        assertEquals(0f, resolveScrollHairlineAlpha(scrollOffsetPx = 0f, fadeRangePx = 48f, maxAlpha = 0.10f))
+        assertEquals(0.05f, resolveScrollHairlineAlpha(scrollOffsetPx = 24f, fadeRangePx = 48f, maxAlpha = 0.10f), 0.0001f)
+        assertEquals(0.10f, resolveScrollHairlineAlpha(scrollOffsetPx = 120f, fadeRangePx = 48f, maxAlpha = 0.10f), 0.0001f)
+
+        assertEquals(
+            0f,
+            resolveTopChromeHairlineMaxAlpha(
+                darkTheme = true,
+                liquidGlassEnabled = true,
+                progressiveBlurActive = true,
+            ),
+        )
+        assertTrue(
+            resolveTopChromeHairlineMaxAlpha(
+                darkTheme = true,
+                liquidGlassEnabled = true,
+                progressiveBlurActive = false,
+            ) > 0f,
+        )
+    }
 }
