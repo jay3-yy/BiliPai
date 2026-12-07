@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="w18_fgs_msg_notify_subtype">User-enabled background message notifications: continuously checks private messages, interactions, following updates, and live alerts</string>
-
     <string name="w18_color_fallback">Color</string>
     <string name="w18_theme_color_0">Classic Blue</string>
     <string name="w18_theme_color_1">Sakura Pink</string>

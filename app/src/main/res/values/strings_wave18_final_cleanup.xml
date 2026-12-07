@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="w18_fgs_msg_notify_subtype">用户主动开启的后台消息通知：持续检查私信、互动消息、关注更新与开播提醒</string>
+    <string name="w18_fgs_msg_notify_subtype" translatable="false">用户主动开启的后台消息通知：持续检查私信、互动消息、关注更新与开播提醒</string>
 
     <string name="w18_color_fallback">颜色</string>
     <string name="w18_theme_color_0">经典蓝</string>

@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="w18_fgs_msg_notify_subtype">使用者主動開啟的背景訊息通知：持續檢查私訊、互動訊息、關注更新與開播提醒</string>
-
     <string name="w18_color_fallback">顏色</string>
     <string name="w18_theme_color_0">經典藍</string>
     <string name="w18_theme_color_1">櫻花粉</string>
