@@ -119,7 +119,10 @@ class DonateDialogUiTest {
                         LocalAppThemeConfig provides AppThemeConfig(liquidGlassEnabled = glass.value),
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            DonationCardContent(false, false, false, null, {}, {}, {}, {})
+                            DonationCardContent(
+                                false, false, false, null, {}, {}, {}, {},
+                                channel = DonationPaymentChannel.WECHAT_ALT,
+                            )
                         }
                     }
                 }

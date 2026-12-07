@@ -1111,7 +1111,7 @@
     <string name="settings_donate_title">支援 BiliPai 繼續打磨</string>
     <string name="settings_donate_intro">如果 BiliPai 讓您看影片更舒服，歡迎支援後續開發與維護。</string>
     <string name="settings_donate_voluntary">自愿贊助，金額隨心</string>
-    <string name="settings_donate_channel_wechat">微信贊助</string>
+    <string name="settings_donate_channel_wechat">微信贊助 1</string>
     <string name="settings_donate_channel_wechat_alt">微信贊助 2</string>
     <string name="settings_donate_channel_alipay">支付寶</string>
     <string name="settings_donate_steps">1. 儲存贊助碼到相簿\n2. 微信 → 掃一掃 → 相簿\n3. 選擇贊助碼，在微信中完成贊助</string>

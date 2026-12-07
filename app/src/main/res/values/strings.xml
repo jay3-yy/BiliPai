@@ -1142,7 +1142,7 @@
     <string name="settings_donate_title">支持 BiliPai 继续打磨</string>
     <string name="settings_donate_intro">如果 BiliPai 让您看视频更舒服，欢迎支持后续开发与维护。</string>
     <string name="settings_donate_voluntary">自愿赞赏，金额随心</string>
-    <string name="settings_donate_channel_wechat">微信赞赏</string>
+    <string name="settings_donate_channel_wechat">微信赞赏 1</string>
     <string name="settings_donate_channel_wechat_alt">微信赞赏 2</string>
     <string name="settings_donate_channel_alipay">支付宝</string>
     <string name="settings_donate_steps">1. 保存赞赏码到相册\n2. 微信 → 扫一扫 → 相册\n3. 选择赞赏码，在微信中完成赞赏</string>

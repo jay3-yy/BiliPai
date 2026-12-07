@@ -32,7 +32,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.DialogWindowProvider
@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -57,6 +58,7 @@ import com.android.purebilibili.R
 import com.android.purebilibili.core.ui.*
 import com.android.purebilibili.core.ui.components.AppButton
 import com.android.purebilibili.core.ui.components.AppSegmentOption
+import com.android.purebilibili.core.ui.components.AppSingleChoiceRow
 import com.android.purebilibili.core.ui.components.AppTabRowRole
 import com.android.purebilibili.core.ui.components.AppText
 import com.android.purebilibili.core.ui.components.AppTextButton
@@ -319,6 +321,7 @@ private fun DonateDialogContent(
                                 compact = { qrModifier ->
                                     DonationCardContent(
                                         wide = wide,
+                                        qrMaxSize = minOf(320.dp, maxHeight),
                                         saving = saving,
                                         saved = saved,
                                         error = error,
@@ -388,6 +391,7 @@ internal fun DonationCardContent(
     onQrLongPress: () -> Unit = {},
     channel: DonationPaymentChannel = DonationPaymentChannel.WECHAT,
     onChannelChange: (DonationPaymentChannel) -> Unit = {},
+    qrMaxSize: Dp = 320.dp,
 ) {
     val wechatLabel = stringResource(R.string.settings_donate_channel_wechat)
     val alternateWechatLabel = stringResource(R.string.settings_donate_channel_wechat_alt)
@@ -409,27 +413,47 @@ internal fun DonationCardContent(
             color = AppContentColors.secondaryText(),
         )
         Spacer(Modifier.height(14.dp))
-        AppThemeAdaptiveTabRow(
-            options = listOf(
+        val channels = remember(wechatLabel, alternateWechatLabel, alipayLabel) {
+            listOf(
                 AppSegmentOption(DonationPaymentChannel.WECHAT, wechatLabel),
                 AppSegmentOption(DonationPaymentChannel.WECHAT_ALT, alternateWechatLabel),
                 AppSegmentOption(DonationPaymentChannel.ALIPAY, alipayLabel),
-            ),
-            selectedValue = channel,
-            onSelectionChange = onChannelChange,
-            role = AppTabRowRole.SECONDARY,
-            dragSelectionEnabled = true,
-            tapPressRefractionEnabled = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+            )
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            if (maxWidth < 312.dp * fontScale) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    channels.forEach { option ->
+                        AppSingleChoiceRow(
+                            selected = channel == option.value,
+                            onClick = { onChannelChange(option.value) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            AppText(option.label, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
+                AppThemeAdaptiveTabRow(
+                    options = channels,
+                    selectedValue = channel,
+                    onSelectionChange = onChannelChange,
+                    role = AppTabRowRole.SECONDARY,
+                    dragSelectionEnabled = true,
+                    tapPressRefractionEnabled = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
         Spacer(Modifier.height(16.dp))
         if (wide) {
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                DonationQr(channel, onEnlarge, onQrLongPress, Modifier.weight(1f), qrModifier)
+                DonationQr(channel, onEnlarge, onQrLongPress, qrMaxSize, Modifier.weight(1f), qrModifier)
                 DonationActions(channel, saving, saved, error, onSave, onOpenWechat, Modifier.weight(1f))
             }
         } else {
-            DonationQr(channel, onEnlarge, onQrLongPress, Modifier.widthIn(max = 320.dp).fillMaxWidth().align(Alignment.CenterHorizontally), qrModifier)
+            DonationQr(channel, onEnlarge, onQrLongPress, qrMaxSize, Modifier.fillMaxWidth(), qrModifier)
             Spacer(Modifier.height(16.dp))
             DonationActions(channel, saving, saved, error, onSave, onOpenWechat, Modifier.fillMaxWidth())
         }
@@ -441,6 +465,7 @@ private fun DonationQr(
     channel: DonationPaymentChannel,
     onEnlarge: () -> Unit,
     onLongPress: () -> Unit,
+    maxSize: Dp,
     modifier: Modifier = Modifier,
     imageModifier: Modifier = Modifier,
 ) {
@@ -451,11 +476,12 @@ private fun DonationQr(
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
+                .widthIn(max = maxSize)
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 // 过渡层包住完整图片装饰；原图已有底色，不另绘制固定白色底板。
                 .then(imageModifier)
-                .clip(AppShapes.container(ContainerLevel.Card))
+                .clipToBounds()
                 .appCombinedClickable(
                     onClickLabel = stringResource(R.string.settings_donate_enlarge),
                     onClick = onEnlarge,
